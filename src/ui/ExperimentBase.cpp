@@ -21,10 +21,7 @@ ExperimentBase::ExperimentBase(const QString& title, const QString& subtitle, co
                                AppContext* ctx, QWidget* parent)
     : BasePage(title, subtitle, ctx, parent), m_experiment(experiment) {}
 
-void ExperimentBase::bind(const QString& id, UnitField* field) {
-    field->setPasteButtonVisible(false);
-    m_bindings.push_back({id, field, 0, false});
-}
+void ExperimentBase::bind(const QString& id, UnitField* field) { m_bindings.push_back({id, field, 0, false}); }
 
 ExperimentBase::Binding* ExperimentBase::find(const QString& id) {
     for (Binding& b : m_bindings) if (b.id == id) return &b;
@@ -155,6 +152,9 @@ QWidget* ExperimentBase::chartWidget() const {
 }
 
 void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint) {
+    // Clipboard paste adds visual clutter to dense experiment controls; keep it for non-experiment UnitFields.
+    for (UnitField* field : findChildren<UnitField*>()) field->setPasteButtonVisible(false);
+
     m_calc = new QPushButton("Calculate & Simulate");
     m_calc->setObjectName("primary");
     m_calc->setProperty("primaryAction", true);
