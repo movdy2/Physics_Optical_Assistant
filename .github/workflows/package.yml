@@ -403,12 +403,27 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Create release with app packages
+      - name: Create or refresh release assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release-assets/* \
-            --title "$GITHUB_REF_NAME" \
-            --verify-tag \
-            --generate-notes
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            release_notes="$(gh release view "$tag" --json body --jq .body)"
+            marker="Refreshed packages for $tag"
+            if ! grep -Fq "$marker" <<< "$release_notes"; then
+              release_notes+=$'\n\n### Refreshed packages for '"$tag"$'\n'
+              release_notes+=$'- Rebuilt Linux AppImage and Windows installer/portable ZIP from the updated source.\n'
+              release_notes+=$'- Refreshed Notes/sidebar workflow, scientific keypad with curated PHY104 variables, and experiment UI fixes.\n'
+              release_notes+=$'- Replaced SHA256SUMS.txt to match the refreshed downloads.\n'
+            fi
+            printf '%s\n' "$release_notes" > release-notes-updated.md
+            gh release upload "$tag" release-assets/* --clobber
+            gh release edit "$tag" --title "$tag" --notes-file release-notes-updated.md
+          else
+            gh release create "$tag" release-assets/* \
+              --title "$tag" \
+              --verify-tag \
+              --generate-notes
+          fi
