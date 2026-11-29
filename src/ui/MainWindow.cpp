@@ -19,7 +19,6 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QKeyEvent>
 #include <QLabel>
 #include <QLocale>
 #include <QListWidget>
@@ -62,13 +61,12 @@ public:
     void setTabNavigator(std::function<void(bool)> navigator) { m_tabNavigator = std::move(navigator); }
 
 protected:
-    void keyPressEvent(QKeyEvent* event) override {
-        if ((event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab) && m_tabNavigator) {
-            m_tabNavigator(event->key() == Qt::Key_Backtab || event->modifiers().testFlag(Qt::ShiftModifier));
-            event->accept();
-            return;
+    bool focusNextPrevChild(bool next) override {
+        if (m_tabNavigator) {
+            m_tabNavigator(!next);
+            return true;
         }
-        QPushButton::keyPressEvent(event);
+        return QPushButton::focusNextPrevChild(next);
     }
 
     void paintEvent(QPaintEvent* e) override {
