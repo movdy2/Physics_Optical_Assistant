@@ -226,12 +226,18 @@ private slots:
             for (UnitField* field : page->findChildren<UnitField*>()) {
                 QPushButton* pasteButton = field->findChild<QPushButton*>(QStringLiteral("pasteButton"));
                 QVERIFY(pasteButton);
-                QVERIFY2(pasteButton->isHidden(), qPrintable(QStringLiteral("experiment field still shows paste button: %1")
-                                                                 .arg(field->objectName())));
+                QVERIFY2(pasteButton->isHidden(), qPrintable(QStringLiteral("experiment field still shows paste button: %1 / %2")
+                                                                 .arg(page->experimentName(), field->objectName())));
                 ++checkedFields;
             }
         }
         QVERIFY(checkedFields > 0);
+    }
+
+    void experimentOutputPanelsHaveNoInternalGridDividers() {
+        for (ExperimentBase* page : win().findChildren<ExperimentBase*>())
+            QVERIFY2(page->findChildren<QFrame*>(QStringLiteral("regDivider")).isEmpty(),
+                     qPrintable(QStringLiteral("experiment output is split by a divider: %1").arg(page->experimentName())));
     }
 
     void sidebarButtonsOpenTheirPages() {

@@ -155,6 +155,9 @@ QWidget* ExperimentBase::chartWidget() const {
 }
 
 void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint) {
+    // Clipboard paste adds visual clutter to dense experiment controls; keep it for non-experiment UnitFields.
+    for (UnitField* field : findChildren<UnitField*>()) field->setPasteButtonVisible(false);
+
     m_calc = new QPushButton("Calculate & Simulate");
     m_calc->setObjectName("primary");
     m_calc->setProperty("primaryAction", true);
