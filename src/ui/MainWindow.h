@@ -30,6 +30,8 @@ public:
     int addPage(const QString& title, const QString& icon, QWidget* page);
     /// A second sidebar entry that opens an existing page.
     void addNavAlias(const QString& title, const QString& icon, int pageIndex);
+    /// Keep a page in the stack for internal navigation while omitting its sidebar shortcut.
+    void hideNavEntry(const QString& title);
 
     int pageCount() const;
     int currentPage() const;
@@ -38,8 +40,11 @@ public:
     QList<QPushButton*> navButtons() const;
     QPushButton* themeButton() const { return m_themeButton; }
     QPushButton* languageButton() const { return m_languageButton; }
+    QPushButton* diagnosticsButton() const { return m_diagnosticsButton; }
     QListWidget* activityLog() const { return m_activityLog; }
     QString statusLeftText() const;
+    /// Writes a privacy-conscious support report without user notes, inputs, or filesystem paths.
+    bool writeDiagnosticReport(const QString& path) const;
 
     /// "Ctrl+S", "Ctrl+P", "Ctrl+Return", "Ctrl+1".."Ctrl+9", "Ctrl+Tab": what the window listens to.
     QStringList shortcutKeys() const { return m_shortcutKeys; }
@@ -63,6 +68,7 @@ private:
     void refreshIcons();
     void closeEvent(QCloseEvent* event) override;
     void refreshLanguageButton();
+    void saveDiagnosticReport();
     void refreshStatus();
     void showMessage(const QString& text);
     void addActivity(const QString& action, const QString& detail = QString());
@@ -83,7 +89,7 @@ private:
     int m_lastRunCount = 0;
     QString m_transient;
     QTimer* m_messageTimer;
-    QPushButton *m_themeButton, *m_languageButton;
+    QPushButton *m_themeButton, *m_languageButton, *m_diagnosticsButton;
     QStringList m_shortcutKeys;
 };
 
