@@ -45,6 +45,7 @@ void clearLayout(QLayout* layout) {
 }
 
 QWidget* labeled(const QString& label, QWidget* field) {
+    if (auto* unitField = qobject_cast<UnitField*>(field)) unitField->setPasteButtonVisible(false);
     auto* w = new QWidget;
     auto* l = new QVBoxLayout(w);
     l->setContentsMargins(0, 0, 0, 0);
@@ -340,14 +341,7 @@ void RegisterView::setRegister(const LcdRegister& reg) {
     top->addWidget(mode);
     m_layout->addLayout(top);
 
-    auto addDivider = [this](int width = -1) {
-        auto* d = new QFrame;
-        d->setObjectName("regDivider");
-        if (width > 0) d->setMaximumWidth(width);
-        m_layout->addWidget(d);
-    };
-    addDivider();
-    m_layout->addSpacing(1);
+    m_layout->addSpacing(3);
 
     for (const std::string& line : reg.lines) {
         auto* l = new QLabel(QString::fromStdString(line));
@@ -368,8 +362,7 @@ void RegisterView::setRegister(const LcdRegister& reg) {
         m_layout->addWidget(cap);
         m_layout->addWidget(big);
     }
-    m_layout->addSpacing(2);
-    addDivider(125);
+    m_layout->addSpacing(3);
     auto* foot = new QLabel(QString::fromStdString(reg.footer));
     foot->setObjectName("regFoot");
     prepareText(foot);
