@@ -28,9 +28,9 @@
 
 | Platform | Download | SHA-256 |
 |---|---|---|
-| **Windows x64 installer** | [Setup](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Windows-x64-Setup.exe) | [Checksum file](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt) |
-| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Windows-x64-portable.zip) | [Checksum file](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt) |
-| **Linux x86_64** | [AppImage](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Linux-x86_64.AppImage) | [Checksum file](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt) |
+| **Windows x64 installer** | [Setup](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Windows-x64-Setup.exe) | `b8d0b4620b1738bb2c6fc38438a9616bb3b1607f672514068fb9a65e9d45ddc6` ([manifest](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt)) |
+| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Windows-x64-portable.zip) | `1ffca8428c08d401212dcd6ca988427807456e659e7ed1919be16b79733b55c2` ([manifest](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt)) |
+| **Linux x86_64** | [AppImage](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Linux-x86_64.AppImage) | `5ec58ccd3559956189f6074c54eab1b46f62b2222c7b29dcb189a66f72c4bc1d` ([manifest](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt)) |
 
 The release page has the full [v3.6.0 notes and downloads](https://github.com/movdy2/phy104-sim/releases/tag/v3.6.0). `SHA256SUMS.txt` contains a SHA-256 digest for each download; verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
 
