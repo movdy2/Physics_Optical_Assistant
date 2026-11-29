@@ -9,6 +9,9 @@ on:
       - "data/**"
       - "assets/**"
       - "packaging/**"
+      - "README.md"
+      - "CHANGELOG.md"
+      - "version.json"
   push:
     tags:
       - "v*"
@@ -328,10 +331,31 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA256 checksums for release assets
+      - name: Verify release assets and generate SHA-256 checksums
+        shell: bash
         run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          expected=(
+            "PHY104OpticalAssistant-${version}-Windows-x64-Setup.exe"
+            "PHY104OpticalAssistant-${version}-Windows-x64-portable.zip"
+            "PHY104OpticalAssistant-${version}-Linux-x86_64.AppImage"
+          )
+          for asset in "${expected[@]}"; do
+            if [[ ! -s "release-assets/$asset" ]]; then
+              echo "::error title=Missing release asset::$asset"
+              exit 1
+            fi
+          done
+          asset_count=$(find release-assets -maxdepth 1 -type f | wc -l)
+          if [[ "$asset_count" -ne "${#expected[@]}" ]]; then
+            echo "::error title=Unexpected release assets::Expected exactly ${#expected[@]} packages, found $asset_count"
+            find release-assets -maxdepth 1 -type f -print
+            exit 1
+          fi
           cd release-assets
-          sha256sum * > SHA256SUMS.txt
+          sha256sum "${expected[@]}" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Create release with app packages
@@ -341,4 +365,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" release-assets/* \
             --title "$GITHUB_REF_NAME" \
+            --verify-tag \
             --generate-notes
