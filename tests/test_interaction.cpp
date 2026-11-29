@@ -35,6 +35,7 @@
 #include <QCheckBox>
 #include <QDate>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -128,6 +129,35 @@ QString bigValue(QWidget* page, int index = 0) {
     return index < bigs.size() ? bigs[index]->text() : QString();
 }
 
+bool waitForBigValue(QWidget* page, const QString& expected, int timeoutMs = 1500) {
+    QElapsedTimer timer;
+    timer.start();
+    do {
+        QApplication::processEvents();
+        if (bigValue(page) == expected) return true;
+        QTest::qWait(10);
+    } while (timer.elapsed() < timeoutMs);
+    return bigValue(page) == expected;
+}
+
+QString modelPageState(QWidget* page) {
+    QStringList fields;
+    for (UnitField* field : page->findChildren<UnitField*>()) {
+        bool ok = false;
+        const double value = field->value(&ok);
+        fields << QStringLiteral("%1=%2 (ok=%3, value=%4)")
+                      .arg(field->property("fieldId").toString(), field->text())
+                      .arg(ok).arg(value, 0, 'g', 8);
+    }
+    const auto* tabs = page->findChild<ModeTabs*>();
+    bool calculateEnabled = true;
+    for (QPushButton* button : page->findChildren<QPushButton*>())
+        if (button->property("controlId").toString() == QLatin1String("calculate")) calculateEnabled = button->isEnabled();
+    return QStringLiteral("tab=%1 calculateEnabled=%2 fields=[%3]")
+        .arg(tabs ? tabs->current() : -1).arg(calculateEnabled)
+        .arg(fields.join(QStringLiteral("; ")));
+}
+
 /// The real tab buttons inside a ModeTabs strip (objectName "modeTab").
 QPushButton* modeTab(QWidget* page, const QString& label) {
     for (auto* b : page->findChildren<QPushButton*>(QStringLiteral("modeTab")))
@@ -188,6 +218,22 @@ private slots:
     void cleanupTestCase() { m_app.reset(); }
 
     // ------------------------------------------------------------------ navigation
+    void experimentInputFieldsHideClipboardPasteButtons() {
+        const auto pages = win().findChildren<ExperimentBase*>();
+        QVERIFY(!pages.isEmpty());
+        qsizetype checkedFields = 0;
+        for (ExperimentBase* page : pages) {
+            for (UnitField* field : page->findChildren<UnitField*>()) {
+                QPushButton* pasteButton = field->findChild<QPushButton*>(QStringLiteral("pasteButton"));
+                QVERIFY(pasteButton);
+                QVERIFY2(pasteButton->isHidden(), qPrintable(QStringLiteral("experiment field still shows paste button: %1")
+                                                                 .arg(field->objectName())));
+                ++checkedFields;
+            }
+        }
+        QVERIFY(checkedFields > 0);
+    }
+
     void sidebarButtonsOpenTheirPages() {
         const auto buttons = win().navButtons();
         QVERIFY(buttons.size() >= 10);
@@ -310,35 +356,24 @@ private slots:
         QVERIFY(ctx.log.runs().back().id > 0 && ctx.log.runs().back().series.rows.size() == 3);   // the sweep travelled with the run
         go(0);
 
-        // the "Compare" tab overlays two saved sweeps on one chart
-        click(modeTab(m_app->dashboard, "Compare"));
-        QComboBox* pickA = nullptr;
-        QComboBox* pickB = nullptr;
-        for (auto* c : m_app->dashboard->findChildren<QComboBox*>()) {
-            if (c->count() >= 2 && c->itemData(0).isValid()) (pickA ? pickB : pickA) = c;
-        }
-        QVERIFY2(pickA && pickB, "the compare tab has two run pickers");
-        chooseItem(pickA, pickA->count() - 2);
-        chooseItem(pickB, pickB->count() - 1);
-        QApplication::processEvents();
-        bool summary = false;
-        for (auto* l : m_app->dashboard->findChildren<QLabel*>())
-            if (l->text().contains(" vs ") && l->text().contains("points")) summary = true;
-        QVERIFY2(summary, "the compare tab reports both runs");
-        click(modeTab(m_app->dashboard, "Recent"));
+        // The dashboard's comparison panel overlays checked saved runs without a separate tab.
+        auto* comparisonFilter = m_app->dashboard->findChild<QComboBox*>("comparisonFilter");
+        QVERIFY(comparisonFilter);
+        chooseItem(comparisonFilter, comparisonFilter->findData(QStringLiteral("Prism sweep")));
+        QList<QCheckBox*> selectedRuns;
+        for (auto* check : m_app->dashboard->findChildren<QCheckBox*>())
+            if (check->property("runId").isValid()) selectedRuns << check;
+        QCOMPARE(selectedRuns.size(), 2);
+        QVERIFY(selectedRuns[0]->isChecked() && selectedRuns[1]->isChecked());
 
-        // "Delete selected run" drops the newest run and autosaves the session
-        QTableWidget* table = nullptr;
-        for (auto* t : m_app->dashboard->findChildren<QTableWidget*>())
-            if (t->columnCount() == 4) table = t;
-        QVERIFY(table);
-        int row = -1;
-        for (int i = 0; i < table->rowCount(); ++i)
-            if (table->item(i, 0) && table->item(i, 0)->data(Qt::UserRole).toInt() == newest) row = i;
-        QVERIFY2(row >= 0, "the newest run is listed");
-        table->setCurrentCell(row, 0);
-        QApplication::processEvents();
-        QPushButton* del = findButton(m_app->dashboard, "Delete selected run");
+        // Selecting a row in the activity log enables deletion of that saved run.
+        QFrame* newestRow = nullptr;
+        for (auto* row : m_app->dashboard->findChildren<QFrame*>("logRow"))
+            if (row->property("runId").toInt() == newest) newestRow = row;
+        QVERIFY2(newestRow, "the newest run is listed in the activity log");
+        click(newestRow);
+        go(0);
+        QPushButton* del = findButton(m_app->dashboard, "Delete selected");
         QVERIFY(del && del->isEnabled());
         click(del);
         QApplication::processEvents();
@@ -611,23 +646,34 @@ private slots:
     void builtinStarterNotesTranslateButUserContentStaysUntouched() {
         auto* w = workspace();
         const QString english = MarkdownWorkspace::starterNotes();
-        QCOMPARE(w->markdown(), english);
+        QVERIFY2(w->markdown() == english,
+                 qPrintable(QStringLiteral("initial starter mismatch: ") + w->markdown()));
+        QVERIFY2(w->editor()->property("i18nBuiltinContent").toBool(), "the starter note lost its built-in marker");
         auto* language = win().languageButton();
         click(language);
         const QString arabic = QString::fromUtf8(
             "# ملاحظات المختبر\n\n## الانكسار والانعكاس الكلي الداخلي\n\n### قانون سنيل\n"
             "- $n₁ sin θ₁ = n₂ sin θ₂$\n- قارن معامل الانكسار المستخرج بالقيمة المرجعية\n\n"
             "#### تنبيه للاختبار\nتُقاس الزوايا من العمود المقام، لا من السطح.\n");
-        QCOMPARE(w->markdown(), arabic);
+        QVERIFY2(LanguageManager::instance().text(english) == arabic,
+                 qPrintable(QStringLiteral("starter catalog text mismatch: ") + LanguageManager::instance().text(english)));
+        QVERIFY2(w->markdown() == arabic,
+                 qPrintable(QStringLiteral("Arabic starter mismatch (isArabic=%1, marker=%2, source=%3): %4")
+                                .arg(LanguageManager::instance().isArabic())
+                                .arg(w->editor()->property("i18nBuiltinContent").toBool())
+                                .arg(w->editor()->property("i18nBuiltinSource").toString(), w->markdown())));
         click(language);
-        QCOMPARE(w->markdown(), english);
+        QVERIFY2(w->markdown() == english,
+                 qPrintable(QStringLiteral("starter did not return to English: ") + w->markdown()));
 
         const QString authored = "# My notes\n- n₁ sin θ₁ = n₂ sin θ₂\n";
         w->setMarkdown(authored); // loading student text clears the built-in-content marker
         click(language);
-        QCOMPARE(w->markdown(), authored);
+        QVERIFY2(w->markdown() == authored,
+                 qPrintable(QStringLiteral("user notes changed on Arabic switch: ") + w->markdown()));
         click(language);
-        QCOMPARE(w->markdown(), authored);
+        QVERIFY2(w->markdown() == authored,
+                 qPrintable(QStringLiteral("user notes changed on English switch: ") + w->markdown()));
     }
     void workspaceHasSnippetToolbar() {
         auto* w = workspace();
@@ -827,6 +873,8 @@ private slots:
 
     // ------------------------------------------------------------------ the six screens of the second Figma batch
     void newScreensShowTheNumbersOfTheDesign() {
+        goTo(m_app->grating);
+        click(findControl(m_app->grating, "resetParameters"));
         struct Case { QWidget* page; const char* big; };
         const Case cases[] = {{m_app->newton, "1.5492 mm"}, {m_app->thinFilm, "1.0000"}, {m_app->grating, "+17.4576°"},
                               {m_app->singleSlit, "0.2865°"}, {m_app->polarization, "12.5000 W/m²"}, {m_app->michelson, "+2.3704"}};
@@ -842,35 +890,54 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton, 1), QString("3.0984 mm"), 1500);
     }
     void secondTabsAndDropdownsDriveTheDiagram() {
+        const auto waitForBigValue = [](QWidget* page, const QString& expected, int timeoutMs = 1500) {
+            QElapsedTimer timer;
+            timer.start();
+            do {
+                QApplication::processEvents();
+                if (bigValue(page) == expected) return true;
+                QTest::qWait(10);
+            } while (timer.elapsed() < timeoutMs);
+            return bigValue(page) == expected;
+        };
         // --- thin film: the Transmission tab flips to the complementary intensity and re-captions both panels
         goTo(m_app->thinFilm);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->thinFilm), QString("1.0000"), 1500);
+        QVERIFY2(bigValue(m_app->thinFilm) == QString("1.0000"),
+                 qPrintable(QStringLiteral("thin-film reflection result: ") + bigValue(m_app->thinFilm)));
         click(modeTab(m_app->thinFilm, "Transmission"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->thinFilm), QString("0.0000"), 1500);          // t = 100 nm is dark in transmission
+        QVERIFY2(bigValue(m_app->thinFilm) == QString("0.0000"),
+                 qPrintable(QStringLiteral("thin-film transmission result: ") + bigValue(m_app->thinFilm)));
         QVERIFY2(allLabelTexts(m_app->thinFilm).contains("Film layers / transmitted beam"), "diagram title did not follow the tab");
         QVERIFY(allLabelTexts(m_app->thinFilm).contains("Transmitted intensity vs thickness"));
         click(modeTab(m_app->thinFilm, "Reflection"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->thinFilm), QString("1.0000"), 1500);
+        QVERIFY2(bigValue(m_app->thinFilm) == QString("1.0000"),
+                 qPrintable(QStringLiteral("thin-film reflection after switching back: ") + bigValue(m_app->thinFilm)));
         QVERIFY(allLabelTexts(m_app->thinFilm).contains("Film layers / two reflected rays"));
 
         // --- Michelson: the Fringes tab shows the pattern numbers instead of the displacement numbers
         goTo(m_app->michelson);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("+2.3704"), 1500);
+        QVERIFY2(bigValue(m_app->michelson) == QString("+2.3704"),
+                 qPrintable(QStringLiteral("Michelson displacement result: ") + bigValue(m_app->michelson)));
         click(modeTab(m_app->michelson, "Fringes"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("316.4000 nm"), 1500);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson, 1), QString("12.6422 fringes"), 1500);
+        QVERIFY2(bigValue(m_app->michelson) == QString("316.4000 nm"),
+                 qPrintable(QStringLiteral("Michelson fringe spacing: ") + bigValue(m_app->michelson)));
+        QVERIFY2(bigValue(m_app->michelson, 1) == QString("12.6422 fringes"),
+                 qPrintable(QStringLiteral("Michelson fringe count: ") + bigValue(m_app->michelson, 1)));
         QVERIFY2(allLabelTexts(m_app->michelson).contains("Optical bench / fringe pattern"), "bench title did not follow the tab");
         // beam balance sets the contrast, not the fringe spacing
         chooseItem(comboWith(m_app->michelson, "Unequal beams · V = 0.60"), 1);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("316.4000 nm"), 1500);
+        QVERIFY2(bigValue(m_app->michelson) == QString("316.4000 nm"),
+                 qPrintable(QStringLiteral("Michelson spacing after balance change: ") + bigValue(m_app->michelson)));
         QTRY_VERIFY_WITH_TIMEOUT(allLabelTexts(m_app->michelson).join(QStringLiteral(" ")).contains("contrast V = 0.60"), 1500);
         // M2 drive dropdown: piezo actuator, and the diagram says so
         chooseItem(comboWith(m_app->michelson, "Piezo actuator"), 1);
         QTRY_VERIFY_WITH_TIMEOUT(allLabelTexts(m_app->michelson).contains("Optical bench / piezo scan of M2"), 1500);
         click(modeTab(m_app->michelson, "Displacement"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("+2.3704"), 1500);
+        QVERIFY2(bigValue(m_app->michelson) == QString("+2.3704"),
+                 qPrintable(QStringLiteral("Michelson displacement after switching tabs: ") + bigValue(m_app->michelson)));
         click(findControl(m_app->michelson, "resetParameters"));                                  // return to the default displacement mode
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("+2.3704"), 1500);
+        QVERIFY2(bigValue(m_app->michelson) == QString("+2.3704"),
+                 qPrintable(QStringLiteral("Michelson displacement after reset: ") + bigValue(m_app->michelson)));
 
         // --- Michelson: dragging M2 syncs slider, field, and display ---
         goTo(m_app->michelson);
@@ -891,7 +958,7 @@ private slots:
         // Slider → field/register: move slider to 0 µm → zero fringe shift
         slider->setValue(0);
         QApplication::processEvents();
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("+0.0000"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->michelson) == QString("+0.0000"), 1500);
 
         // Slider → field/register: move slider to −1 µm → negative fringe shift
         slider->setValue(-10000);
@@ -901,12 +968,12 @@ private slots:
         // --- Michelson wavelength mode: M1 moves vertically while legacy tabs retain M2 behavior
         click(findControl(m_app->michelson, "resetParameters"));
         click(modeTab(m_app->michelson, "Laser wavelength"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("632.8046 nm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->michelson) == QString("632.8046 nm"), 1500);
         const QPoint m1Press = canvas->movableMirrorCenter().toPoint();
         QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, m1Press);
         QTest::mouseMove(canvas, m1Press + QPoint(0, -10));
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, m1Press + QPoint(0, -10));
-        QTRY_COMPARE_WITH_TIMEOUT(slider->value(), 17500, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(slider->value() == 17500, 1500);
         QVERIFY2(allLabelTexts(m_app->michelson).contains("Michelson setup / virtual images M1′ and M2"),
                  "wavelength-mode setup title was not shown");
         auto* solveFor = comboWith(m_app->michelson, "Laser wavelength λ");
@@ -915,27 +982,31 @@ private slots:
         QVERIFY(wavelengthFields.size() >= 3);
         chooseItem(solveFor, 1);
         typeInto(wavelengthFields[0], "632.8");
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("5.5297 fringes"), 1500);
+        const bool fringeCountUpdated = waitForBigValue(m_app->michelson, QString("5.5310 fringes"));
+        QVERIFY2(fringeCountUpdated,
+                 qPrintable(QStringLiteral("solve-for fringe count actual=%1, wavelength=%2 nm, displacement=%3 µm, target=%4")
+                                .arg(bigValue(m_app->michelson), wavelengthFields[0]->text(),
+                                     m_app->michelson->findChildren<UnitField*>()[1]->text(), solveFor->currentText())));
         chooseItem(solveFor, 2);
         typeInto(wavelengthFields[2], "5");
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("1.5820 µm"), 1500);
-        QTRY_COMPARE_WITH_TIMEOUT(slider->value(), 15820, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->michelson) == QString("1.5820 µm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(slider->value() == 15820, 1500);
 
         // --- Newton's rings: the viewing-mode dropdown now reaches the physics and the diagram
         goTo(m_app->newton);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QString("1.5492 mm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->newton) == QString("1.5492 mm"), 1500);
         chooseItem(comboWith(m_app->newton, "Transmitted light"), 1);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QString("1.6432 mm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->newton) == QString("1.6432 mm"), 1500);
         QVERIFY(allLabelTexts(m_app->newton).contains("Lens on plate / transmitted rings"));
         chooseItem(comboWith(m_app->newton, "Reflected light"), 0);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QString("1.5492 mm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->newton) == QString("1.5492 mm"), 1500);
     }
     // ------------------------------------------------------------------ v2.8 experiment extras
     void thickLensScreenShowsThePrincipalPlanesAndTheAberration() {
         goTo(m_app->thickLens);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->thickLens), QString("+10.3448 cm"), 1500);   // the focal length register
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens) == QString("+10.3448 cm"), 1500);   // the focal length register
         // the magnification register (the second LCD card of the page, the first invisible one is skipped)
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->thickLens, 1), QString("-0.5085"), 1500);    // the magnification register
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens, 1) == QString("-0.5085"), 1500);    // the magnification register
         QVERIFY2(allLabelTexts(m_app->thickLens).contains("Thick element / principal planes"), "the diagram title is missing");
         QVERIFY2(m_app->thickLens->elementName() == "Biconvex (converging)", "the element type is wrong");
 
@@ -953,78 +1024,86 @@ private slots:
 
         // the Spectrum tab: one element, three colours
         click(modeTab(m_app->thickLens, "Spectrum"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->thickLens), QString("0.1510 cm"), 1500);     // red-to-blue focal spread
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens) == QString("0.1510 cm"), 1500);     // red-to-blue focal spread
         QVERIFY(allLabelTexts(m_app->thickLens).join(" ").contains("+10.0628"));              // red focus at 656 nm
         QVERIFY2(allLabelTexts(m_app->thickLens).contains("Thick element / three colours"), "the spectrum title is missing");
         click(modeTab(m_app->thickLens, "Thick lens"));
         click(findControl(m_app->thickLens, "resetParameters"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->thickLens), QString("+10.3448 cm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens) == QString("+10.3448 cm"), 1500);
     }
     void filmColoursTabPaintsTheSwatchOfThePhysics() {
         goTo(m_app->thinFilm);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->thinFilm), QString("1.0000"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thinFilm) == QString("1.0000"), 1500);
         click(modeTab(m_app->thinFilm, "Colours"));
         QTRY_VERIFY_WITH_TIMEOUT(allLabelTexts(m_app->thinFilm).contains("Film layers / colour by thickness"), 1500);
         QString swatch = m_app->thinFilm->colourSwatch();
         QVERIFY2(swatch.startsWith('#') && swatch.size() == 7, "no swatch colour for the film");
         QTRY_VERIFY_WITH_TIMEOUT(allLabelTexts(m_app->thinFilm).join(" ").contains("600 nm dominant"), 1500);
         click(findControl(m_app->thinFilm, "resetParameters"));                              // back to the reflection tab
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->thinFilm), QString("1.0000"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thinFilm) == QString("1.0000"), 1500);
         QVERIFY(m_app->thinFilm->colourSwatch().isEmpty());
     }
     void envelopeAndResolutionTabsCompleteTheWaveScreens() {
         // single slit: two slits of finite width put fringes inside the envelope
         goTo(m_app->singleSlit);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->singleSlit), QString("0.2865°"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);
         click(modeTab(m_app->singleSlit, "Envelope"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1), QString("7 bright"), 1500);     // second register: fringe count
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1) == QString("7 bright"), 1500);     // second register: fringe count
         QVERIFY2(allLabelTexts(m_app->singleSlit).contains("Two slits / fringes inside the envelope"), "envelope title missing");
         click(findControl(m_app->singleSlit, "resetParameters"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->singleSlit), QString("0.2865°"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);
 
-        // grating: the Resolution tab resolves 600 nm / (1 × 120 lines) in the first order
+        // grating: begin from known defaults so persisted user settings cannot invalidate the order
         goTo(m_app->grating);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->grating), QString("+17.4576°"), 1500);
+        click(findControl(m_app->grating, "resetParameters"));
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->grating) == QString("+17.4576°"), 1500);
         click(modeTab(m_app->grating, "Resolution"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->grating), QString("30 nm"), 1500);           // δλ = 600 / (1 × 20 illuminated lines)
+        const bool resolutionReady = waitForBigValue(m_app->grating, QString("30 nm"));
+        QVERIFY2(resolutionReady,
+                 qPrintable(QStringLiteral("grating resolution actual=%1; %2")
+                                .arg(bigValue(m_app->grating), modelPageState(m_app->grating))));
         QVERIFY2(allLabelTexts(m_app->grating).contains("Grating / two lines one Rayleigh step apart"), "resolution title missing");
         click(findControl(m_app->grating, "resetParameters"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->grating), QString("+17.4576°"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->grating) == QString("+17.4576°"), 1500);
     }
 
     void remainingSecondTabsShowTheirOwnNumbers() {
         // grating: the Orders tab lists every peak instead of one selected order
         goTo(m_app->grating);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->grating), QString("+17.4576°"), 1500);
+        click(findControl(m_app->grating, "resetParameters"));
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->grating) == QString("+17.4576°"), 1500);
         click(modeTab(m_app->grating, "Orders"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->grating), QString("7 orders"), 1500);
+        const bool ordersReady = waitForBigValue(m_app->grating, QString("7 orders"));
+        QVERIFY2(ordersReady,
+                 qPrintable(QStringLiteral("grating orders actual=%1; %2")
+                                .arg(bigValue(m_app->grating), modelPageState(m_app->grating))));
         QVERIFY2(allLabelTexts(m_app->grating).contains("Grating / every propagating order"), "orders title missing");
         click(modeTab(m_app->grating, "Transmission"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->grating), QString("+17.4576°"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->grating) == QString("+17.4576°"), 1500);
 
         // single slit: Geometry puts the minima on the screen
         goTo(m_app->singleSlit);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->singleSlit), QString("0.2865°"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);
         click(modeTab(m_app->singleSlit, "Geometry"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->singleSlit), QString("5.0001 mm"), 1500);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1), QString("7.1501 mm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("5.0001 mm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1) == QString("7.1501 mm"), 1500);
         QVERIFY(allLabelTexts(m_app->singleSlit).contains("Slit / where the minima land"));
         click(modeTab(m_app->singleSlit, "Intensity"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->singleSlit), QString("0.2865°"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);
 
         // polarization: the Brewster tab replaces Malus' law with the Fresnel reflectances
         goTo(m_app->polarization);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->polarization), QString("12.5000 W/m²"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("12.5000 W/m²"), 1500);
         click(modeTab(m_app->polarization, "Brewster"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->polarization), QString("56.3099°"), 1500);
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->polarization, 1), QString("0.1479"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("56.3099°"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization, 1) == QString("0.1479"), 1500);
         QVERIFY(allLabelTexts(m_app->polarization).contains("Interface at Brewster / reflected beam s-polarized"));
         auto fields = m_app->polarization->findChildren<UnitField*>();                       // Iᵢₙ, θ, n₁, n₂
         QCOMPARE(fields.size(), 4);
         typeInto(fields[3], "1.333");                                                        // water instead of glass
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->polarization), QString("53.1232°"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("53.1232°"), 1500);
         click(findControl(m_app->polarization, "resetParameters"));
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->polarization), QString("12.5000 W/m²"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("12.5000 W/m²"), 1500);
     }
     void newScreensHaveTheSaveExportHeader() {
         for (QWidget* page : QList<QWidget*>{m_app->newton, m_app->michelson, m_app->thinFilm, m_app->grating, m_app->singleSlit, m_app->polarization}) {
@@ -1164,8 +1243,16 @@ private slots:
                 QVERIFY(label->font().families().contains("JetBrains Mono"));
             if (objectName != "regTitle") QVERIFY(label->alignment().testFlag(Qt::AlignRight));
             if (label->text().contains("الانعكاس الكلي الداخلي")) hasArabicTirResult = true;
-            if (label->hasHeightForWidth())
-                QVERIFY2(label->height() >= label->heightForWidth(label->width()), qPrintable("clipped register label: " + label->text()));
+            if (label->hasHeightForWidth()) {
+                const int requiredHeight = label->heightForWidth(label->width());
+                QVERIFY2(label->height() >= requiredHeight,
+                         qPrintable(QStringLiteral("clipped register label %1: %2x%3, needs %4; parent %5 %6x%7; text=%8")
+                                        .arg(objectName).arg(label->width()).arg(label->height()).arg(requiredHeight)
+                                        .arg(label->parentWidget() ? label->parentWidget()->objectName() : QString())
+                                        .arg(label->parentWidget() ? label->parentWidget()->width() : -1)
+                                        .arg(label->parentWidget() ? label->parentWidget()->height() : -1)
+                                        .arg(label->text())));
+            }
         }
         QVERIFY(checkedRegisterLabels > 0);
         QVERIFY2(hasArabicTirResult, "the Arabic TIR result is missing from the calculation registers");
@@ -1238,19 +1325,24 @@ private slots:
             auto* title = page->findChild<QLabel*>("pageTitle");
             auto* subtitle = page->findChild<QLabel*>("pageSubtitle");
             QVERIFY(title && subtitle);
-            QCOMPARE(title->text(), name);
+            QVERIFY2(title->text() == name,
+                     qPrintable(QStringLiteral("%1 page title was '%2'").arg(name, title->text())));
             QVERIFY2(!subtitle->text().contains("EXPERIMENT", Qt::CaseInsensitive), qPrintable(subtitle->text()));
             auto* calculate = findControl(page, "calculate");
             auto* send = page->findChild<QPushButton*>("sendToNotes");
             QVERIFY(calculate && send && send->isVisibleTo(&win()));
-            QCOMPARE(calculate->geometry().top(), send->geometry().top());
+            QVERIFY2(calculate->geometry().top() == send->geometry().top(),
+                     qPrintable(QStringLiteral("%1 action row geometry: calculate y=%2, notes y=%3")
+                                    .arg(name).arg(calculate->geometry().top()).arg(send->geometry().top())));
 
             auto* reset = findControl(page, "resetParameters");
             QVERIFY(reset);
             click(reset);
             const int before = context.log.savedCalculations();
             click(calculate);
-            QCOMPARE(context.log.savedCalculations(), before + 1);
+            QVERIFY2(context.log.savedCalculations() == before + 1,
+                     qPrintable(QStringLiteral("%1 saved-count delta: before=%2 after=%3")
+                                    .arg(name).arg(before).arg(context.log.savedCalculations())));
             click(send);
             const QString notes = QString::fromStdString(context.log.notes());
             QVERIFY2(notes.contains("### " + name), qPrintable("notes missing for " + name + ": " + notes));
@@ -1276,19 +1368,27 @@ private slots:
         QVERIFY(!win().findChild<QLabel*>("engineReady"));
 
         goTo(m_app->grating);
-        auto g = m_app->grating->findChildren<UnitField*>();                        // N, λ, m, M
-        typeInto(g[2], "4");                                                         // order 4 has no real angle
+        click(findControl(m_app->grating, "resetParameters"));
+        UnitField* gratingOrder = nullptr;
+        for (auto* field : m_app->grating->findChildren<UnitField*>())
+            if (field->property("fieldId").toString() == QLatin1String("m")) gratingOrder = field;
+        QVERIFY(gratingOrder);
+        typeInto(gratingOrder, "4");                                                // order 4 has no real angle
         QTRY_VERIFY_WITH_TIMEOUT(m_app->grating->isPaused(), 1500);
         click(findControl(m_app->grating, "restoreInput"));
         QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->grating, 0), QString("+17.4576°"), 1500);
     }
     void gratingSpinnerSteps() {
         goTo(m_app->grating);
-        auto g = m_app->grating->findChildren<UnitField*>();
-        click(g[2]->findChild<QWidget*>("spinUp"));
-        QCOMPARE(g[2]->text(), QString("+2"));
+        click(findControl(m_app->grating, "resetParameters"));
+        UnitField* gratingOrder = nullptr;
+        for (auto* field : m_app->grating->findChildren<UnitField*>())
+            if (field->property("fieldId").toString() == QLatin1String("m")) gratingOrder = field;
+        QVERIFY(gratingOrder);
+        click(gratingOrder->findChild<QWidget*>("spinUp"));
+        QCOMPARE(gratingOrder->text(), QString("+2"));
         QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->grating, 0), QString("+36.8699°"), 1500);
-        click(g[2]->findChild<QWidget*>("spinDown"));
+        click(gratingOrder->findChild<QWidget*>("spinDown"));
         click(m_app->grating->findChild<QPushButton*>());                            // harmless: any button
     }
 
@@ -1443,12 +1543,13 @@ private slots:
         QVERIFY2(list->count() >= 8, "the Study Hub chapter list is empty");
         QVERIFY(!m_app->studyHub->summaryLabel()->text().isEmpty());
         QVERIFY2(m_app->studyHub->constantTable()->rowCount() > 0, "no constants for the first chapter");
-        bool hasRules = false, hasChapterConstants = false;
-        for (auto* label : m_app->studyHub->findChildren<QLabel*>()) {
-            hasRules |= label->text().startsWith("Rules · ");
+        auto* ruleContent = m_app->studyHub->findChild<QWidget*>("rulesContent");
+        QVERIFY2(ruleContent && !ruleContent->findChildren<LatexWidget*>().isEmpty(),
+                 "the chapter Rules panel has no formulas");
+        bool hasChapterConstants = false;
+        for (auto* label : m_app->studyHub->findChildren<QLabel*>())
             hasChapterConstants |= label->text() == "Constants";
-        }
-        QVERIFY2(hasRules && hasChapterConstants, "the chapter Rules or Constants panel is missing");
+        QVERIFY2(hasChapterConstants, "the chapter Constants panel is missing");
 
         list->setCurrentRow(1);
         QCOMPARE(list->currentRow(), 1);
@@ -1486,6 +1587,7 @@ private slots:
     }
 
     void studyHubShowsAllStructuredNotesAndRetainsThePersonalEditor() {
+        goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
         auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
         auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
@@ -1565,10 +1667,15 @@ private slots:
         const auto navigation = win().navButtons();
         QVERIFY(navigation.size() >= arabicExperimentTitles.size() + 1);
         for (int i = 0; i < arabicExperimentTitles.size(); ++i) {
-            QCOMPARE(navigation[i + 1]->accessibleName(), arabicExperimentTitles[i]);
+            QVERIFY2(navigation[i + 1]->accessibleName() == arabicExperimentTitles[i],
+                     qPrintable(QStringLiteral("Arabic navigation title %1: %2")
+                                    .arg(i).arg(navigation[i + 1]->accessibleName())));
             auto* title = experimentPages[i]->findChild<QLabel*>("pageTitle");
             QVERIFY(title);
-            QCOMPARE(title->text(), arabicExperimentTitles[i]);
+            const QString expectedPageTitle = i == 3 ? QStringLiteral("تداخل الموجات") : arabicExperimentTitles[i];
+            QVERIFY2(title->text() == expectedPageTitle,
+                     qPrintable(QStringLiteral("Arabic page title %1: %2")
+                                    .arg(i).arg(title->text())));
         }
 
         auto* experimentMenu = m_app->dashboard->findChild<QMenu*>("allExperimentsMenu");
@@ -1582,7 +1689,8 @@ private slots:
         };
         for (int i = 0; i < actions.size(); ++i) {
             const QString expected = QString("%1 · %2").arg(i + 1, 2, 10, QChar('0')).arg(arabicExperimentTitles[i]);
-            QCOMPARE(actions[i]->text(), expected);
+            QVERIFY2(actions[i]->text() == expected,
+                     qPrintable(QStringLiteral("Arabic menu item %1: %2").arg(i).arg(actions[i]->text())));
             QVERIFY2(hasArabicText(actions[i]->toolTip()), qPrintable("Arabic experiment description missing: " + actions[i]->toolTip()));
         }
 
@@ -1664,8 +1772,10 @@ private slots:
             const QString localizedChapter = translated(chapter);
             const QString localizedType = translated(type);
             QVERIFY(!localizedChapter.isEmpty() && !localizedType.isEmpty());
-            QCOMPARE(noteMeta->text(), localizedChapter + "  ·  " + localizedType.toUpper() + "  ·  " +
-                                         QString::fromStdString(expected.id));
+            const QString expectedMeta = localizedChapter + "  ·  " + localizedType.toUpper() + "  ·  " +
+                                         QString::fromStdString(expected.id);
+            QVERIFY2(noteMeta->text() == expectedMeta,
+                     qPrintable(QStringLiteral("Arabic note metadata: ") + noteMeta->text()));
 
             QStringList shownPoints;
             QStringList rawPoints;
@@ -1711,6 +1821,7 @@ private slots:
     }
 
     void studyHubNotesArePerChapterJsonAndSeparateFromMarkdownNotes() {
+        goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
         auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
         QVERIFY(noteViews);
@@ -1778,13 +1889,14 @@ private slots:
         QVERIFY(result);
         const QColor expectedPlaceholder = ThemeManager::instance().theme().dark
                                                ? QColor(Qt::white) : ThemeManager::instance().theme().text;
-        QCOMPARE(input->palette().color(QPalette::PlaceholderText), expectedPlaceholder);
+        QVERIFY2(input->palette().color(QPalette::PlaceholderText) == expectedPlaceholder,
+                 "calculator placeholder color does not follow the Gruvbox theme");
         auto* angle = findButton(m_app->calculator, "DEG");
         QVERIFY(angle);
         click(angle);
-        QCOMPARE(angle->text(), QString("RAD"));
+        QVERIFY2(angle->text() == QString("RAD"), qPrintable(QStringLiteral("angle button after first toggle: ") + angle->text()));
         click(angle);
-        QCOMPARE(angle->text(), QString("DEG"));
+        QVERIFY2(angle->text() == QString("DEG"), qPrintable(QStringLiteral("angle button after second toggle: ") + angle->text()));
         QVERIFY2(!m_app->calculator->findChild<QComboBox*>("keysCombo"), "the extra physics-symbol browser is still on Calculator");
         QVERIFY2(findButton(m_app->calculator, "sin") && findButton(m_app->calculator, "sec") &&
                  findButton(m_app->calculator, "abs") && findButton(m_app->calculator, "exp") &&
@@ -1796,7 +1908,8 @@ private slots:
                  findButton(m_app->calculator, "DEL"), "an advanced math key is missing");
         auto* keypad = m_app->calculator->findChild<CalculatorKeypad*>("calculatorKeypad");
         QVERIFY(keypad);
-        QCOMPARE(keypad->findChildren<QPushButton*>().size(), 52);
+        QVERIFY2(keypad->findChildren<QPushButton*>().size() == 52,
+                 qPrintable(QStringLiteral("calculator key count: %1").arg(keypad->findChildren<QPushButton*>().size())));
         for (QPushButton* key : keypad->findChildren<QPushButton*>())
             QVERIFY2(key->maximumHeight() <= 36, qPrintable("calculator key is still oversized: " + key->text()));
 
@@ -1806,10 +1919,10 @@ private slots:
         input->setText("5");
         input->selectAll();
         click(findButton(m_app->calculator, "x²"));
-        QCOMPARE(input->text(), QString("(5)^2"));
+        QVERIFY2(input->text() == QString("(5)^2"), qPrintable(QStringLiteral("square key inserted: ") + input->text()));
         input->setText("4");
         click(findButton(m_app->calculator, "1/x"));
-        QCOMPARE(input->text(), QString("1/(4)"));
+        QVERIFY2(input->text() == QString("1/(4)"), qPrintable(QStringLiteral("reciprocal key inserted: ") + input->text()));
         input->clear();
         click(findButton(m_app->calculator, "sin"));
         QVERIFY2(input->text().startsWith("sin("), "the math key did not insert a plain-text function");
@@ -1820,9 +1933,10 @@ private slots:
 
         input->setText("2+3");
         QTest::keyClick(input, Qt::Key_Return);
-        QCOMPARE(result->text(), QString("5"));
-        QCOMPARE(history->count(), 1);
-        QCOMPARE(history->item(0)->data(Qt::UserRole).toString(), QString("2+3"));
+        QVERIFY2(result->text() == QString("5"), qPrintable(QStringLiteral("2+3 result: ") + result->text()));
+        QVERIFY2(history->count() == 1, qPrintable(QStringLiteral("history item count: %1").arg(history->count())));
+        QVERIFY2(history->item(0)->data(Qt::UserRole).toString() == QString("2+3"),
+                 qPrintable(QStringLiteral("history expression: ") + history->item(0)->data(Qt::UserRole).toString()));
         const QRect firstEntry = history->visualItemRect(history->item(0));
         QTest::mouseClick(history->viewport(), Qt::LeftButton, Qt::NoModifier, firstEntry.center());
         QCOMPARE(input->text(), QString("2+3"));

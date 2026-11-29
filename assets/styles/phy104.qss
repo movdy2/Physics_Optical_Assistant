@@ -8,7 +8,6 @@
 QMainWindow, QWidget#pageArea, QWidget {
     background: @bg@;
     color: @text@;
-    font-family: 'Inter', 'Noto Sans Arabic', 'DejaVu Sans', 'Segoe UI', 'Arial';
     font-size: 12px;
     selection-background-color: @accentPrimary@;
     selection-color: @bg@;
@@ -293,7 +292,7 @@ QLineEdit#lcdInput {
     border-radius: 6px;
     padding: 6px 10px;
     min-height: 32px;
-    font-family: 'JetBrains Mono';
+    font-family: 'Inter', 'Noto Sans Arabic', 'DejaVu Sans', 'Segoe UI', 'Arial';
     font-size: 14px;
 }
 
@@ -304,7 +303,7 @@ QLineEdit#lcdInput:focus {
 QLabel#lcdResult {
     background: transparent;
     color: @accentAmber@;
-    font-family: 'JetBrains Mono';
+    font-family: 'Inter', 'Noto Sans Arabic', 'DejaVu Sans', 'Segoe UI', 'Arial';
     font-size: 28px;
     font-weight: 700;
 }
@@ -346,7 +345,6 @@ QPushButton#calcEquals {
     border-radius: 5px;
     padding: 1px 4px;
     min-height: 30px;
-    max-height: 36px;
     font-size: 11px;
 }
 

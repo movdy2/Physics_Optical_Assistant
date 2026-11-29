@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLayout>
 #include <QRegularExpression>
 #include <QSet>
 #include <QVector>
@@ -77,7 +78,7 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Lenses & Mirrors"), QStringLiteral("العدسات والمرايا")},
         {QStringLiteral("Prisms"), QStringLiteral("الموشورات")},
         {QStringLiteral("Wave Interference (Double-Slit)"), QStringLiteral("تداخل الموجات (الشق المزدوج)")},
-        {QStringLiteral("Wave Interference"), QStringLiteral("تداخل الموجات")},
+        {QStringLiteral("Wave Interference"), QStringLiteral("تداخل الموجات (الشق المزدوج)")},
         {QStringLiteral("Polarization (Malus & Brewster)"), QStringLiteral("الاستقطاب (مالوس وبروستر)")},
         {QStringLiteral("Single-Slit Diffraction"), QStringLiteral("حيود الشق الواحد")},
         {QStringLiteral("Diffraction Grating"), QStringLiteral("محزوز الحيود")},
@@ -86,6 +87,8 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Newton's Rings"), QStringLiteral("حلقات نيوتن")},
         {QStringLiteral("Thick Lens & Aberration"), QStringLiteral("العدسة السميكة والزيغ")},
         {QStringLiteral("Notes"), QStringLiteral("الملاحظات")},
+        {QStringLiteral("# Lab notes\n\n## Refraction & TIR\n\n### Snell's law\n- $n₁ sin θ₁ = n₂ sin θ₂$\n- compare the fitted index with the reference value\n\n#### Exam warning\nAngles are measured from the normal, not from the surface.\n"),
+         QStringLiteral("# ملاحظات المختبر\n\n## الانكسار والانعكاس الكلي الداخلي\n\n### قانون سنيل\n- $n₁ sin θ₁ = n₂ sin θ₂$\n- قارن معامل الانكسار المستخرج بالقيمة المرجعية\n\n#### تنبيه للاختبار\nتُقاس الزوايا من العمود المقام، لا من السطح.\n")},
         {QStringLiteral("Equation Lab"), QStringLiteral("مختبر المعادلات")},
         {QStringLiteral("Study Hub"), QStringLiteral("مركز الدراسة")},
         {QStringLiteral("Formula Solver"), QStringLiteral("محلّل المعادلات")},
@@ -141,6 +144,7 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Calculate &&\nSimulate"), QStringLiteral("احسب وحاكِ")},
         {QStringLiteral("Send to\nNotes"), QStringLiteral("إرسال إلى\nالملاحظات")},
         {QStringLiteral("Solve"), QStringLiteral("حل")},
+        {QStringLiteral("Solved"), QStringLiteral("تم الحل")},
         {QStringLiteral("Clear"), QStringLiteral("مسح")},
         {QStringLiteral("Generate summary"), QStringLiteral("إنشاء ملخص")},
         {QStringLiteral("Close (Esc)"), QStringLiteral("إغلاق (Esc)")},
@@ -681,10 +685,13 @@ void LanguageManager::translateWidget(QWidget* widget) {
         // Only the untouched app-provided starter note is eligible for localization. Once the
         // student edits it, the flag is cleared and their authored content is never rewritten.
         if (edit->property("i18nBuiltinContent").toBool()) {
-            update(edit, "plainText", edit->toPlainText(), [edit](const QString& v) {
+            const QString source = edit->property("i18nBuiltinSource").toString();
+            const QString translated = text(source.isEmpty() ? edit->toPlainText() : source);
+            edit->setProperty("i18nBuiltinLastText", translated);
+            if (translated != edit->toPlainText()) {
                 const QSignalBlocker blocker(edit);
-                edit->setPlainText(v);
-            });
+                edit->setPlainText(translated);
+            }
         }
     }
 
@@ -797,6 +804,7 @@ void LanguageManager::apply(QWidget* root) {
     }
     m_applying = false;
     root->updateGeometry();
+    if (QLayout* layout = root->layout()) layout->activate();
     root->update();
 }
 

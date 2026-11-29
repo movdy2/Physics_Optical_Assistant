@@ -10,7 +10,7 @@
   </property>
   <property name="windowTitle"><string/></property>
   <widget class="QWidget" name="central">
-   <layout class="QHBoxLayout" name="rootLayout">
+   <layout class="QHBoxLayout" name="rootLayout" stretch="0,1">
     <property name="spacing"><number>0</number></property>
     <property name="leftMargin"><number>0</number></property>
     <property name="topMargin"><number>0</number></property>
@@ -21,7 +21,7 @@
       <property name="minimumSize"><size><width>224</width><height>0</height></size></property>
       <property name="maximumSize"><size><width>224</width><height>16777215</height></size></property>
       <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
-      <layout class="QVBoxLayout" name="sidebarLayout">
+      <layout class="QVBoxLayout" name="sidebarLayout" stretch="0,1,0">
        <property name="spacing"><number>0</number></property>
        <property name="leftMargin"><number>0</number></property>
        <property name="topMargin"><number>0</number></property>
@@ -91,7 +91,7 @@
           </layout>
          </widget>
         </widget>
-        <property name="stretch"><number>1</number></property>
+
        </item>
        <item>
         <widget class="QWidget" name="sidebarFooter">
@@ -109,7 +109,7 @@
             <item><widget class="QLabel" name="sidebarCount"><property name="text"><string>00</string></property></widget></item>
            </layout>
           </item>
-          <item><widget class="QLabel" name="engineReady"><property name="text"><string>● ENGINE READY</string></property></widget></item>
+          <item><widget class="QLabel" name="engineStatusIndicator"><property name="text"><string>● ENGINE READY</string></property></widget></item>
          </layout>
         </widget>
        </item>
@@ -120,7 +120,7 @@
      <widget class="QStackedWidget" name="pageStack">
       <property name="currentIndex"><number>-1</number></property>
      </widget>
-     <property name="stretch"><number>1</number></property>
+
     </item>
    </layout>
   </widget>
