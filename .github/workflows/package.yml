@@ -180,8 +180,25 @@ jobs:
           package="$(find packaging/aur -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)"
           test -n "$package"
           pacman -U --noconfirm "$package"
+          test -x /usr/bin/PHY104OpticalAssistant
+          ldd /usr/bin/PHY104OpticalAssistant | tee /tmp/phy104-ldd.txt
+          if grep -q 'not found' /tmp/phy104-ldd.txt; then
+            echo "::error title=Arch package::The installed application has unresolved shared libraries."
+            exit 1
+          fi
           install -d -o builder -g builder /tmp/phy104-arch-smoke
-          su builder -c 'QT_QPA_PLATFORM=offscreen /usr/bin/PHY104OpticalAssistant --screenshots /tmp/phy104-arch-smoke'
+          set +e
+          launch_output="$(su builder -c 'QT_QPA_PLATFORM=offscreen /usr/bin/PHY104OpticalAssistant --screenshots /tmp/phy104-arch-smoke' 2>&1)"
+          launch_status=$?
+          set -e
+          if [ "$launch_status" -ne 0 ]; then
+            echo "$launch_output"
+            while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              echo "::error title=Arch app launch::$line"
+            done <<< "$launch_output"
+            exit "$launch_status"
+          fi
           test -s /tmp/phy104-arch-smoke/dashboard_arabic.png
 
   arch-appimage-smoke:

@@ -249,6 +249,7 @@ private slots:
         auto* navigation = win().findChild<QScrollArea*>("navigationScroll");
         QVERIFY(navigation);
         for (QPushButton* b : buttons) {
+            if (b->isHidden()) continue; // Formula Solver and Export are intentionally non-sidebar pages.
             navigation->ensureWidgetVisible(b, 4, 4);
             QApplication::processEvents();
             click(b);
@@ -2107,7 +2108,8 @@ private slots:
         goTo(m_app->notes);
         auto* workspace = m_app->notes->findChild<MarkdownWorkspace*>();
         QVERIFY(workspace);
-        QVERIFY2(!m_app->notes->findChild<QToolButton*>("exportMenu"), "Notes still exposes the shared export menu");
+        auto* notesExport = m_app->notes->findChild<QToolButton*>("exportMenu");
+        QVERIFY2(notesExport && notesExport->isHidden(), "Notes must keep the shared export action hidden");
         auto* splitter = workspace->findChild<QSplitter*>();
         QVERIFY(splitter);
         QCOMPARE(splitter->orientation(), Qt::Horizontal);
