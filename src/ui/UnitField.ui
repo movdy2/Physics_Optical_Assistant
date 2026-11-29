@@ -5,7 +5,7 @@
   <property name="minimumSize"><size><width>0</width><height>32</height></size></property>
   <property name="maximumSize"><size><width>16777215</width><height>32</height></size></property>
   <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
-  <layout class="QHBoxLayout" name="fieldLayout">
+  <layout class="QHBoxLayout" name="fieldLayout" stretch="1,0,0,0">
    <property name="spacing"><number>6</number></property>
    <property name="leftMargin"><number>10</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>4</number></property><property name="bottomMargin"><number>0</number></property>
    <item>
@@ -14,7 +14,7 @@
      <property name="layoutDirection"><enum>Qt::LeftToRight</enum></property>
      <property name="alignment"><set>Qt::AlignLeft|Qt::AlignVCenter</set></property>
     </widget>
-    <property name="stretch"><number>1</number></property>
+
    </item>
    <item>
     <widget class="QLabel" name="unitLabel">
