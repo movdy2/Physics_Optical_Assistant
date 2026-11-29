@@ -4,8 +4,8 @@
 
 - Add Linux ASan/UBSan CI coverage, explicit `.phy` schema migrations to version 7, and a privacy-conscious save-diagnostic-report action.
 - Improve keyboard focus and accessible names on core navigation and status controls; add keyboard/accessibility regression tests.
-- Simplify the sidebar by removing Formula Solver and Export shortcuts while retaining their pages; make Notes a headerless, full-height editor/preview split with no export action.
-- Restyle the scientific input as a Gruvbox calculator keypad with Greek, Math operators, and Functions tabs; float it over Notes rather than reducing the writing area.
+- Simplify the sidebar by removing Formula Solver and Export shortcuts while retaining their pages; make Notes a full-height editor/preview split with Save available and no visible export action.
+- Restyle the scientific input as a Gruvbox calculator keypad with Greek, Math operators, Functions, and a curated Variables tab; float it over Notes rather than reducing the writing area. Trim the Variables tab to 30 commonly used PHY104 optics symbols.
 - Smooth Prism, Lens, Mirror, and Newton's Rings diagrams with antialiasing and subtle Gruvbox grids; improve canvas sizing, Newton control-column width, help-button placement, ring scale, and panel spacing.
 
 ## [v3.6.0]

@@ -263,7 +263,8 @@ QWidget* MarkdownWorkspace::buildToolbar() {
         auto* line = new QFrame;
         line->setFrameShape(QFrame::VLine);
         line->setFixedHeight(18);
-        line->setStyleSheet(QString(" ") + ThemeManager::instance().theme().border.name() + ";");
+        line->setStyleSheet(QString("background-color: %1; border: none;")
+                                .arg(ThemeManager::instance().theme().border.name()));
         row->addSpacing(2);
         row->addWidget(line);
         row->addSpacing(2);
