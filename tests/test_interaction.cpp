@@ -226,8 +226,8 @@ private slots:
             for (UnitField* field : page->findChildren<UnitField*>()) {
                 QPushButton* pasteButton = field->findChild<QPushButton*>(QStringLiteral("pasteButton"));
                 QVERIFY(pasteButton);
-                QVERIFY2(pasteButton->isHidden(), qPrintable(QStringLiteral("experiment field still shows paste button: %1")
-                                                                 .arg(field->objectName())));
+                QVERIFY2(pasteButton->isHidden(), qPrintable(QStringLiteral("experiment field still shows paste button: %1 / %2")
+                                                                 .arg(page->experimentName(), field->objectName())));
                 ++checkedFields;
             }
         }

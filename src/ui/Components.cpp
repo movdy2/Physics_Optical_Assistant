@@ -45,6 +45,7 @@ void clearLayout(QLayout* layout) {
 }
 
 QWidget* labeled(const QString& label, QWidget* field) {
+    if (auto* unitField = qobject_cast<UnitField*>(field)) unitField->setPasteButtonVisible(false);
     auto* w = new QWidget;
     auto* l = new QVBoxLayout(w);
     l->setContentsMargins(0, 0, 0, 0);
