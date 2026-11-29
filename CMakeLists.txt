@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(PHY104OpticalAssistant VERSION 3.0.9 LANGUAGES CXX)
+project(PHY104OpticalAssistant VERSION 3.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,7 +22,7 @@ endif()
 # Version / build identity (used by the About dialog and version.json)
 # ------------------------------------------------------------------
 set(PHY104_VERSION_MAJOR 3)
-set(PHY104_VERSION_MINOR 0)
+set(PHY104_VERSION_MINOR 6)
 set(PHY104_VERSION_PATCH 0)
 
 # Git commit hash (empty if not a git repo or no commits)
