@@ -24,25 +24,25 @@
 
 ![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/readme-cover.png)
 
-## Download v3.0.9
+## Download v3.6.0
 
-| Platform | Download |
-|---|---|
-| **Windows x64 installer** | [PHY104 Optical Assistant Setup](https://github.com/movdy2/phy104-sim/releases/download/v3.0.9/PHY104OpticalAssistant-3.0.9-Windows-x64-Setup.exe) |
-| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/phy104-sim/releases/download/v3.0.9/PHY104OpticalAssistant-3.0.9-Windows-x64-portable.zip) |
-| **Linux x86_64** | [AppImage](https://github.com/movdy2/phy104-sim/releases/download/v3.0.9/PHY104OpticalAssistant-3.0.9-Linux-x86_64.AppImage) |
+| Platform | Download | SHA-256 |
+|---|---|---|
+| **Windows x64 installer** | [Setup](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Windows-x64-Setup.exe) | [Checksum file](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt) |
+| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Windows-x64-portable.zip) | [Checksum file](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt) |
+| **Linux x86_64** | [AppImage](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Linux-x86_64.AppImage) | [Checksum file](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt) |
 
-See the [v3.0.9 release page](https://github.com/movdy2/phy104-sim/releases/tag/v3.0.9) for all files and release notes.
+The release page has the full [v3.6.0 notes and downloads](https://github.com/movdy2/phy104-sim/releases/tag/v3.6.0). `SHA256SUMS.txt` contains a SHA-256 digest for each download; verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
 
 ### Installation
 
-- **Windows installer:** download and run the Setup `.exe`.
+- **Windows installer:** download and run the Setup `.exe`. The installer is not code-signed, so Microsoft Defender SmartScreen may show an “unknown publisher” or “Windows protected your PC” warning. This is expected; verify the download using the SHA-256 checksum and only proceed if it came from this official release.
 - **Windows portable:** extract the ZIP, then run `PHY104OpticalAssistant.exe` from the extracted folder. The ZIP includes the Qt runtime and application data; the executable should not be separated from those files.
 - **Linux:** download the AppImage, make it executable, and run it:
 
   ```sh
-  chmod +x PHY104OpticalAssistant-3.0.9-Linux-x86_64.appimage
-  ./PHY104OpticalAssistant-3.0.9-Linux-x86_64.appimage
+  chmod +x PHY104OpticalAssistant-3.6.0-Linux-x86_64.AppImage
+  ./PHY104OpticalAssistant-3.6.0-Linux-x86_64.AppImage
   ```
 
   The AppImage is smoke-tested on Arch Linux. For normal AppImage mounting on Arch, install FUSE 2 and the runtime libraries if needed:
