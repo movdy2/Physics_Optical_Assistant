@@ -2,9 +2,11 @@
 #include "AppContext.h"
 #include "FormulaListDelegate.h"
 #include "LatexRenderer.h"
+#include "LanguageManager.h"
 
 #include "ThemeManager.h"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QFrame>
@@ -355,6 +357,7 @@ void SolverPage::showFormula(const Formula& formula) {
     for (const auto& var : formula.variables) {
         auto* edit = new QLineEdit(QString::fromStdString(var.defaultValue));
         edit->setObjectName("lcdInput");
+        edit->setFont(qApp->font());
         edit->setLayoutDirection(Qt::LeftToRight);                 // keep variables and scientific notation readable in Arabic UI
         const auto ov = formula.unitOverrides.find(var.id);
         const std::string unit = ov != formula.unitOverrides.end() ? ov->second : var.unit;
@@ -415,7 +418,8 @@ void SolverPage::onSolve() {
         return;
     }
 
-    setStatus("Ok", QString(" ") + QString::fromStdString(r.checkSummary));
+    setStatus("Ok", LanguageManager::instance().text("Solved") + QString(" · ") +
+                       QString::fromStdString(r.checkSummary));
     m_answer->setLatex(QString::fromStdString(r.answerLatex));
     m_answer->setInkColor(ThemeManager::instance().theme().lime);
     m_answer->show();

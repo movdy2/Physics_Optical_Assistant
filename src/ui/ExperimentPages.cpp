@@ -1014,7 +1014,7 @@ void PrismsPage::apply(bool record) {
 
 // ============================================================================ Wave interference
 WavePage::WavePage(AppContext* ctx, QWidget* parent)
-    : ExperimentPage("Wave Interference", "Young's double-slit experiment · coherent monochromatic light", "Wave Interference", ctx, parent) {
+    : ExperimentPage("Wave Interference", "Young's double-slit · coherent monochromatic light", "Wave Interference", ctx, parent) {
     setCompactLayout();
     auto cols = addThreeColumns(232, 250);
     auto* row = qobject_cast<QHBoxLayout*>(content()->itemAt(content()->count() - 1)->layout());
@@ -1045,8 +1045,6 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::slitWidth), m_slitWidth);
     m_intensityRatio = new UnitField;  m_intensityRatio->setSpinner(true, 0.01);
     m_intensityRatio->setObjectName(FieldIds::intensityRatio);
-    for (UnitField* field : {m_lambda, m_d, m_L, m_order, m_sigmaLambda, m_sigmaD, m_sigmaL, m_slitWidth, m_intensityRatio})
-        field->setPasteButtonVisible(false);
     bind(QString::fromLatin1(FieldIds::intensityRatio), m_intensityRatio);
     m_chkExact = new QCheckBox("Exact formula y = L tan(asin(mλ/d))");  m_chkExact->setObjectName("rayToggle");
     m_chkEnvelope = new QCheckBox("Show diffraction envelope");  m_chkEnvelope->setObjectName("rayToggle");

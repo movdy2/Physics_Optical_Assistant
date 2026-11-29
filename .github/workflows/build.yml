@@ -201,7 +201,39 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath ctest.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Replay failing Windows interaction tests
+        if: failure()
+        shell: pwsh
+        timeout-minutes: 4
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $testExe = Get-ChildItem -Path build -Filter test_interaction.exe -Recurse | Select-Object -First 1
+          if (-not $testExe) {
+            Write-Host "::error title=diagnostic::Could not locate test_interaction.exe for a verbose replay"
+            exit 0
+          }
+          Write-Host "::notice title=diagnostic::Replaying $($testExe.FullName) with QtTest output captured to a file"
+          & $testExe.FullName -v1 -o "interaction-replay.txt,txt"
+          $replayExit = $LASTEXITCODE
+          Write-Host "::notice title=diagnostic::Verbose interaction replay exited with $replayExit"
+          if (Test-Path "interaction-replay.txt") {
+            $replayFailures = @(Select-String -Path "interaction-replay.txt" -Pattern "FAIL!|QFATAL|Totals:" -Context 0,4)
+            if ($replayFailures.Count -gt 0) {
+              foreach ($failure in $replayFailures) {
+                Write-Host "::error title=Qt interaction replay::$($failure.Line)"
+                foreach ($contextLine in $failure.Context.PostContext) {
+                  if ($contextLine.Trim()) { Write-Host "::error title=Qt interaction context::$contextLine" }
+                }
+              }
+            } else {
+              Get-Content "interaction-replay.txt" -Tail 30 | Where-Object { $_.Trim() } |
+                ForEach-Object { Write-Host "::error title=Qt interaction replay::$($_)" }
+            }
+          }
+          exit 0
 
       - name: Annotate failing tests
         if: failure()
@@ -209,8 +241,17 @@ jobs:
         run: |
           $log = "ctest.log"
           if (Test-Path $log) {
-            Select-String -Path $log -Pattern "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test #[0-9]+: .*Failed|The following tests FAILED|Errors while running CTest" | Select-Object -First 30 |
-              ForEach-Object { Write-Host "::error title=failing test::$($_.Line)" }
+            $diagnosticLines = @(Select-String -Path $log -Pattern "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test #[0-9]+:|[0-9]+ - .*\((Failed|Timeout|Not Run)\)|The following tests FAILED|Errors while running CTest|Total Test time|tests failed" | Select-Object -First 8)
+            if ($diagnosticLines.Count -gt 0) {
+              $diagnosticLines | ForEach-Object { Write-Host "::error title=CTest diagnostic::$($_.Line)" }
+            }
+            Get-Content $log -Tail 10 | Where-Object { $_.Trim() } |
+              ForEach-Object { Write-Host "::error title=CTest output::$($_)" }
+          }
+          $lastTestLog = "build/Testing/Temporary/LastTest.log"
+          if (Test-Path $lastTestLog) {
+            Get-Content $lastTestLog -Tail 80 | Where-Object { $_.Trim() } |
+              ForEach-Object { Write-Host "::error title=CTest execution detail::$($_)" }
           }
 
   # ------------------------------------------------------------------ the business layer alone, no Qt needed

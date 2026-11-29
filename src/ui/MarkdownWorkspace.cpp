@@ -215,7 +215,17 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     connect(m_statsTimer, &QTimer::timeout, this, &MarkdownWorkspace::updateStats);
     connect(m_editor, &QPlainTextEdit::textChanged, this, [this] {
         if (m_loading) return;
-        m_editor->setProperty("i18nBuiltinContent", false);
+        if (m_editor->property("i18nBuiltinContent").toBool()) {
+            const QString source = m_editor->property("i18nBuiltinSource").toString();
+            const QString current = m_editor->toPlainText();
+            const QString lastText = m_editor->property("i18nBuiltinLastText").toString();
+            const bool stillBuiltin = !source.isEmpty() &&
+                (current == source || current == lastText || current == LanguageManager::instance().text(source));
+            if (!stillBuiltin) {
+                m_editor->setProperty("i18nBuiltinContent", false);
+                m_editor->setProperty("i18nBuiltinSource", QString());
+            }
+        }
         m_pending = true;
         m_saved->setText("Editing…");
         m_saveTimer->start();
@@ -299,7 +309,7 @@ QWidget* MarkdownWorkspace::buildToolbar() {
         QAction* a = menu->addAction(f.name);
         connect(a, &QAction::triggered, this, [this, n = QString(f.name), fm = QString(f.formula)] {
             if (m_mode == Preview) setMode(Split);
-            snippet(QString(" ") + LanguageManager::instance().text(n) + QString("$") + fm + "$\n");
+            snippet(QString("### ") + LanguageManager::instance().text(n) + QString("\n- $") + fm + "$\n");
         });
     }
     formulas->setMenu(menu);
