@@ -91,7 +91,7 @@ Earlier releases are documented in `docs/CHANGES.md` (v1.0 through v2.9) and sum
 ## [v1.0] — first unified release
 - Unified Export page and academic PDF report; ExpressionEvaluator, EquationSolver, SolverEngine; Qt UI; five experiments; notes; theme.
 
-[v3.6.0]: https://github.com/movdy2/phy104-sim/releases/tag/v3.6.0
-[v3.0.9]: https://github.com/movdy2/phy104-sim/releases/tag/v3.0.9
-[v3.0.0]: https://github.com/movdy2/phy104-sim/releases/tag/v3.0.0
-[v2.9]: https://github.com/movdy2/phy104-sim/releases/tag/v2.9.0
+[v3.6.0]: https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v3.6.0
+[v3.0.9]: https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v3.0.9
+[v3.0.0]: https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v3.0.0
+[v2.9]: https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v2.9.0
