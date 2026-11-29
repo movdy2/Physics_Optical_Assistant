@@ -218,6 +218,22 @@ private slots:
     void cleanupTestCase() { m_app.reset(); }
 
     // ------------------------------------------------------------------ navigation
+    void experimentInputFieldsHideClipboardPasteButtons() {
+        const auto pages = win().findChildren<ExperimentBase*>();
+        QVERIFY(!pages.isEmpty());
+        qsizetype checkedFields = 0;
+        for (ExperimentBase* page : pages) {
+            for (UnitField* field : page->findChildren<UnitField*>()) {
+                QPushButton* pasteButton = field->findChild<QPushButton*>(QStringLiteral("pasteButton"));
+                QVERIFY(pasteButton);
+                QVERIFY2(pasteButton->isHidden(), qPrintable(QStringLiteral("experiment field still shows paste button: %1")
+                                                                 .arg(field->objectName())));
+                ++checkedFields;
+            }
+        }
+        QVERIFY(checkedFields > 0);
+    }
+
     void sidebarButtonsOpenTheirPages() {
         const auto buttons = win().navButtons();
         QVERIFY(buttons.size() >= 10);
