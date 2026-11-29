@@ -1580,6 +1580,14 @@ private slots:
         click(sciKey(kb, "sin"));
         QCOMPARE(kb->pending(), QString("\\sin()"));
         click(findButton(kb, "AC"));
+        click(findButton(kb, "Variables"));
+        QVERIFY2(sciKey(kb, "θ₁") && sciKey(kb, "λ₀") && sciKey(kb, "ΔOPD"),
+                 "the curated PHY104 variable keys are missing common optics symbols");
+        bool hasIrrelevantLegacyKey = false;
+        for (auto* key : kb->findChildren<QPushButton*>("rkey"))
+            hasIrrelevantLegacyKey |= key->property("legend").toString() == "ε₀" ||
+                                      key->property("legend").toString() == "E_max";
+        QVERIFY2(!hasIrrelevantLegacyKey, "the variable keypad still includes unrelated legacy keys");
         QCOMPARE(lab->variablesTable()->rowCount(), 5);                              // variables remain dynamically extracted in Equation Lab
 
         kb->setFocus();
@@ -2076,13 +2084,14 @@ private slots:
         auto* keyboard = m_app->notes->findChild<ScientificKeyboard*>();
         auto* toggle = m_app->notes->findChild<QToolButton*>("notesKeyboard");
         QVERIFY(keyboard && toggle);
-        QCOMPARE(keyboard->findChildren<QPushButton*>("rkey").size(), 64);
+        QCOMPARE(keyboard->findChildren<QPushButton*>("rkey").size(), 94);
         QCOMPARE(keyboard->findChildren<QPushButton*>("rkeyCtl").size(), 5);
         const auto categoryTabs = keyboard->findChildren<QPushButton*>("modeTab");
-        QCOMPARE(categoryTabs.size(), 3);
+        QCOMPARE(categoryTabs.size(), 4);
         QCOMPARE(categoryTabs.at(0)->text(), QString("Greek symbols"));
         QCOMPARE(categoryTabs.at(1)->text(), QString("Math operators"));
         QCOMPARE(categoryTabs.at(2)->text(), QString("Functions"));
+        QCOMPARE(categoryTabs.at(3)->text(), QString("Variables"));
 
         click(toggle);
         click(findButton(keyboard, "SHIFT"));
