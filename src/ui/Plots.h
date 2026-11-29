@@ -6,20 +6,23 @@
 
 namespace phy104 {
 
-/// Theme-colored optical bench background; subclasses draw the diagram.
+/// High-DPI, antialiased optical canvas with an optional low-contrast bench grid.
 class GridCanvas : public QWidget {
     Q_OBJECT
 public:
     explicit GridCanvas(QWidget* parent = nullptr);
-    /// Enable/disable painter antialiasing. Disabled by default for the grid;
-    /// subclasses that need smooth lines can enable it.
-    void setAntialiased(bool on) { m_antialiased = on; }
+    /// Toggle a low-contrast optical-bench grid behind the diagram.
+    void setBackgroundGrid(bool on) { m_backgroundGrid = on; update(); }
+    bool backgroundGrid() const { return m_backgroundGrid; }
+    /// Enable/disable high-quality vector line and text rendering.
+    void setAntialiased(bool on) { m_antialiased = on; update(); }
     bool antialiased() const { return m_antialiased; }
 protected:
     void paintEvent(QPaintEvent*) override;
     virtual void paintDiagram(class QPainter& painter, const QRectF& area) = 0;
 private:
-    bool m_antialiased = false;
+    bool m_backgroundGrid = false;
+    bool m_antialiased = true;
 };
 
 struct ChartSeries {

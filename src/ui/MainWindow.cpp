@@ -6,6 +6,7 @@
 #include "Icons.h"
 #include "LanguageManager.h"
 #include "ThemeManager.h"
+#include "JsonRepositories.h"
 #include "ui_MainWindow.h"
 
 #include <QCloseEvent>
@@ -14,15 +15,22 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QDateTime>
+#include <QDir>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
+#include <QLocale>
 #include <QListWidget>
 #include <QPainter>
 #include <QPlainTextEdit>
+#include <QSaveFile>
+#include <QSysInfo>
 #include <QPushButton>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QStackedWidget>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyle>
 #include <QTime>
@@ -41,7 +49,7 @@ public:
     NavButton(const QString& title, const QString& icon, QWidget* parent = nullptr) : QPushButton(parent), m_title(title), m_icon(icon) {
         setCheckable(true);
         setCursor(Qt::PointingHandCursor);
-        setFocusPolicy(Qt::NoFocus);
+        setFocusPolicy(Qt::StrongFocus);
         setAccessibleName(title);
         setToolTip(QString(title).replace('\n', ' '));
         refreshPixmaps();
@@ -122,13 +130,21 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     statusBar()->addWidget(m_statusRight);
     m_languageButton = new QPushButton;
     m_languageButton->setObjectName("flat");
-    m_languageButton->setFocusPolicy(Qt::NoFocus);
+    m_languageButton->setFocusPolicy(Qt::StrongFocus);
     m_languageButton->setProperty("i18nSkip", true);
     m_themeButton = new QPushButton("☾ Dark");
     m_themeButton->setObjectName("flat");
-    m_themeButton->setFocusPolicy(Qt::NoFocus);
+    m_themeButton->setFocusPolicy(Qt::StrongFocus);
+    m_themeButton->setAccessibleName("Toggle dark and light theme");
+    m_themeButton->setToolTip("Switch between dark and light themes.");
+    m_diagnosticsButton = new QPushButton("Save diagnostics…");
+    m_diagnosticsButton->setObjectName("saveDiagnosticsButton");
+    m_diagnosticsButton->setFocusPolicy(Qt::StrongFocus);
+    m_diagnosticsButton->setAccessibleName("Save diagnostic report");
+    m_diagnosticsButton->setToolTip("Save a privacy-conscious report to attach to a bug report.");
     refreshLanguageButton();
     statusBar()->addPermanentWidget(m_languageButton);
+    statusBar()->addPermanentWidget(m_diagnosticsButton);
     statusBar()->addPermanentWidget(m_themeButton);
 
     addActivity("Application ready");
@@ -190,6 +206,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         refreshLanguageButton();
     });
     connect(m_themeButton, &QPushButton::clicked, this, [this] { emit themeToggled(!ThemeManager::instance().isDark()); });
+    connect(m_diagnosticsButton, &QPushButton::clicked, this, &MainWindow::saveDiagnosticReport);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this, applyWindowIcon] {
         refreshIcons();
         applyWindowIcon();
@@ -243,6 +260,37 @@ void MainWindow::openReportPage() {
 }
 
 QString MainWindow::statusLeftText() const { return m_statusLeft->text(); }
+
+bool MainWindow::writeDiagnosticReport(const QString& path) const {
+    QStringList lines{
+        QStringLiteral("PHY104 Optical Assistant diagnostic report"),
+        QStringLiteral("Generated (UTC): %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)),
+        QStringLiteral("Application version: %1").arg(QCoreApplication::applicationVersion()),
+        QStringLiteral("Qt version: %1").arg(QString::fromLatin1(qVersion())),
+        QStringLiteral("Operating system: %1 (%2 %3)").arg(QSysInfo::prettyProductName(),
+            QSysInfo::kernelType(), QSysInfo::kernelVersion()),
+        QStringLiteral("CPU architecture: %1").arg(QSysInfo::currentCpuArchitecture()),
+        QStringLiteral("Locale: %1").arg(QLocale().name()),
+        QStringLiteral("Interface language: %1").arg(LanguageManager::instance().isArabic() ? "Arabic" : "English"),
+        QStringLiteral("Theme: %1").arg(ThemeManager::instance().isDark() ? "Dark" : "Light"),
+        QStringLiteral("Current page: %1").arg(pageName(currentPage())),
+        QStringLiteral(".phy session schema: %1").arg(kCurrentSessionFormatVersion),
+        QStringLiteral("Saved calculation count: %1").arg(m_ctx ? m_ctx->log.savedCalculations() : 0),
+        QStringLiteral("Privacy: this report excludes notes, experiment inputs, and filesystem paths.")
+    };
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) return false;
+    const QByteArray contents = (lines.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8();
+    return file.write(contents) == contents.size() && file.commit();
+}
+
+void MainWindow::saveDiagnosticReport() {
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString path = QFileDialog::getSaveFileName(this, "Save diagnostic report",
+        QDir(base).filePath("PHY104-diagnostic.txt"), "Text files (*.txt)");
+    if (path.isEmpty()) return;
+    showMessage(writeDiagnosticReport(path) ? "Diagnostic report saved." : "Could not save diagnostic report.");
+}
 
 QString MainWindow::pageName(int index) const {
     for (const NavEntry& entry : m_nav)
@@ -309,6 +357,15 @@ int MainWindow::addPage(const QString& title, const QString& icon, QWidget* page
 
 void MainWindow::addNavAlias(const QString& title, const QString& icon, int pageIndex) {
     addNavButton(title, icon, pageIndex);
+}
+
+void MainWindow::hideNavEntry(const QString& title) {
+    for (const NavEntry& entry : m_nav) {
+        if (entry.button->accessibleName() == title) {
+            entry.button->hide();
+            return;
+        }
+    }
 }
 
 void MainWindow::addNavButton(const QString& title, const QString& icon, int pageIndex) {

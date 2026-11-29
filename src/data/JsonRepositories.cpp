@@ -353,6 +353,61 @@ Snapshot snapshotFromJson(const QJsonObject& o) {
     return s;
 }
 
+/// Upgrade older files one schema version at a time. Fields introduced over time remain optional,
+/// while fields for removed features (legacy drawing payloads) are intentionally discarded.
+bool migrateSession(QJsonObject& root, int& sourceVersion) {
+    const QJsonValue storedVersion = root.value("version");
+    int targetVersion = 0;
+    if (storedVersion.isUndefined()) {
+        targetVersion = 1; // earliest unversioned .phy sessions used the same root format marker
+    } else {
+        if (!storedVersion.isDouble()) return false;
+        const double numericVersion = storedVersion.toDouble();
+        if (!std::isfinite(numericVersion) || numericVersion < 1 ||
+            numericVersion > kCurrentSessionFormatVersion || numericVersion != std::floor(numericVersion)) return false;
+        targetVersion = static_cast<int>(numericVersion);
+    }
+    if (targetVersion < 1 || targetVersion > kCurrentSessionFormatVersion) return false;
+    sourceVersion = targetVersion;
+
+    while (targetVersion < kCurrentSessionFormatVersion) {
+        switch (targetVersion) {
+        case 1:
+            if (!root.value("runs").isArray()) root.insert("runs", QJsonArray{});
+            if (!root.value("notes").isString()) root.insert("notes", QString{});
+            targetVersion = 2;
+            break;
+        case 2:
+            if (!root.value("equations").isArray()) root.insert("equations", QJsonArray{});
+            targetVersion = 3;
+            break;
+        case 3:
+            if (!root.value("recentExport").isObject()) root.insert("recentExport", QJsonObject{});
+            targetVersion = 4;
+            break;
+        case 4:
+            // Version 5 added optional per-run series. Existing runs without a series remain valid.
+            targetVersion = 5;
+            break;
+        case 5:
+            root.remove("drawing"); // drawing support was removed; keep the rest of the session intact
+            targetVersion = 6;
+            break;
+        case 6:
+            if (!root.value("snapshots").isArray()) root.insert("snapshots", QJsonArray{});
+            if (!root.value("equations").isArray()) root.insert("equations", QJsonArray{});
+            if (!root.value("recentExport").isObject()) root.insert("recentExport", QJsonObject{});
+            root.remove("drawing");
+            targetVersion = kCurrentSessionFormatVersion;
+            break;
+        default:
+            return false;
+        }
+    }
+    root.insert("version", targetVersion);
+    return true;
+}
+
 } // namespace
 
 bool JsonSessionStore::save(const SessionLog& log) const {
@@ -375,22 +430,30 @@ bool JsonSessionStore::save(const SessionLog& log) const {
                         {"series", QString::fromStdString(e.series)}, {"when", QString::fromStdString(e.when)},
                         {"rows", e.rows}, {"columns", e.columns}};
     }
-    const QJsonObject root{{"format", "phy104-session"}, {"version", 6}, {"session", log.sessionNumber()},
+    const QJsonObject root{{"format", "phy104-session"}, {"version", kCurrentSessionFormatVersion}, {"session", log.sessionNumber()},
                            {"notes", QString::fromStdString(log.notes())}, {"runs", runs}, {"snapshots", snapshots},
                            {"equations", equations}, {"recentExport", recentExport}};
     QDir().mkpath(QFileInfo(m_path).absolutePath());
     QSaveFile file(m_path);                                   // atomic: never leaves a half-written file
     if (!file.open(QIODevice::WriteOnly)) return false;
-    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    return file.commit();
+    const QByteArray contents = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    return file.write(contents) == contents.size() && file.commit();
 }
 
 bool JsonSessionStore::load(SessionLog& log) const {
     QFile file(m_path);
     if (!file.open(QIODevice::ReadOnly)) return false;
-    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
-    if (!doc.isObject() || doc.object().value("format").toString() != "phy104-session") return false;
-    const QJsonObject root = doc.object();
+    const QByteArray contents = file.readAll();
+    file.close(); // release the original before atomically replacing a migrated file on Windows
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(contents, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject() ||
+        doc.object().value("format").toString() != "phy104-session") return false;
+    QJsonObject root = doc.object();
+    int sourceVersion = 0;
+    if (!migrateSession(root, sourceVersion)) return false; // unknown future versions must not overwrite user data
+
+    SessionLog loaded;
     std::vector<RunRecord> runs;
     for (const auto& item : root.value("runs").toArray()) {
         const QJsonObject o = item.toObject();
@@ -400,22 +463,22 @@ bool JsonSessionStore::load(SessionLog& log) const {
         run.description = str(o, "description", false);
         run.result = str(o, "result", false);
         run.valid = o.value("valid").toBool(true);
-        if (o.contains("series")) run.series = seriesFromJson(o.value("series").toObject());   // version 5
+        if (o.contains("series")) run.series = seriesFromJson(o.value("series").toObject());   // introduced in version 5
         runs.push_back(std::move(run));
     }
-    log.restoreRuns(std::move(runs));
-    log.setNotes(root.value("notes").toString().toStdString());
+    loaded.restoreRuns(std::move(runs));
+    loaded.setNotes(root.value("notes").toString().toStdString());
     std::map<std::string, Snapshot> snapshots;
     for (const auto& v : root.value("snapshots").toArray()) {
         Snapshot snap = snapshotFromJson(v.toObject());
         snapshots[snap.experiment] = std::move(snap);
     }
-    log.restoreSnapshots(std::move(snapshots));                // re-stamped with the loaded notes
-    log.setSessionNumber(root.value("session").toInt(log.sessionNumber()));
+    loaded.restoreSnapshots(std::move(snapshots));                // re-stamped with the loaded notes
+    loaded.setSessionNumber(root.value("session").toInt(loaded.sessionNumber()));
     std::vector<std::string> equations;
     for (const auto& e : root.value("equations").toArray()) equations.push_back(e.toString().toStdString());
-    log.setEquations(std::move(equations));
-    const QJsonObject recent = root.value("recentExport").toObject();      // absent in version 3 files
+    loaded.setEquations(std::move(equations));
+    const QJsonObject recent = root.value("recentExport").toObject();
     if (!recent.isEmpty()) {
         ExportRecord e;
         e.path = str(recent, "path", false);
@@ -424,8 +487,11 @@ bool JsonSessionStore::load(SessionLog& log) const {
         e.when = str(recent, "when", false);
         e.rows = recent.value("rows").toInt();
         e.columns = recent.value("columns").toInt();
-        log.setLastExport(std::move(e));
+        loaded.setLastExport(std::move(e));
     }
+
+    log = std::move(loaded); // parse/validate first so a rejected file leaves the live session untouched
+    if (sourceVersion < kCurrentSessionFormatVersion) save(log); // atomically rewrite in the current schema
     return true;
 }
 

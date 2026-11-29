@@ -160,6 +160,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint) {
 
     m_calc = new QPushButton("Calculate & Simulate");
     m_calc->setObjectName("primary");
+    m_calc->setAccessibleName("Calculate and simulate experiment");
     m_calc->setProperty("primaryAction", true);
     m_calc->setProperty("controlId", QStringLiteral("calculate"));
     m_reset = new QPushButton("Reset parameters");

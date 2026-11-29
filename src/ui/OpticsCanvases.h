@@ -126,7 +126,10 @@ private:
 class NewtonCanvas : public GridCanvas {
     Q_OBJECT
 public:
-    explicit NewtonCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
+    explicit NewtonCanvas(QWidget* p = nullptr) : GridCanvas(p) {
+        setBackgroundGrid(true);
+        setMinimumSize(220, 260);
+    }
     void setInput(const NewtonInput& in) { m_in = in; update(); }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;

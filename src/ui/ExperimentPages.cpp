@@ -460,10 +460,11 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     auto* lensPage = new QWidget;
     auto* lp = new QVBoxLayout(lensPage);
     lp->setContentsMargins(0, 0, 0, 0);
-    lp->setSpacing(12);
+    lp->setSpacing(8);
     m_lens = new LensCanvas;
     m_lensPanel = new Panel("Thin lens / principal rays", "SCALE: cm");
     m_lensPanel->body()->setContentsMargins(0, 0, 0, 0);
+    m_lensPanel->body()->setSpacing(6);
     auto* lensHelpBtn = new QToolButton;
     lensHelpBtn->setText("?");
     lensHelpBtn->setFixedSize(24, 24);
@@ -487,8 +488,8 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     // ---- Principal-ray toggles for lens canvas (Item 18) ----
     auto* lensRayBar = new QWidget;
     auto* lensRayLayout = new QHBoxLayout(lensRayBar);
-    lensRayLayout->setContentsMargins(8, 4, 8, 4);
-    lensRayLayout->setSpacing(8);
+    lensRayLayout->setContentsMargins(6, 2, 6, 2);
+    lensRayLayout->setSpacing(6);
     m_rayParallel = new QCheckBox("Parallel ray");
     m_rayParallel->setChecked(true);
     m_rayParallel->setObjectName("rayToggle");
@@ -506,25 +507,26 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     lensRayLayout->addWidget(m_rayCenter);
     lensRayLayout->addStretch();
     m_lensPanel->body()->addWidget(lensRayBar);
-    m_lensPanel->body()->addWidget(m_lens);
+    m_lensPanel->body()->addWidget(m_lens, 1);
     m_mirrorSmall = new MirrorCanvas;
     m_mirrorSmallPanel = new Panel("Spherical mirror / concave", "");
     m_mirrorSmallPanel->body()->setContentsMargins(0, 0, 0, 0);
-    m_mirrorSmallPanel->body()->addWidget(m_mirrorSmall);
+    m_mirrorSmallPanel->body()->setSpacing(6);
+    m_mirrorSmallPanel->body()->addWidget(m_mirrorSmall, 1);
     lp->addWidget(m_lensPanel, 1);
     lp->addWidget(m_mirrorSmallPanel, 1);
 
     auto* mirrorPage = new QWidget;
     auto* mp = new QVBoxLayout(mirrorPage);
     mp->setContentsMargins(0, 0, 0, 0);
-    mp->setSpacing(12);
+    mp->setSpacing(8);
     m_mirrorBig = new MirrorCanvas;
     m_mirrorBig->setDetailed(true);
     // ---- Principal-ray toggles for mirror canvas (Item 18) ----
     auto* mirrorRayBar = new QWidget;
     auto* mirrorRayLayout = new QHBoxLayout(mirrorRayBar);
-    mirrorRayLayout->setContentsMargins(8, 4, 8, 4);
-    mirrorRayLayout->setSpacing(8);
+    mirrorRayLayout->setContentsMargins(6, 2, 6, 2);
+    mirrorRayLayout->setSpacing(6);
     auto* mrayParallel = new QCheckBox("Parallel ray");
     mrayParallel->setChecked(true);
     mrayParallel->setObjectName("rayToggle");
@@ -538,8 +540,9 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     mirrorRayLayout->addStretch();
     m_mirrorBigPanel = new Panel("Spherical mirror / concave", "");
     m_mirrorBigPanel->body()->setContentsMargins(0, 0, 0, 0);
+    m_mirrorBigPanel->body()->setSpacing(6);
     m_mirrorBigPanel->body()->addWidget(mirrorRayBar);
-    m_mirrorBigPanel->body()->addWidget(m_mirrorBig);
+    m_mirrorBigPanel->body()->addWidget(m_mirrorBig, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Image distance vs object distance", "");
     m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
@@ -819,13 +822,14 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_chkBends->setObjectName("rayToggle");
     auto* toggleBar = new QWidget;
     auto* toggleLayout = new QHBoxLayout(toggleBar);
-    toggleLayout->setContentsMargins(8, 4, 8, 4);
-    toggleLayout->setSpacing(8);
+    toggleLayout->setContentsMargins(6, 2, 6, 2);
+    toggleLayout->setSpacing(6);
     toggleLayout->addWidget(m_chkNormals);
     toggleLayout->addWidget(m_chkBends);
     toggleLayout->addStretch();
     m_diagram = new Panel("Prism ray path", "SYMMETRIC PASSAGE");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
+    m_diagram->body()->setSpacing(6);
     auto* prismHelpBtn = new QToolButton;
     prismHelpBtn->setText("?");
     prismHelpBtn->setFixedSize(24, 24);
@@ -847,7 +851,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     prismHelpBar->addWidget(prismHelpBtn);
     m_diagram->body()->addLayout(prismHelpBar);
     m_diagram->body()->addWidget(toggleBar);
-    m_diagram->body()->addWidget(m_canvas);
+    m_diagram->body()->addWidget(m_canvas, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Deviation vs. incidence angle", "");
     m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);

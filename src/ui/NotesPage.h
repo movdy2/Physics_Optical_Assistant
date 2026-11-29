@@ -12,10 +12,8 @@ class MarkdownWorkspace;
 class Panel;
 class ScientificKeyboard;
 
-/// "Notes" - the clean Markdown study workspace of the Figma screen: write, edit and preview the lab notes.
-/// The formula reference lives on the Formula Solver page and the files are written from the header export
-/// icon (PDF / Excel / CSV), so this page is only the editor - plus the pop-up scientific keyboard that types
-/// LaTeX straight into the note (the same keyboard as the Equation Lab).
+/// Full-screen Markdown notes workspace with a live editor/preview split and a floating scientific keyboard.
+/// Data-table export is intentionally kept on its own Export screen; Notes has no export action.
 class NotesPage : public BasePage {
     Q_OBJECT
 public:

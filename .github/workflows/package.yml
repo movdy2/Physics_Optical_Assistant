@@ -156,6 +156,34 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  arch-pkgbuild-smoke:
+    name: Arch Linux · PKGBUILD smoke test
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Arch build and runtime dependencies
+        run: pacman -Syu --noconfirm --needed base-devel cmake ninja qt6-base qt6-svg mesa libegl git
+
+      - name: Build package as an unprivileged user
+        run: |
+          useradd --create-home --user-group builder
+          chown -R builder:builder "$GITHUB_WORKSPACE/packaging/aur"
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/aur' && makepkg --nodeps --noconfirm"
+
+      - name: Install package and launch the installed app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          package="$(find packaging/aur -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)"
+          test -n "$package"
+          pacman -U --noconfirm "$package"
+          install -d -o builder -g builder /tmp/phy104-arch-smoke
+          su builder -c 'QT_QPA_PLATFORM=offscreen /usr/bin/PHY104OpticalAssistant --screenshots /tmp/phy104-arch-smoke'
+          test -s /tmp/phy104-arch-smoke/dashboard_arabic.png
+
   arch-appimage-smoke:
     name: Arch Linux · AppImage smoke test
     needs: [linux-appimage]
