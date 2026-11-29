@@ -19,8 +19,8 @@
 
 </div>
 
-[![Build](https://github.com/movdy2/phy104-sim/actions/workflows/build.yml/badge.svg)](https://github.com/movdy2/phy104-sim/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/movdy2/phy104-sim?display_name=tag)](https://github.com/movdy2/phy104-sim/releases/latest)
+[![Build](https://github.com/movdy2/Physics_Optical_Assistant/actions/workflows/build.yml/badge.svg)](https://github.com/movdy2/Physics_Optical_Assistant/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/movdy2/Physics_Optical_Assistant?display_name=tag)](https://github.com/movdy2/Physics_Optical_Assistant/releases/latest)
 
 ![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/readme-cover.png)
 
@@ -28,11 +28,11 @@
 
 | Platform | Download | SHA-256 |
 |---|---|---|
-| **Windows x64 installer** | [Setup](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Windows-x64-Setup.exe) | `b8d0b4620b1738bb2c6fc38438a9616bb3b1607f672514068fb9a65e9d45ddc6` ([manifest](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt)) |
-| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Windows-x64-portable.zip) | `1ffca8428c08d401212dcd6ca988427807456e659e7ed1919be16b79733b55c2` ([manifest](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt)) |
-| **Linux x86_64** | [AppImage](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Linux-x86_64.AppImage) | `5ec58ccd3559956189f6074c54eab1b46f62b2222c7b29dcb189a66f72c4bc1d` ([manifest](https://github.com/movdy2/phy104-sim/releases/download/v3.6.0/SHA256SUMS.txt)) |
+| **Windows x64 installer** | [Setup](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Windows-x64-Setup.exe) | `b8d0b4620b1738bb2c6fc38438a9616bb3b1607f672514068fb9a65e9d45ddc6` ([manifest](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v3.6.0/SHA256SUMS.txt)) |
+| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Windows-x64-portable.zip) | `1ffca8428c08d401212dcd6ca988427807456e659e7ed1919be16b79733b55c2` ([manifest](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v3.6.0/SHA256SUMS.txt)) |
+| **Linux x86_64** | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v3.6.0/PHY104OpticalAssistant-3.6.0-Linux-x86_64.AppImage) | `5ec58ccd3559956189f6074c54eab1b46f62b2222c7b29dcb189a66f72c4bc1d` ([manifest](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v3.6.0/SHA256SUMS.txt)) |
 
-The release page has the full [v3.6.0 notes and downloads](https://github.com/movdy2/phy104-sim/releases/tag/v3.6.0). `SHA256SUMS.txt` contains a SHA-256 digest for each download; verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
+The release page has the full [v3.6.0 notes and downloads](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v3.6.0). `SHA256SUMS.txt` contains a SHA-256 digest for each download; verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
 
 ### Installation
 
@@ -67,6 +67,12 @@ The release page has the full [v3.6.0 notes and downloads](https://github.com/mo
 - **Save and export:** calculations and notes save locally. Export measurements to CSV or Excel-compatible `.xls`, or create and print a PDF lab report.
 - **English and Arabic:** switch languages in the app, with right-to-left Arabic layout and bundled Arabic-capable fonts. Equations and numeric entry remain left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
+
+## Known limitations
+
+- The Windows installer is unsigned; Microsoft Defender SmartScreen may show a warning. Check its published SHA-256 before running it.
+- Prebuilt downloads currently target x86_64 Windows and Linux only.
+- On some Linux distributions, the AppImage may need FUSE 2 or host runtime libraries; see the installation notes above.
 
 ## Screenshots
 
@@ -140,4 +146,4 @@ The built-in formulas, constants, chapters, keyboard definitions, and optics pre
 
 ## Project credits
 
-Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**.
+Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See [`CREDITS.md`](CREDITS.md) for complete acknowledgments and the documented Michelson mirror convention; the current roadmap is in [`docs/ROADMAP.md`](docs/ROADMAP.md).

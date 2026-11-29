@@ -4,8 +4,8 @@ Thank you for contributing to PHY104 Optical Assistant — an offline optics lab
 
 ## How to contribute
 
-1. **Fork the repository** on GitHub (`movdy2/phy104-sim`, now at `movdy2/Physics_Optical_Assistant`).
-2. **Create a branch** from `main` for your change: `git checkout -b feature/your-change`.
+1. **Fork the repository** on GitHub: [`movdy2/Physics_Optical_Assistant`](https://github.com/movdy2/Physics_Optical_Assistant).
+2. **Create a branch** from `master` for your change: `git checkout -b feature/your-change`.
 3. **Make your change** following the coding standards below.
 4. **Test** the core layer with plain `g++` (no Qt needed): `g++ -std=c++20 -Isrc/core tests/test_core.cpp src/core/*.cpp -o test_core && ./test_core`.
 5. **Commit** with a clear message and push to your branch.
