@@ -431,6 +431,10 @@ private slots:
         QVERIFY(navigation[0]->hasFocus());
         QTest::keyClick(navigation[0], Qt::Key_Tab);
         QTRY_VERIFY(navigation[1]->hasFocus());
+        QTest::keyClick(navigation[1], Qt::Key_Tab, Qt::ShiftModifier);
+        QTRY_VERIFY(navigation[0]->hasFocus());
+        QTest::keyClick(navigation[0], Qt::Key_Tab);
+        QTRY_VERIFY(navigation[1]->hasFocus());
         QTest::keyClick(navigation[1], Qt::Key_Space);
         QCOMPARE(win().currentPage(), 1);
         QPushButton* calculate = nullptr;
