@@ -36,6 +36,8 @@
 #include <QTime>
 #include <QTimer>
 
+#include <algorithm>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -56,8 +58,17 @@ public:
         connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { refreshPixmaps(); update(); });
     }
     QString title() const { return m_title; }
+    void setTabNavigator(std::function<void(bool)> navigator) { m_tabNavigator = std::move(navigator); }
 
 protected:
+    bool focusNextPrevChild(bool next) override {
+        if (m_tabNavigator) {
+            m_tabNavigator(!next);
+            return true;
+        }
+        return QPushButton::focusNextPrevChild(next);
+    }
+
     void paintEvent(QPaintEvent* e) override {
         QPushButton::paintEvent(e);                                   // style-sheet background and border
         const Theme& t = ThemeManager::instance().theme();
@@ -87,6 +98,7 @@ private:
     }
     QString m_title, m_icon;
     QPixmap m_off, m_on;
+    std::function<void(bool)> m_tabNavigator;
 };
 
 } // namespace
@@ -376,6 +388,22 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
     m_navGroup->addButton(b);
     m_pages->addWidget(b);
     m_nav.push_back({b, icon, pageIndex});
+    b->setTabNavigator([this, b](bool backwards) {
+        const auto current = std::find_if(m_nav.begin(), m_nav.end(), [b](const NavEntry& entry) { return entry.button == b; });
+        if (current == m_nav.end() || m_nav.empty()) return;
+        const int count = static_cast<int>(m_nav.size());
+        const int start = static_cast<int>(std::distance(m_nav.begin(), current));
+        for (int step = 1; step <= count; ++step) {
+            int index = (start + (backwards ? -step : step)) % count;
+            if (index < 0) index += count;
+            QPushButton* candidate = m_nav[static_cast<std::size_t>(index)].button;
+            if (candidate->isHidden() || !candidate->isEnabled()) continue;
+            candidate->setFocus(Qt::TabFocusReason);
+            return;
+        }
+    });
+    if (m_nav.size() > 1)
+        QWidget::setTabOrder(m_nav[m_nav.size() - 2].button, b); // keep keyboard traversal within the visible sidebar sequence
     connect(b, &QPushButton::clicked, this, [this, pageIndex] { setCurrentPage(pageIndex); });
     if (m_nav.size() == 1) b->setChecked(true);
 }
