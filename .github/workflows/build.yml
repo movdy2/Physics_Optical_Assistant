@@ -184,7 +184,18 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
-        run: ctest --test-dir build-sanitized --output-on-failure
+        run: |
+          set +e
+          ctest --test-dir build-sanitized --output-on-failure 2>&1 | tee sanitized-ctest.log
+          test_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$test_status" -ne 0 ]; then
+            tail -n 80 sanitized-ctest.log | while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              echo "::error title=ASan/UBSan test::$line"
+            done
+          fi
+          exit "$test_status"
 
       - name: Upload sanitizer diagnostics on failure
         if: failure()
@@ -194,6 +205,7 @@ jobs:
           path: |
             build-sanitized/Testing/**/LastTest.log
             build-sanitized/**/*.log
+            sanitized-ctest.log
           if-no-files-found: ignore
           retention-days: 14
 
