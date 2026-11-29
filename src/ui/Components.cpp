@@ -52,6 +52,13 @@ QWidget* labeled(const QString& label, QWidget* field) {
     l->setSpacing(4);
     auto* cap = new QLabel(label);
     cap->setObjectName("fieldLabel");
+    field->setAccessibleName(label);
+    if (auto* unitField = qobject_cast<UnitField*>(field)) {
+        unitField->edit()->setAccessibleName(label);
+        cap->setBuddy(unitField->edit());
+    } else {
+        cap->setBuddy(field);
+    }
     cap->setMinimumWidth(0);
     cap->setMinimumHeight(0);
     cap->setWordWrap(true);

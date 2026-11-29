@@ -183,7 +183,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     m_preview = new QTextBrowser;
     m_preview->setObjectName("mdPreview");
     m_preview->setOpenExternalLinks(true);
-    m_splitter = new QSplitter(Qt::Vertical);               // editor above the preview: both get the full width
+    m_splitter = new QSplitter(Qt::Horizontal);             // Obsidian-style editor | live preview split view
     m_splitter->setChildrenCollapsible(false);
     m_splitter->addWidget(m_editor);
     m_splitter->addWidget(m_preview);

@@ -11,7 +11,7 @@
 namespace phy104 {
 
 NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages, QWidget* parent)
-    : BasePage("Notes", "MARKDOWN STUDY WORKSPACE / Write, edit and preview your lab notes", ctx, parent) {
+    : BasePage("Notes", "", ctx, parent, false) {
     // One panel across the whole window: the editor, its toolbar and the live preview, nothing else.
     m_notesPanel = new Panel("Session notes", QString(" ") + ctx->lastSavedTime());
     auto* notesContent = new QWidget;
@@ -31,12 +31,12 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
     }
     form.editorSlotLayout->addWidget(m_notes, 1);
 
-    // the same scientific keyboard as the Equation Lab, docked under the note and writing LaTeX into it
+    // Reuse the Equation Lab scientific keyboard as a floating overlay; it types LaTeX into the note
     m_keyboard = new ScientificKeyboard(std::move(keyboardPages), this);
     m_keyboard->setTarget(m_notes->editor());
     m_keyboard->setFixedSize(600, 330);
     m_keyboard->hide();
-    form.keyboardSlotLayout->addWidget(m_keyboard, 0, Qt::AlignLeft);
+    // Keep the input panel floating over the workspace instead of consuming editor/preview space.
 
     m_notesPanel->body()->setContentsMargins(12, 0, 12, 10);
     m_notesPanel->body()->addWidget(notesContent, 1);
@@ -61,6 +61,9 @@ void NotesPage::toggleKeyboard(bool on) {
     m_keyboard->setVisible(on);
     m_keyboardToggle->setText(on ? "⌨ Keyboard · open" : "⌨ Keyboard");
     if (!on) return;
+    m_keyboard->move(qMax(20, width() - m_keyboard->width() - 24),
+                     qMax(52, height() - m_keyboard->height() - 20));
+    m_keyboard->raise();
     // the keyboard inserts LaTeX tokens, so put the caret inside a formula:  $…$
     m_notes->editor()->insertSnippet("$%1$");
     m_keyboard->setTarget(m_notes->editor());

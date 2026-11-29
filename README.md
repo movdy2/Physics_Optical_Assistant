@@ -64,7 +64,7 @@ The release page has the full [v3.6.0 notes and downloads](https://github.com/mo
 
 - **11 interactive optics experiments:** refraction and total internal reflection, lenses and mirrors, prisms, double-slit interference, polarization, single-slit diffraction, diffraction gratings, thin films, Michelson interferometry, Newton's rings, and thick lenses with aberration.
 - **Study tools:** Markdown notes with live LaTeX preview and a scientific keyboard; Equation Lab; a chapter-based Study Hub; a 42-formula solver; and a scientific calculator.
-- **Save and export:** calculations and notes save locally. Export measurements to CSV or Excel-compatible `.xls`, or create and print a PDF lab report.
+- **Save and export:** calculations and notes save locally. Export measurements to CSV or Excel-compatible `.xls`, or create and print a PDF lab report. A privacy-conscious diagnostic report can be saved for bug reports without including notes, inputs, or file paths.
 - **English and Arabic:** switch languages in the app, with right-to-left Arabic layout and bundled Arabic-capable fonts. Equations and numeric entry remain left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
 
@@ -139,7 +139,7 @@ lua5.4 tools/make_diagrams.lua /tmp/diagrams
 - `src/data/` — JSON repositories and session persistence
 - `data/` — built-in study and experiment data
 - `assets/` — translations, diagrams, bundled fonts, and icons
-- `packaging/` — Windows installer and Nix flake/package definitions
+- `packaging/` — Windows installer, Nix, Arch PKGBUILD, and Flatpak definitions
 - `tests/` — core, data, UI, and interaction tests
 
 The built-in formulas, constants, chapters, keyboard definitions, and optics presets are in `data/`. Session files are stored locally in the application's `.phy` format. Font and icon notices are in [`assets/fonts/LICENSES.txt`](assets/fonts/LICENSES.txt) and alongside the bundled Noto Sans Arabic font.

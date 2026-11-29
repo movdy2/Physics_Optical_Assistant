@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QStringList>
 #include <QSizePolicy>
 #include <QStackedWidget>
 #include <QStyle>
@@ -33,6 +34,18 @@ qsizetype ScientificKeyboard::caretOffset(const QString& latex) {
 
 ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidget* parent)
     : QFrame(parent), m_pages(std::move(pages)) {
+    // The popup is a focused calculator keypad, not a copy of every data-entry category.
+    // Equation Lab keeps its extracted variables in the adjacent dynamic table.
+    const QStringList categories{"Greek symbols", "Math operators", "Functions"};
+    std::vector<ScientificPage> calculatorPages;
+    for (const QString& category : categories) {
+        const auto page = std::find_if(m_pages.begin(), m_pages.end(), [&category](const ScientificPage& candidate) {
+            return QString::fromStdString(candidate.name) == category;
+        });
+        if (page == m_pages.end()) { calculatorPages.clear(); break; }
+        calculatorPages.push_back(*page);
+    }
+    if (calculatorPages.size() == static_cast<std::size_t>(categories.size())) m_pages = std::move(calculatorPages);
     setObjectName("sciKeyboard");
     setFocusPolicy(Qt::StrongFocus);
     auto* root = new QVBoxLayout(this);

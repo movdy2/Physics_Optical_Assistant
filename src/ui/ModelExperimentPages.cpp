@@ -112,8 +112,9 @@ ModeTabs* ModelPage::addTabs(const QStringList& tabs) {
     return m_tabs;
 }
 
-void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint) {
-    auto cols = addThreeColumns();
+void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
+                      int leftColumnWidth, int rightColumnWidth) {
+    auto cols = addThreeColumns(leftColumnWidth, rightColumnWidth);
     buildButtons(m_fieldLayout, hint);
     if (m_hint) {
         m_calc->setToolTip(m_hint->text());
@@ -123,7 +124,8 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
 
     m_diagram = new Panel(diagramTitle, "");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
-    m_diagram->body()->addWidget(canvas);
+    m_diagram->body()->setSpacing(6);
+    m_diagram->body()->addWidget(canvas, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel(chartTitle, "");
     m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
@@ -299,7 +301,9 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_presetTransmitted = makePreset("Transmitted · m=4", 600.0, 1.0, 4, 0, 1);
     addFoldout(m_fieldLayout, "Presets", presetGrid);
     m_canvas = new NewtonCanvas;
-    build("Lens on plate / concentric reflected rings", m_canvas, "Dark-ring radius squared vs order", "Reflected: m = 0 is the dark contact center. Transmitted: it is bright and the dark rings sit at half orders. t ≈ r²/(2R).");
+    build("Lens on plate / concentric reflected rings", m_canvas, "Dark-ring radius squared vs order",
+          "Reflected: m = 0 is the dark contact center. Transmitted: it is bright and the dark rings sit at half orders. t ≈ r²/(2R).",
+          270, 290);
     auto* newtonHelpBtn = new QToolButton;
     newtonHelpBtn->setText("?");
     newtonHelpBtn->setFixedSize(24, 24);
@@ -319,7 +323,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     newtonHelpBar->setContentsMargins(0, 0, 0, 0);
     newtonHelpBar->addStretch(1);
     newtonHelpBar->addWidget(newtonHelpBtn);
-    m_diagram->body()->addLayout(newtonHelpBar);
+    m_diagram->body()->insertLayout(0, newtonHelpBar);
     reset();
 }
 ModelReport NewtonRingsPage::compute(const ReportContext& ctx) {
@@ -604,7 +608,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     michelsonHelpBar->setContentsMargins(0, 0, 0, 0);
     michelsonHelpBar->addStretch(1);
     michelsonHelpBar->addWidget(michelsonHelpBtn);
-    m_diagram->body()->addLayout(michelsonHelpBar);
+    m_diagram->body()->insertLayout(0, michelsonHelpBar);
     reset();
 }
 MichelsonInput MichelsonPage::currentInput() const {
@@ -770,7 +774,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     thinFilmHelpBar->setContentsMargins(0, 0, 0, 0);
     thinFilmHelpBar->addStretch(1);
     thinFilmHelpBar->addWidget(thinFilmHelpBtn);
-    m_diagram->body()->addLayout(thinFilmHelpBar);
+    m_diagram->body()->insertLayout(0, thinFilmHelpBar);
     reset();
 }
 ModelReport ThinFilmPage::compute(const ReportContext& ctx) {
@@ -881,7 +885,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     gratingHelpBar->setContentsMargins(0, 0, 0, 0);
     gratingHelpBar->addStretch(1);
     gratingHelpBar->addWidget(gratingHelpBtn);
-    m_diagram->body()->addLayout(gratingHelpBar);
+    m_diagram->body()->insertLayout(0, gratingHelpBar);
     reset();
 }
 ModelReport GratingPage::compute(const ReportContext& ctx) {
@@ -982,7 +986,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     slitHelpBar->setContentsMargins(0, 0, 0, 0);
     slitHelpBar->addStretch(1);
     slitHelpBar->addWidget(slitHelpBtn);
-    m_diagram->body()->addLayout(slitHelpBar);
+    m_diagram->body()->insertLayout(0, slitHelpBar);
     reset();
 }
 ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
@@ -1088,7 +1092,7 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     polHelpBar->setContentsMargins(0, 0, 0, 0);
     polHelpBar->addStretch(1);
     polHelpBar->addWidget(polHelpBtn);
-    m_diagram->body()->addLayout(polHelpBar);
+    m_diagram->body()->insertLayout(0, polHelpBar);
     reset();
 }
 ModelReport PolarizationPage::compute(const ReportContext& ctx) {
