@@ -84,10 +84,12 @@ App::App(const Paths& paths) {
     m_window->addPage("Study Hub", "book-open", studyHub);                                // chapters, notes, setups
     solver = new SolverPage(m_engine, m_manager, m_solver, m_context.get());
     m_window->addPage("Formula Solver", "sigma", solver);
+    m_window->hideNavEntry("Formula Solver");  // retain solver page for internal links, not sidebar navigation
     calculator = new MathSolverPage(m_context.get());
     m_window->addPage("Calculator", "calculator", calculator);
     exportPage = new ExportPage(m_context.get());
     const int exportIndex = m_window->addPage("Export", "download", exportPage);
+    m_window->hideNavEntry("Export");  // export remains available from Dashboard and page actions, not as a sidebar shortcut
     reportPage = new ReportPage(m_context.get(), exportPage);
     exportPage->setReportPage(reportPage);
     reportPage->setSources({refraction, lenses, prisms, wave, polarization, singleSlit, grating, thinFilm, michelson, newton, thickLens});

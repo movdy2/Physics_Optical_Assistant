@@ -233,7 +233,10 @@ void TirCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 }
 
 // ============================================================================ thin lens
-LensCanvas::LensCanvas(QWidget* parent) : GridCanvas(parent) { setMinimumSize(220, 210); }
+LensCanvas::LensCanvas(QWidget* parent) : GridCanvas(parent) {
+    setBackgroundGrid(true);
+    setMinimumSize(280, 220);
+}
 
 void LensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
@@ -321,7 +324,10 @@ void LensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 }
 
 // ============================================================================ spherical mirror
-MirrorCanvas::MirrorCanvas(QWidget* parent) : GridCanvas(parent) { setMinimumSize(220, 210); }
+MirrorCanvas::MirrorCanvas(QWidget* parent) : GridCanvas(parent) {
+    setBackgroundGrid(true);
+    setMinimumSize(280, 220);
+}
 
 void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
@@ -430,7 +436,10 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 }
 
 // ============================================================================ prism
-PrismCanvas::PrismCanvas(QWidget* parent) : GridCanvas(parent) { setMinimumSize(220, 230); }
+PrismCanvas::PrismCanvas(QWidget* parent) : GridCanvas(parent) {
+    setBackgroundGrid(true);
+    setMinimumSize(280, 250);
+}
 
 void PrismCanvas::setInput(const PrismInput& in, const QList<PrismPath>& extra) {
     m_in = in; m_extra = extra;
@@ -678,7 +687,7 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(gx + 6, plate.top() - gap / 2), "t(r)", t.muted, 10);
 
     // ring pattern: m(r) = (r/r₁)², I = sin²(π m) reflected (dark centre) / cos²(π m) transmitted (bright centre)
-    const int size = static_cast<int>(std::min(150.0, a.height() * 0.40));
+    const int size = static_cast<int>(std::min(220.0, a.height() * 0.52));
     const double rs = 0.82 * (size / 2.0) / std::sqrt(std::max(1.0, order));
     const QImage img = fringeImage(size, [rs, transmitted](double dx, double dy) {
         const double mm = (dx * dx + dy * dy) / (rs * rs);

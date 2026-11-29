@@ -30,6 +30,7 @@
 #include "ui/VirtualKeyboard.h"
 
 #include <QApplication>
+#include <QAccessible>
 #include <QAction>
 #include <QColor>
 #include <QCheckBox>
@@ -49,6 +50,8 @@
 #include <QLineEdit>
 #include <QKeySequence>
 #include <QSignalSpy>
+#include <QSplitter>
+#include <QSizePolicy>
 #include <QListWidget>
 #include <QMenu>
 #include <QScrollArea>
@@ -405,6 +408,59 @@ private slots:
             QVERIFY2(keys.contains(expected), qPrintable("missing shortcut: " + QString(sequence)));
         }
     }
+    void keyboardNavigationAndScreenReaderNamesAreAvailable() {
+        go(0);
+        const QList<QPushButton*> navigation = win().navButtons();
+        QVERIFY(navigation.size() > 1);
+        QCOMPARE(navigation[0]->focusPolicy(), Qt::StrongFocus);
+        QCOMPARE(win().languageButton()->focusPolicy(), Qt::StrongFocus);
+        QCOMPARE(win().themeButton()->focusPolicy(), Qt::StrongFocus);
+        QCOMPARE(win().diagnosticsButton()->focusPolicy(), Qt::StrongFocus);
+
+        const QList<QWidget*> namedControls{navigation[0], win().languageButton(), win().themeButton(),
+                                            win().diagnosticsButton()};
+        for (QWidget* control : namedControls) {
+            QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(control);
+            QVERIFY2(accessible, qPrintable(QStringLiteral("no accessibility interface for %1").arg(control->objectName())));
+            QVERIFY2(!accessible->text(QAccessible::Name).trimmed().isEmpty(),
+                     qPrintable(QStringLiteral("missing screen-reader name for %1").arg(control->objectName())));
+        }
+
+        navigation[0]->setFocus();
+        QVERIFY(navigation[0]->hasFocus());
+        QTest::keyClick(navigation[0], Qt::Key_Tab);
+        QTRY_VERIFY(navigation[1]->hasFocus());
+        QTest::keyClick(navigation[1], Qt::Key_Space);
+        QCOMPARE(win().currentPage(), 1);
+        QPushButton* calculate = nullptr;
+        for (QPushButton* button : m_app->refraction->findChildren<QPushButton*>())
+            if (button->property("controlId").toString() == QLatin1String("calculate")) calculate = button;
+        QVERIFY(calculate);
+        QAccessibleInterface* actionAccessible = QAccessible::queryAccessibleInterface(calculate);
+        QVERIFY(actionAccessible);
+        QVERIFY2(!actionAccessible->text(QAccessible::Name).trimmed().isEmpty(), "the calculation action needs a screen-reader name");
+        const auto fields = m_app->refraction->findChildren<UnitField*>();
+        QVERIFY(!fields.isEmpty());
+        QVERIFY2(!fields.front()->edit()->accessibleName().trimmed().isEmpty(),
+                 "experiment inputs need names associated with their visible labels");
+    }
+
+    void diagnosticReportCanBeSavedWithoutIncludingUserContent() {
+        const QString privateMarker = QStringLiteral("DO_NOT_INCLUDE_PRIVATE_NOTE_TEXT");
+        m_app->context().setNotes(privateMarker);
+        const QString reportPath = m_tmp->path() + QStringLiteral("/diagnostic.txt");
+        QVERIFY(win().writeDiagnosticReport(reportPath));
+        QFile report(reportPath);
+        QVERIFY(report.open(QIODevice::ReadOnly));
+        const QString contents = QString::fromUtf8(report.readAll());
+        QVERIFY(contents.contains(QStringLiteral("PHY104 Optical Assistant diagnostic report")));
+        QVERIFY(contents.contains(QStringLiteral("Qt version:")));
+        QVERIFY(contents.contains(QStringLiteral(".phy session schema: 7")));
+        QVERIFY(!contents.contains(privateMarker));
+        QVERIFY(!contents.contains(sessionFile()));
+        QVERIFY(win().diagnosticsButton()->accessibleName().contains(QStringLiteral("Save diagnostic report")));
+    }
+
     void ctrlEnterCalculatesAndCtrlPOpensTheReport() {
         go(1);                                                             // Refraction & TIR
         const int runs = m_app->context().log.savedCalculations();
@@ -414,13 +470,15 @@ private slots:
         QCOMPARE(win().currentPage(), idx(m_app->exportPage));
         QVERIFY(m_app->reportPage->isVisibleTo(&win()));
     }
-    void exportIsOneSidebarDestinationWithAFormatMenu() {
-        int exportEntries = 0, pdfEntries = 0;
+    void exportIsDedicatedButNotInSidebarAndKeepsItsFormatMenu() {
+        int exportEntries = 0, solverEntries = 0, pdfEntries = 0;
         for (QPushButton* button : win().navButtons()) {
-            exportEntries += button->accessibleName() == "Export";
-            pdfEntries += button->accessibleName() == "PDF Report";
+            exportEntries += button->accessibleName() == "Export" && !button->isHidden();
+            solverEntries += button->accessibleName() == "Formula Solver" && !button->isHidden();
+            pdfEntries += button->accessibleName() == "PDF Report" && !button->isHidden();
         }
-        QCOMPARE(exportEntries, 1);
+        QCOMPARE(exportEntries, 0);
+        QCOMPARE(solverEntries, 0);
         QCOMPARE(pdfEntries, 0);
         goTo(m_app->exportPage);
         auto* button = m_app->exportPage->findChild<QToolButton*>("exportMenu");
@@ -514,6 +572,48 @@ private slots:
         QTest::qWait(100);
         QCOMPARE(fields[1]->text(), QString("0.250"));
         QVERIFY(findControl(m_app->wave, "calculate")->isEnabled());
+    }
+
+    void newtonRingsLayoutKeepsControlsAndDiagramReadable() {
+        goTo(m_app->newton);
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        QVERIFY(canvas);
+        QVERIFY(canvas->backgroundGrid());
+        QVERIFY(canvas->antialiased());
+        QVERIFY(canvas->minimumWidth() >= 220);
+        QVERIFY(canvas->minimumHeight() >= 260);
+        QTRY_VERIFY(canvas->height() > canvas->minimumHeight());
+        QToolButton* help = nullptr;
+        for (QToolButton* button : m_app->newton->findChildren<QToolButton*>())
+            if (button->toolTip().contains(QStringLiteral("How to use — Newton's Rings"))) help = button;
+        QVERIFY(help);
+        QVERIFY(help->geometry().bottom() < canvas->geometry().top());
+    }
+
+    void prismAndImagingDiagramsUseSmoothGridAndResponsiveSizing() {
+        goTo(m_app->prisms);
+        auto* prism = m_app->prisms->findChild<PrismCanvas*>();
+        QVERIFY(prism);
+        QVERIFY(prism->backgroundGrid());
+        QVERIFY(prism->antialiased());
+        QVERIFY(prism->minimumWidth() >= 280);
+        QTRY_VERIFY(prism->height() > prism->minimumHeight());
+        QCOMPARE(prism->sizePolicy().horizontalPolicy(), QSizePolicy::Expanding);
+        QCOMPARE(prism->sizePolicy().verticalPolicy(), QSizePolicy::Expanding);
+
+        goTo(m_app->lenses);
+        auto* lens = m_app->lenses->findChild<LensCanvas*>();
+        const auto mirrors = m_app->lenses->findChildren<MirrorCanvas*>();
+        QVERIFY(lens);
+        QVERIFY(!mirrors.isEmpty());
+        QVERIFY(lens->backgroundGrid() && lens->antialiased());
+        QVERIFY(lens->minimumWidth() >= 280);
+        QTRY_VERIFY(lens->height() > lens->minimumHeight());
+        for (MirrorCanvas* mirror : mirrors) {
+            QVERIFY(mirror->backgroundGrid());
+            QVERIFY(mirror->antialiased());
+            QVERIFY(mirror->minimumWidth() >= 280);
+        }
     }
 
     void prismDispersionShowsSevenWavelengthDependentColours() {
@@ -1480,10 +1580,7 @@ private slots:
         click(sciKey(kb, "sin"));
         QCOMPARE(kb->pending(), QString("\\sin()"));
         click(findButton(kb, "AC"));
-        click(findButton(kb, "Variables"));                                            // all variables of variables.json
-        int variableKeys = 0;
-        for (auto* b : kb->findChildren<QPushButton*>("rkey")) if (!b->icon().isNull()) ++variableKeys;
-        QVERIFY2(variableKeys >= 55, qPrintable(QString::number(variableKeys)));
+        QCOMPARE(lab->variablesTable()->rowCount(), 5);                              // variables remain dynamically extracted in Equation Lab
 
         kb->setFocus();
         QTest::keyClick(kb, Qt::Key_Escape);                                           // Esc closes without inserting
@@ -1979,8 +2076,13 @@ private slots:
         auto* keyboard = m_app->notes->findChild<ScientificKeyboard*>();
         auto* toggle = m_app->notes->findChild<QToolButton*>("notesKeyboard");
         QVERIFY(keyboard && toggle);
-        QCOMPARE(keyboard->findChildren<QPushButton*>("rkey").size(), 123);
+        QCOMPARE(keyboard->findChildren<QPushButton*>("rkey").size(), 64);
         QCOMPARE(keyboard->findChildren<QPushButton*>("rkeyCtl").size(), 5);
+        const auto categoryTabs = keyboard->findChildren<QPushButton*>("modeTab");
+        QCOMPARE(categoryTabs.size(), 3);
+        QCOMPARE(categoryTabs.at(0)->text(), QString("Greek symbols"));
+        QCOMPARE(categoryTabs.at(1)->text(), QString("Math operators"));
+        QCOMPARE(categoryTabs.at(2)->text(), QString("Functions"));
 
         click(toggle);
         click(findButton(keyboard, "SHIFT"));
@@ -1994,7 +2096,12 @@ private slots:
 
     void notesPageIsOnlyTheMarkdownWorkspace() {
         goTo(m_app->notes);
-        QVERIFY(m_app->notes->findChild<MarkdownWorkspace*>());
+        auto* workspace = m_app->notes->findChild<MarkdownWorkspace*>();
+        QVERIFY(workspace);
+        QVERIFY2(!m_app->notes->findChild<QToolButton*>("exportMenu"), "Notes still exposes the shared export menu");
+        auto* splitter = workspace->findChild<QSplitter*>();
+        QVERIFY(splitter);
+        QCOMPARE(splitter->orientation(), Qt::Horizontal);
         QVERIFY2(!findButton(m_app->notes, "Export workbook"), "the export GUI is still on the notes page");
         QStringList texts;
         for (auto* l : m_app->notes->findChildren<QLabel*>()) texts << l->text();
