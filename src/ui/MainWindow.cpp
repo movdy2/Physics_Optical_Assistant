@@ -376,6 +376,8 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
     m_navGroup->addButton(b);
     m_pages->addWidget(b);
     m_nav.push_back({b, icon, pageIndex});
+    if (m_nav.size() > 1)
+        QWidget::setTabOrder(m_nav[m_nav.size() - 2].button, b); // keep keyboard traversal within the visible sidebar sequence
     connect(b, &QPushButton::clicked, this, [this, pageIndex] { setCurrentPage(pageIndex); });
     if (m_nav.size() == 1) b->setChecked(true);
 }

@@ -11,7 +11,9 @@
 namespace phy104 {
 
 NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages, QWidget* parent)
-    : BasePage("Notes", "", ctx, parent, false) {
+    : BasePage("Notes", "MARKDOWN STUDY WORKSPACE / Write, edit and preview your lab notes", ctx, parent) {
+    // Notes keeps the shared Save action but deliberately has no visible Export action.
+    if (exportButton()) exportButton()->hide();
     // One panel across the whole window: the editor, its toolbar and the live preview, nothing else.
     m_notesPanel = new Panel("Session notes", QString(" ") + ctx->lastSavedTime());
     auto* notesContent = new QWidget;
