@@ -4,6 +4,8 @@
 
 #include <QFontMetricsF>
 #include <QPainter>
+#include <QPainterPath>
+#include <QSizePolicy>
 
 #include <algorithm>
 #include <cmath>
@@ -84,6 +86,8 @@ void drawIsolatedText(QPainter& painter, const QPointF& baseline, const QString&
 } // namespace
 
 GridCanvas::GridCanvas(QWidget* parent) : QWidget(parent) {
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setAttribute(Qt::WA_OpaquePaintEvent);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
 }
 
@@ -91,8 +95,34 @@ void GridCanvas::paintEvent(QPaintEvent*) {
     const Theme& t = ThemeManager::instance().theme();
     QPainter p(this);
     if (m_antialiased)
-        p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+        p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
     p.fillRect(rect(), t.canvas);
+
+    if (m_backgroundGrid) {
+        constexpr int minorSpacing = 24;
+        constexpr int majorSpacing = minorSpacing * 5;
+        QPainterPath minorLines, majorLines;
+        for (int x = minorSpacing; x < width(); x += minorSpacing) {
+            QPainterPath& path = (x % majorSpacing == 0) ? majorLines : minorLines;
+            path.moveTo(x + 0.5, 0);
+            path.lineTo(x + 0.5, height());
+        }
+        for (int y = minorSpacing; y < height(); y += minorSpacing) {
+            QPainterPath& path = (y % majorSpacing == 0) ? majorLines : minorLines;
+            path.moveTo(0, y + 0.5);
+            path.lineTo(width(), y + 0.5);
+        }
+        QColor minor = t.grid;
+        minor.setAlpha(t.dark ? 92 : 112);
+        QColor major = t.grid;
+        major.setAlpha(t.dark ? 145 : 160);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(minor, 0.8));
+        p.drawPath(minorLines);
+        p.setPen(QPen(major, 1.0));
+        p.drawPath(majorLines);
+    }
+
     p.save();
     paintDiagram(p, QRectF(rect()));
     p.restore();

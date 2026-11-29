@@ -566,6 +566,73 @@ QPushButton#modeTab:checked {
     font-weight: 600;
 }
 
+/* ---------- Scientific calculator popup ---------- */
+QFrame#sciKeyboard {
+    background: @surface@;
+    border: 2px solid @accentAmber@;
+    border-radius: 10px;
+}
+
+QLabel#sciTitle {
+    color: @accentAmber@;
+    font-family: 'JetBrains Mono';
+    font-size: 10px;
+    font-weight: 700;
+}
+
+QFrame#lcd {
+    background: @canvas@;
+    border: 1px solid @border@;
+    border-radius: 4px;
+}
+
+QLabel#lcdKeyDisplay {
+    background: transparent;
+    color: @lime@;
+    font-family: 'JetBrains Mono';
+    font-size: 15px;
+    font-weight: 700;
+}
+
+QLabel#lcdCaption { color: @dim@; font-family: 'JetBrains Mono'; font-size: 9px; }
+
+QPushButton#rkey {
+    background: @surfaceHover@;
+    color: @text@;
+    border: 1px solid @border@;
+    border-bottom: 3px solid @border@;
+    border-radius: 4px;
+    padding: 1px 4px;
+    min-height: 24px;
+    font-family: 'JetBrains Mono';
+    font-size: 12px;
+    font-weight: 600;
+}
+QPushButton#rkey:hover { border-color: @accentAmber@; color: @accentAmber@; }
+QPushButton#rkey:pressed { background: @accentAmber@; color: @bg@; border-bottom-width: 1px; }
+QPushButton#rkeyCtl {
+    background: @bg@;
+    color: @accentAmber@;
+    border: 1px solid @border@;
+    border-bottom: 3px solid @border@;
+    border-radius: 4px;
+    padding: 1px 5px;
+    min-height: 24px;
+    font-size: 10px;
+    font-weight: 700;
+}
+QPushButton#rkeyCtl:hover { border-color: @accentAmber@; background: @accentAmberTint@; }
+QToolButton#keyClose {
+    background: transparent;
+    color: @muted@;
+    border: 1px solid @border@;
+    border-radius: 4px;
+    min-width: 24px;
+    min-height: 22px;
+    font-size: 16px;
+}
+QToolButton#keyClose:hover { color: @accentAmber@; border-color: @accentAmber@; }
+
 /* ---------- Checkboxes ---------- */
 QCheckBox {
     color: @text@;

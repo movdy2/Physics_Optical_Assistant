@@ -79,6 +79,9 @@ bool loadStudyHubNotes(const QString& path, QMap<QString, StudyHubNote>& notes, 
 /// Refuses to overwrite an existing malformed/unsupported notes file.
 bool saveStudyHubNotes(const QString& path, const QMap<QString, StudyHubNote>& notes, QString* error = nullptr);
 
+/// Current schema version for the ".phy" session JSON format.
+inline constexpr int kCurrentSessionFormatVersion = 7;
+
 /// The ".phy" session file: JSON with the saved runs and the session notes.
 class JsonSessionStore : public ISessionStore {
 public:

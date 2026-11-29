@@ -24,13 +24,13 @@
 * **One export icon** in every page header: PDF report / Excel 2003 SpreadsheetML (.xls) / CSV (.csv), opening the matching mode on the
   unified Export destination. Every page fills the whole window (the old 1500-px content cap is gone); the Draw Space page is gone.
 * **Compare saved runs**: dashboard **Recent / Compare** switch - two run pickers overlay their sweeps on one chart
-  (kept with the run as `RunRecord::series`, session format version 6); rows are selectable and **Delete selected run**
+  (kept with the run as `RunRecord::series`, session format version 7); rows are selectable and **Delete selected run**
   drops a run and autosaves.
 * **Keyboard shortcuts**: Ctrl+S save, Ctrl+Enter calculate/solve, Ctrl+P PDF report, Ctrl+1..9 pages, Ctrl+Tab next
   page, F11 full screen; the pages fill the window (tested at 1920 px wide).
 * **CI**: GitHub Actions build matrix (Linux Qt 6 + ctest, Windows MSVC + Qt 6.8.3, Qt-free `g++` core test).
 * **Packaging**: version-tagged GitHub Releases bundle a Linux x86_64 AppImage and Windows x64 NSIS installer plus portable ZIP; AppImages are smoke-tested on Arch Linux, and pull requests/manual runs upload test artifacts.
-* Session file (`.phy`, format version 6): runs (with their sweep), notes, snapshots (parameters + calculator registers),
+* Session file (`.phy`, format version 7; versioned migrations preserve older sessions): runs (with their sweep), notes, snapshots (parameters + calculator registers),
   equations and the recent export. The removed Draw Space sketch is no longer saved; legacy drawing payloads are ignored.
 * **Experiment extras** (v2.8): **Thick Lens & Aberration** page (power with a finite thickness, principal planes,
   BFL/FFL, principal-plane imaging, third-order spherical aberration ∝ D², f/#; a **Spectrum** tab with Cauchy's law and

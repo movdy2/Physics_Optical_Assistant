@@ -25,6 +25,14 @@ target_compile_definitions(PHY104OpticalAssistant PRIVATE "PHY104_APP_VERSION=\"
 target_link_libraries(PHY104OpticalAssistant PRIVATE phy104_ui)
 phy104_enable_warnings(PHY104OpticalAssistant STRICT)
 
+# Install the app beside its built-in data: main.cpp resolves data/ from the executable directory.
+install(TARGETS PHY104OpticalAssistant RUNTIME DESTINATION bin)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/data DESTINATION bin)
+install(FILES ${CMAKE_SOURCE_DIR}/packaging/linux/phy104-optical-assistant.desktop
+        DESTINATION share/applications RENAME io.github.movdy2.PhysicsOpticalAssistant.desktop)
+install(FILES ${CMAKE_SOURCE_DIR}/assets/icons/aperture.svg
+        DESTINATION share/icons/hicolor/scalable/apps RENAME phy104-optical-assistant.svg)
+
 # Copy the JSON database next to the executable
 add_custom_command(TARGET PHY104OpticalAssistant POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
