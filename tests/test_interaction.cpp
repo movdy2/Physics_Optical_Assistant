@@ -234,6 +234,12 @@ private slots:
         QVERIFY(checkedFields > 0);
     }
 
+    void experimentOutputPanelsHaveNoInternalGridDividers() {
+        for (ExperimentBase* page : win().findChildren<ExperimentBase*>())
+            QVERIFY2(page->findChildren<QFrame*>(QStringLiteral("regDivider")).isEmpty(),
+                     qPrintable(QStringLiteral("experiment output is split by a divider: %1").arg(page->experimentName())));
+    }
+
     void sidebarButtonsOpenTheirPages() {
         const auto buttons = win().navButtons();
         QVERIFY(buttons.size() >= 10);

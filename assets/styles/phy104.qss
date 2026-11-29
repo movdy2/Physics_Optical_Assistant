@@ -612,12 +612,13 @@ QSlider::handle:horizontal {
     border: 2px solid @bg@;
 }
 
-/* ---------- Calculation result cards (Gruvbox surfaces; no segmented LCD treatment) ---------- */
-QFrame#register {
-    background: @surface@;
-    border: 1px solid @border@;
-    border-left: 3px solid @accentAmber@;
-    border-radius: 8px;
+/* ---------- One continuous experiment output surface; no nested boxes/grid separators ---------- */
+QFrame#registerFrame,
+QFrame#register,
+QFrame#resultCard {
+    background: transparent;
+    border: none;
+    border-radius: 0;
 }
 
 QLabel#regBig, QLabel#lcdBig {
@@ -653,13 +654,7 @@ QLabel#regFoot {
     color: @dim@;
 }
 
-/* ---------- Native physics result cards ---------- */
-QFrame#resultCard {
-    background: @card@;
-    border: 1px solid @border@;
-    border-left: 3px solid @accentAmber@;
-    border-radius: 9px;
-}
+/* Result cards are text groups inside the shared results surface, not separate boxes. */
 
 QLabel#resultCardTitle {
     color: @text@;
