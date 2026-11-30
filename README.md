@@ -1,4 +1,4 @@
-# PHY104 Optical Assistant
+# Physics_Optical_Assistant
 
 المشروع كان اهداء الى  🦤🧢 ولكنه انقرض في ظروف غامضه  نتمنه له كل خير
 
