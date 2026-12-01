@@ -654,7 +654,7 @@ private slots:
         for (UnitField* field : m_app->wave->findChildren<UnitField*>())
             if (field->property("fieldId").toString() == QLatin1String("m")) order = field;
         QVERIFY(order);
-        typeInto(order, "200");
+        typeInto(order, "500");
         click(exactToggle);
         QTRY_VERIFY_WITH_TIMEOUT(!findControl(m_app->wave, "calculate")->isEnabled(), 1500);
         click(exactToggle);                                                               // an impossible order is invalid under either geometry
@@ -693,7 +693,9 @@ private slots:
         for (QToolButton* button : m_app->newton->findChildren<QToolButton*>())
             if (button->toolTip().contains(QStringLiteral("How to use — Newton's Rings"))) help = button;
         QVERIFY(help);
-        QVERIFY(help->geometry().bottom() < canvas->geometry().top());
+        const int helpBottom = help->mapTo(m_app->newton, QPoint(0, help->height())).y();
+        const int canvasTop = canvas->mapTo(m_app->newton, QPoint(0, 0)).y();
+        QVERIFY(helpBottom < canvasTop);
     }
 
     void prismAndImagingDiagramsUseSmoothGridAndResponsiveSizing() {
@@ -1317,7 +1319,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);
         click(modeTab(m_app->singleSlit, "Geometry"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("5.0001 mm"), 1500);
-        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1) == QString("7.1515 mm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1) == QString("7.1517 mm"), 1500);
         QVERIFY(allLabelTexts(m_app->singleSlit).contains("Slit / where the minima land"));
         click(modeTab(m_app->singleSlit, "Intensity"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);

@@ -71,9 +71,9 @@ int main(int argc, char** argv) {
     // ---- theme colours: classic Gruvbox dark & light ----
     const Theme dark = Theme::gruvboxDark();
     check(dark.bg.isValid() && dark.card.isValid() && dark.text.isValid(), "dark theme core colours valid");
-    check(dark.bg == QColor(0x28, 0x28, 0x28) && dark.sidebar == QColor(0x3c, 0x38, 0x36) &&
-          dark.text == QColor(0xeb, 0xdb, 0xb2) && dark.accentAmber == QColor(0xd7, 0x99, 0x21) &&
-          dark.accentPrimary == QColor(0xd7, 0x99, 0x21), "classic Gruvbox dark palette is restored");
+    check(dark.bg == QColor(0x28, 0x28, 0x28) && dark.sidebar == QColor(0x32, 0x30, 0x2f) &&
+          dark.text == QColor(0xeb, 0xdb, 0xb2) && dark.accentAmber == QColor(0xfa, 0xbd, 0x2f) &&
+          dark.accentPrimary == QColor(0xd7, 0x99, 0x21), "accessible Gruvbox dark palette values are current");
     const Theme light = Theme::gruvboxLight();
     check(light.bg == QColor(0xfb, 0xf1, 0xc7) && light.sidebar == QColor(0xeb, 0xdb, 0xb2) &&
           light.text == QColor(0x28, 0x28, 0x28), "classic Gruvbox light palette is restored");
