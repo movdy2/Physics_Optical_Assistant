@@ -136,14 +136,14 @@ QString scaleStyleSheet(QString qss, qreal scale) {
     if (qFuzzyCompare(scale, 1.0)) return qss;
     static const QRegularExpression pixels(R"((\d+(?:\.\d+)?)px\b)");
     auto matches = pixels.globalMatch(qss);
-    QList<QPair<int, QString>> replacements;
+    QList<QPair<qsizetype, QString>> replacements;
     while (matches.hasNext()) {
         const auto match = matches.next();
         const qreal value = match.captured(1).toDouble() * scale;
         replacements.push_back({match.capturedStart(), QString::number(qRound(value)) + "px"});
     }
     for (auto it = replacements.crbegin(); it != replacements.crend(); ++it) {
-        const int end = qss.indexOf("px", it->first) + 2;
+        const qsizetype end = qss.indexOf("px", it->first) + 2;
         qss.replace(it->first, end - it->first, it->second);
     }
     return qss;

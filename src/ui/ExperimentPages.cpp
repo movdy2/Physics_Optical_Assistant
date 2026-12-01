@@ -9,6 +9,7 @@
 #include "ThemeManager.h"
 #include "Uncertainty.h"
 
+#include <QBoxLayout>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
@@ -743,7 +744,8 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     // The Prism page has more inputs than fit in a short window when uncertainties are expanded.
     // Keep the panel header fixed and let its body scroll instead of clipping controls below the fold.
     auto* panelBody = controls->body()->parentWidget();
-    auto* panelLayout = controls->layout();
+    auto* panelLayout = qobject_cast<QBoxLayout*>(controls->layout());
+    Q_ASSERT(panelLayout);
     panelLayout->removeWidget(panelBody);
     auto* controlsScroll = new QScrollArea(controls);
     controlsScroll->setObjectName("prismControlsScroll");
