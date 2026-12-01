@@ -1035,7 +1035,9 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_lambda = new UnitField("nm");
     m_d = new UnitField("mm");
     m_L = new UnitField("m");
-    m_order = new UnitField;  m_order->setSpinner(true, 1.0);
+    m_order = new UnitField;
+    m_order->setProperty("fieldId", QString::fromLatin1(FieldIds::order));
+    m_order->setSpinner(true, 1.0);
     m_sigmaLambda = new UnitField("nm"); m_sigmaD = new UnitField("mm"); m_sigmaL = new UnitField("m");
     m_sigmaLambda->setObjectName(FieldIds::sigmaWavelength);
     m_sigmaD->setObjectName(FieldIds::sigmaSlitSeparation);

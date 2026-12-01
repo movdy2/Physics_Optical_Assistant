@@ -18,7 +18,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt 6 and build tools
         run: |
@@ -113,7 +113,7 @@ jobs:
 
       - name: Upload UI screenshots
         if: always() && steps.capture_screenshots.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-screenshots
           path: build/screenshots/*.png
@@ -144,7 +144,7 @@ jobs:
 
       - name: Upload test logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-test-logs
           path: |
@@ -159,7 +159,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt 6 and build tools
         run: |
@@ -199,7 +199,7 @@ jobs:
 
       - name: Upload sanitizer diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sanitizer-test-logs
           path: |
@@ -214,10 +214,10 @@ jobs:
     name: Windows · MSVC · ctest
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # aqtinstall breaks on the (very new) default Python of the runner: pin a known interpreter first
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -226,8 +226,8 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --quiet --disable-pip-version-check "aqtinstall==3.3.*" py7zr
-          # QtSvg is a separate Qt 6 module required by the CMake UI target.
-          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -m qtsvg --outputdir C:/Qt 2>&1 |
+          # Do not request qtsvg: it is included in the Qt 6.8.3 base payload for this toolchain.
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir C:/Qt 2>&1 |
             Tee-Object -FilePath qtinstall.log
           if ($LASTEXITCODE -ne 0) {
             Get-Content qtinstall.log -Tail 15 | ForEach-Object { Write-Host "::error title=aqt::$_" }
@@ -325,7 +325,7 @@ jobs:
     name: Core · g++ · no Qt
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and run the core tests
         run: |
           g++ -std=c++20 -Isrc/core tests/test_core.cpp src/core/*.cpp -o test_core
