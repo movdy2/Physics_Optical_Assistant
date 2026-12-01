@@ -684,7 +684,8 @@ private slots:
         QVERIFY(controlsScroll && reset);
         controlsScroll->ensureWidgetVisible(reset);
         QApplication::processEvents();
-        click(reset);
+        QVERIFY(reset->isEnabled());
+        reset->click();
         QTRY_VERIFY(!singleSlitCanvas->input().envelope && envelopeOnly->isHidden());
     }
 
