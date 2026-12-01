@@ -84,7 +84,6 @@ App::App(const Paths& paths) {
     m_window->addPage("Study Hub", "book-open", studyHub);                                // chapters, notes, setups
     solver = new SolverPage(m_engine, m_manager, m_solver, m_context.get());
     m_window->addPage("Formula Solver", "sigma", solver);
-    m_window->hideNavEntry("Formula Solver");  // retain solver page for internal links, not sidebar navigation
     calculator = new MathSolverPage(m_context.get());
     m_window->addPage("Calculator", "calculator", calculator);
     exportPage = new ExportPage(m_context.get());
