@@ -670,6 +670,9 @@ private slots:
         QTRY_VERIFY(singleSlitCanvas->input().envelope && !envelopeOnly->isHidden());
         click(envelopeOnly);
         QTRY_VERIFY(singleSlitCanvas->input().envelopeOnly);
+        auto* presetFoldout = m_app->singleSlit->findChild<QToolButton*>("experimentFoldout");
+        QVERIFY(presetFoldout);
+        if (!presetFoldout->isChecked()) click(presetFoldout);
         QPushButton* envelopePreset = nullptr;
         for (QPushButton* button : m_app->singleSlit->findChildren<QPushButton*>("presetBtn"))
             if (button->text() == QLatin1String("Envelope")) envelopePreset = button;
