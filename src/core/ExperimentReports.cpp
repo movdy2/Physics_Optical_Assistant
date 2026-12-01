@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace phy104::ExperimentReports {
@@ -770,6 +771,9 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
     validateSigma(issues, FieldIds::sigmaWavelength, in.sigmaWavelengthNm, "σ(λ)");
     validateSigma(issues, FieldIds::sigmaSlitSeparation, in.sigmaSeparationMm, "σ(d)");
     validateSigma(issues, FieldIds::sigmaScreenDistance, in.sigmaScreenM, "σ(L)");
+    if (issues.empty() &&
+        std::fabs(static_cast<double>(in.order) * in.wavelengthNm * 1e-6 / in.separationMm) >= 1.0)
+        issues.push_back({FieldIds::order, "This fringe order has no finite screen position: |mλ/d| must be < 1.", "m"});
     if (!issues.empty()) {
         std::vector<std::string> lines;
         for (const auto& i : issues) {
@@ -780,8 +784,10 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
             else if (i.field == FieldIds::intensityRatio) lines.push_back(std::string("I₂/I₁ = ") + num(in.intensityRatio));
             else lines.push_back(std::string("m = ") + std::to_string(in.order));
         }
-        const std::string cond = issues.front().message.substr(6, issues.front().message.size() - 6 - 1);     // "d > 0 mm" without "Enter " and "."
-        lines.push_back(std::string("ACTION: ENTER ") + (issues.front().field == FieldIds::slitSeparation ? std::string("d > 0") : cond));
+        const std::string cond = issues.front().message.substr(6, issues.front().message.size() - 7);     // remove "Enter " and the final period
+        const std::string action = issues.front().field == FieldIds::slitSeparation ? "d > 0"
+            : issues.front().field == FieldIds::order ? "|mλ/d| < 1 (a propagating order)" : cond;
+        lines.push_back(std::string("ACTION: ENTER ") + action);
         const std::string label = issues.front().label;
         return ReportSupport::pausedReport("E_INPUT_RANGE", issues, lines,
                             {std::string("Calculation paused / ") + (issues.front().field == FieldIds::slitSeparation ? std::string("d must be > 0") : label + " out of range"),
@@ -791,27 +797,44 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
     }
 
     const double lam = in.wavelengthNm * 1e-9, d = in.separationMm * 1e-3, L = in.screenM;
+    const double slitWidthM = in.slitWidthMm * 1e-3;
     const double beta = PC::fringeSpacing(lam, L, d);
     const double ym = in.useExactFormula ? PC::fringePositionExact(in.order, lam, L, d) : PC::fringePosition(in.order, lam, L, d);
-    const double env = in.showEnvelope && in.slitWidthMm > 0.0 ? PC::singleSlitEnvelope(ym, lam, L, in.slitWidthMm * 1e-3) : 1.0;
+    const double env = in.showEnvelope && slitWidthM > 0.0 ? PC::singleSlitEnvelope(ym, lam, L, slitWidthM) : 1.0;
     const double intensity = PC::relativeIntensityUnequal(ym, lam, L, d, in.intensityRatio) * env;
     const std::vector<double> slitValues{in.wavelengthNm, in.separationMm, in.screenM};
     const std::vector<double> slitSigmas{in.sigmaWavelengthNm, in.sigmaSeparationMm, in.sigmaScreenM};
     const auto betaEstimate = propagateUncertainty(slitValues, slitSigmas, [](const std::vector<double>& v) {
         return (v[0] * 1e-9 * v[2] / (v[1] * 1e-3)) * 1e3; // β in millimetres
     });
-    const auto fringeEstimate = propagateUncertainty(slitValues, slitSigmas, [order = in.order](const std::vector<double>& v) {
-        return order * v[0] * 1e-9 * v[2] / (v[1] * 1e-3) * 1e3; // y_m in millimetres
-    });
-    const auto intensityEstimate = propagateUncertainty(slitValues, slitSigmas, [yMm = ym * 1e3, &in](const std::vector<double>& v) {
-        return PC::relativeIntensityUnequal(yMm * 1e-3, v[0] * 1e-9, v[2], v[1] * 1e-3, in.intensityRatio);
-    });
+    const auto fringeEstimate = propagateUncertainty(slitValues, slitSigmas,
+        [order = in.order, exact = in.useExactFormula](const std::vector<double>& v) {
+            const double lambda = v[0] * 1e-9, separation = v[1] * 1e-3;
+            const double sinTheta = static_cast<double>(order) * lambda / separation;
+            if (exact) {
+                if (std::fabs(sinTheta) >= 1.0) return std::numeric_limits<double>::quiet_NaN();
+                return v[2] * std::tan(std::asin(sinTheta)) * 1e3;
+            }
+            return static_cast<double>(order) * lambda * v[2] / separation * 1e3;
+        });
+    const auto intensityEstimate = propagateUncertainty(slitValues, slitSigmas,
+        [order = in.order, exact = in.useExactFormula, ratio = in.intensityRatio,
+         showEnvelope = in.showEnvelope, slitWidthM](const std::vector<double>& v) {
+            const double lambda = v[0] * 1e-9, separation = v[1] * 1e-3, screen = v[2];
+            const double y = exact ? PC::fringePositionExact(order, lambda, screen, separation)
+                                   : PC::fringePosition(order, lambda, screen, separation);
+            if (exact && std::fabs(static_cast<double>(order) * lambda / separation) >= 1.0)
+                return std::numeric_limits<double>::quiet_NaN();
+            const double envelope = showEnvelope && slitWidthM > 0.0
+                ? PC::singleSlitEnvelope(y, lambda, screen, slitWidthM) : 1.0;
+            return PC::relativeIntensityUnequal(y, lambda, screen, separation, ratio) * envelope;
+        });
     const bool uncertain = anyUncertainty({in.sigmaWavelengthNm, in.sigmaSeparationMm, in.sigmaScreenM});
 
     Report rep;
     LcdRegister r1;
     r1.lines = {std::string("01  λ = ") + NF::scientific(lam) + " m", std::string("02  d = ") + NF::scientific(d) + " m"};
-    r1.lines.push_back(in.useExactFormula ? "03  β = λL / d (exact geometry)" : "03  β = λL / d (small angle)");
+    r1.lines.push_back("03  β ≈ λL / d (small-angle fringe spacing)");
     r1.lines.push_back(std::string("    β = ") + NF::fixed(beta, 6) + " m");
     r1.resultLabel = "FRINGE SPACING · β";
     r1.resultValue = fx(beta * 1e3) + " mm";
@@ -840,7 +863,7 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
     rep.registers.push_back(r2);
     std::string assumptions = "Equal slit intensities, coherent sources and L ≫ d.";
     if (in.showEnvelope && in.slitWidthMm > 0.0)
-        assumptions += std::string(" Single-slit envelope sinc²(π a y / λL) applied with a = ") + NF::fixed(in.slitWidthMm, 3) + " mm.";
+        assumptions += std::string(" Single-slit envelope sinc²(π a sinθ / λ) applied with a = ") + NF::fixed(in.slitWidthMm, 3) + " mm.";
     else
         assumptions += " Ideal narrow slits; no diffraction envelope.";
     if (in.intensityRatio != 1.0)

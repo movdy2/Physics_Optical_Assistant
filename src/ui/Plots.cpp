@@ -244,6 +244,32 @@ void LineChart::paintEvent(QPaintEvent*) {
         const QString label = QString::number(value, 'f', m_yDec);
         drawIsolatedText(p, QPointF(plot.left() - 6 - fm.horizontalAdvance(label), Y(value) + 3), label);
     }
+    if (m_backgroundGrid) {
+        constexpr int subdivisionsPerTick = 5;
+        const int xSubdivisions = xDivisions * subdivisionsPerTick;
+        const int ySubdivisions = yDivisions * subdivisionsPerTick;
+        QPainterPath minorGrid, majorGrid;
+        for (int i = 1; i < xSubdivisions; ++i) {
+            const qreal x = plot.left() + plot.width() * i / xSubdivisions;
+            QPainterPath& path = (i % subdivisionsPerTick == 0) ? majorGrid : minorGrid;
+            path.moveTo(x + 0.5, plot.top());
+            path.lineTo(x + 0.5, plot.bottom());
+        }
+        for (int i = 1; i < ySubdivisions; ++i) {
+            const qreal y = plot.top() + plot.height() * i / ySubdivisions;
+            QPainterPath& path = (i % subdivisionsPerTick == 0) ? majorGrid : minorGrid;
+            path.moveTo(plot.left(), y + 0.5);
+            path.lineTo(plot.right(), y + 0.5);
+        }
+        QColor minorColor = t.grid;
+        minorColor.setAlpha(t.dark ? 58 : 78);
+        QColor majorColor = t.grid;
+        majorColor.setAlpha(t.dark ? 106 : 128);
+        p.setPen(QPen(minorColor, 0.8));
+        p.drawPath(minorGrid);
+        p.setPen(QPen(majorColor, 1.0));
+        p.drawPath(majorGrid);
+    }
     p.setPen(QPen(t.border, 1));
     p.setBrush(Qt::NoBrush);
     p.drawRect(plot);

@@ -1050,8 +1050,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_intensityRatio = new UnitField;  m_intensityRatio->setSpinner(true, 0.01);
     m_intensityRatio->setObjectName(FieldIds::intensityRatio);
     bind(QString::fromLatin1(FieldIds::intensityRatio), m_intensityRatio);
-    m_chkExact = new QCheckBox("Exact formula y = L tan(asin(mλ/d))");  m_chkExact->setObjectName("rayToggle");
-    m_chkEnvelope = new QCheckBox("Show diffraction envelope");  m_chkEnvelope->setObjectName("rayToggle");
+    m_chkExact = new QCheckBox("Exact formula y = L tan(asin(mλ/d))");  m_chkExact->setObjectName("exactFormulaToggle");
+    m_chkEnvelope = new QCheckBox("Show diffraction envelope");  m_chkEnvelope->setObjectName("showEnvelopeToggle");
 
     m_view = new ModeTabs({"Intensity", "Wavefronts"});
     auto* f = controls->body();
@@ -1100,6 +1100,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
             m_d->setValue(d, 3);
             m_L->setValue(L, 3);
             m_slitWidth->setValue(slitWidth, 4);
+            m_chkEnvelope->setChecked(slitWidth > 0.0);
             apply(false);
         });
         presetRow->addWidget(b);
@@ -1220,8 +1221,22 @@ void WavePage::apply(bool record) {
     ChartSeries curve;
     const double lam = in.wavelengthNm * 1e-9, d = in.separationMm * 1e-3;
     const double slitWidthM = in.slitWidthMm * 1e-3;
-    for (int k = -200; k <= 200; ++k) {
-        const double y = k * 0.05;                           // mm
+    const double fringeSpacingMm = lam * in.screenM / d * 1e3;
+    const double selectedOrderYmm = (in.useExactFormula
+        ? PC::fringePositionExact(in.order, lam, in.screenM, d)
+        : PC::fringePosition(in.order, lam, in.screenM, d)) * 1e3;
+    double envelopeHalfWidthMm = 0.0;
+    if (in.showEnvelope && slitWidthM > 0.0) {
+        const double sinFirstMinimum = lam / slitWidthM;
+        envelopeHalfWidthMm = sinFirstMinimum < 1.0
+            ? in.screenM * std::tan(std::asin(sinFirstMinimum)) * 1e3 : 100.0;
+    }
+    const double plotRangeMm = std::clamp(std::max({10.0, 4.0 * fringeSpacingMm, 1.15 * envelopeHalfWidthMm,
+                                                     std::fabs(selectedOrderYmm) + fringeSpacingMm}), 10.0, 100.0);
+    const double desiredSamples = std::ceil(2.0 * plotRangeMm / std::max(fringeSpacingMm, 1e-9) * 32.0);
+    const int sampleCount = desiredSamples >= 16001.0 ? 16001 : std::max(801, static_cast<int>(desiredSamples));
+    for (int k = 0; k <= sampleCount; ++k) {
+        const double y = -plotRangeMm + 2.0 * plotRangeMm * k / sampleCount;
         const double env = in.showEnvelope && slitWidthM > 0.0 ? PC::singleSlitEnvelope(y * 1e-3, lam, in.screenM, slitWidthM) : 1.0;
         curve.points << QPointF(y, PC::relativeIntensityUnequal(y * 1e-3, lam, in.screenM, d, in.intensityRatio) * env);
     }
@@ -1236,22 +1251,29 @@ void WavePage::apply(bool record) {
     if (in.showEnvelope && slitWidthM > 0.0) {
         ChartSeries envelope;
         envelope.line = true;
-        for (int k = -200; k <= 200; ++k) {
-            const double y = k * 0.05;
+        for (int k = 0; k <= sampleCount; ++k) {
+            const double y = -plotRangeMm + 2.0 * plotRangeMm * k / sampleCount;
             envelope.points << QPointF(y, PC::singleSlitEnvelope(y * 1e-3, lam, in.screenM, slitWidthM));
         }
         seriesList << envelope;
     }
-    m_chart->setAxes(-10, 10, 4, 0, "y (mm)", 0, 1.0, 2, 1, "I / I₀");
+    m_chart->setAxes(-plotRangeMm, plotRangeMm, 4, plotRangeMm < 20.0 ? 1 : 0, "y (mm)", 0, 1.0, 2, 1, "I / I₀");
     m_chart->setSeries(seriesList);
-    QString legendFormula = in.useExactFormula ? QString("exact y = L tan(asin(mλ/d))") : QString("cos²(πdy / λL)");
+    QString legendFormula = QString("I(y) = cos²(πd sinθ/λ), sinθ = y/√(y²+L²)");
     QString legendEnvelope = in.showEnvelope && slitWidthM > 0.0 ? QString(" · envelope a = %1 mm").arg(QString::number(in.slitWidthMm, 'f', 3)) : QString();
     QString legendRatio = in.intensityRatio != 1.0 ? QString(" · I₂/I₁ = %1").arg(QString::number(in.intensityRatio, 'f', 2)) : QString();
     m_chart->setLegend({"Samples · error bars = 1σ"}, legendFormula + legendEnvelope + legendRatio + QString(" · d = %1 mm").arg(QString::number(in.separationMm, 'f', 3)));
 
     m_ctx->publish({"Wave Interference", r.parameters, r.registers, r.headline, ER::doubleSlitSweep(in), {}});
     if (record) {
-        m_ctx->recordRun("Wave Interference", QString("Double-slit · %1 nm · d %2 mm").arg(in.wavelengthNm).arg(in.separationMm), q(r.headline), true);
+        QString description = QString("Double-slit · λ %1 nm · d %2 mm · L %3 m · m %4")
+            .arg(in.wavelengthNm).arg(in.separationMm).arg(in.screenM).arg(in.order);
+        if (in.showEnvelope && in.slitWidthMm > 0.0)
+            description += QString(" · envelope a %1 mm").arg(in.slitWidthMm);
+        if (in.intensityRatio != 1.0)
+            description += QString(" · I₂/I₁ %1").arg(in.intensityRatio);
+        description += in.useExactFormula ? " · exact position" : " · small-angle position";
+        m_ctx->recordRun("Wave Interference", description, q(r.headline), true);
         refreshMetas(false);
     }
 }
