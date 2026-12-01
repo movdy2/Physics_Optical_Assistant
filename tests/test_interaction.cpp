@@ -659,7 +659,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!findControl(m_app->wave, "calculate")->isEnabled(), 1500);
         click(exactToggle);                                                               // an impossible order is invalid under either geometry
         QTRY_VERIFY_WITH_TIMEOUT(!findControl(m_app->wave, "calculate")->isEnabled(), 1500);
-        click(findControl(m_app->wave, "resetParameters"));
+        click(findControl(m_app->wave, "restoreInput"));
 
         goTo(m_app->singleSlit);
         auto* singleSlitCanvas = m_app->singleSlit->findChild<SingleSlitCanvas*>();
