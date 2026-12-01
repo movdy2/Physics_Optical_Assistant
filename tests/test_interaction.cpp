@@ -679,7 +679,12 @@ private slots:
         QVERIFY(envelopePreset);
         click(envelopePreset);
         QTRY_VERIFY(singleSlitCanvas->input().envelope && !singleSlitCanvas->input().envelopeOnly && !envelopeOnly->isChecked());
-        click(findControl(m_app->singleSlit, "resetParameters"));
+        auto* controlsScroll = m_app->singleSlit->findChild<QScrollArea*>("controlsScroll");
+        auto* reset = findControl(m_app->singleSlit, "resetParameters");
+        QVERIFY(controlsScroll && reset);
+        controlsScroll->ensureWidgetVisible(reset);
+        QApplication::processEvents();
+        click(reset);
         QTRY_VERIFY(!singleSlitCanvas->input().envelope && envelopeOnly->isHidden());
     }
 
