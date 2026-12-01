@@ -1,12 +1,14 @@
 find_package(Qt6 REQUIRED COMPONENTS Widgets Svg PrintSupport)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
 add_subdirectory(data)          # defines the phy104_data library (JSON repositories)
 
 set(PHY104_UI_SOURCES
+    ui/BasePage.ui ui/CalculatorKeypad.ui ui/ConstantsPage.ui ui/DashboardActivity.ui ui/DashboardPage.ui ui/DashboardTools.ui ui/DiagramsPage.ui ui/ExportPage.ui ui/MainWindow.ui ui/MathSolverPage.ui ui/ModeTabs.ui ui/NotesPage.ui ui/NoticeCard.ui ui/Panel.ui ui/RegisterView.ui ui/ReportPage.ui ui/ResultCard.ui ui/StudyHubPage.ui ui/UnitField.ui
     App.cpp
-    ui/ThemeManager.cpp ui/Icons.cpp ui/Components.cpp ui/Plots.cpp ui/OpticsCanvases.cpp
+    ui/ThemeManager.cpp ui/GuidedLabDialog.cpp ui/Icons.cpp ui/Components.cpp ui/Plots.cpp ui/OpticsCanvases.cpp
     ui/AppContext.cpp ui/BasePage.cpp ui/ExperimentBase.cpp ui/ExperimentPages.cpp ui/ModelExperimentPages.cpp ui/ScientificKeyboard.cpp ui/EquationLabPage.cpp ui/DashboardPage.cpp ui/NotesPage.cpp ui/ExportService.cpp ui/RecentExportPanel.cpp ui/ExportPage.cpp ui/ReportPage.cpp ui/StudyHubPage.cpp ui/ThickLensPage.cpp
     ui/LatexRenderer.cpp ui/FormulaListDelegate.cpp ui/SvgDiagramView.cpp ui/DiagramsPage.cpp
     ui/MarkdownHighlighter.cpp ui/MarkdownWorkspace.cpp ui/MathSolverPage.cpp ui/VirtualKeyboard.cpp ui/SolverPage.cpp ui/ConstantsPage.cpp ui/LanguageManager.cpp ui/MainWindow.cpp
@@ -22,6 +24,14 @@ add_executable(PHY104OpticalAssistant main.cpp ../assets/assets.qrc)
 target_compile_definitions(PHY104OpticalAssistant PRIVATE "PHY104_APP_VERSION=\"${PROJECT_VERSION}\"")
 target_link_libraries(PHY104OpticalAssistant PRIVATE phy104_ui)
 phy104_enable_warnings(PHY104OpticalAssistant STRICT)
+
+# Install the app beside its built-in data: main.cpp resolves data/ from the executable directory.
+install(TARGETS PHY104OpticalAssistant RUNTIME DESTINATION bin)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/data DESTINATION bin)
+install(FILES ${CMAKE_SOURCE_DIR}/packaging/linux/phy104-optical-assistant.desktop
+        DESTINATION share/applications RENAME io.github.movdy2.PhysicsOpticalAssistant.desktop)
+install(FILES ${CMAKE_SOURCE_DIR}/assets/icons/aperture.svg
+        DESTINATION share/icons/hicolor/scalable/apps RENAME phy104-optical-assistant.svg)
 
 # Copy the JSON database next to the executable
 add_custom_command(TARGET PHY104OpticalAssistant POST_BUILD

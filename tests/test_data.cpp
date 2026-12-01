@@ -216,14 +216,15 @@ int main() {
             const bool savedFileOpened = savedFile.open(QIODevice::ReadOnly);
             expect(savedFileOpened, "saved session can be inspected");
             const QJsonObject savedSession = QJsonDocument::fromJson(savedFile.readAll()).object();
-            expect(savedSession.value("version").toInt() == 6, "drawing-free session format is version 6");
+            expect(savedSession.value("version").toInt() == kCurrentSessionFormatVersion,
+                   "new sessions use the current versioned .phy format");
             expect(!savedSession.contains("drawing"), "saved session omits removed drawing data");
             SessionLog back;
             expect(store.load(back) && back.runs().size() == 2 && back.runs()[1].id == 2 && !back.runs()[1].valid, "session runs restored");
             expect(back.notes() == log.notes(), "session notes restored (UTF-8)");
             const RunRecord& kept = back.runs()[0];
             expect(kept.series.id == "prism_sweep" && kept.series.headers.size() == 2 && kept.series.rows.size() == 3,
-                   "the sweep of a saved run survives the .phy file (version 6)");
+                   "the sweep of a saved run survives the .phy file (version 7)");
             expect(kept.series.analysis == expectedAnalysis,
                    "fit and uncertainty metadata survive the saved-series JSON round trip");
             expect(kept.series.rows[2][1] != kept.series.rows[2][1], "a missing cell comes back as NaN, not 0");
@@ -247,7 +248,46 @@ int main() {
             legacyFile.close();
             SessionLog legacyBack;
             expect(store.load(legacyBack) && legacyBack.notes() == log.notes() && legacyBack.runs().size() == log.runs().size(),
-                   "legacy session data loads while its drawing payload is ignored");
+                   "legacy version-5 session data loads");
+            QFile migratedFile(path);
+            expect(migratedFile.open(QIODevice::ReadOnly), "migrated legacy session remains readable");
+            const QJsonObject migrated = QJsonDocument::fromJson(migratedFile.readAll()).object();
+            expect(migrated.value("version").toInt() == kCurrentSessionFormatVersion && !migrated.contains("drawing"),
+                   "legacy session is atomically migrated to the current schema and legacy drawing data is removed");
+            migratedFile.close();
+
+            // Version 3 predates recent-export metadata. Migration must retain the rest of the session.
+            QJsonObject version3 = savedSession;
+            version3.insert("version", 3);
+            version3.remove("recentExport");
+            QFile oldFile(path);
+            expect(oldFile.open(QIODevice::WriteOnly | QIODevice::Truncate), "version-3 fixture can be written");
+            oldFile.write(QJsonDocument(version3).toJson());
+            oldFile.close();
+            SessionLog version3Back;
+            expect(store.load(version3Back) && version3Back.notes() == log.notes() && version3Back.runs().size() == 2,
+                   "version-3 sessions without recent-export data still open");
+            expect(!version3Back.hasExport(), "migration defaults a missing version-3 recent export to empty");
+
+            const QJsonObject version1{{"format", "phy104-session"}, {"version", 1}, {"session", 1}};
+            QFile oldestFile(path);
+            expect(oldestFile.open(QIODevice::WriteOnly | QIODevice::Truncate), "version-1 fixture can be written");
+            oldestFile.write(QJsonDocument(version1).toJson());
+            oldestFile.close();
+            SessionLog version1Back;
+            expect(store.load(version1Back) && version1Back.runs().empty() && version1Back.notes().empty(),
+                   "version-1 sessions migrate missing run and note fields safely");
+
+            QJsonObject future = savedSession;
+            future.insert("version", kCurrentSessionFormatVersion + 1);
+            QFile futureFile(path);
+            expect(futureFile.open(QIODevice::WriteOnly | QIODevice::Truncate), "future-version fixture can be written");
+            futureFile.write(QJsonDocument(future).toJson());
+            futureFile.close();
+            SessionLog untouched;
+            untouched.setNotes("leave live session untouched");
+            expect(!store.load(untouched) && untouched.notes() == "leave live session untouched",
+                   "an unsupported future format is rejected without mutating the live session");
             QFile::remove(path);
             SessionLog none;
             expect(!JsonSessionStore(QDir::tempPath() + "/does_not_exist.phy").load(none), "missing session file is not an error");

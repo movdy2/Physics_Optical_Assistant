@@ -6,6 +6,7 @@ class QHBoxLayout;
 class QPushButton;
 class QToolButton;
 class QVBoxLayout;
+class QWidget;
 
 namespace phy104 {
 
@@ -41,8 +42,10 @@ signals:
 protected:
     /// Controls (fixed width) | centre (stretch) | right column (fixed width), below the header.
     struct Columns { QVBoxLayout* left; QVBoxLayout* center; QVBoxLayout* right; };
-    Columns addThreeColumns(int leftWidth = 238, int rightWidth = 274);
+    Columns addThreeColumns(int leftWidth = 280, int rightWidth = 274);
     QVBoxLayout* content() const { return m_content; }
+    /// Reduce shell whitespace for dense experiment workspaces while retaining the shared header.
+    void setCompactLayout();
 
     void setStatusInfo(const StatusInfo& info, bool paused);
 
@@ -50,6 +53,14 @@ protected:
 
 private:
     QVBoxLayout* m_content;
+    QVBoxLayout* m_root = nullptr;
+    QHBoxLayout* m_columnsLayout = nullptr;
+    QVBoxLayout* m_firstColumnLayout = nullptr;
+    QVBoxLayout* m_centerColumnLayout = nullptr;
+    QVBoxLayout* m_lastColumnLayout = nullptr;
+    QWidget* m_columnsHost = nullptr;
+    QWidget* m_firstColumn = nullptr;
+    QWidget* m_lastColumn = nullptr;
     QPushButton* m_saveButton = nullptr;
     QToolButton* m_exportButton = nullptr;
     StatusInfo m_status;
