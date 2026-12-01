@@ -1,0 +1,22 @@
+pkgbase = phy104-optical-assistant
+	pkgdesc = Offline optics lab and study companion for PHY104
+	pkgver = 4.0.0
+	pkgrel = 1
+	url = https://github.com/movdy2/Physics_Optical_Assistant
+	arch = x86_64
+	license = unknown
+	depends = gcc-libs
+	depends = qt6-base
+	depends = qt6-svg
+	depends = mesa
+	depends = fontconfig
+	depends = freetype2
+	depends = harfbuzz
+	depends = libglvnd
+	depends = libxkbcommon
+	makedepends = cmake
+	makedepends = ninja
+	source = phy104-optical-assistant::git+https://github.com/movdy2/Physics_Optical_Assistant.git#tag=v4.0.0
+	sha256sums = SKIP
+
+pkgname = phy104-optical-assistant

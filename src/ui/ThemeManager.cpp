@@ -5,7 +5,10 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QLineEdit>
+#include <QList>
+#include <QPair>
 #include <QPalette>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStringList>
 #include <QWidget>
@@ -22,14 +25,15 @@ Theme Theme::gruvboxDark() {
     t.dark = true;
     // Classic Gruvbox dark: warm charcoal surfaces, parchment text, amber + olive-green accents.
     t.bg = "#282828";
-    t.sidebar = "#3c3836";
+    t.sidebar = "#32302f";
     t.titleBar = "#1d2021";
-    t.card = "#3c3836";
+    t.card = "#32302f";
     t.cardHover = "#504945";
     t.input = "#282828";
     t.canvas = "#1d2021";
     t.grid = "#3c3836";
-    t.border = "#504945";
+    t.border = "#928374";
+    t.borderCard = "#928374";
     t.surface = "#3c3836";
     t.surfaceHover = "#504945";
     t.text = "#ebdbb2";
@@ -39,14 +43,14 @@ Theme Theme::gruvboxDark() {
     t.accentPrimaryHover = "#fabd2f";
     t.accentPrimaryPressed = "#b57614";
     t.accentPrimaryTint = QColor(215, 153, 33, 36);
-    t.accentAmber = "#d79921";
+    t.accentAmber = "#fabd2f";
     t.accentAmberHover = "#fabd2f";
-    t.accentAmberPressed = "#b57614";
+    t.accentAmberPressed = "#d79921";
     t.accentAmberTint = QColor(215, 153, 33, 36);
     t.accentTeal = "#8ec07c";
     t.accentTealHover = "#689d6a";
     t.lime = "#b8bb26";
-    t.error = "#fb4934";
+    t.error = "#ff7a66";
     t.errorBg = QColor(251, 73, 52, 20);
     t.yellow = t.accentAmber;
     t.green = "#b8bb26";
@@ -71,31 +75,36 @@ Theme Theme::gruvboxLight() {
     t.input = "#f9f5d7";
     t.canvas = "#f2e5bc";
     t.grid = "#ebdbb2";
-    t.border = "#d5c4a1";
+    // Keep 1px control and card outlines distinguishable against the cream page,
+    // card, and sidebar surfaces (at least 3:1 contrast for non-text boundaries).
+    t.border = "#87796d";
+    t.borderCard = "#928374";
     t.surface = "#f9f5d7";
     t.surfaceHover = "#ebdbb2";
     t.text = "#282828";
     t.muted = "#504945";
-    t.dim = "#7c6f64";
-    t.accentPrimary = "#b57614";
-    t.accentPrimaryHover = "#d79921";
-    t.accentPrimaryPressed = "#8f5b0a";
-    t.accentPrimaryTint = QColor(181, 118, 20, 34);
-    t.accentAmber = "#b57614";
-    t.accentAmberHover = "#d79921";
-    t.accentAmberPressed = "#8f5b0a";
+    t.dim = "#665c54";
+    // Use a deeper amber for cream-text buttons and small accent text; keep classic
+    // #b57614 Gruvbox amber in the translucent accent tint, with distinct hover/pressed states.
+    t.accentPrimary = "#8f5b0a";
+    t.accentPrimaryHover = "#754a0a";
+    t.accentPrimaryPressed = "#684109";
+    t.accentPrimaryTint = QColor(143, 91, 10, 34);
+    t.accentAmber = "#8f5b0a";
+    t.accentAmberHover = "#754a0a";
+    t.accentAmberPressed = "#684109";
     t.accentAmberTint = QColor(181, 118, 20, 34);
-    t.accentTeal = "#689d6a";
-    t.accentTealHover = "#427b58";
-    t.lime = "#79740e";
+    t.accentTeal = "#076678";
+    t.accentTealHover = "#055160";
+    t.lime = "#66620b";
     t.error = "#9d0006";
     t.errorBg = QColor(157, 0, 6, 16);
     t.yellow = t.accentAmber;
-    t.green = "#79740e";
+    t.green = "#66620b";
     t.red = "#9d0006";
     t.orange = "#af3a03";
-    t.blue = "#689d6a";
-    t.aqua = "#689d6a";
+    t.blue = "#076678";
+    t.aqua = "#076678";
     t.amber = t.accentAmber;
     t.sage = t.accentTeal;
     return t;
@@ -122,9 +131,51 @@ QSettings* settingsScope() {
     static QSettings settings("PHY104", "PHY104OpticalAssistant");
     return &settings;
 }
+
+QString scaleStyleSheet(QString qss, qreal scale) {
+    if (qFuzzyCompare(scale, 1.0)) return qss;
+    static const QRegularExpression pixels(R"((\d+(?:\.\d+)?)px\b)");
+    auto matches = pixels.globalMatch(qss);
+    QList<QPair<int, QString>> replacements;
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        const qreal value = match.captured(1).toDouble() * scale;
+        replacements.push_back({match.capturedStart(), QString::number(qRound(value)) + "px"});
+    }
+    for (auto it = replacements.crbegin(); it != replacements.crend(); ++it) {
+        const int end = qss.indexOf("px", it->first) + 2;
+        qss.replace(it->first, end - it->first, it->second);
+    }
+    return qss;
+}
 }
 
 bool ThemeManager::storedDarkTheme() { return settingsScope()->value("ui/dark", true).toBool(); }
+
+QString ThemeManager::uiScaleMode() {
+    const QString mode = settingsScope()->value("ui/scale", QStringLiteral("auto")).toString().toLower();
+    return QStringList{"auto", "100", "125", "150"}.contains(mode) ? mode : QStringLiteral("auto");
+}
+
+void ThemeManager::setUiScaleMode(const QString& mode) {
+    const QString normalized = mode.toLower();
+    settingsScope()->setValue("ui/scale", QStringList{"auto", "100", "125", "150"}.contains(normalized)
+        ? normalized : QStringLiteral("auto"));
+}
+
+qreal ThemeManager::uiScaleFactor() {
+    const QString mode = uiScaleMode();
+    if (mode == "100") return 1.0;
+    if (mode == "125") return 1.25;
+    if (mode == "150") return 1.5;
+    // Qt already applies the operating-system display scale in device-independent
+    // coordinates; multiplying by the screen DPR here would double-scale the UI.
+    return 1.0;
+}
+
+int ThemeManager::scaled(int logicalPixels) {
+    return qRound(logicalPixels * uiScaleFactor());
+}
 
 void ThemeManager::setLayoutDirectionForLanguage(bool isArabic) {
     QApplication::setLayoutDirection(isArabic ? Qt::RightToLeft : Qt::LeftToRight);
@@ -145,9 +196,10 @@ void ThemeManager::apply(QApplication& app, bool dark) {
     const Theme& t = m_theme;
 
     app.setStyle(QStyleFactory::create("Fusion"));
+    const qreal scale = uiScaleFactor();
     QFont font(uiFont());
     font.setFamilies(uiFontFamilies());
-    font.setPixelSize(12);   // compact
+    font.setPixelSize(qRound(12 * scale));
     app.setFont(font);
 
     QPalette p;
@@ -168,11 +220,11 @@ void ThemeManager::apply(QApplication& app, bool dark) {
     p.setColor(QPalette::Disabled, QPalette::ButtonText, t.dim);
     app.setPalette(p);
 
-    QString qss = loadQssFromResource();
+    QString qss = scaleStyleSheet(loadQssFromResource(), scale);
 
     const std::pair<const char*, QColor> tokens[] = {
-        {"@bg@", t.bg}, {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
-        {"@border@", t.border}, {"@text@", t.text}, {"@muted@", t.muted},
+        {"@bg@", t.bg}, {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
+        {"@border@", t.border}, {"@borderCard@", t.borderCard}, {"@text@", t.text}, {"@muted@", t.muted},
         {"@dim@", t.dim},
         {"@accentPrimary@", t.accentPrimary}, {"@accentPrimaryHover@", t.accentPrimaryHover},
         {"@accentPrimaryPressed@", t.accentPrimaryPressed},

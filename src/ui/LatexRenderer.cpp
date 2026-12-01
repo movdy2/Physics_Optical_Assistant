@@ -509,8 +509,10 @@ bool LatexRenderer::validate(const QString& latex, QString* error) {
 // ---------------------------------------------------------------------------- widget
 LatexWidget::LatexWidget(QWidget* parent) : QWidget(parent), m_baseFont(QWidget::font()) {
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-        m_cacheValid = false;         // ink colour depends on the theme
+        m_cacheValid = false;         // ink and effective font size depend on the theme/scale
+        m_baseFont = font();
         setFont(m_baseFont);
+        updateGeometry();
         update();
     });
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
@@ -530,7 +532,7 @@ void LatexWidget::setInkColor(const QColor& c)  { m_inkOverride = c; m_cacheVali
 void LatexWidget::refreshCachedPixmap() {
     if (m_cacheValid && !m_cachedPixmap.isNull()) return;
     if (m_latex.isEmpty()) { m_cachedPixmap = QPixmap(); m_cacheValid = true; return; }
-    QFont f = font(); f.setPointSizeF(m_points);
+    QFont f = font(); f.setPointSizeF(m_points * ThemeManager::uiScaleFactor());
     m_cachedPixmap = LatexRenderer::render(m_latex, f, ink(), devicePixelRatioF() * 2.0);
     m_cacheValid = true;
 }
@@ -542,7 +544,7 @@ QColor LatexWidget::ink() const {
 }
 
 QSize LatexWidget::sizeHint() const {
-    QFont f = font(); f.setPointSizeF(m_points);
+    QFont f = font(); f.setPointSizeF(m_points * ThemeManager::uiScaleFactor());
     const QSizeF s = LatexRenderer::measure(m_latex, f);
     const int pad = m_card ? 14 : 4;
     return QSize(qCeil(s.width()) + 2 * pad, qMax(qCeil(s.height()) + 2 * pad, m_card ? 56 : 32));

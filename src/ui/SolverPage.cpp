@@ -2,13 +2,12 @@
 #include "AppContext.h"
 #include "FormulaListDelegate.h"
 #include "LatexRenderer.h"
+#include "LanguageManager.h"
 
 #include "ThemeManager.h"
 
 #include <QApplication>
-#include <QClipboard>
 #include <QComboBox>
-#include <QTimer>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -21,6 +20,15 @@
 #include <QVBoxLayout>
 
 namespace phy104 {
+namespace {
+QString formulaLabelWithTheme(QString html, const Theme& theme) {
+    html.replace("@primary@", theme.text.name());
+    html.replace("@metadata@", theme.muted.name());
+    html.replace("@error@", theme.error.name());
+    html.replace("@aqua@", theme.accentTeal.name());
+    return html;
+}
+} // namespace
 
 SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<FormulaManager> manager,
                        std::shared_ptr<SolverEngine> solver, AppContext* context, QWidget* parent)
@@ -82,8 +90,8 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
 
     m_prev = new QPushButton("◀");
     m_next = new QPushButton("▶");
-    m_prev->setFixedWidth(40);
-    m_next->setFixedWidth(40);
+    m_prev->setMinimumWidth(40);
+    m_next->setMinimumWidth(40);
     m_pageLabel = new QLabel;
     m_pageLabel->setObjectName("muted");
     m_pageLabel->setAlignment(Qt::AlignCenter);
@@ -133,13 +141,9 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     auto* solveBtn = new QPushButton("Solve");
     solveBtn->setObjectName("primary");
     auto* clearBtn = new QPushButton("Clear");
-    m_copyBtn = new QPushButton("Copy result");
-    m_copyBtn->setObjectName("flat");
-    m_copyBtn->setEnabled(false);
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(solveBtn);
     buttons->addWidget(clearBtn);
-    buttons->addWidget(m_copyBtn);
     buttons->addStretch();
 
     m_status = new QLabel;
@@ -190,7 +194,15 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     connect(m_next, &QPushButton::clicked, this, &SolverPage::nextPage);
     connect(solveBtn, &QPushButton::clicked, this, &SolverPage::onSolve);
     connect(clearBtn, &QPushButton::clicked, this, &SolverPage::onClear);
-    connect(m_copyBtn, &QPushButton::clicked, this, &SolverPage::onCopyResult);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
+        const Theme& theme = ThemeManager::instance().theme();
+        for (int row = 0; row < m_form->rowCount(); ++row) {
+            auto* label = qobject_cast<QLabel*>(m_form->itemAt(row, QFormLayout::LabelRole)
+                                                   ? m_form->itemAt(row, QFormLayout::LabelRole)->widget() : nullptr);
+            if (label)
+                label->setText(formulaLabelWithTheme(label->property("formulaLabelTemplate").toString(), theme));
+        }
+    });
 
     refreshChapterCombo();
     refreshList(true);
@@ -345,6 +357,7 @@ void SolverPage::showFormula(const Formula& formula) {
     for (const auto& var : formula.variables) {
         auto* edit = new QLineEdit(QString::fromStdString(var.defaultValue));
         edit->setObjectName("lcdInput");
+        edit->setFont(qApp->font());
         edit->setLayoutDirection(Qt::LeftToRight);                 // keep variables and scientific notation readable in Arabic UI
         const auto ov = formula.unitOverrides.find(var.id);
         const std::string unit = ov != formula.unitOverrides.end() ? ov->second : var.unit;
@@ -354,28 +367,34 @@ void SolverPage::showFormula(const Formula& formula) {
         connect(edit, &QLineEdit::returnPressed, this, &SolverPage::onSolve);
         m_edits[var.id] = edit;
 
-        // Label: symbol (name) + optional required/optional tag + unit chip
+        // Keep the source markup tokenized so inline semantic colors can follow theme changes
+        // without rebuilding the form or discarding the user's inputs/result.
         const bool optional = !var.defaultValue.empty();
-        QString tag;
-        if (optional)
-            tag = " <span style='color:#8a94a6;font-size:8pt;'>(optional)</span>";
-        else
-            tag = " <span style='color:#fb4934;font-size:8pt;'>(required)</span>";
+        QString tag = optional
+            ? " <span style='color:@metadata@;font-size:8pt;'>(optional)</span>"
+            : " <span style='color:@error@;font-size:8pt;'>(required)</span>";
         QString unitChip;
         if (!unit.empty()) {
-            unitChip = QString(" <span style='color:#d79921;font-size:8pt;'>[")
-                       + QString::fromStdString(unit) + "]</span>";
+            unitChip = QString(" <span style='color:@aqua@;font-size:8pt;'>[<bdi dir='ltr'>")
+                       + QString::fromStdString(unit).toHtmlEscaped() + "</bdi>]</span>";
         }
-        QString labelText = QString::fromStdString(var.display) + "  <span style='color:gray'>";
-        labelText += QString::fromStdString(var.name).toHtmlEscaped() + QString(">") + tag + unitChip;
-        auto* label = new QLabel(labelText);
+        const QString displaySymbol = QString::fromStdString(var.display);
+        const qsizetype subscriptAt = displaySymbol.indexOf('_');
+        const QString symbolMarkup = subscriptAt > 0
+            ? displaySymbol.left(subscriptAt).toHtmlEscaped() + QStringLiteral("<sub>") +
+                displaySymbol.mid(subscriptAt + 1).toHtmlEscaped() + QStringLiteral("</sub>")
+            : displaySymbol.toHtmlEscaped();
+        QString labelTemplate = QString("<span style='color:@primary@'><bdi dir='ltr'>%1</bdi></span>  <span style='color:@metadata@'>")
+                                    .arg(symbolMarkup);
+        labelTemplate += QString::fromStdString(var.name).toHtmlEscaped() + QStringLiteral("</span>") + tag + unitChip;
+        auto* label = new QLabel(formulaLabelWithTheme(labelTemplate, ThemeManager::instance().theme()));
+        label->setProperty("formulaLabelTemplate", labelTemplate);
         label->setTextFormat(Qt::RichText);
         label->setToolTip(QString::fromStdString(var.name + (var.description.empty() ? "" : std::string(" ") + var.description)));
         m_form->addRow(label, edit);
     }
     setStatus("", "");
     m_answer->hide();
-    m_copyBtn->setEnabled(false);
 }
 
 void SolverPage::setStatus(const QString& kind, const QString& text) {
@@ -394,7 +413,6 @@ void SolverPage::onSolve() {
 
     const SolveResult r = m_solver->solve(*m_current, inputs);
     m_answer->hide();
-    m_copyBtn->setEnabled(false);
     if (!r.ok) {
         const QString message = QString::fromStdString(r.error);
         if (r.physical) {                                         // physics warning: orange
@@ -406,31 +424,16 @@ void SolverPage::onSolve() {
         return;
     }
 
-    setStatus("Ok", QString(" ") + QString::fromStdString(r.checkSummary));
+    setStatus("Ok", LanguageManager::instance().text("Solved") + QString(" · ") +
+                       QString::fromStdString(r.checkSummary));
     m_answer->setLatex(QString::fromStdString(r.answerLatex));
     m_answer->setInkColor(ThemeManager::instance().theme().lime);
     m_answer->show();
 
-    m_lastAnswerLatex = QString::fromStdString(r.answerLatex);
-    m_copyBtn->setEnabled(true);
 }
 
 void SolverPage::onClear() {
     if (m_current) showFormula(*m_current);
-}
-
-void SolverPage::onCopyResult() {
-    if (m_lastAnswerLatex.isEmpty()) return;
-    QClipboard* cb = QApplication::clipboard();
-    cb->setText(m_lastAnswerLatex);
-    // Brief visual confirmation on the copy button.
-    const QString original = m_copyBtn->text();
-    m_copyBtn->setText("Copied!");
-    m_copyBtn->setEnabled(false);
-    QTimer::singleShot(1200, this, [this, original] {
-        m_copyBtn->setText(original);
-        m_copyBtn->setEnabled(true);
-    });
 }
 
 } // namespace phy104
