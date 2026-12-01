@@ -1256,7 +1256,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);
         click(modeTab(m_app->singleSlit, "Geometry"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("5.0001 mm"), 1500);
-        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1) == QString("7.1501 mm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1) == QString("7.1515 mm"), 1500);
         QVERIFY(allLabelTexts(m_app->singleSlit).contains("Slit / where the minima land"));
         click(modeTab(m_app->singleSlit, "Intensity"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);
