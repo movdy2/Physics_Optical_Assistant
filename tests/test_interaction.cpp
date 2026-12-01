@@ -670,21 +670,22 @@ private slots:
         QTRY_VERIFY(singleSlitCanvas->input().envelope && !envelopeOnly->isHidden());
         click(envelopeOnly);
         QTRY_VERIFY(singleSlitCanvas->input().envelopeOnly);
+        auto* controlsScroll = m_app->singleSlit->findChild<QScrollArea*>("controlsScroll");
         auto* presetFoldout = m_app->singleSlit->findChild<QToolButton*>("experimentFoldout");
-        QVERIFY(presetFoldout);
+        QVERIFY(controlsScroll && presetFoldout);
+        controlsScroll->ensureWidgetVisible(presetFoldout);
+        QApplication::processEvents();
         if (!presetFoldout->isChecked()) click(presetFoldout);
         QPushButton* envelopePreset = nullptr;
         for (QPushButton* button : m_app->singleSlit->findChildren<QPushButton*>("presetBtn"))
             if (button->text() == QLatin1String("Envelope")) envelopePreset = button;
         QVERIFY(envelopePreset);
+        controlsScroll->ensureWidgetVisible(envelopePreset);
+        QApplication::processEvents();
         click(envelopePreset);
         QTRY_VERIFY(singleSlitCanvas->input().envelope && !singleSlitCanvas->input().envelopeOnly && !envelopeOnly->isChecked());
-        auto* controlsScroll = m_app->singleSlit->findChild<QScrollArea*>("controlsScroll");
         auto* reset = findControl(m_app->singleSlit, "resetParameters");
-        QVERIFY(controlsScroll && reset);
-        controlsScroll->ensureWidgetVisible(reset);
-        QApplication::processEvents();
-        QVERIFY(reset->isEnabled());
+        QVERIFY(reset && reset->isEnabled());
         reset->click();
         QTRY_VERIFY(!singleSlitCanvas->input().envelope && envelopeOnly->isHidden());
     }
