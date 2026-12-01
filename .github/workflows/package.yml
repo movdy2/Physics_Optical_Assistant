@@ -29,7 +29,7 @@ jobs:
     name: Linux · x86_64 · AppImage
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt and AppImage runtime dependencies
         run: |
@@ -72,7 +72,7 @@ jobs:
 
       - name: Upload build logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-logs-linux
           path: |
@@ -176,7 +176,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-linux-appimage
           path: dist/*.AppImage
@@ -189,7 +189,7 @@ jobs:
     container:
       image: archlinux:latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Arch build and runtime dependencies
         run: pacman -Syu --noconfirm --needed base-devel cmake ninja qt6-base qt6-svg mesa libegl git
@@ -256,7 +256,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-linux-appimage
           path: dist
@@ -295,9 +295,9 @@ jobs:
     name: Windows · x64 · installer and portable ZIP
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -306,7 +306,7 @@ jobs:
         run: |
           python -m pip install --quiet --disable-pip-version-check "aqtinstall==3.3.*" py7zr
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -m qtsvg --outputdir C:/Qt 2>&1 |
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir C:/Qt 2>&1 |
             Tee-Object -FilePath qtinstall-package.log
           if ($LASTEXITCODE -ne 0) {
             Get-Content qtinstall-package.log -Tail 25 | ForEach-Object {
@@ -338,7 +338,7 @@ jobs:
 
       - name: Upload build logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-logs-windows
           path: |
@@ -395,7 +395,7 @@ jobs:
             throw "Windows installer was not created"
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: |
@@ -412,9 +412,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: release-assets
