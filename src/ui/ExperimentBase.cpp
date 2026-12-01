@@ -177,14 +177,15 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint) {
     m_hintText = hint;
     fields->addSpacing(2);
     // One shared placement for every experiment: calculate and append the latest valid result.
-    auto* send = new QPushButton("Send to\nNotes");
+    auto* send = new QPushButton("Send to Notes");
     send->setObjectName("sendToNotes");
     send->setAccessibleName("Send to Notes");
     send->setCursor(Qt::PointingHandCursor);
     send->setMinimumHeight(32);
     send->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     send->setToolTip("Append the latest valid result to session Notes.");
-    m_calc->setText("Calculate & Simulate");
+    m_calc->setText("Calculate");
+    m_calc->setToolTip("Calculate the current inputs and simulate the experiment.");
     m_calc->setMinimumHeight(34);
     m_calc->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     auto* actionRow = new QHBoxLayout;
