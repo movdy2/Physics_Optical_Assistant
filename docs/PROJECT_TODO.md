@@ -55,6 +55,8 @@ A practical roadmap for improving the application. Work through the priorities i
 - [ ] Review color grades and contrast in every theme, including charts, diagrams, disabled controls, focus indicators, and warning/error states.
 - [ ] Add or refine selectable themes; persist the user's choice and ensure readable light/dark variants, consistent colors, and accessible contrast.
 - [ ] Run GUI interaction and visual regression checks at common window sizes and in both English LTR and Arabic RTL layouts.
+- [ ] fix outside full screen
+- [ ] fix full screen proplem on windows virson
 
 ## 7. Re-architect and clarify the design
 
