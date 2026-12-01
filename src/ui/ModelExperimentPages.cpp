@@ -941,6 +941,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
             m_width->setValue(width, 4);
             m_lambda->setValue(lambda, 2);
             m_screen->setValue(screen, 4);
+            m_showEnvelopeOnly->setChecked(false);                                   // presets start with the full fringe pattern
             m_tabs->setCurrent(tabIdx);
             m_syncing = false;
             apply(false);
@@ -961,9 +962,16 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_exactGeom = addCombo("Geometry model", {"Exact · tan(asin(λ/a))", "Small-angle · ≈ 2Lλ/a"}, {1, 0});
     m_exactGeom->setToolTip("Geometry model: exact sin/cos vs small-angle approximation for fringe positions.");
     m_showEnvelopeOnly = new QCheckBox("Show sinc² envelope only");
-    m_showEnvelopeOnly->setToolTip("When checked, draws just the sinc² envelope (cos² interference term = 1).");
+    m_showEnvelopeOnly->setObjectName("showEnvelopeOnly");
+    m_showEnvelopeOnly->setToolTip("On the Envelope tab, show only the single-slit sinc² envelope without double-slit fringes.");
     m_showEnvelopeOnly->setChecked(false);
+    m_showEnvelopeOnly->setVisible(false);
     m_fieldLayout->addWidget(m_showEnvelopeOnly);
+    connect(m_tabs, &ModeTabs::currentChanged, this, [this] {
+        const bool envelopeTab = m_tabs->current() == 2;
+        m_showEnvelopeOnly->setVisible(envelopeTab);
+        m_exactGeom->setEnabled(!envelopeTab);
+    });
     connect(m_showEnvelopeOnly, &QCheckBox::toggled, this, [this](bool) { apply(false); });
     m_canvas = new SingleSlitCanvas;
     build("Slit / screen diffraction pattern", m_canvas, "Single-slit intensity vs angle", "Minima: a sin θ = mλ. Intensity: the envelope. Geometry: where each minimum lands. Envelope: two slits of width a — fringes inside the envelope, missing orders at d/a.");
@@ -979,8 +987,8 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
             "<p><b>λ:</b> wavelength in nm.</p>"
             "<p><b>L:</b> screen distance in m. Linear spacing ≈ L·λ/a.</p>"
             "<p><b>d:</b> second slit separation (envelope tab). Missing orders when d/a is integer.</p>"
-            "<p>Tabs: Intensity, Geometry, Envelope (two-slit finite-width).</p>"
-            "<p>Presets for standard/geometry/envelope views.</p>");
+            "<p>Tabs: Intensity, Geometry, Envelope (two-slit finite-width). Exact/small-angle selection applies to the first two tabs; the Envelope tab uses the angular model.</p>"
+            "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views.</p>");
     });
     auto* slitHelpBar = new QHBoxLayout;
     slitHelpBar->setContentsMargins(0, 0, 0, 0);
@@ -994,11 +1002,15 @@ ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
         SingleSlitInput in;
         in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
         in.separationMm = m_separation->value(); in.envelope = true;
-        // Item 12: show sinc² envelope only when checkbox is checked
-        if (m_showEnvelopeOnly->isChecked()) {
-            // Override: show just the envelope (cos² term = 1)
-            in.separationMm = 0.0;  // will be caught by d > a check, so handle separately
-            return WE::singleSlit({m_width->value(), m_lambda->value(), m_screen->value(), false, false, 0.0, m_exactGeom->currentData().toInt() == 1}, ctx);
+        in.exactGeometry = m_exactGeom->currentData().toInt() == 1;
+        in.envelopeOnly = m_showEnvelopeOnly->isChecked();
+        if (in.envelopeOnly) {
+            ModelReport envelope = WE::singleSlit(in, ctx);
+            if (!envelope.report.paused) {
+                if (!envelope.report.parameters.empty()) envelope.report.parameters.back().second = "envelope-only";
+                envelope.chart.legend = "Single-slit sinc² envelope only";
+            }
+            return envelope;
         }
         return WE::doubleSlitEnvelope(in, ctx);
     }
@@ -1012,6 +1024,7 @@ void SingleSlitPage::updateCanvas() {
     SingleSlitInput in;
     in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
     in.geometry = geometry; in.envelope = tab == 2; in.separationMm = m_separation->value(); in.exactGeometry = exact;
+    in.envelopeOnly = in.envelope && m_showEnvelopeOnly->isChecked();
     m_canvas->setInput(in);
     retitle(tab == 2 ? "Two slits / fringes inside the envelope" : geometry ? "Slit / where the minima land" : "Slit / screen diffraction pattern",
             tab == 2 ? "Fringes and the slit envelope" : geometry ? "Minimum position vs order" : "Single-slit intensity vs angle");
@@ -1019,10 +1032,14 @@ void SingleSlitPage::updateCanvas() {
 void SingleSlitPage::resetFields() { m_width->setValue(0.1, 4); m_lambda->setValue(500, 2); m_screen->setValue(1.0, 4); m_separation->setValue(0.4, 4); m_wave->setCurrentIndex(0); m_scale->setCurrentIndex(0); m_exactGeom->setCurrentIndex(0); m_showEnvelopeOnly->setChecked(false); m_tabs->setCurrent(0); }
 QString SingleSlitPage::runDescription() const {
     const int tab = m_tabs->current();
-    return QString("a %1 mm · λ %2 nm · %3 · %4 · env%5").arg(m_width->text(), m_lambda->text(),
-                                                 tab == 2 ? "envelope" : tab == 1 ? "geometry" : "intensity",
-                                                 m_exactGeom->currentText().section(QString(" ·"), 0, 0),
-                                                 m_showEnvelopeOnly->isChecked() ? "only" : "fringes");
+    QString description = QString("a %1 mm · λ %2 nm · L %3 m · %4")
+        .arg(m_width->text(), m_lambda->text(), m_screen->text(),
+             tab == 2 ? "envelope" : tab == 1 ? "geometry" : "intensity");
+    if (tab == 2)
+        description += QString(" · d %1 mm · %2").arg(m_separation->text(),
+            m_showEnvelopeOnly->isChecked() ? "sinc² only" : "double-slit fringes");
+    description += QString(" · %1 geometry").arg(m_exactGeom->currentData().toInt() == 1 ? "exact" : "small-angle");
+    return description;
 }
 
 // ============================================================================ Malus + Brewster

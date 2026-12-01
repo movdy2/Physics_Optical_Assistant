@@ -298,13 +298,15 @@ static void testWaveInterference() {
         CHECK(near(yExact, yApprox, 3e-8));  // small-angle approximation differs by only O(θ³)
     }
 
-    // Edge case: mλ/d > 1 → order doesn't propagate → return 0
+    // Edge cases: orders at or beyond grazing incidence have no finite screen position.
     {
-        double y = fringePositionExact(500, 600e-9, 1.5, 0.25e-3);
-        CHECK(near(y, 0.0));
+        double atGrazing = fringePositionExact(1, 250e-6, 1.5, 0.25e-3);
+        double beyondGrazing = fringePositionExact(500, 600e-9, 1.5, 0.25e-3);
+        CHECK(near(atGrazing, 0.0));
+        CHECK(near(beyondGrazing, 0.0));
     }
 
-    // ---- relativeIntensity: I = cos²(π d y / λL) ----
+    // ---- relativeIntensity: I = cos²(π d sinθ / λ), sinθ = y/sqrt(y²+L²) ----
     // At y = 0: I = 1
     {
         double I = relativeIntensity(0.0, 600e-9, 1.5, 0.25e-3);

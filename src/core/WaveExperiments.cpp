@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <utility>
 
@@ -25,6 +26,16 @@ std::string sub(int i) {
     return result;
 }
 bool isInteger(double v) { return std::fabs(v - std::round(v)) < 1e-9; }
+
+std::size_t brightFringeCountInsideCentralEnvelope(double separationToWidth) {
+    const double nearestOrder = std::round(separationToWidth);
+    const double tolerance = 1e-9 * std::max(1.0, std::fabs(separationToWidth));
+    const bool boundaryOrder = std::fabs(separationToWidth - nearestOrder) <= tolerance;
+    const double highestOrder = std::max(0.0, boundaryOrder ? nearestOrder - 1.0 : std::floor(separationToWidth));
+    // Keep pathological but finite input values from overflowing the integer count.
+    const auto orderCount = static_cast<std::size_t>(std::min(highestOrder, 1.0e12));
+    return 2 * orderCount + 1;
+}
 
 bool anyUncertainty(std::initializer_list<double> values) {
     return std::any_of(values.begin(), values.end(), [](double value) { return value > 0.0; });
@@ -772,17 +783,20 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
 
 // ================================================================================ single slit
 double singleSlitIntensity(double thetaDeg, double widthMm, double lambdaNm) {
+    if (!std::isfinite(thetaDeg) || !std::isfinite(widthMm) || !std::isfinite(lambdaNm) || widthMm <= 0.0 || lambdaNm <= 0.0)
+        return std::numeric_limits<double>::quiet_NaN();
     const double beta = std::numbers::pi * widthMm * 1e-3 * std::sin(thetaDeg * kDeg) / (lambdaNm * 1e-9);
     return std::fabs(beta) < 1e-9 ? 1.0 : std::pow(std::sin(beta) / beta, 2);
 }
 
 ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
     std::vector<FieldIssue> issues;
-    if (in.widthMm <= 0) issues.push_back({FieldIds::slitWidth, "Enter a > 0 mm.", "a"});
-    if (in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
-    if (in.screenM <= 0) issues.push_back({FieldIds::screenDistance, "Enter L > 0 m.", "L"});
-    if (issues.empty() && in.lambdaNm * 1e-9 / (in.widthMm * 1e-3) > 1.0) issues.push_back({FieldIds::slitWidth, "No first minimum: λ/a > 1.", "a"});
-    const std::string guardText = "At β = 0 use the limit I/I₀ = 1, not 0/0. A real first minimum needs λ/a ≤ 1.";
+    if (!std::isfinite(in.widthMm) || in.widthMm <= 0) issues.push_back({FieldIds::slitWidth, "Enter a finite slit width a > 0 mm.", "a"});
+    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter a finite wavelength λ > 0 nm.", "λ"});
+    if (!std::isfinite(in.screenM) || in.screenM <= 0) issues.push_back({FieldIds::screenDistance, "Enter a finite screen distance L > 0 m.", "L"});
+    if (issues.empty() && in.lambdaNm * 1e-9 / (in.widthMm * 1e-3) >= 1.0)
+        issues.push_back({FieldIds::slitWidth, "No finite first minimum on the screen: λ/a must be < 1.", "a"});
+    const std::string guardText = "At β = 0 use the limit I/I₀ = 1, not 0/0. A finite first minimum on the screen requires λ/a < 1.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues, {std::string("a = ") + NF::fixed(in.widthMm, 4) + std::string(" mm   λ = ") + num(in.lambdaNm) + " nm", std::string("L = ") + num(in.screenM) + " m", std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
@@ -799,21 +813,38 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
     Report& rep = out.report;
     if (in.geometry) {
         // Second tab: the screen itself — where each minimum lands, not the intensity envelope.
-        auto yAt = [&](int k) { return in.screenM * std::tan(std::asin(std::min(1.0, k * lam / a))); };
+        auto yAt = [&](int k) {
+            const double sinTheta = k * lam / a;
+            if (sinTheta >= 1.0) return std::numeric_limits<double>::quiet_NaN();
+            return in.exactGeometry ? in.screenM * std::tan(std::asin(sinTheta)) : in.screenM * sinTheta;
+        };
+        auto orderPosition = [&](int k, double y) {
+            return std::isfinite(y) ? std::string("y") + sub(k) + " = ±" + fx(y * 1e3) + " mm"
+                                    : std::string("m = ") + std::to_string(k) + " has no finite screen minimum (mλ/a ≥ 1)";
+        };
         const double y1 = yAt(1), y2 = yAt(2), y3 = yAt(3);
+        const double sideSin = (4.493409457909064 / std::numbers::pi) * lam / a;
+        const double sideY = sideSin < 1.0
+            ? (in.exactGeometry ? in.screenM * std::tan(std::asin(sideSin)) : in.screenM * sideSin)
+            : std::numeric_limits<double>::quiet_NaN();
         LcdRegister r1;
         r1.title = "MINIMA ON THE SCREEN";
-        r1.lines = {"yₘ = L tan θₘ,  sin θₘ = mλ/a",
-                    std::string("y₁ = ±") + fx(y1 * 1e3) + " mm", std::string("y₂ = ±") + fx(y2 * 1e3) + " mm", std::string("y₃ = ±") + fx(y3 * 1e3) + " mm"};
+        r1.lines = {in.exactGeometry ? "Exact: yₘ = L tan θₘ, sin θₘ = mλ/a" : "Small-angle: yₘ ≈ mLλ/a",
+                    orderPosition(1, y1), orderPosition(2, y2), orderPosition(3, y3)};
         r1.resultLabel = "SCREEN POSITION · y₁";
         r1.resultValue = fx(y1 * 1e3) + " mm";
         LcdRegister r2;
         r2.title = "CENTRAL LOBE / SIDE LOBE";
-        r2.lines = {std::string("w = 2L tan θ₁ = ") + fx(w * 1e3) + " mm", "w = 2 y₁", "the first side maximum sits at 1.43 θ₁"};
+        r2.lines = {std::string(in.exactGeometry ? "w = 2L tan θ₁ = " : "w ≈ 2L λ/a = ") + fx(w * 1e3) + " mm", "w = 2 y₁",
+                    std::isfinite(sideY) ? "First side maximum: tan β = β, β = 4.4934" : "First side maximum has no finite screen position"};
         r2.resultLabel = "FIRST SIDE-MAXIMUM POSITION";
-        r2.resultValue = fx(1.43 * y1 * 1e3) + " mm";
+        r2.resultValue = std::isfinite(sideY) ? fx(sideY * 1e3) + " mm" : "not on screen";
         rep.registers = {r1, r2};
-        rep.notices = {interpretation(std::string("Dark fringes are almost evenly spaced on the screen: y₁ = ") + fx(y1 * 1e3) + std::string(" mm, y₂ − y₁ = ") + fx((y2 - y1) * 1e3) + " mm. The central lobe is twice as wide as a side lobe, and the side maxima sit at 1.43 θ₁, 2.46 θ₁, …"),
+        const std::string spacingNote = std::isfinite(y2)
+            ? std::string("y₂ − y₁ = ") + fx((y2 - y1) * 1e3) + " mm"
+            : "higher minima beyond m = 1 do not propagate";
+        rep.notices = {interpretation(std::string("The first dark fringe is at y₁ = ±") + fx(y1 * 1e3) + " mm; " + spacingNote +
+                                      ". The central lobe is twice as wide as a side lobe."),
                        guard(guardText)};
         rep.headline = std::string("y₁ = ±") + fx(y1 * 1e3) + " mm";
         rep.retained = retained({std::string("a = ") + NF::fixed(in.widthMm, 4) + std::string(" mm · λ = ") + NF::fixed(in.lambdaNm, 1) + " nm",
@@ -822,8 +853,12 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
 
         ChartData& c = out.chart;
         c.xLabel = "m (order)"; c.yLabel = "yₘ (mm)";
-        c.xMin = 0; c.xMax = 5; c.yMin = 0; c.yMax = yAt(5) * 1e3; c.xTicks = 5; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 1;
-        for (int k = 0; k <= 5; ++k) c.curve.push_back({double(k), k == 0 ? 0.0 : yAt(k) * 1e3});
+        const int maxOrder = static_cast<int>(std::clamp(std::ceil(a / lam) - 1.0, 1.0, 5.0));
+        double maxY = y1;
+        for (int k = 2; k <= maxOrder; ++k) maxY = std::max(maxY, yAt(k));
+        c.xMin = 0; c.xMax = maxOrder; c.yMin = 0; c.yMax = maxY * 1e3 * 1.05;
+        c.xTicks = maxOrder; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 1;
+        for (int k = 0; k <= maxOrder; ++k) c.curve.push_back({double(k), k == 0 ? 0.0 : yAt(k) * 1e3});
         c.marker = {{1.0, y1 * 1e3}};
         c.legend = "yₘ vs order · yₘ ≈ m y₁   ● first minimum";
         return out;
@@ -975,6 +1010,9 @@ double multiSlitFactor(double phaseStepRad, double sources) {
 }
 
 double doubleSlitEnvelopeIntensity(double thetaDeg, double widthMm, double separationMm, double lambdaNm) {
+    if (!std::isfinite(thetaDeg) || !std::isfinite(widthMm) || !std::isfinite(separationMm) ||
+        !std::isfinite(lambdaNm) || widthMm <= 0.0 || separationMm < 0.0 || lambdaNm <= 0.0)
+        return std::numeric_limits<double>::quiet_NaN();
     const double sinT = std::sin(thetaDeg * kDeg);
     const double lam = lambdaNm * 1e-9;
     const double beta = std::numbers::pi * widthMm * 1e-3 * sinT / lam;
@@ -985,12 +1023,14 @@ double doubleSlitEnvelopeIntensity(double thetaDeg, double widthMm, double separ
 
 ModelReport doubleSlitEnvelope(const SingleSlitInput& in, const ReportContext& ctx) {
     std::vector<FieldIssue> issues;
-    if (in.widthMm <= 0) issues.push_back({FieldIds::slitWidth, "Enter a > 0 mm.", "a"});
-    if (in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
-    if (in.screenM <= 0) issues.push_back({FieldIds::screenDistance, "Enter L > 0 m.", "L"});
-    if (in.separationMm <= 0) issues.push_back({FieldIds::slitSeparation, "Enter d > 0 mm.", "d"});
-    if (issues.empty() && in.separationMm < in.widthMm) issues.push_back({FieldIds::slitSeparation, "The slit separation must exceed the slit width.", "d"});
-    const std::string guardText = "Two identical slits of finite width a, separation d > a, equal amplitudes and L large. Missing fringes appear where d/a is an integer.";
+    if (!std::isfinite(in.widthMm) || in.widthMm <= 0) issues.push_back({FieldIds::slitWidth, "Enter a finite slit width a > 0 mm.", "a"});
+    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter a finite wavelength λ > 0 nm.", "λ"});
+    if (!std::isfinite(in.screenM) || in.screenM <= 0) issues.push_back({FieldIds::screenDistance, "Enter a finite screen distance L > 0 m.", "L"});
+    if (!std::isfinite(in.separationMm) || in.separationMm <= 0) issues.push_back({FieldIds::slitSeparation, "Enter a finite slit separation d > 0 mm.", "d"});
+    if (issues.empty() && in.separationMm <= in.widthMm) issues.push_back({FieldIds::slitSeparation, "The slit separation must exceed the slit width.", "d"});
+    if (issues.empty() && in.lambdaNm * 1e-9 / (in.widthMm * 1e-3) >= 1.0)
+        issues.push_back({FieldIds::slitWidth, "No finite first envelope minimum on the screen: λ/a must be < 1.", "a"});
+    const std::string guardText = "Two identical slits of finite width a, separation d > a, equal amplitudes and L large. A finite envelope minimum requires λ/a < 1; missing fringes appear where d/a is an integer.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
                       {std::string("a = ") + num(in.widthMm) + std::string(" mm   λ = ") + num(in.lambdaNm) + " nm", std::string("d = ") + num(in.separationMm) + std::string(" mm   L = ") + num(in.screenM) + " m",
@@ -1002,14 +1042,18 @@ ModelReport doubleSlitEnvelope(const SingleSlitInput& in, const ReportContext& c
     const double fringe = lam * in.screenM / d;                                   // fringe spacing on the screen (m)
     const double width = 2 * in.screenM * std::tan(theta1 * kDeg);                // envelope width (m)
     const double ratio = d / a;
-    const bool missing = std::fabs(ratio - std::round(ratio)) < 1e-9 && std::round(ratio) >= 1;
+    const bool missing = std::fabs(ratio - std::round(ratio)) <= 1e-9 * std::max(1.0, std::fabs(ratio)) && std::round(ratio) >= 1;
+    const std::size_t brightFringes = brightFringeCountInsideCentralEnvelope(ratio);
 
     ModelReport out;
     Report& rep = out.report;
     LcdRegister r1;
     r1.title = "TWO SLITS OF WIDTH a / DEG";
     r1.lines = {"I = I₀ cos²(πd sinθ/λ) · (sinβ/β)²", "β = π a sin θ / λ",
-                std::string("first slit minimum θ = ") + fx(theta1) + "°", std::string("fringe spacing Δθ = ") + fx(lam / d / kDeg) + "°"};
+                std::string("first slit minimum θ = ") + fx(theta1) + "°",
+                std::string("fringe spacing Δθ ≈ ") + fx(lam / d / kDeg) + "°",
+                std::string("central width w = ") + fx(width * 1e3) + " mm",
+                std::string("fringe spacing Δy ≈ ") + fx(fringe * 1e3) + " mm"};
     r1.resultLabel = "ENVELOPE HALF-WIDTH · θ₁";
     r1.resultValue = fx(theta1) + "°";
     LcdRegister r2;
@@ -1018,10 +1062,10 @@ ModelReport doubleSlitEnvelope(const SingleSlitInput& in, const ReportContext& c
                 missing ? std::string("m = ") + std::to_string(static_cast<int>(std::lround(ratio))) + " falls on the first slit minimum"
                         : "no fringe coincides with the first slit minimum"};
     r2.resultLabel = "FRINGES INSIDE THE ENVELOPE";
-    r2.resultValue = std::to_string(std::max(1, static_cast<int>(2 * std::floor(ratio)) - 1)) + " bright";
+    r2.resultValue = std::to_string(brightFringes) + " bright";
     rep.registers = {r1, r2};
     rep.notices = {interpretation("The slit width sets the envelope and the separation sets the fine fringes: " +
-                                  std::to_string(static_cast<int>(std::lround(width / fringe))) + " fringes fit inside the central envelope" +
+                                  std::to_string(brightFringes) + " bright maxima lie inside the central envelope" +
                                   (missing ? std::string(", and the fringe at m = ") + std::to_string(static_cast<int>(std::lround(ratio))) + " is missing because it lands on the first slit minimum." : ".")),
                    guard(guardText)};
     rep.headline = std::string("θ_env = ") + fx(theta1) + "°";

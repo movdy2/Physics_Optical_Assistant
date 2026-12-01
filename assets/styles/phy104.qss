@@ -482,6 +482,12 @@ QPushButton#primary {
     padding: 0 16px;
 }
 
+QPushButton#primary[primaryAction="true"] {
+    font-size: 10px;
+    min-height: 34px;
+    padding: 0 4px;
+}
+
 QPushButton#primary:hover {
     background: @accentPrimaryHover@;
 }
@@ -514,6 +520,11 @@ QPushButton#outlineAmber, QPushButton#sendToNotes {
     font-size: 12px;
     min-height: 34px;
     padding: 0 14px;
+}
+
+QPushButton#sendToNotes {
+    font-size: 10px;
+    padding: 0 4px;
 }
 
 QPushButton#outlineAmber:hover, QPushButton#sendToNotes:hover {

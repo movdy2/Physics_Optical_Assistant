@@ -115,6 +115,8 @@ class WaveCanvas : public GridCanvas {
 public:
     explicit WaveCanvas(QWidget* parent = nullptr);
     void setInput(const SlitInput& in, bool wavefronts);
+    const SlitInput& input() const { return m_in; }
+    bool showsWavefronts() const { return m_wavefronts; }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
 private:
@@ -193,6 +195,7 @@ class SingleSlitCanvas : public GridCanvas {
 public:
     explicit SingleSlitCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
     void setInput(const SingleSlitInput& in) { m_in = in; update(); }
+    const SingleSlitInput& input() const { return m_in; }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
 private:

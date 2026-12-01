@@ -381,6 +381,18 @@ int main() {
         CHECK(hasLine(good.registers[1], "Δ = 2λ = 1064.0 nm"));
         CHECK(hasLine(good.registers[1], "I(y₂) / I₀ = 1.0000"));
         CHECK(good.headline == "β = 3.1920 mm");
+        SlitInput exactSlit; exactSlit.useExactFormula = true;
+        const auto exactReport = ER::doubleSlit(exactSlit);
+        CHECK(hasLine(exactReport.registers[1], "I(y₂) / I₀ = 1.0000"));                      // exact maximum is evaluated at its true angle
+        SlitInput impossibleExact; impossibleExact.useExactFormula = true; impossibleExact.order = 500;
+        const auto orderError = ER::doubleSlit(impossibleExact);
+        CHECK(orderError.paused && orderError.issues[0].field == FieldIds::order);
+        CHECK(hasLine(orderError.registers[0], "ACTION: ENTER |mλ/d| < 1 (a propagating order)"));
+        impossibleExact.useExactFormula = false;
+        CHECK(ER::doubleSlit(impossibleExact).paused);                                               // paraxial mode must not invent non-propagating orders
+        SlitInput grazingOrder; grazingOrder.useExactFormula = true; grazingOrder.order = 1;
+        grazingOrder.wavelengthNm = 500.0; grazingOrder.separationMm = 0.0005;
+        CHECK(ER::doubleSlit(grazingOrder).paused);                                               // mλ/d = 1 has no finite screen position
     }
     // --- the new invalid-input pattern (Figma: Wave Interference / Invalid input)
     {
@@ -587,9 +599,17 @@ int main() {
         CHECK(near(s.chart.xMax, 1.2, 1e-9));
         SingleSlitInput sb; sb.widthMm = 0.0001;                                                           // λ/a > 1: no first minimum
         CHECK(WE::singleSlit(sb).report.paused);
+        SingleSlitInput grazing; grazing.widthMm = 0.0005;                                                  // λ/a = 1: first minimum is at infinity
+        CHECK(WE::singleSlit(grazing).report.paused);
+        SingleSlitInput sparseOrders; sparseOrders.widthMm = 0.001; sparseOrders.geometry = true;           // m=2 is grazing
+        const auto sparseGeometry = WE::singleSlit(sparseOrders);
+        CHECK(!sparseGeometry.report.paused && sparseGeometry.chart.xMax == 1 && sparseGeometry.chart.curve.size() == 2);
+        CHECK(sparseGeometry.report.registers[0].lines[2].find("no finite screen minimum") != std::string::npos);
         // --- β = 0 limit: central maximum is exactly 1.0, not NaN
         CHECK(near(WE::singleSlitIntensity(0.0, 0.1, 500), 1.0, 1e-12));
         CHECK(near(WE::singleSlitIntensity(0.0, 0.05, 700), 1.0, 1e-12));
+        CHECK(!std::isfinite(WE::singleSlitIntensity(0.0, 0.1, 0.0)));
+        CHECK(!std::isfinite(WE::doubleSlitEnvelopeIntensity(0.0, 0.1, 0.4, 0.0)));
         // --- exact vs small-angle approximation: base case differs negligibly at small angles
         SingleSlitInput exact; exact.widthMm = 0.1; exact.lambdaNm = 500; exact.screenM = 1.0; exact.exactGeometry = true;
         auto se = WE::singleSlit(exact);
@@ -699,8 +719,13 @@ int main() {
         SingleSlitInput sg; sg.geometry = true;
         auto sgr = WE::singleSlit(sg);
         CHECK(sgr.report.registers[0].title == "MINIMA ON THE SCREEN" && sgr.report.registers[0].resultValue == "5.0001 mm");
-        CHECK(has(sgr.report.registers[0], "y₂ = ±10.0005 mm") && sgr.report.registers[1].resultValue == "7.1501 mm");
+        CHECK(has(sgr.report.registers[0], "y₂ = ±10.0005 mm") && sgr.report.registers[1].resultValue == "7.1517 mm");
         CHECK(near(sgr.chart.marker[0].second, 5.0001, 1e-4) && sgr.chart.curve.size() == 6);
+        SingleSlitInput sgApprox; sgApprox.geometry = true; sgApprox.exactGeometry = false;
+        const auto approximateGeometry = WE::singleSlit(sgApprox);
+        CHECK(approximateGeometry.report.registers[0].resultValue == "5.0000 mm" &&
+              approximateGeometry.report.registers[1].resultValue == "7.1515 mm");
+        CHECK(approximateGeometry.report.registers[1].lines[0].find("w ≈ 2L λ/a") != std::string::npos);
         CHECK(s.report.parameters.back().second == "intensity");
         PolarizationInput pb; pb.brewster = true;
         auto pbr = WE::polarization(pb);
@@ -817,8 +842,13 @@ int main() {
         CHECK(er.report.headline == "θ_env = 0.2865°" && er.report.registers[1].resultLabel == "FRINGES INSIDE THE ENVELOPE");
         CHECK(er.report.registers[1].resultValue == "7 bright" && er.report.parameters.back().second == "envelope");
         CHECK(er.report.notices[0].body.find("m = 4 is missing") != std::string::npos);      // d/a = 4: the 4th fringe vanishes
+        SingleSlitInput fractionalEnvelope; fractionalEnvelope.envelope = true; fractionalEnvelope.separationMm = 0.42;
+        const ModelReport fractional = WE::doubleSlitEnvelope(fractionalEnvelope);
+        CHECK(fractional.report.registers[1].resultValue == "9 bright");                       // orders -4..4 fit for d/a=4.2
         SingleSlitInput enBad; enBad.envelope = true; enBad.separationMm = 0.05;
         CHECK(WE::doubleSlitEnvelope(enBad).report.paused && WE::doubleSlitEnvelope(enBad).report.issues[0].field == "d");
+        SingleSlitInput touchingSlits; touchingSlits.envelope = true; touchingSlits.separationMm = touchingSlits.widthMm;
+        CHECK(WE::doubleSlitEnvelope(touchingSlits).report.paused);                            // d must be strictly greater than a
         CHECK(near(WE::multiSlitFactor(0.0, 20), 1.0) && near(WE::multiSlitFactor(2 * 3.14159265358979, 20), 1.0, 1e-9));
 
         // ---- grating resolving power and the free spectral range

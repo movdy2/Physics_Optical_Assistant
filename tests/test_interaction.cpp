@@ -243,13 +243,27 @@ private slots:
                      qPrintable(QStringLiteral("experiment output is split by a divider: %1").arg(page->experimentName())));
     }
 
+    void experimentActionsHaveCompactReadableLabels() {
+        goTo(m_app->refraction);
+        auto* calculate = findControl(m_app->refraction, "calculate");
+        auto* notes = m_app->refraction->findChild<QPushButton*>("sendToNotes");
+        auto* chart = m_app->refraction->findChild<LineChart*>();
+        QVERIFY(calculate && notes && chart);
+        QVERIFY(chart->antialiased());
+        QCOMPARE(calculate->text(), QString("Calculate"));
+        QCOMPARE(calculate->accessibleName(), QString("Calculate and simulate experiment"));
+        QCOMPARE(notes->text(), QString("Send to Notes"));
+        QCOMPARE(notes->accessibleName(), QString("Send to Notes"));
+        QVERIFY(calculate->width() > 0 && notes->width() > 0);
+    }
+
     void sidebarButtonsOpenTheirPages() {
         const auto buttons = win().navButtons();
         QVERIFY(buttons.size() >= 10);
         auto* navigation = win().findChild<QScrollArea*>("navigationScroll");
         QVERIFY(navigation);
         for (QPushButton* b : buttons) {
-            if (b->isHidden()) continue; // Formula Solver and Export are intentionally non-sidebar pages.
+            if (b->isHidden()) continue; // Export is intentionally not a sidebar shortcut.
             navigation->ensureWidgetVisible(b, 4, 4);
             QApplication::processEvents();
             click(b);
@@ -475,7 +489,7 @@ private slots:
         QCOMPARE(win().currentPage(), idx(m_app->exportPage));
         QVERIFY(m_app->reportPage->isVisibleTo(&win()));
     }
-    void exportIsDedicatedButNotInSidebarAndKeepsItsFormatMenu() {
+    void formulaSolverIsInSidebarAndExportKeepsItsFormatMenu() {
         int exportEntries = 0, solverEntries = 0, pdfEntries = 0;
         for (QPushButton* button : win().navButtons()) {
             exportEntries += button->accessibleName() == "Export" && !button->isHidden();
@@ -483,7 +497,7 @@ private slots:
             pdfEntries += button->accessibleName() == "PDF Report" && !button->isHidden();
         }
         QCOMPARE(exportEntries, 0);
-        QCOMPARE(solverEntries, 0);
+        QCOMPARE(solverEntries, 1);
         QCOMPARE(pdfEntries, 0);
         goTo(m_app->exportPage);
         auto* button = m_app->exportPage->findChild<QToolButton*>("exportMenu");
@@ -577,6 +591,51 @@ private slots:
         QTest::qWait(100);
         QCOMPARE(fields[1]->text(), QString("0.250"));
         QVERIFY(findControl(m_app->wave, "calculate")->isEnabled());
+    }
+
+    void slitVisualizationsTrackTheirEnvelopeModesAndExactOrders() {
+        goTo(m_app->wave);
+        auto* doubleSlitCanvas = m_app->wave->findChild<WaveCanvas*>();
+        auto* envelopeToggle = m_app->wave->findChild<QCheckBox*>("showEnvelopeToggle");
+        auto* exactToggle = m_app->wave->findChild<QCheckBox*>("exactFormulaToggle");
+        QVERIFY(doubleSlitCanvas && envelopeToggle && exactToggle);
+        auto* doubleSlitEnvelopePreset = findButton(m_app->wave, "Envelope");
+        QVERIFY(doubleSlitEnvelopePreset);
+        click(doubleSlitEnvelopePreset);
+        QTRY_VERIFY(doubleSlitCanvas->input().showEnvelope && envelopeToggle->isChecked());
+        click(envelopeToggle);
+        QTRY_VERIFY(!doubleSlitCanvas->input().showEnvelope);
+        click(envelopeToggle);
+        QTRY_VERIFY(doubleSlitCanvas->input().showEnvelope);
+
+        UnitField* order = nullptr;
+        for (UnitField* field : m_app->wave->findChildren<UnitField*>())
+            if (field->property("fieldId").toString() == QLatin1String("m")) order = field;
+        QVERIFY(order);
+        typeInto(order, "200");
+        click(exactToggle);
+        QTRY_VERIFY_WITH_TIMEOUT(!findControl(m_app->wave, "calculate")->isEnabled(), 1500);
+        click(exactToggle);                                                               // an impossible order is invalid under either geometry
+        QTRY_VERIFY_WITH_TIMEOUT(!findControl(m_app->wave, "calculate")->isEnabled(), 1500);
+        click(findControl(m_app->wave, "resetParameters"));
+
+        goTo(m_app->singleSlit);
+        auto* singleSlitCanvas = m_app->singleSlit->findChild<SingleSlitCanvas*>();
+        QVERIFY(singleSlitCanvas);
+        click(modeTab(m_app->singleSlit, "Envelope"));
+        auto* envelopeOnly = m_app->singleSlit->findChild<QCheckBox*>("showEnvelopeOnly");
+        QVERIFY(envelopeOnly);
+        QTRY_VERIFY(singleSlitCanvas->input().envelope && !envelopeOnly->isHidden());
+        click(envelopeOnly);
+        QTRY_VERIFY(singleSlitCanvas->input().envelopeOnly);
+        QPushButton* envelopePreset = nullptr;
+        for (QPushButton* button : m_app->singleSlit->findChildren<QPushButton*>("presetBtn"))
+            if (button->text() == QLatin1String("Envelope")) envelopePreset = button;
+        QVERIFY(envelopePreset);
+        click(envelopePreset);
+        QTRY_VERIFY(singleSlitCanvas->input().envelope && !singleSlitCanvas->input().envelopeOnly && !envelopeOnly->isChecked());
+        click(findControl(m_app->singleSlit, "resetParameters"));
+        QTRY_VERIFY(!singleSlitCanvas->input().envelope && envelopeOnly->isHidden());
     }
 
     void newtonRingsLayoutKeepsControlsAndDiagramReadable() {
@@ -1412,7 +1471,7 @@ private slots:
         w->setMarkdown("");
         m_app->context().setNotes("");
         goTo(m_app->newton);
-        click(findButton(m_app->newton, "Send to\nNotes"));
+        click(findButton(m_app->newton, "Send to Notes"));
         const QString notes = QString::fromStdString(m_app->context().log.notes());
         QVERIFY2(notes.contains("### Newton's Rings"), qPrintable(notes));
         QVERIFY(notes.contains("1.5492 mm") && notes.contains("λ = 600 nm"));
@@ -1439,6 +1498,13 @@ private slots:
             QVERIFY2(title->text() == name,
                      qPrintable(QStringLiteral("%1 page title was '%2'").arg(name, title->text())));
             QVERIFY2(!subtitle->text().contains("EXPERIMENT", Qt::CaseInsensitive), qPrintable(subtitle->text()));
+            const auto canvases = page->findChildren<GridCanvas*>();
+            QVERIFY2(!canvases.isEmpty(), qPrintable(QStringLiteral("%1 has no optical visualization canvas").arg(name)));
+            for (GridCanvas* canvas : canvases)
+                QVERIFY2(canvas->backgroundGrid(), qPrintable(QStringLiteral("%1 diagram is missing its background grid").arg(name)));
+            auto* chart = page->findChild<LineChart*>();
+            QVERIFY2(chart && chart->backgroundGrid(), qPrintable(QStringLiteral("%1 chart is missing its background grid").arg(name)));
+
             auto* calculate = findControl(page, "calculate");
             auto* send = page->findChild<QPushButton*>("sendToNotes");
             QVERIFY(calculate && send && send->isVisibleTo(&win()));
