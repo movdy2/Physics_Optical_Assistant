@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "Components.h"
+#include "LanguageManager.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -20,7 +21,10 @@ ExperimentBase::ExperimentBase(const QString& title, const QString& subtitle, co
                                AppContext* ctx, QWidget* parent)
     : BasePage(title, subtitle, ctx, parent), m_experiment(experiment) {}
 
-void ExperimentBase::bind(const QString& id, UnitField* field) { m_bindings.push_back({id, field, 0, false}); }
+void ExperimentBase::bind(const QString& id, UnitField* field) {
+    field->setPasteButtonVisible(false);
+    m_bindings.push_back({id, field, 0, false});
+}
 
 ExperimentBase::Binding* ExperimentBase::find(const QString& id) {
     for (Binding& b : m_bindings) if (b.id == id) return &b;
@@ -56,12 +60,37 @@ bool ExperimentBase::readFields() {
     for (Binding& b : m_bindings) {
         bool ok = false;
         b.field->value(&ok);
-        b.field->setError(!ok, "Enter a number or expression.");
+        b.field->setError(!ok, LanguageManager::instance().text("Enter a number or expression."));
         allGood = allGood && ok;
     }
-    if (!allGood) {                                                  // nothing can be calculated from unreadable text
+    if (!allGood) {                                                  // no calculation is attempted from unreadable input
         m_calc->setEnabled(false);
-        emit m_ctx->message("Enter numbers only (for example 1.5 or 0.5*mm)");
+        Binding* firstInvalid = nullptr;
+        for (Binding& b : m_bindings) {
+            bool ok = false;
+            b.field->value(&ok);
+            if (!ok) { firstInvalid = &b; break; }
+        }
+        const bool canRestore = firstInvalid && firstInvalid->hasValid;
+        m_reset->setVisible(false);
+        m_restore->setVisible(canRestore);
+        if (canRestore) m_restore->setText("Restore last valid value");
+        const QString noticeTitle = LanguageManager::instance().text("Invalid input");
+        const QString noticeBody = LanguageManager::instance().text(
+            "Enter a number or expression, such as 1.5 or 0.5*mm. The last valid diagram and result remain visible until corrected.");
+        for (NoticeCard* notice : findChildren<NoticeCard*>()) {
+            notice->setNotice(noticeTitle, noticeBody, true);
+            notice->show();
+            break;
+        }
+        if (m_hint) m_hint->setText(LanguageManager::instance().text(m_haveLast
+            ? "Correct the highlighted input; the last valid result is retained."
+            : "Correct the highlighted input, then calculate again."));
+        StatusInfo info{"Paused", LanguageManager::instance().text("Invalid input"),
+                        LanguageManager::instance().text("Correct the highlighted field"), true};
+        setStatusInfo(info, true);
+        refreshMetas(true);
+        emit m_ctx->message(LanguageManager::instance().text("Enter a number or expression, such as 1.5 or 0.5*mm."));
     }
     return allGood;
 }
@@ -87,9 +116,21 @@ void ExperimentBase::setPanels(Panel* d, Panel* c, Panel* r, const QString& dm, 
 void ExperimentBase::refreshMetas(bool paused) {
     const QString run = lastRunLabel();
     const QString number = run.section(' ', 1);
-    if (m_diagramPanel) m_diagramPanel->setMeta(paused ? QString("LAST VALID") + (number.isEmpty() ? QString() : QString(" ") + number) : m_diagramMeta);
-    if (m_chartPanel) m_chartPanel->setMeta(paused ? QString("STALE") + (run.isEmpty() ? QString() : QString(" ") + run) : m_chartMeta);
-    if (m_resultsPanel) m_resultsPanel->setMeta(paused ? "PAUSED" : m_ctx->nextRunLabel());
+    const QString isolatedNumber = number.isEmpty() ? QString() : QString(QChar(0x2066)) + number + QChar(0x2069);
+    const QString isolatedRun = run.isEmpty() ? QString() : QString(QChar(0x2066)) + run + QChar(0x2069);
+    if (m_diagramPanel) m_diagramPanel->setMeta(paused
+        ? QString("LAST VALID") + (isolatedNumber.isEmpty() ? QString() : QString(" ") + isolatedNumber)
+        : m_diagramMeta);
+    if (m_chartPanel) m_chartPanel->setMeta(paused
+        ? QString("STALE") + (isolatedRun.isEmpty() ? QString() : QString(" · ") + isolatedRun)
+        : m_chartMeta);
+    if (m_resultsPanel) {
+        if (!paused) m_resultsPanel->setMeta(m_ctx->nextRunLabel());
+        else if (m_haveLast) m_resultsPanel->setMeta("STALE",
+            "Last valid result retained while the highlighted input is corrected.");
+        else m_resultsPanel->setMeta("INPUT ERROR",
+            "Correct the highlighted input before the first calculation.");
+    }
 }
 
 void ExperimentBase::setNormalHint(const QString& text) {
@@ -114,8 +155,12 @@ QWidget* ExperimentBase::chartWidget() const {
 }
 
 void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint) {
+    // Clipboard paste adds visual clutter to dense experiment controls; keep it for non-experiment UnitFields.
+    for (UnitField* field : findChildren<UnitField*>()) field->setPasteButtonVisible(false);
+
     m_calc = new QPushButton("Calculate & Simulate");
     m_calc->setObjectName("primary");
+    m_calc->setAccessibleName("Calculate and simulate experiment");
     m_calc->setProperty("primaryAction", true);
     m_calc->setProperty("controlId", QStringLiteral("calculate"));
     m_reset = new QPushButton("Reset parameters");
@@ -139,14 +184,15 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint) {
     send->setMinimumHeight(32);
     send->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     send->setToolTip("Append the latest valid result to session Notes.");
-    m_calc->setText("Calculate & Simulate");
+    m_calc->setText("Calculate");
+    m_calc->setToolTip("Calculate the current inputs and simulate the experiment.");
     m_calc->setMinimumHeight(34);
     m_calc->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* row = new QHBoxLayout;
-    row->setSpacing(6);
-    row->addWidget(m_calc);
-    row->addWidget(send);
-    fields->addLayout(row);
+    auto* actionRow = new QHBoxLayout;
+    actionRow->setSpacing(6);
+    actionRow->addWidget(m_calc, 1, Qt::AlignTop);
+    actionRow->addWidget(send, 1, Qt::AlignTop);
+    fields->addLayout(actionRow);
     connect(send, &QPushButton::clicked, this, [this] { sendToNotes(); });
     fields->addWidget(m_reset);
     fields->addWidget(m_restore);
@@ -182,17 +228,24 @@ void ExperimentBase::applyIssues(const Report& r) {
         QString unit = firstWithValue->field->unit();
         if (unit == "integer" || unit == "order" || unit == "slits") unit.clear();            // labels, not units
         const double v = firstWithValue->lastValid;
-        m_restore->setText(QString(" ") + restoreLabel + QString(" ") + (firstWithValue->field->showsPlus() && v > 0 ? "+" : "") +
-                           QString::number(v, 'f', firstWithValue->field->decimals()) + (unit.isEmpty() ? "" : QString(" ") + unit));
+        const QString value = QString(QChar(0x2066)) +
+            (firstWithValue->field->showsPlus() && v > 0 ? QString("+") : QString()) +
+            QString::number(v, 'f', firstWithValue->field->decimals()) +
+            (unit.isEmpty() ? QString() : QString(" ") + unit) + QChar(0x2069);
+        m_restore->setText(restoreLabel + QString(" ") + value);
     }
-    m_hint->setText(paused ? (firstWithValue ? "Restore the last-valid value, then calculate again." : "Edit the highlighted field to continue.") : m_hintText);
+    m_hint->setText(LanguageManager::instance().text(paused
+        ? (firstWithValue ? "Restore the last-valid value, then calculate again." : "Edit the highlighted field to continue.")
+        : m_hintText));
 
     StatusInfo info;
     if (paused) {
         const QString text = q(r.statusText);
         QString tail = text.section(" · ", 1);
         if (!tail.isEmpty()) tail[0] = tail[0].toUpper();
-        info = {"Paused", text.section(" · ", 0, 0), tail, true};
+        info = {LanguageManager::instance().text("Paused"),
+                LanguageManager::instance().text(text.section(" · ", 0, 0)),
+                LanguageManager::instance().text(tail), true};
     } else if (!r.statusText.empty()) {
         info.mid = q(r.statusText);
     }
@@ -202,10 +255,11 @@ void ExperimentBase::applyIssues(const Report& r) {
 
 void ExperimentBase::sendToNotes() {
     if (!m_haveLast) { emit m_ctx->message("Nothing to send yet: calculate first"); return; }
-    QString md = QString(" ") + m_experiment + QString(" ") + q(m_last.headline) + "\n";
-    for (const auto& [name, value] : m_last.parameters) md += QString(" ") + q(name) + QString(" ") + q(value) + "\n";
+    QString md = QString("### ") + m_experiment + "\n\n" + q(m_last.headline) + "\n";
+    for (const auto& [name, value] : m_last.parameters)
+        md += QString("- ") + q(name) + " = " + q(value) + "\n";
     for (const LcdRegister& r : m_last.registers) {
-        md += QString("*") + q(r.title) + "**: ";
+        md += QString("- **") + q(r.title) + "**: ";
         QStringList parts;
         for (const auto& l : r.lines) parts << q(l).trimmed();
         md += parts.join("; ");

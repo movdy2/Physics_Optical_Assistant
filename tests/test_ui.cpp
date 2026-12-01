@@ -4,22 +4,20 @@
 //   * Gruvbox dark/light palettes and application fonts are valid
 #include "Icons.h"
 #include "MarkdownHighlighter.h"
-#include "MarkdownWorkspace.h"
-#include "ScientificKeyboard.h"
 #include "JsonRepositories.h"
 #include "LatexRenderer.h"
 #include "SvgDiagramView.h"
 #include "ThemeManager.h"
 
 #include <QApplication>
+#include <QColor>
 #include <QDir>
-#include <QFontDatabase>
 #include <QFile>
-#include <QRegularExpression>
-#include <QSvgRenderer>
+#include <QFontDatabase>
 #include <algorithm>
+#include <cmath>
 #include <iostream>
-#include <set>
+#include <utility>
 
 using namespace phy104;
 
@@ -30,7 +28,7 @@ static void check(bool ok, const QString& what) {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
-    const QString data = DATA_DIR, assets = ASSETS_DIR;
+    const QString data = DATA_DIR;
 
     // ---- LaTeX ----
     int latexCount = 0;
@@ -57,6 +55,7 @@ int main(int argc, char** argv) {
             }
         }
     } catch (const std::exception& e) { check(false, e.what()); }
+    check(latexCount > 0, "at least one LaTeX source was checked");
     for (const char* broken : {"\\frac{1}", "\\frac{", "\\sqrt", "x^", "x_", "\\left(", "{{", "}}", "\\frac{}{}", "^{}", "\\operatorname{min}()"}) {   // half-typed formulas must never crash
         const QPixmap p = LatexRenderer::render(broken, QFont(), Qt::white, 1.0);
         check(!p.isNull(), QString("renders without crashing: ") + broken);
@@ -72,14 +71,31 @@ int main(int argc, char** argv) {
     // ---- theme colours: classic Gruvbox dark & light ----
     const Theme dark = Theme::gruvboxDark();
     check(dark.bg.isValid() && dark.card.isValid() && dark.text.isValid(), "dark theme core colours valid");
-    check(dark.bg == QColor("#282828") && dark.sidebar == QColor("#3c3836") &&
-          dark.text == QColor("#ebdbb2") && dark.accentAmber == QColor("#d79921") &&
-          dark.accentPrimary == QColor("#d79921"), "classic Gruvbox dark palette is restored");
+    check(dark.bg == QColor(0x28, 0x28, 0x28) && dark.sidebar == QColor(0x3c, 0x38, 0x36) &&
+          dark.text == QColor(0xeb, 0xdb, 0xb2) && dark.accentAmber == QColor(0xd7, 0x99, 0x21) &&
+          dark.accentPrimary == QColor(0xd7, 0x99, 0x21), "classic Gruvbox dark palette is restored");
     const Theme light = Theme::gruvboxLight();
-    check(light.bg == QColor("#fbf1c7") && light.sidebar == QColor("#ebdbb2") &&
-          light.text == QColor("#282828"), "classic Gruvbox light palette is restored");
+    check(light.bg == QColor(0xfb, 0xf1, 0xc7) && light.sidebar == QColor(0xeb, 0xdb, 0xb2) &&
+          light.text == QColor(0x28, 0x28, 0x28), "classic Gruvbox light palette is restored");
     check(dark.amber.isValid() && dark.sage.isValid() && dark.accentAmberHover.isValid() && dark.accentAmberPressed.isValid(), "Gruvbox amber/sage theme colors are valid");
     check(dark.border.isValid() && dark.error.isValid(), "border and error colours valid");
+    const QString previousScale = ThemeManager::uiScaleMode();
+    ThemeManager::setUiScaleMode("125");
+    check(ThemeManager::scaled(24) == 30, "125% interface scale applies to logical dimensions");
+    ThemeManager::setUiScaleMode("150");
+    check(ThemeManager::scaled(24) == 36, "150% interface scale applies to logical dimensions");
+    ThemeManager::setUiScaleMode("auto");
+    check(ThemeManager::scaled(24) == 24, "Auto leaves native high-DPI scaling to Qt");
+    ThemeManager::setUiScaleMode("100");
+    LatexWidget scaledFormula;
+    scaledFormula.setLatex("x^2 + y^2");
+    scaledFormula.setPointSize(18);
+    const QSize formulaAt100 = scaledFormula.sizeHint();
+    ThemeManager::setUiScaleMode("150");
+    const QSize formulaAt150 = scaledFormula.sizeHint();
+    check(formulaAt150.width() > formulaAt100.width() && formulaAt150.height() > formulaAt100.height(),
+          "rendered equation size follows the selected interface scale");
+    ThemeManager::setUiScaleMode(previousScale);
     const QStringList diagramFiles = QDir(":/diagrams").entryList({"*.svg"}, QDir::Files);
     check(diagramFiles.size() == 13, "all setup-diagram SVG resources are embedded");
     for (const QString& file : diagramFiles) {
@@ -135,8 +151,8 @@ int main(int argc, char** argv) {
             auto ranges = first(line);
             std::sort(ranges.begin(), ranges.end(), [](const auto& a, const auto& b) { return a.start < b.start; });
             QStringList found;
-            for (const auto& r : ranges)
-                if (r.format.foreground().color() == QColor("#b8bb26") && r.format.fontFamilies().toStringList().contains("JetBrains Mono"))
+            for (const auto& r : std::as_const(ranges))
+                if (r.format.foreground().color() == QColor(0xb8, 0xbb, 0x26) && r.format.fontFamilies().toStringList().contains("JetBrains Mono"))
                     found << line.mid(r.start, r.length);
             return found;
         };
@@ -144,6 +160,28 @@ int main(int argc, char** argv) {
         check(inlineMath.contains("$n₁ sin θ₁ = n₂ sin θ₂$"), "inline math span is highlighted");
         const QStringList displayMath = mathColor("Result: $$\\frac{1}{f}$$");
         check(displayMath.contains("$$\\frac{1}{f}$$"), "display math span is highlighted");
+
+        const MarkdownPalette light = MarkdownPalette::lightSet();
+        const auto luminance = [](const QColor& color) {
+            const auto channel = [](double value) {
+                value /= 255.0;
+                return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * channel(color.red()) + 0.7152 * channel(color.green()) + 0.0722 * channel(color.blue());
+        };
+        const auto contrast = [&](const QColor& a, const QColor& b) {
+            const double hi = std::max(luminance(a), luminance(b));
+            const double lo = std::min(luminance(a), luminance(b));
+            return (hi + 0.05) / (lo + 0.05);
+        };
+        const QColor surfaces[] = {QColor("#f9f5d7"), QColor("#fbf1c7"), QColor("#f2e5bc")};
+        const QColor lightText[] = {light.h1, light.h2, light.h3, light.h4, light.math,
+                                    light.bullet, light.quote, light.dim, light.text};
+        for (const QColor& foreground : lightText)
+            for (const QColor& background : surfaces)
+                check(contrast(foreground, background) >= 4.5,
+                      QString("light Markdown foreground %1 meets 4.5:1 on %2")
+                          .arg(foreground.name(), background.name()));
     }
 
     std::cout << "UI checks: " << (g_failures == 0 ? "passed" : "failed") << "\n";

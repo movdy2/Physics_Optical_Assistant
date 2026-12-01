@@ -63,11 +63,12 @@ double fringeSpacing(double wavelength, double screenDistance, double slitSepara
 double fringePosition(int order, double wavelength, double screenDistance, double slitSeparation);
 /// Exact fringe position using y = L * tan(asin(m*lambda/d)), valid for all angles.
 double fringePositionExact(int order, double wavelength, double screenDistance, double slitSeparation);
-/// Relative intensity (0..1) at screen height y for ideal two-slit interference.
+/// Relative intensity (0..1) at screen height y for ideal equal slits using exact planar-screen geometry.
 double relativeIntensity(double y, double wavelength, double screenDistance, double slitSeparation);
-/// Single-slit diffraction envelope sinc²(beta), beta = pi * a * y / (lambda * L).
+/// Single-slit envelope sinc²(beta), beta = pi*a*sin(theta)/lambda, with sin(theta)=y/sqrt(y²+L²).
 double singleSlitEnvelope(double y, double wavelength, double screenDistance, double slitWidth);
-/// Two-slit intensity with unequal slit intensities: I = I1 + I2 + 2*sqrt(I1*I2)*cos(delta).
+/// Normalized two-slit intensity (I/Imax, in [0, 1]) for unequal slit intensities.
+/// Uses (I1 + I2 + 2*sqrt(I1*I2)*cos(delta)) / (sqrt(I1) + sqrt(I2))²;
 /// ratio = I2/I1, default 1.0 (equal intensities, perfect nulls).
 double relativeIntensityUnequal(double y, double wavelength, double screenDistance, double slitSeparation, double ratio);
 

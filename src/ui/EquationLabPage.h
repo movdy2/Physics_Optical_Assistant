@@ -35,7 +35,6 @@ public:
 
 public slots:
     void evaluate();
-    void onCopyResult();
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
@@ -51,16 +50,16 @@ private:
     QPlainTextEdit* m_source;
     LatexWidget* m_rendered;
     LatexWidget* m_result;
-    QPushButton* m_copyBtn;
     LineChart* m_plot;
-    QLabel *m_position, *m_parse, *m_substitution;
+    QLabel *m_position, *m_parse;
+    LatexWidget* m_substitution;
     Panel *m_sourcePanel, *m_renderPanel, *m_varsPanel;
     QTableWidget* m_vars;
     QToolButton* m_keyboardToggle;
     ScientificKeyboard* m_keyboard;
     QTimer* m_timer;
-    std::map<std::string, VarState> m_values;
     QString m_resultText;
+    std::map<std::string, VarState> m_values;
     bool m_parsedOk = false;
     bool m_updatingTable = false;
 };

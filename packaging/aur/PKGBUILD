@@ -1,0 +1,40 @@
+# Maintainer: PHY104 Optical Assistant contributors
+pkgname=phy104-optical-assistant
+pkgver=4.0.0
+pkgrel=1
+pkgdesc='Offline optics lab and study companion for PHY104'
+arch=('x86_64')
+url='https://github.com/movdy2/Physics_Optical_Assistant'
+license=('unknown') # The upstream repository currently does not publish a project license.
+depends=('gcc-libs' 'qt6-base' 'qt6-svg' 'mesa' 'fontconfig' 'freetype2' 'harfbuzz' 'libglvnd' 'libxkbcommon')
+makedepends=('cmake' 'ninja')
+source=("${pkgname}::git+https://github.com/movdy2/Physics_Optical_Assistant.git#tag=v${pkgver}")
+sha256sums=('SKIP')
+
+build() {
+  cmake -S "${srcdir}/${pkgname}" -B "${srcdir}/${pkgname}/build" \
+    -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DPHY104_BUILD_TESTS=OFF
+  cmake --build "${srcdir}/${pkgname}/build" --parallel
+}
+
+package() {
+  install -Dm755 "${srcdir}/${pkgname}/build/src/PHY104OpticalAssistant" \
+    "${pkgdir}/usr/bin/PHY104OpticalAssistant"
+  install -d "${pkgdir}/usr/bin/data"
+  cp -a "${srcdir}/${pkgname}/data/." "${pkgdir}/usr/bin/data/"
+  install -d "${pkgdir}/usr/share/applications"
+  cat > "${pkgdir}/usr/share/applications/phy104-optical-assistant.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=PHY104 Optical Assistant
+Comment=Offline optics lab notebook and simulator
+Exec=PHY104OpticalAssistant
+Icon=phy104-optical-assistant
+Terminal=false
+Categories=Education;Science;
+EOF
+  install -Dm644 "${srcdir}/${pkgname}/assets/icons/aperture.svg" \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg"
+}

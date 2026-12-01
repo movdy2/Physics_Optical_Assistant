@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [new-v2.1, main]
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -18,17 +18,50 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt 6 and build tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build qt6-base-dev qt6-svg-dev \
+            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev \
             libgl1-mesa-dev libegl1-mesa-dev
 
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Verify standalone Lua diagram generator
+        run: |
+          test ! -e tools/make_diagrams.py
+          generated="$RUNNER_TEMP/diagrams"
+          mkdir -p "$generated"
+          lua5.4 tools/make_diagrams.lua "$generated"
+          python3 - "$generated" <<'PY'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+
+          generated = Path(sys.argv[1])
+          assets = Path("assets/diagrams")
+          outputs = sorted(generated.glob("*.svg"))
+          tracked = sorted(assets.glob("*.svg"))
+          if len(outputs) != 13 or [p.name for p in outputs] != [p.name for p in tracked]:
+              raise SystemExit("Expected 13 Lua outputs matching assets/diagrams")
+          ns = "{http://www.w3.org/2000/svg}"
+          for output, asset in zip(outputs, tracked):
+              root = ET.parse(output).getroot()
+              title = root.find(ns + "title")
+              desc = root.find(ns + "desc")
+              if (root.tag != ns + "svg" or title is None or desc is None
+                      or title.get("id") != "diagram-title" or desc.get("id") != "diagram-description"
+                      or root.get("role") != "img"):
+                  raise SystemExit(f"{output} is missing accessible SVG metadata")
+              if root.get("shape-rendering") != "geometricPrecision":
+                  raise SystemExit(f"{output} is missing high-quality rendering settings")
+              if output.read_bytes() != asset.read_bytes():
+                  raise SystemExit(f"{asset} is stale; regenerate with tools/make_diagrams.lua")
+          print(f"Validated {len(outputs)} reproducible SVG diagrams")
+          PY
 
       - name: Build
         id: build
@@ -49,6 +82,15 @@ jobs:
                   message = " | ".join(warnings).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
                   print(f"::warning title=compiler warnings::{message}")
           PY
+
+      - name: Verify install tree for distro and Flatpak packaging
+        run: |
+          prefix="$RUNNER_TEMP/phy104-install"
+          cmake --install build --prefix "$prefix"
+          test -x "$prefix/bin/PHY104OpticalAssistant"
+          test -s "$prefix/bin/data/formulas.json"
+          test -s "$prefix/share/applications/io.github.movdy2.PhysicsOpticalAssistant.desktop"
+          test -s "$prefix/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg"
 
       - name: Test
         env:
@@ -71,7 +113,7 @@ jobs:
 
       - name: Upload UI screenshots
         if: always() && steps.capture_screenshots.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-screenshots
           path: build/screenshots/*.png
@@ -102,7 +144,7 @@ jobs:
 
       - name: Upload test logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-test-logs
           path: |
@@ -110,15 +152,72 @@ jobs:
             build/Testing/**/LastTest.log
           if-no-files-found: ignore
 
+  # ------------------------------------------------------------------ Linux: AddressSanitizer + UndefinedBehaviorSanitizer
+  sanitizers:
+    name: Linux · ASan + UBSan
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt 6 and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev \
+            libgl1-mesa-dev libegl1-mesa-dev
+
+      - name: Configure sanitizer build
+        run: >-
+          cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          -DPHY104_BUILD_TESTS=ON
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Build
+        run: cmake --build build-sanitized --parallel 2
+
+      - name: Run ASan/UBSan test suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set +e
+          ctest --test-dir build-sanitized --output-on-failure 2>&1 | tee sanitized-ctest.log
+          test_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$test_status" -ne 0 ]; then
+            tail -n 80 sanitized-ctest.log | while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              echo "::error title=ASan/UBSan test::$line"
+            done
+          fi
+          exit "$test_status"
+
+      - name: Upload sanitizer diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sanitizer-test-logs
+          path: |
+            build-sanitized/Testing/**/LastTest.log
+            build-sanitized/**/*.log
+            sanitized-ctest.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   # ------------------------------------------------------------------ Windows: MSVC + aqt Qt 6
   windows:
     name: Windows · MSVC · ctest
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # aqtinstall breaks on the (very new) default Python of the runner: pin a known interpreter first
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -127,7 +226,7 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --quiet --disable-pip-version-check "aqtinstall==3.3.*" py7zr
-          # no -m qtsvg: QtSvg lives inside qtbase since Qt 6
+          # Do not request qtsvg: it is included in the Qt 6.8.3 base payload for this toolchain.
           python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir C:/Qt 2>&1 |
             Tee-Object -FilePath qtinstall.log
           if ($LASTEXITCODE -ne 0) {
@@ -168,7 +267,39 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath ctest.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Replay failing Windows interaction tests
+        if: failure()
+        shell: pwsh
+        timeout-minutes: 4
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $testExe = Get-ChildItem -Path build -Filter test_interaction.exe -Recurse | Select-Object -First 1
+          if (-not $testExe) {
+            Write-Host "::error title=diagnostic::Could not locate test_interaction.exe for a verbose replay"
+            exit 0
+          }
+          Write-Host "::notice title=diagnostic::Replaying $($testExe.FullName) with QtTest output captured to a file"
+          & $testExe.FullName -v1 -o "interaction-replay.txt,txt"
+          $replayExit = $LASTEXITCODE
+          Write-Host "::notice title=diagnostic::Verbose interaction replay exited with $replayExit"
+          if (Test-Path "interaction-replay.txt") {
+            $replayFailures = @(Select-String -Path "interaction-replay.txt" -Pattern "FAIL!|QFATAL|Totals:" -Context 0,4)
+            if ($replayFailures.Count -gt 0) {
+              foreach ($failure in $replayFailures) {
+                Write-Host "::error title=Qt interaction replay::$($failure.Line)"
+                foreach ($contextLine in $failure.Context.PostContext) {
+                  if ($contextLine.Trim()) { Write-Host "::error title=Qt interaction context::$contextLine" }
+                }
+              }
+            } else {
+              Get-Content "interaction-replay.txt" -Tail 30 | Where-Object { $_.Trim() } |
+                ForEach-Object { Write-Host "::error title=Qt interaction replay::$($_)" }
+            }
+          }
+          exit 0
 
       - name: Annotate failing tests
         if: failure()
@@ -176,8 +307,17 @@ jobs:
         run: |
           $log = "ctest.log"
           if (Test-Path $log) {
-            Select-String -Path $log -Pattern "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test #[0-9]+: .*Failed|The following tests FAILED|Errors while running CTest" | Select-Object -First 30 |
-              ForEach-Object { Write-Host "::error title=failing test::$($_.Line)" }
+            $diagnosticLines = @(Select-String -Path $log -Pattern "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test #[0-9]+:|[0-9]+ - .*\((Failed|Timeout|Not Run)\)|The following tests FAILED|Errors while running CTest|Total Test time|tests failed" | Select-Object -First 8)
+            if ($diagnosticLines.Count -gt 0) {
+              $diagnosticLines | ForEach-Object { Write-Host "::error title=CTest diagnostic::$($_.Line)" }
+            }
+            Get-Content $log -Tail 10 | Where-Object { $_.Trim() } |
+              ForEach-Object { Write-Host "::error title=CTest output::$($_)" }
+          }
+          $lastTestLog = "build/Testing/Temporary/LastTest.log"
+          if (Test-Path $lastTestLog) {
+            Get-Content $lastTestLog -Tail 80 | Where-Object { $_.Trim() } |
+              ForEach-Object { Write-Host "::error title=CTest execution detail::$($_)" }
           }
 
   # ------------------------------------------------------------------ the business layer alone, no Qt needed
@@ -185,7 +325,7 @@ jobs:
     name: Core · g++ · no Qt
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and run the core tests
         run: |
           g++ -std=c++20 -Isrc/core tests/test_core.cpp src/core/*.cpp -o test_core
