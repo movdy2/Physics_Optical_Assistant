@@ -32,7 +32,7 @@
 [![Build](https://github.com/movdy2/phy104-sim/actions/workflows/build.yml/badge.svg)](https://github.com/movdy2/phy104-sim/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/movdy2/phy104-sim?display_name=tag)](https://github.com/movdy2/phy104-sim/releases/latest)
 
-![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/readme-cover.png)
+![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/dashboard.png)
 
 ## Download v3.0.9
 
@@ -72,9 +72,9 @@ See the [v3.0.9 release page](https://github.com/movdy2/phy104-sim/releases/tag/
 
 ## Screenshots
 
-| Arabic dashboard · RTL | Refraction and total internal reflection |
+| Study Hub · Arabic RTL | Refraction and total internal reflection |
 |---|---|
-| ![Arabic dashboard in a right-to-left layout](docs/screenshots/dashboard_arabic.png) | ![Refraction and total internal reflection experiment](docs/screenshots/refraction_tir.png) |
+| ![Arabic Study Hub in a right-to-left layout](docs/screenshots/study_hub_arabic.png) | ![Refraction and total internal reflection experiment](docs/screenshots/refraction_tir.png) |
 
 | Notes workspace | Scientific calculator |
 |---|---|
