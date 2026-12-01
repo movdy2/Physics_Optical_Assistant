@@ -9,6 +9,7 @@
 #include <QFontMetricsF>
 #include <QImage>
 #include <functional>
+#include <limits>
 #include <QPainter>
 #include <QPainterPath>
 #include <QMouseEvent>
@@ -21,6 +22,7 @@
 namespace phy104 {
 namespace ER = ExperimentReports;
 namespace PC = PhysicsCalculator;
+namespace WE = WaveExperiments;
 namespace TL = ThickLens;
 namespace {
 
@@ -619,13 +621,30 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double pitch = 20.0;
     if (!m_wavefronts) {
         p.setPen(Qt::NoPen);
-        p.setBrush(t.lime);
-        for (int k = -6; k <= 6; ++k) p.drawRoundedRect(QRectF(sx + 8, cy + k * pitch - 3, 24, 6), 3, 3);
+        for (int k = -6; k <= 6; ++k) {
+            const double sinTheta = k * m_in.wavelengthNm * 1e-6 / m_in.separationMm;
+            if (std::fabs(sinTheta) >= 1.0) continue;
+            double intensity = 1.0;
+            if (m_in.showEnvelope && m_in.slitWidthMm > 0.0) {
+                const double theta = std::asin(sinTheta);
+                intensity = PC::singleSlitEnvelope(m_in.screenM * std::tan(theta), m_in.wavelengthNm * 1e-9,
+                                                   m_in.screenM, m_in.slitWidthMm * 1e-3);
+            }
+            if (intensity < 0.015) continue;                              // missing order under the envelope
+            QColor fringe = t.lime;
+            fringe.setAlpha(45 + static_cast<int>(std::lround(180 * std::clamp(intensity, 0.0, 1.0))));
+            p.setBrush(fringe);
+            p.drawRoundedRect(QRectF(sx + 8, cy + k * pitch - 3, 24, 6), 3, 3);
+        }
+        if (m_in.showEnvelope && m_in.slitWidthMm > 0.0)
+            text(p, QPointF(sx - 4, a.bottom() - 31), "Fringe brightness follows the sinc² envelope", t.muted, 8, Qt::AlignRight);
     }
-    const double ym = cy - m_in.order * pitch;
+    const int displayedOrder = std::clamp(m_in.order, -6, 6);
+    const double ym = cy - displayedOrder * pitch;
     for (const QPointF& s : {S1, S2}) ray(p, s, QPointF(sx, ym), t.text, 1, -1, Qt::DashLine);
     for (const QPointF& s : {S1, S2}) ray(p, s, QPointF(sx, cy), t.text, 1, -1, Qt::DashLine);
-    text(p, QPointF(sx - 10, ym - 8), QString("m = %1").arg(m_in.order), t.amber, 9, Qt::AlignRight);
+    text(p, QPointF(sx - 10, ym - 8), QString("m = %1%2").arg(m_in.order).arg(displayedOrder == m_in.order ? QString() : QString(" · off-scale")),
+         t.amber, 9, Qt::AlignRight);
     text(p, QPointF(sx - 10, cy + 12), "m = 0", t.amber, 9, Qt::AlignRight);
 
     text(p, QPointF(a.left() + 14, cy + 105), QString(" ") + QString::number(m_in.separationMm, 'g', 4) + " mm", t.amber, 10);
@@ -1021,13 +1040,17 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
     const double aa = m_in.widthMm * 1e-3, lam = m_in.lambdaNm * 1e-9;
     const double s1 = std::min(1.0, lam / aa), theta = std::asin(s1);
+    const double geometryTheta = m_in.exactGeometry ? theta : s1;
     text(p, QPointF(14, a.top() + 24), QString(" ") + num(m_in.widthMm, 4) + " mm", t.amber, 10);
+    if (m_in.envelope)
+        text(p, QPointF(14, a.top() + 40), QString("d = ") + num(m_in.separationMm, 4) + " mm" +
+             (m_in.envelopeOnly ? " · envelope only" : " · two-slit fringes"), t.muted, 9);
     const QPointF g(a.left() + a.width() * 0.26, a.top() + a.height() * 0.50);
     const double sx = a.right() - 110, gap = 18;
     for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 20, g.y() + k * 14), QPointF(g.x() - 8, g.y() + k * 14), t.sage, 1.3, -1);
     p.setPen(QPen(t.text, 1.5, Qt::DashLine)); p.drawLine(QPointF(g.x(), a.top() + 40), QPointF(g.x(), g.y() - gap / 2)); p.drawLine(QPointF(g.x(), g.y() + gap / 2), QPointF(g.x(), a.bottom() - 40));
     p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, a.top() + 40), QPointF(sx, a.bottom() - 40));
-    const double yEdge = std::min((a.height() - 90) / 2.0, (sx - g.x()) * std::tan(theta));
+    const double yEdge = std::min((a.height() - 90) / 2.0, (sx - g.x()) * std::tan(geometryTheta));
     QColor lobe = t.amber; lobe.setAlpha(35);
     p.setPen(Qt::NoPen); p.setBrush(lobe);
     p.drawPolygon(QPolygonF({g, QPointF(sx, g.y() - yEdge), QPointF(sx, g.y() + yEdge)}));
@@ -1035,39 +1058,58 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.drawLine(g, QPointF(sx, g.y() - yEdge)); p.drawLine(g, QPointF(sx, g.y() + yEdge));
     text(p, QPointF(sx + 8, g.y() - yEdge), "−1st min", t.muted, 9);
     text(p, QPointF(sx + 8, g.y() + yEdge), "+1st min", t.muted, 9);
-    // intensity profile to the right of the screen
-    QPolygonF profile;
-    const double span = std::max(0.2, 4.2 * theta);
-    for (int k = -100; k <= 100; ++k) {
-        const double ang = span * k / 100.0;
+    // Intensity profile to the right of the screen. On the Envelope tab this
+    // becomes the true two-slit pattern multiplied by the single-slit sinc² envelope.
+    QPolygonF profile, envelopeProfile;
+    const double span = std::min(0.49 * std::numbers::pi, std::max(0.2, 4.2 * theta));
+    for (int k = -200; k <= 200; ++k) {
+        const double fraction = k / 200.0;
+        const double ang = span * fraction;
         const double beta = std::numbers::pi * aa * std::sin(ang) / lam;
-        const double I = std::fabs(beta) < 1e-9 ? 1.0 : std::pow(std::sin(beta) / beta, 2);
-        profile << QPointF(sx + 8 + I * 70, g.y() - (a.height() - 100) / 2 * (k / 100.0));
+        const double envelope = std::fabs(beta) < 1e-9 ? 1.0 : std::pow(std::sin(beta) / beta, 2);
+        const double intensity = m_in.envelope && !m_in.envelopeOnly
+            ? WE::doubleSlitEnvelopeIntensity(ang / kDeg, m_in.widthMm, m_in.separationMm, m_in.lambdaNm)
+            : envelope;
+        const double y = g.y() - (a.height() - 100) / 2 * fraction;
+        if (m_in.envelope && !m_in.envelopeOnly)
+            envelopeProfile << QPointF(sx + 8 + envelope * 70, y);
+        profile << QPointF(sx + 8 + intensity * 70, y);
     }
-    p.setPen(QPen(t.text, 1.4)); p.setBrush(Qt::NoBrush); p.drawPolyline(profile);
-    if (m_in.geometry) {                                                     // second tab: where each minimum lands
+    p.setBrush(Qt::NoBrush);
+    if (!envelopeProfile.isEmpty()) {
+        p.setPen(QPen(t.amber, 1.0, Qt::DashLine));
+        p.drawPolyline(envelopeProfile);
+    }
+    p.setPen(QPen(t.text, 1.5));
+    p.drawPolyline(profile);
+    if (m_in.geometry) {                                                     // second tab: where each propagating minimum lands
+        auto minimumPosition = [&](int order) {
+            const double sinTheta = order * lam / aa;
+            if (sinTheta >= 1.0) return std::numeric_limits<double>::quiet_NaN();
+            return m_in.exactGeometry ? m_in.screenM * std::tan(std::asin(sinTheta)) : m_in.screenM * sinTheta;
+        };
         for (int k = 3; k >= 1; --k) {
-            const double yl = std::min((sx - g.x()) * std::tan(std::asin(std::min(1.0, k * lam / aa))), (a.height() - 90) / 2.0);
+            const double y = minimumPosition(k);
+            if (!std::isfinite(y)) continue;
+            const double yl = std::min((sx - g.x()) * std::fabs(y) / std::max(1e-12, m_in.screenM), (a.height() - 90) / 2.0);
             p.setPen(QPen(t.dim, 1.2, Qt::DashLine));
             p.drawLine(g, QPointF(sx, g.y() - yl));
             p.drawLine(g, QPointF(sx, g.y() + yl));
-            p.drawLine(QPointF(sx - 5, g.y() - yl), QPointF(sx + 5, g.y() - yl));    // tick on the screen
+            p.drawLine(QPointF(sx - 5, g.y() - yl), QPointF(sx + 5, g.y() - yl));
             p.drawLine(QPointF(sx - 5, g.y() + yl), QPointF(sx + 5, g.y() + yl));
         }
-        // Overlay box at bottom-left for geometry readouts
-        {
-            QColor bg = t.surface; bg.setAlpha(200);
-            p.setPen(Qt::NoPen); p.setBrush(bg);
-            p.drawRoundedRect(QRectF(a.left() + 8, a.bottom() - 60, a.width() * 0.42, 46), 4, 4);
-            text(p, QPointF(a.left() + 16, a.bottom() - 44),
-                 QString("±") + num(m_in.screenM * std::tan(std::asin(std::min(1.0, lam / aa))) * 1e3, 4) + " mm · y₂ = ±"
-                     + num(m_in.screenM * std::tan(std::asin(std::min(1.0, 2 * lam / aa))) * 1e3, 4) + " mm", t.text, 10);
-            text(p, QPointF(a.left() + 16, a.bottom() - 28),
-                 QString("±") + num(m_in.screenM * std::tan(std::asin(std::min(1.0, 3 * lam / aa))) * 1e3, 4)
-                     + QString(" ") + num(m_in.exactGeometry ? 2 * m_in.screenM * std::tan(theta) * 1e3 :
-                        2 * m_in.screenM * (m_in.lambdaNm * 1e-9 / (m_in.widthMm * 1e-3)) * 1e3, 5)
-                     + " mm (central lobe)", t.text, 10);
-        }
+        auto positionText = [&](int order) {
+            const double y = minimumPosition(order);
+            return std::isfinite(y) ? QString("m%1 ±%2 mm").arg(order).arg(num(y * 1e3, 4))
+                                    : QString("m%1: no finite screen minimum").arg(order);
+        };
+        QColor bg = t.surface; bg.setAlpha(220);
+        p.setPen(Qt::NoPen); p.setBrush(bg);
+        p.drawRoundedRect(QRectF(a.left() + 8, a.bottom() - 62, a.width() * 0.60, 50), 4, 4);
+        text(p, QPointF(a.left() + 16, a.bottom() - 46), positionText(1) + " · " + positionText(2), t.text, 9);
+        text(p, QPointF(a.left() + 16, a.bottom() - 30), positionText(3) + QString(" · w = ") + num(m_in.exactGeometry
+             ? 2 * m_in.screenM * std::tan(theta) * 1e3
+             : 2 * m_in.screenM * (m_in.lambdaNm * 1e-9 / (m_in.widthMm * 1e-3)) * 1e3, 4) + " mm", t.text, 9);
     } else {
         const double wExact = 2 * m_in.screenM * std::tan(theta) * 1e3;
         const double wApprox = 2 * m_in.screenM * (m_in.lambdaNm * 1e-9 / (m_in.widthMm * 1e-3)) * 1e3;
