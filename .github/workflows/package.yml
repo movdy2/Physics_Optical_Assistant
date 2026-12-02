@@ -196,7 +196,8 @@ jobs:
 
       - name: Point the PKGBUILD at the checked-out commit
         run: |
-          set -euxo pipefail
+          set -Eeuox pipefail
+          trap 'status=$?; echo "::error title=Arch fixture setup failed::line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           source_worktree="$GITHUB_WORKSPACE/packaging/aur/phy104-smoke-checkout"
           source_repo="$GITHUB_WORKSPACE/packaging/aur/phy104-smoke-source.git"
