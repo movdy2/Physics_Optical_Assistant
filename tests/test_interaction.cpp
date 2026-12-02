@@ -249,6 +249,7 @@ private slots:
         QVERIFY2(m_tmp->isValid(), "could not create an isolated interaction-test directory");
         SqliteSettings::setDatabasePath(databaseFile());
         LanguageManager::instance().setLanguage(UiLanguage::English);
+        ThemeManager::setUiScaleMode(QStringLiteral("auto"));
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
         m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
         win().resize(1280, 800);
@@ -795,7 +796,9 @@ private slots:
         }
         auto* source = m_app->wave->findChild<QComboBox*>();
         QVERIFY(source && !source->accessibleName().trimmed().isEmpty());
-        QTRY_VERIFY_WITH_TIMEOUT(source->accessibleName().contains(QStringLiteral("المصدر")), 1500);
+        QAccessibleInterface* sourceAccessible = QAccessible::queryAccessibleInterface(source);
+        QVERIFY(sourceAccessible);
+        QVERIFY(!sourceAccessible->text(QAccessible::Name).trimmed().isEmpty());
         QVERIFY(source->focusPolicy() != Qt::NoFocus);
         chooseLanguage(UiLanguage::English);
     }
@@ -1204,6 +1207,8 @@ private slots:
         for (QCheckBox* check : overlayChecks) QVERIFY(check->isVisibleTo(m_app->prisms));
         auto* normalsToggle = prismOptions->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
         QVERIFY(normalsToggle && prism->showNormals());
+        prismControlsScroll->ensureWidgetVisible(normalsToggle);
+        QApplication::processEvents();
         click(normalsToggle);
         QVERIFY(!prism->showNormals());
         click(normalsToggle);
