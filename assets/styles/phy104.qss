@@ -852,11 +852,11 @@ QFrame#resultCard {
 QLabel#regBig, QLabel#lcdBig {
     background: transparent;
     font-family: 'JetBrains Mono';
-    font-size: 18px;
+    font-size: 25px;
     font-weight: 700;
     color: @accentAmber@;
-    padding-top: 2px;
-    padding-bottom: 2px;
+    padding-top: 4px;
+    padding-bottom: 4px;
 }
 
 QLabel#regLine {
@@ -901,9 +901,29 @@ QFrame#resultCard QLabel#lcdBig {
     background: transparent;
     color: @accentAmber@;
     font-family: 'JetBrains Mono';
-    font-size: 20px;
+    font-size: 27px;
     font-weight: 700;
-    padding: 0;
+    padding: 2px 0;
+}
+
+QToolButton#resultDetailsToggle {
+    background: transparent;
+    border: none;
+    color: @dim@;
+    font-size: 10px;
+    text-align: left;
+    padding: 4px 0;
+}
+
+QToolButton#resultDetailsToggle:hover {
+    color: @accentAmber@;
+}
+
+QLabel#regExtra {
+    background: transparent;
+    font-family: 'JetBrains Mono';
+    font-size: 10px;
+    color: @muted@;
 }
 
 QLabel#resultCardDetails {
