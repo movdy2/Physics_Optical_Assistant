@@ -866,6 +866,12 @@ QStatusBar {
     font-size: 11px;
 }
 
+/* ---------- Sticky experiment actions ---------- */
+QFrame#experimentActionFooter {
+    background: @surface@;
+    border-top: 1px solid @border@;
+}
+
 /* ---------- Dashboard cards ---------- */
 QFrame#card {
     background: @card@;
