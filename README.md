@@ -136,13 +136,13 @@ lua5.4 tools/make_diagrams.lua /tmp/diagrams
 
 - `src/ui/` — Qt application, pages, diagrams, plots, themes, and language handling
 - `src/core/` — physics, calculations, reports, and export logic
-- `src/data/` — JSON repositories and session persistence
+- `src/data/` — bundled JSON repositories, legacy session codec, and SQLite user-state persistence
 - `data/` — built-in study and experiment data
 - `assets/` — translations, diagrams, bundled fonts, and icons
 - `packaging/` — Windows installer, Nix, Arch PKGBUILD, and Flatpak definitions
 - `tests/` — core, data, UI, and interaction tests
 
-The built-in formulas, constants, chapters, keyboard definitions, and optics presets are in `data/`. Session files are stored locally in the application's `.phy` format. Font and icon notices are in [`assets/fonts/LICENSES.txt`](assets/fonts/LICENSES.txt) and alongside the bundled Noto Sans Arabic font.
+The built-in formulas, constants, chapters, keyboard definitions, and optics presets are in `data/` and remain read-only JSON. Session state is stored in `user_data.sqlite3` in the app's per-user data directory. On first launch after upgrading, existing `optics_lab.phy` and `study_hub_notes.json` data are imported only after validation; the legacy sources are retained unchanged and are not silently rewritten. Preferences are imported from QSettings, whose original backend is also left untouched. If legacy data cannot be validated, startup fails rather than replacing it with an empty database. These retained sources are point-in-time migration inputs, not ongoing backups. The storage layer exposes a consistent, validated SQLite snapshot API that does not overwrite existing files; a user-facing restore workflow remains future work. Until then, close the application before manually copying `user_data.sqlite3` from the per-user data directory. The database uses normalized session tables with a compatibility JSON shadow. See [`docs/SQLITE_MIGRATION_PLAN.md`](docs/SQLITE_MIGRATION_PLAN.md) for schema and migration details. Font and icon notices are in [`assets/fonts/LICENSES.txt`](assets/fonts/LICENSES.txt) and alongside the bundled Noto Sans Arabic font.
 
 ## Project credits
 

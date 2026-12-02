@@ -27,7 +27,7 @@ struct Snapshot {
     std::string notesContent;   // the study notes (Markdown) carried with this snapshot
 };
 
-/// The last file the Export page wrote ("recent export" card). Remembered in the .phy session,
+/// The last file the Export page wrote ("recent export" card). Remembered in the SQLite session,
 /// so it is still there after a restart.
 struct ExportRecord {
     std::string path;           // full path of the file

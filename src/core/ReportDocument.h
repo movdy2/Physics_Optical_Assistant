@@ -47,7 +47,7 @@ struct ReportOptions {
     std::string title = "PHY104 Laboratory Report";
     std::string subtitle = "Optical Assistant · PHY 104 · Optics";
     std::string generated;                                 // "13 November 2026 · 02:15"
-    std::string sessionName = "optics_lab.phy";
+    std::string sessionName = "user_data.sqlite3";
     ReportLabels labels;
     bool rightToLeft = false;
     bool showMasthead = true;                              // the PDF renderer supplies its own repeated running header

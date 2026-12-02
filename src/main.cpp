@@ -12,6 +12,7 @@
 #include "ui/LanguageManager.h"
 #include "ui/SolverPage.h"
 #include "ui/ThemeManager.h"
+#include "data/SqliteSettings.h"
 
 #include <QApplication>
 #include <QDir>
@@ -107,6 +108,13 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QCoreApplication::setApplicationVersion(QStringLiteral(PHY104_APP_VERSION));
+    const QString userDatabasePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/user_data.sqlite3";
+    phy104::SqliteSettings::setDatabasePath(userDatabasePath);
+    QString settingsError;
+    if (!phy104::SqliteSettings::initialize(&settingsError)) {
+        QMessageBox::critical(nullptr, "PHY104 Optical Assistant", "Could not load preferences: " + settingsError);
+        return 1;
+    }
     phy104::LanguageManager::instance().install(app);
     phy104::ThemeManager::loadFonts();
     phy104::ThemeManager::instance().apply(app, phy104::ThemeManager::storedDarkTheme());   // as last time
