@@ -230,8 +230,11 @@ jobs:
         run: |
           set -Eeuox pipefail
           trap 'status=$?; echo "::error title=Arch package smoke failed::line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
-          package="$(find packaging/aur -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)"
-          test -n "$package"
+          pkgname="$(sed -n 's/^pkgname=//p' packaging/aur/PKGBUILD)"
+          pkgver="$(sed -n 's/^pkgver=//p' packaging/aur/PKGBUILD)"
+          pkgrel="$(sed -n 's/^pkgrel=//p' packaging/aur/PKGBUILD)"
+          package="packaging/aur/${pkgname}-${pkgver}-${pkgrel}-x86_64.pkg.tar.zst"
+          test -s "$package"
           package_root=/tmp/phy104-arch-package
           rm -rf "$package_root"
           mkdir -p "$package_root"
