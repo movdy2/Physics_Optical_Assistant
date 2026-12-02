@@ -16,7 +16,7 @@ struct Theme {
 
     // surfaces
     QColor bg, sidebar, titleBar, card, cardHover, input, canvas, grid, border, borderCard;
-    QColor surface, surfaceHover;
+    QColor surface, surfaceHover, headerButtonBorder;
 
     // text
     QColor text, muted, dim;
