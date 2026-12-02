@@ -54,10 +54,6 @@ public:
     /// @param dark true = Gruvbox dark, false = Gruvbox light
     void apply(QApplication& app, bool dark);
 
-    /// Set the application layout direction based on the active language.
-    /// Call this whenever the user toggles between English and Arabic.
-    static void setLayoutDirectionForLanguage(bool isArabic);
-
     const Theme& theme() const { return m_theme; }
     bool isDark() const { return m_theme.dark; }
 

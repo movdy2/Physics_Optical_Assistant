@@ -25,12 +25,31 @@ namespace ER = ExperimentReports;
 namespace TL = ThickLens;
 namespace {
 QString q(const std::string& s) { return QString::fromStdString(s); }
+
+void addFoldout(QVBoxLayout* parent, const QString& title, QLayout* contents) {
+    auto* toggle = new QToolButton;
+    toggle->setObjectName("experimentFoldout");
+    toggle->setText(title);
+    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toggle->setArrowType(Qt::RightArrow);
+    toggle->setCheckable(true);
+    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* body = new QWidget;
+    body->setLayout(contents);
+    body->hide();
+    parent->addWidget(toggle);
+    parent->addWidget(body);
+    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
+        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        body->setVisible(expanded);
+    });
+}
 }
 
 ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Thick Lens & Aberration", "A real glass element: two radii, finite thickness and aperture",
                      "Thick Lens & Aberration", ctx, parent) {
-    auto cols = addThreeColumns();
+    auto cols = addThreeColumns(330, 290);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
     cols.left->addWidget(controls, 1);
@@ -78,9 +97,6 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     buildButtons(f, "Signed radii: positive is convex towards the light. Power, principal planes and the third-order aberration.");
 
     // ---- Preset scenarios (complete working setups) ----
-    auto* presetLabel = new QLabel("Presets:");
-    presetLabel->setObjectName("fieldLabel");
-    f->addWidget(presetLabel);
     auto* presetRow = new QHBoxLayout;
     presetRow->setSpacing(4);
     auto makePreset = [&](const QString& label, int typeIdx, double n, double n0, double r1, double r2, double t, double D, double do_) {
@@ -110,7 +126,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Plano-convex", 2, 1.5, 1.0, +10.0, 0.0, 2.0, 5.0, 30.0);
     (void)makePreset("Magnifier · f≈5 cm", 0, 1.5, 1.0, +5.0, -5.0, 2.0, 5.0, 6.0);
     presetRow->addStretch(1);
-    f->addLayout(presetRow);
+    addFoldout(f, "Presets", presetRow);
 
     m_canvas = new ThickLensCanvas;
     m_diagram = new Panel("Thick element / principal planes", "SCALE: cm");

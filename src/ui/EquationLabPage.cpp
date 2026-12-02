@@ -17,6 +17,7 @@
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QTableWidget>
 #include <QTextBlock>
 #include <QTimer>
@@ -51,6 +52,13 @@ std::string numberText(double v) {
     char buf[40];
     std::snprintf(buf, sizeof buf, "%.12g", v);
     return buf;
+}
+
+QString compactEquation(QString equation) {
+    equation.remove(QRegularExpression(QString::fromLatin1(R"(\s+)")));
+    equation.replace(QRegularExpression(QString::fromLatin1(R"((^|[=+\-*/(])1\*)")),
+                      QString::fromLatin1(R"(\1)"));
+    return equation;
 }
 
 } // namespace
@@ -348,6 +356,13 @@ void EquationLabPage::evaluate() {
             return;
         }
         for (const auto& s : r.steps) if (s.rfind("Substitute:", 0) == 0) {
+            const QString substituted = QString::fromStdString(s.substr(12));
+            // The solver may echo the unchanged symbolic equation with a redundant 1* on
+            // the output (for example, 1*r_m = sqrt(...)). It adds no new information.
+            if (compactEquation(substituted) == compactEquation(QString::fromStdString(expr))) {
+                m_substitution->setLatex({});
+                continue;
+            }
             try {
                 m_substitution->setLatex(QString::fromStdString(EquationText::expressionToLatex(s.substr(12))));
             } catch (const std::exception&) {

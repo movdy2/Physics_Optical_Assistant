@@ -167,7 +167,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint) {
     m_reset->setObjectName("secondary");
     m_reset->setProperty("controlId", QStringLiteral("resetParameters"));
     m_restore = new QPushButton;
-    m_restore->setObjectName("primary");
+    m_restore->setObjectName("secondary");
     m_restore->setProperty("controlId", QStringLiteral("restoreInput"));
     m_restore->hide();
     for (auto* b : {m_calc, m_reset, m_restore}) b->setCursor(Qt::PointingHandCursor);
