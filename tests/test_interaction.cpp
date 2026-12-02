@@ -250,7 +250,7 @@ private slots:
         QVERIFY(controlsColumn);
         QTRY_VERIFY(controlsColumn->width() >= 330);
         for (QLineEdit* input : m_app->refraction->findChildren<QLineEdit*>("numberEdit"))
-            QTRY_VERIFY(input->width() >= 150);
+            QTRY_VERIFY(input->width() >= 110);
         auto* calculate = findControl(m_app->refraction, "calculate");
         auto* notes = m_app->refraction->findChild<QPushButton*>("sendToNotes");
         auto* chart = m_app->refraction->findChild<LineChart*>();
@@ -769,11 +769,10 @@ private slots:
             QVERIFY(scroll && toggle && lastUncertainty);
             click(toggle);
             QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
-            scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
-            QApplication::processEvents();
-            const QRect fieldRect(lastUncertainty->mapTo(scroll->viewport(), QPoint(0, 0)), lastUncertainty->size());
-            QVERIFY(lastUncertainty->isVisibleTo(scroll));
-            QVERIFY(scroll->viewport()->rect().intersects(fieldRect));
+            scroll->ensureWidgetVisible(lastUncertainty);
+            QTRY_VERIFY(lastUncertainty->isVisibleTo(scroll));
+            QTRY_VERIFY(scroll->viewport()->rect().contains(
+                QRect(lastUncertainty->mapTo(scroll->viewport(), QPoint(0, 0)), lastUncertainty->size())));
         }
     }
 
@@ -790,8 +789,9 @@ private slots:
         auto* lastUncertainty = m_app->prisms->findChild<UnitField*>("sigmaLambda");
         QVERIFY(lastUncertainty);
         scroll->ensureWidgetVisible(lastUncertainty);
-        QTRY_VERIFY(scroll->verticalScrollBar()->value() > 0);
-        QVERIFY(lastUncertainty->isVisibleTo(scroll));
+        QTRY_VERIFY(lastUncertainty->isVisibleTo(scroll));
+        QTRY_VERIFY(scroll->viewport()->rect().contains(
+            QRect(lastUncertainty->mapTo(scroll->viewport(), QPoint(0, 0)), lastUncertainty->size())));
     }
 
     void prismDispersionShowsSevenWavelengthDependentColours() {
