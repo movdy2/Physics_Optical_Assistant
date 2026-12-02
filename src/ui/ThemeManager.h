@@ -15,8 +15,9 @@ struct Theme {
     bool dark = true;
 
     // surfaces
-    QColor bg, sidebar, titleBar, card, cardHover, input, canvas, grid, border, borderCard;
+    QColor bg, bgPage, sidebar, titleBar, card, cardHover, input, canvas, grid, border, borderCard;
     QColor surface, surfaceHover, headerButtonBorder;
+    QColor placeholder, okDot, badDot;
 
     // text
     QColor text, muted, dim;

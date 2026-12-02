@@ -19,6 +19,7 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextList>
+#include <QTextOption>
 #include <QTimer>
 #include <QUrl>
 #include <QToolButton>
@@ -41,6 +42,9 @@ MarkdownEditor::MarkdownEditor(QWidget* parent) : QPlainTextEdit(parent) {
     refreshEditorFont();
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshEditorFont);
     setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    QTextOption textOption = document()->defaultTextOption();
+    textOption.setTextDirection(Qt::LayoutDirectionAuto);
+    document()->setDefaultTextOption(textOption);
     setPlaceholderText("Write physics notes in Markdown…\n\n# Title   ## Chapter   ### Formula name   #### Exam warning\n- bullet points      $ n₁ sin θ₁ = n₂ sin θ₂ $ for formulas");
     setUndoRedoEnabled(true);
 }
@@ -192,6 +196,9 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     m_highlighter = new GruvboxMarkdownHighlighter(m_editor->document());
     m_preview = new QTextBrowser;
     m_preview->setObjectName("mdPreview");
+    QTextOption previewTextOption = m_preview->document()->defaultTextOption();
+    previewTextOption.setTextDirection(Qt::LayoutDirectionAuto);
+    m_preview->document()->setDefaultTextOption(previewTextOption);
     m_preview->setOpenExternalLinks(true);
     m_splitter = new QSplitter(Qt::Horizontal);             // Obsidian-style editor | live preview split view
     m_splitter->setChildrenCollapsible(false);
@@ -356,6 +363,9 @@ void MarkdownWorkspace::setMarkdown(const QString& markdown) {
     m_editor->setProperty("i18nBuiltinContent", false);
     m_loading = true;
     m_editor->setPlainText(markdown);
+    QTextOption editorTextOption = m_editor->document()->defaultTextOption();
+    editorTextOption.setTextDirection(Qt::LayoutDirectionAuto);
+    m_editor->document()->setDefaultTextOption(editorTextOption);
     m_loading = false;
     m_pending = false;
     renderPreview();
@@ -432,7 +442,11 @@ void MarkdownWorkspace::renderPreview() {
     const int scroll = m_preview->verticalScrollBar()->value();
     QList<QPair<QString, QPixmap>> resources;
     const QString source = withFormulaImages(markdown(), resources);
-    m_preview->document()->setMarkdown(source);
+    QTextDocument* previewDocument = m_preview->document();
+    previewDocument->setMarkdown(source);
+    QTextOption previewTextOption = previewDocument->defaultTextOption();
+    previewTextOption.setTextDirection(Qt::LayoutDirectionAuto);
+    previewDocument->setDefaultTextOption(previewTextOption);
     for (const auto& [name, pix] : std::as_const(resources))       // resources are added after setMarkdown (it clears the document)
         m_preview->document()->addResource(QTextDocument::ImageResource, QUrl(name), pix);
     restylePreview();

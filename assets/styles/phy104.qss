@@ -5,8 +5,12 @@
    ============================================================ */
 
 /* ---------- Application Root ---------- */
-QMainWindow, QWidget#pageArea {
+QMainWindow {
     background: @bg@;
+}
+
+QWidget#pageArea {
+    background: @pageBg@;
 }
 
 QWidget {
@@ -79,6 +83,13 @@ QLabel#engineReady {
     color: @lime@;
     font-family: 'JetBrains Mono';
     font-size: 8px;
+}
+
+QLabel#logStatus {
+    color: @okDot@;
+}
+QLabel#logStatus[valid="false"] {
+    color: @badDot@;
 }
 
 QPushButton#navItem {
@@ -173,8 +184,25 @@ QLabel#panelTitle {
 
 QLabel#panelMeta {
     font-family: 'JetBrains Mono';
-    font-size: 10px;
+    font-size: 9px;
     color: @dim@;
+}
+
+QLabel#statusText {
+    color: @muted@;
+    padding: 0 4px;
+}
+QLabel#statusText[error="true"] {
+    color: @badDot@;
+    font-weight: 600;
+}
+QLabel#statusSeparator {
+    color: @dim@;
+    padding: 0 2px;
+}
+QLabel#uiScaleLabel {
+    color: @muted@;
+    padding-right: 4px;
 }
 
 QToolButton#panelHeaderAction {
@@ -763,19 +791,15 @@ QCheckBox {
 QCheckBox::indicator {
     width: 18px;
     height: 18px;
-    border: 2px solid @border@;
+    border: 1px solid @border@;
     border-radius: 4px;
     background: @surface@;
 }
 
 QCheckBox::indicator:checked {
     background: @accentPrimary@;
-    border-color: @accentPrimary@;
+    border-color: @border@;
     image: url(:/icons/check.svg);
-}
-
-QCheckBox::indicator:hover {
-    border-color: @accentPrimary@;
 }
 
 /* ---------- Sliders (compact) ---------- */
@@ -796,7 +820,7 @@ QSlider::handle:horizontal {
     height: 18px;
     margin: -6px 0;
     border-radius: 9px;
-    border: 2px solid @bg@;
+    border: 1px solid @surface@;
 }
 
 /* ---------- One continuous experiment output surface; no nested boxes/grid separators ---------- */
@@ -821,7 +845,7 @@ QLabel#regBig, QLabel#lcdBig {
 QLabel#regLine {
     background: transparent;
     font-family: 'JetBrains Mono';
-    font-size: 10px;
+    font-size: 11px;
     color: @muted@;
     padding-bottom: 1px;
 }
@@ -829,7 +853,7 @@ QLabel#regLine {
 QLabel#regCaption {
     background: transparent;
     font-family: 'JetBrains Mono';
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 600;
     color: @dim@;
 }
@@ -837,7 +861,7 @@ QLabel#regCaption {
 QLabel#regFoot {
     background: transparent;
     font-family: 'JetBrains Mono';
-    font-size: 9px;
+    font-size: 10px;
     color: @dim@;
 }
 
@@ -853,7 +877,7 @@ QLabel#resultCardTitle {
 QLabel#resultCardCaption {
     color: @muted@;
     font-family: 'Inter';
-    font-size: 10px;
+    font-size: 11px;
 }
 
 QFrame#resultCard QLabel#lcdBig {
@@ -1027,5 +1051,5 @@ QCheckBox:focus::indicator {
     border: 2px solid @accentPrimaryHover@;
 }
 QSlider:focus::handle:horizontal {
-    border: 2px solid @text@;
+    border: 2px solid @accentPrimaryHover@;
 }
