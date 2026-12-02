@@ -230,6 +230,44 @@ QLineEdit[error="true"]:focus {
     padding: 5px 9px;
 }
 
+/* UnitField's edit, suffix, and optional steppers share one framed input shell. */
+QFrame#inputShell {
+    background: @surface@;
+    border: 1px solid @border@;
+    border-radius: 6px;
+}
+
+QFrame#inputShell[focused="true"] {
+    background: @surfaceHover@;
+    border: 2px solid @accentPrimary@;
+}
+
+QFrame#inputShell[error="true"] {
+    border: 2px solid @error@;
+}
+
+QFrame#inputShell[error="true"][focused="true"] {
+    background: @surfaceHover@;
+    border: 2px solid @error@;
+}
+
+QLineEdit#numberEdit {
+    background: transparent;
+    color: @text@;
+    border: none;
+    border-radius: 0;
+    padding: 6px 0;
+    font-family: 'JetBrains Mono';
+    font-size: 12px;
+    min-height: 24px;
+}
+
+QLineEdit#numberEdit:focus {
+    background: transparent;
+    border: none;
+    padding: 6px 0;
+}
+
 QLabel#unit {
     font-family: 'JetBrains Mono';
     font-size: 11px;
