@@ -665,6 +665,8 @@ void LanguageManager::translateWidget(QWidget* widget) {
     update(widget, "windowTitle", widget->windowTitle(), [widget](const QString& v) { widget->setWindowTitle(v); });
     update(widget, "toolTip", widget->toolTip(), [widget](const QString& v) { widget->setToolTip(v); });
     update(widget, "accessibleName", widget->accessibleName(), [widget](const QString& v) { widget->setAccessibleName(v); });
+    const QString accessibleSource = widget->property("accessibleNameSourceKey").toString();
+    if (!accessibleSource.isEmpty()) widget->setAccessibleName(text(accessibleSource));
 
     if (auto* edit = qobject_cast<QLineEdit*>(widget))
         update(edit, "placeholder", edit->placeholderText(), [edit](const QString& v) { edit->setPlaceholderText(v); });

@@ -62,6 +62,7 @@ QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& option
 QWidget* labeled(const QString& label, QWidget* field) {
     if (auto* unitField = qobject_cast<UnitField*>(field)) unitField->setPasteButtonVisible(false);
     field->setProperty("persistentStateKey", label);
+    field->setProperty("accessibleNameSourceKey", label);
     auto* w = new QWidget;
     auto* l = new QVBoxLayout(w);
     l->setContentsMargins(0, 0, 0, 0);
@@ -290,6 +291,7 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
         setObjectName(QStringLiteral("modeTabs_%1").arg(stateId));
     }
     setAccessibleName(labels.join(QStringLiteral(" / ")));
+    setProperty("accessibleNameSourceKey", accessibleName());
     Ui::ModeTabs form;
     form.setupUi(this);
     auto* l = form.tabsLayout;
