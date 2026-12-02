@@ -84,6 +84,7 @@ private:
     UnitField *m_sigmaF, *m_sigmaS, *m_sigmaH;
     QStackedWidget* m_centerStack;
     QWidget* m_lensRayControls = nullptr;
+    QWidget* m_mirrorRayControls = nullptr;
     LensCanvas* m_lens;
     MirrorCanvas *m_mirrorSmall, *m_mirrorBig;
     LineChart* m_chart;

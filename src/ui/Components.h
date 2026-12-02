@@ -147,6 +147,9 @@ private:
 /// Caption above a field: vertical widget (small muted label + field).
 QWidget* labeled(const QString& label, QWidget* field);
 
+/// Consistent sidebar group for controls that change what a diagram displays.
+QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent = nullptr);
+
 /// Removes and deletes every child item of a layout.
 void clearLayout(QLayout* layout);
 
