@@ -196,11 +196,12 @@ jobs:
 
       - name: Point the PKGBUILD at the checked-out commit
         run: |
-          set -euo pipefail
+          set -euxo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           source_worktree="$GITHUB_WORKSPACE/packaging/aur/phy104-smoke-checkout"
           source_repo="$GITHUB_WORKSPACE/packaging/aur/phy104-smoke-source.git"
           mkdir -p "$source_worktree"
-          git -c safe.directory="$GITHUB_WORKSPACE" -C "$GITHUB_WORKSPACE" archive "$GITHUB_SHA" | tar -x -C "$source_worktree"
+          git -C "$GITHUB_WORKSPACE" archive "$GITHUB_SHA" | tar -x -C "$source_worktree"
           git -C "$source_worktree" init -q
           git -C "$source_worktree" config user.name "PHY104 CI"
           git -C "$source_worktree" config user.email "ci@example.invalid"
