@@ -10,7 +10,7 @@ class QWidget;
 
 namespace phy104 {
 
-/// Gruvbox theme colors shared by the application.
+/// Shared semantic colors for the selectable application palettes.
 struct Theme {
     bool dark = true;
 
@@ -38,6 +38,16 @@ struct Theme {
     static Theme gruvboxLight();
     static Theme nordDark();
     static Theme nordLight();
+    static Theme catppuccinLatte();
+    static Theme catppuccinFrappe();
+    static Theme catppuccinMacchiato();
+    static Theme catppuccinMocha();
+    static Theme draculaDark();
+    static Theme draculaLight();
+    static Theme tokyoNightDark();
+    static Theme tokyoNightLight();
+    static Theme solarizedDark();
+    static Theme solarizedLight();
 };
 
 /// Loads the bundled UI, Arabic fallback, and mono fonts, applies palette + style sheet,
@@ -56,7 +66,7 @@ public:
     /// Apply a theme to the application. The bool overload changes the current palette family.
     /// @param dark true = dark appearance, false = light appearance
     void apply(QApplication& app, bool dark);
-    /// Apply a named palette: gruvbox-dark, gruvbox-light, nord-dark, or nord-light.
+    /// Apply one of the selectable named palettes; the ID is persisted between launches.
     void apply(QApplication& app, const QString& themeId);
 
     const Theme& theme() const { return m_theme; }

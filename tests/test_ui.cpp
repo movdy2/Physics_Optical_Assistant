@@ -91,6 +91,14 @@ int main(int argc, char** argv) {
     check(nordDark.text.isValid() && nordDark.accentPrimary.isValid() && nordLight.text.isValid() &&
               nordLight.accentPrimary.isValid() && nordDark.okDot.isValid() && nordLight.badDot.isValid(),
           "Nord palettes define text, accents and semantic status colors");
+    const Theme alternatePalettes[]{Theme::catppuccinLatte(), Theme::catppuccinFrappe(), Theme::catppuccinMacchiato(),
+                                    Theme::catppuccinMocha(), Theme::draculaDark(), Theme::draculaLight(),
+                                    Theme::tokyoNightDark(), Theme::tokyoNightLight(), Theme::solarizedDark(),
+                                    Theme::solarizedLight()};
+    for (const Theme& palette : alternatePalettes)
+        check(palette.bg.isValid() && palette.card.isValid() && palette.text.isValid() &&
+                  palette.accentPrimary.isValid() && palette.accentAmber.isValid() && palette.okDot.isValid() &&
+                  palette.badDot.isValid(), "alternate theme palette has every UI semantic color");
     const QString previousScale = ThemeManager::uiScaleMode();
     ThemeManager::setUiScaleMode("125");
     check(ThemeManager::scaled(24) == 30, "125% interface scale applies to logical dimensions");

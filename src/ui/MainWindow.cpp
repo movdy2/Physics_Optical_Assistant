@@ -249,21 +249,37 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     themeMenu->setObjectName("settingsThemeMenu");
     auto* themeGroup = new QActionGroup(themeMenu);
     themeGroup->setExclusive(true);
+    QList<QMenu*> themeFamilies;
     QList<QAction*> themeActions;
-    const QList<QPair<QString, QString>> themeOptions{
-        {"Gruvbox · Dark", "gruvbox-dark"}, {"Gruvbox · Light", "gruvbox-light"},
-        {"Nord · Dark", "nord-dark"}, {"Nord · Light", "nord-light"}};
-    for (const auto& [label, id] : themeOptions) {
-        QAction* action = themeMenu->addAction(LanguageManager::instance().text(label));
+    struct ThemeOption { QString family; QString label; QString id; };
+    const QList<ThemeOption> themeOptions{
+        {"Gruvbox", "Dark", "gruvbox-dark"}, {"Gruvbox", "Light", "gruvbox-light"},
+        {"Catppuccin", "Latte", "catppuccin-latte"}, {"Catppuccin", "Frappé", "catppuccin-frappe"},
+        {"Catppuccin", "Macchiato", "catppuccin-macchiato"}, {"Catppuccin", "Mocha", "catppuccin-mocha"},
+        {"Nord", "Dark", "nord-dark"}, {"Nord", "Light", "nord-light"},
+        {"Dracula", "Dark", "dracula-dark"}, {"Dracula", "Light", "dracula-light"},
+        {"Tokyo Night", "Dark", "tokyo-night-dark"}, {"Tokyo Night", "Light", "tokyo-night-light"},
+        {"Solarized", "Dark", "solarized-dark"}, {"Solarized", "Light", "solarized-light"}};
+    for (const ThemeOption& option : themeOptions) {
+        QMenu* familyMenu = nullptr;
+        for (QMenu* candidate : themeFamilies)
+            if (candidate->property("sourceLabel").toString() == option.family) { familyMenu = candidate; break; }
+        if (!familyMenu) {
+            familyMenu = themeMenu->addMenu(LanguageManager::instance().text(option.family));
+            familyMenu->setProperty("sourceLabel", option.family);
+            themeFamilies.push_back(familyMenu);
+        }
+        QAction* action = familyMenu->addAction(LanguageManager::instance().text(option.label));
         action->setCheckable(true);
-        action->setData(id);
+        action->setData(option.id);
+        action->setProperty("sourceLabel", option.label);
         themeGroup->addAction(action);
         themeActions.push_back(action);
-        connect(action, &QAction::triggered, this, [id] { ThemeManager::instance().apply(*qApp, id); });
+        connect(action, &QAction::triggered, this, [id = option.id] { ThemeManager::instance().apply(*qApp, id); });
     }
     m_settingsButton->setMenu(settingsMenu);
     const auto refreshSettingsMenu = [this, languageMenu, englishAction, arabicAction, scaleMenu, scaleActions,
-                                      scaleOptions, themeMenu, themeActions, themeOptions] {
+                                      scaleOptions, themeMenu, themeFamilies, themeActions] {
         const bool arabic = LanguageManager::instance().isArabic();
         languageMenu->setTitle(LanguageManager::instance().text("Interface language"));
         englishAction->setText(LanguageManager::instance().text("English"));
@@ -276,9 +292,13 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
             scaleActions[i]->setChecked(scaleOptions[i].second == ThemeManager::uiScaleMode());
         }
         themeMenu->setTitle(LanguageManager::instance().text("Appearance"));
-        for (int i = 0; i < themeActions.size(); ++i) {
-            themeActions[i]->setText(LanguageManager::instance().text(themeOptions[i].first));
-            themeActions[i]->setChecked(themeOptions[i].second == ThemeManager::themeId());
+        for (QMenu* familyMenu : themeFamilies) {
+            const QString source = familyMenu->property("sourceLabel").toString();
+            familyMenu->setTitle(LanguageManager::instance().text(source));
+        }
+        for (QAction* action : themeActions) {
+            action->setText(LanguageManager::instance().text(action->property("sourceLabel").toString()));
+            action->setChecked(action->data().toString() == ThemeManager::themeId());
         }
         m_settingsButton->setText(LanguageManager::instance().text("Settings"));
         m_settingsButton->setAccessibleName(LanguageManager::instance().text("Settings"));
