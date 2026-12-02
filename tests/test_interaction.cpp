@@ -338,7 +338,8 @@ private slots:
         go(0);
         auto* centerColumn = m_app->dashboard->findChild<QWidget*>("centerColumn");
         auto* dashboardCenter = m_app->dashboard->findChild<QWidget*>("dashboardCenter");
-        auto* metrics = m_app->dashboard->findChild<QFrame*>("metricExperimentsCard");
+        auto* experimentCount = m_app->dashboard->findChild<QLabel*>("experimentCount");
+        auto* metrics = experimentCount ? qobject_cast<QFrame*>(experimentCount->parentWidget()) : nullptr;
         QVERIFY(centerColumn && dashboardCenter && metrics);
         QTRY_VERIFY(dashboardCenter->height() > 300);
         const int contentTop = dashboardCenter->mapTo(centerColumn, QPoint(0, 0)).y();
