@@ -1,5 +1,4 @@
 #include "ExperimentPages.h"
-#include "GuidedLabDialog.h"
 #include "FieldIds.h"
 #include "AppContext.h"
 #include "Components.h"
@@ -59,6 +58,21 @@ void niceRange(double lo, double hi, int intervals, double& outLo, double& outHi
     while (outHi < hi - 1e-9) { outHi += step; outLo = outHi - step * intervals; }
 }
 
+void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
+    QWidget* body = panel->body()->parentWidget();
+    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
+    Q_ASSERT(body && panelLayout);
+    panelLayout->removeWidget(body);
+
+    auto* scroll = new QScrollArea(panel);
+    scroll->setObjectName(objectName);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(body);
+    panelLayout->addWidget(scroll, 1);
+}
+
 QWidget* uncertaintyInputs(const std::vector<std::pair<QString, UnitField*>>& inputs) {
     auto* root = new QWidget;
     auto* layout = new QVBoxLayout(root);
@@ -69,6 +83,7 @@ QWidget* uncertaintyInputs(const std::vector<std::pair<QString, UnitField*>>& in
     toggle->setText("Measurement uncertainties · 1σ");
     toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     toggle->setArrowType(Qt::RightArrow);
+    toggle->setToolTip("Expand to enter independent 1σ measurement uncertainties. Leave at 0 to treat inputs as exact.");
     toggle->setCheckable(true);
     auto* editor = new QWidget;
     editor->setObjectName("uncertaintyInputs");
@@ -101,6 +116,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     auto cols = addThreeColumns();
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
+    makePanelBodyScrollable(controls, "refractionControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Refraction", "TIR"});
@@ -119,11 +135,6 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     auto* f = controls->body();
     f->addWidget(m_mode);
     m_mode->setToolTip("Refraction: Snell's law with two media.  TIR: total internal reflection (requires n₁ > n₂).");
-    auto* guidedLab = new QPushButton("Start guided lab");
-    guidedLab->setObjectName("guidedLabLaunch");
-    guidedLab->setCursor(Qt::PointingHandCursor);
-    guidedLab->setToolTip("Follow a short prediction, simulation and reflection activity.");
-    f->addWidget(guidedLab);
     f->addWidget(labeled("Incident medium", m_med1));
     m_med1->setToolTip("Choose the incident medium preset, or Custom to enter n₁ manually.");
     f->addWidget(labeled("Refractive index · n₁", m_n1));
@@ -215,25 +226,6 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     cols.right->addWidget(m_notice);
     cols.right->addStretch();
     setPanels(m_diagram, m_chartPanel, m_results, "LIVE · 1:1", "");
-
-    connect(guidedLab, &QPushButton::clicked, this, [this, ctx] {
-        auto* guide = new GuidedLabDialog(ctx, [this] {
-            m_mode->setCurrent(0);
-            m_med1->setCurrentIndex(m_med1->findData(QStringLiteral("air")));
-            m_med2->setCurrentIndex(m_med2->findData(QStringLiteral("crown")));
-            m_n1->setValue(1.0, 2);
-            m_n2->setValue(1.5, 2);
-            m_theta->setValue(30.0, 2);
-            m_sigmaN1->setValue(0.0, 3);
-            m_sigmaN2->setValue(0.0, 3);
-            m_sigmaTheta->setValue(0.0, 2);
-            apply(false);
-        }, this);
-        guide->setAttribute(Qt::WA_DeleteOnClose);
-        guide->show();
-        guide->raise();
-        guide->activateWindow();
-    });
 
     connect(m_med1, &QComboBox::activated, this, [this] { onMediumChosen(m_med1, m_n1); });
     connect(m_med2, &QComboBox::activated, this, [this] { onMediumChosen(m_med2, m_n2); });
@@ -393,6 +385,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     auto cols = addThreeColumns();
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
+    makePanelBodyScrollable(controls, "lensesControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Thin lens", "Mirror"});
@@ -741,19 +734,8 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
 
-    // The Prism page has more inputs than fit in a short window when uncertainties are expanded.
-    // Keep the panel header fixed and let its body scroll instead of clipping controls below the fold.
-    auto* panelBody = controls->body()->parentWidget();
-    auto* panelLayout = qobject_cast<QBoxLayout*>(controls->layout());
-    Q_ASSERT(panelLayout);
-    panelLayout->removeWidget(panelBody);
-    auto* controlsScroll = new QScrollArea(controls);
-    controlsScroll->setObjectName("prismControlsScroll");
-    controlsScroll->setFrameShape(QFrame::NoFrame);
-    controlsScroll->setWidgetResizable(true);
-    controlsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    controlsScroll->setWidget(panelBody);
-    panelLayout->addWidget(controlsScroll, 1);
+    // Keep the panel header fixed while the long control list remains reachable at short heights.
+    makePanelBodyScrollable(controls, "prismControlsScroll");
 
     cols.left->addWidget(controls, 1);
 
