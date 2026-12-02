@@ -363,7 +363,16 @@ QString NewtonRingsPage::runDescription() const {
 // ============================================================================ Michelson
 MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Michelson Interferometry", "Move M1 and count central fringes to determine λ", "Michelson Interferometry", ctx, parent) {
-    addTabs({"Displacement", "Fringes", "Laser wavelength"});
+    addTabs({"Shift", "Fringes", "Laser λ"});
+    const auto modeButtons = m_tabs->findChildren<QPushButton*>("modeTab");
+    if (modeButtons.size() == 3) {
+        modeButtons[0]->setAccessibleName("Displacement mode");
+        modeButtons[0]->setToolTip("Displacement mode · mirror travel versus fringe spacing");
+        modeButtons[1]->setAccessibleName("Fringes mode");
+        modeButtons[1]->setToolTip("Fringes mode · medium, contrast and actuator controls");
+        modeButtons[2]->setAccessibleName("Laser wavelength mode");
+        modeButtons[2]->setToolTip("Laser wavelength mode · solve for wavelength, fringe count or displacement");
+    }
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Laser wavelength · λ", "nm", 632.8, 2);
     m_lambda->setToolTip("Laser wavelength in nm. In Laser wavelength mode select whether λ, N, or d is the unknown.");
 
