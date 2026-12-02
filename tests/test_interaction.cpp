@@ -478,7 +478,8 @@ private slots:
             QCOMPARE(rowResult->text(), result);
             QVERIFY(experiment->wordWrap() && rowResult->wordWrap());
             QCOMPARE(status->accessibleName(), valid ? QStringLiteral("Valid run") : QStringLiteral("Invalid run"));
-            QVERIFY(status->styleSheet().contains(color.name()));
+            QCOMPARE(status->property("valid").toBool(), valid);
+            QVERIFY(qApp->styleSheet().contains(color.name()));
         }
     }
 
@@ -778,7 +779,9 @@ private slots:
         auto* michelsonScroll = m_app->michelson->findChild<QScrollArea*>("controlsScroll");
         auto* michelsonFooter = m_app->michelson->findChild<QFrame*>("experimentActionFooter");
         auto* michelsonCalculate = findControl(m_app->michelson, "calculate");
-        auto* presets = m_app->michelson->findChild<QToolButton*>("experimentFoldout");
+        QToolButton* presets = nullptr;
+        for (QToolButton* foldout : m_app->michelson->findChildren<QToolButton*>("experimentFoldout"))
+            if (foldout->text() == QStringLiteral("Presets")) { presets = foldout; break; }
         QVERIFY(michelsonScroll && michelsonFooter && michelsonCalculate && presets);
         QVERIFY(michelsonScroll->widget()->isAncestorOf(presets));
         QVERIFY(!michelsonScroll->widget()->isAncestorOf(michelsonCalculate));

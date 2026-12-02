@@ -193,8 +193,6 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     }
     for (QLabel* label : metricTitles) label->setObjectName("metricTitle");
     for (QLabel* label : metricDescriptions) label->setObjectName("metricText");
-    m_savedValue->setObjectName("metricValue");
-    m_seriesValue->setObjectName("metricValue");
     form.featuredGridLayout->setColumnStretch(0, 1);
     form.featuredGridLayout->setColumnStretch(1, 1);
     form.featuredGridLayout->setRowStretch(0, 1);
