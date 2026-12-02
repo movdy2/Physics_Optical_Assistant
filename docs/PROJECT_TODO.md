@@ -4,8 +4,10 @@ A practical roadmap for improving the application. Work through the priorities i
 
 ## 1. Migrate application persistence from JSON to SQLite — highest priority
 
-- [ ] Audit the existing JSON-backed persistence: session data, notes, settings, and any other user-generated records. Separate these from bundled learning content and configuration that may appropriately remain JSON.
-- [ ] Define the SQLite schema, data ownership, transaction boundaries, and schema-versioning/migration strategy.
+**In progress:** session persistence, personal Study Hub notes, and preferences now use a versioned SQLite store; their `.phy`, JSON and QSettings sources are retained unchanged. Further normalization of sweep/snapshot subdocuments, full recovery tooling, migration parity validation and runtime CI remain; the full roadmap item is still open. See [`SQLITE_MIGRATION_PLAN.md`](SQLITE_MIGRATION_PLAN.md).
+
+- [x] Audit the existing JSON-backed persistence: session data, notes, settings, and any other user-generated records. Separate these from bundled learning content and configuration that may appropriately remain JSON.
+- [x] Define the initial SQLite schema, data ownership, transaction boundaries, and schema-versioning/migration strategy; continue revising it as notes and preferences move.
 - [ ] Implement SQLite repositories behind clear interfaces so UI and physics code do not depend on storage details.
 - [ ] Provide a safe, one-time migration from existing user JSON data to SQLite. Preserve the source files as a backup until migration is verified; do not overwrite or discard user data on failure.
 - [ ] Handle missing, malformed, partially migrated, and older-version data with useful recovery messages and tests.

@@ -52,7 +52,7 @@ public:
 
 public slots:
     void setCurrentPage(int index);
-    /// Restore the last-used page index from QSettings. Call once, after all pages
+    /// Restore the last-used page index from SQLite preferences. Call once, after all pages
     /// have been added to the stack (from App.cpp).
     void restoreLastPage();
     /// Ctrl+Enter: the main action of the page that is showing ("Calculate & Simulate", "Solve", ...).
