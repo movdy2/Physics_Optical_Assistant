@@ -866,7 +866,13 @@ QStatusBar {
     font-size: 11px;
 }
 
-/* ---------- Dashboard card grid ---------- */
+/* ---------- Dashboard cards ---------- */
+QFrame#card {
+    background: @card@;
+    border: 1px solid @borderCard@;
+    border-radius: 8px;
+}
+
 QFrame#cardHot {
     background: @surface@;
     border: 1px solid @borderCard@;

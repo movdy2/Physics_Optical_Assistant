@@ -46,6 +46,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QFrame>
+#include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QKeySequence>
@@ -78,6 +79,7 @@
 #include <QToolButton>
 #include <algorithm>
 #include <cstdlib>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -367,6 +369,40 @@ private slots:
         QVERIFY2(metricsTop <= 12, qPrintable(QStringLiteral("dashboard metrics begin %1 px below dashboard content top").arg(metricsTop)));
     }
 
+    void dashboardRowsKeepMetricsCompactAndBrowseAtTheBottom() {
+        win().resize(1536, 864);
+        go(0);
+        auto* dashboardCenter = m_app->dashboard->findChild<QWidget*>("dashboardCenter");
+        auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
+        const auto featureCards = m_app->dashboard->findChildren<QFrame*>("cardHot");
+        QVERIFY(dashboardCenter && browse && featureCards.size() == 4);
+        QCOMPARE(dashboardCenter->layout()->stretch(1), 1);
+        auto* featuredGrid = dashboardCenter->findChild<QGridLayout*>("featuredGridLayout");
+        QVERIFY(featuredGrid);
+        QCOMPARE(featuredGrid->rowStretch(0), 1);
+        QCOMPARE(featuredGrid->rowStretch(1), 1);
+        for (const char* name : {"experimentCount", "savedValue", "seriesValue"}) {
+            auto* value = m_app->dashboard->findChild<QLabel*>(name);
+            auto* card = value ? qobject_cast<QFrame*>(value->parentWidget()) : nullptr;
+            QVERIFY(card);
+            QTRY_COMPARE(card->height(), ThemeManager::scaled(72));
+        }
+        QTRY_VERIFY(featureCards.front()->height() > 180);
+        const auto browseFollowsFeaturedGrid = [&] {
+            int featuredBottom = 0;
+            for (QFrame* card : featureCards)
+                featuredBottom = std::max(featuredBottom, card->mapTo(dashboardCenter, QPoint(0, card->height())).y());
+            return browse->mapTo(dashboardCenter, QPoint(0, 0)).y() > featuredBottom;
+        };
+        QTRY_VERIFY(browseFollowsFeaturedGrid());
+        auto* notebookTitle = m_app->dashboard->findChild<QLabel*>("notebookTitle");
+        QVERIFY(notebookTitle);
+        auto* notebookPanel = qobject_cast<QFrame*>(notebookTitle->parentWidget()->parentWidget());
+        QVERIFY(notebookPanel);
+        QCOMPARE(notebookPanel->height(), ThemeManager::scaled(200));
+        QVERIFY(qApp->styleSheet().contains(QStringLiteral("QFrame#card")));
+    }
+
     void dashboardCardsAndButtonsNavigate() {
         go(0);
         const auto cards = m_app->dashboard->findChildren<QFrame*>("cardHot");
@@ -400,6 +436,38 @@ private slots:
         actions.back()->trigger();
         QCOMPARE(win().currentPage(), idx(m_app->thickLens));
     }
+    void dashboardActivityRowsShowFullTextAndStatusColours() {
+        AppContext& ctx = m_app->context();
+        const QString description = QStringLiteral("A deliberately long experiment description that wraps instead of being ellipsized");
+        const QString result = QStringLiteral("The full measured result is retained across the activity row instead of being shortened with an ellipsis.");
+        ctx.recordRun(QStringLiteral("Refraction & TIR"), description, result, true);
+        const int validId = ctx.log.runs().back().id;
+        ctx.recordRun(QStringLiteral("Refraction & TIR"), description, result, false);
+        const int invalidId = ctx.log.runs().back().id;
+        go(0);
+
+        auto findRow = [this](int runId) -> QFrame* {
+            for (QFrame* row : m_app->dashboard->findChildren<QFrame*>("logRow"))
+                if (row->property("runId").toInt() == runId) return row;
+            return nullptr;
+        };
+        for (const auto [runId, valid, color] : {
+                 std::tuple<int, bool, QColor>{validId, true, QColor("#b8bb26")},
+                 std::tuple<int, bool, QColor>{invalidId, false, QColor("#ff7a66")}}) {
+            auto* row = findRow(runId);
+            QVERIFY(row);
+            auto* experiment = row->findChild<QLabel*>("logExperiment");
+            auto* rowResult = row->findChild<QLabel*>("logResult");
+            auto* status = row->findChild<QLabel*>("logStatus");
+            QVERIFY(experiment && rowResult && status);
+            QCOMPARE(experiment->text(), description);
+            QCOMPARE(rowResult->text(), result);
+            QVERIFY(experiment->wordWrap() && rowResult->wordWrap());
+            QCOMPARE(status->accessibleName(), valid ? QStringLiteral("Valid run") : QStringLiteral("Invalid run"));
+            QVERIFY(status->styleSheet().contains(color.name()));
+        }
+    }
+
     void dashboardComparesAndDeletesSavedRuns() {
         AppContext& ctx = m_app->context();
         const int before = ctx.log.savedCalculations();
@@ -408,7 +476,7 @@ private slots:
             snap.experiment = "Prism sweep";
             snap.series.name = i == 0 ? "Sweep A" : "Sweep B";
             snap.series.headers = {"d_o (mm)", "d_i (mm)"};
-            snap.series.rows = {{10.0, 15.0 + i}, {20.0, 12.0 + i}, {30.0, 10.0 + i}};
+            snap.series.rows = {{10.0, 0.0}, {20.0, 12.0 + i}, {30.0, 10.0 + i}};
             ctx.publish(snap);
             ctx.recordRun(QStringLiteral("Prism sweep"), i == 0 ? "first setting" : "second setting", "n = 1.5", true);
         }
@@ -421,6 +489,9 @@ private slots:
         auto* comparisonFilter = m_app->dashboard->findChild<QComboBox*>("comparisonFilter");
         QVERIFY(comparisonFilter);
         chooseItem(comparisonFilter, comparisonFilter->findData(QStringLiteral("Prism sweep")));
+        auto* comparisonChart = m_app->dashboard->findChild<LineChart*>("runComparisonChart");
+        QVERIFY(comparisonChart);
+        QCOMPARE(comparisonChart->yAxisMinimum(), 0.0);
         QList<QCheckBox*> selectedRuns;
         for (auto* check : m_app->dashboard->findChildren<QCheckBox*>())
             if (check->property("runId").isValid()) selectedRuns << check;
