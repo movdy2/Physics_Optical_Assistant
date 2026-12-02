@@ -711,6 +711,47 @@ private slots:
         QTest::qWait(50);
         click(findButton(m_app->lenses, "Thin lens"));
     }
+    void experimentActionsStayPinnedOutsideControlScrollAreas() {
+        win().resize(1280, 720);
+        goTo(m_app->wave);
+        auto* waveScroll = m_app->wave->findChild<QScrollArea*>("controlsScroll");
+        auto* waveFooter = m_app->wave->findChild<QFrame*>("experimentActionFooter");
+        auto* waveTabs = m_app->wave->findChild<ModeTabs*>("waveModeTabs");
+        auto* waveCalculate = findControl(m_app->wave, "calculate");
+        auto* waveNotes = m_app->wave->findChild<QPushButton*>("sendToNotes");
+        auto* waveReset = findControl(m_app->wave, "resetParameters");
+        QVERIFY(waveScroll && waveFooter && waveTabs && waveCalculate && waveNotes && waveReset);
+        QVERIFY(!waveScroll->widget()->isAncestorOf(waveCalculate));
+        QVERIFY(!waveScroll->widget()->isAncestorOf(waveNotes));
+        QVERIFY(!waveScroll->widget()->isAncestorOf(waveReset));
+        QVERIFY(!waveScroll->widget()->isAncestorOf(waveTabs));
+        QVERIFY(waveFooter->isAncestorOf(waveCalculate) && waveFooter->isAncestorOf(waveNotes));
+        QVERIFY(waveFooter->isAncestorOf(waveReset));
+        waveScroll->verticalScrollBar()->setValue(waveScroll->verticalScrollBar()->maximum());
+        QApplication::processEvents();
+        QVERIFY(waveCalculate->isVisibleTo(&win()) && waveNotes->isVisibleTo(&win()) && waveReset->isVisibleTo(&win()));
+        QVERIFY(waveTabs->isVisibleTo(&win()));
+
+        goTo(m_app->michelson);
+        auto* michelsonScroll = m_app->michelson->findChild<QScrollArea*>("controlsScroll");
+        auto* michelsonFooter = m_app->michelson->findChild<QFrame*>("experimentActionFooter");
+        auto* michelsonCalculate = findControl(m_app->michelson, "calculate");
+        auto* presets = m_app->michelson->findChild<QToolButton*>("experimentFoldout");
+        QVERIFY(michelsonScroll && michelsonFooter && michelsonCalculate && presets);
+        QVERIFY(michelsonScroll->widget()->isAncestorOf(presets));
+        QVERIFY(!michelsonScroll->widget()->isAncestorOf(michelsonCalculate));
+        QVERIFY(michelsonFooter->isAncestorOf(michelsonCalculate));
+        michelsonScroll->ensureWidgetVisible(presets);
+        QApplication::processEvents();
+        if (!presets->isChecked()) click(presets);
+        QPushButton* preset = findButton(m_app->michelson, "Air · Δx 0.75");
+        QVERIFY(preset);
+        michelsonScroll->ensureWidgetVisible(preset);
+        QApplication::processEvents();
+        QVERIFY(preset->isVisibleTo(&win()));
+        QVERIFY(michelsonCalculate->isVisibleTo(&win()));
+    }
+
     void invalidInputPausesAndRestoreButtonWorks() {
         go(4);
         auto fields = m_app->wave->findChildren<UnitField*>();             // λ, d, L, m
@@ -734,7 +775,10 @@ private slots:
         auto* exactToggle = m_app->wave->findChild<QCheckBox*>("exactFormulaToggle");
         QVERIFY(doubleSlitCanvas && envelopeToggle && exactToggle);
         auto* presets = m_app->wave->findChild<QToolButton*>("experimentFoldout");
-        QVERIFY(presets);
+        auto* waveControlsScroll = m_app->wave->findChild<QScrollArea*>("controlsScroll");
+        QVERIFY(presets && waveControlsScroll);
+        waveControlsScroll->ensureWidgetVisible(presets);
+        QApplication::processEvents();
         if (!presets->isChecked()) click(presets);
         auto* doubleSlitEnvelopePreset = findButton(m_app->wave, "Envelope");
         QVERIFY(doubleSlitEnvelopePreset);
