@@ -564,6 +564,22 @@ QPushButton#secondary {
     padding: 0 14px;
 }
 
+QPushButton#saveSessionButton {
+    background: @card@;
+    color: @text@;
+    border: 1px solid @headerButtonBorder@;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 36px;
+    padding: 0 14px;
+}
+
+QPushButton#saveSessionButton:hover {
+    background: @surfaceHover@;
+    border-color: @accentPrimary@;
+}
+
 QPushButton#secondary:hover {
     border-color: @accentPrimary@;
     background: @surfaceHover@;
@@ -586,6 +602,22 @@ QPushButton#sendToNotes {
 }
 
 QPushButton#outlineAmber:hover, QPushButton#sendToNotes:hover {
+    color: @accentAmberHover@;
+    background: @accentAmberTint@;
+}
+
+QToolButton#exportMenu {
+    background: transparent;
+    color: @accentAmber@;
+    border: 1px solid @accentAmber@;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 36px;
+    padding: 0 10px;
+}
+
+QToolButton#exportMenu:hover {
     color: @accentAmberHover@;
     background: @accentAmberTint@;
 }
@@ -968,7 +1000,8 @@ QPushButton:focus, QToolButton:focus {
     border: 2px solid @accentPrimaryHover@;
 }
 QPushButton#primary:focus, QPushButton#secondary:focus, QPushButton#outlineAmber:focus,
-QPushButton#sendToNotes:focus, QPushButton#presetBtn:focus, QPushButton#modeTab:focus {
+QPushButton#sendToNotes:focus, QPushButton#presetBtn:focus, QPushButton#modeTab:focus,
+QPushButton#saveSessionButton:focus, QToolButton#exportMenu:focus {
     border: 2px solid @accentPrimaryHover@;
 }
 QPushButton#primary:focus { border-color: @text@; }

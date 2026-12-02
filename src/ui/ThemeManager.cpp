@@ -36,6 +36,7 @@ Theme Theme::gruvboxDark() {
     t.borderCard = "#928374";
     t.surface = "#3c3836";
     t.surfaceHover = "#504945";
+    t.headerButtonBorder = "#7c6f64";
     t.text = "#ebdbb2";
     t.muted = "#d5c4a1";
     t.dim = "#bdae93";
@@ -81,6 +82,7 @@ Theme Theme::gruvboxLight() {
     t.borderCard = "#928374";
     t.surface = "#f9f5d7";
     t.surfaceHover = "#ebdbb2";
+    t.headerButtonBorder = "#87796d";
     t.text = "#282828";
     t.muted = "#504945";
     t.dim = "#665c54";
@@ -220,7 +222,8 @@ void ThemeManager::apply(QApplication& app, bool dark) {
 
     const std::pair<const char*, QColor> tokens[] = {
         {"@bg@", t.bg}, {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
-        {"@border@", t.border}, {"@borderCard@", t.borderCard}, {"@text@", t.text}, {"@muted@", t.muted},
+        {"@border@", t.border}, {"@borderCard@", t.borderCard}, {"@headerButtonBorder@", t.headerButtonBorder},
+        {"@text@", t.text}, {"@muted@", t.muted},
         {"@dim@", t.dim},
         {"@accentPrimary@", t.accentPrimary}, {"@accentPrimaryHover@", t.accentPrimaryHover},
         {"@accentPrimaryPressed@", t.accentPrimaryPressed},

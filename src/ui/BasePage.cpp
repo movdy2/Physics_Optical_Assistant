@@ -30,7 +30,7 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
     m_columnsHost = form.threeColumnsHost;
     m_firstColumn = form.firstColumn;
     m_lastColumn = form.lastColumn;
-    m_saveButton = form.outline;
+    m_saveButton = form.saveSessionButton;
     m_exportButton = showHeader ? form.exportMenu : nullptr;
     if (!showHeader) delete form.exportMenu;
 
@@ -50,8 +50,11 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
     }
 
     m_saveButton->setCursor(Qt::PointingHandCursor);
+    m_saveButton->setFixedHeight(ThemeManager::scaled(36));
     if (m_exportButton) {
         m_exportButton->setCursor(Qt::PointingHandCursor);
+        m_exportButton->setFixedHeight(ThemeManager::scaled(36));
+        m_exportButton->setMinimumWidth(100);
         auto* exportMenu = new QMenu(m_exportButton);
         for (const auto& entry : {std::pair<const char*, int>{"PDF report…", 0}, {"Excel (.xls)…", 1}, {"CSV (.csv)…", 2}}) {
             QAction* action = exportMenu->addAction(QString::fromUtf8(entry.first));

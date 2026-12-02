@@ -260,13 +260,22 @@ private slots:
             QTRY_VERIFY(input->width() >= 100);
         auto* calculate = findControl(m_app->refraction, "calculate");
         auto* notes = m_app->refraction->findChild<QPushButton*>("sendToNotes");
+        auto* save = m_app->refraction->findChild<QPushButton*>("saveSessionButton");
+        auto* exportButton = m_app->refraction->findChild<QToolButton*>("exportMenu");
         auto* chart = m_app->refraction->findChild<LineChart*>();
-        QVERIFY(calculate && notes && chart);
+        QVERIFY(calculate && notes && save && exportButton && chart);
         QVERIFY(chart->antialiased());
         QCOMPARE(calculate->text(), QString("Calculate"));
         QCOMPARE(calculate->accessibleName(), QString("Calculate and simulate experiment"));
         QCOMPARE(notes->text(), QString("Send to Notes"));
         QCOMPARE(notes->accessibleName(), QString("Send to Notes"));
+        QTRY_COMPARE(save->height(), ThemeManager::scaled(36));
+        QTRY_COMPARE(exportButton->height(), ThemeManager::scaled(36));
+        QVERIFY(save->width() >= 130 && exportButton->width() >= 100);
+        QVERIFY(qApp->styleSheet().contains(QStringLiteral("QPushButton#saveSessionButton")));
+        QVERIFY(qApp->styleSheet().contains(QStringLiteral("QToolButton#exportMenu")));
+        const QString saveBorder = ThemeManager::instance().theme().dark ? QStringLiteral("#7c6f64") : QStringLiteral("#87796d");
+        QVERIFY(qApp->styleSheet().contains(saveBorder));
         QVERIFY(calculate->width() > 0 && notes->width() > 0);
     }
 
