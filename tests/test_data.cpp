@@ -4,10 +4,18 @@
 #include "FormulaEngine.h"
 #include "FormulaManager.h"
 #include "JsonRepositories.h"
+#include "SqliteUserStore.h"
+#include "SqliteSettings.h"
 #include "SolverEngine.h"
 
 #include "PhysicsCalculator.h"
+#include <QCoreApplication>
 #include <QDir>
+#include <QTemporaryDir>
+#include <QUuid>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QSettings>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -23,7 +31,9 @@ using namespace phy104;
 
 static std::string full(double v) { std::ostringstream o; o << std::setprecision(15) << v; return o.str(); }
 
-int main() {
+int main(int argc, char* argv[]) {
+    QCoreApplication app(argc, argv);
+    Q_UNUSED(app);
     const QString dir = DATA_DIR;
     int failures = 0, solved = 0, skipped = 0;
     try {
@@ -278,6 +288,46 @@ int main() {
             expect(store.load(version1Back) && version1Back.runs().empty() && version1Back.notes().empty(),
                    "version-1 sessions migrate missing run and note fields safely");
 
+            // Exercise each supported source schema with the fields introduced by that version.
+            for (int sourceVersion = 1; sourceVersion <= kCurrentSessionFormatVersion; ++sourceVersion) {
+                QJsonObject fixture = savedSession;
+                fixture.insert("version", sourceVersion);
+                if (sourceVersion == 1) {
+                    fixture.remove("runs");
+                    fixture.remove("notes");
+                }
+                if (sourceVersion < 3) fixture.remove("equations");
+                if (sourceVersion < 4) fixture.remove("recentExport");
+                if (sourceVersion < 5) {
+                    QJsonArray oldRuns;
+                    for (const QJsonValue& value : fixture.value("runs").toArray()) {
+                        QJsonObject run = value.toObject();
+                        run.remove("series");
+                        oldRuns.append(run);
+                    }
+                    fixture.insert("runs", oldRuns);
+                }
+                if (sourceVersion < 6) fixture.remove("snapshots");
+                if (sourceVersion == 5 || sourceVersion == 6)
+                    fixture.insert("drawing", QJsonObject{{"shapes", QJsonArray{QJsonObject{{"type", "pen"}}}}});
+                QFile fixtureFile(path);
+                const bool fixtureWritten = fixtureFile.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                    fixtureFile.write(QJsonDocument(fixture).toJson()) > 0;
+                fixtureFile.close();
+                SessionLog migratedVersion;
+                const bool loaded = fixtureWritten && store.load(migratedVersion);
+                QFile migratedVersionFile(path);
+                const bool migratedVersionOpened = migratedVersionFile.open(QIODevice::ReadOnly);
+                const QJsonObject migratedRoot = migratedVersionOpened
+                    ? QJsonDocument::fromJson(migratedVersionFile.readAll()).object() : QJsonObject{};
+                migratedVersionFile.close();
+                expect(loaded && migratedVersion.sessionNumber() == log.sessionNumber() &&
+                       (sourceVersion == 1 || migratedVersion.runs().size() == log.runs().size()) &&
+                       migratedVersionOpened && migratedRoot.value("version").toInt() == kCurrentSessionFormatVersion &&
+                       !migratedRoot.contains("drawing"),
+                       "session migration fixture is accepted and normalized from version " + std::to_string(sourceVersion));
+            }
+
             QJsonObject future = savedSession;
             future.insert("version", kCurrentSessionFormatVersion + 1);
             QFile futureFile(path);
@@ -291,6 +341,470 @@ int main() {
             QFile::remove(path);
             SessionLog none;
             expect(!JsonSessionStore(QDir::tempPath() + "/does_not_exist.phy").load(none), "missing session file is not an error");
+        }
+
+        // ---- SQLite session migration: transactional copy, round trip, and retained JSON backup ----
+        {
+            QTemporaryDir directory;
+            const QString legacyPath = directory.filePath("optics_lab.phy");
+            const QString databasePath = directory.filePath("user_data.sqlite3");
+            const QString legacyNotesPath = directory.filePath("study_hub_notes.json");
+            QMap<QString, StudyHubNote> originalStudyNotes;
+            originalStudyNotes.insert("refraction", StudyHubNote{"Personal note text", "Short recap"});
+            const bool notesSaved = saveStudyHubNotes(legacyNotesPath, originalStudyNotes);
+            QFile legacyNotesBeforeFile(legacyNotesPath);
+            const bool legacyNotesRead = legacyNotesBeforeFile.open(QIODevice::ReadOnly);
+            const QByteArray notesBackupBefore = legacyNotesRead ? legacyNotesBeforeFile.readAll() : QByteArray();
+            legacyNotesBeforeFile.close();
+            expect(notesSaved && legacyNotesRead, "SQLite migration fixture has a legacy Study Hub notes backup");
+            SessionLog original;
+            DataSeries sweep;
+            sweep.id = "refraction";
+            sweep.name = "Refraction sweep";
+            sweep.headers = {"incident", "refracted"};
+            sweep.rows = {{0.0, 0.0}, {30.0, kNaN}};
+            original.addRun("Refraction", "Glass to air", "theta = 48 deg", true).series = sweep;
+            original.setNotes("Keep this Markdown, including **formatting**.");
+            original.setEquations({"n_1 \\sin \\theta_1 = n_2 \\sin \\theta_2"});
+            Snapshot currentSnapshot;
+            currentSnapshot.experiment = "Refraction";
+            currentSnapshot.parameters = {{"n1", "1.5"}, {"theta1", "30 deg"}};
+            currentSnapshot.headline = "theta2 = 48 deg";
+            currentSnapshot.series = sweep;
+            original.setSnapshot(currentSnapshot);
+            ExportRecord lastExport;
+            lastExport.path = "/tmp/refraction.csv";
+            lastExport.format = "CSV (.csv)";
+            lastExport.series = "refraction";
+            lastExport.when = "2026-11-13";
+            lastExport.rows = 2;
+            lastExport.columns = 2;
+            original.setLastExport(lastExport);
+            original.setSessionNumber(42);
+            const bool legacySaved = JsonSessionStore(legacyPath).save(original);
+            QFile legacyBeforeFile(legacyPath);
+            const bool legacyRead = legacyBeforeFile.open(QIODevice::ReadOnly);
+            const QByteArray backupBefore = legacyRead ? legacyBeforeFile.readAll() : QByteArray();
+            legacyBeforeFile.close();
+            expect(legacySaved && legacyRead, "SQLite migration fixture has its legacy session backup");
+            {
+                SqliteUserStore store(databasePath, legacyPath, legacyNotesPath);
+                expect(store.isReady(), "SQLite store initializes and imports a valid legacy session");
+                SessionLog imported;
+                expect(store.load(imported) && imported.runs().size() == 1 && imported.notes() == original.notes() &&
+                       imported.equations() == original.equations() && imported.sessionNumber() == 42 &&
+                       imported.runs().front().series.rows.size() == 2 &&
+                       imported.runs().front().series.rows[0] == original.runs().front().series.rows[0] &&
+                       imported.runs().front().series.rows[1].size() == 2 &&
+                       std::isnan(imported.runs().front().series.rows[1][1]) &&
+                       imported.snapshot("Refraction") && imported.snapshot("Refraction")->parameters.size() == 2 &&
+                       imported.snapshot("Refraction")->series.rows.size() == 2 && imported.hasExport() &&
+                       imported.lastExport().path == lastExport.path && imported.lastExport().rows == lastExport.rows,
+                       "SQLite import preserves runs, snapshots, sweeps, equations, export metadata and session counter");
+                std::map<std::string, StudyHubNote> importedStudyNotes;
+                std::string noteStoreError;
+                expect(store.load(importedStudyNotes, noteStoreError) && importedStudyNotes.size() == 1 &&
+                       importedStudyNotes.at("refraction") == StudyHubNote{"Personal note text", "Short recap"},
+                       "SQLite imports chapter-specific Study Hub text and summary");
+                importedStudyNotes["refraction"] = StudyHubNote{"SQLite-only note", "SQLite-only summary"};
+                expect(store.save(importedStudyNotes, noteStoreError), "SQLite Study Hub note updates commit atomically");
+                imported.setNotes("Updated in SQLite only");
+                expect(store.save(imported), "SQLite session writes succeed");
+            }
+            QFile legacyAfterFile(legacyPath);
+            const bool legacyAfterRead = legacyAfterFile.open(QIODevice::ReadOnly);
+            const QByteArray backupAfter = legacyAfterRead ? legacyAfterFile.readAll() : QByteArray();
+            legacyAfterFile.close();
+            expect(legacyAfterRead && backupAfter == backupBefore, "one-time import leaves the original JSON session backup byte-for-byte unchanged");
+            QFile legacyNotesAfterFile(legacyNotesPath);
+            const bool legacyNotesAfterRead = legacyNotesAfterFile.open(QIODevice::ReadOnly);
+            const QByteArray notesBackupAfter = legacyNotesAfterRead ? legacyNotesAfterFile.readAll() : QByteArray();
+            legacyNotesAfterFile.close();
+            expect(legacyNotesAfterRead && notesBackupAfter == notesBackupBefore,
+                   "one-time import leaves the Study Hub JSON backup byte-for-byte unchanged");
+            {
+                SqliteUserStore reopened(databasePath, legacyPath, legacyNotesPath);
+                SessionLog restored;
+                std::map<std::string, StudyHubNote> reopenedNotes;
+                std::string reopenError;
+                expect(reopened.isReady() && reopened.load(restored) && restored.notes() == "Updated in SQLite only" &&
+                       reopened.load(reopenedNotes, reopenError) && reopenedNotes.size() == 1 && reopenedNotes.at("refraction") ==
+                           StudyHubNote{"SQLite-only note", "SQLite-only summary"},
+                       "SQLite session and Study Hub state persist across instances without re-importing backups");
+                const QString backupPath = directory.filePath("user-data-backup.sqlite3");
+                QString backupError;
+                expect(reopened.backupTo(backupPath, &backupError),
+                       "SQLite creates a consistent, validated backup snapshot");
+                expect(!reopened.backupTo(backupPath, &backupError),
+                       "SQLite backup refuses to overwrite an existing snapshot");
+                SqliteUserStore backupStore(backupPath, directory.filePath("missing-backup-session.phy"));
+                SessionLog backedUpSession;
+                std::map<std::string, StudyHubNote> backedUpNotes;
+                std::string backedUpNotesError;
+                expect(backupStore.isReady() && backupStore.load(backedUpSession) &&
+                       backedUpSession.notes() == "Updated in SQLite only" && backedUpSession.runs().size() == 1 &&
+                       backedUpSession.runs().front().id == original.runs().front().id &&
+                       backedUpSession.runs().front().series.rows.size() == 2 &&
+                       backedUpSession.snapshot("Refraction") && backedUpSession.snapshot("Refraction")->series.rows.size() == 2 &&
+                       backedUpSession.lastExport().path == lastExport.path &&
+                       backupStore.load(backedUpNotes, backedUpNotesError) && backedUpNotes == reopenedNotes,
+                       "SQLite backup can be reopened with session metadata, runs, snapshots, exports and notes intact");
+            }
+
+            // Upgrade an existing SQLite v2 singleton payload into normalized v3 tables.
+            const QString oldDatabasePath = directory.filePath("existing-v2.sqlite3");
+            const QString oldDatabaseConnection = QStringLiteral("legacy-v2-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+            {
+                QSqlDatabase oldDatabase = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), oldDatabaseConnection);
+                oldDatabase.setDatabaseName(oldDatabasePath);
+                bool oldSchemaReady = oldDatabase.open();
+                QSqlQuery oldQuery(oldDatabase);
+                oldSchemaReady = oldSchemaReady &&
+                    oldQuery.exec(QStringLiteral("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at_utc TEXT NOT NULL)")) &&
+                    oldQuery.exec(QStringLiteral("INSERT INTO schema_migrations VALUES(1, 'then'), (2, 'then')")) &&
+                    oldQuery.exec(QStringLiteral("CREATE TABLE session_state(id INTEGER PRIMARY KEY CHECK(id=1), payload_json TEXT NOT NULL, updated_at_utc TEXT NOT NULL)"));
+                QFile oldPayloadFile(legacyPath);
+                oldSchemaReady = oldSchemaReady && oldPayloadFile.open(QIODevice::ReadOnly);
+                const QByteArray oldPayload = oldSchemaReady ? oldPayloadFile.readAll() : QByteArray();
+                oldPayloadFile.close();
+                oldQuery.prepare(QStringLiteral("INSERT INTO session_state(id, payload_json, updated_at_utc) VALUES(1, ?, 'then')"));
+                oldQuery.addBindValue(QString::fromUtf8(oldPayload));
+                oldSchemaReady = oldSchemaReady && oldQuery.exec();
+                oldDatabase.close();
+                oldQuery = QSqlQuery();
+                oldDatabase = QSqlDatabase();
+                QSqlDatabase::removeDatabase(oldDatabaseConnection);
+                expect(oldSchemaReady, "legacy SQLite v2 schema and session fixture are created");
+            }
+            SqliteUserStore upgradedDatabase(oldDatabasePath, directory.filePath("missing-legacy.phy"));
+            SessionLog upgradedSession;
+            expect(upgradedDatabase.isReady() && upgradedDatabase.load(upgradedSession) &&
+                   upgradedSession.runs().size() == original.runs().size() &&
+                   upgradedSession.runs().front().id == original.runs().front().id &&
+                   upgradedSession.notes() == original.notes(),
+                   "schema v3 migrates an existing v2 payload without changing session content");
+
+            for (int sourceVersion = 1; sourceVersion <= kCurrentSessionFormatVersion; ++sourceVersion) {
+                const QString sourcePath = directory.filePath(QStringLiteral("legacy-session-v%1.phy").arg(sourceVersion));
+                const QString targetPath = directory.filePath(QStringLiteral("legacy-session-v%1.sqlite3").arg(sourceVersion));
+                bool sourceReady = JsonSessionStore(sourcePath).save(original);
+                QJsonObject root;
+                if (sourceReady) {
+                    QFile sourceFile(sourcePath);
+                    sourceReady = sourceFile.open(QIODevice::ReadOnly);
+                    if (sourceReady) root = QJsonDocument::fromJson(sourceFile.readAll()).object();
+                    sourceFile.close();
+                }
+                root.insert("version", sourceVersion);
+                if (sourceVersion == 1) {
+                    root.remove("runs");
+                    root.remove("notes");
+                }
+                if (sourceVersion < 3) root.remove("equations");
+                if (sourceVersion < 4) root.remove("recentExport");
+                if (sourceVersion < 5) {
+                    QJsonArray runs;
+                    for (const QJsonValue& value : root.value("runs").toArray()) {
+                        QJsonObject run = value.toObject();
+                        run.remove("series");
+                        runs.append(run);
+                    }
+                    root.insert("runs", runs);
+                }
+                if (sourceVersion < 6) root.remove("snapshots");
+                if (sourceVersion == 5 || sourceVersion == 6)
+                    root.insert("drawing", QJsonObject{{"shapes", QJsonArray{QJsonObject{{"type", "pen"}}}}});
+                const QByteArray fixture = QJsonDocument(root).toJson();
+                QFile sourceWrite(sourcePath);
+                sourceReady = sourceReady && sourceWrite.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                    sourceWrite.write(fixture) == fixture.size();
+                sourceWrite.close();
+
+                QFile sourceBeforeFile(sourcePath);
+                const bool sourceBeforeRead = sourceBeforeFile.open(QIODevice::ReadOnly);
+                const QByteArray sourceBefore = sourceBeforeRead ? sourceBeforeFile.readAll() : QByteArray();
+                sourceBeforeFile.close();
+                SqliteUserStore importedVersion(targetPath, sourcePath);
+                SessionLog migratedSession;
+                const bool importedSuccessfully = sourceReady && sourceBeforeRead && importedVersion.isReady() &&
+                    importedVersion.load(migratedSession);
+                bool versionFieldsPreserved = importedSuccessfully && migratedSession.sessionNumber() == original.sessionNumber() &&
+                    (sourceVersion == 1 ? migratedSession.runs().empty() && migratedSession.notes().empty()
+                                        : migratedSession.runs().size() == original.runs().size() && migratedSession.notes() == original.notes());
+                if (sourceVersion >= 3) versionFieldsPreserved = versionFieldsPreserved && migratedSession.equations() == original.equations();
+                if (sourceVersion >= 4) versionFieldsPreserved = versionFieldsPreserved && migratedSession.hasExport() &&
+                    migratedSession.lastExport().path == original.lastExport().path;
+                if (sourceVersion >= 5) versionFieldsPreserved = versionFieldsPreserved &&
+                    migratedSession.runs().front().series.rows.size() == original.runs().front().series.rows.size();
+                if (sourceVersion >= 6) versionFieldsPreserved = versionFieldsPreserved &&
+                    migratedSession.snapshot("Refraction") != nullptr;
+                QFile sourceAfterFile(sourcePath);
+                const bool sourceAfterRead = sourceAfterFile.open(QIODevice::ReadOnly);
+                const QByteArray sourceAfter = sourceAfterRead ? sourceAfterFile.readAll() : QByteArray();
+                sourceAfterFile.close();
+                expect(versionFieldsPreserved && sourceAfterRead && sourceAfter == sourceBefore,
+                       "SQLite imports legacy .phy version " + std::to_string(sourceVersion) +
+                       " without changing its source or losing introduced fields");
+            }
+
+            const QString rollbackDatabasePath = directory.filePath("transaction-rollback.sqlite3");
+            {
+                SqliteUserStore rollbackStore(rollbackDatabasePath, directory.filePath("missing-rollback-session.phy"));
+                SessionLog beforeSession;
+                beforeSession.setNotes("transaction before failure");
+                beforeSession.addRun("Refraction", "before", "saved", true);
+                std::map<std::string, StudyHubNote> beforeNotes{{"refraction", {"before", "keep this"}}};
+                std::string noteError;
+                expect(rollbackStore.isReady() && rollbackStore.save(beforeSession) &&
+                       rollbackStore.save(beforeNotes, noteError),
+                       "transaction rollback fixture is populated");
+
+                auto executeOnSeparateConnection = [&](const QString& sql, const QString& name) {
+                    QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+                    database.setDatabaseName(rollbackDatabasePath);
+                    bool ok = false;
+                    if (database.open()) {
+                        QSqlQuery query(database);
+                        ok = query.exec(sql);
+                    }
+                    database.close();
+                    database = QSqlDatabase();
+                    QSqlDatabase::removeDatabase(name);
+                    return ok;
+                };
+                expect(executeOnSeparateConnection(
+                           QStringLiteral("CREATE TRIGGER fail_session_run BEFORE INSERT ON session_runs BEGIN SELECT RAISE(ABORT, 'test failure'); END"),
+                           QStringLiteral("rollback-session-trigger")),
+                       "session rollback trigger is installed");
+                SessionLog failedSession = beforeSession;
+                failedSession.setNotes("must roll back");
+                failedSession.addRun("Lenses", "triggered", "failure", true);
+                expect(!rollbackStore.save(failedSession), "failed normalized session write is rejected");
+                SessionLog restoredSession;
+                expect(rollbackStore.load(restoredSession) && restoredSession.notes() == beforeSession.notes() &&
+                       restoredSession.runs().size() == 1,
+                       "failed session write rolls back rows, metadata and compatibility shadow together");
+                expect(executeOnSeparateConnection(QStringLiteral("DROP TRIGGER fail_session_run"),
+                                                   QStringLiteral("rollback-session-trigger-drop")),
+                       "session rollback trigger is removed");
+
+                expect(executeOnSeparateConnection(
+                           QStringLiteral("CREATE TRIGGER fail_study_note BEFORE INSERT ON study_hub_notes BEGIN SELECT RAISE(ABORT, 'test failure'); END"),
+                           QStringLiteral("rollback-notes-trigger")),
+                       "Study Hub rollback trigger is installed");
+                std::map<std::string, StudyHubNote> failedNotes{{"refraction", {"after", "must not persist"}}};
+                expect(!rollbackStore.save(failedNotes, noteError), "failed Study Hub replacement is rejected");
+                std::map<std::string, StudyHubNote> restoredNotes;
+                expect(rollbackStore.load(restoredNotes, noteError) && restoredNotes == beforeNotes,
+                       "failed Study Hub replacement preserves the prior notes transactionally");
+                expect(executeOnSeparateConnection(QStringLiteral("DROP TRIGGER fail_study_note"),
+                                                   QStringLiteral("rollback-notes-trigger-drop")),
+                       "Study Hub rollback trigger is removed");
+            }
+
+            const QString shadowDatabasePath = directory.filePath("shadow-mismatch.sqlite3");
+            {
+                SqliteUserStore shadowSeed(shadowDatabasePath, directory.filePath("missing-shadow-session.phy"));
+                SessionLog shadowLog;
+                shadowLog.setNotes("shadow-original");
+                expect(shadowSeed.isReady() && shadowSeed.save(shadowLog),
+                       "SQLite shadow mismatch fixture is initialized");
+            }
+            {
+                const QString connection = QStringLiteral("shadow-mismatch-test-") +
+                    QUuid::createUuid().toString(QUuid::WithoutBraces);
+                QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+                database.setDatabaseName(shadowDatabasePath);
+                bool altered = false;
+                if (database.open()) {
+                    QSqlQuery query(database);
+                    altered = query.exec(QStringLiteral("UPDATE session_state SET payload_json = replace(payload_json, 'shadow-original', 'shadow-tampered') WHERE id=1"));
+                }
+                database.close();
+                database = QSqlDatabase();
+                QSqlDatabase::removeDatabase(connection);
+                expect(altered, "SQLite compatibility shadow fixture can be modified");
+            }
+            SqliteUserStore shadowMismatch(shadowDatabasePath, directory.filePath("missing-shadow-session.phy"));
+            expect(!shadowMismatch.isReady() && shadowMismatch.errorString().contains("do not match"),
+                   "SQLite rejects a compatibility shadow that differs from normalized session rows");
+
+            const QString truncatedDatabasePath = directory.filePath("truncated.sqlite3");
+            {
+                SqliteUserStore truncatedSeed(truncatedDatabasePath, directory.filePath("missing-truncated-session.phy"));
+                expect(truncatedSeed.isReady(), "truncation fixture database initializes");
+            }
+            QFile::remove(truncatedDatabasePath + QStringLiteral("-wal"));
+            QFile::remove(truncatedDatabasePath + QStringLiteral("-shm"));
+            QFile truncatedDatabase(truncatedDatabasePath);
+            const bool truncatedOpened = truncatedDatabase.open(QIODevice::ReadWrite);
+            const bool wasTruncated = truncatedOpened && truncatedDatabase.resize(32);
+            truncatedDatabase.close();
+            SqliteUserStore truncatedStore(truncatedDatabasePath, directory.filePath("missing-truncated-session.phy"));
+            expect(wasTruncated && !truncatedStore.isReady(),
+                   "a truncated SQLite database fails closed instead of opening as empty state");
+
+            const QString futureDatabasePath = directory.filePath("future-schema.sqlite3");
+            {
+                const QString connection = QStringLiteral("future-schema-fixture-") +
+                    QUuid::createUuid().toString(QUuid::WithoutBraces);
+                QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+                database.setDatabaseName(futureDatabasePath);
+                bool fixtureReady = database.open();
+                if (fixtureReady) {
+                    QSqlQuery query(database);
+                    fixtureReady = query.exec(QStringLiteral("CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at_utc TEXT NOT NULL)")) &&
+                        query.exec(QStringLiteral("INSERT INTO schema_migrations VALUES(99, 'future')"));
+                }
+                database.close();
+                database = QSqlDatabase();
+                QSqlDatabase::removeDatabase(connection);
+                expect(fixtureReady, "future-schema database fixture is created");
+            }
+            SqliteUserStore futureDatabase(futureDatabasePath, directory.filePath("missing-future-session.phy"));
+            expect(!futureDatabase.isReady() && futureDatabase.errorString().contains("newer"),
+                   "SQLite refuses to open a database from a newer application version");
+
+            const QString legacyV1Path = directory.filePath("old-session-v1.phy");
+            const QJsonObject legacyV1Root{{"format", "phy104-session"}, {"version", 1}, {"session", 5}};
+            QFile legacyV1File(legacyV1Path);
+            const bool legacyV1Written = legacyV1File.open(QIODevice::WriteOnly) &&
+                legacyV1File.write(QJsonDocument(legacyV1Root).toJson()) > 0;
+            legacyV1File.close();
+            QFile legacyV1BeforeFile(legacyV1Path);
+            const bool legacyV1Read = legacyV1BeforeFile.open(QIODevice::ReadOnly);
+            const QByteArray legacyV1Before = legacyV1Read ? legacyV1BeforeFile.readAll() : QByteArray();
+            legacyV1BeforeFile.close();
+            SqliteUserStore oldSessionStore(directory.filePath("old-session.sqlite3"), legacyV1Path);
+            SessionLog oldSessionLog;
+            expect(legacyV1Written && legacyV1Read && oldSessionStore.isReady() &&
+                   oldSessionStore.load(oldSessionLog) && oldSessionLog.sessionNumber() == 5 &&
+                   oldSessionLog.runs().empty() && oldSessionLog.notes().empty(),
+                   "SQLite imports an oldest-version legacy session through the compatibility codec");
+            QFile legacyV1AfterFile(legacyV1Path);
+            const bool legacyV1AfterRead = legacyV1AfterFile.open(QIODevice::ReadOnly);
+            expect(legacyV1AfterRead && legacyV1AfterFile.readAll() == legacyV1Before,
+                   "legacy session migration does not rewrite its original schema-1 source");
+            legacyV1AfterFile.close();
+
+            const QString oldNotesPath = directory.filePath("study_hub_notes_v1.json");
+            const QJsonObject oldNotesRoot{{"format", "phy104-study-hub-notes"}, {"version", 1},
+                                           {"notes", QJsonObject{{"legacy-chapter", "Version one note"}}}};
+            QFile oldNotesFile(oldNotesPath);
+            const bool oldNotesWritten = oldNotesFile.open(QIODevice::WriteOnly) &&
+                oldNotesFile.write(QJsonDocument(oldNotesRoot).toJson()) > 0;
+            oldNotesFile.close();
+            SqliteUserStore v1NotesStore(directory.filePath("v1-notes.sqlite3"),
+                                         directory.filePath("missing-session.phy"), oldNotesPath);
+            std::map<std::string, StudyHubNote> v1Notes;
+            std::string v1Error;
+            expect(oldNotesWritten && v1NotesStore.isReady() && v1NotesStore.load(v1Notes, v1Error) &&
+                   v1Notes.size() == 1 && v1Notes.at("legacy-chapter") == StudyHubNote{"Version one note", ""},
+                   "SQLite imports version-1 Study Hub notes and defaults the missing summary");
+
+            {
+                const QString connection = QStringLiteral("corrupt-test-db");
+                QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+                database.setDatabaseName(databasePath);
+                const bool opened = database.open();
+                bool corrupted = false;
+                {
+                    QSqlQuery corrupt(database);
+                    corrupted = opened && corrupt.exec(QStringLiteral("DELETE FROM session_metadata WHERE id=1"));
+                }
+                database.close();
+                database = QSqlDatabase();
+                QSqlDatabase::removeDatabase(connection);
+                expect(corrupted, "corrupt database fixture can be written");
+            }
+            SqliteUserStore corruptStore(databasePath, legacyPath);
+            expect(!corruptStore.isReady(), "a damaged normalized session is rejected instead of falling back to the JSON shadow");
+
+            const QString brokenLegacy = directory.filePath("broken.phy");
+            QFile broken(brokenLegacy);
+            expect(broken.open(QIODevice::WriteOnly) && broken.write("not-json") == 8, "malformed legacy fixture is written");
+            broken.close();
+            SqliteUserStore rejected(directory.filePath("rejected.sqlite3"), brokenLegacy);
+            QFile brokenCheck(brokenLegacy);
+            const bool brokenStillExists = brokenCheck.open(QIODevice::ReadOnly) && brokenCheck.readAll() == QByteArray("not-json");
+            expect(!rejected.isReady() && brokenStillExists, "malformed legacy session blocks migration without altering its source");
+
+            const QString brokenNotesPath = directory.filePath("broken-notes.json");
+            QFile brokenNotes(brokenNotesPath);
+            expect(brokenNotes.open(QIODevice::WriteOnly) && brokenNotes.write("not-json") == 8,
+                   "malformed legacy Study Hub notes fixture is written");
+            brokenNotes.close();
+            SqliteUserStore rejectedNotes(directory.filePath("rejected-notes.sqlite3"),
+                                          directory.filePath("missing-session.phy"), brokenNotesPath);
+            QFile brokenNotesCheck(brokenNotesPath);
+            const bool brokenNotesStillExists = brokenNotesCheck.open(QIODevice::ReadOnly) &&
+                brokenNotesCheck.readAll() == QByteArray("not-json");
+            expect(!rejectedNotes.isReady() && brokenNotesStillExists,
+                   "malformed Study Hub notes block migration without altering their source");
+        }
+
+        // ---- QSettings preference import, type preservation, and group path behavior ----
+        {
+            QSettings legacy(QStringLiteral("PHY104"), QStringLiteral("PHY104OpticalAssistant"));
+            const QStringList preferenceKeys{"ui/theme", "ui/scale", "ui/language", "ui/lastPage", "ui/dark",
+                                             "ui/experimentState/Refraction & TIR/n1"};
+            QMap<QString, QVariant> oldPreferences;
+            for (const QString& key : preferenceKeys)
+                if (legacy.contains(key)) oldPreferences.insert(key, legacy.value(key));
+            legacy.setValue("ui/theme", QStringLiteral("tokyo-night-dark"));
+            legacy.setValue("ui/scale", QStringLiteral("125"));
+            legacy.setValue("ui/language", QStringLiteral("ar"));
+            legacy.setValue("ui/lastPage", 17);
+            legacy.setValue("ui/dark", false);
+            legacy.setValue("ui/experimentState/Refraction & TIR/n1", 1.51);
+            legacy.sync();
+            const QString settingsDatabase = QDir::tempPath() + "/phy104-settings-test-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite3";
+            SqliteSettings::setDatabasePath(settingsDatabase);
+            QString settingsError;
+            const bool initialized = SqliteSettings::initialize(&settingsError);
+            SqliteSettings preferences;
+            expect(initialized && preferences.value("ui/theme").toString() == "tokyo-night-dark" &&
+                   preferences.value("ui/scale").toString() == "125" && preferences.value("ui/language").toString() == "ar" &&
+                   preferences.value("ui/lastPage").toInt() == 17 && !preferences.value("ui/dark", true).toBool(),
+                   "SQLite imports every application preference family from QSettings with type preservation");
+            SqliteSettings experiment;
+            experiment.beginGroup("ui/experimentState/Refraction & TIR");
+            const QVariant migratedField = experiment.value("n1");
+            experiment.endGroup();
+            expect(migratedField.isValid() && std::fabs(migratedField.toDouble() - 1.51) < 1e-12,
+                   "SQLite preserves typed per-experiment numeric preferences and group keys");
+            experiment.beginGroup("ui/experimentState/Lenses & Mirrors");
+            experiment.setValue("f", 14.0);
+            experiment.endGroup();
+            expect(experiment.value("ui/experimentState/Lenses & Mirrors/f").toDouble() == 14.0,
+                   "group state resets correctly after each experiment page");
+            for (const QString& key : preferenceKeys) {
+                if (oldPreferences.contains(key)) legacy.setValue(key, oldPreferences.value(key));
+                else legacy.remove(key);
+            }
+            legacy.sync();
+            {
+                const QString connection = QStringLiteral("malformed-preference-test-") +
+                    QUuid::createUuid().toString(QUuid::WithoutBraces);
+                QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+                database.setDatabaseName(settingsDatabase);
+                bool corrupted = false;
+                if (database.open()) {
+                    QSqlQuery query(database);
+                    corrupted = query.exec(QStringLiteral("UPDATE preferences SET value_json='not-json' WHERE key='ui/theme'"));
+                }
+                database.close();
+                database = QSqlDatabase();
+                QSqlDatabase::removeDatabase(connection);
+                SqliteSettings::setDatabasePath(settingsDatabase);
+                QString malformedPreferenceError;
+                expect(corrupted && !SqliteSettings::initialize(&malformedPreferenceError) &&
+                       malformedPreferenceError.contains("ui/theme"),
+                       "SQLite rejects a malformed stored preference instead of silently defaulting it");
+            }
+            QFile::remove(settingsDatabase);
+            QFile::remove(settingsDatabase + QStringLiteral("-wal"));
+            QFile::remove(settingsDatabase + QStringLiteral("-shm"));
         }
 
         for (unsigned seed = 1; seed <= 25; ++seed) {   // 25 different random data sets

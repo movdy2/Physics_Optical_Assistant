@@ -7,7 +7,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
-#include <QSettings>
 #include <QSizePolicy>
 #include <QStringList>
 #include <QVBoxLayout>
@@ -31,7 +30,7 @@ ExperimentBase::Binding* ExperimentBase::find(const QString& id) {
     return nullptr;
 }
 
-void ExperimentBase::saveState(QSettings& settings) const {
+void ExperimentBase::saveState(SqliteSettings& settings) const {
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
     settings.beginGroup(group);
     for (const Binding& b : m_bindings) {
@@ -42,7 +41,7 @@ void ExperimentBase::saveState(QSettings& settings) const {
     settings.endGroup();
 }
 
-void ExperimentBase::restoreState(QSettings& settings) {
+void ExperimentBase::restoreState(SqliteSettings& settings) {
     if (m_stateRestored) return;
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
     settings.beginGroup(group);
@@ -202,7 +201,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     connect(m_calc, &QPushButton::clicked, this, [this] { apply(true); });
     connect(m_reset, &QPushButton::clicked, this, [this] {
         reset();                                 // defaults for this module
-        QSettings settings(QStringLiteral("PHY104"), QStringLiteral("PHY104OpticalAssistant"));
+        SqliteSettings settings;
         saveState(settings);                     // remember the reset state
     });
     connect(m_restore, &QPushButton::clicked, this, [this] {

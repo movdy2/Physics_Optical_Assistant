@@ -20,7 +20,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QPlainTextEdit>
-#include <QSettings>
+#include "SqliteSettings.h"
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QTabBar>
@@ -37,8 +37,8 @@
 namespace phy104 {
 namespace {
 
-QSettings* languageSettings() {
-    static QSettings settings("PHY104", "PHY104OpticalAssistant");
+SqliteSettings* languageSettings() {
+    static SqliteSettings settings;
     return &settings;
 }
 
@@ -147,7 +147,7 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("EXPERIMENT MODULES"), QStringLiteral("وحدات التجارب")},
         {QStringLiteral("Recent export"), QStringLiteral("آخر تصدير")},
         {QStringLiteral("No export yet"), QStringLiteral("لا يوجد تصدير بعد")},
-        {QStringLiteral("The file you export last is remembered here and in the .phy session."), QStringLiteral("يُحفظ آخر ملف تصدير هنا وفي جلسة .phy.")},
+        {QStringLiteral("The file you export last is remembered here and in your SQLite session database."), QStringLiteral("يُحفظ آخر ملف تصدير هنا وفي قاعدة بيانات الجلسة SQLite.")},
         {QStringLiteral("No data series yet"), QStringLiteral("لا توجد سلاسل بيانات بعد")},
         {QStringLiteral("Every experiment page publishes its data series while you type, so this list fills up as you work."), QStringLiteral("تنشر كل صفحة تجربة سلسلة بياناتها أثناء إدخال القيم، وستمتلئ هذه القائمة مع العمل.")},
         {QStringLiteral("Run a calculation on an experiment page: its table is published here automatically."), QStringLiteral("أجرِ حسابًا في صفحة تجربة لنشر جدولها هنا تلقائيًا.")},
@@ -288,7 +288,7 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Focal length per wavelength"), QStringLiteral("البعد البؤري لكل طول موجي")},
         {QStringLiteral("No data series yet"), QStringLiteral("لا توجد سلاسل بيانات بعد")},
         {QStringLiteral("CSV, Excel and PDF reports / Prepare complete data files or a formatted laboratory report"), QStringLiteral("تقارير CSV وExcel وPDF / أنشئ ملفات بيانات كاملة أو تقريرًا مخبريًا منسقًا")},
-        {QStringLiteral("The file you export last is remembered here and in the .phy session."), QStringLiteral("يُحفظ آخر ملف تصدير هنا وفي جلسة .phy.")},
+        {QStringLiteral("The file you export last is remembered here and in your SQLite session database."), QStringLiteral("يُحفظ آخر ملف تصدير هنا وفي قاعدة بيانات الجلسة SQLite.")},
         {QStringLiteral("Units are shown alongside their fields"), QStringLiteral("تظهر الوحدات بجانب حقولها")},
         {QStringLiteral("Page actions"), QStringLiteral("إجراءات الصفحة")},
         {QStringLiteral("Session saved"), QStringLiteral("تم حفظ الجلسة")},
