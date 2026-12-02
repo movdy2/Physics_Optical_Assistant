@@ -250,6 +250,33 @@ private slots:
     }
     void cleanupTestCase() { m_app.reset(); }
 
+    void resultHierarchyLeadsWithAnswerAndCollapsesSupportingDetails() {
+        win().resize(1536, 864);
+        goTo(m_app->refraction);
+        auto* result = m_app->refraction->findChild<QLabel*>("lcdBig");
+        auto* detailsToggle = m_app->refraction->findChild<QToolButton*>("resultDetailsToggle");
+        auto* details = m_app->refraction->findChild<QWidget*>("resultDetails");
+        QVERIFY(result && detailsToggle && details);
+        QVERIFY(!result->text().isEmpty());
+        QVERIFY(result->isVisibleTo(m_app->refraction));
+        QVERIFY(!detailsToggle->isChecked());
+        QVERIFY(details->isHidden());
+        QVERIFY(result->font().pixelSize() >= 25);
+        click(detailsToggle);
+        QVERIFY(details->isVisibleTo(m_app->refraction));
+        QVERIFY(!details->findChildren<QLabel*>("regLine").isEmpty());
+        click(detailsToggle);
+        QVERIFY(details->isHidden());
+
+        goTo(m_app->michelson);
+        auto* nativeToggle = m_app->michelson->findChild<QToolButton*>("resultDetailsToggle");
+        auto* nativeDetails = m_app->michelson->findChild<QLabel*>("resultCardDetails");
+        QVERIFY(nativeToggle && nativeDetails);
+        QVERIFY(!nativeToggle->isChecked() && nativeDetails->isHidden());
+        click(nativeToggle);
+        QVERIFY(nativeDetails->isVisibleTo(m_app->michelson));
+    }
+
     void sqlitePreferencesShareTheApplicationUserDatabase() {
         SqliteSettings settings;
         settings.setValue(QStringLiteral("test/database-probe"), QStringLiteral("same-file"));
@@ -1992,13 +2019,19 @@ private slots:
         QCOMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
         QApplication::processEvents();
         QVERIFY(win().activityLog()->item(0)->text().contains("فُتحت صفحة"));
+        auto* arabicDetailsToggle = m_app->refraction->findChild<QToolButton*>("resultDetailsToggle");
+        QVERIFY(arabicDetailsToggle);
+        if (!arabicDetailsToggle->isChecked()) click(arabicDetailsToggle);
+        QCOMPARE(arabicDetailsToggle->text(), QString("تفاصيل الحساب والملاحظات"));
+        QApplication::processEvents();
 
         bool hasArabicTirResult = false;
         int checkedRegisterLabels = 0;
         for (QLabel* label : m_app->refraction->findChildren<QLabel*>()) {
             const QString objectName = label->objectName();
-            if (!(objectName == "regTitle" || objectName == "regLine" || objectName == "regCaption" ||
-                  objectName == "regBig" || objectName == "regFoot") || !label->isVisibleTo(m_app->refraction)) continue;
+            if (!(objectName == "regTitle" || objectName == "regLine" || objectName == "regExtra" ||
+                  objectName == "regCaption" || objectName == "regBig" || objectName == "regFoot") ||
+                !label->isVisibleTo(m_app->refraction)) continue;
             ++checkedRegisterLabels;
             QVERIFY2(label->wordWrap(), qPrintable("Register label does not wrap: " + label->text()));
             if (objectName == "regTitle")

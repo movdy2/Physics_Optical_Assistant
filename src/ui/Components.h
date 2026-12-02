@@ -11,6 +11,7 @@ class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QToolButton;
 class QVBoxLayout;
 
 namespace phy104 {
@@ -104,7 +105,7 @@ private:
     QButtonGroup* m_group;
 };
 
-/// One calculation result card: title + mode, calculation details, emphasized result and metadata.
+/// Calculation register with a prominent answer and collapsible calculation details and notes.
 class RegisterView : public QFrame {
     Q_OBJECT
 public:
@@ -117,6 +118,7 @@ private:
     void updateTextAlignment();
     void updateWrappedLabelHeights();
     QVBoxLayout* m_layout;
+    bool m_detailsExpanded = false;
 };
 
 /// Native-theme result card. Result math is kept LTR while surrounding UI may be RTL.
@@ -130,6 +132,7 @@ private:
     QLabel* m_caption;
     QLabel* m_value;
     QLabel* m_details;
+    QToolButton* m_detailsToggle = nullptr;
 };
 
 /// Short explanatory card (amber title) or error card (red).
