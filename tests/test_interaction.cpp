@@ -244,7 +244,13 @@ private slots:
     }
 
     void experimentActionsHaveCompactReadableLabels() {
+        win().resize(1536, 864);
         goTo(m_app->refraction);
+        auto* controlsColumn = m_app->refraction->findChild<QWidget*>("firstColumn");
+        QVERIFY(controlsColumn);
+        QTRY_VERIFY(controlsColumn->width() >= 330);
+        for (QLineEdit* input : m_app->refraction->findChildren<QLineEdit*>("numberEdit"))
+            QTRY_VERIFY(input->width() >= 150);
         auto* calculate = findControl(m_app->refraction, "calculate");
         auto* notes = m_app->refraction->findChild<QPushButton*>("sendToNotes");
         auto* chart = m_app->refraction->findChild<LineChart*>();
@@ -263,10 +269,19 @@ private slots:
                                   m_app->thinFilm, m_app->michelson, m_app->newton, m_app->thickLens};
         int checked = 0;
         for (const QWidget* page : pages) {
-            for (QPushButton* preset : page->findChildren<QPushButton*>("presetBtn")) {
+            const auto presets = page->findChildren<QPushButton*>("presetBtn");
+            for (QPushButton* preset : presets) {
                 QVERIFY2(!preset->toolTip().trimmed().isEmpty(),
                          qPrintable(QStringLiteral("preset has no full-label tooltip: ") + preset->text()));
+                QVERIFY2(!preset->isVisibleTo(page),
+                         qPrintable(QStringLiteral("preset is not initially collapsed: ") + preset->text()));
                 ++checked;
+            }
+            if (!presets.isEmpty()) {
+                bool hasCollapsedPresetGroup = false;
+                for (QToolButton* foldout : page->findChildren<QToolButton*>("experimentFoldout"))
+                    if (foldout->text() == QLatin1String("Presets") && !foldout->isChecked()) hasCollapsedPresetGroup = true;
+                QVERIFY2(hasCollapsedPresetGroup, "page with presets must provide a collapsed Presets foldout");
             }
         }
         QVERIFY(checked >= 20);
@@ -643,6 +658,9 @@ private slots:
         auto* envelopeToggle = m_app->wave->findChild<QCheckBox*>("showEnvelopeToggle");
         auto* exactToggle = m_app->wave->findChild<QCheckBox*>("exactFormulaToggle");
         QVERIFY(doubleSlitCanvas && envelopeToggle && exactToggle);
+        auto* presets = m_app->wave->findChild<QToolButton*>("experimentFoldout");
+        QVERIFY(presets);
+        if (!presets->isChecked()) click(presets);
         auto* doubleSlitEnvelopePreset = findButton(m_app->wave, "Envelope");
         QVERIFY(doubleSlitEnvelopePreset);
         click(doubleSlitEnvelopePreset);
