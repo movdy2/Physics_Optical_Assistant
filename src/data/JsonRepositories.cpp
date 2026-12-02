@@ -297,12 +297,22 @@ LcdRegister registerFromJson(const QJsonObject& o) {
     return r;
 }
 
+QJsonObject seriesToJson(const DataSeries& s);
+DataSeries seriesFromJson(const QJsonObject& o);
+
+bool hasSeriesData(const DataSeries& s) {
+    return !s.id.empty() || !s.name.empty() || !s.description.empty() || !s.note.empty() ||
+        !s.headers.empty() || !s.rows.empty() || !s.analysis.empty();
+}
+
 QJsonObject snapshotToJson(const Snapshot& s) {
     QJsonArray params, regs;
     for (const auto& [k, v] : s.parameters) params.append(QJsonObject{{"name", QString::fromStdString(k)}, {"value", QString::fromStdString(v)}});
     for (const LcdRegister& r : s.registers) regs.append(registerToJson(r));
-    return {{"experiment", QString::fromStdString(s.experiment)}, {"headline", QString::fromStdString(s.headline)},
-            {"parameters", params}, {"registers", regs}, {"notesContent", QString::fromStdString(s.notesContent)}};
+    QJsonObject result{{"experiment", QString::fromStdString(s.experiment)}, {"headline", QString::fromStdString(s.headline)},
+                       {"parameters", params}, {"registers", regs}, {"notesContent", QString::fromStdString(s.notesContent)}};
+    if (hasSeriesData(s.series)) result.insert("series", seriesToJson(s.series));
+    return result;
 }
 
 /// A saved run keeps the sweep it produced, so two runs can be overlaid later.
@@ -349,6 +359,7 @@ Snapshot snapshotFromJson(const QJsonObject& o) {
         s.parameters.emplace_back(p.value("name").toString().toStdString(), p.value("value").toString().toStdString());
     }
     for (const auto& v : o.value("registers").toArray()) s.registers.push_back(registerFromJson(v.toObject()));
+    if (o.contains("series")) s.series = seriesFromJson(o.value("series").toObject());
     s.notesContent = o.value("notesContent").toString().toStdString();
     return s;
 }

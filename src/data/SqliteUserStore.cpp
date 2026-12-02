@@ -123,7 +123,7 @@ bool writeNormalizedSession(QSqlDatabase& db, const QByteArray& payload, QString
         run.bindValue(3, row.value("description").toString());
         run.bindValue(4, row.value("result").toString());
         run.bindValue(5, row.value("valid").toBool(true));
-        run.bindValue(6, row.contains("series") ? compactObject(row.value("series")) : QString());
+        run.bindValue(6, row.contains("series") ? compactObject(row.value("series")) : QStringLiteral(""));
         if (!run.exec()) {
             if (error) *error = run.lastError().text();
             return false;
