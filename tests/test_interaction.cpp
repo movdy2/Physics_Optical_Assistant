@@ -990,8 +990,12 @@ private slots:
         auto* envelopeToggle = m_app->wave->findChild<QCheckBox*>("showEnvelopeToggle");
         auto* exactToggle = m_app->wave->findChild<QCheckBox*>("exactFormulaToggle");
         QVERIFY(doubleSlitCanvas && envelopeToggle && exactToggle);
-        auto* presets = m_app->wave->findChild<QToolButton*>("experimentFoldout");
+        auto* waveDiagramOptions = m_app->wave->findChild<QWidget*>("waveDiagramOptions");
         auto* waveControlsScroll = m_app->wave->findChild<QScrollArea*>("controlsScroll");
+        QVERIFY(waveDiagramOptions && waveControlsScroll);
+        QVERIFY(waveControlsScroll->widget()->isAncestorOf(waveDiagramOptions));
+        QVERIFY(waveDiagramOptions->findChild<QCheckBox*>("showEnvelopeToggle") == envelopeToggle);
+        auto* presets = m_app->wave->findChild<QToolButton*>("experimentFoldout");
         QVERIFY(presets && waveControlsScroll);
         waveControlsScroll->ensureWidgetVisible(presets);
         QApplication::processEvents();
@@ -1021,7 +1025,11 @@ private slots:
         QVERIFY(singleSlitCanvas);
         click(modeTab(m_app->singleSlit, "Envelope"));
         auto* envelopeOnly = m_app->singleSlit->findChild<QCheckBox*>("showEnvelopeOnly");
-        QVERIFY(envelopeOnly);
+        auto* singleSlitOptions = m_app->singleSlit->findChild<QWidget*>("singleSlitDiagramOptions");
+        auto* singleSlitControls = m_app->singleSlit->findChild<QScrollArea*>("controlsScroll");
+        QVERIFY(envelopeOnly && singleSlitOptions && singleSlitControls);
+        QVERIFY(singleSlitControls->widget()->isAncestorOf(singleSlitOptions));
+        QVERIFY(singleSlitOptions->findChild<QCheckBox*>("showEnvelopeOnly") == envelopeOnly);
         QTRY_VERIFY(singleSlitCanvas->input().envelope && !envelopeOnly->isHidden());
         click(envelopeOnly);
         QTRY_VERIFY(singleSlitCanvas->input().envelopeOnly);
@@ -1094,7 +1102,7 @@ private slots:
         QVERIFY(lens->backgroundGrid() && lens->antialiased());
         QVERIFY(lens->minimumWidth() >= 280);
         QTRY_VERIFY(lens->height() > lens->minimumHeight());
-        auto* rayControls = m_app->lenses->findChild<QWidget*>(QStringLiteral("lensRayControls"));
+        auto* rayControls = m_app->lenses->findChild<QWidget*>(QStringLiteral("lensDiagramOptions"));
         auto* controlsScroll = m_app->lenses->findChild<QScrollArea*>(QStringLiteral("lensesControlsScroll"));
         QVERIFY(rayControls && controlsScroll && controlsScroll->widget()->isAncestorOf(rayControls));
         const auto lensRayChecks = rayControls->findChildren<QCheckBox*>(QStringLiteral("rayToggle"));
@@ -1107,11 +1115,32 @@ private slots:
         click(parallelRay);
         QVERIFY(lens->showParallelRay());
         QVERIFY(!lens->isAncestorOf(rayControls));
+        auto* mirrorRayControls = m_app->lenses->findChild<QWidget*>(QStringLiteral("mirrorDiagramOptions"));
+        auto* lensesControlsScroll = m_app->lenses->findChild<QScrollArea*>(QStringLiteral("lensesControlsScroll"));
+        QVERIFY(mirrorRayControls && lensesControlsScroll);
+        QVERIFY(lensesControlsScroll->widget()->isAncestorOf(mirrorRayControls));
+        QVERIFY(mirrorRayControls->findChildren<QCheckBox*>(QStringLiteral("rayToggle")).size() == 2);
         for (MirrorCanvas* mirror : mirrors) {
             QVERIFY(mirror->backgroundGrid());
             QVERIFY(mirror->antialiased());
             QVERIFY(mirror->minimumWidth() >= 280);
         }
+        click(modeTab(m_app->lenses, "Mirror"));
+        QApplication::processEvents();
+        QVERIFY(mirrorRayControls->isVisibleTo(m_app->lenses));
+        bool testedDetailedMirrorToggle = false;
+        for (MirrorCanvas* mirror : mirrors) {
+            if (!mirror->isVisibleTo(m_app->lenses)) continue;
+            auto* mirrorParallel = mirrorRayControls->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
+            QVERIFY(mirrorParallel && mirror->showParallelRay());
+            click(mirrorParallel);
+            QVERIFY(!mirror->showParallelRay());
+            click(mirrorParallel);
+            QVERIFY(mirror->showParallelRay());
+            testedDetailedMirrorToggle = true;
+            break;
+        }
+        QVERIFY(testedDetailedMirrorToggle);
     }
 
     void refractionAndLensUncertaintiesRemainReachableWhenExpanded() {

@@ -44,6 +44,21 @@ void clearLayout(QLayout* layout) {
     }
 }
 
+QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent) {
+    auto* group = new QWidget(parent);
+    group->setObjectName(objectName);
+    auto* layout = new QVBoxLayout(group);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
+    auto* title = new QLabel("Diagram options", group);
+    title->setObjectName("fieldLabel");
+    layout->addWidget(title);
+    for (QWidget* option : options) {
+        if (option) layout->addWidget(option);
+    }
+    return group;
+}
+
 QWidget* labeled(const QString& label, QWidget* field) {
     if (auto* unitField = qobject_cast<UnitField*>(field)) unitField->setPasteButtonVisible(false);
     auto* w = new QWidget;

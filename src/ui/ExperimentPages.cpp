@@ -441,18 +441,6 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     f->addWidget(labeled("Object height · hₒ", m_h));
     m_h->setToolTip("Object height in cm. Sign indicates orientation (positive = upright).");
 
-    // Keep the principal-ray options with the experiment inputs, not over the diagram.
-    m_lensRayControls = new QWidget;
-    m_lensRayControls->setObjectName("lensRayControls");
-    auto* rayControlsLayout = new QVBoxLayout(m_lensRayControls);
-    rayControlsLayout->setContentsMargins(0, 0, 0, 0);
-    rayControlsLayout->setSpacing(4);
-    auto* rayControlsTitle = new QLabel("Principal rays");
-    rayControlsTitle->setObjectName("fieldLabel");
-    rayControlsLayout->addWidget(rayControlsTitle);
-    auto* rayChecks = new QHBoxLayout;
-    rayChecks->setContentsMargins(0, 0, 0, 0);
-    rayChecks->setSpacing(8);
     m_rayParallel = new QCheckBox("Parallel ray");
     m_rayParallel->setChecked(true);
     m_rayParallel->setObjectName("rayToggle");
@@ -465,12 +453,20 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_rayCenter->setChecked(true);
     m_rayCenter->setObjectName("rayToggle");
     m_rayCenter->setProperty("rayKind", "center");
-    rayChecks->addWidget(m_rayParallel);
-    rayChecks->addWidget(m_rayFocal);
-    rayChecks->addWidget(m_rayCenter);
-    rayChecks->addStretch();
-    rayControlsLayout->addLayout(rayChecks);
+    m_lensRayControls = diagramOptions("lensDiagramOptions", {m_rayParallel, m_rayFocal, m_rayCenter});
     f->addWidget(m_lensRayControls);
+
+    auto* mrayParallel = new QCheckBox("Parallel ray");
+    mrayParallel->setChecked(true);
+    mrayParallel->setObjectName("rayToggle");
+    mrayParallel->setProperty("rayKind", "parallel");
+    auto* mrayCenter = new QCheckBox("Center ray");
+    mrayCenter->setChecked(true);
+    mrayCenter->setObjectName("rayToggle");
+    mrayCenter->setProperty("rayKind", "center");
+    m_mirrorRayControls = diagramOptions("mirrorDiagramOptions", {mrayParallel, mrayCenter});
+    m_mirrorRayControls->hide();
+    f->addWidget(m_mirrorRayControls);
 
     f->addWidget(uncertaintyInputs({{"σ(f)", m_sigmaF}, {"σ(dₒ)", m_sigmaS}, {"σ(hₒ)", m_sigmaH}}));
     m_sigmaF->setToolTip("Standard uncertainty (1σ) on focal length. Enter 0 to treat as exact.");
@@ -532,7 +528,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
             "<p><b>f:</b> focal length in cm. Positive = converging lens or concave mirror, negative = diverging.</p>"
             "<p><b>dₒ:</b> object distance from the optical element in cm.</p>"
             "<p><b>hₒ:</b> object height in cm.</p>"
-            "<p><b>Principal rays:</b> use the checkboxes in Experiment controls to show or hide the parallel, focal, and center rays.</p>"
+            "<p><b>Diagram options:</b> use the checkboxes in Experiment controls to show or hide the principal rays. The available rays follow the selected lens or mirror mode.</p>"
             "<p><b>Mirror mode:</b> shows a detailed concave mirror with R = 2f and image distance chart.</p>"
             "<p>Presets cover dₒ &gt; 2f, dₒ = 2f, f &lt; dₒ &lt; 2f, dₒ = f, and dₒ &lt; f cases.</p>");
     });
@@ -555,26 +551,12 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     mp->setSpacing(8);
     m_mirrorBig = new MirrorCanvas;
     m_mirrorBig->setDetailed(true);
-    // ---- Principal-ray toggles for mirror canvas (Item 18) ----
-    auto* mirrorRayBar = new QWidget;
-    auto* mirrorRayLayout = new QHBoxLayout(mirrorRayBar);
-    mirrorRayLayout->setContentsMargins(6, 2, 6, 2);
-    mirrorRayLayout->setSpacing(6);
-    auto* mrayParallel = new QCheckBox("Parallel ray");
-    mrayParallel->setChecked(true);
-    mrayParallel->setObjectName("rayToggle");
-    auto* mrayCenter = new QCheckBox("Center ray");
-    mrayCenter->setChecked(true);
-    mrayCenter->setObjectName("rayToggle");
+    // Keep mirror ray options in the same sidebar group as the lens ray controls.
     connect(mrayParallel, &QCheckBox::toggled, m_mirrorBig, [this](bool on) { m_mirrorBig->setShowParallelRay(on); });
     connect(mrayCenter, &QCheckBox::toggled, m_mirrorBig, [this](bool on) { m_mirrorBig->setShowCenterRay(on); });
-    mirrorRayLayout->addWidget(mrayParallel);
-    mirrorRayLayout->addWidget(mrayCenter);
-    mirrorRayLayout->addStretch();
     m_mirrorBigPanel = new Panel("Spherical mirror / concave", "");
     m_mirrorBigPanel->body()->setContentsMargins(0, 0, 0, 0);
     m_mirrorBigPanel->body()->setSpacing(6);
-    m_mirrorBigPanel->body()->addWidget(mirrorRayBar);
     m_mirrorBigPanel->body()->addWidget(m_mirrorBig, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Image distance vs object distance", "");
@@ -619,6 +601,7 @@ void LensesPage::updateModeTexts() {
     m_typeLabel->setText(mirror ? "Mirror type" : "Lens type");
     m_radiusBlock->setVisible(mirror);
     m_lensRayControls->setVisible(!mirror);
+    m_mirrorRayControls->setVisible(mirror);
     m_centerStack->setCurrentIndex(mirror ? 1 : 0);
     setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, m_chartPanel, m_results, "SCALE: cm", "");
     setNormalHint(mirror ? "Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror."
@@ -811,18 +794,6 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     f->addWidget(labeled("Wavelength · λ", m_lambda));
     m_lambda->setToolTip("Wavelength in nm. Used for Cauchy dispersion (e.g. 589.3 nm sodium D line).");
 
-    // Keep diagram display options beside the experiment inputs, not above the canvas.
-    auto* prismDiagramOptions = new QWidget;
-    prismDiagramOptions->setObjectName("prismDiagramOptions");
-    auto* prismOptionsLayout = new QVBoxLayout(prismDiagramOptions);
-    prismOptionsLayout->setContentsMargins(0, 0, 0, 0);
-    prismOptionsLayout->setSpacing(4);
-    auto* prismOptionsTitle = new QLabel("Diagram overlays");
-    prismOptionsTitle->setObjectName("fieldLabel");
-    prismOptionsLayout->addWidget(prismOptionsTitle);
-    auto* prismChecks = new QHBoxLayout;
-    prismChecks->setContentsMargins(0, 0, 0, 0);
-    prismChecks->setSpacing(8);
     m_chkNormals = new QCheckBox("Show normals");
     m_chkNormals->setChecked(true);
     m_chkNormals->setObjectName("rayToggle");
@@ -831,10 +802,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_chkBends->setChecked(true);
     m_chkBends->setObjectName("rayToggle");
     m_chkBends->setProperty("overlayKind", "bendAngles");
-    prismChecks->addWidget(m_chkNormals);
-    prismChecks->addWidget(m_chkBends);
-    prismChecks->addStretch();
-    prismOptionsLayout->addLayout(prismChecks);
+    auto* prismDiagramOptions = diagramOptions("prismDiagramOptions", {m_chkNormals, m_chkBends});
     f->addWidget(prismDiagramOptions);
 
     f->addWidget(uncertaintyInputs({{"σ(n prism)", m_sigmaNPrism}, {"σ(n medium)", m_sigmaNMedium},
@@ -897,7 +865,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
             "<p><b>A:</b> apex angle of the prism in degrees.</p>"
             "<p><b>i₁:</b> angle of incidence on the first face from the normal, in degrees.</p>"
             "<p><b>λ:</b> wavelength in nm (for dispersion calculations).</p>"
-            "<p><b>Diagram overlays:</b> use the Experiment controls checkboxes to show or hide surface normals and bend-angle labels.</p>"
+            "<p><b>Diagram options:</b> use the Experiment controls checkboxes to show or hide surface normals and bend-angle labels.</p>"
             "<p><b>Minimum deviation:</b> click \"Set i → i_min\" to find the angle of minimum deviation, where the ray passes symmetrically through the prism.</p>"
             "<p><b>Dispersion mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
             "<p>Presets include equilateral crown (60°), minimum deviation finder, thin prism (10°), and high-index flint.</p>");
@@ -1139,9 +1107,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
     m_sigmaD->setToolTip("Standard uncertainty (1σ) on slit separation. Enter 0 to treat as exact.");
     m_sigmaL->setToolTip("Standard uncertainty (1σ) on screen distance. Enter 0 to treat as exact.");
-    f->addWidget(m_chkExact);
     m_chkExact->setToolTip("Use the exact formula y = L·tan(asin(mλ/d)) instead of the small-angle approximation y ≈ L·mλ/d.");
-    f->addWidget(m_chkEnvelope);
+    f->addWidget(diagramOptions("waveDiagramOptions", {m_chkExact, m_chkEnvelope}));
     m_chkEnvelope->setToolTip("Show the single-slit diffraction envelope that modulates the double-slit interference pattern.");
     m_view->setToolTip("Intensity: show the screen intensity profile.  Wavefronts: show the Huygens wavefront schematic.");
     auto* actionFooter = new QFrame(controls);
