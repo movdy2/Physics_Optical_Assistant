@@ -2032,7 +2032,7 @@ private slots:
         QApplication::processEvents();
         QVERIFY(win().activityLog()->item(0)->text().contains("فُتحت صفحة"));
         QVERIFY(expandVisibleResultDetails(m_app->refraction) > 0);
-        auto* arabicDetailsToggle = nullptr;
+        QToolButton* arabicDetailsToggle = nullptr;
         for (QToolButton* toggle : m_app->refraction->findChildren<QToolButton*>("resultDetailsToggle"))
             if (toggle->isVisibleTo(m_app->refraction)) { arabicDetailsToggle = toggle; break; }
         QVERIFY(arabicDetailsToggle);
