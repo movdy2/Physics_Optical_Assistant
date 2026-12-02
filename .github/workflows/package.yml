@@ -207,6 +207,7 @@ jobs:
             --exclude='./packaging/aur/phy104-smoke-source.git' \
             -cf - . | tar -x -C "$source_worktree"
           git -C "$source_worktree" init -q
+          git config --global --add safe.directory "$source_worktree"
           git -C "$source_worktree" config user.name "PHY104 CI"
           git -C "$source_worktree" config user.email "ci@example.invalid"
           git -C "$source_worktree" add -A
