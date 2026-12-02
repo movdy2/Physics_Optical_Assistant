@@ -116,8 +116,9 @@ QLabel#navSection {
 
 /* ---------- Page Header ---------- */
 QLabel#pageTitle {
+    font-family: 'Inter';
     font-size: 22px;
-    font-weight: 700;
+    font-weight: 600;
     color: @text@;
     padding-bottom: 4px;
 }
@@ -164,8 +165,9 @@ QFrame#panel[hover="true"] {
 }
 
 QLabel#panelTitle {
+    font-family: 'Inter';
     font-size: 13px;
-    font-weight: 700;
+    font-weight: 600;
     color: @text@;
 }
 

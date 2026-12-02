@@ -1628,6 +1628,25 @@ private slots:
                      "a main page is missing the single PDF / Excel / CSV export menu");
         }
     }
+    void pageAndPanelTitlesUseBundledInterSemibold() {
+        QVERIFY(QFile::exists(QStringLiteral(":/fonts/Inter-SemiBold.otf")));
+        auto* pageTitle = m_app->dashboard->findChild<QLabel*>(QStringLiteral("pageTitle"));
+        QVERIFY(pageTitle);
+        QCOMPARE(pageTitle->font().family(), QStringLiteral("Inter"));
+        QCOMPARE(pageTitle->font().weight(), QFont::DemiBold);
+
+        goTo(m_app->refraction);
+        QLabel* panelTitle = nullptr;
+        for (QLabel* label : m_app->refraction->findChildren<QLabel*>(QStringLiteral("panelTitle"))) {
+            if (label->text() == QStringLiteral("Experiment controls")) {
+                panelTitle = label;
+                break;
+            }
+        }
+        QVERIFY(panelTitle);
+        QCOMPARE(panelTitle->font().family(), QStringLiteral("Inter"));
+        QCOMPARE(panelTitle->font().weight(), QFont::DemiBold);
+    }
     void arabicLayoutMirrorsShellAndBundledFontCoversArabic() {
         QVERIFY(QFile::exists(QStringLiteral(":/fonts/NotoSansArabic.ttf")));
         QVERIFY(QFile::exists(QStringLiteral(":/licenses/NotoSansArabic-OFL.txt")));
