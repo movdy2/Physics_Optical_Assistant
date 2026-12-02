@@ -250,6 +250,33 @@ private slots:
     }
     void cleanupTestCase() { m_app.reset(); }
 
+    void resultHierarchyLeadsWithAnswerAndCollapsesSupportingDetails() {
+        win().resize(1536, 864);
+        goTo(m_app->refraction);
+        auto* result = m_app->refraction->findChild<QLabel*>("lcdBig");
+        auto* detailsToggle = m_app->refraction->findChild<QToolButton*>("resultDetailsToggle");
+        auto* details = m_app->refraction->findChild<QWidget*>("resultDetails");
+        QVERIFY(result && detailsToggle && details);
+        QVERIFY(!result->text().isEmpty());
+        QVERIFY(result->isVisibleTo(m_app->refraction));
+        QVERIFY(!detailsToggle->isChecked());
+        QVERIFY(details->isHidden());
+        QVERIFY(result->font().pixelSize() >= 25);
+        click(detailsToggle);
+        QVERIFY(details->isVisibleTo(m_app->refraction));
+        QVERIFY(!details->findChildren<QLabel*>("regLine").isEmpty());
+        click(detailsToggle);
+        QVERIFY(details->isHidden());
+
+        goTo(m_app->michelson);
+        auto* nativeToggle = m_app->michelson->findChild<QToolButton*>("resultDetailsToggle");
+        auto* nativeDetails = m_app->michelson->findChild<QLabel*>("resultCardDetails");
+        QVERIFY(nativeToggle && nativeDetails);
+        QVERIFY(!nativeToggle->isChecked() && nativeDetails->isHidden());
+        click(nativeToggle);
+        QVERIFY(nativeDetails->isVisibleTo(m_app->michelson));
+    }
+
     void sqlitePreferencesShareTheApplicationUserDatabase() {
         SqliteSettings settings;
         settings.setValue(QStringLiteral("test/database-probe"), QStringLiteral("same-file"));
@@ -990,8 +1017,12 @@ private slots:
         auto* envelopeToggle = m_app->wave->findChild<QCheckBox*>("showEnvelopeToggle");
         auto* exactToggle = m_app->wave->findChild<QCheckBox*>("exactFormulaToggle");
         QVERIFY(doubleSlitCanvas && envelopeToggle && exactToggle);
-        auto* presets = m_app->wave->findChild<QToolButton*>("experimentFoldout");
+        auto* waveDiagramOptions = m_app->wave->findChild<QWidget*>("waveDiagramOptions");
         auto* waveControlsScroll = m_app->wave->findChild<QScrollArea*>("controlsScroll");
+        QVERIFY(waveDiagramOptions && waveControlsScroll);
+        QVERIFY(waveControlsScroll->widget()->isAncestorOf(waveDiagramOptions));
+        QVERIFY(waveDiagramOptions->findChild<QCheckBox*>("showEnvelopeToggle") == envelopeToggle);
+        auto* presets = m_app->wave->findChild<QToolButton*>("experimentFoldout");
         QVERIFY(presets && waveControlsScroll);
         waveControlsScroll->ensureWidgetVisible(presets);
         QApplication::processEvents();
@@ -1021,7 +1052,11 @@ private slots:
         QVERIFY(singleSlitCanvas);
         click(modeTab(m_app->singleSlit, "Envelope"));
         auto* envelopeOnly = m_app->singleSlit->findChild<QCheckBox*>("showEnvelopeOnly");
-        QVERIFY(envelopeOnly);
+        auto* singleSlitOptions = m_app->singleSlit->findChild<QWidget*>("singleSlitDiagramOptions");
+        auto* singleSlitControls = m_app->singleSlit->findChild<QScrollArea*>("controlsScroll");
+        QVERIFY(envelopeOnly && singleSlitOptions && singleSlitControls);
+        QVERIFY(singleSlitControls->widget()->isAncestorOf(singleSlitOptions));
+        QVERIFY(singleSlitOptions->findChild<QCheckBox*>("showEnvelopeOnly") == envelopeOnly);
         QTRY_VERIFY(singleSlitCanvas->input().envelope && !envelopeOnly->isHidden());
         click(envelopeOnly);
         QTRY_VERIFY(singleSlitCanvas->input().envelopeOnly);
@@ -1094,7 +1129,7 @@ private slots:
         QVERIFY(lens->backgroundGrid() && lens->antialiased());
         QVERIFY(lens->minimumWidth() >= 280);
         QTRY_VERIFY(lens->height() > lens->minimumHeight());
-        auto* rayControls = m_app->lenses->findChild<QWidget*>(QStringLiteral("lensRayControls"));
+        auto* rayControls = m_app->lenses->findChild<QWidget*>(QStringLiteral("lensDiagramOptions"));
         auto* controlsScroll = m_app->lenses->findChild<QScrollArea*>(QStringLiteral("lensesControlsScroll"));
         QVERIFY(rayControls && controlsScroll && controlsScroll->widget()->isAncestorOf(rayControls));
         const auto lensRayChecks = rayControls->findChildren<QCheckBox*>(QStringLiteral("rayToggle"));
@@ -1107,11 +1142,32 @@ private slots:
         click(parallelRay);
         QVERIFY(lens->showParallelRay());
         QVERIFY(!lens->isAncestorOf(rayControls));
+        auto* mirrorRayControls = m_app->lenses->findChild<QWidget*>(QStringLiteral("mirrorDiagramOptions"));
+        auto* lensesControlsScroll = m_app->lenses->findChild<QScrollArea*>(QStringLiteral("lensesControlsScroll"));
+        QVERIFY(mirrorRayControls && lensesControlsScroll);
+        QVERIFY(lensesControlsScroll->widget()->isAncestorOf(mirrorRayControls));
+        QVERIFY(mirrorRayControls->findChildren<QCheckBox*>(QStringLiteral("rayToggle")).size() == 2);
         for (MirrorCanvas* mirror : mirrors) {
             QVERIFY(mirror->backgroundGrid());
             QVERIFY(mirror->antialiased());
             QVERIFY(mirror->minimumWidth() >= 280);
         }
+        click(modeTab(m_app->lenses, "Mirror"));
+        QApplication::processEvents();
+        QVERIFY(mirrorRayControls->isVisibleTo(m_app->lenses));
+        bool testedDetailedMirrorToggle = false;
+        for (MirrorCanvas* mirror : mirrors) {
+            if (!mirror->isVisibleTo(m_app->lenses)) continue;
+            auto* mirrorParallel = mirrorRayControls->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
+            QVERIFY(mirrorParallel && mirror->showParallelRay());
+            click(mirrorParallel);
+            QVERIFY(!mirror->showParallelRay());
+            click(mirrorParallel);
+            QVERIFY(mirror->showParallelRay());
+            testedDetailedMirrorToggle = true;
+            break;
+        }
+        QVERIFY(testedDetailedMirrorToggle);
     }
 
     void refractionAndLensUncertaintiesRemainReachableWhenExpanded() {
@@ -1963,13 +2019,19 @@ private slots:
         QCOMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
         QApplication::processEvents();
         QVERIFY(win().activityLog()->item(0)->text().contains("فُتحت صفحة"));
+        auto* arabicDetailsToggle = m_app->refraction->findChild<QToolButton*>("resultDetailsToggle");
+        QVERIFY(arabicDetailsToggle);
+        if (!arabicDetailsToggle->isChecked()) click(arabicDetailsToggle);
+        QCOMPARE(arabicDetailsToggle->text(), QString("تفاصيل الحساب والملاحظات"));
+        QApplication::processEvents();
 
         bool hasArabicTirResult = false;
         int checkedRegisterLabels = 0;
         for (QLabel* label : m_app->refraction->findChildren<QLabel*>()) {
             const QString objectName = label->objectName();
-            if (!(objectName == "regTitle" || objectName == "regLine" || objectName == "regCaption" ||
-                  objectName == "regBig" || objectName == "regFoot") || !label->isVisibleTo(m_app->refraction)) continue;
+            if (!(objectName == "regTitle" || objectName == "regLine" || objectName == "regExtra" ||
+                  objectName == "regCaption" || objectName == "regBig" || objectName == "regFoot") ||
+                !label->isVisibleTo(m_app->refraction)) continue;
             ++checkedRegisterLabels;
             QVERIFY2(label->wordWrap(), qPrintable("Register label does not wrap: " + label->text()));
             if (objectName == "regTitle")
