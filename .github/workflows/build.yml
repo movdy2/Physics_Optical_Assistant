@@ -24,7 +24,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev \
+            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite \
             libgl1-mesa-dev libegl1-mesa-dev
 
       - name: Configure
@@ -165,7 +165,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev \
+            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite \
             libgl1-mesa-dev libegl1-mesa-dev
 
       - name: Configure sanitizer build

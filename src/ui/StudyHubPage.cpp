@@ -3,7 +3,7 @@
 #include "AppContext.h"
 #include "Components.h"
 #include "DiagramsPage.h"
-#include "JsonRepositories.h"
+#include "Repositories.h"
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
 #include "ThemeManager.h"
@@ -97,10 +97,11 @@ QString extractNoteSummary(const QString& source) {
 } // namespace
 
 StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote> studyNotes,
-                           AppContext* context, DiagramsPage* opticalSetups, QString notesFilePath, QWidget* parent)
+                           AppContext* context, DiagramsPage* opticalSetups, IStudyHubNotesStore* notesStore,
+                           QString notesDatabasePath, QWidget* parent)
     : BasePage("Study Hub", "Chapters, study notes and optical setups", context, parent),
       m_topics(std::move(topics)), m_studyMaterials(std::move(studyNotes)),
-      m_notesFilePath(std::move(notesFilePath)) {
+      m_notesFilePath(std::move(notesDatabasePath)), m_notesStore(notesStore) {
     // ---------------------------------------------------------------- Designer-defined Study Hub sections; chapter and note content is data-driven
     auto* studyHubFormHost = new QWidget;
     Ui::StudyHubPage ui;
@@ -220,7 +221,9 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_noteStatus = ui.studyHubNoteStatus;
     m_noteStatus->setObjectName("caption");
 
-    if (!loadStudyHubNotes(m_notesFilePath, m_studyNotes, &m_notesLoadError)) {
+    std::string notesError;
+    if (!m_notesStore || !m_notesStore->load(m_studyNotes, notesError)) {
+        m_notesLoadError = QString::fromStdString(notesError);
         m_notesLoadFailed = true;
         m_noteChapter->setEnabled(false);
         m_notesEditor->setReadOnly(true);
@@ -396,7 +399,8 @@ void StudyHubPage::showStudyMaterial(int row) {
 void StudyHubPage::loadCurrentNote() {
     if (!m_notesEditor || !m_noteSummaryEditor) return;
     const QString key = m_noteChapter ? m_noteChapter->currentData().toString() : QString();
-    const StudyHubNote note = m_studyNotes.value(key);
+    const auto storedNote = m_studyNotes.find(key.toStdString());
+    const StudyHubNote note = storedNote == m_studyNotes.end() ? StudyHubNote{} : storedNote->second;
     m_loadingNote = true;
     m_notesEditor->setPlainText(QString::fromStdString(note.text));
     m_noteSummaryEditor->setPlainText(QString::fromStdString(note.summary));
@@ -410,20 +414,26 @@ void StudyHubPage::loadCurrentNote() {
 void StudyHubPage::saveCurrentNote() {
     if (m_notesLoadFailed || !m_notesEditor || !m_noteSummaryEditor || m_loadedNoteKey.isEmpty()) return;
     const StudyHubNote note{m_notesEditor->toPlainText().toStdString(), m_noteSummaryEditor->toPlainText().toStdString()};
+    const std::string key = m_loadedNoteKey.toStdString();
+    const auto previous = m_studyNotes.find(key);
     if (note.text.empty() && note.summary.empty()) {
-        if (m_studyNotes.remove(m_loadedNoteKey) > 0) m_notesDirty = true;
-    } else if (!m_studyNotes.contains(m_loadedNoteKey) || m_studyNotes.value(m_loadedNoteKey) != note) {
-        m_studyNotes.insert(m_loadedNoteKey, note);
+        if (previous != m_studyNotes.end()) {
+            m_studyNotes.erase(previous);
+            m_notesDirty = true;
+        }
+    } else if (previous == m_studyNotes.end() || previous->second != note) {
+        m_studyNotes[key] = note;
         m_notesDirty = true;
     }
     if (!m_notesDirty) return;
-    QString error;
-    if (saveStudyHubNotes(m_notesFilePath, m_studyNotes, &error)) {
+    std::string error;
+    if (m_notesStore && m_notesStore->save(m_studyNotes, error)) {
         m_notesDirty = false;
         m_noteStatus->setText(QString("Saved notes ") + QFileInfo(m_notesFilePath).fileName());
     } else {
-        m_noteStatus->setText(QString(" ") + error);
-        emit m_ctx->message(QString(" ") + error);
+        const QString message = QString::fromStdString(error);
+        m_noteStatus->setText(QString(" ") + message);
+        emit m_ctx->message(QString(" ") + message);
     }
 }
 

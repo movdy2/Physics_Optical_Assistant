@@ -9,7 +9,7 @@
 #include <QPair>
 #include <QPalette>
 #include <QRegularExpression>
-#include <QSettings>
+#include "SqliteSettings.h"
 #include <QStringList>
 #include <QWidget>
 #include <QStyleFactory>
@@ -344,8 +344,8 @@ void ThemeManager::loadFonts() {
 }
 
 namespace {
-QSettings* settingsScope() {
-    static QSettings settings("PHY104", "PHY104OpticalAssistant");
+SqliteSettings* settingsScope() {
+    static SqliteSettings settings;
     return &settings;
 }
 

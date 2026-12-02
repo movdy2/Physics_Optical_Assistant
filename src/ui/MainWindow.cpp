@@ -6,10 +6,11 @@
 #include "LanguageManager.h"
 #include "ThemeManager.h"
 #include "JsonRepositories.h"
+#include "data/SqliteSettings.h"
+#include "data/SqliteUserStore.h"
 #include "ui_MainWindow.h"
 
 #include <QCloseEvent>
-#include <QSettings>
 #include <QActionGroup>
 #include <QMenu>
 #include <QPair>
@@ -393,7 +394,7 @@ void MainWindow::installShortcuts() {
         connect(shortcut, &QShortcut::activated, this, slot);
         m_shortcutKeys << key.toString(QKeySequence::NativeText);
     };
-    add(QKeySequence(QKeySequence::Save), [this] {                                           // Ctrl+S: write the .phy session
+    add(QKeySequence(QKeySequence::Save), [this] {                                           // Ctrl+S: write the SQLite session
         if (m_ctx->saveSession()) showMessage(QString(" ") + m_ctx->sessionFile);
     });
     add(QKeySequence(QKeySequence::Print), [this] { openReportPage(); });                     // Ctrl+P: the PDF report mode on Export
@@ -443,7 +444,8 @@ bool MainWindow::writeDiagnosticReport(const QString& path) const {
         QStringLiteral("Interface language: %1").arg(LanguageManager::instance().isArabic() ? "Arabic" : "English"),
         QStringLiteral("Theme: %1").arg(ThemeManager::instance().isDark() ? "Dark" : "Light"),
         QStringLiteral("Current page: %1").arg(pageName(currentPage())),
-        QStringLiteral(".phy session schema: %1").arg(kCurrentSessionFormatVersion),
+        QStringLiteral("SQLite database schema: %1; session payload schema: %2")
+            .arg(kCurrentUserDatabaseSchemaVersion).arg(kCurrentSessionFormatVersion),
         QStringLiteral("Saved calculation count: %1").arg(m_ctx ? m_ctx->log.savedCalculations() : 0),
         QStringLiteral("Privacy: this report excludes notes, experiment inputs, and filesystem paths.")
     };
@@ -580,7 +582,7 @@ void MainWindow::setCurrentPage(int index) {
     if (changed) {
         addActivity("Opened", pageName(index));
         if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(index))) {
-            QSettings settings(QStringLiteral("PHY104"), QStringLiteral("PHY104OpticalAssistant"));
+            SqliteSettings settings;
             if (!page->stateRestored()) page->restoreState(settings);
         }
     }
@@ -599,13 +601,13 @@ void MainWindow::refreshLanguageButton() {
 }
 
 void MainWindow::restoreLastPage() {
-    QSettings settings(QStringLiteral("PHY104"), QStringLiteral("PHY104OpticalAssistant"));
+    SqliteSettings settings;
     const int last = settings.value(QStringLiteral("ui/lastPage"), 0).toInt();
     if (last >= 0 && last < m_stack->count()) setCurrentPage(last);
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-    QSettings settings(QStringLiteral("PHY104"), QStringLiteral("PHY104OpticalAssistant"));
+    SqliteSettings settings;
     settings.setValue(QStringLiteral("ui/lastPage"), m_stack->currentIndex());
     // Persist every experiment page's bound field values so they survive a restart.
     for (int i = 0; i < m_stack->count(); ++i) {

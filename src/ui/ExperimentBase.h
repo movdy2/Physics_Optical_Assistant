@@ -2,7 +2,7 @@
 #include "BasePage.h"
 #include "ExperimentReports.h"
 
-#include <QSettings>
+#include "SqliteSettings.h"
 #include <vector>
 
 class QLabel;
@@ -25,7 +25,7 @@ class UnitField;
 ///   * bound input fields with the paused / last-valid pattern
 ///   * the right-side Results Panel and its two formatted result cards
 ///   * shared logic: send-to-notes, result-card updates, apply-issues
-///   * per-module field persistence via QSettings (saveState / restoreState)
+///   * per-module field persistence via SQLite preferences (saveState / restoreState)
 ///
 /// Concrete modules (Refraction, Lenses, Prisms, Wave, Newton's Rings, Michelson,
 /// Thin-Film, Grating, Single-Slit, Polarization, Thick Lens) inherit from it —
@@ -38,11 +38,11 @@ public:
 
     /// Persist every bound input field's current value under
     /// `ui/experimentState/<experiment>/<fieldId>`.
-    void saveState(QSettings& settings) const;
-    /// Restore every bound input field from QSettings. Only takes effect the first
+    void saveState(SqliteSettings& settings) const;
+    /// Restore every bound input field from SQLite preferences. Only takes effect the first
     /// time it is called for a given page instance (in-session edits are never
     /// clobbered by a later restore).
-    void restoreState(QSettings& settings);
+    void restoreState(SqliteSettings& settings);
     /// True once restoreState() has been applied for this instance.
     bool stateRestored() const { return m_stateRestored; }
 
