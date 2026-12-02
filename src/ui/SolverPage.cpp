@@ -121,21 +121,31 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
 
     // ============================================================ right: solver
     auto* right = new QVBoxLayout;
+    right->setContentsMargins(0, 0, 0, 0);
+    right->setSpacing(14);
 
     m_formulaName = new QLabel;
     m_formulaName->setObjectName("sectionTitle");
+    m_formulaName->setProperty("solverRole", QStringLiteral("formulaName"));
     m_formulaChapter = new QLabel;
     m_formulaChapter->setObjectName("muted");
+    m_formulaChapter->setProperty("solverRole", QStringLiteral("formulaCategory"));
     m_formulaLatex = new LatexWidget;
+    m_formulaLatex->setObjectName("formulaCard");
     m_formulaLatex->setCardStyle(true);                             // formula on a highlighted card
     m_formulaLatex->setPointSize(24);
 
     auto* hint = new QLabel("Fill in the known values and leave exactly <b>one</b> field empty. "
                             "Angles in degrees, lengths in metres (type 550*nm or 0.5*mm).");
     hint->setObjectName("muted");
+    hint->setProperty("solverRole", QStringLiteral("solverHint"));
     hint->setWordWrap(true);
 
     m_form = new QFormLayout;
+    m_form->setObjectName("solverFields");
+    m_form->setContentsMargins(0, 0, 0, 0);
+    m_form->setHorizontalSpacing(12);
+    m_form->setVerticalSpacing(12);
     m_form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
     auto* solveBtn = new QPushButton("Solve");
@@ -163,12 +173,14 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     right->addLayout(buttons);
     right->addWidget(m_status);
     right->addWidget(m_answer);
+    right->addStretch(1); // reserve surplus vertical room below the compact solver controls
 
     // ============================================================ root: resizable split
     m_splitter = new QSplitter(Qt::Horizontal);
     m_splitter->addWidget(browser);
 
     auto* rightContainer = new QFrame;
+    rightContainer->setObjectName("formulaSolverControls");
     rightContainer->setLayout(right);
     m_splitter->addWidget(rightContainer);
 
