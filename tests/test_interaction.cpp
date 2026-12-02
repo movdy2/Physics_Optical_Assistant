@@ -46,6 +46,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QFontMetrics>
+#include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
 #include <QLabel>
@@ -1069,6 +1070,37 @@ private slots:
     }
 
     // ------------------------------------------------------------------ formula solver, constants
+    void formulaSolverKeepsRelatedControlsTightlySpaced() {
+        win().resize(1536, 864);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("snell_law");
+        QApplication::processEvents();
+        auto* controls = m_app->solver->findChild<QFrame*>("formulaSolverControls");
+        auto* formula = m_app->solver->findChild<LatexWidget*>("formulaCard");
+        auto* form = m_app->solver->findChild<QFormLayout*>("solverFields");
+        QLabel *title = nullptr, *category = nullptr, *hint = nullptr;
+        for (QLabel* label : m_app->solver->findChildren<QLabel*>()) {
+            const QString role = label->property("solverRole").toString();
+            if (role == QLatin1String("formulaName")) title = label;
+            else if (role == QLatin1String("formulaCategory")) category = label;
+            else if (role == QLatin1String("solverHint")) hint = label;
+        }
+        QVERIFY(controls && title && category && formula && hint && form);
+        const auto gap = [controls](QWidget* upper, QWidget* lower) {
+            const int lowerTop = lower->mapTo(controls, QPoint(0, 0)).y();
+            const int upperBottom = upper->mapTo(controls, QPoint(0, upper->height())).y();
+            return lowerTop - upperBottom;
+        };
+        for (const auto [upper, lower] : {std::pair<QWidget*, QWidget*>{title, category}, {category, formula},
+                                          {formula, hint}}) {
+            QTRY_VERIFY_WITH_TIMEOUT(gap(upper, lower) >= 12 && gap(upper, lower) <= 16, 1500);
+        }
+        const int formGap = form->geometry().top() -
+                            (hint->mapTo(controls, QPoint(0, hint->height())).y());
+        QVERIFY2(formGap >= 12 && formGap <= 16,
+                 qPrintable(QStringLiteral("hint-to-fields gap is %1 px").arg(formGap)));
+    }
+
     void formulaSolverSolvesFromTheUi() {
         goTo(m_app->solver);
         m_app->solver->selectFormula("snell_law");
