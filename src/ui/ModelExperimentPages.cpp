@@ -128,7 +128,15 @@ ModeTabs* ModelPage::addTabs(const QStringList& tabs) {
 void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
                       int leftColumnWidth, int rightColumnWidth) {
     auto cols = addThreeColumns(leftColumnWidth, rightColumnWidth);
-    buildButtons(m_fieldLayout, hint);
+    auto* actionFooter = new QFrame(m_controls);
+    actionFooter->setObjectName("experimentActionFooter");
+    actionFooter->setFrameShape(QFrame::NoFrame);
+    actionFooter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* footerLayout = new QVBoxLayout(actionFooter);
+    footerLayout->setContentsMargins(8, 8, 8, 8);
+    footerLayout->setSpacing(4);
+    m_controls->body()->addWidget(actionFooter);
+    buildButtons(m_fieldLayout, hint, footerLayout);
     if (m_hint) {
         m_calc->setToolTip(m_hint->text());
         m_hint->hide();
