@@ -123,8 +123,10 @@ void GridCanvas::paintEvent(QPaintEvent*) {
         p.drawPath(majorLines);
     }
 
+    const QRectF area(rect());
     p.save();
-    paintDiagram(p, QRectF(rect()));
+    p.setClipRect(area, Qt::IntersectClip);
+    paintDiagram(p, area);
     p.restore();
 }
 
