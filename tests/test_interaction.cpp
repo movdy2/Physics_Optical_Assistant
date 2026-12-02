@@ -261,6 +261,36 @@ private slots:
     }
     void cleanupTestCase() { m_app.reset(); }
 
+    void experimentModeAndToggleStateSurviveLeavingAndReopeningPage() {
+        goTo(m_app->wave);
+        auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
+        auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
+        auto* source = m_app->wave->findChild<QComboBox*>();
+        QVERIFY(tabs && envelope && source && source->count() > 1);
+        source->setCurrentIndex(source->count() - 1);
+        auto* wavefronts = modeTab(m_app->wave, QStringLiteral("Wavefronts"));
+        QVERIFY(wavefronts);
+        if (!envelope->isChecked()) click(envelope);
+        click(wavefronts);
+        QCOMPARE(tabs->current(), 1);
+        QVERIFY(envelope->isChecked());
+
+        goTo(m_app->refraction); // leaving saves the current experiment state
+        m_app.reset();
+        m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+        win().resize(1280, 800);
+        win().show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        goTo(m_app->wave);
+        tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
+        envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
+        source = m_app->wave->findChild<QComboBox*>();
+        QVERIFY(tabs && envelope && source);
+        QCOMPARE(tabs->current(), 1);
+        QVERIFY(envelope->isChecked());
+        QCOMPARE(source->currentIndex(), source->count() - 1);
+    }
+
     void resultHierarchyLeadsWithAnswerAndCollapsesSupportingDetails() {
         win().resize(1536, 864);
         goTo(m_app->refraction);
@@ -721,6 +751,51 @@ private slots:
         QVERIFY(!fields.isEmpty());
         QVERIFY2(!fields.front()->edit()->accessibleName().trimmed().isEmpty(),
                  "experiment inputs need names associated with their visible labels");
+    }
+
+    void scaledCompactSidebarsRemainScrollableAndAccessibleInArabic() {
+        goTo(m_app->wave);
+        auto* scroll = m_app->wave->findChild<QScrollArea*>(QStringLiteral("controlsScroll"));
+        auto* footer = m_app->wave->findChild<QFrame*>(QStringLiteral("experimentActionFooter"));
+        auto* modeTabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
+        auto* calculate = findControl(m_app->wave, "calculate");
+        QVERIFY(scroll && footer && modeTabs && calculate);
+
+        for (const QString& scale : {QStringLiteral("125"), QStringLiteral("150")}) {
+            ThemeManager::setUiScaleMode(scale);
+            ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
+            for (const QSize& size : {QSize(1366, 768), QSize(1280, 720)}) {
+                win().resize(size);
+                QApplication::processEvents();
+                QVERIFY2(scroll->isVisibleTo(&win()), qPrintable(QStringLiteral("controls scroll hidden at %1% on %2x%3")
+                    .arg(scale).arg(size.width()).arg(size.height())));
+                QVERIFY(footer->isVisibleTo(&win()));
+                QVERIFY(calculate->isVisibleTo(&win()));
+                QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
+                scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+                QApplication::processEvents();
+                QVERIFY(scroll->verticalScrollBar()->value() == scroll->verticalScrollBar()->maximum());
+            }
+        }
+        ThemeManager::setUiScaleMode(QStringLiteral("auto"));
+        ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
+
+        chooseLanguage(UiLanguage::Arabic);
+        QCOMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
+        const auto modeButtons = modeTabs->findChildren<QPushButton*>(QStringLiteral("modeTab"));
+        QVERIFY(!modeButtons.isEmpty());
+        for (QPushButton* button : modeButtons) {
+            QVERIFY(button->focusPolicy() != Qt::NoFocus);
+            QVERIFY(!button->accessibleName().trimmed().isEmpty());
+            QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(button);
+            QVERIFY(accessible);
+            QVERIFY(!accessible->text(QAccessible::Name).trimmed().isEmpty());
+        }
+        auto* source = m_app->wave->findChild<QComboBox*>();
+        QVERIFY(source && !source->accessibleName().trimmed().isEmpty());
+        QCOMPARE(source->accessibleName(), QStringLiteral("إعداد المصدر"));
+        QVERIFY(source->focusPolicy() != Qt::NoFocus);
+        chooseLanguage(UiLanguage::English);
     }
 
     void diagnosticReportCanBeSavedWithoutIncludingUserContent() {

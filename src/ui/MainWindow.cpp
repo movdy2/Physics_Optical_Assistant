@@ -531,11 +531,17 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
 void MainWindow::setCurrentPage(int index) {
     if (index < 0 || index >= m_stack->count()) return;
     const bool changed = index != m_stack->currentIndex();
+    if (changed) {
+        if (auto* page = qobject_cast<ExperimentBase*>(m_stack->currentWidget())) {
+            SqliteSettings settings;
+            page->saveState(settings);
+        }
+    }
     m_stack->setCurrentIndex(index);
     m_diagnosticsButton->setVisible(qobject_cast<ExportPage*>(m_stack->widget(index)) != nullptr);
     for (const NavEntry& e : m_nav)
         if (e.page == index) { e.button->setChecked(true); break; }
-    // Restore this page's saved field values the first time it becomes visible.
+    // Restore this page's saved field values and control selections the first time it becomes visible.
     if (changed) {
         addActivity("Opened", pageName(index));
         if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(index))) {
