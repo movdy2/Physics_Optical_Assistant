@@ -133,7 +133,7 @@ QWidget* uncertaintyInputs(const std::vector<std::pair<QString, UnitField*>>& in
 // ============================================================================ Refraction & TIR
 RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Refraction & TIR", "Snell's law and the critical angle", "Refraction & TIR", ctx, parent) {
-    auto cols = addThreeColumns(330, 290);
+    auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
     makePanelBodyScrollable(controls, "refractionControlsScroll");
@@ -399,7 +399,7 @@ void RefractionPage::apply(bool record) {
 // ============================================================================ Lenses & Mirrors
 LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Lenses & Mirrors", "Gaussian optics · real-is-positive sign convention", "Lenses & Mirrors", ctx, parent) {
-    auto cols = addThreeColumns(330, 290);
+    auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
     makePanelBodyScrollable(controls, "lensesControlsScroll");
@@ -758,7 +758,7 @@ void LensesPage::apply(bool record) {
 // ============================================================================ Prisms
 PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Prisms", "Refraction through a prism · minimum deviation", "Prisms", ctx, parent) {
-    auto cols = addThreeColumns(330, 290);
+    auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
 
@@ -1072,7 +1072,7 @@ void PrismsPage::apply(bool record) {
 WavePage::WavePage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Wave Interference", "Young's double-slit · coherent monochromatic light", "Wave Interference", ctx, parent) {
     setCompactLayout();
-    auto cols = addThreeColumns(330, 290);
+    auto cols = addThreeColumns(330, 290, true);
     auto* row = qobject_cast<QHBoxLayout*>(content()->itemAt(content()->count() - 1)->layout());
     if (row) row->setSpacing(8);
     for (QVBoxLayout* column : {cols.left, cols.center, cols.right}) column->setSpacing(8);
