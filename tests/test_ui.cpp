@@ -63,6 +63,7 @@ int main(int argc, char** argv) {
     check(!LatexRenderer::validate("\\notacommand{x}"), "unknown command is rejected");
     check(!LatexRenderer::validate("\\frac{1}{2"), "missing brace is rejected");
     check(LatexRenderer::validate("\\frac{1}{s}+\\frac{1}{s'}=\\frac{1}{f}"), "thin lens equation is accepted");
+    check(LatexRenderer::validate("1.5492\\,\\mathrm{mm}"), "upright units with thin spacing are accepted");
     QFont font; font.setPointSize(14);
     const QPixmap pix = LatexRenderer::render("\\sqrt{\\frac{a}{b}}", font, Qt::white, 2.0);
     check(!pix.isNull() && pix.width() > 10 && pix.height() > 10, "LaTeX renders to a pixmap");
