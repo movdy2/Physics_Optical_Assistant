@@ -10,6 +10,9 @@
 
 #include <QCloseEvent>
 #include <QSettings>
+#include <QActionGroup>
+#include <QMenu>
+#include <QPair>
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -35,6 +38,7 @@
 #include <QStyle>
 #include <QTime>
 #include <QTimer>
+#include <QToolButton>
 
 #include <algorithm>
 #include <functional>
@@ -167,6 +171,18 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_diagnosticsButton->setAccessibleName("Save diagnostic report");
     m_diagnosticsButton->setToolTip("Save a privacy-conscious report to attach to a bug report.");
     m_diagnosticsButton->hide(); // Available from the Export page only.
+    m_settingsButton = new QToolButton(form.sidebarFooter);
+    m_settingsButton->setObjectName("settingsButton");
+    m_settingsButton->setIcon(Icons::get("settings", ThemeManager::instance().theme().text, ThemeManager::instance().theme().amber, 18));
+    m_settingsButton->setIconSize(QSize(18, 18));
+    m_settingsButton->setText(LanguageManager::instance().text("Settings"));
+    m_settingsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_settingsButton->setPopupMode(QToolButton::InstantPopup);
+    m_settingsButton->setCursor(Qt::PointingHandCursor);
+    m_settingsButton->setFocusPolicy(Qt::StrongFocus);
+    m_settingsButton->setAccessibleName(LanguageManager::instance().text("Settings"));
+    m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, and appearance settings."));
+    form.footerLayout->addWidget(m_settingsButton);
     refreshLanguageButton();
     auto* uiScaleLabel = new QLabel(QStringLiteral("UI scale"));
     uiScaleLabel->setObjectName("uiScaleLabel");
@@ -189,6 +205,106 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     statusBar()->addPermanentWidget(m_languageButton);
     statusBar()->addPermanentWidget(m_diagnosticsButton);
     statusBar()->addPermanentWidget(m_themeButton);
+
+    auto* settingsMenu = new QMenu(m_settingsButton);
+    settingsMenu->setObjectName("sidebarSettingsMenu");
+    auto* languageMenu = settingsMenu->addMenu(LanguageManager::instance().text("Interface language"));
+    languageMenu->setObjectName("settingsLanguageMenu");
+    auto* languageGroup = new QActionGroup(languageMenu);
+    languageGroup->setExclusive(true);
+    QAction* englishAction = languageMenu->addAction(LanguageManager::instance().text("English"));
+    QAction* arabicAction = languageMenu->addAction(LanguageManager::instance().text("Arabic"));
+    for (QAction* action : {englishAction, arabicAction}) {
+        action->setCheckable(true);
+        languageGroup->addAction(action);
+    }
+    englishAction->setData(QStringLiteral("en"));
+    arabicAction->setData(QStringLiteral("ar"));
+    connect(englishAction, &QAction::triggered, this, [this] {
+        if (LanguageManager::instance().isArabic()) m_languageButton->click();
+    });
+    connect(arabicAction, &QAction::triggered, this, [this] {
+        if (!LanguageManager::instance().isArabic()) m_languageButton->click();
+    });
+
+    auto* scaleMenu = settingsMenu->addMenu(LanguageManager::instance().text("Display scale"));
+    scaleMenu->setObjectName("settingsScaleMenu");
+    auto* scaleGroup = new QActionGroup(scaleMenu);
+    scaleGroup->setExclusive(true);
+    QList<QAction*> scaleActions;
+    const QList<QPair<QString, QString>> scaleOptions{{"Auto", "auto"}, {"100%", "100"}, {"125%", "125"}, {"150%", "150"}};
+    for (const auto& [label, mode] : scaleOptions) {
+        QAction* action = scaleMenu->addAction(LanguageManager::instance().text(label));
+        action->setCheckable(true);
+        action->setData(mode);
+        scaleGroup->addAction(action);
+        scaleActions.push_back(action);
+        connect(action, &QAction::triggered, this, [uiScaleSelector, mode] {
+            const int index = uiScaleSelector->findData(mode);
+            if (index >= 0) uiScaleSelector->setCurrentIndex(index);
+        });
+    }
+
+    auto* themeMenu = settingsMenu->addMenu(LanguageManager::instance().text("Appearance"));
+    themeMenu->setObjectName("settingsThemeMenu");
+    auto* themeGroup = new QActionGroup(themeMenu);
+    themeGroup->setExclusive(true);
+    QList<QMenu*> themeFamilies;
+    QList<QAction*> themeActions;
+    struct ThemeOption { QString family; QString label; QString id; };
+    const QList<ThemeOption> themeOptions{
+        {"Gruvbox", "Dark", "gruvbox-dark"}, {"Gruvbox", "Light", "gruvbox-light"},
+        {"Catppuccin", "Latte", "catppuccin-latte"}, {"Catppuccin", "Frappé", "catppuccin-frappe"},
+        {"Catppuccin", "Macchiato", "catppuccin-macchiato"}, {"Catppuccin", "Mocha", "catppuccin-mocha"},
+        {"Nord", "Dark", "nord-dark"}, {"Nord", "Light", "nord-light"},
+        {"Dracula", "Dark", "dracula-dark"}, {"Dracula", "Light", "dracula-light"},
+        {"Tokyo Night", "Dark", "tokyo-night-dark"}, {"Tokyo Night", "Light", "tokyo-night-light"},
+        {"Solarized", "Dark", "solarized-dark"}, {"Solarized", "Light", "solarized-light"}};
+    for (const ThemeOption& option : themeOptions) {
+        QMenu* familyMenu = nullptr;
+        for (QMenu* candidate : themeFamilies)
+            if (candidate->property("sourceLabel").toString() == option.family) { familyMenu = candidate; break; }
+        if (!familyMenu) {
+            familyMenu = themeMenu->addMenu(LanguageManager::instance().text(option.family));
+            familyMenu->setProperty("sourceLabel", option.family);
+            themeFamilies.push_back(familyMenu);
+        }
+        QAction* action = familyMenu->addAction(LanguageManager::instance().text(option.label));
+        action->setCheckable(true);
+        action->setData(option.id);
+        action->setProperty("sourceLabel", option.label);
+        themeGroup->addAction(action);
+        themeActions.push_back(action);
+        connect(action, &QAction::triggered, this, [id = option.id] { ThemeManager::instance().apply(*qApp, id); });
+    }
+    m_settingsButton->setMenu(settingsMenu);
+    const auto refreshSettingsMenu = [this, languageMenu, englishAction, arabicAction, scaleMenu, scaleActions,
+                                      scaleOptions, themeMenu, themeFamilies, themeActions] {
+        const bool arabic = LanguageManager::instance().isArabic();
+        languageMenu->setTitle(LanguageManager::instance().text("Interface language"));
+        englishAction->setText(LanguageManager::instance().text("English"));
+        arabicAction->setText(LanguageManager::instance().text("Arabic"));
+        englishAction->setChecked(!arabic);
+        arabicAction->setChecked(arabic);
+        scaleMenu->setTitle(LanguageManager::instance().text("Display scale"));
+        for (int i = 0; i < scaleActions.size(); ++i) {
+            scaleActions[i]->setText(LanguageManager::instance().text(scaleOptions[i].first));
+            scaleActions[i]->setChecked(scaleOptions[i].second == ThemeManager::uiScaleMode());
+        }
+        themeMenu->setTitle(LanguageManager::instance().text("Appearance"));
+        for (QMenu* familyMenu : themeFamilies) {
+            const QString source = familyMenu->property("sourceLabel").toString();
+            familyMenu->setTitle(LanguageManager::instance().text(source));
+        }
+        for (QAction* action : themeActions) {
+            action->setText(LanguageManager::instance().text(action->property("sourceLabel").toString()));
+            action->setChecked(action->data().toString() == ThemeManager::themeId());
+        }
+        m_settingsButton->setText(LanguageManager::instance().text("Settings"));
+        m_settingsButton->setAccessibleName(LanguageManager::instance().text("Settings"));
+        m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, and appearance settings."));
+    };
+    connect(settingsMenu, &QMenu::aboutToShow, this, refreshSettingsMenu);
 
     addActivity("Application ready");
     m_lastRunCount = ctx->log.savedCalculations();
@@ -246,6 +362,9 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         }
         refreshActivityLog();
         refreshLanguageButton();
+        m_settingsButton->setText(language.text("Settings"));
+        m_settingsButton->setAccessibleName(language.text("Settings"));
+        m_settingsButton->setToolTip(language.text("Open language, display, and appearance settings."));
         refreshStatus();
     });
     connect(m_themeButton, &QPushButton::clicked, this, [this] { emit themeToggled(!ThemeManager::instance().isDark()); });
@@ -259,6 +378,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this, applyWindowIcon] {
         refreshIcons();
         applyWindowIcon();
+        const Theme& theme = ThemeManager::instance().theme();
+        m_settingsButton->setIcon(Icons::get("settings", theme.text, theme.amber, 18));
         m_themeButton->setText(ThemeManager::instance().isDark() ? "☾ Dark" : "☀ Light");
     });
     auto* fullScreen = new QShortcut(QKeySequence(Qt::Key_F11), this);            // F11: toggle full screen
