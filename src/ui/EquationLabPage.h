@@ -51,7 +51,8 @@ private:
     LatexWidget* m_rendered;
     LatexWidget* m_result;
     LineChart* m_plot;
-    QLabel *m_position, *m_parse, *m_substitution;
+    QLabel *m_position, *m_parse;
+    LatexWidget* m_substitution;
     Panel *m_sourcePanel, *m_renderPanel, *m_varsPanel;
     QTableWidget* m_vars;
     QToolButton* m_keyboardToggle;

@@ -15,7 +15,7 @@ struct Theme {
     bool dark = true;
 
     // surfaces
-    QColor bg, sidebar, titleBar, card, cardHover, input, canvas, grid, border;
+    QColor bg, sidebar, titleBar, card, cardHover, input, canvas, grid, border, borderCard;
     QColor surface, surfaceHover;
 
     // text
@@ -63,6 +63,13 @@ public:
 
     /// The theme chosen in the last run (saved by apply(); read by main() before the UI is built).
     static bool storedDarkTheme();
+
+    /// User-selected scale mode: "auto", "100", "125", or "150" percent.
+    static QString uiScaleMode();
+    static void setUiScaleMode(const QString& mode);
+    /// Current effective UI scale; Auto delegates native display scaling to Qt.
+    static qreal uiScaleFactor();
+    static int scaled(int logicalPixels);
 
 signals:
     void themeChanged();

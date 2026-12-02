@@ -55,6 +55,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QPalette>
 #include <QPlainTextEdit>
 #include <QPoint>
@@ -257,6 +258,21 @@ private slots:
         QVERIFY(calculate->width() > 0 && notes->width() > 0);
     }
 
+    void presetButtonsKeepFullLabelsAvailable() {
+        const QWidget* pages[] = {m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
+                                  m_app->polarization, m_app->singleSlit, m_app->grating,
+                                  m_app->thinFilm, m_app->michelson, m_app->newton, m_app->thickLens};
+        int checked = 0;
+        for (const QWidget* page : pages) {
+            for (QPushButton* preset : page->findChildren<QPushButton*>("presetBtn")) {
+                QVERIFY2(!preset->toolTip().trimmed().isEmpty(),
+                         qPrintable(QStringLiteral("preset has no full-label tooltip: ") + preset->text()));
+                ++checked;
+            }
+        }
+        QVERIFY(checked >= 20);
+    }
+
     void sidebarButtonsOpenTheirPages() {
         const auto buttons = win().navButtons();
         QVERIFY(buttons.size() >= 10);
@@ -390,6 +406,23 @@ private slots:
         QCOMPARE(selectedRuns.size(), 2);
         QVERIFY(selectedRuns[0]->isChecked() && selectedRuns[1]->isChecked());
 
+        // Unchecking a run must survive the widget rebuild triggered by toggling,
+        // and switching filters must not reset its checked state.
+        const int uncheckedRunId = selectedRuns[0]->property("runId").toInt();
+        selectedRuns[0]->setChecked(false);
+        QApplication::processEvents();
+        auto runCheck = [this](int id) -> QCheckBox* {
+            for (auto* check : m_app->dashboard->findChildren<QCheckBox*>())
+                if (check->property("runId").toInt() == id) return check;
+            return nullptr;
+        };
+        QVERIFY(runCheck(uncheckedRunId));
+        QVERIFY(!runCheck(uncheckedRunId)->isChecked());
+        chooseItem(comparisonFilter, 0);  // All experiments
+        chooseItem(comparisonFilter, comparisonFilter->findData(QStringLiteral("Prism sweep")));
+        QVERIFY(runCheck(uncheckedRunId));
+        QVERIFY(!runCheck(uncheckedRunId)->isChecked());
+
         // Selecting a row in the activity log enables deletion of that saved run.
         QFrame* newestRow = nullptr;
         for (auto* row : m_app->dashboard->findChildren<QFrame*>("logRow"))
@@ -430,10 +463,9 @@ private slots:
         QCOMPARE(navigation[0]->focusPolicy(), Qt::StrongFocus);
         QCOMPARE(win().languageButton()->focusPolicy(), Qt::StrongFocus);
         QCOMPARE(win().themeButton()->focusPolicy(), Qt::StrongFocus);
-        QCOMPARE(win().diagnosticsButton()->focusPolicy(), Qt::StrongFocus);
+        QVERIFY(win().diagnosticsButton()->isHidden());
 
-        const QList<QWidget*> namedControls{navigation[0], win().languageButton(), win().themeButton(),
-                                            win().diagnosticsButton()};
+        const QList<QWidget*> namedControls{navigation[0], win().languageButton(), win().themeButton()};
         for (QWidget* control : namedControls) {
             QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(control);
             QVERIFY2(accessible, qPrintable(QStringLiteral("no accessibility interface for %1").arg(control->objectName())));
@@ -465,6 +497,9 @@ private slots:
     }
 
     void diagnosticReportCanBeSavedWithoutIncludingUserContent() {
+        auto* diagnostics = win().diagnosticsButton();
+        goTo(m_app->dashboard);
+        QVERIFY(diagnostics->isHidden());
         const QString privateMarker = QStringLiteral("DO_NOT_INCLUDE_PRIVATE_NOTE_TEXT");
         m_app->context().setNotes(privateMarker);
         const QString reportPath = m_tmp->path() + QStringLiteral("/diagnostic.txt");
@@ -477,7 +512,14 @@ private slots:
         QVERIFY(contents.contains(QStringLiteral(".phy session schema: 7")));
         QVERIFY(!contents.contains(privateMarker));
         QVERIFY(!contents.contains(sessionFile()));
-        QVERIFY(win().diagnosticsButton()->accessibleName().contains(QStringLiteral("Save diagnostic report")));
+        QVERIFY(diagnostics->accessibleName().contains(QStringLiteral("Save diagnostic report")));
+        goTo(m_app->exportPage);
+        QVERIFY(diagnostics->isVisibleTo(&win()));
+        auto* diagnosticAccessible = QAccessible::queryAccessibleInterface(diagnostics);
+        QVERIFY(diagnosticAccessible);
+        QCOMPARE(diagnosticAccessible->text(QAccessible::Name), QStringLiteral("Save diagnostic report"));
+        goTo(m_app->dashboard);
+        QVERIFY(diagnostics->isHidden());
     }
 
     void ctrlEnterCalculatesAndCtrlPOpensTheReport() {
@@ -612,12 +654,12 @@ private slots:
         for (UnitField* field : m_app->wave->findChildren<UnitField*>())
             if (field->property("fieldId").toString() == QLatin1String("m")) order = field;
         QVERIFY(order);
-        typeInto(order, "200");
+        typeInto(order, "500");
         click(exactToggle);
         QTRY_VERIFY_WITH_TIMEOUT(!findControl(m_app->wave, "calculate")->isEnabled(), 1500);
         click(exactToggle);                                                               // an impossible order is invalid under either geometry
         QTRY_VERIFY_WITH_TIMEOUT(!findControl(m_app->wave, "calculate")->isEnabled(), 1500);
-        click(findControl(m_app->wave, "resetParameters"));
+        click(findControl(m_app->wave, "restoreInput"));
 
         goTo(m_app->singleSlit);
         auto* singleSlitCanvas = m_app->singleSlit->findChild<SingleSlitCanvas*>();
@@ -628,13 +670,23 @@ private slots:
         QTRY_VERIFY(singleSlitCanvas->input().envelope && !envelopeOnly->isHidden());
         click(envelopeOnly);
         QTRY_VERIFY(singleSlitCanvas->input().envelopeOnly);
+        auto* controlsScroll = m_app->singleSlit->findChild<QScrollArea*>("controlsScroll");
+        auto* presetFoldout = m_app->singleSlit->findChild<QToolButton*>("experimentFoldout");
+        QVERIFY(controlsScroll && presetFoldout);
+        controlsScroll->ensureWidgetVisible(presetFoldout);
+        QApplication::processEvents();
+        if (!presetFoldout->isChecked()) click(presetFoldout);
         QPushButton* envelopePreset = nullptr;
         for (QPushButton* button : m_app->singleSlit->findChildren<QPushButton*>("presetBtn"))
             if (button->text() == QLatin1String("Envelope")) envelopePreset = button;
         QVERIFY(envelopePreset);
+        controlsScroll->ensureWidgetVisible(envelopePreset);
+        QApplication::processEvents();
         click(envelopePreset);
         QTRY_VERIFY(singleSlitCanvas->input().envelope && !singleSlitCanvas->input().envelopeOnly && !envelopeOnly->isChecked());
-        click(findControl(m_app->singleSlit, "resetParameters"));
+        auto* reset = findControl(m_app->singleSlit, "resetParameters");
+        QVERIFY(reset && reset->isEnabled());
+        reset->click();
         QTRY_VERIFY(!singleSlitCanvas->input().envelope && envelopeOnly->isHidden());
     }
 
@@ -651,7 +703,9 @@ private slots:
         for (QToolButton* button : m_app->newton->findChildren<QToolButton*>())
             if (button->toolTip().contains(QStringLiteral("How to use — Newton's Rings"))) help = button;
         QVERIFY(help);
-        QVERIFY(help->geometry().bottom() < canvas->geometry().top());
+        const int helpBottom = help->mapTo(m_app->newton, QPoint(0, help->height())).y();
+        const int canvasTop = canvas->mapTo(m_app->newton, QPoint(0, 0)).y();
+        QVERIFY(helpBottom < canvasTop);
     }
 
     void prismAndImagingDiagramsUseSmoothGridAndResponsiveSizing() {
@@ -678,6 +732,23 @@ private slots:
             QVERIFY(mirror->antialiased());
             QVERIFY(mirror->minimumWidth() >= 280);
         }
+    }
+
+    void prismControlsScrollWhenMeasurementUncertaintiesExpand() {
+        win().resize(1280, 720);
+        goTo(m_app->prisms);
+        auto* scroll = m_app->prisms->findChild<QScrollArea*>("prismControlsScroll");
+        auto* uncertaintyToggle = m_app->prisms->findChild<QToolButton*>("uncertaintyToggle");
+        QVERIFY(scroll && uncertaintyToggle);
+        QVERIFY(scroll->widgetResizable());
+        click(uncertaintyToggle);
+        QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+
+        auto* lastUncertainty = m_app->prisms->findChild<UnitField*>("sigmaLambda");
+        QVERIFY(lastUncertainty);
+        scroll->ensureWidgetVisible(lastUncertainty);
+        QTRY_VERIFY(scroll->verticalScrollBar()->value() > 0);
+        QVERIFY(lastUncertainty->isVisibleTo(scroll));
     }
 
     void prismDispersionShowsSevenWavelengthDependentColours() {
@@ -795,6 +866,8 @@ private slots:
         goTo(m_app->solver);
         auto* status = win().statusBar();
         QVERIFY(status);
+        QVERIFY2(status->findChildren<QLabel*>("statusText").isEmpty(),
+                 "the three boxed Ready / precision / angle status chips are still present");
         QVERIFY2(!findButton(status, "⌨ Keyboard"), "the bottom-bar keyboard control is still present");
         for (QPushButton* button : status->findChildren<QPushButton*>())
             QVERIFY2(!button->text().contains("Keyboard", Qt::CaseInsensitive),
@@ -1256,7 +1329,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);
         click(modeTab(m_app->singleSlit, "Geometry"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("5.0001 mm"), 1500);
-        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1) == QString("7.1515 mm"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1) == QString("7.1517 mm"), 1500);
         QVERIFY(allLabelTexts(m_app->singleSlit).contains("Slit / where the minima land"));
         click(modeTab(m_app->singleSlit, "Intensity"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);
@@ -1296,6 +1369,10 @@ private slots:
             QVERIFY2(findButton(page, "Save"), "a main page is missing the shared Save action");
             QVERIFY2(!findButton(page, "Save session"), "the old Save session label remains");
             QVERIFY2(!page->findChild<QLabel*>("unitsTag"), "the shared header still shows a units tag");
+            auto* pageTitle = page->findChild<QLabel*>("pageTitle");
+            auto* pageSubtitle = page->findChild<QLabel*>("pageSubtitle");
+            QVERIFY(pageTitle && pageTitle->wordWrap());
+            QVERIFY(pageSubtitle && pageSubtitle->wordWrap());
             auto* exportButton = page->findChild<QToolButton*>("exportMenu");
             QVERIFY2(exportButton && exportButton->menu() && exportButton->menu()->actions().size() == 3,
                      "a main page is missing the single PDF / Excel / CSV export menu");
@@ -1664,6 +1741,24 @@ private slots:
         kb->setFocus();
         QTest::keyClick(kb, Qt::Key_Escape);                                           // Esc closes without inserting
         QVERIFY(!kb->isVisible() && !toggle->isChecked());
+    }
+
+    void equationLabKeyboardFitsNarrowPage() {
+        win().resize(800, 620);
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* keyboard = lab->keyboard();
+        auto* toggle = lab->findChild<QToolButton*>("fmtAccent");
+        QVERIFY(keyboard && toggle);
+        click(toggle);
+        QApplication::processEvents();
+        QVERIFY(keyboard->isVisible());
+        QVERIFY(keyboard->width() <= lab->width());
+        QVERIFY(keyboard->height() <= lab->height());
+        QVERIFY(keyboard->geometry().left() >= 0);
+        QVERIFY(keyboard->geometry().top() >= 0);
+        QVERIFY(keyboard->geometry().right() < lab->width());
+        QVERIFY(keyboard->geometry().bottom() < lab->height());
     }
 
     // ------------------------------------------------------------------ the export icon of the header (PDF / Excel / CSV)

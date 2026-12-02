@@ -42,7 +42,7 @@ signals:
 protected:
     /// Controls (fixed width) | centre (stretch) | right column (fixed width), below the header.
     struct Columns { QVBoxLayout* left; QVBoxLayout* center; QVBoxLayout* right; };
-    Columns addThreeColumns(int leftWidth = 238, int rightWidth = 274);
+    Columns addThreeColumns(int leftWidth = 280, int rightWidth = 274);
     QVBoxLayout* content() const { return m_content; }
     /// Reduce shell whitespace for dense experiment workspaces while retaining the shared header.
     void setCompactLayout();

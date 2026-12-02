@@ -15,13 +15,17 @@
 #include <QComboBox>
 #include <QEvent>
 #include <QFrame>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPalette>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QSizePolicy>
 #include <QToolButton>
 #include <QMenu>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -70,16 +74,26 @@ public:
 
         m_experiment = new QLabel;
         m_experiment->setObjectName("logExperiment");
-        m_experiment->setWordWrap(true);
+        m_experiment->setWordWrap(false);
+        m_experiment->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
         m_result = new QLabel;
         m_result->setObjectName("logResult");
         m_result->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        m_result->setWordWrap(false);
         m_result->setMinimumWidth(70);
 
         m_status = new QLabel("●");
         m_status->setObjectName("logStatus");
-        m_status->setMinimumWidth(16);
+        m_status->setMinimumWidth(ThemeManager::scaled(16));
+        const auto refreshScaledWidths = [this] {
+            m_run->setMinimumWidth(ThemeManager::scaled(34));
+            m_result->setMinimumWidth(ThemeManager::scaled(70));
+            m_status->setMinimumWidth(ThemeManager::scaled(16));
+            updateGeometry();
+        };
+        refreshScaledWidths();
+        connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshScaledWidths);
 
         l->addWidget(m_run);
         l->addWidget(m_experiment, 1);
@@ -88,8 +102,16 @@ public:
     }
 
     void setRun(const QString& text) { m_run->setText(text); }
-    void setExperiment(const QString& text) { m_experiment->setText(text); }
-    void setResult(const QString& text) { m_result->setText(text); }
+    void setExperiment(const QString& text) {
+        m_experimentText = text;
+        m_experiment->setToolTip(text);
+        updateElidedText();
+    }
+    void setResult(const QString& text) {
+        m_resultText = text;
+        m_result->setToolTip(text);
+        updateElidedText();
+    }
     void setValid(bool valid) {
         QPalette pal = m_status->palette();
         pal.setColor(QPalette::WindowText, valid ? ThemeManager::instance().theme().lime : ThemeManager::instance().theme().error);
@@ -98,12 +120,29 @@ public:
     QString runId() const { return m_runId; }
     void setRunId(const QString& id) { m_runId = id; }
 
+protected:
+    void resizeEvent(QResizeEvent* event) override {
+        QFrame::resizeEvent(event);
+        updateElidedText();
+        // Let the row layout assign its new child geometries before measuring labels.
+        QTimer::singleShot(0, this, [this] { updateElidedText(); });
+    }
+
 private:
+    void updateElidedText() {
+        m_experiment->setText(QFontMetrics(m_experiment->font()).elidedText(
+            m_experimentText, Qt::ElideRight, std::max(0, m_experiment->contentsRect().width())));
+        m_result->setText(QFontMetrics(m_result->font()).elidedText(
+            m_resultText, Qt::ElideLeft, std::max(0, m_result->contentsRect().width())));
+    }
+
     QLabel* m_run;
     QLabel* m_experiment;
     QLabel* m_result;
     QLabel* m_status;
     QString m_runId;
+    QString m_experimentText;
+    QString m_resultText;
 };
 
 } // namespace
@@ -115,7 +154,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     //   left (fixed): activity log sidebar
     //   center (flex): featured experiments + browse all
     //   right (fixed): lab notebook + recent export
-    auto cols = addThreeColumns(260, 260);
+    auto cols = addThreeColumns(300, 290);
 
     // ===================================================================== left: Designer-defined activity panel with data-driven log rows
     auto* logPanel = new QFrame;
@@ -166,6 +205,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     for (int i = 0; i < 4; ++i) {
         QFrame* card = featureCards[i];
         card->setObjectName("cardHot");
+        card->setMaximumHeight(180);
         card->setCursor(Qt::PointingHandCursor);
         card->installEventFilter(this);
         for (QWidget* child : card->findChildren<QWidget*>()) {
@@ -176,6 +216,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
         titles[i]->setObjectName("cardTitle");
         descriptions[i]->setObjectName("cardText");
         results[i]->setObjectName("cardResult");
+        results[i]->setProperty("dashboardElide", true);
         auto* previewIcon = new PreviewIcon(kCards[i].kind);
         previewIcon->setCursor(Qt::PointingHandCursor);
         previewIcon->installEventFilter(this);
@@ -308,6 +349,13 @@ void DashboardPage::refreshLog() {
 }
 
 bool DashboardPage::eventFilter(QObject* obj, QEvent* event) {
+    if (event->type() == QEvent::Resize) {
+        if (auto* label = qobject_cast<QLabel*>(obj); label && label->property("dashboardElide").toBool()) {
+            const QString fullText = label->property("dashboardFullText").toString();
+            label->setText(QFontMetrics(label->font()).elidedText(
+                fullText, Qt::ElideRight, std::max(0, label->contentsRect().width())));
+        }
+    }
     if (event->type() == QEvent::MouseButtonRelease) {
         auto* widget = qobject_cast<QWidget*>(obj);
         auto* mouse = static_cast<QMouseEvent*>(event);
@@ -369,7 +417,11 @@ void DashboardPage::refresh() {
     int series = 0;
     for (int i = 0; i < 4; ++i) {
         const Snapshot* snap = m_ctx->log.snapshot(kCards[i].experiment);
-        m_results[i]->setText(snap ? QString::fromStdString(snap->headline) : "—");
+        const QString headline = snap ? QString::fromStdString(snap->headline) : QStringLiteral("—");
+        m_results[i]->setProperty("dashboardFullText", headline);
+        m_results[i]->setToolTip(headline);
+        m_results[i]->setText(QFontMetrics(m_results[i]->font()).elidedText(
+            headline, Qt::ElideRight, std::max(0, m_results[i]->contentsRect().width())));
         if (snap && !snap->series.rows.empty()) ++series;
     }
     m_seriesValue->setText(QString::number(series).rightJustified(2, '0'));
@@ -410,19 +462,26 @@ ChartSeries DashboardPage::seriesToChart(const DataSeries& s, const QColor& colo
 }
 
 void DashboardPage::refreshComparison() {
-    // Clear existing checkboxes.
-    qDeleteAll(m_runCheckboxes);
-    m_runCheckboxes.clear();
+    for (auto it = m_runCheckboxes.cbegin(); it != m_runCheckboxes.cend(); ++it)
+        if (it.value()) m_runSelections.insert(it.key(), it.value()->isChecked());
+    const QString previousFilter = m_comparisonFilter->currentData().toString();
 
-    // Clear existing run list widgets (keep the stretch at the end).
+    // Remove each checkbox from the layout before deleting it; deleting from both
+    // the map and layout would leave stale layout items (and risk a double delete).
     while (m_runListLayout->count() > 1) {
         auto* item = m_runListLayout->takeAt(0);
-        if (item->widget()) delete item->widget();
+        if (QWidget* widget = item->widget()) delete widget;
         delete item;
     }
+    m_runCheckboxes.clear();
 
     const auto runs = m_ctx->log.runs();
-    const QString filter = m_comparisonFilter->currentData().toString();
+    std::set<int> currentRunIds;
+    for (const auto& run : runs) currentRunIds.insert(run.id);
+    for (auto it = m_runSelections.begin(); it != m_runSelections.end();) {
+        if (!currentRunIds.contains(it.key())) it = m_runSelections.erase(it);
+        else ++it;
+    }
 
     // Rebuild the experiment filter dropdown (keep "All experiments").
     m_comparisonFilter->blockSignals(true);
@@ -431,7 +490,12 @@ void DashboardPage::refreshComparison() {
     for (const auto& r : runs) experiments.insert(r.experiment);
     for (const auto& e : experiments)
         m_comparisonFilter->addItem(QString::fromUtf8(e.c_str()), QString::fromUtf8(e.c_str()));
+    if (!previousFilter.isEmpty()) {
+        const int previousIndex = m_comparisonFilter->findData(previousFilter);
+        if (previousIndex >= 0) m_comparisonFilter->setCurrentIndex(previousIndex);
+    }
     m_comparisonFilter->blockSignals(false);
+    const QString filter = m_comparisonFilter->currentData().toString();
 
     // Filter runs.
     std::vector<const RunRecord*> filtered;
@@ -457,10 +521,15 @@ void DashboardPage::refreshComparison() {
         const QString label = QString("%1 · %2")
                                   .arg(QString::fromStdString(SessionLog::runLabel(r->id)))
                                   .arg(QString::fromStdString(r->description));
-        cb->setText(label);
-        cb->setChecked(true);  // default: show all
+        cb->setText(QFontMetrics(cb->font()).elidedText(label, Qt::ElideRight, 240));
+        cb->setToolTip(label);
+        cb->setChecked(m_runSelections.value(r->id, true));
+        m_runSelections.insert(r->id, cb->isChecked());
         cb->setProperty("runId", r->id);
-        connect(cb, &QCheckBox::toggled, this, &DashboardPage::refreshComparison);
+        connect(cb, &QCheckBox::toggled, this, [this] {
+            // Defer rebuilding so a checkbox is never destroyed inside its own toggled signal.
+            QTimer::singleShot(0, this, &DashboardPage::refreshComparison);
+        });
         m_runListLayout->insertWidget(m_runListLayout->count() - 1, cb);
         m_runCheckboxes.insert(r->id, cb);
 
@@ -493,9 +562,10 @@ void DashboardPage::refreshComparison() {
         }
         const double xPad = (xMax - xMin) * 0.05;
         const double yPad = (yMax - yMin) * 0.05;
-        m_comparisonChart->setAxes(xMin - xPad, xMax + xPad, 4, 2,
+        // The comparison chart sits in a narrow sidebar; fewer, shorter ticks stay legible there.
+        m_comparisonChart->setAxes(xMin - xPad, xMax + xPad, 3, 1,
                                    QString::fromUtf8(filtered.front()->series.headers[0]),
-                                   yMin - yPad, yMax + yPad, 4, 2,
+                                   yMin - yPad, yMax + yPad, 3, 1,
                                    QString::fromUtf8(filtered.front()->series.headers[1]));
     } else {
         m_comparisonChart->setAxes(0, 1, 4, 2, "X", 0, 1, 4, 2, "Y");
