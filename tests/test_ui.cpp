@@ -106,6 +106,10 @@ int main(int argc, char** argv) {
     }
     ThemeManager::loadFonts();
     check(QFontDatabase::families().contains("Inter") && QFontDatabase::families().contains("JetBrains Mono"), "bundled fonts Inter + JetBrains Mono load");
+    QFontDatabase fontDatabase;
+    check(QFile::exists(":/fonts/Inter-SemiBold.otf") && fontDatabase.styles("Inter").contains("SemiBold") &&
+              fontDatabase.weight("Inter", "SemiBold") == QFont::DemiBold,
+          "bundled Inter SemiBold face is registered at weight 600");
     check(QFontDatabase::families().contains("Noto Sans Arabic"), "bundled Noto Sans Arabic fallback loads");
     check(QFile::exists(":/licenses/NotoSansArabic-OFL.txt"), "Noto Sans Arabic OFL license is embedded");
     for (const char* icon : {"layout-dashboard", "split", "focus", "triangle", "waves", "notebook-pen", "file-spreadsheet", "scan-line", "arrow-up-right", "sigma", "calculator", "ruler", "image", "download", "printer", "slit", "aperture"})
