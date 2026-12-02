@@ -6,6 +6,7 @@
 #include <QComboBox>
 #include <QEvent>
 #include <QFile>
+#include <QGuiApplication>
 #include <QGroupBox>
 #include <QHash>
 #include <QJsonDocument>
@@ -541,19 +542,23 @@ LanguageManager& LanguageManager::instance() {
     return manager;
 }
 
+void LanguageManager::applyLayoutDirection() {
+    QGuiApplication::setLayoutDirection(isArabic() ? Qt::RightToLeft : Qt::LeftToRight);
+}
+
 void LanguageManager::install(QApplication& app) {
     if (m_app && m_app != &app) m_app->removeEventFilter(this);
     m_app = &app;
     const QString saved = languageSettings()->value("ui/language", "en").toString().toLower();
     m_language = saved == "ar" ? UiLanguage::Arabic : UiLanguage::English;
     app.installEventFilter(this);
-    app.setLayoutDirection(isArabic() ? Qt::RightToLeft : Qt::LeftToRight);
+    applyLayoutDirection();
 }
 
 void LanguageManager::setLanguage(UiLanguage language) {
     m_language = language;
     languageSettings()->setValue("ui/language", isArabic() ? "ar" : "en");
-    if (m_app) m_app->setLayoutDirection(isArabic() ? Qt::RightToLeft : Qt::LeftToRight);
+    applyLayoutDirection();
 }
 
 QString LanguageManager::text(const QString& source) const {
@@ -771,7 +776,7 @@ void LanguageManager::translateWidget(QWidget* widget) {
 
 void LanguageManager::apply(QWidget* root) {
     if (!root) return;
-    if (m_app) m_app->setLayoutDirection(isArabic() ? Qt::RightToLeft : Qt::LeftToRight);
+    applyLayoutDirection();
     root->setLayoutDirection(isArabic() ? Qt::RightToLeft : Qt::LeftToRight);
     m_applying = true;
     translateWidget(root);

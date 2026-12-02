@@ -29,6 +29,7 @@
 #include "ui/VirtualKeyboard.h"
 
 #include <QApplication>
+#include <QGuiApplication>
 #include <QAccessible>
 #include <QAction>
 #include <QColor>
@@ -198,7 +199,10 @@ class InteractionTest : public QObject {
 private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        LanguageManager::instance().setLanguage(UiLanguage::English);
+        QGuiApplication::setLayoutDirection(Qt::RightToLeft); // emulate an Arabic OS locale
         LanguageManager::instance().install(*qApp);
+        QCOMPARE(QGuiApplication::layoutDirection(), Qt::LeftToRight);
         ThemeManager::loadFonts();
     }
     void init() {
@@ -244,7 +248,13 @@ private slots:
     }
 
     void experimentActionsHaveCompactReadableLabels() {
+        win().resize(1536, 864);
         goTo(m_app->refraction);
+        auto* controlsColumn = m_app->refraction->findChild<QWidget*>("firstColumn");
+        QVERIFY(controlsColumn);
+        QTRY_VERIFY(controlsColumn->width() >= 330);
+        for (QLineEdit* input : m_app->refraction->findChildren<QLineEdit*>("numberEdit"))
+            QTRY_VERIFY(input->width() >= 100);
         auto* calculate = findControl(m_app->refraction, "calculate");
         auto* notes = m_app->refraction->findChild<QPushButton*>("sendToNotes");
         auto* chart = m_app->refraction->findChild<LineChart*>();
@@ -263,10 +273,19 @@ private slots:
                                   m_app->thinFilm, m_app->michelson, m_app->newton, m_app->thickLens};
         int checked = 0;
         for (const QWidget* page : pages) {
-            for (QPushButton* preset : page->findChildren<QPushButton*>("presetBtn")) {
+            const auto presets = page->findChildren<QPushButton*>("presetBtn");
+            for (QPushButton* preset : presets) {
                 QVERIFY2(!preset->toolTip().trimmed().isEmpty(),
                          qPrintable(QStringLiteral("preset has no full-label tooltip: ") + preset->text()));
+                QVERIFY2(!preset->isVisibleTo(page),
+                         qPrintable(QStringLiteral("preset is not initially collapsed: ") + preset->text()));
                 ++checked;
+            }
+            if (!presets.isEmpty()) {
+                bool hasCollapsedPresetGroup = false;
+                for (QToolButton* foldout : page->findChildren<QToolButton*>("experimentFoldout"))
+                    if (foldout->text() == QLatin1String("Presets") && !foldout->isChecked()) hasCollapsedPresetGroup = true;
+                QVERIFY2(hasCollapsedPresetGroup, "page with presets must provide a collapsed Presets foldout");
             }
         }
         QVERIFY(checked >= 20);
@@ -338,7 +357,8 @@ private slots:
         go(0);
         auto* centerColumn = m_app->dashboard->findChild<QWidget*>("centerColumn");
         auto* dashboardCenter = m_app->dashboard->findChild<QWidget*>("dashboardCenter");
-        auto* metrics = m_app->dashboard->findChild<QFrame*>("metricExperimentsCard");
+        auto* experimentCount = m_app->dashboard->findChild<QLabel*>("experimentCount");
+        auto* metrics = experimentCount ? qobject_cast<QFrame*>(experimentCount->parentWidget()) : nullptr;
         QVERIFY(centerColumn && dashboardCenter && metrics);
         QTRY_VERIFY(dashboardCenter->height() > 300);
         const int contentTop = dashboardCenter->mapTo(centerColumn, QPoint(0, 0)).y();
@@ -642,6 +662,9 @@ private slots:
         auto* envelopeToggle = m_app->wave->findChild<QCheckBox*>("showEnvelopeToggle");
         auto* exactToggle = m_app->wave->findChild<QCheckBox*>("exactFormulaToggle");
         QVERIFY(doubleSlitCanvas && envelopeToggle && exactToggle);
+        auto* presets = m_app->wave->findChild<QToolButton*>("experimentFoldout");
+        QVERIFY(presets);
+        if (!presets->isChecked()) click(presets);
         auto* doubleSlitEnvelopePreset = findButton(m_app->wave, "Envelope");
         QVERIFY(doubleSlitEnvelopePreset);
         click(doubleSlitEnvelopePreset);
@@ -751,8 +774,9 @@ private slots:
             click(toggle);
             QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
             scroll->ensureWidgetVisible(lastUncertainty);
-            QTRY_VERIFY(scroll->verticalScrollBar()->value() > 0);
-            QVERIFY(lastUncertainty->isVisibleTo(scroll));
+            QTRY_VERIFY(lastUncertainty->isVisibleTo(scroll));
+            QTRY_VERIFY(scroll->viewport()->rect().contains(
+                QRect(lastUncertainty->mapTo(scroll->viewport(), QPoint(0, 0)), lastUncertainty->size())));
         }
     }
 
@@ -769,8 +793,9 @@ private slots:
         auto* lastUncertainty = m_app->prisms->findChild<UnitField*>("sigmaLambda");
         QVERIFY(lastUncertainty);
         scroll->ensureWidgetVisible(lastUncertainty);
-        QTRY_VERIFY(scroll->verticalScrollBar()->value() > 0);
-        QVERIFY(lastUncertainty->isVisibleTo(scroll));
+        QTRY_VERIFY(lastUncertainty->isVisibleTo(scroll));
+        QTRY_VERIFY(scroll->viewport()->rect().contains(
+            QRect(lastUncertainty->mapTo(scroll->viewport(), QPoint(0, 0)), lastUncertainty->size())));
     }
 
     void prismDispersionShowsSevenWavelengthDependentColours() {
@@ -1437,7 +1462,7 @@ private slots:
                  "English experiment columns should place controls before results");
 
         click(win().languageButton());
-        QTRY_COMPARE_WITH_TIMEOUT(qApp->layoutDirection(), Qt::RightToLeft, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(), Qt::RightToLeft, 1500);
         QApplication::processEvents();
         QCOMPARE(win().layoutDirection(), Qt::RightToLeft);
         const QRect rtlSidebar = boundsInWindow(sidebar);
@@ -1467,7 +1492,7 @@ private slots:
 
         click(language);
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
-        QCOMPARE(qApp->layoutDirection(), Qt::RightToLeft);
+        QCOMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
         QCOMPARE(language->text(), QString("English"));
         QCOMPARE(language->accessibleName(), QString("التبديل إلى الإنجليزية"));
         QCOMPARE(qApp->font().families(), englishUiFontStack);
@@ -1489,12 +1514,12 @@ private slots:
         go(0);
         click(language);
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
-        QCOMPARE(qApp->layoutDirection(), Qt::LeftToRight);
+        QCOMPARE(QGuiApplication::layoutDirection(), Qt::LeftToRight);
         goTo(m_app->refraction);
         click(findButton(m_app->refraction, "TIR"));
         click(language);
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
-        QCOMPARE(qApp->layoutDirection(), Qt::RightToLeft);
+        QCOMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
         QApplication::processEvents();
         QVERIFY(win().activityLog()->item(0)->text().contains("فُتحت صفحة"));
 
@@ -1529,7 +1554,7 @@ private slots:
         go(0);
         click(language);
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
-        QCOMPARE(qApp->layoutDirection(), Qt::LeftToRight);
+        QCOMPARE(QGuiApplication::layoutDirection(), Qt::LeftToRight);
         QCOMPARE(language->text(), QString("العربية"));
         QCOMPARE(language->accessibleName(), QString("Switch to Arabic"));
         QVERIFY(win().activityLog()->item(0)->text().contains("Opened"));
