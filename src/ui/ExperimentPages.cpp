@@ -970,7 +970,7 @@ void PrismsPage::apply(bool record) {
     in.dnMediumDlambda = wavelengthSlope(m_surround);
     m_materialLabel->setText(QString("Prism material · n = %1").arg(in.nPrism, 0, 'f', 3));
     m_surroundLabel->setText(QString("Surrounding medium · n = %1").arg(in.nMedium, 0, 'f', 3));
-    m_diagram->setTitle(in.dispersion ? "Prism ray path · visible spectrum" : "Prism ray path");
+    m_diagram->setTitle(in.dispersion ? "Prism ray path · spectrum" : "Prism ray path");
     setPanels(m_diagram, m_chartPanel, m_results,
               in.dispersion ? "7 COLOURS · 400–700 NM" : "SYMMETRIC PASSAGE", "");
 
@@ -1092,6 +1092,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     f->setSpacing(6);
     controlsScroll->setWidget(controlsContent);
     controls->body()->addWidget(controlsScroll, 1);
+    m_view->setObjectName("waveModeTabs");
+    controls->body()->addWidget(m_view);
     f->addWidget(labeled("Source preset", m_source));
     m_source->setToolTip("Choose a standard light source preset (wavelength), or Custom to enter λ manually.");
     f->addWidget(labeled("Wavelength · λ", m_lambda));
@@ -1114,9 +1116,16 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_chkExact->setToolTip("Use the exact formula y = L·tan(asin(mλ/d)) instead of the small-angle approximation y ≈ L·mλ/d.");
     f->addWidget(m_chkEnvelope);
     m_chkEnvelope->setToolTip("Show the single-slit diffraction envelope that modulates the double-slit interference pattern.");
-    f->addWidget(m_view);
     m_view->setToolTip("Intensity: show the screen intensity profile.  Wavefronts: show the Huygens wavefront schematic.");
-    buildButtons(f, "Small angles: y ≈ Lθ. Ideal narrow slits.");
+    auto* actionFooter = new QFrame(controls);
+    actionFooter->setObjectName("experimentActionFooter");
+    actionFooter->setFrameShape(QFrame::NoFrame);
+    actionFooter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* footerLayout = new QVBoxLayout(actionFooter);
+    footerLayout->setContentsMargins(8, 8, 8, 8);
+    footerLayout->setSpacing(4);
+    controls->body()->addWidget(actionFooter);
+    buildButtons(f, "Small angles: y ≈ Lθ. Ideal narrow slits.", footerLayout);
 
     // ---- Preset scenarios ---
     auto* presetGrid = new QGridLayout;

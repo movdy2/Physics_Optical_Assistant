@@ -87,6 +87,9 @@ Panel::Panel(const QString& title, const QString& meta, QWidget* parent) : QFram
     m_body = form.bodyLayout;
     m_title->setText(title);
     m_meta->setText(meta.toUpper());
+    m_meta->setWordWrap(false);
+    m_meta->setMinimumWidth(0);
+    m_meta->setToolTip(meta);
 }
 QVBoxLayout* Panel::body() const {
     if (!m_body) {
@@ -107,12 +110,12 @@ void Panel::addHeaderWidget(QWidget* widget) {
     if (!header) return;
     widget->setObjectName("panelHeaderAction");
     widget->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    header->insertWidget(header->count() > 0 ? header->count() - 1 : 0, widget, 0, Qt::AlignVCenter);
+    header->addWidget(widget, 0, Qt::AlignVCenter);
 }
 
 void Panel::setMeta(const QString& meta, const QString& tooltip) {
     m_meta->setText(meta.toUpper());
-    m_meta->setToolTip(tooltip);
+    m_meta->setToolTip(tooltip.isEmpty() ? meta : tooltip);
 }
 void Panel::setTitle(const QString& title) { m_title->setText(title); m_title->setWordWrap(true); m_title->setMinimumWidth(0); }
 
@@ -120,12 +123,15 @@ void Panel::setTitle(const QString& title) { m_title->setText(title); m_title->s
 UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     Ui::UnitField form;
     form.setupUi(this);
+    m_shell = form.inputShell;
+    m_shell->setObjectName("inputShell");
     m_edit = form.numberEdit;
     m_edit->setMinimumWidth(100);
     m_unit = form.unitLabel;
+    m_unit->setObjectName("unit");
+    m_unit->setVisible(!unit.isEmpty());
     m_arrows = form.spinnerControls;
     m_pasteBtn = form.pasteButton;
-    m_unit->setObjectName("unit");
     m_unit->setText(unit);
 
     m_edit->installEventFilter(this);
@@ -199,7 +205,10 @@ void UnitField::setValue(double v, int decimals) {
 }
 QString UnitField::text() const { return m_edit->text(); }
 void UnitField::setText(const QString& t) { m_edit->setText(t); }
-void UnitField::setUnit(const QString& u) { m_unit->setText(u); }
+void UnitField::setUnit(const QString& u) {
+    m_unit->setText(u);
+    m_unit->setVisible(!u.isEmpty());
+}
 QString UnitField::unit() const { return m_unit->text(); }
 
 void UnitField::setSpinner(bool on, double stepSize) {
@@ -224,19 +233,23 @@ void UnitField::setError(bool on, const QString& message) {
     const bool changed = on != m_error;
     m_error = on;
     setProperty("error", on);
+    m_shell->setProperty("error", on);
     if (changed) repolish();
     emit errorTextChanged(on ? message : QString());
 }
 
 void UnitField::repolish() {
-    style()->unpolish(this);
-    style()->polish(this);
+    m_shell->style()->unpolish(m_shell);
+    m_shell->style()->polish(m_shell);
+    m_shell->update();
 }
 
 bool UnitField::eventFilter(QObject* watched, QEvent* event) {
     if (watched == m_edit) {
         if (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut) {
-            setProperty("focused", event->type() == QEvent::FocusIn);
+            const bool focused = event->type() == QEvent::FocusIn;
+            setProperty("focused", focused);
+            m_shell->setProperty("focused", focused);
             repolish();
         } else if (m_spinnerOn && event->type() == QEvent::KeyPress) {
             const int key = static_cast<QKeyEvent*>(event)->key();

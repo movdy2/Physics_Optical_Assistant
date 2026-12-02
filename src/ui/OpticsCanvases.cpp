@@ -964,11 +964,13 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         ray(p, QPointF(x0 + 20, filmBot), QPointF(x0 + 6, filmTop), t.dim, 1.1, -1, Qt::DashLine);   // weak internal bounce
     } else {
         ray(p, QPointF(x0, filmTop), QPointF(x0 + dx, a.top() + 54 + dy), t.text, 1.6);              // R1: reflected at top
-        text(p, QPointF(x0 + dx + 4, a.top() + 54 + dy), QString(" ") + QString(topRev ? "reversal" : "no reversal"), t.text, 10);
+        text(p, QPointF(a.right() - 12, a.top() + 54 + dy),
+             QString("R1 · ") + (topRev ? "reversal" : "no reversal"), t.text, 10, Qt::AlignRight);
         ray(p, QPointF(x0, filmTop), QPointF(x0 + 14, filmBot), t.amber, 1.3);
         ray(p, QPointF(x0 + 14, filmBot), QPointF(x0 + 28, filmTop), t.amber, 1.3);
         ray(p, QPointF(x0 + 28, filmTop), QPointF(x0 + dx + 28, a.top() + 92 + dy), t.amber, 1.6);        // R2
-        text(p, QPointF(x0 + dx + 32, a.top() + 92 + dy), QString(" ") + QString(botRev ? "reversal" : "no reversal"), t.amber, 10);
+        text(p, QPointF(a.right() - 12, a.top() + 92 + dy),
+             QString("R2 · ") + (botRev ? "reversal" : "no reversal"), t.amber, 10, Qt::AlignRight);
     }
     p.setPen(QPen(t.text, 1)); p.drawLine(QPointF(right - 24, filmTop), QPointF(right - 24, filmBot));
     text(p, QPointF(right - 30, filmTop + thick / 2), QString(" ") + num(m_in.thicknessNm) + " nm", t.text, 10, Qt::AlignRight);
@@ -1056,8 +1058,11 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.drawPolygon(QPolygonF({g, QPointF(sx, g.y() - yEdge), QPointF(sx, g.y() + yEdge)}));
     p.setPen(QPen(t.amber, 1.4, Qt::DashLine));
     p.drawLine(g, QPointF(sx, g.y() - yEdge)); p.drawLine(g, QPointF(sx, g.y() + yEdge));
-    text(p, QPointF(sx + 8, g.y() - yEdge), "−1st min", t.muted, 9);
-    text(p, QPointF(sx + 8, g.y() + yEdge), "+1st min", t.muted, 9);
+    const double minimumLabelOffset = std::max(yEdge, 11.0);
+    const double minimumLabelTop = std::clamp(g.y() - minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
+    const double minimumLabelBottom = std::clamp(g.y() + minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
+    text(p, QPointF(sx + 8, minimumLabelTop), "−1st min", t.muted, 9);
+    text(p, QPointF(sx + 8, minimumLabelBottom), "+1st min", t.muted, 9);
     // Intensity profile to the right of the screen. On the Envelope tab this
     // becomes the true two-slit pattern multiplied by the single-slit sinc² envelope.
     QPolygonF profile, envelopeProfile;
@@ -1148,13 +1153,13 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         ray(p, o + QPointF(-std::sin(thB) * L, -std::cos(thB) * L), o, t.amber, 1.8);            // incident at θB
         ray(p, o, o + QPointF(std::sin(thB) * L, -std::cos(thB) * L), t.amber, 1.6);             // reflected: s only
         ray(p, o, o + QPointF(std::cos(thB) * L, std::sin(thB) * L), t.amber, 1.4);              // refracted at 90° − θB
-        text(p, o + QPointF(-L * 0.70, -L * 0.30), QString(" ") + num(deg, 4) + "°", t.text, 10, Qt::AlignRight);
+        text(p, o + QPointF(-L * 0.70, -L * 0.30), QString("θB = ") + num(deg, 4) + "°", t.text, 10, Qt::AlignRight);
         text(p, o + QPointF(L * 0.26, -L * 0.62), "reflected · s only", t.amber, 9);
-        text(p, o + QPointF(L * 0.26, L * 0.55), QString(" ") + num(90 - deg, 4) + "°", t.muted, 9);
-        text(p, QPointF(14, a.bottom() - 58), QString(" ") + num(m_in.n2 / m_in.n1, 5), t.muted, 10);
-        text(p, QPointF(14, a.bottom() - 42), QString(" ") + num(rsB, 4), t.text, 10);
+        text(p, o + QPointF(L * 0.26, L * 0.55), QString("θt = ") + num(90 - deg, 4) + "°", t.muted, 9);
+        text(p, QPointF(14, a.bottom() - 58), QString("n₂/n₁ = ") + num(m_in.n2 / m_in.n1, 5), t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 42), QString("Rₛ(θB) = ") + num(rsB, 4), t.text, 10);
         text(p, QPointF(14, a.bottom() - 26), "reflected and refracted rays are perpendicular", t.muted, 10);
-        text(p, QPointF(14, a.bottom() - 10), QString(" ") + num((rsB / 2) * 100, 3) + "% reflected", t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 10), QString("unpolarized reflected = ") + num((rsB / 2) * 100, 3) + "%", t.muted, 10);
         return;
     }
     const double i0 = m_in.unpolarized ? m_in.incidentIntensity / 2 : m_in.incidentIntensity;
@@ -1172,8 +1177,8 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double ang = m_in.angleDeg * std::numbers::pi / 180;
     p.setPen(QPen(t.amber, 1.6)); p.drawEllipse(p2, 22, 38);
     p.drawLine(p2 + QPointF(-std::sin(ang) * 34, -std::cos(ang) * 34), p2 + QPointF(std::sin(ang) * 34, std::cos(ang) * 34));
-    text(p, QPointF(a.left() + 14, cy - 22), QString(" ") + num(m_in.incidentIntensity, 4) + " W/m²", t.muted, 9);
-    text(p, QPointF(p1.x() + 34, cy - 22), QString(" ") + num(i0, 4) + QString("²") + (m_in.unpolarized ? "  (½ of unpolarized)" : ""), t.muted, 9);
+    text(p, QPointF(a.left() + 14, cy - 22), QString("Iin = ") + num(m_in.incidentIntensity, 4) + " W/m²", t.muted, 9);
+    text(p, QPointF(p1.x() + 34, cy - 22), QString("I₁ = ") + num(i0, 4) + " W/m²" + (m_in.unpolarized ? " (½ Iin)" : ""), t.muted, 9);
     if (m_in.unpolarized) {
         // star / mixed arrows showing multiple polarization directions before P1
         p.setPen(QPen(t.muted, 1.2));
@@ -1184,10 +1189,10 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         }
         text(p, QPointF(p1.x() - 52, cy - 34), "unpolarized", t.muted, 8);
     }
-    text(p, QPointF(a.right() - 10, cy - 22), QString(" ") + num(iOutDisp, 5) + " W/m²", t.amber, 9, Qt::AlignRight);
+    text(p, QPointF(a.right() - 10, cy - 22), QString("Iout = ") + num(iOutDisp, 5) + " W/m²", t.amber, 9, Qt::AlignRight);
     text(p, p1 + QPointF(0, 54), "P₁ axis 0°", t.muted, 9, Qt::AlignHCenter);
-    text(p, p2 + QPointF(0, 54), QString(" ") + num(m_in.angleDeg, 4) + "°", t.muted, 9, Qt::AlignHCenter);
-    text(p, QPointF(a.center().x(), cy + 76), QString(" ") + num(m_in.angleDeg, 4) + "° between transmission axes", t.text, 10, Qt::AlignHCenter);
+    text(p, p2 + QPointF(0, 54), QString("θ = ") + num(m_in.angleDeg, 4) + "°", t.muted, 9, Qt::AlignHCenter);
+    text(p, QPointF(a.center().x(), cy + 76), QString("θ = ") + num(m_in.angleDeg, 4) + "° between transmission axes", t.text, 10, Qt::AlignHCenter);
 
     text(p, QPointF(14, half + 14), "B / BREWSTER · INTERFACE ANGLE", t.amber, 10);
     const double thB = std::atan(m_in.n2 / m_in.n1), o_y = half + (a.bottom() - half) * 0.58;
@@ -1198,11 +1203,11 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     ray(p, o + QPointF(-std::sin(thB) * L, -std::cos(thB) * L), o, t.amber, 1.6);
     ray(p, o, o + QPointF(std::sin(thB) * L, -std::cos(thB) * L), t.amber, 1.6);
     ray(p, o, o + QPointF(std::cos(thB) * L, std::sin(thB) * L), t.amber, 1.3);                // refracted: 90° − θB from normal
-    text(p, o + QPointF(18, -L * 0.62), num(thB * 180 / std::numbers::pi, 4) + "°", t.amber, 10);
-    text(p, o + QPointF(24, L * 0.62), num(90 - thB * 180 / std::numbers::pi, 4) + "°", t.muted, 10);
-    text(p, QPointF(a.left() + a.width() * 0.46, o.y() + 22), QString(" ") + num(m_in.n2, 4), t.muted, 10);
-    text(p, QPointF(14, half + 40), QString(" ") + num(m_in.n2 / m_in.n1, 5), t.muted, 10);
-    text(p, QPointF(14, half + 56), QString(" ") + num(thB * 180 / std::numbers::pi, 6) + "°", t.muted, 10);
+    text(p, o + QPointF(18, -L * 0.62), QString("θB = ") + num(thB * 180 / std::numbers::pi, 4) + "°", t.amber, 10);
+    text(p, o + QPointF(24, L * 0.62), QString("θt = ") + num(90 - thB * 180 / std::numbers::pi, 4) + "°", t.muted, 10);
+    text(p, QPointF(a.left() + a.width() * 0.46, o.y() + 22), QString("n₂ = ") + num(m_in.n2, 4), t.muted, 10);
+    text(p, QPointF(14, half + 40), QString("n₂/n₁ = ") + num(m_in.n2 / m_in.n1, 5), t.muted, 10);
+    text(p, QPointF(14, half + 56), QString("θB = ") + num(thB * 180 / std::numbers::pi, 6) + "°", t.muted, 10);
     text(p, QPointF(14, half + 76), "Measured from normal,", t.muted, 10);
     text(p, QPointF(14, half + 92), "not between polarizer axes.", t.muted, 10);
 }
