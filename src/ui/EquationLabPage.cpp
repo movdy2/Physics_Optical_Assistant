@@ -373,7 +373,8 @@ void EquationLabPage::evaluate() {
         const double shown = r.value / Units::toSI(unit).value_or(1.0);
         QString symbol;
         try { symbol = QString::fromStdString(EquationText::expressionToLatex(output)); } catch (...) { symbol = QString::fromStdString(output); }
-        m_result->setLatex(symbol + QString("=") + shownNumber(shown) + (unit.empty() ? "" : QString("{") + QString::fromStdString(unit) + "}"));
+        const QString resultUnit = unit.empty() ? QString() : QStringLiteral("\\,\\mathrm{") + QString::fromStdString(unit) + "}";
+        m_result->setLatex(symbol + QString("=") + shownNumber(shown) + resultUnit);
         m_resultText = QString("%1 = %2%3").arg(QString::fromStdString(output), shownNumber(shown), unit.empty() ? "" : QString(" ") + QString::fromStdString(unit));
     } catch (const std::exception& e) {
         m_parse->setText(QString("No result · ") + QString::fromStdString(e.what()));
