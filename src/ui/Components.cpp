@@ -121,6 +121,7 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     Ui::UnitField form;
     form.setupUi(this);
     m_edit = form.numberEdit;
+    m_edit->setMinimumWidth(100);
     m_unit = form.unitLabel;
     m_arrows = form.spinnerControls;
     m_pasteBtn = form.pasteButton;
