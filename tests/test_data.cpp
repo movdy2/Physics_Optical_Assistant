@@ -389,9 +389,10 @@ int main(int argc, char* argv[]) {
             expect(legacySaved && legacyRead, "SQLite migration fixture has its legacy session backup");
             {
                 SqliteUserStore store(databasePath, legacyPath, legacyNotesPath);
-                expect(store.isReady(), "SQLite store initializes and imports a valid legacy session");
+                expect(store.isReady(), "SQLite store initializes and imports a valid legacy session: " + store.errorString().toStdString());
                 SessionLog imported;
-                expect(store.load(imported) && imported.runs().size() == 1 && imported.notes() == original.notes() &&
+                const bool importedLoaded = store.load(imported);
+                expect(importedLoaded && imported.runs().size() == 1 && imported.notes() == original.notes() &&
                        imported.equations() == original.equations() && imported.sessionNumber() == 42 &&
                        imported.runs().front().series.rows.size() == 2 &&
                        imported.runs().front().series.rows[0] == original.runs().front().series.rows[0] &&
@@ -400,7 +401,8 @@ int main(int argc, char* argv[]) {
                        imported.snapshot("Refraction") && imported.snapshot("Refraction")->parameters.size() == 2 &&
                        imported.snapshot("Refraction")->series.rows.size() == 2 && imported.hasExport() &&
                        imported.lastExport().path == lastExport.path && imported.lastExport().rows == lastExport.rows,
-                       "SQLite import preserves runs, snapshots, sweeps, equations, export metadata and session counter");
+                       "SQLite import preserves runs, snapshots, sweeps, equations, export metadata and session counter: " +
+                           store.errorString().toStdString());
                 std::map<std::string, StudyHubNote> importedStudyNotes;
                 std::string noteStoreError;
                 expect(store.load(importedStudyNotes, noteStoreError) && importedStudyNotes.size() == 1 &&
@@ -544,7 +546,13 @@ int main(int argc, char* argv[]) {
                 sourceAfterFile.close();
                 expect(versionFieldsPreserved && sourceAfterRead && sourceAfter == sourceBefore,
                        "SQLite imports legacy .phy version " + std::to_string(sourceVersion) +
-                       " without changing its source or losing introduced fields");
+                       " without changing its source or losing introduced fields (error=" +
+                       importedVersion.errorString().toStdString() + ", session=" +
+                       std::to_string(migratedSession.sessionNumber()) + ", runs=" +
+                       std::to_string(migratedSession.runs().size()) + ", notes=" + migratedSession.notes() +
+                       ", equations=" + std::to_string(migratedSession.equations().size()) +
+                       ", export=" + std::to_string(migratedSession.hasExport()) +
+                       ", snapshots=" + std::to_string(migratedSession.snapshots().size()) + ")");
             }
 
             const QString rollbackDatabasePath = directory.filePath("transaction-rollback.sqlite3");
@@ -555,9 +563,13 @@ int main(int argc, char* argv[]) {
                 beforeSession.addRun("Refraction", "before", "saved", true);
                 std::map<std::string, StudyHubNote> beforeNotes{{"refraction", {"before", "keep this"}}};
                 std::string noteError;
-                expect(rollbackStore.isReady() && rollbackStore.save(beforeSession) &&
-                       rollbackStore.save(beforeNotes, noteError),
-                       "transaction rollback fixture is populated");
+                expect(rollbackStore.isReady(), "transaction rollback database initializes: " +
+                       rollbackStore.errorString().toStdString());
+                const bool initialSessionSaved = rollbackStore.save(beforeSession);
+                expect(initialSessionSaved, "initial session for rollback test is saved: " +
+                       rollbackStore.errorString().toStdString());
+                const bool initialNotesSaved = rollbackStore.save(beforeNotes, noteError);
+                expect(initialNotesSaved, "initial notes for rollback test are saved: " + noteError);
 
                 auto executeOnSeparateConnection = [&](const QString& sql, const QString& name) {
                     QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
