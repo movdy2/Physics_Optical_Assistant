@@ -388,7 +388,9 @@ private slots:
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         const auto featureCards = m_app->dashboard->findChildren<QFrame*>("cardHot");
         QVERIFY(dashboardCenter && browse && featureCards.size() == 4);
-        QCOMPARE(dashboardCenter->layout()->stretch(1), 1);
+        auto* dashboardCenterLayout = qobject_cast<QVBoxLayout*>(dashboardCenter->layout());
+        QVERIFY(dashboardCenterLayout);
+        QCOMPARE(dashboardCenterLayout->stretch(1), 1);
         auto* featuredGrid = dashboardCenter->findChild<QGridLayout*>("featuredGridLayout");
         QVERIFY(featuredGrid);
         QCOMPARE(featuredGrid->rowStretch(0), 1);
