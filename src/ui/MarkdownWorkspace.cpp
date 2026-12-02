@@ -138,8 +138,8 @@ QString MarkdownWorkspace::starterNotes() {
 
 QString MarkdownWorkspace::problemTemplate() {
     if (LanguageManager::instance().isArabic())
-        return "### المعطيات:\n- \n\n### المعادلة:\n- $ $\n\n### التعويض والحل:\n- \n";
-    return "### Given:\n- \n\n### Formula:\n- $ $\n\n### Substitution & Solution:\n- \n";
+        return "### المعطيات:\n- \n\n### المعادلة:\n- [اكتب المعادلة]\n\n### التعويض والحل:\n- \n";
+    return "### Given:\n- \n\n### Formula:\n- [Enter formula]\n\n### Substitution & Solution:\n- \n";
 }
 
 QString MarkdownWorkspace::toPreviewMarkdown(const QString& markdown) {

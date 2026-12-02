@@ -388,7 +388,9 @@ private slots:
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         const auto featureCards = m_app->dashboard->findChildren<QFrame*>("cardHot");
         QVERIFY(dashboardCenter && browse && featureCards.size() == 4);
-        QCOMPARE(dashboardCenter->layout()->stretch(1), 1);
+        auto* dashboardCenterLayout = qobject_cast<QVBoxLayout*>(dashboardCenter->layout());
+        QVERIFY(dashboardCenterLayout);
+        QCOMPARE(dashboardCenterLayout->stretch(1), 1);
         auto* featuredGrid = dashboardCenter->findChild<QGridLayout*>("featuredGridLayout");
         QVERIFY(featuredGrid);
         QCOMPARE(featuredGrid->rowStretch(0), 1);
@@ -407,7 +409,9 @@ private slots:
             return browse->mapTo(dashboardCenter, QPoint(0, 0)).y() > featuredBottom;
         };
         QTRY_VERIFY(browseFollowsFeaturedGrid());
-        auto* notebookTitle = m_app->dashboard->findChild<QLabel*>("notebookTitle");
+        QLabel* notebookTitle = nullptr;
+        for (QLabel* label : m_app->dashboard->findChildren<QLabel*>())
+            if (label->text() == QStringLiteral("LAB NOTEBOOK")) { notebookTitle = label; break; }
         QVERIFY(notebookTitle);
         auto* notebookPanel = qobject_cast<QFrame*>(notebookTitle->parentWidget()->parentWidget());
         QVERIFY(notebookPanel);
@@ -476,7 +480,8 @@ private slots:
             QCOMPARE(rowResult->text(), result);
             QVERIFY(experiment->wordWrap() && rowResult->wordWrap());
             QCOMPARE(status->accessibleName(), valid ? QStringLiteral("Valid run") : QStringLiteral("Invalid run"));
-            QVERIFY(status->styleSheet().contains(color.name()));
+            QCOMPARE(status->property("valid").toBool(), valid);
+            QVERIFY(qApp->styleSheet().contains(color.name()));
         }
     }
 
@@ -776,7 +781,9 @@ private slots:
         auto* michelsonScroll = m_app->michelson->findChild<QScrollArea*>("controlsScroll");
         auto* michelsonFooter = m_app->michelson->findChild<QFrame*>("experimentActionFooter");
         auto* michelsonCalculate = findControl(m_app->michelson, "calculate");
-        auto* presets = m_app->michelson->findChild<QToolButton*>("experimentFoldout");
+        QToolButton* presets = nullptr;
+        for (QToolButton* foldout : m_app->michelson->findChildren<QToolButton*>("experimentFoldout"))
+            if (foldout->text() == QStringLiteral("Presets")) { presets = foldout; break; }
         QVERIFY(michelsonScroll && michelsonFooter && michelsonCalculate && presets);
         QVERIFY(michelsonScroll->widget()->isAncestorOf(presets));
         QVERIFY(!michelsonScroll->widget()->isAncestorOf(michelsonCalculate));
@@ -1257,6 +1264,8 @@ private slots:
         clickTool(w, "Problem template");
         const QString text = w->markdown();
         QVERIFY(text.contains("### Given:") && text.contains("### Formula:") && text.contains("### Substitution & Solution:"));
+        QVERIFY(text.contains("- [Enter formula]"));
+        QVERIFY(!text.contains("$ $"));
         QVERIFY(text.indexOf("### Given:") < text.indexOf("### Formula:") && text.indexOf("### Formula:") < text.indexOf("### Substitution & Solution:"));
         QCOMPARE(w->editor()->textCursor().block().text(), QString("- "));        // ready to type the first given value
         typeText(w->editor(), QString::fromUtf8("n₁ = 1.5"));
