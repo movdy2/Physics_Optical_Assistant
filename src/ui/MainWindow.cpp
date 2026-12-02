@@ -262,7 +262,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         connect(action, &QAction::triggered, this, [id] { ThemeManager::instance().apply(*qApp, id); });
     }
     m_settingsButton->setMenu(settingsMenu);
-    const auto refreshSettingsMenu = [=] {
+    const auto refreshSettingsMenu = [this, languageMenu, englishAction, arabicAction, scaleMenu, scaleActions,
+                                      scaleOptions, themeMenu, themeActions, themeOptions] {
         const bool arabic = LanguageManager::instance().isArabic();
         languageMenu->setTitle(LanguageManager::instance().text("Interface language"));
         englishAction->setText(LanguageManager::instance().text("English"));
