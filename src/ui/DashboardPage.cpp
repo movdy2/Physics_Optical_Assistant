@@ -174,6 +174,8 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
 
     // ===================================================================== center: Designer-defined metrics and featured experiment cards
     auto* dashboardCenter = new QWidget;
+    dashboardCenter->setObjectName("dashboardCenter");
+    dashboardCenter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     Ui::DashboardPage form;
     form.setupUi(dashboardCenter);
 
