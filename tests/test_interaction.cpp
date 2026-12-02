@@ -45,6 +45,7 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QFontDatabase>
+#include <QFontMetrics>
 #include <QFrame>
 #include <QGridLayout>
 #include <QLabel>
@@ -752,6 +753,24 @@ private slots:
         QVERIFY(michelsonCalculate->isVisibleTo(&win()));
     }
 
+    void michelsonModeTabsFitTheirLabels() {
+        win().resize(1280, 720);
+        goTo(m_app->michelson);
+        const auto tabs = m_app->michelson->findChildren<QPushButton*>("modeTab");
+        QCOMPARE(tabs.size(), 3);
+        const QStringList labels{QStringLiteral("Shift"), QStringLiteral("Fringes"), QStringLiteral("Laser λ")};
+        for (int i = 0; i < tabs.size(); ++i) {
+            QCOMPARE(tabs[i]->text(), labels[i]);
+            QVERIFY(tabs[i]->isVisibleTo(&win()));
+            QVERIFY2(tabs[i]->width() >= tabs[i]->fontMetrics().horizontalAdvance(tabs[i]->text()) + 16,
+                     qPrintable(QStringLiteral("Michelson tab label is clipped: %1, width %2")
+                                    .arg(tabs[i]->text()).arg(tabs[i]->width())));
+            QVERIFY(!tabs[i]->toolTip().isEmpty());
+        }
+        QCOMPARE(tabs[0]->accessibleName(), QStringLiteral("Displacement mode"));
+        QCOMPARE(tabs[2]->accessibleName(), QStringLiteral("Laser wavelength mode"));
+    }
+
     void invalidInputPausesAndRestoreButtonWorks() {
         go(4);
         auto fields = m_app->wave->findChildren<UnitField*>();             // λ, d, L, m
@@ -1337,7 +1356,7 @@ private slots:
         // M2 drive dropdown: piezo actuator, and the diagram says so
         chooseItem(comboWith(m_app->michelson, "Piezo actuator"), 1);
         QTRY_VERIFY_WITH_TIMEOUT(allLabelTexts(m_app->michelson).contains("Optical bench / piezo scan of M2"), 1500);
-        click(modeTab(m_app->michelson, "Displacement"));
+        click(modeTab(m_app->michelson, "Shift"));
         QVERIFY2(bigValue(m_app->michelson) == QString("+2.3704"),
                  qPrintable(QStringLiteral("Michelson displacement after switching tabs: ") + bigValue(m_app->michelson)));
         click(findControl(m_app->michelson, "resetParameters"));                                  // return to the default displacement mode
@@ -1372,7 +1391,7 @@ private slots:
 
         // --- Michelson wavelength mode: M1 moves vertically while legacy tabs retain M2 behavior
         click(findControl(m_app->michelson, "resetParameters"));
-        click(modeTab(m_app->michelson, "Laser wavelength"));
+        click(modeTab(m_app->michelson, "Laser λ"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->michelson) == QString("632.8046 nm"), 1500);
         const QPoint m1Press = canvas->movableMirrorCenter().toPoint();
         QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, m1Press);
