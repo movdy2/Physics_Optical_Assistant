@@ -23,6 +23,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -95,10 +96,14 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
 
     m_source = new QPlainTextEdit;
     m_source->setObjectName("mdEditor");
-    QFont f(ThemeManager::monoFont());
-    f.setPixelSize(16);
-    m_source->setFont(f);
-    m_source->setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
+    const auto refreshSourceFont = [this] {
+        QFont sourceFont(ThemeManager::monoFont());
+        sourceFont.setPixelSize(ThemeManager::scaled(16));
+        m_source->setFont(sourceFont);
+        m_source->setTabStopDistance(m_source->fontMetrics().horizontalAdvance(' ') * 4);
+    };
+    refreshSourceFont();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshSourceFont);
     std::string initial = kStarter;
     if (!ctx->log.equations().empty()) {
         initial.clear();
@@ -120,9 +125,9 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     m_renderPanel = new Panel("Live rendered equation", "VALID");
     m_rendered = new LatexWidget;
     m_rendered->setPointSize(30);
-    m_substitution = new QLabel;
-    m_substitution->setObjectName("mono");
-    m_substitution->setWordWrap(true);
+    m_substitution = new LatexWidget;
+    m_substitution->setObjectName("equationSubstitution");
+    m_substitution->setPointSize(16);
     m_result = new LatexWidget;
     m_result->setCardStyle(true);
     m_result->setPointSize(28);
@@ -161,7 +166,8 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     // ---------------------------------------------------------------- keyboard popup (docked bottom-left)
     m_keyboard = new ScientificKeyboard(std::move(keyboardPages), this);
     m_keyboard->setTarget(m_source);
-    m_keyboard->setFixedSize(600, 330);
+    m_keyboard->setMinimumSize(0, 0);
+    m_keyboard->resize(ThemeManager::scaled(600), ThemeManager::scaled(330));
     m_keyboard->hide();
 
     m_timer = new QTimer(this);
@@ -177,6 +183,9 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     connect(m_vars, &QTableWidget::itemChanged, this, [this] { if (!m_updatingTable) m_timer->start(); });
     connect(m_keyboardToggle, &QToolButton::toggled, this, &EquationLabPage::showKeyboard);
     connect(m_keyboard, &ScientificKeyboard::closeRequested, this, [this] { m_keyboardToggle->setChecked(false); });
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
+        if (m_keyboard->isVisible()) placeKeyboard();
+    });
     connect(m_source, &QPlainTextEdit::textChanged, this, [this] { saveEquations(); });
     evaluate();
 }
@@ -240,7 +249,7 @@ void EquationLabPage::evaluate() {
     const QString line = currentEquation();
     m_rendered->setLatex(line);
     m_result->setLatex({});
-    m_substitution->clear();
+    m_substitution->setLatex({});
     m_resultText.clear();
     m_plot->hide();
     m_parsedOk = false;
@@ -316,7 +325,7 @@ void EquationLabPage::evaluate() {
             }
             return;
         }
-        if (output.empty()) { m_substitution->setText("Leave one value empty (or write  y = …) to choose the output."); return; }
+        if (output.empty()) { m_parse->setText("Choose one unknown: leave its value empty or write y = … on the left."); return; }
 
         Formula formula;
         formula.id = "custom";
@@ -333,8 +342,18 @@ void EquationLabPage::evaluate() {
             inputs[id] = numberText(base * scale.value_or(1.0));
         }
         const SolveResult r = SolverEngine().solve(formula, inputs);
-        if (!r.ok) { m_substitution->setText(QString(" ") + QString::fromStdString(r.error)); m_renderPanel->setMeta("NO RESULT"); return; }
-        for (const auto& s : r.steps) if (s.rfind("Substitute:", 0) == 0) m_substitution->setText(QString::fromStdString(s.substr(12)));
+        if (!r.ok) {
+            m_parse->setText(QString("No result · ") + QString::fromStdString(r.error));
+            m_renderPanel->setMeta("NO RESULT");
+            return;
+        }
+        for (const auto& s : r.steps) if (s.rfind("Substitute:", 0) == 0) {
+            try {
+                m_substitution->setLatex(QString::fromStdString(EquationText::expressionToLatex(s.substr(12))));
+            } catch (const std::exception&) {
+                m_substitution->setLatex({});
+            }
+        }
         const std::string unit = m_values[output].unit.toStdString();
         const double shown = r.value / Units::toSI(unit).value_or(1.0);
         QString symbol;
@@ -342,7 +361,8 @@ void EquationLabPage::evaluate() {
         m_result->setLatex(symbol + QString("=") + shownNumber(shown) + (unit.empty() ? "" : QString("{") + QString::fromStdString(unit) + "}"));
         m_resultText = QString("%1 = %2%3").arg(QString::fromStdString(output), shownNumber(shown), unit.empty() ? "" : QString(" ") + QString::fromStdString(unit));
     } catch (const std::exception& e) {
-        m_substitution->setText(QString(" ") + QString::fromStdString(e.what()));
+        m_parse->setText(QString("No result · ") + QString::fromStdString(e.what()));
+        m_substitution->setLatex({});
         m_renderPanel->setMeta("NO RESULT");
     }
 }
@@ -352,7 +372,16 @@ void EquationLabPage::showKeyboard(bool visible) {
     if (visible) { placeKeyboard(); m_keyboard->show(); m_keyboard->raise(); } else m_keyboard->hide();
 }
 
-void EquationLabPage::placeKeyboard() { m_keyboard->move(24, std::max(60, height() - m_keyboard->height() - 16)); }
+void EquationLabPage::placeKeyboard() {
+    const int margin = ThemeManager::scaled(16);
+    const int availableWidth = std::max(1, width() - 2 * margin);
+    const int availableHeight = std::max(1, height() - 2 * margin);
+    const int keyboardWidth = std::min(ThemeManager::scaled(600), availableWidth);
+    const int keyboardHeight = std::min(ThemeManager::scaled(330), availableHeight);
+    m_keyboard->resize(keyboardWidth, keyboardHeight);
+    m_keyboard->move(std::max(0, (width() - keyboardWidth) / 2),
+                     std::max(margin, height() - keyboardHeight - margin));
+}
 void EquationLabPage::resizeEvent(QResizeEvent* e) { BasePage::resizeEvent(e); if (m_keyboard->isVisible()) placeKeyboard(); }
 
 

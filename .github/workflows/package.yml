@@ -9,8 +9,8 @@ on:
       - "data/**"
       - "assets/**"
       - "packaging/**"
+      - "docs/releases/**"
       - "README.md"
-      - "CHANGELOG.md"
       - "version.json"
   push:
     tags:
@@ -131,7 +131,7 @@ jobs:
           curl --fail --location --retry 3 \
             https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage \
             --output tools/appimage/linuxdeploy-plugin-qt-x86_64.AppImage
-          echo "df908b19f1ed1cdafa79508d415aa12d6c56ce4d56d4149aa8c09286718706e5  tools/appimage/linuxdeploy-x86_64.AppImage" | sha256sum --check -
+          echo "36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1  tools/appimage/linuxdeploy-x86_64.AppImage" | sha256sum --check -
           echo "cfc1055b2b9dbc08412b579f20990b7b41a17b61beaa5847dc9477c96c9e9617  tools/appimage/linuxdeploy-plugin-qt-x86_64.AppImage" | sha256sum --check -
           chmod +x tools/appimage/linuxdeploy-x86_64.AppImage tools/appimage/linuxdeploy-plugin-qt-x86_64.AppImage
 
@@ -196,11 +196,18 @@ jobs:
 
       - name: Point the PKGBUILD at the checked-out commit
         run: |
+          set -Eeuox pipefail
+          trap 'status=$?; echo "::error title=Arch fixture setup failed::line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
           source_worktree="$GITHUB_WORKSPACE/packaging/aur/phy104-smoke-checkout"
           source_repo="$GITHUB_WORKSPACE/packaging/aur/phy104-smoke-source.git"
           mkdir -p "$source_worktree"
-          git -C "$GITHUB_WORKSPACE" archive "$GITHUB_SHA" | tar -x -C "$source_worktree"
+          tar -C "$GITHUB_WORKSPACE" \
+            --exclude='./.git' \
+            --exclude='./packaging/aur/phy104-smoke-checkout' \
+            --exclude='./packaging/aur/phy104-smoke-source.git' \
+            -cf - . | tar -x -C "$source_worktree"
           git -C "$source_worktree" init -q
+          git config --global --add safe.directory "$source_worktree"
           git -C "$source_worktree" config user.name "PHY104 CI"
           git -C "$source_worktree" config user.email "ci@example.invalid"
           git -C "$source_worktree" add -A
@@ -217,22 +224,37 @@ jobs:
           chown -R builder:builder "$GITHUB_WORKSPACE/packaging/aur"
           su builder -c "cd '$GITHUB_WORKSPACE/packaging/aur' && makepkg --nodeps --noconfirm"
 
-      - name: Install package and launch the installed app
+      - name: Unpack package and launch the packaged app
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          package="$(find packaging/aur -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)"
-          test -n "$package"
-          pacman -U --noconfirm "$package"
-          test -x /usr/bin/PHY104OpticalAssistant
-          ldd /usr/bin/PHY104OpticalAssistant | tee /tmp/phy104-ldd.txt
+          set -Eeuox pipefail
+          trap 'status=$?; echo "::error title=Arch package smoke failed::line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
+          pkgname="$(sed -n 's/^pkgname=//p' packaging/aur/PKGBUILD)"
+          pkgver="$(sed -n 's/^pkgver=//p' packaging/aur/PKGBUILD)"
+          pkgrel="$(sed -n 's/^pkgrel=//p' packaging/aur/PKGBUILD)"
+          package="packaging/aur/${pkgname}-${pkgver}-${pkgrel}-x86_64.pkg.tar.zst"
+          test -s "$package"
+          package_root=/tmp/phy104-arch-package
+          rm -rf "$package_root"
+          mkdir -p "$package_root"
+          bsdtar -xf "$package" -C "$package_root"
+          app="$package_root/usr/bin/PHY104OpticalAssistant"
+          if [ ! -x "$app" ]; then
+            package_contents="$(bsdtar -tf "$package" | tr '\n' ' ')"
+            echo "::error title=Arch package binary missing::Archive entries: $package_contents"
+            find "$package_root" -maxdepth 5 -type f -print
+            exit 1
+          fi
+          test -s "$package_root/usr/bin/data/formulas.json"
+          ldd "$app" | tee /tmp/phy104-ldd.txt
           if grep -q 'not found' /tmp/phy104-ldd.txt; then
-            echo "::error title=Arch package::The installed application has unresolved shared libraries."
+            echo "::error title=Arch package::The packaged application has unresolved shared libraries."
             exit 1
           fi
           install -d -o builder -g builder /tmp/phy104-arch-smoke
           set +e
-          launch_output="$(su builder -c 'QT_QPA_PLATFORM=offscreen /usr/bin/PHY104OpticalAssistant --screenshots /tmp/phy104-arch-smoke' 2>&1)"
+          launch_output="$(su builder -c "QT_QPA_PLATFORM=offscreen '$app' --screenshots /tmp/phy104-arch-smoke" 2>&1)"
           launch_status=$?
           set -e
           if [ "$launch_status" -ne 0 ]; then
@@ -243,7 +265,11 @@ jobs:
             done <<< "$launch_output"
             exit "$launch_status"
           fi
-          test -s /tmp/phy104-arch-smoke/dashboard_arabic.png
+          if [ ! -s /tmp/phy104-arch-smoke/dashboard_arabic.png ]; then
+            echo "::error title=Arch package smoke::The packaged app did not create the Arabic dashboard screenshot."
+            ls -la /tmp/phy104-arch-smoke
+            exit 1
+          fi
 
   arch-appimage-smoke:
     name: Arch Linux · AppImage smoke test
@@ -466,8 +492,16 @@ jobs:
             gh release upload "$tag" release-assets/* --clobber
             gh release edit "$tag" --title "$tag" --notes-file release-notes-updated.md
           else
-            gh release create "$tag" release-assets/* \
-              --title "$tag" \
-              --verify-tag \
-              --generate-notes
+            notes_file="docs/releases/${tag#v}.md"
+            if [[ -s "$notes_file" ]]; then
+              gh release create "$tag" release-assets/* \
+                --title "$tag" \
+                --verify-tag \
+                --notes-file "$notes_file"
+            else
+              gh release create "$tag" release-assets/* \
+                --title "$tag" \
+                --verify-tag \
+                --generate-notes
+            fi
           fi

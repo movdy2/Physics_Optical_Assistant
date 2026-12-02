@@ -111,11 +111,7 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
                 b->setProperty("shiftLegend", QString::fromStdString(key.shiftLegend));
                 b->setProperty("shiftLatex", QString::fromStdString(key.shiftLatex));
                 if (useLatex) {
-                    QFont f(ThemeManager::monoFont());
-                    f.setPixelSize(15);
-                    b->setIcon(QIcon(LatexRenderer::render(QString::fromStdString(key.latex), f,
-                                                           ThemeManager::instance().theme().text, 2.0)));
-                    b->setIconSize(QSize(30, 16));
+                    b->setProperty("latexIcon", true);
                     b->setToolTip(QString::fromStdString(key.legend));
                 } else {
                     b->setText(QString::fromStdString(key.legend));
@@ -175,6 +171,18 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
     });
     connect(m_insert, &QPushButton::clicked, this, &ScientificKeyboard::insertPending);
     connect(close, &QToolButton::clicked, this, &ScientificKeyboard::closeRequested);
+    const auto refreshLatexKeyIcons = [this] {
+        for (QPushButton* button : findChildren<QPushButton*>("rkey")) {
+            if (!button->property("latexIcon").toBool()) continue;
+            QFont keyFont(ThemeManager::monoFont());
+            keyFont.setPixelSize(ThemeManager::scaled(15));
+            button->setIcon(QIcon(LatexRenderer::render(button->property("latex").toString(), keyFont,
+                                                        ThemeManager::instance().theme().text, 2.0)));
+            button->setIconSize(QSize(ThemeManager::scaled(30), ThemeManager::scaled(16)));
+        }
+    };
+    refreshLatexKeyIcons();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshLatexKeyIcons);
     refreshDisplay();
 }
 

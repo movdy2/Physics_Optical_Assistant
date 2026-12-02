@@ -11,13 +11,11 @@ class QLabel;
 class QListWidget;
 class QPushButton;
 class QStackedWidget;
-class QTimer;
 class QVBoxLayout;
 
 namespace phy104 {
 
 class AppContext;
-class BasePage;
 class ExperimentBase;
 
 /// Figma shell: single-page navigation sidebar | active page | status bar.
@@ -69,7 +67,6 @@ private:
     void closeEvent(QCloseEvent* event) override;
     void refreshLanguageButton();
     void saveDiagnosticReport();
-    void refreshStatus();
     void showMessage(const QString& text);
     void addActivity(const QString& action, const QString& detail = QString());
     void refreshActivityLog();
@@ -82,13 +79,10 @@ private:
     QButtonGroup* m_navGroup;
     struct NavEntry { QPushButton* button; QString icon; int page; };
     std::vector<NavEntry> m_nav;
-    QLabel *m_statusLeft, *m_statusMid, *m_statusRight;
     struct ActivityEntry { QString action; QString detail; QString time; };
     QListWidget* m_activityLog;
     std::vector<ActivityEntry> m_activityEntries;
     int m_lastRunCount = 0;
-    QString m_transient;
-    QTimer* m_messageTimer;
     QPushButton *m_themeButton, *m_languageButton, *m_diagnosticsButton;
     QStringList m_shortcutKeys;
 };

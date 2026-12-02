@@ -1,6 +1,5 @@
 #include "MainWindow.h"
 #include "AppContext.h"
-#include "BasePage.h"
 #include "ExperimentBase.h"
 #include "ExportPage.h"
 #include "Icons.h"
@@ -15,6 +14,7 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
@@ -32,9 +32,7 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
-#include <QStyle>
 #include <QTime>
-#include <QTimer>
 
 #include <algorithm>
 #include <functional>
@@ -74,18 +72,20 @@ protected:
         const Theme& t = ThemeManager::instance().theme();
         QPainter p(this);
         p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
-        const int iconSize = 18, left = 14;
+        const qreal scale = ThemeManager::uiScaleFactor();
+        const int iconSize = qRound(18 * scale), left = qRound(14 * scale);
         const bool rtl = layoutDirection() == Qt::RightToLeft;
         const int iconX = rtl ? width() - left - iconSize : left;
         p.drawPixmap(QRect(iconX, (height() - iconSize) / 2, iconSize, iconSize), isChecked() ? m_on : m_off);
         QFont f(ThemeManager::uiFont());
         f.setFamilies(ThemeManager::uiFontFamilies());
-        f.setPixelSize(12);
+        f.setPixelSize(qRound(12 * ThemeManager::uiScaleFactor()));
         f.setWeight(isChecked() ? QFont::Medium : QFont::Normal);
         p.setFont(f);
         p.setPen(isChecked() ? t.amber : t.text);
-        const int textLeft = left + iconSize + 12;
-        const QRect textRect(rtl ? 8 : textLeft, 0, width() - textLeft - 8, height());
+        const int textLeft = left + iconSize + qRound(12 * scale);
+        const int edge = qRound(8 * scale);
+        const QRect textRect(rtl ? edge : textLeft, 0, width() - textLeft - edge, height());
         const Qt::Alignment align = rtl ? Qt::AlignVCenter | Qt::AlignRight : Qt::AlignVCenter | Qt::AlignLeft;
         p.drawText(textRect, align | Qt::TextWordWrap, LanguageManager::instance().text(m_title));
     }
@@ -93,8 +93,9 @@ protected:
 private:
     void refreshPixmaps() {
         const Theme& t = ThemeManager::instance().theme();
-        m_off = Icons::pixmap(m_icon, t.text, 18);
-        m_on = Icons::pixmap(m_icon, t.amber, 18);
+        const int iconSize = qRound(18 * ThemeManager::uiScaleFactor());
+        m_off = Icons::pixmap(m_icon, t.text, iconSize);
+        m_on = Icons::pixmap(m_icon, t.amber, iconSize);
     }
     QString m_title, m_icon;
     QPixmap m_off, m_on;
@@ -130,16 +131,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_navGroup->setExclusive(true);
 
     // ------------------------------------------------------------------ status bar
-    auto plain = [](const QString& s) { auto* l = new QLabel(s); l->setObjectName("statusText"); return l; };
-    m_statusLeft = plain("Ready");
-    m_statusMid = plain("Double precision");
-    m_statusRight = plain("Angles measured from normal");
+    // Keep the bottom bar uncluttered; transient feedback uses QStatusBar::showMessage.
     statusBar()->setSizeGripEnabled(false);
-    statusBar()->addWidget(m_statusLeft);
-    statusBar()->addWidget(plain("|"));
-    statusBar()->addWidget(m_statusMid);
-    statusBar()->addWidget(plain("|"));
-    statusBar()->addWidget(m_statusRight);
     m_languageButton = new QPushButton;
     m_languageButton->setObjectName("flat");
     m_languageButton->setFocusPolicy(Qt::StrongFocus);
@@ -154,7 +147,21 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_diagnosticsButton->setFocusPolicy(Qt::StrongFocus);
     m_diagnosticsButton->setAccessibleName("Save diagnostic report");
     m_diagnosticsButton->setToolTip("Save a privacy-conscious report to attach to a bug report.");
+    m_diagnosticsButton->hide(); // Available from the Export page only.
     refreshLanguageButton();
+    auto* uiScaleSelector = new QComboBox;
+    uiScaleSelector->setObjectName("uiScaleSelector");
+    uiScaleSelector->setAccessibleName("Interface size");
+    uiScaleSelector->setToolTip("Interface size: Auto follows the display scale; choose 100%, 125%, or 150% to adjust readability.");
+    uiScaleSelector->addItem("Auto", "auto");
+    uiScaleSelector->addItem("100%", "100");
+    uiScaleSelector->addItem("125%", "125");
+    uiScaleSelector->addItem("150%", "150");
+    const int savedScaleIndex = uiScaleSelector->findData(ThemeManager::uiScaleMode());
+    uiScaleSelector->setCurrentIndex(savedScaleIndex >= 0 ? savedScaleIndex : 0);
+    uiScaleSelector->setMinimumWidth(ThemeManager::scaled(76));
+    uiScaleSelector->setMaximumWidth(ThemeManager::scaled(96));
+    statusBar()->addPermanentWidget(uiScaleSelector);
     statusBar()->addPermanentWidget(m_languageButton);
     statusBar()->addPermanentWidget(m_diagnosticsButton);
     statusBar()->addPermanentWidget(m_themeButton);
@@ -183,10 +190,6 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     });
     connect(ctx, &AppContext::notesAppended, this, [this] { addActivity("Sent result to Notes"); });
 
-    m_messageTimer = new QTimer(this);
-    m_messageTimer->setSingleShot(true);
-    m_messageTimer->setInterval(4500);
-    connect(m_messageTimer, &QTimer::timeout, this, [this] { m_transient.clear(); refreshStatus(); });
     connect(ctx, &AppContext::message, this, &MainWindow::showMessage);
     connect(m_languageButton, &QPushButton::clicked, this, [this] {
         // Remember untouched built-in notes before the generic pass changes any widget state.
@@ -199,7 +202,6 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         language.setLanguage(language.isArabic() ? UiLanguage::English : UiLanguage::Arabic);
         ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
         ThemeManager::instance().setLayoutDirectionForLanguage(language.isArabic());
-        refreshStatus();
         language.apply(this);
         // Apply the complete starter translation while preserving its canonical source and marker.
         for (const auto& [editor, source] : builtinEditors) {
@@ -218,13 +220,18 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         refreshLanguageButton();
     });
     connect(m_themeButton, &QPushButton::clicked, this, [this] { emit themeToggled(!ThemeManager::instance().isDark()); });
+    connect(uiScaleSelector, qOverload<int>(&QComboBox::currentIndexChanged), this, [uiScaleSelector](int index) {
+        ThemeManager::setUiScaleMode(uiScaleSelector->itemData(index).toString());
+        ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
+        uiScaleSelector->setMinimumWidth(ThemeManager::scaled(76));
+        uiScaleSelector->setMaximumWidth(ThemeManager::scaled(96));
+    });
     connect(m_diagnosticsButton, &QPushButton::clicked, this, &MainWindow::saveDiagnosticReport);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this, applyWindowIcon] {
         refreshIcons();
         applyWindowIcon();
         m_themeButton->setText(ThemeManager::instance().isDark() ? "☾ Dark" : "☀ Light");
     });
-    connect(m_stack, &QStackedWidget::currentChanged, this, [this] { refreshStatus(); });
     auto* fullScreen = new QShortcut(QKeySequence(Qt::Key_F11), this);            // F11: toggle full screen
     connect(fullScreen, &QShortcut::activated, this, [this] { isFullScreen() ? showMaximized() : showFullScreen(); });
     installShortcuts();
@@ -271,7 +278,7 @@ void MainWindow::openReportPage() {
     }
 }
 
-QString MainWindow::statusLeftText() const { return m_statusLeft->text(); }
+QString MainWindow::statusLeftText() const { return statusBar()->currentMessage(); }
 
 bool MainWindow::writeDiagnosticReport(const QString& path) const {
     QStringList lines{
@@ -330,23 +337,8 @@ void MainWindow::refreshActivityLog() {
     }
 }
 
-void MainWindow::refreshStatus() {
-    BasePage::StatusInfo info;
-    if (auto* page = qobject_cast<BasePage*>(m_stack->currentWidget())) info = page->statusInfo();
-    m_statusLeft->setText(m_transient.isEmpty() ? info.left : m_transient);
-    m_statusMid->setText(info.mid);
-    m_statusRight->setText(info.right);
-    for (QLabel* l : {m_statusLeft, m_statusMid, m_statusRight}) {
-        l->setProperty("error", info.error);
-        l->style()->unpolish(l);
-        l->style()->polish(l);
-    }
-}
-
 void MainWindow::showMessage(const QString& text) {
-    m_transient = text;
-    m_messageTimer->start();
-    refreshStatus();
+    statusBar()->showMessage(text, 4500);
 }
 
 int MainWindow::pageCount() const { return m_stack->count(); }
@@ -362,7 +354,6 @@ QList<QPushButton*> MainWindow::navButtons() const {
 
 int MainWindow::addPage(const QString& title, const QString& icon, QWidget* page) {
     const int index = m_stack->addWidget(page);
-    if (auto* base = qobject_cast<BasePage*>(page)) connect(base, &BasePage::stateChanged, this, [this] { refreshStatus(); });
     addNavButton(title, icon, index);
     return index;
 }
@@ -384,7 +375,7 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
     const bool wraps = title.contains(" (") && title.size() > 22;
     auto* b = new NavButton(title, icon);
     b->setObjectName("navItem");
-    if (wraps) b->setMinimumHeight(48);
+    if (wraps) b->setMinimumHeight(qRound(48 * ThemeManager::uiScaleFactor()));
     m_navGroup->addButton(b);
     m_pages->addWidget(b);
     m_nav.push_back({b, icon, pageIndex});
@@ -412,6 +403,7 @@ void MainWindow::setCurrentPage(int index) {
     if (index < 0 || index >= m_stack->count()) return;
     const bool changed = index != m_stack->currentIndex();
     m_stack->setCurrentIndex(index);
+    m_diagnosticsButton->setVisible(qobject_cast<ExportPage*>(m_stack->widget(index)) != nullptr);
     for (const NavEntry& e : m_nav)
         if (e.page == index) { e.button->setChecked(true); break; }
     // Restore this page's saved field values the first time it becomes visible.

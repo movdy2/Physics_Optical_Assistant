@@ -101,6 +101,15 @@ QVBoxLayout* Panel::body() const {
     return m_body;
 }
 
+void Panel::addHeaderWidget(QWidget* widget) {
+    if (!widget || !m_title || !m_title->parentWidget()) return;
+    auto* header = qobject_cast<QHBoxLayout*>(m_title->parentWidget()->layout());
+    if (!header) return;
+    widget->setObjectName("panelHeaderAction");
+    widget->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    header->insertWidget(header->count() > 0 ? header->count() - 1 : 0, widget, 0, Qt::AlignVCenter);
+}
+
 void Panel::setMeta(const QString& meta, const QString& tooltip) {
     m_meta->setText(meta.toUpper());
     m_meta->setToolTip(tooltip);
@@ -251,6 +260,9 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
         b->setObjectName("modeTab");
         b->setCheckable(true);
         b->setCursor(Qt::PointingHandCursor);
+        b->setMinimumWidth(0);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        b->setToolTip(label);
         m_group->addButton(b, id++);
         l->addWidget(b, 1);
     }

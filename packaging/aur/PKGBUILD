@@ -1,6 +1,6 @@
 # Maintainer: PHY104 Optical Assistant contributors
 pkgname=phy104-optical-assistant
-pkgver=3.6.0
+pkgver=4.0.0
 pkgrel=1
 pkgdesc='Offline optics lab and study companion for PHY104'
 arch=('x86_64')

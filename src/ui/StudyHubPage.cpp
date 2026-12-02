@@ -6,6 +6,7 @@
 #include "JsonRepositories.h"
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
+#include "ThemeManager.h"
 #include "ui_StudyHubPage.h"
 
 #include <QAbstractItemView>
@@ -97,7 +98,7 @@ QString extractNoteSummary(const QString& source) {
 
 StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote> studyNotes,
                            AppContext* context, DiagramsPage* opticalSetups, QString notesFilePath, QWidget* parent)
-    : BasePage("Study Hub", "STUDY / Chapters, JSON notes and optical setups", context, parent),
+    : BasePage("Study Hub", "Chapters, study notes and optical setups", context, parent),
       m_topics(std::move(topics)), m_studyMaterials(std::move(studyNotes)),
       m_notesFilePath(std::move(notesFilePath)) {
     // ---------------------------------------------------------------- Designer-defined Study Hub sections; chapter and note content is data-driven
@@ -375,9 +376,13 @@ void StudyHubPage::showStudyMaterial(int row) {
             equation->setAlignLeft(true);
             equation->setPointSize(15.0);
             equation->setLatex(QString::fromStdString(source));
-            const QSize equationSize = equation->sizeHint();
-            equation->setFixedSize(equationSize);
-            equationScroll->setFixedHeight(qMax(58, equationSize.height() + 20));
+            const auto fitEquation = [equation, equationScroll] {
+                const QSize equationSize = equation->sizeHint();
+                equation->resize(equationSize);
+                equationScroll->setFixedHeight(qMax(58, equationSize.height() + 20));
+            };
+            fitEquation();
+            connect(&ThemeManager::instance(), &ThemeManager::themeChanged, equation, fitEquation);
             equationScroll->setWidget(equation);
             m_studyMaterialBody->addWidget(equationScroll);
         }

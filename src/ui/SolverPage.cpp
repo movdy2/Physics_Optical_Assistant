@@ -90,8 +90,8 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
 
     m_prev = new QPushButton("◀");
     m_next = new QPushButton("▶");
-    m_prev->setFixedWidth(40);
-    m_next->setFixedWidth(40);
+    m_prev->setMinimumWidth(40);
+    m_next->setMinimumWidth(40);
     m_pageLabel = new QLabel;
     m_pageLabel->setObjectName("muted");
     m_pageLabel->setAlignment(Qt::AlignCenter);
@@ -378,9 +378,15 @@ void SolverPage::showFormula(const Formula& formula) {
             unitChip = QString(" <span style='color:@aqua@;font-size:8pt;'>[<bdi dir='ltr'>")
                        + QString::fromStdString(unit).toHtmlEscaped() + "</bdi>]</span>";
         }
+        const QString displaySymbol = QString::fromStdString(var.display);
+        const qsizetype subscriptAt = displaySymbol.indexOf('_');
+        const QString symbolMarkup = subscriptAt > 0
+            ? displaySymbol.left(subscriptAt).toHtmlEscaped() + QStringLiteral("<sub>") +
+                displaySymbol.mid(subscriptAt + 1).toHtmlEscaped() + QStringLiteral("</sub>")
+            : displaySymbol.toHtmlEscaped();
         QString labelTemplate = QString("<span style='color:@primary@'><bdi dir='ltr'>%1</bdi></span>  <span style='color:@metadata@'>")
-                                    .arg(QString::fromStdString(var.display).toHtmlEscaped());
-        labelTemplate += QString::fromStdString(var.name).toHtmlEscaped() + QString(">") + tag + unitChip;
+                                    .arg(symbolMarkup);
+        labelTemplate += QString::fromStdString(var.name).toHtmlEscaped() + QStringLiteral("</span>") + tag + unitChip;
         auto* label = new QLabel(formulaLabelWithTheme(labelTemplate, ThemeManager::instance().theme()));
         label->setProperty("formulaLabelTemplate", labelTemplate);
         label->setTextFormat(Qt::RichText);

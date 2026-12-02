@@ -86,8 +86,9 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     auto makePreset = [&](const QString& label, int typeIdx, double n, double n0, double r1, double r2, double t, double D, double do_) {
         auto* b = new QPushButton(label);
         b->setObjectName("presetBtn");
+        b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(30);
+        b->setMinimumHeight(ThemeManager::scaled(30));
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, typeIdx, n, n0, r1, r2, t, D, do_] {
             m_type->setCurrentIndex(typeIdx);
@@ -116,7 +117,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     auto* thickLensHelpBtn = new QToolButton;
     thickLensHelpBtn->setText("?");
-    thickLensHelpBtn->setFixedSize(24, 24);
+    thickLensHelpBtn->setMinimumSize(24, 24);
     thickLensHelpBtn->setToolTip("How to use — Thick Lens & Aberration");
     thickLensHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(thickLensHelpBtn, &QToolButton::clicked, this, [this] {
