@@ -4,9 +4,13 @@
 #include "Components.h"
 #include "LanguageManager.h"
 
+#include <QCheckBox>
+#include <QComboBox>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QSlider>
 #include <QSizePolicy>
 #include <QStringList>
 #include <QVBoxLayout>
@@ -14,6 +18,40 @@
 namespace phy104 {
 
 QString q(const std::string& s) { return QString::fromStdString(s); }
+
+namespace {
+enum class StatefulKind { Mode, Combo, Check, Slider };
+struct StatefulControl { QWidget* widget; QString key; StatefulKind kind; };
+
+QList<StatefulControl> statefulControls(QWidget* root) {
+    QList<StatefulControl> controls;
+    QHash<QString, int> occurrences;
+    for (QWidget* widget : root->findChildren<QWidget*>()) {
+        StatefulKind kind;
+        QString type;
+        if (qobject_cast<ModeTabs*>(widget)) { kind = StatefulKind::Mode; type = QStringLiteral("mode"); }
+        else if (qobject_cast<QComboBox*>(widget)) { kind = StatefulKind::Combo; type = QStringLiteral("combo"); }
+        else if (qobject_cast<QCheckBox*>(widget)) { kind = StatefulKind::Check; type = QStringLiteral("check"); }
+        else if (qobject_cast<QSlider*>(widget)) { kind = StatefulKind::Slider; type = QStringLiteral("slider"); }
+        else continue;
+
+        QString id = widget->property("persistentStateKey").toString();
+        if (id.isEmpty()) id = widget->objectName();
+        if (id.isEmpty()) id = widget->property("i18nSource_accessibleName").toString();
+        if (id.isEmpty()) id = widget->accessibleName();
+        if (id.isEmpty()) {
+            if (auto* check = qobject_cast<QCheckBox*>(widget)) id = check->property("i18nSource_text").toString();
+            if (id.isEmpty()) if (auto* check = qobject_cast<QCheckBox*>(widget)) id = check->text();
+        }
+        if (id.isEmpty()) id = QStringLiteral("unnamed");
+        const QString prefix = type + QLatin1Char('/') + id;
+        const int occurrence = occurrences.value(prefix, 0);
+        occurrences.insert(prefix, occurrence + 1);
+        controls.push_back({widget, QStringLiteral("control/%1/%2").arg(prefix).arg(occurrence), kind});
+    }
+    return controls;
+}
+}
 
 // ============================================================================ ExperimentBase (shared)
 ExperimentBase::ExperimentBase(const QString& title, const QString& subtitle, const QString& experiment,
@@ -38,6 +76,22 @@ void ExperimentBase::saveState(SqliteSettings& settings) const {
         const double v = b.field->value(&ok);
         if (ok) settings.setValue(b.id, v);
     }
+    for (const StatefulControl& control : statefulControls(const_cast<ExperimentBase*>(this))) {
+        switch (control.kind) {
+        case StatefulKind::Mode:
+            settings.setValue(control.key, qobject_cast<ModeTabs*>(control.widget)->current());
+            break;
+        case StatefulKind::Combo:
+            settings.setValue(control.key, qobject_cast<QComboBox*>(control.widget)->currentIndex());
+            break;
+        case StatefulKind::Check:
+            settings.setValue(control.key, qobject_cast<QCheckBox*>(control.widget)->isChecked());
+            break;
+        case StatefulKind::Slider:
+            settings.setValue(control.key, qobject_cast<QSlider*>(control.widget)->value());
+            break;
+        }
+    }
     settings.endGroup();
 }
 
@@ -45,13 +99,60 @@ void ExperimentBase::restoreState(SqliteSettings& settings) {
     if (m_stateRestored) return;
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
     settings.beginGroup(group);
+    bool restoredAny = false;
     for (Binding& b : m_bindings) {
         const QVariant stored = settings.value(b.id);
         if (!stored.isValid()) continue;
         b.field->setValue(stored.toDouble(), b.field->decimals());
+        restoredAny = true;
+    }
+
+    const auto controls = statefulControls(this);
+    // Restore sliders first; their value handlers may select a Custom combo entry.
+    // Restore combo indices afterward so the user's explicitly saved preset is retained.
+    for (const StatefulControl& control : controls) {
+        if (control.kind == StatefulKind::Slider) {
+            auto* slider = qobject_cast<QSlider*>(control.widget);
+            const QVariant stored = settings.value(control.key);
+            if (stored.isValid()) {
+                slider->setValue(stored.toInt());
+                restoredAny = true;
+            }
+        }
+    }
+    for (const StatefulControl& control : controls) {
+        if (control.kind == StatefulKind::Combo) {
+            auto* combo = qobject_cast<QComboBox*>(control.widget);
+            const QVariant stored = settings.value(control.key);
+            if (!stored.isValid()) continue;
+            const int index = stored.toInt();
+            if (index >= 0 && index < combo->count()) {
+                combo->setCurrentIndex(index);
+                restoredAny = true;
+            }
+        } else if (control.kind == StatefulKind::Check) {
+            auto* check = qobject_cast<QCheckBox*>(control.widget);
+            const QVariant stored = settings.value(control.key);
+            if (stored.isValid()) {
+                check->setChecked(stored.toBool());
+                restoredAny = true;
+            }
+        }
+    }
+    for (const StatefulControl& control : controls) {
+        if (control.kind != StatefulKind::Mode) continue;
+        auto* tabs = qobject_cast<ModeTabs*>(control.widget);
+        const QVariant stored = settings.value(control.key);
+        if (!stored.isValid()) continue;
+        const int index = stored.toInt();
+        if (index >= 0 && index < tabs->findChildren<QPushButton*>(QStringLiteral("modeTab")).size()) {
+            tabs->setCurrent(index, true);
+            restoredAny = true;
+        }
     }
     settings.endGroup();
     m_stateRestored = true;
+    if (restoredAny) apply(false);
 }
 
 bool ExperimentBase::readFields() {

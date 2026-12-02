@@ -98,7 +98,7 @@ class ModeTabs : public QWidget {
 public:
     explicit ModeTabs(const QStringList& labels, QWidget* parent = nullptr);
     int current() const;
-    void setCurrent(int index);
+    void setCurrent(int index, bool notify = false);
 signals:
     void currentChanged(int index);
 private:

@@ -32,6 +32,8 @@ QWidget* compactLabeled(const QString& text, QWidget* field) {
     auto* layout = new QVBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(3);
+    field->setAccessibleName(text);
+    field->setProperty("persistentStateKey", text);
     auto* label = new QLabel(text);
     label->setObjectName("fieldLabel");
     label->setWordWrap(true);
