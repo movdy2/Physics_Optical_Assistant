@@ -166,7 +166,7 @@ void LineChart::paintEvent(QPaintEvent*) {
     p.fillRect(rect(), t.canvas);
 
     QFont mono(ThemeManager::monoFont());
-    mono.setPixelSize(9);
+    mono.setPixelSize(ThemeManager::scaled(9));
     p.setFont(mono);
     const QFontMetricsF fm(mono);
 

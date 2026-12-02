@@ -61,9 +61,9 @@ MarkdownPalette MarkdownPalette::darkSet() {
 
 MarkdownPalette MarkdownPalette::lightSet() {
     MarkdownPalette p;
-    p.h1 = "#b57614"; p.h2 = "#af3a03"; p.h3 = "#79740e"; p.h4 = "#9d0006";
-    p.math = "#427b58"; p.bullet = "#3c3836";
-    p.quote = "#665c54"; p.dim = "#7c6f64"; p.text = "#3c3836";
+    p.h1 = "#8f5b0a"; p.h2 = "#af3a03"; p.h3 = "#66620b"; p.h4 = "#9d0006";
+    p.math = "#076678"; p.bullet = "#282828";
+    p.quote = "#665c54"; p.dim = "#665c54"; p.text = "#282828";
     p.dark = false;
     return p;
 }

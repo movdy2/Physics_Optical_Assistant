@@ -21,6 +21,7 @@ class Panel : public QFrame {
 public:
     explicit Panel(const QString& title, const QString& meta = QString(), QWidget* parent = nullptr);
     QVBoxLayout* body() const;
+    void addHeaderWidget(QWidget* widget);
     void setMeta(const QString& meta, const QString& tooltip = QString());
     void setTitle(const QString& title);
 private:

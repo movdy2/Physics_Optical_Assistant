@@ -3,6 +3,7 @@
 #include "FieldIds.h"
 #include "Components.h"
 #include "OpticsCanvases.h"
+#include "ThemeManager.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -12,11 +13,13 @@
 #include <QSignalBlocker>
 #include <QLabel>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSizePolicy>
 #include <QSlider>
 #include <QToolButton>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 
 namespace phy104 {
@@ -26,17 +29,17 @@ QString q(const std::string& s) { return QString::fromStdString(s); }
 
 QWidget* compactLabeled(const QString& text, QWidget* field) {
     auto* row = new QWidget;
-    auto* layout = new QHBoxLayout(row);
+    auto* layout = new QVBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(6);
+    layout->setSpacing(3);
     auto* label = new QLabel(text);
     label->setObjectName("fieldLabel");
     label->setWordWrap(true);
-    label->setMinimumWidth(92);
-    label->setMaximumWidth(112);
+    label->setMinimumWidth(0);
     label->setAlignment(Qt::AlignVCenter | (row->layoutDirection() == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft));
-    layout->addWidget(label, 0);
-    layout->addWidget(field, 1);
+    field->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    layout->addWidget(label);
+    layout->addWidget(field);
     return row;
 }
 
@@ -71,8 +74,14 @@ ModelPage::ModelPage(const QString& title, const QString& subtitle, const QStrin
     auto* controlsContent = new QWidget;
     m_fieldLayout = new QVBoxLayout(controlsContent);
     m_fieldLayout->setContentsMargins(2, 2, 4, 2);
-    m_fieldLayout->setSpacing(4);
-    m_controls->body()->addWidget(controlsContent, 1);
+    m_fieldLayout->setSpacing(6);
+    auto* controlsScroll = new QScrollArea;
+    controlsScroll->setObjectName("controlsScroll");
+    controlsScroll->setWidgetResizable(true);
+    controlsScroll->setFrameShape(QFrame::NoFrame);
+    controlsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    controlsScroll->setWidget(controlsContent);
+    m_controls->body()->addWidget(controlsScroll, 1);
 
     // Slider debounce timer: coalesces rapid valueChanged calls into a single apply after 16 ms (~60 fps).
     m_debounceTimer = new QTimer(this);
@@ -99,7 +108,11 @@ UnitField* ModelPage::addField(const QString& id, const QString& label, const QS
 
 QComboBox* ModelPage::addCombo(const QString& label, const QStringList& items, const QList<double>& values) {
     auto* c = new QComboBox;
+    c->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     for (int i = 0; i < items.size(); ++i) c->addItem(items[i], values.value(i, 0.0));
+    auto updateTooltip = [c] { c->setToolTip(c->currentText()); };
+    updateTooltip();
+    connect(c, &QComboBox::currentTextChanged, this, [updateTooltip] { updateTooltip(); });
     m_fieldLayout->addWidget(compactLabeled(label, c));
     connect(c, &QComboBox::activated, this, [this] { apply(false); });
     return c;
@@ -279,7 +292,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
         b->setObjectName("presetBtn");
         b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(30);
+        b->setMinimumHeight(ThemeManager::scaled(30));
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, radius, order, mediumIdx, viewingIdx] {
             m_syncing = true;
@@ -306,7 +319,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
           270, 290);
     auto* newtonHelpBtn = new QToolButton;
     newtonHelpBtn->setText("?");
-    newtonHelpBtn->setFixedSize(24, 24);
+    newtonHelpBtn->setMinimumSize(24, 24);
     newtonHelpBtn->setToolTip("How to use — Newton's Rings");
     newtonHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(newtonHelpBtn, &QToolButton::clicked, this, [this] {
@@ -319,11 +332,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
             "<p><b>Viewing:</b> reflected = dark center; transmitted = bright center.</p>"
             "<p>Presets for air/water/oil media and reflected/transmitted viewing.</p>");
     });
-    auto* newtonHelpBar = new QHBoxLayout;
-    newtonHelpBar->setContentsMargins(0, 0, 0, 0);
-    newtonHelpBar->addStretch(1);
-    newtonHelpBar->addWidget(newtonHelpBtn);
-    m_diagram->body()->insertLayout(0, newtonHelpBar);
+    m_diagram->addHeaderWidget(newtonHelpBtn);
     reset();
 }
 ModelReport NewtonRingsPage::compute(const ReportContext& ctx) {
@@ -441,7 +450,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         b->setObjectName("presetBtn");
         b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(32);
+        b->setMinimumHeight(ThemeManager::scaled(32));
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, dxUm, nIdx, fringes] {
             m_syncing = true;
@@ -463,7 +472,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     auto* wavelengthPreset = new QPushButton("Laser · 632.8 nm · 5 fringes");
     wavelengthPreset->setObjectName("presetBtn");
     wavelengthPreset->setToolTip("Load a wavelength-measurement example: d = 1.582 µm, N = 5.");
-    wavelengthPreset->setMinimumHeight(32);
+    wavelengthPreset->setMinimumHeight(ThemeManager::scaled(32));
     wavelengthPreset->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     presetGrid->addWidget(wavelengthPreset, presetIndex / 2, 0, 1, 2);
     connect(wavelengthPreset, &QPushButton::clicked, this, [this] {
@@ -591,7 +600,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     useNativeResultCards();
     auto* michelsonHelpBtn = new QToolButton;
     michelsonHelpBtn->setText("?");
-    michelsonHelpBtn->setFixedSize(24, 24);
+    michelsonHelpBtn->setMinimumSize(24, 24);
     michelsonHelpBtn->setToolTip("How to use — Michelson Interferometer");
     michelsonHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(michelsonHelpBtn, &QToolButton::clicked, this, [this] {
@@ -604,11 +613,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
             "<p>Moving <bdi dir=\"ltr\">M1</bdi> by <bdi dir=\"ltr\">λ/4</bdi> changes the round-trip path difference by <bdi dir=\"ltr\">λ/2</bdi>.</p>"
             "<p>The Displacement and Fringes tabs retain the existing medium, visibility, coherence and actuator demonstrations.</p>");
     });
-    auto* michelsonHelpBar = new QHBoxLayout;
-    michelsonHelpBar->setContentsMargins(0, 0, 0, 0);
-    michelsonHelpBar->addStretch(1);
-    michelsonHelpBar->addWidget(michelsonHelpBtn);
-    m_diagram->body()->insertLayout(0, michelsonHelpBar);
+    m_diagram->addHeaderWidget(michelsonHelpBtn);
     reset();
 }
 MichelsonInput MichelsonPage::currentInput() const {
@@ -727,7 +732,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
         b->setObjectName("presetBtn");
         b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(30);
+        b->setMinimumHeight(ThemeManager::scaled(30));
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, n, n2, tNm, tabIdx] {
             m_syncing = true;
@@ -757,7 +762,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     build("Film layers / two reflected rays", m_canvas, "Reflected intensity vs thickness", "Reflection: one phase reversal, bright at 2nt = (q + ½)λ. Transmission: no net reversal, bright at 2nt = qλ. Colours: the whole visible band at once.");
     auto* thinFilmHelpBtn = new QToolButton;
     thinFilmHelpBtn->setText("?");
-    thinFilmHelpBtn->setFixedSize(24, 24);
+    thinFilmHelpBtn->setMinimumSize(24, 24);
     thinFilmHelpBtn->setToolTip("How to use — Thin-Film Interference");
     thinFilmHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(thinFilmHelpBtn, &QToolButton::clicked, this, [this] {
@@ -770,11 +775,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
             "<p>Reflection: bright at 2nt = (q + ½)λ. Transmission: bright at 2nt = qλ.</p>"
             "<p>Presets for soap/oil films and transmission view.</p>");
     });
-    auto* thinFilmHelpBar = new QHBoxLayout;
-    thinFilmHelpBar->setContentsMargins(0, 0, 0, 0);
-    thinFilmHelpBar->addStretch(1);
-    thinFilmHelpBar->addWidget(thinFilmHelpBtn);
-    m_diagram->body()->insertLayout(0, thinFilmHelpBar);
+    m_diagram->addHeaderWidget(thinFilmHelpBtn);
     reset();
 }
 ModelReport ThinFilmPage::compute(const ReportContext& ctx) {
@@ -845,7 +846,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
         b->setObjectName("presetBtn");
         b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(30);
+        b->setMinimumHeight(ThemeManager::scaled(30));
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, density, lambda, order, slits, tabIdx] {
             m_syncing = true;
@@ -869,7 +870,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     build("Grating / angular observation screen", m_canvas, "Diffracted intensity vs angle", "N is line density, not slit count. Transmission: intensity fan. Orders: every peak with its angle. Resolution: R = m·M — raise M to split closer lines.");
     auto* gratingHelpBtn = new QToolButton;
     gratingHelpBtn->setText("?");
-    gratingHelpBtn->setFixedSize(24, 24);
+    gratingHelpBtn->setMinimumSize(24, 24);
     gratingHelpBtn->setToolTip("How to use — Diffraction Grating");
     gratingHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(gratingHelpBtn, &QToolButton::clicked, this, [this] {
@@ -881,11 +882,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
             "<p><b>M:</b> illuminated slit count. Resolution R = m·M; peak width ∝ 1/M.</p>"
             "<p>Presets for standard/high-density gratings and the resolution tab.</p>");
     });
-    auto* gratingHelpBar = new QHBoxLayout;
-    gratingHelpBar->setContentsMargins(0, 0, 0, 0);
-    gratingHelpBar->addStretch(1);
-    gratingHelpBar->addWidget(gratingHelpBtn);
-    m_diagram->body()->insertLayout(0, gratingHelpBar);
+    m_diagram->addHeaderWidget(gratingHelpBtn);
     reset();
 }
 ModelReport GratingPage::compute(const ReportContext& ctx) {
@@ -934,7 +931,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
         b->setObjectName("presetBtn");
         b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(32);
+        b->setMinimumHeight(ThemeManager::scaled(32));
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, width, lambda, screen, tabIdx] {
             m_syncing = true;
@@ -943,6 +940,8 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
             m_screen->setValue(screen, 4);
             m_showEnvelopeOnly->setChecked(false);                                   // presets start with the full fringe pattern
             m_tabs->setCurrent(tabIdx);
+            m_showEnvelopeOnly->setVisible(tabIdx == 2);
+            m_exactGeom->setEnabled(tabIdx != 2);
             m_syncing = false;
             apply(false);
         });
@@ -977,7 +976,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     build("Slit / screen diffraction pattern", m_canvas, "Single-slit intensity vs angle", "Minima: a sin θ = mλ. Intensity: the envelope. Geometry: where each minimum lands. Envelope: two slits of width a — fringes inside the envelope, missing orders at d/a.");
     auto* slitHelpBtn = new QToolButton;
     slitHelpBtn->setText("?");
-    slitHelpBtn->setFixedSize(24, 24);
+    slitHelpBtn->setMinimumSize(24, 24);
     slitHelpBtn->setToolTip("How to use — Single-Slit Diffraction");
     slitHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(slitHelpBtn, &QToolButton::clicked, this, [this] {
@@ -990,11 +989,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
             "<p>Tabs: Intensity, Geometry, Envelope (two-slit finite-width). Exact/small-angle selection applies to the first two tabs; the Envelope tab uses the angular model.</p>"
             "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views.</p>");
     });
-    auto* slitHelpBar = new QHBoxLayout;
-    slitHelpBar->setContentsMargins(0, 0, 0, 0);
-    slitHelpBar->addStretch(1);
-    slitHelpBar->addWidget(slitHelpBtn);
-    m_diagram->body()->insertLayout(0, slitHelpBar);
+    m_diagram->addHeaderWidget(slitHelpBtn);
     reset();
 }
 ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
@@ -1029,7 +1024,19 @@ void SingleSlitPage::updateCanvas() {
     retitle(tab == 2 ? "Two slits / fringes inside the envelope" : geometry ? "Slit / where the minima land" : "Slit / screen diffraction pattern",
             tab == 2 ? "Fringes and the slit envelope" : geometry ? "Minimum position vs order" : "Single-slit intensity vs angle");
 }
-void SingleSlitPage::resetFields() { m_width->setValue(0.1, 4); m_lambda->setValue(500, 2); m_screen->setValue(1.0, 4); m_separation->setValue(0.4, 4); m_wave->setCurrentIndex(0); m_scale->setCurrentIndex(0); m_exactGeom->setCurrentIndex(0); m_showEnvelopeOnly->setChecked(false); m_tabs->setCurrent(0); }
+void SingleSlitPage::resetFields() {
+    m_width->setValue(0.1, 4);
+    m_lambda->setValue(500, 2);
+    m_screen->setValue(1.0, 4);
+    m_separation->setValue(0.4, 4);
+    m_wave->setCurrentIndex(0);
+    m_scale->setCurrentIndex(0);
+    m_exactGeom->setCurrentIndex(0);
+    m_showEnvelopeOnly->setChecked(false);
+    m_tabs->setCurrent(0);
+    m_showEnvelopeOnly->setVisible(false);
+    m_exactGeom->setEnabled(true);
+}
 QString SingleSlitPage::runDescription() const {
     const int tab = m_tabs->current();
     QString description = QString("a %1 mm · λ %2 nm · L %3 m · %4")
@@ -1068,7 +1075,7 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
         b->setObjectName("presetBtn");
         b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(30);
+        b->setMinimumHeight(ThemeManager::scaled(30));
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, intensity, angle, n1, n2, unpolarized, tabIdx] {
             m_syncing = true;
@@ -1092,7 +1099,7 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     build("Two polarizers / independent Brewster reference", m_canvas, "Intensity vs relative angle", "Malus: θ range 0–90°, the first polarizer transmits half of unpolarized light. Brewster: tan θB = n₂/n₁, R_p = 0 at θB.");
     auto* polHelpBtn = new QToolButton;
     polHelpBtn->setText("?");
-    polHelpBtn->setFixedSize(24, 24);
+    polHelpBtn->setMinimumSize(24, 24);
     polHelpBtn->setToolTip("How to use — Polarization");
     polHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(polHelpBtn, &QToolButton::clicked, this, [this] {
@@ -1105,11 +1112,7 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
             "<p>Tabs: Malus law, Brewster interface.</p>"
             "<p>Presets for Malus θ=60° and Brewster air→glass.</p>");
     });
-    auto* polHelpBar = new QHBoxLayout;
-    polHelpBar->setContentsMargins(0, 0, 0, 0);
-    polHelpBar->addStretch(1);
-    polHelpBar->addWidget(polHelpBtn);
-    m_diagram->body()->insertLayout(0, polHelpBar);
+    m_diagram->addHeaderWidget(polHelpBtn);
     reset();
 }
 ModelReport PolarizationPage::compute(const ReportContext& ctx) {

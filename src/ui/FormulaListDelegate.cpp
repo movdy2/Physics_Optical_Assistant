@@ -44,7 +44,7 @@ void FormulaListDelegate::paint(QPainter* p, const QStyleOptionViewItem& option,
     QRect r = option.rect.adjusted(4, 3, -4, -3);
 
     if (!chapter.isEmpty()) {                                   // chapter heading above the card
-        QFont f = option.font; f.setBold(true); f.setPixelSize(11);
+        QFont f = option.font; f.setBold(true); f.setPixelSize(ThemeManager::scaled(11));
         p->setFont(f);
         p->setPen(t.aqua);
         const QString heading = LanguageManager::instance().isArabic() ? chapter : chapter.toUpper();
@@ -57,7 +57,7 @@ void FormulaListDelegate::paint(QPainter* p, const QStyleOptionViewItem& option,
     p->setBrush(selected || hover ? t.cardHover : t.bg);
     p->drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
 
-    QFont nameFont = option.font; nameFont.setBold(true); nameFont.setPixelSize(13);
+    QFont nameFont = option.font; nameFont.setBold(true); nameFont.setPixelSize(ThemeManager::scaled(13));
     p->setFont(nameFont);
     p->setPen(t.yellow);
     p->drawText(QRect(r.left() + kPad, r.top() + kPad - 2, r.width() - 2 * kPad, kNameHeight),

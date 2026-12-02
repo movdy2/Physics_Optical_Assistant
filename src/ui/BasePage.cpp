@@ -37,7 +37,11 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
     form.pageTitle->setObjectName("pageTitle");
     form.pageSubtitle->setObjectName("pageSubtitle");
     form.pageTitle->setText(title);
+    form.pageTitle->setWordWrap(true);
+    form.pageTitle->setMinimumWidth(0);
     form.pageSubtitle->setText(subtitle);
+    form.pageSubtitle->setWordWrap(true);
+    form.pageSubtitle->setMinimumWidth(0);
     form.pageSubtitle->setVisible(!subtitle.isEmpty());
     form.pageHeader->setVisible(showHeader);
     if (!showHeader) {

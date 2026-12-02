@@ -6,6 +6,7 @@
 #include "ui_NotesPage.h"
 
 #include <QToolButton>
+#include <QSizePolicy>
 #include <utility>
 
 namespace phy104 {
@@ -33,12 +34,14 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
     }
     form.editorSlotLayout->addWidget(m_notes, 1);
 
-    // Reuse the Equation Lab scientific keyboard as a floating overlay; it types LaTeX into the note
+    // Reuse the Equation Lab scientific keyboard in a docked row; it types LaTeX into the note
     m_keyboard = new ScientificKeyboard(std::move(keyboardPages), this);
     m_keyboard->setTarget(m_notes->editor());
-    m_keyboard->setFixedSize(600, 330);
+    m_keyboard->setMinimumHeight(240);
+    m_keyboard->setMaximumHeight(330);
+    m_keyboard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_keyboard->hide();
-    // Keep the input panel floating over the workspace instead of consuming editor/preview space.
+    form.keyboardSlotLayout->addWidget(m_keyboard);
 
     m_notesPanel->body()->setContentsMargins(12, 0, 12, 10);
     m_notesPanel->body()->addWidget(notesContent, 1);
@@ -63,10 +66,8 @@ void NotesPage::toggleKeyboard(bool on) {
     m_keyboard->setVisible(on);
     m_keyboardToggle->setText(on ? "⌨ Keyboard · open" : "⌨ Keyboard");
     if (!on) return;
-    m_keyboard->move(qMax(20, width() - m_keyboard->width() - 24),
-                     qMax(52, height() - m_keyboard->height() - 20));
-    m_keyboard->raise();
-    // the keyboard inserts LaTeX tokens, so put the caret inside a formula:  $…$
+    // The keyboard is docked in its own layout row, so opening it reduces editor height instead of covering content.
+    // It inserts LaTeX tokens, so put the caret inside a formula:  $…$
     m_notes->editor()->insertSnippet("$%1$");
     m_keyboard->setTarget(m_notes->editor());
     m_keyboard->setFocus();

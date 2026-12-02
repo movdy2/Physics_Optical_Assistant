@@ -23,6 +23,7 @@
 #include <QUrl>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <utility>
 
 namespace phy104 {
@@ -30,11 +31,15 @@ namespace phy104 {
 // ============================================================================ MarkdownEditor
 MarkdownEditor::MarkdownEditor(QWidget* parent) : QPlainTextEdit(parent) {
     setObjectName("mdEditor");
-    QFont f(ThemeManager::uiFont());
-    f.setFamilies(ThemeManager::uiFontFamilies());
-    f.setPixelSize(13);
-    setFont(f);
-    setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
+    const auto refreshEditorFont = [this] {
+        QFont editorFont(ThemeManager::uiFont());
+        editorFont.setFamilies(ThemeManager::uiFontFamilies());
+        editorFont.setPixelSize(ThemeManager::scaled(13));
+        setFont(editorFont);
+        setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
+    };
+    refreshEditorFont();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshEditorFont);
     setLineWrapMode(QPlainTextEdit::WidgetWidth);
     setPlaceholderText("Write physics notes in Markdown…\n\n# Title   ## Chapter   ### Formula name   #### Exam warning\n- bullet points      $ n₁ sin θ₁ = n₂ sin θ₂ $ for formulas");
     setUndoRedoEnabled(true);
@@ -163,7 +168,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     auto* title = new QLabel("MARKDOWN · FORMULA JOTTER");
     title->setObjectName("caption");
     m_modeTabs = new ModeTabs({"Edit", "Split", "Preview"});
-    m_modeTabs->setFixedWidth(210);
+    m_modeTabs->setFixedWidth(ThemeManager::scaled(210));
     m_modeTabs->setCurrent(Split);
     header->addWidget(title);
     header->addStretch();
@@ -175,8 +180,13 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     toolbarScroll->setFrameShape(QFrame::NoFrame);
     toolbarScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     toolbarScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    toolbarScroll->setFixedHeight(86);
+    toolbarScroll->setFixedHeight(ThemeManager::scaled(86));
     root->addWidget(toolbarScroll);
+    const auto refreshScaledGeometry = [this, toolbarScroll] {
+        m_modeTabs->setFixedWidth(ThemeManager::scaled(210));
+        toolbarScroll->setFixedHeight(ThemeManager::scaled(86));
+    };
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshScaledGeometry);
 
     m_editor = new MarkdownEditor;
     m_highlighter = new GruvboxMarkdownHighlighter(m_editor->document());
@@ -386,7 +396,7 @@ QString MarkdownWorkspace::withFormulaImages(const QString& markdown, QList<QPai
     const MarkdownPalette pal = m_highlighter->palette();
     QFont f(ThemeManager::uiFont());
     f.setFamilies(ThemeManager::uiFontFamilies());
-    f.setPixelSize(16);
+    f.setPixelSize(ThemeManager::scaled(16));
     auto image = [&](const QString& formula) {
         const QString name = QString("latex://%1").arg(resources.size());
         resources.append({name, LatexRenderer::render(LatexRenderer::fromPlainMath(formula), f, pal.math, 2.0)});

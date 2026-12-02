@@ -59,7 +59,8 @@ private:
     QComboBox* m_comparisonFilter = nullptr;
     QVBoxLayout* m_runListLayout = nullptr;
     LineChart* m_comparisonChart = nullptr;
-    QMap<int, QCheckBox*> m_runCheckboxes;                // run id -> checkbox
+    QMap<int, QCheckBox*> m_runCheckboxes;                // currently displayed run id -> checkbox
+    QMap<int, bool> m_runSelections;                       // persistent checked state across filters/rebuilds
 };
 
 } // namespace phy104

@@ -71,14 +71,31 @@ int main(int argc, char** argv) {
     // ---- theme colours: classic Gruvbox dark & light ----
     const Theme dark = Theme::gruvboxDark();
     check(dark.bg.isValid() && dark.card.isValid() && dark.text.isValid(), "dark theme core colours valid");
-    check(dark.bg == QColor(0x28, 0x28, 0x28) && dark.sidebar == QColor(0x3c, 0x38, 0x36) &&
-          dark.text == QColor(0xeb, 0xdb, 0xb2) && dark.accentAmber == QColor(0xd7, 0x99, 0x21) &&
-          dark.accentPrimary == QColor(0xd7, 0x99, 0x21), "classic Gruvbox dark palette is restored");
+    check(dark.bg == QColor(0x28, 0x28, 0x28) && dark.sidebar == QColor(0x32, 0x30, 0x2f) &&
+          dark.text == QColor(0xeb, 0xdb, 0xb2) && dark.accentAmber == QColor(0xfa, 0xbd, 0x2f) &&
+          dark.accentPrimary == QColor(0xd7, 0x99, 0x21), "accessible Gruvbox dark palette values are current");
     const Theme light = Theme::gruvboxLight();
     check(light.bg == QColor(0xfb, 0xf1, 0xc7) && light.sidebar == QColor(0xeb, 0xdb, 0xb2) &&
           light.text == QColor(0x28, 0x28, 0x28), "classic Gruvbox light palette is restored");
     check(dark.amber.isValid() && dark.sage.isValid() && dark.accentAmberHover.isValid() && dark.accentAmberPressed.isValid(), "Gruvbox amber/sage theme colors are valid");
     check(dark.border.isValid() && dark.error.isValid(), "border and error colours valid");
+    const QString previousScale = ThemeManager::uiScaleMode();
+    ThemeManager::setUiScaleMode("125");
+    check(ThemeManager::scaled(24) == 30, "125% interface scale applies to logical dimensions");
+    ThemeManager::setUiScaleMode("150");
+    check(ThemeManager::scaled(24) == 36, "150% interface scale applies to logical dimensions");
+    ThemeManager::setUiScaleMode("auto");
+    check(ThemeManager::scaled(24) == 24, "Auto leaves native high-DPI scaling to Qt");
+    ThemeManager::setUiScaleMode("100");
+    LatexWidget scaledFormula;
+    scaledFormula.setLatex("x^2 + y^2");
+    scaledFormula.setPointSize(18);
+    const QSize formulaAt100 = scaledFormula.sizeHint();
+    ThemeManager::setUiScaleMode("150");
+    const QSize formulaAt150 = scaledFormula.sizeHint();
+    check(formulaAt150.width() > formulaAt100.width() && formulaAt150.height() > formulaAt100.height(),
+          "rendered equation size follows the selected interface scale");
+    ThemeManager::setUiScaleMode(previousScale);
     const QStringList diagramFiles = QDir(":/diagrams").entryList({"*.svg"}, QDir::Files);
     check(diagramFiles.size() == 13, "all setup-diagram SVG resources are embedded");
     for (const QString& file : diagramFiles) {
@@ -143,6 +160,28 @@ int main(int argc, char** argv) {
         check(inlineMath.contains("$n₁ sin θ₁ = n₂ sin θ₂$"), "inline math span is highlighted");
         const QStringList displayMath = mathColor("Result: $$\\frac{1}{f}$$");
         check(displayMath.contains("$$\\frac{1}{f}$$"), "display math span is highlighted");
+
+        const MarkdownPalette light = MarkdownPalette::lightSet();
+        const auto luminance = [](const QColor& color) {
+            const auto channel = [](double value) {
+                value /= 255.0;
+                return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * channel(color.red()) + 0.7152 * channel(color.green()) + 0.0722 * channel(color.blue());
+        };
+        const auto contrast = [&](const QColor& a, const QColor& b) {
+            const double hi = std::max(luminance(a), luminance(b));
+            const double lo = std::min(luminance(a), luminance(b));
+            return (hi + 0.05) / (lo + 0.05);
+        };
+        const QColor surfaces[] = {QColor("#f9f5d7"), QColor("#fbf1c7"), QColor("#f2e5bc")};
+        const QColor lightText[] = {light.h1, light.h2, light.h3, light.h4, light.math,
+                                    light.bullet, light.quote, light.dim, light.text};
+        for (const QColor& foreground : lightText)
+            for (const QColor& background : surfaces)
+                check(contrast(foreground, background) >= 4.5,
+                      QString("light Markdown foreground %1 meets 4.5:1 on %2")
+                          .arg(foreground.name(), background.name()));
     }
 
     std::cout << "UI checks: " << (g_failures == 0 ? "passed" : "failed") << "\n";
