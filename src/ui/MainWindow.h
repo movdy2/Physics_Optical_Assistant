@@ -38,8 +38,6 @@ public:
     QWidget* page(int index) const;
     int indexOf(QWidget* page) const;
     QList<QPushButton*> navButtons() const;
-    QPushButton* themeButton() const { return m_themeButton; }
-    QPushButton* languageButton() const { return m_languageButton; }
     QPushButton* diagnosticsButton() const { return m_diagnosticsButton; }
     QToolButton* settingsButton() const { return m_settingsButton; }
     QListWidget* activityLog() const { return m_activityLog; }
@@ -60,15 +58,11 @@ public slots:
     /// Ctrl+P: open the PDF report mode on the unified Export page.
     void openReportPage();
 
-signals:
-    void themeToggled(bool dark);
-
 private:
     void addNavButton(const QString& title, const QString& icon, int pageIndex);
     void installShortcuts();
     void refreshIcons();
     void closeEvent(QCloseEvent* event) override;
-    void refreshLanguageButton();
     void refreshStatus();
     void saveDiagnosticReport();
     void showMessage(const QString& text);
@@ -90,7 +84,7 @@ private:
     QListWidget* m_activityLog;
     std::vector<ActivityEntry> m_activityEntries;
     int m_lastRunCount = 0;
-    QPushButton *m_themeButton, *m_languageButton, *m_diagnosticsButton;
+    QPushButton* m_diagnosticsButton;
     QToolButton* m_settingsButton = nullptr;
     QStringList m_shortcutKeys;
 };

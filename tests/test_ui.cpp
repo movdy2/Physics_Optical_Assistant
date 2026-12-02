@@ -80,8 +80,22 @@ int main(int argc, char** argv) {
           dark.error == QColor(0xff, 0x7a, 0x66) && dark.accentAmber == QColor(0xfa, 0xbd, 0x2f) &&
           dark.accentPrimary == QColor(0xd7, 0x99, 0x21), "accessible Gruvbox dark palette values are current");
     const Theme light = Theme::gruvboxLight();
-    check(light.bg == QColor(0xfb, 0xf1, 0xc7) && light.sidebar == QColor(0xeb, 0xdb, 0xb2) &&
-          light.text == QColor(0x28, 0x28, 0x28), "classic Gruvbox light palette is restored");
+    check(light.bg == QColor(0xf7, 0xf9, 0xfc) && light.card == QColor(0xff, 0xff, 0xff) &&
+          light.text == QColor(0x1f, 0x29, 0x37), "clean white Gruvbox light surfaces and text are current");
+    const auto channelLuminance = [](int channel) {
+        const double value = channel / 255.0;
+        return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+    };
+    const auto contrastRatio = [&](const QColor& a, const QColor& b) {
+        const double la = 0.2126 * channelLuminance(a.red()) + 0.7152 * channelLuminance(a.green()) + 0.0722 * channelLuminance(a.blue());
+        const double lb = 0.2126 * channelLuminance(b.red()) + 0.7152 * channelLuminance(b.green()) + 0.0722 * channelLuminance(b.blue());
+        return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+    };
+    check(contrastRatio(light.text, light.bg) >= 4.5 && contrastRatio(light.text, light.card) >= 4.5 &&
+          contrastRatio(light.accentPrimary, light.card) >= 4.5,
+          "white theme body and amber text colors meet WCAG AA contrast");
+    check(contrastRatio(light.border, light.card) >= 3.0 && contrastRatio(light.borderCard, light.card) >= 3.0,
+          "light theme card boundaries remain clearly visible against white surfaces");
     check(dark.amber.isValid() && dark.sage.isValid() && dark.accentAmberHover.isValid() && dark.accentAmberPressed.isValid(), "Gruvbox amber/sage theme colors are valid");
     check(dark.border.isValid() && dark.error.isValid(), "border and error colours valid");
     const Theme nordDark = Theme::nordDark();

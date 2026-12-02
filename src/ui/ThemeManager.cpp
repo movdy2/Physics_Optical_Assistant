@@ -71,50 +71,48 @@ Theme Theme::gruvboxDark() {
 Theme Theme::gruvboxLight() {
     Theme t;
     t.dark = false;
-    // Gruvbox light keeps the same warm amber/green semantics and clear contrast.
-    t.bg = "#fbf1c7";
-    t.bgPage = "#f2e5bc";
-    t.placeholder = "#928374";
-    t.okDot = "#66620b";
-    t.badDot = "#9d0006";
-    t.sidebar = "#ebdbb2";
-    t.titleBar = "#f2e5bc";
-    t.card = "#f9f5d7";
-    t.cardHover = "#ebdbb2";
-    t.input = "#f9f5d7";
-    t.canvas = "#f2e5bc";
-    t.grid = "#ebdbb2";
-    // Keep 1px control and card outlines distinguishable against the cream page,
-    // card, and sidebar surfaces (at least 3:1 contrast for non-text boundaries).
-    t.border = "#87796d";
-    t.borderCard = "#928374";
-    t.surface = "#f9f5d7";
-    t.surfaceHover = "#ebdbb2";
-    t.headerButtonBorder = "#87796d";
-    t.text = "#282828";
-    t.muted = "#504945";
-    t.dim = "#665c54";
-    // Use a deeper amber for cream-text buttons and small accent text; keep classic
-    // #b57614 Gruvbox amber in the translucent accent tint, with distinct hover/pressed states.
+    // Clean light surfaces keep warm amber accents while improving legibility and whitespace.
+    t.bg = "#f7f9fc";
+    t.bgPage = "#f1f4f8";
+    t.placeholder = "#667085";
+    t.okDot = "#3f6b45";
+    t.badDot = "#a4323a";
+    t.sidebar = "#ffffff";
+    t.titleBar = "#f7f9fc";
+    t.card = "#ffffff";
+    t.cardHover = "#f0f4f8";
+    t.input = "#ffffff";
+    t.canvas = "#f7f9fc";
+    t.grid = "#e1e7ef";
+    // Keep boundaries visible against the white surfaces while avoiding heavy outlines.
+    t.border = "#8793a5";
+    t.borderCard = "#8793a5";
+    t.surface = "#ffffff";
+    t.surfaceHover = "#eef3f8";
+    t.headerButtonBorder = "#8793a5";
+    t.text = "#1f2937";
+    t.muted = "#435166";
+    t.dim = "#617085";
+    // Deep amber stays readable on white; teal and semantic colors are tuned for light surfaces.
     t.accentPrimary = "#8f5b0a";
     t.accentPrimaryHover = "#754a0a";
     t.accentPrimaryPressed = "#684109";
-    t.accentPrimaryTint = QColor(143, 91, 10, 34);
+    t.accentPrimaryTint = QColor(143, 91, 10, 28);
     t.accentAmber = "#8f5b0a";
     t.accentAmberHover = "#754a0a";
     t.accentAmberPressed = "#684109";
-    t.accentAmberTint = QColor(181, 118, 20, 34);
-    t.accentTeal = "#076678";
-    t.accentTealHover = "#055160";
-    t.lime = "#66620b";
-    t.error = "#9d0006";
-    t.errorBg = QColor(157, 0, 6, 16);
+    t.accentAmberTint = QColor(143, 91, 10, 28);
+    t.accentTeal = "#0b6870";
+    t.accentTealHover = "#07545a";
+    t.lime = "#536b12";
+    t.error = "#a4323a";
+    t.errorBg = QColor(164, 50, 58, 16);
     t.yellow = t.accentAmber;
-    t.green = "#66620b";
-    t.red = "#9d0006";
-    t.orange = "#af3a03";
-    t.blue = "#076678";
-    t.aqua = "#076678";
+    t.green = t.okDot;
+    t.red = t.error;
+    t.orange = "#a34f12";
+    t.blue = t.accentTeal;
+    t.aqua = t.accentTeal;
     t.amber = t.accentAmber;
     t.sage = t.accentTeal;
     return t;
