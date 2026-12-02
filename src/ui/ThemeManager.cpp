@@ -27,7 +27,7 @@ Theme Theme::gruvboxDark() {
     t.bg = "#282828";
     t.sidebar = "#32302f";
     t.titleBar = "#1d2021";
-    t.card = "#32302f";
+    t.card = "#3c3836";
     t.cardHover = "#504945";
     t.input = "#282828";
     t.canvas = "#1d2021";
@@ -175,10 +175,6 @@ qreal ThemeManager::uiScaleFactor() {
 
 int ThemeManager::scaled(int logicalPixels) {
     return qRound(logicalPixels * uiScaleFactor());
-}
-
-void ThemeManager::setLayoutDirectionForLanguage(bool isArabic) {
-    QApplication::setLayoutDirection(isArabic ? Qt::RightToLeft : Qt::LeftToRight);
 }
 
 QString ThemeManager::loadQssFromResource() {
