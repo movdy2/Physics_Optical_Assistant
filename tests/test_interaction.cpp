@@ -336,8 +336,8 @@ private slots:
     void dashboardContentStartsAtTheTopOfTheCenterColumn() {
         win().resize(1536, 864);
         go(0);
+        auto* centerColumn = m_app->dashboard->findChild<QWidget*>("centerColumn");
         auto* dashboardCenter = m_app->dashboard->findChild<QWidget*>("dashboardCenter");
-        auto* centerColumn = dashboardCenter ? dashboardCenter->parentWidget() : nullptr;
         auto* metrics = m_app->dashboard->findChild<QFrame*>("metricExperimentsCard");
         QVERIFY(centerColumn && dashboardCenter && metrics);
         QTRY_VERIFY(dashboardCenter->height() > 300);
