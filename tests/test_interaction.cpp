@@ -328,9 +328,9 @@ private slots:
     }
     void experimentPagesDoNotShowTheGuidedLabLauncher() {
         for (ExperimentBase* page : win().findChildren<ExperimentBase*>()) {
-            QVERIFY2(page->findChild<QPushButton*>("guidedLabLaunch").isNull(),
+            QVERIFY2(page->findChild<QPushButton*>("guidedLabLaunch") == nullptr,
                      qPrintable(QStringLiteral("guided-lab launcher remains on %1").arg(page->experimentName())));
-            QVERIFY(page->findChild<QWidget*>("guidedLabDialog").isNull());
+            QVERIFY(page->findChild<QWidget*>("guidedLabDialog") == nullptr);
         }
     }
     void dashboardContentStartsAtTheTopOfTheCenterColumn() {
