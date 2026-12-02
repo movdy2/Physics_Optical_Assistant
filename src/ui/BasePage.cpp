@@ -1,14 +1,21 @@
 #include "BasePage.h"
 #include "AppContext.h"
 #include "Icons.h"
+#include "LanguageManager.h"
 #include "ThemeManager.h"
 #include "ui_BasePage.h"
 
 #include <QAction>
 #include <QHBoxLayout>
+#include <QList>
 #include <QMenu>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QPair>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QToolButton>
+#include <QVariantMap>
 #include <QVBoxLayout>
 #include <utility>
 
@@ -72,6 +79,7 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
     connect(m_saveButton, &QPushButton::clicked, this, [this] {
         if (m_ctx->saveSession()) emit m_ctx->message(QString(" ") + m_ctx->sessionFile);
     });
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { updateResponsiveColumns(); });
 
 }
 
@@ -96,7 +104,7 @@ void BasePage::setStatusInfo(const StatusInfo& info, bool paused) {
     emit stateChanged();
 }
 
-BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth) {
+BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool responsive) {
     Columns c;
     const bool rtl = (layoutDirection() == Qt::RightToLeft);
     const int firstWidth = rtl ? rightWidth : leftWidth;
@@ -124,7 +132,87 @@ BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth) {
         c.right = m_lastColumnLayout;
     }
     c.center = m_centerColumnLayout;
+    m_centerColumn = m_centerColumnLayout->parentWidget();
+
+    if (responsive) {
+        m_responsiveEnabled = true;
+        m_firstColumnWidth = firstWidth;
+        m_lastColumnWidth = lastWidth;
+        m_controlsColumn = c.left->parentWidget();
+        m_diagramColumn = c.center->parentWidget();
+        m_resultsColumn = c.right->parentWidget();
+
+        m_responsiveTabs = new QTabWidget(this);
+        m_responsiveTabs->setObjectName(QStringLiteral("responsiveExperimentTabs"));
+        m_responsiveTabs->setDocumentMode(true);
+        m_responsiveTabs->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        m_content->addWidget(m_responsiveTabs, 1);
+        updateResponsiveColumns();
+    }
     return c;
+}
+
+void BasePage::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    updateResponsiveColumns();
+}
+
+void BasePage::updateResponsiveColumns() {
+    if (!m_responsiveEnabled || !m_responsiveTabs) return;
+    const int breakpoint = ThemeManager::scaled(1000);
+    const bool compact = m_responsiveActive ? width() < breakpoint + ThemeManager::scaled(48)
+                                            : width() < breakpoint;
+    if (compact != m_responsiveActive) setResponsiveColumns(compact);
+}
+
+void BasePage::setResponsiveColumns(bool compact) {
+    if (compact == m_responsiveActive || !m_responsiveTabs) return;
+    m_responsiveActive = compact; // Set first to make geometry-triggered re-entry idempotent.
+
+    if (compact) {
+        for (QWidget* column : {m_firstColumn, m_centerColumn, m_lastColumn}) {
+            m_columnsLayout->removeWidget(column);
+            column->setMinimumWidth(0);
+            column->setMaximumWidth(QWIDGETSIZE_MAX);
+            column->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        }
+        const QList<QPair<QWidget*, QString>> pages{
+            {m_controlsColumn, QStringLiteral("Controls")},
+            {m_diagramColumn, QStringLiteral("Diagram")},
+            {m_resultsColumn, QStringLiteral("Results")}};
+        for (const auto& [column, sourceTitle] : pages) {
+            const QString translated = LanguageManager::instance().text(sourceTitle);
+            const int index = m_responsiveTabs->addTab(column, translated);
+            QVariantMap tabData;
+            tabData.insert(QStringLiteral("i18nSource"), sourceTitle);
+            tabData.insert(QStringLiteral("i18nLast"), translated);
+            if (QTabBar* bar = m_responsiveTabs->findChild<QTabBar*>()) bar->setTabData(index, tabData);
+        }
+        m_columnsHost->hide();
+        m_responsiveTabs->show();
+    } else {
+        while (m_responsiveTabs->count() > 0) {
+            QWidget* column = m_responsiveTabs->widget(0);
+            m_responsiveTabs->removeTab(0);
+            column->setParent(m_columnsHost);
+        }
+        if (m_firstColumnWidth > 0) m_firstColumn->setFixedWidth(m_firstColumnWidth);
+        else { m_firstColumn->setMinimumWidth(0); m_firstColumn->setMaximumWidth(QWIDGETSIZE_MAX); }
+        if (m_lastColumnWidth > 0) m_lastColumn->setFixedWidth(m_lastColumnWidth);
+        else { m_lastColumn->setMinimumWidth(0); m_lastColumn->setMaximumWidth(QWIDGETSIZE_MAX); }
+        m_firstColumn->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+        m_centerColumn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        m_lastColumn->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+        m_columnsLayout->addWidget(m_firstColumn);
+        m_columnsLayout->addWidget(m_centerColumn);
+        m_columnsLayout->addWidget(m_lastColumn);
+        m_columnsLayout->setStretch(0, m_firstColumnWidth > 0 ? 0 : 1);
+        m_columnsLayout->setStretch(1, 1);
+        m_columnsLayout->setStretch(2, m_lastColumnWidth > 0 ? 0 : 1);
+        m_responsiveTabs->hide();
+        m_columnsHost->show();
+    }
+    updateGeometry();
 }
 
 } // namespace phy104
