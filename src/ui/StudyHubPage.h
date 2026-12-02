@@ -2,8 +2,8 @@
 #include "BasePage.h"
 #include "StudyHub.h"
 
-#include <QMap>
 #include <QString>
+#include <map>
 #include <vector>
 
 class QComboBox;
@@ -21,14 +21,15 @@ namespace phy104 {
 
 class DiagramsPage;
 class ModeTabs;
+class IStudyHubNotesStore;
 
 /// Study Hub: chapter guides, a structured study-note catalog, autosaved personal notes and optical setups.
 class StudyHubPage : public BasePage {
     Q_OBJECT
 public:
     explicit StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote> studyNotes,
-                          AppContext* context, DiagramsPage* opticalSetups, QString notesFilePath,
-                          QWidget* parent = nullptr);
+                          AppContext* context, DiagramsPage* opticalSetups, IStudyHubNotesStore* notesStore,
+                          QString notesDatabasePath, QWidget* parent = nullptr);
     ~StudyHubPage() override;
 
     QListWidget* topicList() const { return m_list; }
@@ -75,7 +76,8 @@ private:
     QString m_notesFilePath;
     QString m_loadedNoteKey;
     QString m_notesLoadError;
-    QMap<QString, StudyHubNote> m_studyNotes;
+    IStudyHubNotesStore* m_notesStore = nullptr;
+    std::map<std::string, StudyHubNote> m_studyNotes;
     bool m_notesLoadFailed = false;
     bool m_loadingNote = false;
     bool m_notesDirty = false;

@@ -27,6 +27,7 @@
 #include "ui/ThemeManager.h"
 #include "ui/LanguageManager.h"
 #include "ui/VirtualKeyboard.h"
+#include "SqliteSettings.h"
 
 #include <QApplication>
 #include <QGuiApplication>
@@ -53,6 +54,9 @@
 #include <QLineEdit>
 #include <QKeySequence>
 #include <QSignalSpy>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QUuid>
 #include <QSplitter>
 #include <QSizePolicy>
 #include <QListWidget>
@@ -196,6 +200,7 @@ class InteractionTest : public QObject {
     std::unique_ptr<App> m_app;
 
     QString sessionFile() const { return m_tmp->path() + "/session.phy"; }
+    QString databaseFile() const { return m_tmp->path() + "/user_data.sqlite3"; }
     MainWindow& win() { return m_app->window(); }
     void go(int page) { win().setCurrentPage(page); QApplication::processEvents(); }
     int idx(QWidget* w) { return win().indexOf(w); }
@@ -213,6 +218,7 @@ private slots:
     void init() {
         m_tmp = std::make_unique<QTemporaryDir>();
         QVERIFY2(m_tmp->isValid(), "could not create an isolated interaction-test directory");
+        SqliteSettings::setDatabasePath(databaseFile());
         LanguageManager::instance().setLanguage(UiLanguage::English);
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
         m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
@@ -228,6 +234,31 @@ private slots:
         m_tmp.reset();
     }
     void cleanupTestCase() { m_app.reset(); }
+
+    void sqlitePreferencesShareTheApplicationUserDatabase() {
+        SqliteSettings settings;
+        settings.setValue(QStringLiteral("test/database-probe"), QStringLiteral("same-file"));
+        const QString connectionName = QStringLiteral("interaction-settings-path-") +
+            QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const bool found = [&] {
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+            database.setDatabaseName(databaseFile());
+            bool rowFound = false;
+            if (database.open()) {
+                {
+                    QSqlQuery query(database);
+                    query.prepare(QStringLiteral("SELECT 1 FROM preferences WHERE key=?"));
+                    query.addBindValue(QStringLiteral("test/database-probe"));
+                    rowFound = query.exec() && query.next();
+                }
+                database.close();
+            }
+            database = QSqlDatabase();
+            QSqlDatabase::removeDatabase(connectionName);
+            return rowFound;
+        }();
+        QVERIFY(found);
+    }
 
     // ------------------------------------------------------------------ navigation
     void experimentInputFieldsHideClipboardPasteButtons() {
@@ -545,7 +576,7 @@ private slots:
         QApplication::processEvents();
         QCOMPARE(ctx.log.savedCalculations(), before + 1);
         QVERIFY(ctx.log.runs().back().id < newest);
-        QVERIFY(QFile::exists(sessionFile()));                       // the deletion was written to the .phy file
+        QVERIFY(QFile::exists(databaseFile()));                      // the deletion was committed to SQLite
     }
     void pagesFillTheWindowInsteadOfACentredColumn() {
         win().resize(1920, 1000);                                          // wider than the old 1500 px cap
@@ -619,7 +650,7 @@ private slots:
         const QString contents = QString::fromUtf8(report.readAll());
         QVERIFY(contents.contains(QStringLiteral("PHY104 Optical Assistant diagnostic report")));
         QVERIFY(contents.contains(QStringLiteral("Qt version:")));
-        QVERIFY(contents.contains(QStringLiteral(".phy session schema: 7")));
+        QVERIFY(contents.contains(QStringLiteral("SQLite database schema: 3; session payload schema: 7")));
         QVERIFY(!contents.contains(privateMarker));
         QVERIFY(!contents.contains(sessionFile()));
         QVERIFY(diagnostics->accessibleName().contains(QStringLiteral("Save diagnostic report")));
@@ -750,11 +781,13 @@ private slots:
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("gruvbox-dark"));
     }
-    void saveSessionButtonWritesTheFile() {
+    void saveSessionButtonWritesToTheDatabase() {
         go(1);
-        QFile::remove(sessionFile());
+        m_app->context().log.setNotes("toolbar-save-marker");
         click(findButton(m_app->refraction, "Save"));
-        QVERIFY(QFile::exists(sessionFile()));
+        QVERIFY(QFile::exists(databaseFile()));
+        App reopened(App::Paths{DATA_DIR, sessionFile()});
+        QCOMPARE(QString::fromStdString(reopened.context().log.notes()), QStringLiteral("toolbar-save-marker"));
     }
 
     // ------------------------------------------------------------------ experiments
@@ -1432,7 +1465,7 @@ private slots:
         w->setMarkdown("");
     }
 
-    // ------------------------------------------------------------------ notes <-> session snapshot <-> .phy file
+    // ------------------------------------------------------------------ notes <-> session snapshot <-> SQLite
     void typingAutosavesIntoTheSessionAndEverySnapshot() {
         auto* w = workspace();
         w->setMarkdown("");
@@ -1477,9 +1510,9 @@ private slots:
         typeText(w->editor(), QString::fromUtf8("- $n₁ sin θ₁ = n₂ sin θ₂$"));
         w->flush();
         click(findButton(m_app->notes, "Save"));                                   // the button of the page that is showing
-        QVERIFY(QFile::exists(sessionFile()));
+        QVERIFY(QFile::exists(databaseFile()));
 
-        App second(App::Paths{DATA_DIR, sessionFile()});                           // a fresh start reading the same file
+        App second(App::Paths{DATA_DIR, sessionFile()});                           // a fresh start reading the same SQLite database
         auto* w2 = second.notes->findChild<MarkdownWorkspace*>();
         QCOMPARE(w2->markdown(), QString("### Snell's law\n- $n₁ sin θ₁ = n₂ sin θ₂$"));
         const Snapshot* snap = second.context().log.snapshot("Refraction & TIR");
@@ -2495,7 +2528,7 @@ private slots:
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
     }
 
-    void studyHubNotesArePerChapterJsonAndSeparateFromMarkdownNotes() {
+    void studyHubNotesArePerChapterSqliteAndSeparateFromMarkdownNotes() {
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
         auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
@@ -2522,15 +2555,28 @@ private slots:
         QCOMPARE(QString::fromStdString(m_app->context().log.notes()), sessionNotes);
         QCOMPARE(sidebarNotes->markdown(), sidebarText);
 
-        QFile file(m_app->studyHub->notesFilePath());
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
-        QCOMPARE(root.value("format").toString(), QString("phy104-study-hub-notes"));
-        QCOMPARE(root.value("version").toInt(), 2);
-        const QJsonObject firstRecord = root.value("notes").toObject().value(firstKey).toObject();
-        QCOMPARE(firstRecord.value("text").toString(), originalNote);
-        QCOMPARE(firstRecord.value("summary").toString(), firstSummary);
-        file.close();
+        auto readNote = [this](const QString& key) {
+            std::pair<QString, QString> result;
+            const QString connection = QStringLiteral("study-hub-test-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+            database.setDatabaseName(m_app->studyHub->notesFilePath());
+            if (database.open()) {
+                {
+                    QSqlQuery query(database);
+                    query.prepare(QStringLiteral("SELECT text, summary FROM study_hub_notes WHERE chapter_key=?"));
+                    query.addBindValue(key);
+                    if (query.exec() && query.next())
+                        result = {query.value(0).toString(), query.value(1).toString()};
+                }
+                database.close();
+            }
+            database = QSqlDatabase();
+            QSqlDatabase::removeDatabase(connection);
+            return result;
+        };
+        const auto firstRecord = readNote(firstKey);
+        QCOMPARE(firstRecord.first, originalNote);
+        QCOMPARE(firstRecord.second, firstSummary);
 
         QVERIFY(chapter->count() > 1);
         chapter->setCurrentIndex(1);
@@ -2542,18 +2588,29 @@ private slots:
         QVERIFY(summarizeButton->isEnabled());
         hubSummary->setPlainText("A separate recap for chapter two.");
         m_app->studyHub->flushStudyNotes();
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const QJsonObject bothNotes = QJsonDocument::fromJson(file.readAll()).object().value("notes").toObject();
-        QCOMPARE(bothNotes.value(firstKey).toObject().value("text").toString(), originalNote);
-        QCOMPARE(bothNotes.value(firstKey).toObject().value("summary").toString(), firstSummary);
-        QCOMPARE(bothNotes.value(secondKey).toObject().value("text").toString(), QString("Second chapter notes"));
-        QCOMPARE(bothNotes.value(secondKey).toObject().value("summary").toString(), QString("A separate recap for chapter two."));
-        file.close();
+        const auto firstRecordAgain = readNote(firstKey);
+        const auto secondRecord = readNote(secondKey);
+        QCOMPARE(firstRecordAgain.first, originalNote);
+        QCOMPARE(firstRecordAgain.second, firstSummary);
+        QCOMPARE(secondRecord.first, QString("Second chapter notes"));
+        QCOMPARE(secondRecord.second, QString("A separate recap for chapter two."));
         chapter->setCurrentIndex(0);
         QCOMPARE(hubNotes->toPlainText(), originalNote);
         QCOMPARE(hubSummary->toPlainText(), firstSummary);
 
-        QFile::remove(m_app->studyHub->notesFilePath());      // keep this isolated test from affecting later cases
+        {
+            const QString connection = QStringLiteral("study-hub-cleanup-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+            QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+            database.setDatabaseName(m_app->studyHub->notesFilePath());
+            QVERIFY(database.open());
+            {
+                QSqlQuery query(database);
+                QVERIFY(query.exec(QStringLiteral("DELETE FROM study_hub_notes")));
+            }
+            database.close();
+            database = QSqlDatabase();
+            QSqlDatabase::removeDatabase(connection);
+        }
     }
 
     void calculatorHasACompactScientificKeypadAndHistory() {

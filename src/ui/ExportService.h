@@ -23,7 +23,7 @@ public:
     static bool writeSeriesFile(const QString& path, const SessionLog& log, const DataSeries& series,
                                 SeriesExportFormat format, const ExportOptions& options, QString* error = nullptr);
 
-    /// Creates the common .phy recent-export record after a file has been written successfully.
+    /// Creates the common recent-export record after a file has been written successfully.
     static ExportRecord makeRecord(const QString& path, const QString& format, const std::string& series,
                                    int rows, int columns);
 };

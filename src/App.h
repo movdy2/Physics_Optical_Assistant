@@ -37,7 +37,7 @@ class App {
 public:
     struct Paths {
         QString dataDir;          // folder with the JSON files
-        QString sessionFile;      // the autosaved .phy file
+        QString sessionFile;      // legacy .phy import path; the database is created beside it
     };
 
     /// Throws std::runtime_error when a data file is missing or invalid.
