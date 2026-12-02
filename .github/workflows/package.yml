@@ -228,6 +228,8 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
+          set -Eeuox pipefail
+          trap 'status=$?; echo "::error title=Arch installed-app check failed::line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
           package="$(find packaging/aur -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)"
           test -n "$package"
           pacman -U --noconfirm "$package"
@@ -250,7 +252,11 @@ jobs:
             done <<< "$launch_output"
             exit "$launch_status"
           fi
-          test -s /tmp/phy104-arch-smoke/dashboard_arabic.png
+          if [ ! -s /tmp/phy104-arch-smoke/dashboard_arabic.png ]; then
+            echo "::error title=Arch package smoke::The installed app did not create the Arabic dashboard screenshot."
+            ls -la /tmp/phy104-arch-smoke
+            exit 1
+          fi
 
   arch-appimage-smoke:
     name: Arch Linux · AppImage smoke test
