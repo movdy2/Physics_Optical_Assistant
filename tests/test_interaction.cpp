@@ -336,8 +336,8 @@ private slots:
     void dashboardContentStartsAtTheTopOfTheCenterColumn() {
         win().resize(1536, 864);
         go(0);
-        auto* centerColumn = m_app->dashboard->findChild<QWidget*>("centerColumn");
         auto* dashboardCenter = m_app->dashboard->findChild<QWidget*>("dashboardCenter");
+        auto* centerColumn = dashboardCenter ? dashboardCenter->parentWidget() : nullptr;
         auto* metrics = m_app->dashboard->findChild<QFrame*>("metricExperimentsCard");
         QVERIFY(centerColumn && dashboardCenter && metrics);
         QTRY_VERIFY(dashboardCenter->height() > 300);
@@ -750,9 +750,11 @@ private slots:
             QVERIFY(scroll && toggle && lastUncertainty);
             click(toggle);
             QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
-            scroll->ensureWidgetVisible(lastUncertainty);
-            QTRY_VERIFY(scroll->verticalScrollBar()->value() > 0);
+            scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+            QApplication::processEvents();
+            const QRect fieldRect(lastUncertainty->mapTo(scroll->viewport(), QPoint(0, 0)), lastUncertainty->size());
             QVERIFY(lastUncertainty->isVisibleTo(scroll));
+            QVERIFY(scroll->viewport()->rect().intersects(fieldRect));
         }
     }
 
