@@ -214,7 +214,7 @@ private slots:
         m_tmp = std::make_unique<QTemporaryDir>();
         QVERIFY2(m_tmp->isValid(), "could not create an isolated interaction-test directory");
         LanguageManager::instance().setLanguage(UiLanguage::English);
-        ThemeManager::instance().apply(*qApp, true);
+        ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
         m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
         QObject::connect(&win(), &MainWindow::themeToggled, qApp, [](bool dark) {
             ThemeManager::instance().apply(*qApp, dark);
@@ -572,9 +572,10 @@ private slots:
         QCOMPARE(navigation[0]->focusPolicy(), Qt::StrongFocus);
         QCOMPARE(win().languageButton()->focusPolicy(), Qt::StrongFocus);
         QCOMPARE(win().themeButton()->focusPolicy(), Qt::StrongFocus);
+        QCOMPARE(win().settingsButton()->focusPolicy(), Qt::StrongFocus);
         QVERIFY(win().diagnosticsButton()->isHidden());
 
-        const QList<QWidget*> namedControls{navigation[0], win().languageButton(), win().themeButton()};
+        const QList<QWidget*> namedControls{navigation[0], win().languageButton(), win().themeButton(), win().settingsButton()};
         for (QWidget* control : namedControls) {
             QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(control);
             QVERIFY2(accessible, qPrintable(QStringLiteral("no accessibility interface for %1").arg(control->objectName())));
@@ -671,6 +672,83 @@ private slots:
         for (int i = 0; i < 3; ++i) click(win().themeButton());
         QCOMPARE(ThemeManager::instance().isDark(), start);          // four toggles: back where we began
         QApplication::processEvents();
+    }
+    void sidebarSettingsMenuChangesLanguageScaleAndPalette() {
+        auto* settings = win().settingsButton();
+        QVERIFY(settings && settings->isVisibleTo(&win()));
+        QVERIFY(settings->accessibleName().contains(QStringLiteral("Settings")));
+        auto* footer = win().findChild<QWidget*>(QStringLiteral("sidebarFooter"));
+        QVERIFY(footer && footer->isAncestorOf(settings));
+        auto* menu = settings->menu();
+        QVERIFY(menu);
+        auto* languageMenu = menu->findChild<QMenu*>(QStringLiteral("settingsLanguageMenu"));
+        auto* scaleMenu = menu->findChild<QMenu*>(QStringLiteral("settingsScaleMenu"));
+        auto* themeMenu = menu->findChild<QMenu*>(QStringLiteral("settingsThemeMenu"));
+        QVERIFY(languageMenu && scaleMenu && themeMenu);
+        auto actionWithData = [](QMenu* root, const QString& data) -> QAction* {
+            QList<QMenu*> pending{root};
+            while (!pending.isEmpty()) {
+                QMenu* current = pending.takeFirst();
+                for (QAction* action : current->actions()) {
+                    if (action->data().toString() == data) return action;
+                    if (action->menu()) pending.push_back(action->menu());
+                }
+            }
+            return nullptr;
+        };
+
+        QAction* arabic = actionWithData(languageMenu, QStringLiteral("ar"));
+        QAction* english = actionWithData(languageMenu, QStringLiteral("en"));
+        QAction* scale125 = actionWithData(scaleMenu, QStringLiteral("125"));
+        QAction* nordDark = actionWithData(themeMenu, QStringLiteral("nord-dark"));
+        QAction* nordLight = actionWithData(themeMenu, QStringLiteral("nord-light"));
+        QAction* catppuccinLatte = actionWithData(themeMenu, QStringLiteral("catppuccin-latte"));
+        QAction* catppuccinMocha = actionWithData(themeMenu, QStringLiteral("catppuccin-mocha"));
+        QAction* draculaDark = actionWithData(themeMenu, QStringLiteral("dracula-dark"));
+        QAction* tokyoDark = actionWithData(themeMenu, QStringLiteral("tokyo-night-dark"));
+        QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
+        QVERIFY(arabic && english && scale125 && nordDark && nordLight && catppuccinLatte &&
+                catppuccinMocha && draculaDark && tokyoDark && solarizedDark);
+        QCOMPARE(themeMenu->actions().size(), 6);
+
+        nordDark->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nord-dark"));
+        QVERIFY(ThemeManager::storedDarkTheme());
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#2e3440")));
+        scale125->trigger();
+        QCOMPARE(ThemeManager::uiScaleMode(), QStringLiteral("125"));
+        arabic->trigger();
+        QVERIFY(LanguageManager::instance().isArabic());
+        nordLight->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nord-light"));
+        QVERIFY(!ThemeManager::storedDarkTheme());
+        QVERIFY(!ThemeManager::instance().isDark());
+
+        solarizedDark->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("solarized-dark"));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#002b36")));
+        click(win().themeButton());
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("solarized-light"));
+        catppuccinLatte->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("catppuccin-latte"));
+        QVERIFY(!ThemeManager::storedDarkTheme());
+        click(win().themeButton());
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("catppuccin-mocha"));
+        QVERIFY(ThemeManager::storedDarkTheme());
+        draculaDark->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("dracula-dark"));
+        tokyoDark->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("tokyo-night-dark"));
+
+        english->trigger();
+        QVERIFY(!LanguageManager::instance().isArabic());
+        auto* scaleSelector = win().statusBar()->findChild<QComboBox*>(QStringLiteral("uiScaleSelector"));
+        QVERIFY(scaleSelector);
+        const int autoIndex = scaleSelector->findData(QStringLiteral("auto"));
+        QVERIFY(autoIndex >= 0);
+        scaleSelector->setCurrentIndex(autoIndex);
+        ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("gruvbox-dark"));
     }
     void saveSessionButtonWritesTheFile() {
         go(1);
