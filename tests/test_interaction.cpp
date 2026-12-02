@@ -205,6 +205,23 @@ class InteractionTest : public QObject {
     void go(int page) { win().setCurrentPage(page); QApplication::processEvents(); }
     int idx(QWidget* w) { return win().indexOf(w); }
     void goTo(QWidget* w) { go(idx(w)); }
+    void chooseLanguage(UiLanguage language) {
+        QToolButton* settings = win().settingsButton();
+        QMenu* menu = settings ? settings->menu() : nullptr;
+        QMenu* languageMenu = menu ? menu->findChild<QMenu*>(QStringLiteral("settingsLanguageMenu")) : nullptr;
+        const QString target = language == UiLanguage::Arabic ? QStringLiteral("ar") : QStringLiteral("en");
+        if (!languageMenu) return;
+        for (QAction* action : languageMenu->actions()) {
+            if (action->data().toString() == target) {
+                action->trigger();
+                QApplication::processEvents();
+                return;
+            }
+        }
+    }
+    void toggleLanguage() {
+        chooseLanguage(LanguageManager::instance().isArabic() ? UiLanguage::English : UiLanguage::Arabic);
+    }
 
 private slots:
     void initTestCase() {
@@ -222,9 +239,6 @@ private slots:
         LanguageManager::instance().setLanguage(UiLanguage::English);
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
         m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
-        QObject::connect(&win(), &MainWindow::themeToggled, qApp, [](bool dark) {
-            ThemeManager::instance().apply(*qApp, dark);
-        });
         win().resize(1280, 800);
         win().show();
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
@@ -601,12 +615,10 @@ private slots:
         const QList<QPushButton*> navigation = win().navButtons();
         QVERIFY(navigation.size() > 1);
         QCOMPARE(navigation[0]->focusPolicy(), Qt::StrongFocus);
-        QCOMPARE(win().languageButton()->focusPolicy(), Qt::StrongFocus);
-        QCOMPARE(win().themeButton()->focusPolicy(), Qt::StrongFocus);
         QCOMPARE(win().settingsButton()->focusPolicy(), Qt::StrongFocus);
         QVERIFY(win().diagnosticsButton()->isHidden());
 
-        const QList<QWidget*> namedControls{navigation[0], win().languageButton(), win().themeButton(), win().settingsButton()};
+        const QList<QWidget*> namedControls{navigation[0], win().settingsButton()};
         for (QWidget* control : namedControls) {
             QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(control);
             QVERIFY2(accessible, qPrintable(QStringLiteral("no accessibility interface for %1").arg(control->objectName())));
@@ -696,14 +708,6 @@ private slots:
         ThemeManager::instance().apply(*qApp, true);
         QCOMPARE(ThemeManager::storedDarkTheme(), true);
     }
-    void themeButtonTogglesRepeatedly() {
-        const bool start = ThemeManager::instance().isDark();
-        click(win().themeButton());
-        QCOMPARE(ThemeManager::instance().isDark(), !start);
-        for (int i = 0; i < 3; ++i) click(win().themeButton());
-        QCOMPARE(ThemeManager::instance().isDark(), start);          // four toggles: back where we began
-        QApplication::processEvents();
-    }
     void sidebarSettingsMenuChangesLanguageScaleAndPalette() {
         auto* settings = win().settingsButton();
         QVERIFY(settings && settings->isVisibleTo(&win()));
@@ -738,8 +742,9 @@ private slots:
         QAction* draculaDark = actionWithData(themeMenu, QStringLiteral("dracula-dark"));
         QAction* tokyoDark = actionWithData(themeMenu, QStringLiteral("tokyo-night-dark"));
         QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
+        QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
         QVERIFY(arabic && english && scale125 && nordDark && nordLight && catppuccinLatte &&
-                catppuccinMocha && draculaDark && tokyoDark && solarizedDark);
+                catppuccinMocha && draculaDark && tokyoDark && solarizedDark && solarizedLight);
         QCOMPARE(themeMenu->actions().size(), 6);
 
         nordDark->trigger();
@@ -758,12 +763,12 @@ private slots:
         solarizedDark->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("solarized-dark"));
         QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#002b36")));
-        click(win().themeButton());
+        solarizedLight->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("solarized-light"));
         catppuccinLatte->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("catppuccin-latte"));
         QVERIFY(!ThemeManager::storedDarkTheme());
-        click(win().themeButton());
+        catppuccinMocha->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("catppuccin-mocha"));
         QVERIFY(ThemeManager::storedDarkTheme());
         draculaDark->trigger();
@@ -773,11 +778,10 @@ private slots:
 
         english->trigger();
         QVERIFY(!LanguageManager::instance().isArabic());
-        auto* scaleSelector = win().statusBar()->findChild<QComboBox*>(QStringLiteral("uiScaleSelector"));
-        QVERIFY(scaleSelector);
-        const int autoIndex = scaleSelector->findData(QStringLiteral("auto"));
-        QVERIFY(autoIndex >= 0);
-        scaleSelector->setCurrentIndex(autoIndex);
+        QAction* scaleAuto = actionWithData(scaleMenu, QStringLiteral("auto"));
+        QVERIFY(scaleAuto);
+        scaleAuto->trigger();
+        QCOMPARE(ThemeManager::uiScaleMode(), QStringLiteral("auto"));
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("gruvbox-dark"));
     }
@@ -1031,6 +1035,18 @@ private slots:
         QVERIFY(prism->antialiased());
         QVERIFY(prism->minimumWidth() >= 280);
         QTRY_VERIFY(prism->height() > prism->minimumHeight());
+        auto* prismOptions = m_app->prisms->findChild<QWidget*>(QStringLiteral("prismDiagramOptions"));
+        auto* prismControlsScroll = m_app->prisms->findChild<QScrollArea*>(QStringLiteral("prismControlsScroll"));
+        QVERIFY(prismOptions && prismControlsScroll && prismControlsScroll->widget()->isAncestorOf(prismOptions));
+        const auto overlayChecks = prismOptions->findChildren<QCheckBox*>(QStringLiteral("rayToggle"));
+        QCOMPARE(overlayChecks.size(), 2);
+        for (QCheckBox* check : overlayChecks) QVERIFY(check->isVisibleTo(m_app->prisms));
+        auto* normalsToggle = prismOptions->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
+        QVERIFY(normalsToggle && prism->showNormals());
+        click(normalsToggle);
+        QVERIFY(!prism->showNormals());
+        click(normalsToggle);
+        QVERIFY(prism->showNormals());
         QCOMPARE(prism->sizePolicy().horizontalPolicy(), QSizePolicy::Expanding);
         QCOMPARE(prism->sizePolicy().verticalPolicy(), QSizePolicy::Expanding);
 
@@ -1042,6 +1058,19 @@ private slots:
         QVERIFY(lens->backgroundGrid() && lens->antialiased());
         QVERIFY(lens->minimumWidth() >= 280);
         QTRY_VERIFY(lens->height() > lens->minimumHeight());
+        auto* rayControls = m_app->lenses->findChild<QWidget*>(QStringLiteral("lensRayControls"));
+        auto* controlsScroll = m_app->lenses->findChild<QScrollArea*>(QStringLiteral("lensesControlsScroll"));
+        QVERIFY(rayControls && controlsScroll && controlsScroll->widget()->isAncestorOf(rayControls));
+        const auto lensRayChecks = rayControls->findChildren<QCheckBox*>(QStringLiteral("rayToggle"));
+        QCOMPARE(lensRayChecks.size(), 3);
+        for (QCheckBox* check : lensRayChecks) QVERIFY(check->isVisibleTo(m_app->lenses));
+        auto* parallelRay = rayControls->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
+        QVERIFY(parallelRay && lens->showParallelRay());
+        click(parallelRay);
+        QVERIFY(!lens->showParallelRay());
+        click(parallelRay);
+        QVERIFY(lens->showParallelRay());
+        QVERIFY(!lens->isAncestorOf(rayControls));
         for (MirrorCanvas* mirror : mirrors) {
             QVERIFY(mirror->backgroundGrid());
             QVERIFY(mirror->antialiased());
@@ -1231,7 +1260,7 @@ private slots:
         QVERIFY2(all.contains("Solved"), "Solve showed no success status");
     }
     // ------------------------------------------------------------------ bottom-bar status and keyboard
-    void statusBarRestoresPageStateAndLabelsUiScale() {
+    void statusBarKeepsPageStatusAndThemeWithoutExtraControls() {
         goTo(m_app->solver);
         auto* status = win().statusBar();
         QVERIFY(status);
@@ -1246,11 +1275,10 @@ private slots:
                      qPrintable(QStringLiteral("unexpected keyboard control in the status bar: ") + button->text()));
         QVERIFY2(win().findChildren<VirtualKeyboard*>().isEmpty(), "the global keyboard panel is still attached to the window");
 
-        auto* scaleLabel = status->findChild<QLabel*>(QStringLiteral("uiScaleLabel"));
-        auto* scaleSelector = status->findChild<QComboBox*>(QStringLiteral("uiScaleSelector"));
-        QVERIFY(scaleLabel && scaleSelector);
-        QCOMPARE(scaleLabel->text(), QStringLiteral("UI scale"));
-        QVERIFY(!scaleLabel->toolTip().isEmpty() && !scaleSelector->toolTip().isEmpty());
+        QVERIFY(!status->findChild<QLabel*>(QStringLiteral("uiScaleLabel")));
+        QVERIFY(!status->findChild<QComboBox*>(QStringLiteral("uiScaleSelector")));
+        QVERIFY(!status->findChild<QPushButton*>(QStringLiteral("languageButton")));
+        QVERIFY(!status->findChild<QPushButton*>(QStringLiteral("themeButton")));
     }
 
     // ------------------------------------------------------------------ study workspace (Markdown notes)
@@ -1298,8 +1326,7 @@ private slots:
         QVERIFY2(w->markdown() == english,
                  qPrintable(QStringLiteral("initial starter mismatch: ") + w->markdown()));
         QVERIFY2(w->editor()->property("i18nBuiltinContent").toBool(), "the starter note lost its built-in marker");
-        auto* language = win().languageButton();
-        click(language);
+        toggleLanguage();
         const QString arabic = QString::fromUtf8(
             "# ملاحظات المختبر\n\n## الانكسار والانعكاس الكلي الداخلي\n\n### قانون سنيل\n"
             "- $n₁ sin θ₁ = n₂ sin θ₂$\n- قارن معامل الانكسار المستخرج بالقيمة المرجعية\n\n"
@@ -1311,16 +1338,16 @@ private slots:
                                 .arg(LanguageManager::instance().isArabic())
                                 .arg(w->editor()->property("i18nBuiltinContent").toBool())
                                 .arg(w->editor()->property("i18nBuiltinSource").toString(), w->markdown())));
-        click(language);
+        toggleLanguage();
         QVERIFY2(w->markdown() == english,
                  qPrintable(QStringLiteral("starter did not return to English: ") + w->markdown()));
 
         const QString authored = "# My notes\n- n₁ sin θ₁ = n₂ sin θ₂\n";
         w->setMarkdown(authored); // loading student text clears the built-in-content marker
-        click(language);
+        toggleLanguage();
         QVERIFY2(w->markdown() == authored,
                  qPrintable(QStringLiteral("user notes changed on Arabic switch: ") + w->markdown()));
-        click(language);
+        toggleLanguage();
         QVERIFY2(w->markdown() == authored,
                  qPrintable(QStringLiteral("user notes changed on English switch: ") + w->markdown()));
     }
@@ -1841,7 +1868,7 @@ private slots:
         QVERIFY2(boundsInWindow(controls).right() < boundsInWindow(results).left(),
                  "English experiment columns should place controls before results");
 
-        click(win().languageButton());
+        toggleLanguage();
         QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(), Qt::RightToLeft, 1500);
         QApplication::processEvents();
         QCOMPARE(win().layoutDirection(), Qt::RightToLeft);
@@ -1857,9 +1884,9 @@ private slots:
 
     void languageSwitchTranslatesTheShellAndUsesRtl() {
         go(0);
-        auto* language = win().languageButton();
-        QVERIFY(language);
-        QCOMPARE(language->text(), QString("العربية"));
+        QMenu* languageMenu = win().settingsButton()->menu()->findChild<QMenu*>(QStringLiteral("settingsLanguageMenu"));
+        QVERIFY(languageMenu);
+        QCOMPARE(languageMenu->actions().size(), 2);
         const QStringList englishUiFontStack = qApp->font().families();
         auto* calculatorInput = m_app->calculator->findChild<QLineEdit*>("lcdInput");
         QVERIFY(calculatorInput);
@@ -1870,11 +1897,9 @@ private slots:
         auto* notesEditor = notesWorkspace->editor();
         QCOMPARE(notesEditor->font().families(), englishUiFontStack);
 
-        click(language);
+        toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
         QCOMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
-        QCOMPARE(language->text(), QString("English"));
-        QCOMPARE(language->accessibleName(), QString("التبديل إلى الإنجليزية"));
         QCOMPARE(qApp->font().families(), englishUiFontStack);
         QCOMPARE(calculatorInput->font().families(), calculatorFontStack);
         auto* formulaInput = m_app->solver->findChild<QLineEdit*>("lcdInput");
@@ -1892,12 +1917,12 @@ private slots:
 
         // First return to English, then select TIR and switch languages while that screen is open.
         go(0);
-        click(language);
+        toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
         QCOMPARE(QGuiApplication::layoutDirection(), Qt::LeftToRight);
         goTo(m_app->refraction);
         click(findButton(m_app->refraction, "TIR"));
-        click(language);
+        toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
         QCOMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
         QApplication::processEvents();
@@ -1932,11 +1957,9 @@ private slots:
         QVERIFY2(hasArabicTirResult, "the Arabic TIR result is missing from the calculation registers");
 
         go(0);
-        click(language);
+        toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
         QCOMPARE(QGuiApplication::layoutDirection(), Qt::LeftToRight);
-        QCOMPARE(language->text(), QString("العربية"));
-        QCOMPARE(language->accessibleName(), QString("Switch to Arabic"));
         QVERIFY(win().activityLog()->item(0)->text().contains("Opened"));
         QCOMPARE(m_app->dashboard->findChild<QLabel*>("pageTitle")->text(), QString("Dashboard"));
         QVERIFY(findButton(m_app->dashboard, "Save"));
@@ -2359,9 +2382,7 @@ private slots:
 
     void arabicLocaleLocalizesAllExperimentsAndStudyNotes() {
         go(0);
-        auto* language = win().languageButton();
-        QVERIFY(language);
-        if (!LanguageManager::instance().isArabic()) click(language);
+        if (!LanguageManager::instance().isArabic()) toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
 
         const QStringList arabicExperimentTitles{
@@ -2524,7 +2545,7 @@ private slots:
         search->clear();
         QCOMPARE(materialList->count(), 20);
 
-        click(language);
+        toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
     }
 

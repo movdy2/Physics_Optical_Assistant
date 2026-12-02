@@ -18,7 +18,6 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QButtonGroup>
-#include <QComboBox>
 #include <QDateTime>
 #include <QDir>
 #include <QFileDialog>
@@ -157,15 +156,6 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         statusBar()->addWidget(separator);
         statusBar()->addWidget(statusLabel);
     }
-    m_languageButton = new QPushButton;
-    m_languageButton->setObjectName("flat");
-    m_languageButton->setFocusPolicy(Qt::StrongFocus);
-    m_languageButton->setProperty("i18nSkip", true);
-    m_themeButton = new QPushButton("☾ Dark");
-    m_themeButton->setObjectName("flat");
-    m_themeButton->setFocusPolicy(Qt::StrongFocus);
-    m_themeButton->setAccessibleName("Toggle dark and light theme");
-    m_themeButton->setToolTip("Switch between dark and light themes.");
     m_diagnosticsButton = new QPushButton("Save diagnostics…");
     m_diagnosticsButton->setObjectName("saveDiagnosticsButton");
     m_diagnosticsButton->setFocusPolicy(Qt::StrongFocus);
@@ -184,28 +174,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_settingsButton->setAccessibleName(LanguageManager::instance().text("Settings"));
     m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, and appearance settings."));
     form.footerLayout->addWidget(m_settingsButton);
-    refreshLanguageButton();
-    auto* uiScaleLabel = new QLabel(QStringLiteral("UI scale"));
-    uiScaleLabel->setObjectName("uiScaleLabel");
-    uiScaleLabel->setToolTip("Choose automatic display scaling or a fixed interface size.");
-    auto* uiScaleSelector = new QComboBox;
-    uiScaleLabel->setBuddy(uiScaleSelector);
-    uiScaleSelector->setObjectName("uiScaleSelector");
-    uiScaleSelector->setAccessibleName("UI scale");
-    uiScaleSelector->setToolTip("UI scale: Auto follows the display scale; choose 100%, 125%, or 150% to adjust readability.");
-    uiScaleSelector->addItem("Auto", "auto");
-    uiScaleSelector->addItem("100%", "100");
-    uiScaleSelector->addItem("125%", "125");
-    uiScaleSelector->addItem("150%", "150");
-    const int savedScaleIndex = uiScaleSelector->findData(ThemeManager::uiScaleMode());
-    uiScaleSelector->setCurrentIndex(savedScaleIndex >= 0 ? savedScaleIndex : 0);
-    uiScaleSelector->setMinimumWidth(ThemeManager::scaled(76));
-    uiScaleSelector->setMaximumWidth(ThemeManager::scaled(96));
-    statusBar()->addPermanentWidget(uiScaleLabel);
-    statusBar()->addPermanentWidget(uiScaleSelector);
-    statusBar()->addPermanentWidget(m_languageButton);
     statusBar()->addPermanentWidget(m_diagnosticsButton);
-    statusBar()->addPermanentWidget(m_themeButton);
 
     auto* settingsMenu = new QMenu(m_settingsButton);
     settingsMenu->setObjectName("sidebarSettingsMenu");
@@ -221,12 +190,39 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     }
     englishAction->setData(QStringLiteral("en"));
     arabicAction->setData(QStringLiteral("ar"));
-    connect(englishAction, &QAction::triggered, this, [this] {
-        if (LanguageManager::instance().isArabic()) m_languageButton->click();
-    });
-    connect(arabicAction, &QAction::triggered, this, [this] {
-        if (!LanguageManager::instance().isArabic()) m_languageButton->click();
-    });
+    const auto applyLanguage = [this](UiLanguage nextLanguage) {
+        auto& language = LanguageManager::instance();
+        if (language.language() == nextLanguage) return;
+        // Remember untouched built-in notes before the generic pass changes any widget state.
+        std::vector<std::pair<QPlainTextEdit*, QString>> builtinEditors;
+        for (QPlainTextEdit* editor : findChildren<QPlainTextEdit*>()) {
+            if (editor->property("i18nBuiltinContent").toBool())
+                builtinEditors.emplace_back(editor, editor->property("i18nBuiltinSource").toString());
+        }
+        language.setLanguage(nextLanguage);
+        ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
+        language.apply(this);
+        // Apply the complete starter translation while preserving its canonical source and marker.
+        for (const auto& [editor, source] : builtinEditors) {
+            if (!editor || source.isEmpty()) continue;
+            editor->setProperty("i18nBuiltinContent", true);
+            editor->setProperty("i18nBuiltinSource", source);
+            language.apply(editor);
+            const QString translated = language.text(source);
+            editor->setProperty("i18nBuiltinLastText", translated);
+            if (editor->toPlainText() != translated) {
+                const QSignalBlocker blocker(editor);
+                editor->setPlainText(translated);
+            }
+        }
+        refreshActivityLog();
+        m_settingsButton->setText(language.text("Settings"));
+        m_settingsButton->setAccessibleName(language.text("Settings"));
+        m_settingsButton->setToolTip(language.text("Open language, display, and appearance settings."));
+        refreshStatus();
+    };
+    connect(englishAction, &QAction::triggered, this, [applyLanguage] { applyLanguage(UiLanguage::English); });
+    connect(arabicAction, &QAction::triggered, this, [applyLanguage] { applyLanguage(UiLanguage::Arabic); });
 
     auto* scaleMenu = settingsMenu->addMenu(LanguageManager::instance().text("Display scale"));
     scaleMenu->setObjectName("settingsScaleMenu");
@@ -240,9 +236,9 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         action->setData(mode);
         scaleGroup->addAction(action);
         scaleActions.push_back(action);
-        connect(action, &QAction::triggered, this, [uiScaleSelector, mode] {
-            const int index = uiScaleSelector->findData(mode);
-            if (index >= 0) uiScaleSelector->setCurrentIndex(index);
+        connect(action, &QAction::triggered, this, [mode] {
+            ThemeManager::setUiScaleMode(mode);
+            ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
         });
     }
 
@@ -337,51 +333,12 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     connect(m_messageTimer, &QTimer::timeout, this, [this] { m_transient.clear(); refreshStatus(); });
     connect(ctx, &AppContext::message, this, &MainWindow::showMessage);
     connect(m_stack, &QStackedWidget::currentChanged, this, [this] { refreshStatus(); });
-    connect(m_languageButton, &QPushButton::clicked, this, [this] {
-        // Remember untouched built-in notes before the generic pass changes any widget state.
-        std::vector<std::pair<QPlainTextEdit*, QString>> builtinEditors;
-        for (QPlainTextEdit* editor : findChildren<QPlainTextEdit*>()) {
-            if (editor->property("i18nBuiltinContent").toBool())
-                builtinEditors.emplace_back(editor, editor->property("i18nBuiltinSource").toString());
-        }
-        auto& language = LanguageManager::instance();
-        language.setLanguage(language.isArabic() ? UiLanguage::English : UiLanguage::Arabic);
-        ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
-        language.apply(this);
-        // Apply the complete starter translation while preserving its canonical source and marker.
-        for (const auto& [editor, source] : builtinEditors) {
-            if (!editor || source.isEmpty()) continue;
-            editor->setProperty("i18nBuiltinContent", true);
-            editor->setProperty("i18nBuiltinSource", source);
-            language.apply(editor);
-            const QString translated = language.text(source);
-            editor->setProperty("i18nBuiltinLastText", translated);
-            if (editor->toPlainText() != translated) {
-                const QSignalBlocker blocker(editor);
-                editor->setPlainText(translated);
-            }
-        }
-        refreshActivityLog();
-        refreshLanguageButton();
-        m_settingsButton->setText(language.text("Settings"));
-        m_settingsButton->setAccessibleName(language.text("Settings"));
-        m_settingsButton->setToolTip(language.text("Open language, display, and appearance settings."));
-        refreshStatus();
-    });
-    connect(m_themeButton, &QPushButton::clicked, this, [this] { emit themeToggled(!ThemeManager::instance().isDark()); });
-    connect(uiScaleSelector, qOverload<int>(&QComboBox::currentIndexChanged), this, [uiScaleSelector](int index) {
-        ThemeManager::setUiScaleMode(uiScaleSelector->itemData(index).toString());
-        ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
-        uiScaleSelector->setMinimumWidth(ThemeManager::scaled(76));
-        uiScaleSelector->setMaximumWidth(ThemeManager::scaled(96));
-    });
     connect(m_diagnosticsButton, &QPushButton::clicked, this, &MainWindow::saveDiagnosticReport);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this, applyWindowIcon] {
         refreshIcons();
         applyWindowIcon();
         const Theme& theme = ThemeManager::instance().theme();
         m_settingsButton->setIcon(Icons::get("settings", theme.text, theme.amber, 18));
-        m_themeButton->setText(ThemeManager::instance().isDark() ? "☾ Dark" : "☀ Light");
     });
     auto* fullScreen = new QShortcut(QKeySequence(Qt::Key_F11), this);            // F11: toggle full screen
     connect(fullScreen, &QShortcut::activated, this, [this] { isFullScreen() ? showMaximized() : showFullScreen(); });
@@ -590,14 +547,6 @@ void MainWindow::setCurrentPage(int index) {
 
 void MainWindow::refreshIcons() {
     for (const NavEntry& e : m_nav) e.button->update();
-}
-
-void MainWindow::refreshLanguageButton() {
-    if (!m_languageButton) return;
-    const bool arabic = LanguageManager::instance().isArabic();
-    m_languageButton->setText(arabic ? "English" : "العربية");
-    m_languageButton->setToolTip(arabic ? "التبديل إلى الإنجليزية" : "Switch the interface to Arabic");
-    m_languageButton->setAccessibleName(arabic ? "التبديل إلى الإنجليزية" : "Switch to Arabic");
 }
 
 void MainWindow::restoreLastPage() {
