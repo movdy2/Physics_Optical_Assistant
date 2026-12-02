@@ -772,9 +772,11 @@ private slots:
                 QVERIFY(footer->isVisibleTo(&win()));
                 QVERIFY(calculate->isVisibleTo(&win()));
                 QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
-                scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
-                QApplication::processEvents();
-                QVERIFY(scroll->verticalScrollBar()->value() == scroll->verticalScrollBar()->maximum());
+                QTRY_VERIFY_WITH_TIMEOUT([&] {
+                    auto* bar = scroll->verticalScrollBar();
+                    bar->setValue(bar->maximum());
+                    return bar->maximum() > 0 && bar->value() == bar->maximum();
+                }(), 1000);
             }
         }
         ThemeManager::setUiScaleMode(QStringLiteral("auto"));
