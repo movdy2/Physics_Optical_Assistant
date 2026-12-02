@@ -17,6 +17,7 @@
 #include <QSize>
 #include <QSizePolicy>
 #include <QShowEvent>
+#include <QSplitter>
 
 namespace phy104 {
 
@@ -49,8 +50,15 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     m_status->setObjectName("statusError");
     m_keypad = new CalculatorKeypad;
     m_keypad->setObjectName("calculatorKeypad");
-    m_keypad->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_keypad->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     ui.keypadLayout->addWidget(m_keypad);
+    ui.calculatorSplitter->setChildrenCollapsible(false);
+    ui.calculatorSplitter->setHandleWidth(ThemeManager::scaled(10));
+    ui.calculatorSplitter->setStretchFactor(0, 0);
+    ui.calculatorSplitter->setStretchFactor(1, 1);
+    ui.calculatorSplitter->setSizes({ThemeManager::scaled(180), ThemeManager::scaled(300)});
+    ui.calculatorSplitter->setAccessibleName("Adjustable calculator keypad divider");
+    ui.calculatorSplitter->setToolTip("Drag the divider to move the keypad up or down.");
 
     m_historyEmpty = ui.historyEmpty;
     m_historyEmpty->setObjectName("calcHistoryEmpty");
@@ -121,7 +129,7 @@ void MathSolverPage::refreshInputPlaceholderPalette() {
     if (!m_input) return;
     QPalette palette = m_input->palette();
     const Theme& theme = ThemeManager::instance().theme();
-    palette.setColor(QPalette::PlaceholderText, theme.dark ? QColor(Qt::white) : theme.text);
+    palette.setColor(QPalette::PlaceholderText, theme.dark ? QColor("#a89984") : theme.dim);
     m_input->setPalette(palette);
 }
 
