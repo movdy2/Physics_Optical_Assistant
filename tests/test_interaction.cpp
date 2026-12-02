@@ -2383,7 +2383,7 @@ private slots:
         auto* result = m_app->calculator->findChild<QLabel*>("lcdResult");
         QVERIFY(result);
         const QColor expectedPlaceholder = ThemeManager::instance().theme().dark
-                                               ? QColor(Qt::white) : ThemeManager::instance().theme().text;
+                                               ? QColor("#a89984") : ThemeManager::instance().theme().dim;
         QVERIFY2(input->palette().color(QPalette::PlaceholderText) == expectedPlaceholder,
                  "calculator placeholder color does not follow the Gruvbox theme");
         auto* angle = findButton(m_app->calculator, "DEG");
@@ -2402,7 +2402,21 @@ private slots:
                  findButton(m_app->calculator, "=") && findButton(m_app->calculator, "AC") &&
                  findButton(m_app->calculator, "DEL"), "an advanced math key is missing");
         auto* keypad = m_app->calculator->findChild<CalculatorKeypad*>("calculatorKeypad");
-        QVERIFY(keypad);
+        auto* splitter = m_app->calculator->findChild<QSplitter*>("calculatorSplitter");
+        QVERIFY(keypad && splitter);
+        QCOMPARE(splitter->orientation(), Qt::Vertical);
+        QCOMPARE(splitter->count(), 2);
+        QVERIFY(!splitter->childrenCollapsible());
+        auto* divider = splitter->handle(1);
+        QVERIFY(divider && divider->isVisibleTo(&win()));
+        QVERIFY(!splitter->toolTip().isEmpty());
+        auto* inputPane = splitter->widget(0);
+        auto* keypadPane = splitter->widget(1);
+        QVERIFY(inputPane->findChild<QLineEdit*>("lcdInput") == input);
+        QVERIFY(keypadPane->isAncestorOf(keypad));
+        QTRY_VERIFY(splitter->sizes().size() == 2 && splitter->sizes()[0] > 0 && splitter->sizes()[1] > 0);
+        const int gap = keypad->mapTo(splitter, QPoint(0, 0)).y() - inputPane->geometry().bottom() - 1;
+        QVERIFY2(gap <= ThemeManager::scaled(16), qPrintable(QStringLiteral("keypad gap above is %1 px").arg(gap)));
         QVERIFY2(keypad->findChildren<QPushButton*>().size() == 52,
                  qPrintable(QStringLiteral("calculator key count: %1").arg(keypad->findChildren<QPushButton*>().size())));
         for (QPushButton* key : keypad->findChildren<QPushButton*>())

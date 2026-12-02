@@ -343,6 +343,21 @@ QWidget#calculatorKeypad {
     background: transparent;
 }
 
+QSplitter#calculatorSplitter::handle:vertical {
+    height: 10px;
+    background: @border@;
+    border-radius: 4px;
+    margin: 2px 80px;
+}
+
+QSplitter#calculatorSplitter::handle:vertical:hover {
+    background: @accentAmber@;
+}
+
+QSplitter#calculatorSplitter::handle:vertical:pressed {
+    background: @accentPrimary@;
+}
+
 QLineEdit#lcdInput {
     background: @bg@;
     color: @text@;
@@ -352,6 +367,7 @@ QLineEdit#lcdInput {
     min-height: 32px;
     font-family: 'Inter', 'Noto Sans Arabic', 'DejaVu Sans', 'Segoe UI', 'Arial';
     font-size: 14px;
+    font-weight: 400;
 }
 
 QLineEdit#lcdInput:focus {
