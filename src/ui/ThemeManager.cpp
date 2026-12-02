@@ -25,6 +25,10 @@ Theme Theme::gruvboxDark() {
     t.dark = true;
     // Classic Gruvbox dark: warm charcoal surfaces, parchment text, amber + olive-green accents.
     t.bg = "#282828";
+    t.bgPage = "#1d2021";
+    t.placeholder = "#a89984";
+    t.okDot = "#b8bb26";
+    t.badDot = "#ff7a66";
     t.sidebar = "#32302f";
     t.titleBar = "#1d2021";
     t.card = "#3c3836";
@@ -36,6 +40,7 @@ Theme Theme::gruvboxDark() {
     t.borderCard = "#928374";
     t.surface = "#3c3836";
     t.surfaceHover = "#504945";
+    t.headerButtonBorder = "#7c6f64";
     t.text = "#ebdbb2";
     t.muted = "#d5c4a1";
     t.dim = "#bdae93";
@@ -68,6 +73,10 @@ Theme Theme::gruvboxLight() {
     t.dark = false;
     // Gruvbox light keeps the same warm amber/green semantics and clear contrast.
     t.bg = "#fbf1c7";
+    t.bgPage = "#f2e5bc";
+    t.placeholder = "#928374";
+    t.okDot = "#66620b";
+    t.badDot = "#9d0006";
     t.sidebar = "#ebdbb2";
     t.titleBar = "#f2e5bc";
     t.card = "#f9f5d7";
@@ -81,6 +90,7 @@ Theme Theme::gruvboxLight() {
     t.borderCard = "#928374";
     t.surface = "#f9f5d7";
     t.surfaceHover = "#ebdbb2";
+    t.headerButtonBorder = "#87796d";
     t.text = "#282828";
     t.muted = "#504945";
     t.dim = "#665c54";
@@ -210,7 +220,7 @@ void ThemeManager::apply(QApplication& app, bool dark) {
     p.setColor(QPalette::HighlightedText, t.bg);
     p.setColor(QPalette::ToolTipBase, t.card);
     p.setColor(QPalette::ToolTipText, t.text);
-    p.setColor(QPalette::PlaceholderText, t.dim);
+    p.setColor(QPalette::PlaceholderText, t.placeholder);
     p.setColor(QPalette::Link, t.accentPrimary);
     p.setColor(QPalette::Disabled, QPalette::Text, t.dim);
     p.setColor(QPalette::Disabled, QPalette::ButtonText, t.dim);
@@ -219,8 +229,11 @@ void ThemeManager::apply(QApplication& app, bool dark) {
     QString qss = scaleStyleSheet(loadQssFromResource(), scale);
 
     const std::pair<const char*, QColor> tokens[] = {
-        {"@bg@", t.bg}, {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
-        {"@border@", t.border}, {"@borderCard@", t.borderCard}, {"@text@", t.text}, {"@muted@", t.muted},
+        {"@bg@", t.bg}, {"@pageBg@", t.bgPage}, {"@placeholder@", t.placeholder},
+        {"@okDot@", t.okDot}, {"@badDot@", t.badDot},
+        {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
+        {"@border@", t.border}, {"@borderCard@", t.borderCard}, {"@headerButtonBorder@", t.headerButtonBorder},
+        {"@text@", t.text}, {"@muted@", t.muted},
         {"@dim@", t.dim},
         {"@accentPrimary@", t.accentPrimary}, {"@accentPrimaryHover@", t.accentPrimaryHover},
         {"@accentPrimaryPressed@", t.accentPrimaryPressed},

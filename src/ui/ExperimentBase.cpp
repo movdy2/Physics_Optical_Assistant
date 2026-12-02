@@ -154,7 +154,7 @@ QWidget* ExperimentBase::chartWidget() const {
     return nullptr;
 }
 
-void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint) {
+void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBoxLayout* footer) {
     // Clipboard paste adds visual clutter to dense experiment controls; keep it for non-experiment UnitFields.
     for (UnitField* field : findChildren<UnitField*>()) field->setPasteButtonVisible(false);
 
@@ -175,7 +175,8 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint) {
     m_hint->setObjectName("hint");
     m_hint->setWordWrap(true);
     m_hintText = hint;
-    fields->addSpacing(2);
+    QVBoxLayout* actions = footer ? footer : fields;
+    if (!footer) fields->addSpacing(2);
     // One shared placement for every experiment: calculate and append the latest valid result.
     auto* send = new QPushButton("Send to Notes");
     send->setObjectName("sendToNotes");
@@ -192,12 +193,12 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint) {
     actionRow->setSpacing(6);
     actionRow->addWidget(m_calc, 1, Qt::AlignTop);
     actionRow->addWidget(send, 1, Qt::AlignTop);
-    fields->addLayout(actionRow);
+    actions->addLayout(actionRow);
     connect(send, &QPushButton::clicked, this, [this] { sendToNotes(); });
-    fields->addWidget(m_reset);
-    fields->addWidget(m_restore);
-    fields->addWidget(m_hint);
-    fields->addStretch();
+    actions->addWidget(m_reset);
+    actions->addWidget(m_restore);
+    actions->addWidget(m_hint);
+    if (!footer) actions->addStretch();
     connect(m_calc, &QPushButton::clicked, this, [this] { apply(true); });
     connect(m_reset, &QPushButton::clicked, this, [this] {
         reset();                                 // defaults for this module

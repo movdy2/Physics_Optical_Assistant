@@ -63,6 +63,7 @@ int main(int argc, char** argv) {
     check(!LatexRenderer::validate("\\notacommand{x}"), "unknown command is rejected");
     check(!LatexRenderer::validate("\\frac{1}{2"), "missing brace is rejected");
     check(LatexRenderer::validate("\\frac{1}{s}+\\frac{1}{s'}=\\frac{1}{f}"), "thin lens equation is accepted");
+    check(LatexRenderer::validate("1.5492\\,\\mathrm{mm}"), "upright units with thin spacing are accepted");
     QFont font; font.setPointSize(14);
     const QPixmap pix = LatexRenderer::render("\\sqrt{\\frac{a}{b}}", font, Qt::white, 2.0);
     check(!pix.isNull() && pix.width() > 10 && pix.height() > 10, "LaTeX renders to a pixmap");
@@ -71,9 +72,11 @@ int main(int argc, char** argv) {
     // ---- theme colours: classic Gruvbox dark & light ----
     const Theme dark = Theme::gruvboxDark();
     check(dark.bg.isValid() && dark.card.isValid() && dark.text.isValid(), "dark theme core colours valid");
-    check(dark.bg == QColor(0x28, 0x28, 0x28) && dark.sidebar == QColor(0x32, 0x30, 0x2f) &&
-          dark.card == QColor(0x3c, 0x38, 0x36) && dark.text == QColor(0xeb, 0xdb, 0xb2) &&
-          dark.muted == QColor(0xd5, 0xc4, 0xa1) && dark.dim == QColor(0xbd, 0xae, 0x93) &&
+    check(dark.bg == QColor(0x28, 0x28, 0x28) && dark.bgPage == QColor(0x1d, 0x20, 0x21) &&
+          dark.sidebar == QColor(0x32, 0x30, 0x2f) && dark.card == QColor(0x3c, 0x38, 0x36) &&
+          dark.text == QColor(0xeb, 0xdb, 0xb2) && dark.muted == QColor(0xd5, 0xc4, 0xa1) &&
+          dark.dim == QColor(0xbd, 0xae, 0x93) && dark.placeholder == QColor(0xa8, 0x99, 0x84) &&
+          dark.okDot == QColor(0xb8, 0xbb, 0x26) && dark.badDot == QColor(0xff, 0x7a, 0x66) &&
           dark.error == QColor(0xff, 0x7a, 0x66) && dark.accentAmber == QColor(0xfa, 0xbd, 0x2f) &&
           dark.accentPrimary == QColor(0xd7, 0x99, 0x21), "accessible Gruvbox dark palette values are current");
     const Theme light = Theme::gruvboxLight();
@@ -106,6 +109,10 @@ int main(int argc, char** argv) {
     }
     ThemeManager::loadFonts();
     check(QFontDatabase::families().contains("Inter") && QFontDatabase::families().contains("JetBrains Mono"), "bundled fonts Inter + JetBrains Mono load");
+    QFontDatabase fontDatabase;
+    check(QFile::exists(":/fonts/Inter-SemiBold.otf") && fontDatabase.styles("Inter").contains("SemiBold") &&
+              fontDatabase.weight("Inter", "SemiBold") == QFont::DemiBold,
+          "bundled Inter SemiBold face is registered at weight 600");
     check(QFontDatabase::families().contains("Noto Sans Arabic"), "bundled Noto Sans Arabic fallback loads");
     check(QFile::exists(":/licenses/NotoSansArabic-OFL.txt"), "Noto Sans Arabic OFL license is embedded");
     for (const char* icon : {"layout-dashboard", "split", "focus", "triangle", "waves", "notebook-pen", "file-spreadsheet", "scan-line", "arrow-up-right", "sigma", "calculator", "ruler", "image", "download", "printer", "slit", "aperture"})

@@ -64,7 +64,7 @@ protected:
     void setPanels(Panel* diagram, Panel* chart, Panel* results,
                    const QString& diagramMeta, const QString& chartMeta);
     void refreshMetas(bool paused);
-    void buildButtons(QVBoxLayout* fields, const QString& hint);  // Calc & Simulate / Send to Notes / Reset / Restore
+    void buildButtons(QVBoxLayout* fields, const QString& hint, QVBoxLayout* footer = nullptr);  // sticky actions when footer is supplied
     void sendToNotes();                         // appends the last valid result to session notes
     void setNormalHint(const QString& text);
 
