@@ -130,9 +130,6 @@ int main(int argc, char* argv[]) {
                                  "Problems found in the data files:\n- " + application.dataWarnings.join("\n-"));
 
         phy104::MainWindow& window = application.window();
-        QObject::connect(&window, &phy104::MainWindow::themeToggled,
-                         [&app](bool dark) { phy104::ThemeManager::instance().apply(app, dark); });
-
         const qsizetype shot = app.arguments().indexOf("--screenshots");
         if (shot >= 0 && shot + 1 < app.arguments().size()) {
             takeScreenshots(app, application, app.arguments().at(shot + 1));
