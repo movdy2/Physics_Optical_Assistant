@@ -233,7 +233,11 @@ jobs:
           package="$(find packaging/aur -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)"
           test -n "$package"
           pacman -U --noconfirm "$package"
-          test -x /usr/bin/PHY104OpticalAssistant
+          if [ ! -x /usr/bin/PHY104OpticalAssistant ]; then
+            installed_files="$(pacman -Ql phy104-optical-assistant | awk '$2 ~ /PHY104|phy104/ {print $2}' | tr '\n' ' ')"
+            echo "::error title=Arch package binary missing::Installed package paths: ${installed_files:-<none>}"
+            exit 1
+          fi
           ldd /usr/bin/PHY104OpticalAssistant | tee /tmp/phy104-ldd.txt
           if grep -q 'not found' /tmp/phy104-ldd.txt; then
             echo "::error title=Arch package::The installed application has unresolved shared libraries."
