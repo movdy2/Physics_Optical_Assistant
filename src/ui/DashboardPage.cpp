@@ -19,10 +19,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
-#include <QPalette>
 #include <QPushButton>
-#include <QResizeEvent>
 #include <QSizePolicy>
+#include <QStyle>
 #include <QToolButton>
 #include <QMenu>
 #include <QTimer>
@@ -63,88 +62,81 @@ public:
     explicit LogRow(QWidget* parent = nullptr) : QFrame(parent) {
         setObjectName("logRow");
         setCursor(Qt::PointingHandCursor);
-        auto* l = new QHBoxLayout(this);
-        l->setContentsMargins(10, 6, 10, 6);
-        l->setSpacing(8);
+        auto* rowLayout = new QVBoxLayout(this);
+        rowLayout->setContentsMargins(10, 6, 10, 6);
+        rowLayout->setSpacing(2);
 
+        auto* header = new QHBoxLayout;
+        header->setContentsMargins(0, 0, 0, 0);
+        header->setSpacing(8);
         m_run = new QLabel;
         m_run->setObjectName("logRun");
-        m_run->setMinimumWidth(34);
+        m_run->setMinimumWidth(ThemeManager::scaled(34));
         m_run->setAlignment(Qt::AlignCenter | Qt::AlignVCenter);
 
         m_experiment = new QLabel;
         m_experiment->setObjectName("logExperiment");
-        m_experiment->setWordWrap(false);
-        m_experiment->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        m_experiment->setWordWrap(true);
+        m_experiment->setMinimumWidth(0);
+        m_experiment->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+
+        m_status = new QLabel(QStringLiteral("●"));
+        m_status->setObjectName("logStatus");
+        m_status->setMinimumWidth(ThemeManager::scaled(16));
+        m_status->setAlignment(Qt::AlignCenter);
+
+        header->addWidget(m_run);
+        header->addWidget(m_experiment, 1);
+        header->addWidget(m_status);
 
         m_result = new QLabel;
         m_result->setObjectName("logResult");
-        m_result->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        m_result->setWordWrap(false);
-        m_result->setMinimumWidth(70);
+        m_result->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        m_result->setLayoutDirection(Qt::LeftToRight);
+        m_result->setWordWrap(true);
+        m_result->setMinimumWidth(0);
+        m_result->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
-        m_status = new QLabel("●");
-        m_status->setObjectName("logStatus");
-        m_status->setMinimumWidth(ThemeManager::scaled(16));
-        const auto refreshScaledWidths = [this] {
+        rowLayout->addLayout(header);
+        rowLayout->addWidget(m_result);
+
+        m_status->setProperty("valid", true);
+        const auto refreshTheme = [this] {
             m_run->setMinimumWidth(ThemeManager::scaled(34));
-            m_result->setMinimumWidth(ThemeManager::scaled(70));
             m_status->setMinimumWidth(ThemeManager::scaled(16));
             updateGeometry();
         };
-        refreshScaledWidths();
-        connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshScaledWidths);
-
-        l->addWidget(m_run);
-        l->addWidget(m_experiment, 1);
-        l->addWidget(m_result);
-        l->addWidget(m_status);
+        refreshTheme();
+        connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshTheme);
     }
 
     void setRun(const QString& text) { m_run->setText(text); }
     void setExperiment(const QString& text) {
-        m_experimentText = text;
+        m_experiment->setText(text);
         m_experiment->setToolTip(text);
-        updateElidedText();
     }
     void setResult(const QString& text) {
-        m_resultText = text;
+        m_result->setText(text);
         m_result->setToolTip(text);
-        updateElidedText();
     }
     void setValid(bool valid) {
-        QPalette pal = m_status->palette();
-        pal.setColor(QPalette::WindowText, valid ? ThemeManager::instance().theme().lime : ThemeManager::instance().theme().error);
-        m_status->setPalette(pal);
+        m_valid = valid;
+        m_status->setProperty("valid", valid);
+        m_status->style()->unpolish(m_status);
+        m_status->style()->polish(m_status);
+        m_status->setAccessibleName(valid ? QStringLiteral("Valid run") : QStringLiteral("Invalid run"));
     }
     QString runId() const { return m_runId; }
     void setRunId(const QString& id) { m_runId = id; }
 
-protected:
-    void resizeEvent(QResizeEvent* event) override {
-        QFrame::resizeEvent(event);
-        updateElidedText();
-        // Let the row layout assign its new child geometries before measuring labels.
-        QTimer::singleShot(0, this, [this] { updateElidedText(); });
-    }
-
 private:
-    void updateElidedText() {
-        m_experiment->setText(QFontMetrics(m_experiment->font()).elidedText(
-            m_experimentText, Qt::ElideRight, std::max(0, m_experiment->contentsRect().width())));
-        m_result->setText(QFontMetrics(m_result->font()).elidedText(
-            m_resultText, Qt::ElideLeft, std::max(0, m_result->contentsRect().width())));
-    }
-
-    QLabel* m_run;
-    QLabel* m_experiment;
-    QLabel* m_result;
-    QLabel* m_status;
+    QLabel* m_run = nullptr;
+    QLabel* m_experiment = nullptr;
+    QLabel* m_result = nullptr;
+    QLabel* m_status = nullptr;
     QString m_runId;
-    QString m_experimentText;
-    QString m_resultText;
+    bool m_valid = true;
 };
-
 } // namespace
 
 DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
@@ -179,6 +171,14 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     form.setupUi(dashboardCenter);
     dashboardCenter->setObjectName("dashboardCenter");
 
+    // Metrics stay compact at the top, the featured cards take the flexible space,
+    // and the browse action is anchored after the grid instead of floating between rows.
+    if (QLayoutItem* browseRow = form.dashboardCenterLayout->takeAt(1))
+        form.dashboardCenterLayout->addItem(browseRow);
+    form.dashboardCenterLayout->setStretch(0, 0);
+    form.dashboardCenterLayout->setStretch(1, 1);
+    form.dashboardCenterLayout->setStretch(2, 0);
+
     m_savedValue = form.savedValue;
     m_seriesValue = form.seriesValue;
     // Keep the stable name used by interaction tests and external page integrations.
@@ -187,13 +187,18 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     QFrame* metricCards[] = {form.metricExperimentsCard, form.savedMetricCard, form.seriesMetricCard};
     QLabel* metricTitles[] = {form.experimentsMetricTitle, form.savedMetricTitle, form.seriesMetricTitle};
     QLabel* metricDescriptions[] = {form.experimentsMetricDescription, form.savedMetricDescription, form.seriesMetricDescription};
-    for (QFrame* card : metricCards) card->setObjectName("card");
+    for (QFrame* card : metricCards) {
+        card->setObjectName("card");
+        card->setFixedHeight(ThemeManager::scaled(72));
+    }
     for (QLabel* label : metricTitles) label->setObjectName("metricTitle");
     for (QLabel* label : metricDescriptions) label->setObjectName("metricText");
     m_savedValue->setObjectName("metricValue");
     m_seriesValue->setObjectName("metricValue");
     form.featuredGridLayout->setColumnStretch(0, 1);
     form.featuredGridLayout->setColumnStretch(1, 1);
+    form.featuredGridLayout->setRowStretch(0, 1);
+    form.featuredGridLayout->setRowStretch(1, 1);
 
     QFrame* featureCards[] = {form.featureCard1, form.featureCard2, form.featureCard3, form.featureCard4};
     QVBoxLayout* previewLayouts[] = {form.previewIconLayout1, form.previewIconLayout2,
@@ -207,7 +212,6 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     for (int i = 0; i < 4; ++i) {
         QFrame* card = featureCards[i];
         card->setObjectName("cardHot");
-        card->setMaximumHeight(180);
         card->setCursor(Qt::PointingHandCursor);
         card->installEventFilter(this);
         for (QWidget* child : card->findChildren<QWidget*>()) {
@@ -256,6 +260,9 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     auto* dashboardTools = new QWidget;
     Ui::DashboardTools toolsForm;
     toolsForm.setupUi(dashboardTools);
+    toolsForm.toolsColumnLayout->setStretch(0, 0);
+    toolsForm.toolsColumnLayout->setStretch(1, 1);
+    toolsForm.notebookPanel->setFixedHeight(ThemeManager::scaled(200));
     toolsForm.notebookPanel->setObjectName("panel");
     toolsForm.notebookHeader->setObjectName("panelHeader");
     toolsForm.notebookBody->setObjectName("panelBody");
@@ -279,6 +286,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     m_runListLayout = toolsForm.runListLayout;
     m_runListLayout->addStretch();
     m_comparisonChart = new LineChart;
+    m_comparisonChart->setObjectName("runComparisonChart");
     m_comparisonChart->setMinimumHeight(180);
     toolsForm.comparisonChartLayout->addWidget(m_comparisonChart, 1);
     cols.right->addWidget(dashboardTools, 1);
@@ -564,10 +572,12 @@ void DashboardPage::refreshComparison() {
         }
         const double xPad = (xMax - xMin) * 0.05;
         const double yPad = (yMax - yMin) * 0.05;
+        const double yAxisMin = std::max(0.0, yMin - yPad);
+        const double yAxisMax = std::max(yAxisMin + 1.0, yMax + yPad);
         // The comparison chart sits in a narrow sidebar; fewer, shorter ticks stay legible there.
         m_comparisonChart->setAxes(xMin - xPad, xMax + xPad, 3, 1,
                                    QString::fromUtf8(filtered.front()->series.headers[0]),
-                                   yMin - yPad, yMax + yPad, 3, 1,
+                                   yAxisMin, yAxisMax, 3, 1,
                                    QString::fromUtf8(filtered.front()->series.headers[1]));
     } else {
         m_comparisonChart->setAxes(0, 1, 4, 2, "X", 0, 1, 4, 2, "Y");

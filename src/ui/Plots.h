@@ -67,6 +67,7 @@ public:
     /// Enable/disable painter antialiasing. Enabled by default for smooth, crisp chart curves.
     void setAntialiased(bool on) { m_antialiased = on; update(); }
     bool antialiased() const { return m_antialiased; }
+    double yAxisMinimum() const { return m_yMin; }
 
 protected:
     void paintEvent(QPaintEvent*) override;

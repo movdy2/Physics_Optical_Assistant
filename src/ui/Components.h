@@ -67,6 +67,7 @@ private:
     void step(int direction);
 
     QLineEdit* m_edit;
+    QFrame* m_shell;
     QLabel* m_unit;
     QWidget* m_arrows;
     QPushButton* m_pasteBtn;

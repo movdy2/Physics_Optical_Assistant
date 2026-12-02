@@ -32,7 +32,9 @@
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
+#include <QStyle>
 #include <QTime>
+#include <QTimer>
 
 #include <algorithm>
 #include <functional>
@@ -131,8 +133,25 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_navGroup->setExclusive(true);
 
     // ------------------------------------------------------------------ status bar
-    // Keep the bottom bar uncluttered; transient feedback uses QStatusBar::showMessage.
+    auto* makeStatusLabel = [](const QString& role) {
+        auto* label = new QLabel;
+        label->setObjectName("statusText");
+        label->setProperty("statusRole", role);
+        label->setFocusPolicy(Qt::NoFocus);
+        return label;
+    };
+    m_statusLeft = makeStatusLabel(QStringLiteral("left"));
+    m_statusMid = makeStatusLabel(QStringLiteral("middle"));
+    m_statusRight = makeStatusLabel(QStringLiteral("right"));
     statusBar()->setSizeGripEnabled(false);
+    statusBar()->addWidget(m_statusLeft);
+    for (QLabel* statusLabel : {m_statusMid, m_statusRight}) {
+        auto* separator = new QLabel(QStringLiteral("|"));
+        separator->setObjectName("statusSeparator");
+        separator->setFocusPolicy(Qt::NoFocus);
+        statusBar()->addWidget(separator);
+        statusBar()->addWidget(statusLabel);
+    }
     m_languageButton = new QPushButton;
     m_languageButton->setObjectName("flat");
     m_languageButton->setFocusPolicy(Qt::StrongFocus);
@@ -149,10 +168,14 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_diagnosticsButton->setToolTip("Save a privacy-conscious report to attach to a bug report.");
     m_diagnosticsButton->hide(); // Available from the Export page only.
     refreshLanguageButton();
+    auto* uiScaleLabel = new QLabel(QStringLiteral("UI scale"));
+    uiScaleLabel->setObjectName("uiScaleLabel");
+    uiScaleLabel->setToolTip("Choose automatic display scaling or a fixed interface size.");
     auto* uiScaleSelector = new QComboBox;
+    uiScaleLabel->setBuddy(uiScaleSelector);
     uiScaleSelector->setObjectName("uiScaleSelector");
-    uiScaleSelector->setAccessibleName("Interface size");
-    uiScaleSelector->setToolTip("Interface size: Auto follows the display scale; choose 100%, 125%, or 150% to adjust readability.");
+    uiScaleSelector->setAccessibleName("UI scale");
+    uiScaleSelector->setToolTip("UI scale: Auto follows the display scale; choose 100%, 125%, or 150% to adjust readability.");
     uiScaleSelector->addItem("Auto", "auto");
     uiScaleSelector->addItem("100%", "100");
     uiScaleSelector->addItem("125%", "125");
@@ -161,6 +184,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     uiScaleSelector->setCurrentIndex(savedScaleIndex >= 0 ? savedScaleIndex : 0);
     uiScaleSelector->setMinimumWidth(ThemeManager::scaled(76));
     uiScaleSelector->setMaximumWidth(ThemeManager::scaled(96));
+    statusBar()->addPermanentWidget(uiScaleLabel);
     statusBar()->addPermanentWidget(uiScaleSelector);
     statusBar()->addPermanentWidget(m_languageButton);
     statusBar()->addPermanentWidget(m_diagnosticsButton);
@@ -190,7 +214,12 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     });
     connect(ctx, &AppContext::notesAppended, this, [this] { addActivity("Sent result to Notes"); });
 
+    m_messageTimer = new QTimer(this);
+    m_messageTimer->setSingleShot(true);
+    m_messageTimer->setInterval(4500);
+    connect(m_messageTimer, &QTimer::timeout, this, [this] { m_transient.clear(); refreshStatus(); });
     connect(ctx, &AppContext::message, this, &MainWindow::showMessage);
+    connect(m_stack, &QStackedWidget::currentChanged, this, [this] { refreshStatus(); });
     connect(m_languageButton, &QPushButton::clicked, this, [this] {
         // Remember untouched built-in notes before the generic pass changes any widget state.
         std::vector<std::pair<QPlainTextEdit*, QString>> builtinEditors;
@@ -217,6 +246,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         }
         refreshActivityLog();
         refreshLanguageButton();
+        refreshStatus();
     });
     connect(m_themeButton, &QPushButton::clicked, this, [this] { emit themeToggled(!ThemeManager::instance().isDark()); });
     connect(uiScaleSelector, qOverload<int>(&QComboBox::currentIndexChanged), this, [uiScaleSelector](int index) {
@@ -277,7 +307,7 @@ void MainWindow::openReportPage() {
     }
 }
 
-QString MainWindow::statusLeftText() const { return statusBar()->currentMessage(); }
+QString MainWindow::statusLeftText() const { return m_statusLeft ? m_statusLeft->text() : QString(); }
 
 bool MainWindow::writeDiagnosticReport(const QString& path) const {
     QStringList lines{
@@ -336,8 +366,26 @@ void MainWindow::refreshActivityLog() {
     }
 }
 
+void MainWindow::refreshStatus() {
+    BasePage::StatusInfo info;
+    if (auto* page = qobject_cast<BasePage*>(m_stack->currentWidget())) info = page->statusInfo();
+    if (!m_statusLeft || !m_statusMid || !m_statusRight) return;
+    m_statusLeft->setText(m_transient.isEmpty()
+        ? LanguageManager::instance().text(info.left)
+        : LanguageManager::instance().text(m_transient));
+    m_statusMid->setText(LanguageManager::instance().text(info.mid));
+    m_statusRight->setText(LanguageManager::instance().text(info.right));
+    for (QLabel* label : {m_statusLeft, m_statusMid, m_statusRight}) {
+        label->setProperty("error", info.error);
+        label->style()->unpolish(label);
+        label->style()->polish(label);
+    }
+}
+
 void MainWindow::showMessage(const QString& text) {
-    statusBar()->showMessage(text, 4500);
+    m_transient = text;
+    m_messageTimer->start();
+    refreshStatus();
 }
 
 int MainWindow::pageCount() const { return m_stack->count(); }
@@ -353,6 +401,8 @@ QList<QPushButton*> MainWindow::navButtons() const {
 
 int MainWindow::addPage(const QString& title, const QString& icon, QWidget* page) {
     const int index = m_stack->addWidget(page);
+    if (auto* base = qobject_cast<BasePage*>(page))
+        connect(base, &BasePage::stateChanged, this, [this] { refreshStatus(); });
     addNavButton(title, icon, index);
     return index;
 }
