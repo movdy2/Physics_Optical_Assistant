@@ -1197,6 +1197,8 @@ private slots:
         auto* prismOptions = m_app->prisms->findChild<QWidget*>(QStringLiteral("prismDiagramOptions"));
         auto* prismControlsScroll = m_app->prisms->findChild<QScrollArea*>(QStringLiteral("prismControlsScroll"));
         QVERIFY(prismOptions && prismControlsScroll && prismControlsScroll->widget()->isAncestorOf(prismOptions));
+        prismControlsScroll->ensureWidgetVisible(prismOptions);
+        QApplication::processEvents();
         const auto overlayChecks = prismOptions->findChildren<QCheckBox*>(QStringLiteral("rayToggle"));
         QCOMPARE(overlayChecks.size(), 2);
         for (QCheckBox* check : overlayChecks) QVERIFY(check->isVisibleTo(m_app->prisms));
