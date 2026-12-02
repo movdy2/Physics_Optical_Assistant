@@ -51,7 +51,6 @@
 #include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QMenu>
 #include <QKeySequence>
 #include <QSignalSpy>
 #include <QSplitter>
@@ -686,9 +685,15 @@ private slots:
         auto* scaleMenu = menu->findChild<QMenu*>(QStringLiteral("settingsScaleMenu"));
         auto* themeMenu = menu->findChild<QMenu*>(QStringLiteral("settingsThemeMenu"));
         QVERIFY(languageMenu && scaleMenu && themeMenu);
-        auto actionWithData = [](QMenu* submenu, const QString& data) -> QAction* {
-            for (QAction* action : submenu->actions())
-                if (action->data().toString() == data) return action;
+        auto actionWithData = [](QMenu* root, const QString& data) -> QAction* {
+            QList<QMenu*> pending{root};
+            while (!pending.isEmpty()) {
+                QMenu* current = pending.takeFirst();
+                for (QAction* action : current->actions()) {
+                    if (action->data().toString() == data) return action;
+                    if (action->menu()) pending.push_back(action->menu());
+                }
+            }
             return nullptr;
         };
 
@@ -697,8 +702,14 @@ private slots:
         QAction* scale125 = actionWithData(scaleMenu, QStringLiteral("125"));
         QAction* nordDark = actionWithData(themeMenu, QStringLiteral("nord-dark"));
         QAction* nordLight = actionWithData(themeMenu, QStringLiteral("nord-light"));
-        QVERIFY(arabic && english && scale125 && nordDark && nordLight);
-        QCOMPARE(themeMenu->actions().size(), 4);
+        QAction* catppuccinLatte = actionWithData(themeMenu, QStringLiteral("catppuccin-latte"));
+        QAction* catppuccinMocha = actionWithData(themeMenu, QStringLiteral("catppuccin-mocha"));
+        QAction* draculaDark = actionWithData(themeMenu, QStringLiteral("dracula-dark"));
+        QAction* tokyoDark = actionWithData(themeMenu, QStringLiteral("tokyo-night-dark"));
+        QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
+        QVERIFY(arabic && english && scale125 && nordDark && nordLight && catppuccinLatte &&
+                catppuccinMocha && draculaDark && tokyoDark && solarizedDark);
+        QCOMPARE(themeMenu->actions().size(), 6);
 
         nordDark->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nord-dark"));
@@ -712,6 +723,22 @@ private slots:
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nord-light"));
         QVERIFY(!ThemeManager::storedDarkTheme());
         QVERIFY(!ThemeManager::instance().isDark());
+
+        solarizedDark->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("solarized-dark"));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#002b36")));
+        click(win().themeButton());
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("solarized-light"));
+        catppuccinLatte->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("catppuccin-latte"));
+        QVERIFY(!ThemeManager::storedDarkTheme());
+        click(win().themeButton());
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("catppuccin-mocha"));
+        QVERIFY(ThemeManager::storedDarkTheme());
+        draculaDark->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("dracula-dark"));
+        tokyoDark->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("tokyo-night-dark"));
 
         english->trigger();
         QVERIFY(!LanguageManager::instance().isArabic());
