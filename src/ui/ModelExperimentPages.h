@@ -22,7 +22,7 @@ protected:
     ModeTabs* addTabs(const QStringList& tabs);
     /// Builds the three columns; call once, after the fields were added.
     void build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
-               int leftColumnWidth = 280, int rightColumnWidth = 274);
+               int leftColumnWidth = 330, int rightColumnWidth = 290);
     /// Re-captions the diagram and chart panels (the second tabs show a different picture).
     void retitle(const QString& diagramTitle, const QString& chartTitle);
     /// Use native-theme result cards instead of legacy calculation-register styling.

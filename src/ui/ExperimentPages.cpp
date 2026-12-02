@@ -58,6 +58,26 @@ void niceRange(double lo, double hi, int intervals, double& outLo, double& outHi
     while (outHi < hi - 1e-9) { outHi += step; outLo = outHi - step * intervals; }
 }
 
+QWidget* addFoldout(QVBoxLayout* parent, const QString& title, QLayout* contents) {
+    auto* toggle = new QToolButton;
+    toggle->setObjectName("experimentFoldout");
+    toggle->setText(title);
+    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toggle->setArrowType(Qt::RightArrow);
+    toggle->setCheckable(true);
+    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* body = new QWidget;
+    body->setLayout(contents);
+    body->hide();
+    parent->addWidget(toggle);
+    parent->addWidget(body);
+    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
+        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        body->setVisible(expanded);
+    });
+    return body;
+}
+
 void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
     QWidget* body = panel->body()->parentWidget();
     auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
@@ -113,7 +133,7 @@ QWidget* uncertaintyInputs(const std::vector<std::pair<QString, UnitField*>>& in
 // ============================================================================ Refraction & TIR
 RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Refraction & TIR", "Snell's law and the critical angle", "Refraction & TIR", ctx, parent) {
-    auto cols = addThreeColumns();
+    auto cols = addThreeColumns(330, 290);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
     makePanelBodyScrollable(controls, "refractionControlsScroll");
@@ -152,9 +172,6 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     buildButtons(f, "SI units · angles in degrees");
 
     // ---- Preset scenarios ---
-    auto* presetLabel = new QLabel("Presets:");
-    presetLabel->setObjectName("fieldLabel");
-    f->addWidget(presetLabel);
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
     presetGrid->setVerticalSpacing(6);
@@ -184,7 +201,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Glass→Air · 30°", 1.5, 1.0, 30.0, false);
     (void)makePreset("TIR · 50°", 1.5, 1.0, 50.0, true);
     (void)makePreset("Water→Air · 45°", 1.333, 1.0, 45.0, false);
-    f->addLayout(presetGrid);
+    addFoldout(f, "Presets", presetGrid);
 
     m_canvasStack = new QStackedWidget;
     m_canvas = new RefractionCanvas;
@@ -382,7 +399,7 @@ void RefractionPage::apply(bool record) {
 // ============================================================================ Lenses & Mirrors
 LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Lenses & Mirrors", "Gaussian optics · real-is-positive sign convention", "Lenses & Mirrors", ctx, parent) {
-    auto cols = addThreeColumns();
+    auto cols = addThreeColumns(330, 290);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
     makePanelBodyScrollable(controls, "lensesControlsScroll");
@@ -428,9 +445,6 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_sigmaS->setToolTip("Standard uncertainty (1σ) on object distance. Enter 0 to treat as exact.");
     m_sigmaH->setToolTip("Standard uncertainty (1σ) on object height. Enter 0 to treat as exact.");
     // ---- Preset scenarios (Item 19) ----
-    auto* presetLabel = new QLabel("Presets:");
-    presetLabel->setObjectName("fieldLabel");
-    f->addWidget(presetLabel);
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
     presetGrid->setVerticalSpacing(6);
@@ -462,7 +476,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_presetBetweenF2f = makePreset("f < dₒ < 2f", 10.0, 15.0, 3.0);
     m_presetAtF = makePreset("dₒ = f (no image)", 10.0, 10.0, 3.0);
     m_presetInsideF = makePreset("dₒ < f", 10.0, 5.0, 3.0);
-    f->addLayout(presetGrid);
+    addFoldout(f, "Presets", presetGrid);
     buildButtons(f, "Real-is-positive. Distances measured from the optical element.");
 
     // centre: lens mode = lens + mirror comparison, mirror mode = one detailed mirror + chart
@@ -730,7 +744,7 @@ void LensesPage::apply(bool record) {
 // ============================================================================ Prisms
 PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Prisms", "Refraction through a prism · minimum deviation", "Prisms", ctx, parent) {
-    auto cols = addThreeColumns();
+    auto cols = addThreeColumns(330, 290);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
 
@@ -790,9 +804,6 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_sigmaIncidence->setToolTip("Standard uncertainty (1σ) on incidence angle. Enter 0 to treat as exact.");
     m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
     // ---- Preset scenario buttons (Item 19) ----
-    auto* presetLabel = new QLabel("Presets:");
-    presetLabel->setObjectName("fieldLabel");
-    f->addWidget(presetLabel);
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
     presetGrid->setVerticalSpacing(6);
@@ -821,7 +832,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_presetMinDev = makePreset("Min dev finder · 60°", 60.0, 30.0, "crown", "air");
     m_presetThin = makePreset("Thin prism · A=10°", 10.0, 5.0, "crown", "air");
     m_presetHighIndex = makePreset("High index · flint", 60.0, 45.0, "flint", "air");
-    f->addLayout(presetGrid);
+    addFoldout(f, "Presets", presetGrid);
     // ---- Minimum-deviation finder (Item 17) ----
     m_btnMinDev = new QPushButton("Set i → i_min");
     m_btnMinDev->setObjectName("secondary");
@@ -1034,7 +1045,7 @@ void PrismsPage::apply(bool record) {
 WavePage::WavePage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Wave Interference", "Young's double-slit · coherent monochromatic light", "Wave Interference", ctx, parent) {
     setCompactLayout();
-    auto cols = addThreeColumns(280, 250);
+    auto cols = addThreeColumns(330, 290);
     auto* row = qobject_cast<QHBoxLayout*>(content()->itemAt(content()->count() - 1)->layout());
     if (row) row->setSpacing(8);
     for (QVBoxLayout* column : {cols.left, cols.center, cols.right}) column->setSpacing(8);
@@ -1108,9 +1119,6 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     buildButtons(f, "Small angles: y ≈ Lθ. Ideal narrow slits.");
 
     // ---- Preset scenarios ---
-    auto* presetLabel = new QLabel("Presets:");
-    presetLabel->setObjectName("fieldLabel");
-    f->addWidget(presetLabel);
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
     presetGrid->setVerticalSpacing(6);
@@ -1140,7 +1148,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Red laser", "650 nm · d = 0.25 mm · L = 1.5 m", 650.0, 0.25, 1.5, 0.0);
     (void)makePreset("Green laser", "532 nm · d = 0.1 mm · L = 2.0 m", 532.0, 0.1, 2.0, 0.0);
     (void)makePreset("Envelope", "532 nm · d = 0.2 mm · L = 1.5 m · a = 0.05 mm", 532.0, 0.2, 1.5, 0.05);
-    f->addLayout(presetGrid);
+    addFoldout(f, "Presets", presetGrid);
 
     m_canvas = new WaveCanvas;
     m_diagram = new Panel("Wavefronts and interference pattern", "SCHEMATIC · NOT TO SCALE");
