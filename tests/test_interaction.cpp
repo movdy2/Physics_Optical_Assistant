@@ -688,6 +688,34 @@ private slots:
         QCOMPARE(fields[2]->text(), QString("30.00"));
         QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->refraction), QString("48.5904°"), 1500);
     }
+    void unitSuffixAndSpinnersShareTheInputShell() {
+        goTo(m_app->michelson);
+        UnitField* field = nullptr;
+        for (UnitField* candidate : m_app->michelson->findChildren<UnitField*>()) {
+            auto* spinner = candidate->findChild<QWidget*>("spinnerControls");
+            if (candidate->unit() == QStringLiteral("µm") && spinner && spinner->isVisible()) {
+                field = candidate;
+                break;
+            }
+        }
+        QVERIFY(field);
+        auto* shell = field->findChild<QFrame*>("inputShell");
+        auto* unit = field->findChild<QLabel*>("unit");
+        auto* spinner = field->findChild<QWidget*>("spinnerControls");
+        QVERIFY(shell && unit && spinner);
+        QCOMPARE(unit->parentWidget(), shell);
+        QCOMPARE(spinner->parentWidget(), shell);
+        QVERIFY(shell->rect().contains(unit->geometry()));
+        QVERIFY(shell->rect().contains(spinner->geometry()));
+        QVERIFY(field->findChild<QPushButton*>("pasteButton")->parentWidget() != shell);
+
+        field->setError(true, QStringLiteral("Enter a valid value."));
+        QVERIFY(shell->property("error").toBool());
+        field->setError(false);
+        field->edit()->setFocus(Qt::OtherFocusReason);
+        QTRY_VERIFY(shell->property("focused").toBool());
+    }
+
     void spinnerArrowsStepTheValue() {
         go(1);
         auto fields = m_app->refraction->findChildren<UnitField*>();
