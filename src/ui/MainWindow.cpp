@@ -133,7 +133,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_navGroup->setExclusive(true);
 
     // ------------------------------------------------------------------ status bar
-    auto* makeStatusLabel = [](const QString& role) {
+    auto makeStatusLabel = [](const QString& role) {
         auto* label = new QLabel;
         label->setObjectName("statusText");
         label->setProperty("statusRole", role);
