@@ -409,7 +409,9 @@ private slots:
             return browse->mapTo(dashboardCenter, QPoint(0, 0)).y() > featuredBottom;
         };
         QTRY_VERIFY(browseFollowsFeaturedGrid());
-        auto* notebookTitle = m_app->dashboard->findChild<QLabel*>("notebookTitle");
+        QLabel* notebookTitle = nullptr;
+        for (QLabel* label : m_app->dashboard->findChildren<QLabel*>())
+            if (label->text() == QStringLiteral("LAB NOTEBOOK")) { notebookTitle = label; break; }
         QVERIFY(notebookTitle);
         auto* notebookPanel = qobject_cast<QFrame*>(notebookTitle->parentWidget()->parentWidget());
         QVERIFY(notebookPanel);
