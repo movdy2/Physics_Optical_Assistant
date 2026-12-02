@@ -149,6 +149,7 @@ private:
     UnitField *m_width, *m_lambda, *m_screen, *m_separation;
     QComboBox *m_wave, *m_scale, *m_exactGeom;
     QCheckBox *m_showEnvelopeOnly;
+    QWidget* m_envelopeDiagramOptions = nullptr;
     QPushButton *m_presetStandard, *m_presetGeometry, *m_presetEnvelope;
     bool m_syncing = false;
     class SingleSlitCanvas* m_canvas;
