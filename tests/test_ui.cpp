@@ -84,6 +84,13 @@ int main(int argc, char** argv) {
           light.text == QColor(0x28, 0x28, 0x28), "classic Gruvbox light palette is restored");
     check(dark.amber.isValid() && dark.sage.isValid() && dark.accentAmberHover.isValid() && dark.accentAmberPressed.isValid(), "Gruvbox amber/sage theme colors are valid");
     check(dark.border.isValid() && dark.error.isValid(), "border and error colours valid");
+    const Theme nordDark = Theme::nordDark();
+    const Theme nordLight = Theme::nordLight();
+    check(nordDark.dark && nordLight.dark == false && nordDark.bg != dark.bg && nordLight.bg != light.bg,
+          "Nord dark and light palettes are available alongside Gruvbox");
+    check(nordDark.text.isValid() && nordDark.accentPrimary.isValid() && nordLight.text.isValid() &&
+              nordLight.accentPrimary.isValid() && nordDark.okDot.isValid() && nordLight.badDot.isValid(),
+          "Nord palettes define text, accents and semantic status colors");
     const QString previousScale = ThemeManager::uiScaleMode();
     ThemeManager::setUiScaleMode("125");
     check(ThemeManager::scaled(24) == 30, "125% interface scale applies to logical dimensions");
@@ -115,7 +122,7 @@ int main(int argc, char** argv) {
           "bundled Inter SemiBold face is registered at weight 600");
     check(QFontDatabase::families().contains("Noto Sans Arabic"), "bundled Noto Sans Arabic fallback loads");
     check(QFile::exists(":/licenses/NotoSansArabic-OFL.txt"), "Noto Sans Arabic OFL license is embedded");
-    for (const char* icon : {"layout-dashboard", "split", "focus", "triangle", "waves", "notebook-pen", "file-spreadsheet", "scan-line", "arrow-up-right", "sigma", "calculator", "ruler", "image", "download", "printer", "slit", "aperture"})
+    for (const char* icon : {"layout-dashboard", "split", "focus", "triangle", "waves", "notebook-pen", "file-spreadsheet", "scan-line", "arrow-up-right", "sigma", "calculator", "ruler", "image", "download", "printer", "slit", "aperture", "settings"})
         check(!Icons::pixmap(icon, Qt::white, 18).isNull(), QString("icon exists: ") + icon);
 
     // ---- readable unicode maths -> LaTeX (notes preview, formula reference) ----
