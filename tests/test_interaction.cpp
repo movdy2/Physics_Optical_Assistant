@@ -114,6 +114,17 @@ void click(QWidget* w) {
     QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier, w->rect().center());
 }
 
+int expandVisibleResultDetails(QWidget* root) {
+    int expanded = 0;
+    for (QToolButton* button : root->findChildren<QToolButton*>("resultDetailsToggle")) {
+        if (!button->isVisibleTo(root->window()) || button->isChecked()) continue;
+        QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier, button->rect().center());
+        ++expanded;
+    }
+    QApplication::processEvents();
+    return expanded;
+}
+
 /// Types text like a keyboard does, including characters outside Latin-1 (QTest::keyClicks cannot send θ or ₁).
 void typeText(QWidget* w, const QString& text) {
     for (const QChar ch : text) {
@@ -1795,6 +1806,7 @@ private slots:
         // the Spectrum tab: one element, three colours
         click(modeTab(m_app->thickLens, "Spectrum"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens) == QString("0.1510 cm"), 1500);     // red-to-blue focal spread
+        QVERIFY(expandVisibleResultDetails(m_app->thickLens) > 0);
         QVERIFY(allLabelTexts(m_app->thickLens).join(" ").contains("+10.0628"));              // red focus at 656 nm
         QVERIFY2(allLabelTexts(m_app->thickLens).contains("Thick element / three colours"), "the spectrum title is missing");
         click(modeTab(m_app->thickLens, "Thick lens"));
@@ -2019,11 +2031,12 @@ private slots:
         QCOMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
         QApplication::processEvents();
         QVERIFY(win().activityLog()->item(0)->text().contains("فُتحت صفحة"));
-        auto* arabicDetailsToggle = m_app->refraction->findChild<QToolButton*>("resultDetailsToggle");
+        QVERIFY(expandVisibleResultDetails(m_app->refraction) > 0);
+        auto* arabicDetailsToggle = nullptr;
+        for (QToolButton* toggle : m_app->refraction->findChildren<QToolButton*>("resultDetailsToggle"))
+            if (toggle->isVisibleTo(m_app->refraction)) { arabicDetailsToggle = toggle; break; }
         QVERIFY(arabicDetailsToggle);
-        if (!arabicDetailsToggle->isChecked()) click(arabicDetailsToggle);
         QCOMPARE(arabicDetailsToggle->text(), QString("تفاصيل الحساب والملاحظات"));
-        QApplication::processEvents();
 
         bool hasArabicTirResult = false;
         int checkedRegisterLabels = 0;
