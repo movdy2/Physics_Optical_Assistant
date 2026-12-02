@@ -335,7 +335,7 @@ void RegisterView::updateTextAlignment() {
                 : (rtl ? Qt::AlignRight : Qt::AlignLeft);
             if (mode) label->setLayoutDirection(Qt::LeftToRight);
             label->setAlignment(horizontal | Qt::AlignVCenter);
-        } else if (name == "regLine" || name == "regCaption" || name == "regBig" || name == "lcdBig" || name == "regFoot") {
+        } else if (name == "regLine" || name == "regExtra" || name == "regCaption" || name == "regBig" || name == "lcdBig" || name == "regFoot") {
             // Keep formulas, symbols, units and numeric values in a stable LTR run in Arabic UI.
             label->setLayoutDirection(Qt::LeftToRight);
             label->setAlignment((rtl ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignTop);
@@ -389,32 +389,71 @@ void RegisterView::setRegister(const LcdRegister& reg) {
     top->addWidget(mode);
     m_layout->addLayout(top);
 
-    m_layout->addSpacing(3);
-
-    for (const std::string& line : reg.lines) {
-        auto* l = new QLabel(QString::fromStdString(line));
-        l->setObjectName("regLine");
-        prepareText(l);
-        m_layout->addWidget(l);
+    // Lead with the answer: the calculation trail stays available, but no longer competes
+    // visually with the result when the Results panel first opens.
+    if (!reg.resultLabel.empty()) {
+        auto* caption = new QLabel(QString::fromStdString(reg.resultLabel));
+        caption->setObjectName("regCaption");
+        prepareText(caption);
+        m_layout->addWidget(caption);
     }
     if (!reg.resultValue.empty()) {
-        m_layout->addSpacing(2);
-        auto* cap = new QLabel(QString::fromStdString(reg.resultLabel));
-        cap->setObjectName("regCaption");
-        prepareText(cap);
-        auto* big = new QLabel(QString::fromStdString(reg.resultValue));
-        big->setObjectName("lcdBig");
-        big->setWordWrap(true);
-        big->setMinimumWidth(0);
-        big->setTextFormat(Qt::PlainText);
-        m_layout->addWidget(cap);
-        m_layout->addWidget(big);
+        auto* value = new QLabel(QString::fromStdString(reg.resultValue));
+        value->setObjectName("lcdBig");
+        value->setWordWrap(true);
+        value->setMinimumWidth(0);
+        value->setTextFormat(Qt::PlainText);
+        m_layout->addWidget(value);
     }
-    m_layout->addSpacing(3);
-    auto* foot = new QLabel(QString::fromStdString(reg.footer));
-    foot->setObjectName("regFoot");
-    prepareText(foot);
-    m_layout->addWidget(foot);
+
+    auto* detailBody = new QWidget;
+    detailBody->setObjectName("resultDetails");
+    auto* detailLayout = new QVBoxLayout(detailBody);
+    detailLayout->setContentsMargins(0, 2, 0, 0);
+    detailLayout->setSpacing(2);
+    for (const std::string& line : reg.lines) {
+        auto* label = new QLabel(QString::fromStdString(line));
+        label->setObjectName("regLine");
+        prepareText(label);
+        detailLayout->addWidget(label);
+    }
+    for (const std::string& line : reg.extraLines) {
+        auto* label = new QLabel(QString::fromStdString(line));
+        label->setObjectName("regExtra");
+        prepareText(label);
+        detailLayout->addWidget(label);
+    }
+    constexpr auto defaultFooter = "MEM: 01        PREC: 4 DP";
+    if (!reg.footer.empty() && reg.footer != defaultFooter) {
+        auto* footer = new QLabel(QString::fromStdString(reg.footer));
+        footer->setObjectName("regFoot");
+        prepareText(footer);
+        detailLayout->addWidget(footer);
+    }
+    const bool hasDetails = !reg.lines.empty() || !reg.extraLines.empty() ||
+                            (!reg.footer.empty() && reg.footer != defaultFooter);
+    if (hasDetails) {
+        auto* toggle = new QToolButton;
+        toggle->setObjectName("resultDetailsToggle");
+        toggle->setText("Calculation details and notes");
+        toggle->setToolTip("Expand to view the supporting calculations and notes.");
+        toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        toggle->setCheckable(true);
+        toggle->setChecked(m_detailsExpanded);
+        toggle->setArrowType(m_detailsExpanded ? Qt::DownArrow : Qt::RightArrow);
+        toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        m_layout->addWidget(toggle);
+        m_layout->addWidget(detailBody);
+        detailBody->setVisible(m_detailsExpanded);
+        connect(toggle, &QToolButton::toggled, detailBody, [this, toggle, detailBody](bool expanded) {
+            m_detailsExpanded = expanded;
+            toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+            detailBody->setVisible(expanded);
+        });
+    } else {
+        m_detailsExpanded = false;
+        detailBody->deleteLater();
+    }
     updateTextAlignment();
 }
 
@@ -426,18 +465,40 @@ ResultCard::ResultCard(QWidget* parent) : QFrame(parent) {
     m_caption = form.resultCardCaption;
     m_value = form.lcdBig; // retained semantic selector used by interaction tests
     m_details = form.resultCardDetails;
+    m_detailsToggle = new QToolButton(this);
+    m_detailsToggle->setObjectName("resultDetailsToggle");
+    m_detailsToggle->setText("Calculation details and notes");
+    m_detailsToggle->setToolTip("Expand to view the supporting calculations and notes.");
+    m_detailsToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_detailsToggle->setArrowType(Qt::RightArrow);
+    m_detailsToggle->setCheckable(true);
+    m_detailsToggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* layout = qobject_cast<QVBoxLayout*>(this->layout());
+    if (layout) layout->insertWidget(layout->indexOf(m_details), m_detailsToggle);
+    m_details->hide();
+    connect(m_detailsToggle, &QToolButton::toggled, m_details, [this](bool expanded) {
+        m_detailsToggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        m_details->setVisible(expanded);
+    });
 }
 
 void ResultCard::setRegister(const LcdRegister& result) {
     m_title->setText(displayResultTitle(result.title));
     m_caption->setText(QString::fromStdString(result.resultLabel));
     m_value->setText(QString::fromStdString(result.resultValue));
+    m_value->setVisible(!result.resultValue.empty());
     QStringList details;
     for (const auto& line : result.lines) details << QString::fromStdString(line);
     for (const auto& line : result.extraLines) details << QString::fromStdString(line);
+    constexpr auto defaultFooter = "MEM: 01        PREC: 4 DP";
+    if (!result.footer.empty() && result.footer != defaultFooter)
+        details << QString::fromStdString(result.footer);
     m_details->setText(details.join(QLatin1Char('\n')));
     m_caption->setVisible(!result.resultLabel.empty());
-    m_details->setVisible(!details.isEmpty());
+    const bool hasDetails = !details.isEmpty();
+    if (!hasDetails) m_detailsToggle->setChecked(false);
+    m_detailsToggle->setVisible(hasDetails);
+    m_details->setVisible(hasDetails && m_detailsToggle->isChecked());
 }
 
 // ---------------------------------------------------------------------------- NoticeCard
