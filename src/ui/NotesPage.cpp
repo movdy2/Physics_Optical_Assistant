@@ -51,7 +51,7 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
     connect(m_keyboard, &ScientificKeyboard::closeRequested, this, [this] { m_keyboardToggle->setChecked(false); });
 
     // autosave: the workspace reports its content ~0.7 s after the last keystroke; the context stores it in the
-    // session log (and into every snapshot's notesContent) and writes the .phy file
+    // session log (and into every snapshot's notesContent) and commits to SQLite
     connect(m_notes, &MarkdownWorkspace::contentChanged, ctx, &AppContext::setNotes);
     connect(ctx, &AppContext::notesAppended, this, [this] { m_notes->setMarkdown(QString::fromStdString(m_ctx->log.notes())); });
     connect(ctx, &AppContext::notesSaved, this, [this] {

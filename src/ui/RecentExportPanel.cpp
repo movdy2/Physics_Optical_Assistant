@@ -29,7 +29,7 @@ RecentExportPanel::RecentExportPanel(QWidget* parent)
     m_meta->setObjectName("caption");
     m_meta->setWordWrap(true);
 
-    m_location = new QLabel("The file you export last is remembered here and in the .phy session.");
+    m_location = new QLabel("The file you export last is remembered here and in your SQLite session database.");
     m_location->setObjectName("hint");
     m_location->setWordWrap(true);
 
@@ -50,7 +50,7 @@ void RecentExportPanel::setRecord(const ExportRecord& record) {
     if (m_path.isEmpty()) {
         m_file->setText("No export yet");
         m_meta->setText("—");
-        m_location->setText("The file you export last is remembered here and in the .phy session.");
+        m_location->setText("The file you export last is remembered here and in your SQLite session database.");
         m_openFolder->setEnabled(false);
         return;
     }

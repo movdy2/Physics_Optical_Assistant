@@ -73,8 +73,8 @@ private:
     QString m_path;
 };
 
-/// Separate user-writable JSON file: chapter key -> full note text and its optional summary.
-/// Returns false for malformed/unsupported files without modifying `notes`, so user data is not silently discarded.
+/// Legacy user-writable JSON file codec used only for migration and recovery: chapter key -> note text and summary.
+/// Returns false for malformed/unsupported files without modifying `notes`, so migration never discards user data.
 bool loadStudyHubNotes(const QString& path, QMap<QString, StudyHubNote>& notes, QString* error = nullptr);
 /// Refuses to overwrite an existing malformed/unsupported notes file.
 bool saveStudyHubNotes(const QString& path, const QMap<QString, StudyHubNote>& notes, QString* error = nullptr);
@@ -82,7 +82,8 @@ bool saveStudyHubNotes(const QString& path, const QMap<QString, StudyHubNote>& n
 /// Current schema version for the ".phy" session JSON format.
 inline constexpr int kCurrentSessionFormatVersion = 7;
 
-/// The ".phy" session file: JSON with the saved runs and the session notes.
+/// Legacy ".phy" session codec. Kept for backwards-compatible import/export and recovery;
+/// the application now uses SqliteUserStore as the writable session repository.
 class JsonSessionStore : public ISessionStore {
 public:
     explicit JsonSessionStore(QString path) : m_path(std::move(path)) {}

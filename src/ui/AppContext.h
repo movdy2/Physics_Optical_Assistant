@@ -21,7 +21,7 @@ public:
     OpticsPresets presets;
     std::vector<ReferenceTopic> topics;
     std::string unitDiscipline;
-    QString sessionFile;                         // display name, e.g. "optics_lab.phy"
+    QString sessionFile;                         // display name, e.g. "user_data.sqlite3"
 
     /// An experiment page publishes what it currently shows (dashboard cards, export).
     void publish(const Snapshot& snapshot);
@@ -32,9 +32,9 @@ public:
     void setNotes(const QString& markdown);      // autosaves
     /// "Send to Notes": appends a Markdown block to the session notes, saves, and tells the notes page to reload.
     void appendNotes(const QString& markdown);
-    /// Export modes share the latest file record in the .phy session and report it here.
+    /// Export modes share the latest file record in SQLite and report it here.
     void recordExport(const ExportRecord& record);
-    /// Writes the .phy file. Returns false (and emits message) on failure.
+    /// Writes the session to the configured persistence store. Returns false (and emits message) on failure.
     bool saveSession();
     QString lastSavedTime() const { return m_lastSaved; }
     /// "RUN 014": the number the next saved calculation will get.
