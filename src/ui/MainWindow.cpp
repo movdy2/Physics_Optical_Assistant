@@ -201,7 +201,6 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         auto& language = LanguageManager::instance();
         language.setLanguage(language.isArabic() ? UiLanguage::English : UiLanguage::Arabic);
         ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
-        ThemeManager::instance().setLayoutDirectionForLanguage(language.isArabic());
         language.apply(this);
         // Apply the complete starter translation while preserving its canonical source and marker.
         for (const auto& [editor, source] : builtinEditors) {

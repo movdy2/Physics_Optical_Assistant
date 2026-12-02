@@ -177,10 +177,6 @@ int ThemeManager::scaled(int logicalPixels) {
     return qRound(logicalPixels * uiScaleFactor());
 }
 
-void ThemeManager::setLayoutDirectionForLanguage(bool isArabic) {
-    QApplication::setLayoutDirection(isArabic ? Qt::RightToLeft : Qt::LeftToRight);
-}
-
 QString ThemeManager::loadQssFromResource() {
     QFile file(":/styles/phy104.qss");
     if (!file.open(QFile::ReadOnly | QFile::Text)) {
