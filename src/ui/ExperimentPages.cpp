@@ -970,7 +970,7 @@ void PrismsPage::apply(bool record) {
     in.dnMediumDlambda = wavelengthSlope(m_surround);
     m_materialLabel->setText(QString("Prism material · n = %1").arg(in.nPrism, 0, 'f', 3));
     m_surroundLabel->setText(QString("Surrounding medium · n = %1").arg(in.nMedium, 0, 'f', 3));
-    m_diagram->setTitle(in.dispersion ? "Prism ray path · visible spectrum" : "Prism ray path");
+    m_diagram->setTitle(in.dispersion ? "Prism ray path · spectrum" : "Prism ray path");
     setPanels(m_diagram, m_chartPanel, m_results,
               in.dispersion ? "7 COLOURS · 400–700 NM" : "SYMMETRIC PASSAGE", "");
 

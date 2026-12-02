@@ -75,6 +75,7 @@
 #include <QTest>
 #include <QTextBlock>
 #include <QTextCursor>
+#include <QTextOption>
 #include <QTextBrowser>
 #include <QTextEdit>
 #include <QTextFragment>
@@ -1111,21 +1112,58 @@ private slots:
         const QString all = allLabelTexts(m_app->solver).join("|");
         QVERIFY2(all.contains("Solved"), "Solve showed no success status");
     }
-    // ------------------------------------------------------------------ bottom-bar keyboard removal
-    void globalVirtualKeyboardIsAbsentFromTheBottomBar() {
+    // ------------------------------------------------------------------ bottom-bar status and keyboard
+    void statusBarRestoresPageStateAndLabelsUiScale() {
         goTo(m_app->solver);
         auto* status = win().statusBar();
         QVERIFY(status);
-        QVERIFY2(status->findChildren<QLabel*>("statusText").isEmpty(),
-                 "the three boxed Ready / precision / angle status chips are still present");
+        const auto labels = status->findChildren<QLabel*>(QStringLiteral("statusText"));
+        QCOMPARE(labels.size(), qsizetype(3));
+        QCOMPARE(labels[0]->text(), QStringLiteral("Ready"));
+        QCOMPARE(labels[1]->text(), QStringLiteral("Double precision"));
+        QCOMPARE(labels[2]->text(), QStringLiteral("Angles measured from normal"));
         QVERIFY2(!findButton(status, "⌨ Keyboard"), "the bottom-bar keyboard control is still present");
         for (QPushButton* button : status->findChildren<QPushButton*>())
             QVERIFY2(!button->text().contains("Keyboard", Qt::CaseInsensitive),
-                     qPrintable("unexpected keyboard control in the status bar: " + button->text()));
+                     qPrintable(QStringLiteral("unexpected keyboard control in the status bar: ") + button->text()));
         QVERIFY2(win().findChildren<VirtualKeyboard*>().isEmpty(), "the global keyboard panel is still attached to the window");
+
+        auto* scaleLabel = status->findChild<QLabel*>(QStringLiteral("uiScaleLabel"));
+        auto* scaleSelector = status->findChild<QComboBox*>(QStringLiteral("uiScaleSelector"));
+        QVERIFY(scaleLabel && scaleSelector);
+        QCOMPARE(scaleLabel->text(), QStringLiteral("UI scale"));
+        QVERIFY(!scaleLabel->toolTip().isEmpty() && !scaleSelector->toolTip().isEmpty());
     }
 
     // ------------------------------------------------------------------ study workspace (Markdown notes)
+    void notesEditorUsesAutomaticParagraphDirection() {
+        goTo(m_app->notes);
+        auto* editor = m_app->notes->findChild<MarkdownEditor*>();
+        auto* preview = m_app->notes->findChild<QTextBrowser*>(QStringLiteral("mdPreview"));
+        QVERIFY(editor && preview);
+        QCOMPARE(editor->document()->defaultTextOption().textDirection(), Qt::LayoutDirectionAuto);
+        QCOMPARE(preview->document()->defaultTextOption().textDirection(), Qt::LayoutDirectionAuto);
+    }
+    void prismHelpButtonDoesNotCoverMetaLabel() {
+        goTo(m_app->prisms);
+        click(modeTab(m_app->prisms, "Dispersion"));
+        Panel* diagramPanel = nullptr;
+        for (Panel* panel : m_app->prisms->findChildren<Panel*>()) {
+            auto* title = panel->findChild<QLabel*>(QStringLiteral("panelTitle"));
+            if (title && title->text() == QStringLiteral("Prism ray path · spectrum")) {
+                diagramPanel = panel;
+                break;
+            }
+        }
+        QVERIFY(diagramPanel);
+        auto* meta = diagramPanel->findChild<QLabel*>(QStringLiteral("panelMeta"));
+        auto* help = diagramPanel->findChild<QToolButton*>(QStringLiteral("panelHeaderAction"));
+        QVERIFY(meta && help);
+        QCOMPARE(meta->text(), QStringLiteral("7 COLOURS · 400–700 NM"));
+        QVERIFY(!meta->wordWrap());
+        QApplication::processEvents();
+        QVERIFY(!meta->geometry().intersects(help->geometry()));
+    }
     MarkdownWorkspace* workspace() { goTo(m_app->notes); return m_app->notes->findChild<MarkdownWorkspace*>(); }
     QToolButton* tool(MarkdownWorkspace* w, const QString& text) {
         for (auto* b : w->findChildren<QToolButton*>()) if (b->text() == text && b->isVisibleTo(w->window())) return b;
@@ -1885,6 +1923,10 @@ private slots:
         QVERIFY2(restore, "no Restore button");
         QVERIFY(m_app->newton->isPaused());
         QVERIFY(!win().findChild<QLabel*>("engineReady"));
+        auto* pausedStatus = win().statusBar()->findChild<QLabel*>(QStringLiteral("statusText"));
+        QVERIFY(pausedStatus);
+        QCOMPARE(pausedStatus->text(), QStringLiteral("Paused"));
+        QVERIFY(pausedStatus->property("error").toBool());
         click(restore);
         QTRY_VERIFY_WITH_TIMEOUT(calculate->isEnabled(), 1500);
         QCOMPARE(fields[2]->text(), QString("4"));

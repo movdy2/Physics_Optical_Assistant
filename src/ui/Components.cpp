@@ -87,6 +87,9 @@ Panel::Panel(const QString& title, const QString& meta, QWidget* parent) : QFram
     m_body = form.bodyLayout;
     m_title->setText(title);
     m_meta->setText(meta.toUpper());
+    m_meta->setWordWrap(false);
+    m_meta->setMinimumWidth(0);
+    m_meta->setToolTip(meta);
 }
 QVBoxLayout* Panel::body() const {
     if (!m_body) {
@@ -107,12 +110,12 @@ void Panel::addHeaderWidget(QWidget* widget) {
     if (!header) return;
     widget->setObjectName("panelHeaderAction");
     widget->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    header->insertWidget(header->count() > 0 ? header->count() - 1 : 0, widget, 0, Qt::AlignVCenter);
+    header->addWidget(widget, 0, Qt::AlignVCenter);
 }
 
 void Panel::setMeta(const QString& meta, const QString& tooltip) {
     m_meta->setText(meta.toUpper());
-    m_meta->setToolTip(tooltip);
+    m_meta->setToolTip(tooltip.isEmpty() ? meta : tooltip);
 }
 void Panel::setTitle(const QString& title) { m_title->setText(title); m_title->setWordWrap(true); m_title->setMinimumWidth(0); }
 

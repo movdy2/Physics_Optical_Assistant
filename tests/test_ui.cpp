@@ -72,9 +72,11 @@ int main(int argc, char** argv) {
     // ---- theme colours: classic Gruvbox dark & light ----
     const Theme dark = Theme::gruvboxDark();
     check(dark.bg.isValid() && dark.card.isValid() && dark.text.isValid(), "dark theme core colours valid");
-    check(dark.bg == QColor(0x28, 0x28, 0x28) && dark.sidebar == QColor(0x32, 0x30, 0x2f) &&
-          dark.card == QColor(0x3c, 0x38, 0x36) && dark.text == QColor(0xeb, 0xdb, 0xb2) &&
-          dark.muted == QColor(0xd5, 0xc4, 0xa1) && dark.dim == QColor(0xbd, 0xae, 0x93) &&
+    check(dark.bg == QColor(0x28, 0x28, 0x28) && dark.bgPage == QColor(0x1d, 0x20, 0x21) &&
+          dark.sidebar == QColor(0x32, 0x30, 0x2f) && dark.card == QColor(0x3c, 0x38, 0x36) &&
+          dark.text == QColor(0xeb, 0xdb, 0xb2) && dark.muted == QColor(0xd5, 0xc4, 0xa1) &&
+          dark.dim == QColor(0xbd, 0xae, 0x93) && dark.placeholder == QColor(0xa8, 0x99, 0x84) &&
+          dark.okDot == QColor(0xb8, 0xbb, 0x26) && dark.badDot == QColor(0xff, 0x7a, 0x66) &&
           dark.error == QColor(0xff, 0x7a, 0x66) && dark.accentAmber == QColor(0xfa, 0xbd, 0x2f) &&
           dark.accentPrimary == QColor(0xd7, 0x99, 0x21), "accessible Gruvbox dark palette values are current");
     const Theme light = Theme::gruvboxLight();

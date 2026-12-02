@@ -21,6 +21,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QSizePolicy>
+#include <QStyle>
 #include <QToolButton>
 #include <QMenu>
 #include <QTimer>
@@ -99,11 +100,10 @@ public:
         rowLayout->addLayout(header);
         rowLayout->addWidget(m_result);
 
+        m_status->setProperty("valid", true);
         const auto refreshTheme = [this] {
             m_run->setMinimumWidth(ThemeManager::scaled(34));
             m_status->setMinimumWidth(ThemeManager::scaled(16));
-            const QString color = m_valid ? QStringLiteral("#b8bb26") : QStringLiteral("#ff7a66");
-            m_status->setStyleSheet(QStringLiteral("color: %1;").arg(color));
             updateGeometry();
         };
         refreshTheme();
@@ -121,8 +121,9 @@ public:
     }
     void setValid(bool valid) {
         m_valid = valid;
-        const QString color = valid ? QStringLiteral("#b8bb26") : QStringLiteral("#ff7a66");
-        m_status->setStyleSheet(QStringLiteral("color: %1;").arg(color));
+        m_status->setProperty("valid", valid);
+        m_status->style()->unpolish(m_status);
+        m_status->style()->polish(m_status);
         m_status->setAccessibleName(valid ? QStringLiteral("Valid run") : QStringLiteral("Invalid run"));
     }
     QString runId() const { return m_runId; }

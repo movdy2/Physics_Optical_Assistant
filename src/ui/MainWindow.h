@@ -11,6 +11,7 @@ class QLabel;
 class QListWidget;
 class QPushButton;
 class QStackedWidget;
+class QTimer;
 class QVBoxLayout;
 
 namespace phy104 {
@@ -66,6 +67,7 @@ private:
     void refreshIcons();
     void closeEvent(QCloseEvent* event) override;
     void refreshLanguageButton();
+    void refreshStatus();
     void saveDiagnosticReport();
     void showMessage(const QString& text);
     void addActivity(const QString& action, const QString& detail = QString());
@@ -79,6 +81,9 @@ private:
     QButtonGroup* m_navGroup;
     struct NavEntry { QPushButton* button; QString icon; int page; };
     std::vector<NavEntry> m_nav;
+    QLabel *m_statusLeft = nullptr, *m_statusMid = nullptr, *m_statusRight = nullptr;
+    QString m_transient;
+    QTimer* m_messageTimer = nullptr;
     struct ActivityEntry { QString action; QString detail; QString time; };
     QListWidget* m_activityLog;
     std::vector<ActivityEntry> m_activityEntries;

@@ -129,7 +129,7 @@ void MathSolverPage::refreshInputPlaceholderPalette() {
     if (!m_input) return;
     QPalette palette = m_input->palette();
     const Theme& theme = ThemeManager::instance().theme();
-    palette.setColor(QPalette::PlaceholderText, theme.dark ? QColor("#a89984") : theme.dim);
+    palette.setColor(QPalette::PlaceholderText, theme.placeholder);
     m_input->setPalette(palette);
 }
 
