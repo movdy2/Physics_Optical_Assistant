@@ -240,6 +240,9 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Controls"), QStringLiteral("عناصر التحكم")},
         {QStringLiteral("Diagram"), QStringLiteral("المخطط")},
         {QStringLiteral("Results"), QStringLiteral("النتائج")},
+        {QStringLiteral("Calculation details and notes"), QStringLiteral("تفاصيل الحساب والملاحظات")},
+        {QStringLiteral("Expand to view the supporting calculations and notes."), QStringLiteral("وسّع لعرض خطوات الحساب والملاحظات الداعمة.")},
+
         {QStringLiteral("Incident medium"), QStringLiteral("الوسط الساقط")},
         {QStringLiteral("Transmitted medium"), QStringLiteral("الوسط النافذ")},
         {QStringLiteral("Refractive index · n₁"), QStringLiteral("معامل الانكسار · n₁")},
