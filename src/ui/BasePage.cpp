@@ -11,6 +11,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QShowEvent>
 #include <QPair>
 #include <QTabBar>
 #include <QTabWidget>
@@ -154,6 +155,11 @@ BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool 
 
 void BasePage::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
+    updateResponsiveColumns();
+}
+
+void BasePage::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
     updateResponsiveColumns();
 }
 

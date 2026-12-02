@@ -409,6 +409,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_type = new QComboBox;
     m_type->setAccessibleName("Lens or mirror type");
     m_type->setProperty("persistentStateKey", QStringLiteral("Lens or mirror type"));
+    m_type->setProperty("accessibleNameSourceKey", QStringLiteral("Lens or mirror type"));
     m_f = new UnitField("cm");  m_f->setShowPlus(true);
     m_r = new UnitField("cm");  m_r->setShowPlus(true);
     m_s = new UnitField("cm");  m_s->setShowPlus(true);
@@ -776,6 +777,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     auto holder = [](QLabel* label, QWidget* field) {
         field->setAccessibleName(label->text());
         field->setProperty("persistentStateKey", label->text());
+        field->setProperty("accessibleNameSourceKey", label->text());
         auto* w = new QWidget;
         auto* l = new QVBoxLayout(w);
         l->setContentsMargins(0, 0, 0, 0);
