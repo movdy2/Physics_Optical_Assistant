@@ -1264,6 +1264,8 @@ private slots:
         clickTool(w, "Problem template");
         const QString text = w->markdown();
         QVERIFY(text.contains("### Given:") && text.contains("### Formula:") && text.contains("### Substitution & Solution:"));
+        QVERIFY(text.contains("- [Enter formula]"));
+        QVERIFY(!text.contains("$ $"));
         QVERIFY(text.indexOf("### Given:") < text.indexOf("### Formula:") && text.indexOf("### Formula:") < text.indexOf("### Substitution & Solution:"));
         QCOMPARE(w->editor()->textCursor().block().text(), QString("- "));        // ready to type the first given value
         typeText(w->editor(), QString::fromUtf8("n₁ = 1.5"));
