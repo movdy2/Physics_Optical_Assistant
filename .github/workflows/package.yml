@@ -237,7 +237,12 @@ jobs:
           mkdir -p "$package_root"
           bsdtar -xf "$package" -C "$package_root"
           app="$package_root/usr/bin/PHY104OpticalAssistant"
-          test -x "$app"
+          if [ ! -x "$app" ]; then
+            package_contents="$(bsdtar -tf "$package" | tr '\n' ' ')"
+            echo "::error title=Arch package binary missing::Archive entries: $package_contents"
+            find "$package_root" -maxdepth 5 -type f -print
+            exit 1
+          fi
           test -s "$package_root/usr/bin/data/formulas.json"
           ldd "$app" | tee /tmp/phy104-ldd.txt
           if grep -q 'not found' /tmp/phy104-ldd.txt; then
