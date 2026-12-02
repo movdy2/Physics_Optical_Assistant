@@ -940,6 +940,8 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
             m_screen->setValue(screen, 4);
             m_showEnvelopeOnly->setChecked(false);                                   // presets start with the full fringe pattern
             m_tabs->setCurrent(tabIdx);
+            m_showEnvelopeOnly->setVisible(tabIdx == 2);
+            m_exactGeom->setEnabled(tabIdx != 2);
             m_syncing = false;
             apply(false);
         });
@@ -1022,7 +1024,19 @@ void SingleSlitPage::updateCanvas() {
     retitle(tab == 2 ? "Two slits / fringes inside the envelope" : geometry ? "Slit / where the minima land" : "Slit / screen diffraction pattern",
             tab == 2 ? "Fringes and the slit envelope" : geometry ? "Minimum position vs order" : "Single-slit intensity vs angle");
 }
-void SingleSlitPage::resetFields() { m_width->setValue(0.1, 4); m_lambda->setValue(500, 2); m_screen->setValue(1.0, 4); m_separation->setValue(0.4, 4); m_wave->setCurrentIndex(0); m_scale->setCurrentIndex(0); m_exactGeom->setCurrentIndex(0); m_showEnvelopeOnly->setChecked(false); m_tabs->setCurrent(0); }
+void SingleSlitPage::resetFields() {
+    m_width->setValue(0.1, 4);
+    m_lambda->setValue(500, 2);
+    m_screen->setValue(1.0, 4);
+    m_separation->setValue(0.4, 4);
+    m_wave->setCurrentIndex(0);
+    m_scale->setCurrentIndex(0);
+    m_exactGeom->setCurrentIndex(0);
+    m_showEnvelopeOnly->setChecked(false);
+    m_tabs->setCurrent(0);
+    m_showEnvelopeOnly->setVisible(false);
+    m_exactGeom->setEnabled(true);
+}
 QString SingleSlitPage::runDescription() const {
     const int tab = m_tabs->current();
     QString description = QString("a %1 mm · λ %2 nm · L %3 m · %4")
