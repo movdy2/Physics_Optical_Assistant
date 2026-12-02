@@ -198,11 +198,14 @@ jobs:
         run: |
           set -Eeuox pipefail
           trap 'status=$?; echo "::error title=Arch fixture setup failed::line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           source_worktree="$GITHUB_WORKSPACE/packaging/aur/phy104-smoke-checkout"
           source_repo="$GITHUB_WORKSPACE/packaging/aur/phy104-smoke-source.git"
           mkdir -p "$source_worktree"
-          git -C "$GITHUB_WORKSPACE" archive "$GITHUB_SHA" | tar -x -C "$source_worktree"
+          tar -C "$GITHUB_WORKSPACE" \
+            --exclude='./.git' \
+            --exclude='./packaging/aur/phy104-smoke-checkout' \
+            --exclude='./packaging/aur/phy104-smoke-source.git' \
+            -cf - . | tar -x -C "$source_worktree"
           git -C "$source_worktree" init -q
           git -C "$source_worktree" config user.name "PHY104 CI"
           git -C "$source_worktree" config user.email "ci@example.invalid"
