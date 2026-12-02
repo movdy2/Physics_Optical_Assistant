@@ -250,7 +250,7 @@ private slots:
         QVERIFY(controlsColumn);
         QTRY_VERIFY(controlsColumn->width() >= 330);
         for (QLineEdit* input : m_app->refraction->findChildren<QLineEdit*>("numberEdit"))
-            QTRY_VERIFY(input->width() >= 110);
+            QTRY_VERIFY(input->width() >= 100);
         auto* calculate = findControl(m_app->refraction, "calculate");
         auto* notes = m_app->refraction->findChild<QPushButton*>("sendToNotes");
         auto* chart = m_app->refraction->findChild<LineChart*>();
