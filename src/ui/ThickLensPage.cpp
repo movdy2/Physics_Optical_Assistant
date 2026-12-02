@@ -74,6 +74,8 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
 
     m_tabs = new ModeTabs({"Thick lens", "Spectrum"});
     m_type = new QComboBox;
+    m_type->setAccessibleName("Element type");
+    m_type->setProperty("persistentStateKey", QStringLiteral("Element type"));
     m_typeLabel = new QLabel("Element type");
     m_typeLabel->setObjectName("fieldLabel");
     auto* typeBox = new QWidget;
