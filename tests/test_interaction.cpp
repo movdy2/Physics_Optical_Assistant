@@ -82,6 +82,7 @@
 #include <QTextOption>
 #include <QTextBrowser>
 #include <QTextEdit>
+#include <QTabWidget>
 #include <QTextFragment>
 #include <QToolButton>
 #include <algorithm>
@@ -602,6 +603,41 @@ private slots:
                  qPrintable(QString("page content is %1 px wide in a %2 px page").arg(inner->width()).arg(m_app->dashboard->width())));
         win().resize(1280, 800);
         QApplication::processEvents();
+    }
+    void experimentColumnsBecomeAccessibleTabsOnCompactWindows() {
+        auto* tabs = m_app->prisms->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        QVERIFY(tabs);
+        win().resize(1920, 1000);
+        QApplication::processEvents();
+        goTo(m_app->prisms);
+        QVERIFY(!tabs->isVisibleTo(&win()));
+
+        win().resize(1080, 720);
+        QApplication::processEvents();
+        QVERIFY(tabs->isVisibleTo(&win()));
+        QCOMPARE(tabs->count(), 3);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Controls"));
+        QCOMPARE(tabs->tabText(1), QStringLiteral("Diagram"));
+        QCOMPARE(tabs->tabText(2), QStringLiteral("Results"));
+        toggleLanguage();
+        QCOMPARE(tabs->tabText(0), QStringLiteral("عناصر التحكم"));
+        QCOMPARE(tabs->tabText(1), QStringLiteral("المخطط"));
+        QCOMPARE(tabs->tabText(2), QStringLiteral("النتائج"));
+        toggleLanguage();
+
+        auto* controls = m_app->prisms->findChild<QScrollArea*>(QStringLiteral("prismControlsScroll"));
+        auto* prism = m_app->prisms->findChild<PrismCanvas*>();
+        QVERIFY(controls && prism);
+        tabs->setCurrentIndex(0);
+        QVERIFY(controls->isVisibleTo(&win()));
+        tabs->setCurrentIndex(1);
+        QVERIFY(prism->isVisibleTo(&win()));
+        tabs->setCurrentIndex(2);
+        QVERIFY(tabs->currentWidget()->isVisibleTo(&win()));
+
+        win().resize(1920, 1000);
+        QApplication::processEvents();
+        QVERIFY(!tabs->isVisibleTo(&win()));
     }
     void keyboardShortcutsAreInstalled() {
         const QStringList keys = win().shortcutKeys();

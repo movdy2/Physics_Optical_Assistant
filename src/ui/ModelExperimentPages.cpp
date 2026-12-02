@@ -127,7 +127,7 @@ ModeTabs* ModelPage::addTabs(const QStringList& tabs) {
 
 void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
                       int leftColumnWidth, int rightColumnWidth) {
-    auto cols = addThreeColumns(leftColumnWidth, rightColumnWidth);
+    auto cols = addThreeColumns(leftColumnWidth, rightColumnWidth, true);
     auto* actionFooter = new QFrame(m_controls);
     actionFooter->setObjectName("experimentActionFooter");
     actionFooter->setFrameShape(QFrame::NoFrame);
