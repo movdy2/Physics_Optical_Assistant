@@ -79,6 +79,23 @@ QWidget#sidebarFooter {
     border-top: 1px solid @border@;
 }
 
+QToolButton#settingsButton {
+    background: transparent;
+    color: @text@;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    text-align: left;
+    font-weight: 600;
+    padding: 6px 10px;
+    min-height: 34px;
+}
+
+QToolButton#settingsButton:hover, QToolButton#settingsButton:focus {
+    background: @surfaceHover@;
+    border-color: @border@;
+    color: @accentAmber@;
+}
+
 QLabel#engineReady {
     color: @lime@;
     font-family: 'JetBrains Mono';
