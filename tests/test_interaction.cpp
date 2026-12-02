@@ -6,7 +6,6 @@
 #include "ui/DashboardPage.h"
 #include "ui/DiagramsPage.h"
 #include "ui/ExperimentPages.h"
-#include "ui/GuidedLabDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/EquationLabPage.h"
 #include "ui/ExportPage.h"
@@ -327,25 +326,27 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(activity->item(0)->text().contains("#"), 1500);
         QTRY_COMPARE_WITH_TIMEOUT(savedRunCount->text().toInt(), countBefore + 1, 1500);
     }
-    void guidedRefractionLabAppliesItsSuggestedSetup() {
-        goTo(m_app->refraction);
-        auto* launch = findButton(m_app->refraction, "Start guided lab");
-        QVERIFY(launch);
-        click(launch);
-        auto* guide = m_app->refraction->findChild<GuidedLabDialog*>("guidedLabDialog");
-        QVERIFY(guide);
-        QVERIFY(!guide->isModal());
-        click(findButton(guide, "Next →"));
-        auto* applyValues = findButton(guide, "Use suggested values · air → glass · 30°");
-        QVERIFY(applyValues);
-        click(applyValues);
-        const auto fields = m_app->refraction->findChildren<UnitField*>();
-        QVERIFY(fields.size() >= 3);
-        QCOMPARE(fields[0]->value(), 1.0);
-        QCOMPARE(fields[1]->value(), 1.5);
-        QCOMPARE(fields[2]->value(), 30.0);
-        guide->close();
+    void experimentPagesDoNotShowTheGuidedLabLauncher() {
+        for (ExperimentBase* page : win().findChildren<ExperimentBase*>()) {
+            QVERIFY2(page->findChild<QPushButton*>("guidedLabLaunch").isNull(),
+                     qPrintable(QStringLiteral("guided-lab launcher remains on %1").arg(page->experimentName())));
+            QVERIFY(page->findChild<QWidget*>("guidedLabDialog").isNull());
+        }
     }
+    void dashboardContentStartsAtTheTopOfTheCenterColumn() {
+        win().resize(1536, 864);
+        go(0);
+        auto* centerColumn = m_app->dashboard->findChild<QWidget*>("centerColumn");
+        auto* dashboardCenter = m_app->dashboard->findChild<QWidget*>("dashboardCenter");
+        auto* metrics = m_app->dashboard->findChild<QFrame*>("metricExperimentsCard");
+        QVERIFY(centerColumn && dashboardCenter && metrics);
+        QTRY_VERIFY(dashboardCenter->height() > 300);
+        const int contentTop = dashboardCenter->mapTo(centerColumn, QPoint(0, 0)).y();
+        const int metricsTop = metrics->mapTo(dashboardCenter, QPoint(0, 0)).y();
+        QVERIFY2(contentTop <= 12, qPrintable(QStringLiteral("dashboard center begins %1 px below its column top").arg(contentTop)));
+        QVERIFY2(metricsTop <= 12, qPrintable(QStringLiteral("dashboard metrics begin %1 px below dashboard content top").arg(metricsTop)));
+    }
+
     void dashboardCardsAndButtonsNavigate() {
         go(0);
         const auto cards = m_app->dashboard->findChildren<QFrame*>("cardHot");
@@ -731,6 +732,27 @@ private slots:
             QVERIFY(mirror->backgroundGrid());
             QVERIFY(mirror->antialiased());
             QVERIFY(mirror->minimumWidth() >= 280);
+        }
+    }
+
+    void refractionAndLensUncertaintiesRemainReachableWhenExpanded() {
+        win().resize(1280, 720);
+        struct Case { ExperimentBase* page; const char* scrollName; const char* fieldName; };
+        const Case cases[] = {
+            {m_app->refraction, "refractionControlsScroll", "sigmaTheta1"},
+            {m_app->lenses, "lensesControlsScroll", "sigmaH"},
+        };
+        for (const Case& test : cases) {
+            goTo(test.page);
+            auto* scroll = test.page->findChild<QScrollArea*>(test.scrollName);
+            auto* toggle = test.page->findChild<QToolButton*>("uncertaintyToggle");
+            auto* lastUncertainty = test.page->findChild<UnitField*>(test.fieldName);
+            QVERIFY(scroll && toggle && lastUncertainty);
+            click(toggle);
+            QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+            scroll->ensureWidgetVisible(lastUncertainty);
+            QTRY_VERIFY(scroll->verticalScrollBar()->value() > 0);
+            QVERIFY(lastUncertainty->isVisibleTo(scroll));
         }
     }
 
