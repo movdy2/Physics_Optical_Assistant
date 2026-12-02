@@ -36,6 +36,8 @@ struct Theme {
 
     static Theme gruvboxDark();
     static Theme gruvboxLight();
+    static Theme nordDark();
+    static Theme nordLight();
 };
 
 /// Loads the bundled UI, Arabic fallback, and mono fonts, applies palette + style sheet,
@@ -51,15 +53,18 @@ public:
     static QStringList uiFontFamilies() { return {uiFont(), "Noto Sans Arabic", "DejaVu Sans", "Segoe UI", "Arial"}; }
     static QString monoFont() { return "JetBrains Mono"; }
 
-    /// Apply a theme to the application.
-    /// @param dark true = Gruvbox dark, false = Gruvbox light
+    /// Apply a theme to the application. The bool overload changes the current palette family.
+    /// @param dark true = dark appearance, false = light appearance
     void apply(QApplication& app, bool dark);
+    /// Apply a named palette: gruvbox-dark, gruvbox-light, nord-dark, or nord-light.
+    void apply(QApplication& app, const QString& themeId);
 
     const Theme& theme() const { return m_theme; }
     bool isDark() const { return m_theme.dark; }
 
     /// The theme chosen in the last run (saved by apply(); read by main() before the UI is built).
     static bool storedDarkTheme();
+    static QString themeId();
 
     /// User-selected scale mode: "auto", "100", "125", or "150" percent.
     static QString uiScaleMode();

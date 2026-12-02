@@ -12,6 +12,7 @@ class QListWidget;
 class QPushButton;
 class QStackedWidget;
 class QTimer;
+class QToolButton;
 class QVBoxLayout;
 
 namespace phy104 {
@@ -40,6 +41,7 @@ public:
     QPushButton* themeButton() const { return m_themeButton; }
     QPushButton* languageButton() const { return m_languageButton; }
     QPushButton* diagnosticsButton() const { return m_diagnosticsButton; }
+    QToolButton* settingsButton() const { return m_settingsButton; }
     QListWidget* activityLog() const { return m_activityLog; }
     QString statusLeftText() const;
     /// Writes a privacy-conscious support report without user notes, inputs, or filesystem paths.
@@ -89,6 +91,7 @@ private:
     std::vector<ActivityEntry> m_activityEntries;
     int m_lastRunCount = 0;
     QPushButton *m_themeButton, *m_languageButton, *m_diagnosticsButton;
+    QToolButton* m_settingsButton = nullptr;
     QStringList m_shortcutKeys;
 };
 

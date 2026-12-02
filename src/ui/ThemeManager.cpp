@@ -17,7 +17,7 @@
 namespace phy104 {
 
 // ============================================================================
-// Theme Definitions (Gruvbox Dark + Gruvbox Light)
+// Theme Definitions (Gruvbox and Nord, each in dark and light variants)
 // ============================================================================
 
 Theme Theme::gruvboxDark() {
@@ -120,6 +120,99 @@ Theme Theme::gruvboxLight() {
     return t;
 }
 
+Theme Theme::nordDark() {
+    Theme t = Theme::gruvboxDark();
+    t.bg = "#2e3440";
+    t.bgPage = "#242933";
+    t.sidebar = "#2b303b";
+    t.titleBar = "#242933";
+    t.card = "#3b4252";
+    t.cardHover = "#434c5e";
+    t.input = "#2e3440";
+    t.canvas = "#242933";
+    t.grid = "#3b4252";
+    t.border = "#596579";
+    t.borderCard = "#4c566a";
+    t.surface = "#3b4252";
+    t.surfaceHover = "#434c5e";
+    t.headerButtonBorder = "#596579";
+    t.placeholder = "#9aa5b8";
+    t.okDot = "#a3be8c";
+    t.badDot = "#bf616a";
+    t.text = "#eceff4";
+    t.muted = "#d8dee9";
+    t.dim = "#aeb8c8";
+    t.accentPrimary = "#88c0d0";
+    t.accentPrimaryHover = "#8fbcbb";
+    t.accentPrimaryPressed = "#5e81ac";
+    t.accentPrimaryTint = QColor(136, 192, 208, 38);
+    t.accentAmber = "#ebcb8b";
+    t.accentAmberHover = "#f0d399";
+    t.accentAmberPressed = "#d08770";
+    t.accentAmberTint = QColor(235, 203, 139, 38);
+    t.accentTeal = "#8fbcbb";
+    t.accentTealHover = "#88c0d0";
+    t.lime = "#a3be8c";
+    t.error = "#bf616a";
+    t.errorBg = QColor(191, 97, 106, 28);
+    t.yellow = t.accentAmber;
+    t.green = t.okDot;
+    t.red = "#bf616a";
+    t.orange = "#d08770";
+    t.blue = "#81a1c1";
+    t.aqua = "#8fbcbb";
+    t.amber = t.accentAmber;
+    t.sage = t.accentTeal;
+    return t;
+}
+
+Theme Theme::nordLight() {
+    Theme t = Theme::gruvboxLight();
+    t.dark = false;
+    t.bg = "#eceff4";
+    t.bgPage = "#e5e9f0";
+    t.sidebar = "#e5e9f0";
+    t.titleBar = "#e5e9f0";
+    t.card = "#f8f9fb";
+    t.cardHover = "#e5e9f0";
+    t.input = "#ffffff";
+    t.canvas = "#e5e9f0";
+    t.grid = "#d8dee9";
+    t.border = "#8793a5";
+    t.borderCard = "#aab3c1";
+    t.surface = "#f8f9fb";
+    t.surfaceHover = "#e5e9f0";
+    t.headerButtonBorder = "#8793a5";
+    t.placeholder = "#667085";
+    t.okDot = "#4f7c54";
+    t.badDot = "#a63b45";
+    t.text = "#2e3440";
+    t.muted = "#3b4252";
+    t.dim = "#596579";
+    t.accentPrimary = "#4c6f9c";
+    t.accentPrimaryHover = "#3b5f8c";
+    t.accentPrimaryPressed = "#34557d";
+    t.accentPrimaryTint = QColor(76, 111, 156, 30);
+    t.accentAmber = "#8a5c13";
+    t.accentAmberHover = "#70490f";
+    t.accentAmberPressed = "#5f3e0d";
+    t.accentAmberTint = QColor(138, 92, 19, 30);
+    t.accentTeal = "#376d72";
+    t.accentTealHover = "#2e5c60";
+    t.lime = "#4f7c54";
+    t.error = "#a63b45";
+    t.errorBg = QColor(166, 59, 69, 18);
+    t.yellow = t.accentAmber;
+    t.green = t.okDot;
+    t.red = "#a63b45";
+    t.orange = "#a85d24";
+    t.blue = "#4c6f9c";
+    t.aqua = "#376d72";
+    t.amber = t.accentAmber;
+    t.sage = t.accentTeal;
+    return t;
+}
+
 // ============================================================================
 // ThemeManager
 // ============================================================================
@@ -160,7 +253,15 @@ QString scaleStyleSheet(QString qss, qreal scale) {
 }
 }
 
-bool ThemeManager::storedDarkTheme() { return settingsScope()->value("ui/dark", true).toBool(); }
+QString ThemeManager::themeId() {
+    const QString saved = settingsScope()->value("ui/theme").toString().toLower();
+    if (saved == "gruvbox-dark" || saved == "gruvbox-light" || saved == "nord-dark" || saved == "nord-light")
+        return saved;
+    return settingsScope()->value("ui/dark", true).toBool() ? QStringLiteral("gruvbox-dark")
+                                                              : QStringLiteral("gruvbox-light");
+}
+
+bool ThemeManager::storedDarkTheme() { return themeId().endsWith("-dark"); }
 
 QString ThemeManager::uiScaleMode() {
     const QString mode = settingsScope()->value("ui/scale", QStringLiteral("auto")).toString().toLower();
@@ -197,8 +298,21 @@ QString ThemeManager::loadQssFromResource() {
 }
 
 void ThemeManager::apply(QApplication& app, bool dark) {
+    const QString family = themeId().startsWith("nord-") ? QStringLiteral("nord") : QStringLiteral("gruvbox");
+    apply(app, family + (dark ? QStringLiteral("-dark") : QStringLiteral("-light")));
+}
+
+void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
+    const QString normalized = requestedThemeId.toLower();
+    const QString id = QStringList{"gruvbox-dark", "gruvbox-light", "nord-dark", "nord-light"}.contains(normalized)
+        ? normalized : QStringLiteral("gruvbox-dark");
+    settingsScope()->setValue("ui/theme", id);
+    const bool dark = id.endsWith("-dark");
     settingsScope()->setValue("ui/dark", dark);
-    m_theme = dark ? Theme::gruvboxDark() : Theme::gruvboxLight();
+    if (id == "nord-dark") m_theme = Theme::nordDark();
+    else if (id == "nord-light") m_theme = Theme::nordLight();
+    else if (id == "gruvbox-light") m_theme = Theme::gruvboxLight();
+    else m_theme = Theme::gruvboxDark();
     const Theme& t = m_theme;
 
     app.setStyle(QStyleFactory::create("Fusion"));
