@@ -11,6 +11,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QShowEvent>
 #include <QPair>
 #include <QTabBar>
 #include <QTabWidget>
@@ -146,6 +147,8 @@ BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool 
         m_responsiveTabs->setObjectName(QStringLiteral("responsiveExperimentTabs"));
         m_responsiveTabs->setDocumentMode(true);
         m_responsiveTabs->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        // Start hidden for pages constructed at desktop width; compact mode will show it.
+        m_responsiveTabs->hide();
         m_content->addWidget(m_responsiveTabs, 1);
         updateResponsiveColumns();
     }
@@ -154,6 +157,11 @@ BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool 
 
 void BasePage::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
+    updateResponsiveColumns();
+}
+
+void BasePage::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
     updateResponsiveColumns();
 }
 

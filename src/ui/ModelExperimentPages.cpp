@@ -32,6 +32,9 @@ QWidget* compactLabeled(const QString& text, QWidget* field) {
     auto* layout = new QVBoxLayout(row);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(3);
+    field->setAccessibleName(text);
+    field->setProperty("persistentStateKey", text);
+    field->setProperty("accessibleNameSourceKey", text);
     auto* label = new QLabel(text);
     label->setObjectName("fieldLabel");
     label->setWordWrap(true);
@@ -958,6 +961,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
             m_showEnvelopeOnly->setChecked(false);                                   // presets start with the full fringe pattern
             m_tabs->setCurrent(tabIdx);
             m_envelopeDiagramOptions->setVisible(tabIdx == 2);
+            m_showEnvelopeOnly->setVisible(tabIdx == 2);
             m_exactGeom->setEnabled(tabIdx != 2);
             m_syncing = false;
             apply(false);
@@ -981,12 +985,14 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_showEnvelopeOnly->setObjectName("showEnvelopeOnly");
     m_showEnvelopeOnly->setToolTip("On the Envelope tab, show only the single-slit sinc² envelope without double-slit fringes.");
     m_showEnvelopeOnly->setChecked(false);
+    m_showEnvelopeOnly->setVisible(false);
     m_envelopeDiagramOptions = diagramOptions("singleSlitDiagramOptions", {m_showEnvelopeOnly});
     m_envelopeDiagramOptions->hide();
     m_fieldLayout->addWidget(m_envelopeDiagramOptions);
     connect(m_tabs, &ModeTabs::currentChanged, this, [this] {
         const bool envelopeTab = m_tabs->current() == 2;
         m_envelopeDiagramOptions->setVisible(envelopeTab);
+        m_showEnvelopeOnly->setVisible(envelopeTab);
         m_exactGeom->setEnabled(!envelopeTab);
     });
     connect(m_showEnvelopeOnly, &QCheckBox::toggled, this, [this](bool) { apply(false); });
@@ -1053,6 +1059,7 @@ void SingleSlitPage::resetFields() {
     m_showEnvelopeOnly->setChecked(false);
     m_tabs->setCurrent(0);
     m_envelopeDiagramOptions->setVisible(false);
+    m_showEnvelopeOnly->setVisible(false);
     m_exactGeom->setEnabled(true);
 }
 QString SingleSlitPage::runDescription() const {

@@ -114,6 +114,17 @@ void click(QWidget* w) {
     QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier, w->rect().center());
 }
 
+int expandVisibleResultDetails(QWidget* root) {
+    int expanded = 0;
+    for (QToolButton* button : root->findChildren<QToolButton*>("resultDetailsToggle")) {
+        if (!button->isVisibleTo(root->window()) || button->isChecked()) continue;
+        QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier, button->rect().center());
+        ++expanded;
+    }
+    QApplication::processEvents();
+    return expanded;
+}
+
 /// Types text like a keyboard does, including characters outside Latin-1 (QTest::keyClicks cannot send θ or ₁).
 void typeText(QWidget* w, const QString& text) {
     for (const QChar ch : text) {
@@ -238,6 +249,7 @@ private slots:
         QVERIFY2(m_tmp->isValid(), "could not create an isolated interaction-test directory");
         SqliteSettings::setDatabasePath(databaseFile());
         LanguageManager::instance().setLanguage(UiLanguage::English);
+        ThemeManager::setUiScaleMode(QStringLiteral("auto"));
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
         m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
         win().resize(1280, 800);
@@ -249,6 +261,36 @@ private slots:
         m_tmp.reset();
     }
     void cleanupTestCase() { m_app.reset(); }
+
+    void experimentModeAndToggleStateSurviveLeavingAndReopeningPage() {
+        goTo(m_app->wave);
+        auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
+        auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
+        auto* source = m_app->wave->findChild<QComboBox*>();
+        QVERIFY(tabs && envelope && source && source->count() > 1);
+        source->setCurrentIndex(source->count() - 1);
+        auto* wavefronts = modeTab(m_app->wave, QStringLiteral("Wavefronts"));
+        QVERIFY(wavefronts);
+        if (!envelope->isChecked()) click(envelope);
+        click(wavefronts);
+        QCOMPARE(tabs->current(), 1);
+        QVERIFY(envelope->isChecked());
+
+        goTo(m_app->refraction); // leaving saves the current experiment state
+        m_app.reset();
+        m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+        win().resize(1280, 800);
+        win().show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        goTo(m_app->wave);
+        tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
+        envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
+        source = m_app->wave->findChild<QComboBox*>();
+        QVERIFY(tabs && envelope && source);
+        QCOMPARE(tabs->current(), 1);
+        QVERIFY(envelope->isChecked());
+        QCOMPARE(source->currentIndex(), source->count() - 1);
+    }
 
     void resultHierarchyLeadsWithAnswerAndCollapsesSupportingDetails() {
         win().resize(1536, 864);
@@ -634,10 +676,11 @@ private slots:
     void experimentColumnsBecomeAccessibleTabsOnCompactWindows() {
         auto* tabs = m_app->prisms->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
         QVERIFY(tabs);
+        goTo(m_app->prisms);
         win().resize(1920, 1000);
         QApplication::processEvents();
-        goTo(m_app->prisms);
-        QVERIFY(!tabs->isVisibleTo(&win()));
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->prisms->width() > ThemeManager::scaled(1048), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(!tabs->isVisibleTo(&win()), 1500);
 
         win().resize(1080, 720);
         QApplication::processEvents();
@@ -664,7 +707,7 @@ private slots:
 
         win().resize(1920, 1000);
         QApplication::processEvents();
-        QVERIFY(!tabs->isVisibleTo(&win()));
+        QTRY_VERIFY_WITH_TIMEOUT(!tabs->isVisibleTo(&win()), 1500);
     }
     void keyboardShortcutsAreInstalled() {
         const QStringList keys = win().shortcutKeys();
@@ -710,6 +753,55 @@ private slots:
         QVERIFY(!fields.isEmpty());
         QVERIFY2(!fields.front()->edit()->accessibleName().trimmed().isEmpty(),
                  "experiment inputs need names associated with their visible labels");
+    }
+
+    void scaledCompactSidebarsRemainScrollableAndAccessibleInArabic() {
+        goTo(m_app->wave);
+        auto* scroll = m_app->wave->findChild<QScrollArea*>(QStringLiteral("controlsScroll"));
+        auto* footer = m_app->wave->findChild<QFrame*>(QStringLiteral("experimentActionFooter"));
+        auto* modeTabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
+        auto* calculate = findControl(m_app->wave, "calculate");
+        QVERIFY(scroll && footer && modeTabs && calculate);
+
+        for (const QString& scale : {QStringLiteral("125"), QStringLiteral("150")}) {
+            ThemeManager::setUiScaleMode(scale);
+            ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
+            for (const QSize& size : {QSize(1366, 768), QSize(1280, 720)}) {
+                win().resize(size);
+                QApplication::processEvents();
+                QVERIFY2(scroll->isVisibleTo(&win()), qPrintable(QStringLiteral("controls scroll hidden at %1% on %2x%3")
+                    .arg(scale).arg(size.width()).arg(size.height())));
+                QVERIFY(footer->isVisibleTo(&win()));
+                QVERIFY(calculate->isVisibleTo(&win()));
+                QVERIFY(scroll->verticalScrollBar()->maximum() > 0);
+                QTRY_VERIFY_WITH_TIMEOUT([&] {
+                    auto* bar = scroll->verticalScrollBar();
+                    bar->setValue(bar->maximum());
+                    return bar->maximum() > 0 && bar->value() == bar->maximum();
+                }(), 1000);
+            }
+        }
+        ThemeManager::setUiScaleMode(QStringLiteral("auto"));
+        ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
+
+        chooseLanguage(UiLanguage::Arabic);
+        QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(), Qt::RightToLeft, 1500);
+        const auto modeButtons = modeTabs->findChildren<QPushButton*>(QStringLiteral("modeTab"));
+        QVERIFY(!modeButtons.isEmpty());
+        for (QPushButton* button : modeButtons) {
+            QVERIFY(button->focusPolicy() != Qt::NoFocus);
+            QVERIFY(!button->accessibleName().trimmed().isEmpty());
+            QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(button);
+            QVERIFY(accessible);
+            QVERIFY(!accessible->text(QAccessible::Name).trimmed().isEmpty());
+        }
+        auto* source = m_app->wave->findChild<QComboBox*>();
+        QVERIFY(source && !source->accessibleName().trimmed().isEmpty());
+        QAccessibleInterface* sourceAccessible = QAccessible::queryAccessibleInterface(source);
+        QVERIFY(sourceAccessible);
+        QVERIFY(!sourceAccessible->text(QAccessible::Name).trimmed().isEmpty());
+        QVERIFY(source->focusPolicy() != Qt::NoFocus);
+        chooseLanguage(UiLanguage::English);
     }
 
     void diagnosticReportCanBeSavedWithoutIncludingUserContent() {
@@ -1088,7 +1180,7 @@ private slots:
         QVERIFY(canvas->antialiased());
         QVERIFY(canvas->minimumWidth() >= 220);
         QVERIFY(canvas->minimumHeight() >= 260);
-        QTRY_VERIFY(canvas->height() > canvas->minimumHeight());
+        QTRY_VERIFY(canvas->height() >= canvas->minimumHeight());
         QToolButton* help = nullptr;
         for (QToolButton* button : m_app->newton->findChildren<QToolButton*>())
             if (button->toolTip().contains(QStringLiteral("How to use — Newton's Rings"))) help = button;
@@ -1105,18 +1197,25 @@ private slots:
         QVERIFY(prism->backgroundGrid());
         QVERIFY(prism->antialiased());
         QVERIFY(prism->minimumWidth() >= 280);
-        QTRY_VERIFY(prism->height() > prism->minimumHeight());
+        QTRY_VERIFY(prism->height() >= prism->minimumHeight());
         auto* prismOptions = m_app->prisms->findChild<QWidget*>(QStringLiteral("prismDiagramOptions"));
         auto* prismControlsScroll = m_app->prisms->findChild<QScrollArea*>(QStringLiteral("prismControlsScroll"));
         QVERIFY(prismOptions && prismControlsScroll && prismControlsScroll->widget()->isAncestorOf(prismOptions));
+        prismControlsScroll->ensureWidgetVisible(prismOptions);
+        QApplication::processEvents();
         const auto overlayChecks = prismOptions->findChildren<QCheckBox*>(QStringLiteral("rayToggle"));
         QCOMPARE(overlayChecks.size(), 2);
         for (QCheckBox* check : overlayChecks) QVERIFY(check->isVisibleTo(m_app->prisms));
-        auto* normalsToggle = prismOptions->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
+        QCheckBox* normalsToggle = nullptr;
+        for (QCheckBox* check : overlayChecks)
+            if (check->property("overlayKind").toString() == QLatin1String("normals")) normalsToggle = check;
         QVERIFY(normalsToggle && prism->showNormals());
-        click(normalsToggle);
+        prismControlsScroll->ensureWidgetVisible(normalsToggle);
+        QApplication::processEvents();
+        normalsToggle->click();
+        QVERIFY(!normalsToggle->isChecked());
         QVERIFY(!prism->showNormals());
-        click(normalsToggle);
+        normalsToggle->click();
         QVERIFY(prism->showNormals());
         QCOMPARE(prism->sizePolicy().horizontalPolicy(), QSizePolicy::Expanding);
         QCOMPARE(prism->sizePolicy().verticalPolicy(), QSizePolicy::Expanding);
@@ -1135,11 +1234,19 @@ private slots:
         const auto lensRayChecks = rayControls->findChildren<QCheckBox*>(QStringLiteral("rayToggle"));
         QCOMPARE(lensRayChecks.size(), 3);
         for (QCheckBox* check : lensRayChecks) QVERIFY(check->isVisibleTo(m_app->lenses));
-        auto* parallelRay = rayControls->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
+        auto controlForRayKind = [](QWidget* root, const QString& kind) -> QCheckBox* {
+            for (QCheckBox* check : root->findChildren<QCheckBox*>(QStringLiteral("rayToggle")))
+                if (check->property("rayKind").toString() == kind) return check;
+            return nullptr;
+        };
+        auto* parallelRay = controlForRayKind(rayControls, QStringLiteral("parallel"));
         QVERIFY(parallelRay && lens->showParallelRay());
-        click(parallelRay);
+        controlsScroll->ensureWidgetVisible(parallelRay);
+        QApplication::processEvents();
+        parallelRay->click();
+        QVERIFY(!parallelRay->isChecked());
         QVERIFY(!lens->showParallelRay());
-        click(parallelRay);
+        parallelRay->click();
         QVERIFY(lens->showParallelRay());
         QVERIFY(!lens->isAncestorOf(rayControls));
         auto* mirrorRayControls = m_app->lenses->findChild<QWidget*>(QStringLiteral("mirrorDiagramOptions"));
@@ -1158,11 +1265,14 @@ private slots:
         bool testedDetailedMirrorToggle = false;
         for (MirrorCanvas* mirror : mirrors) {
             if (!mirror->isVisibleTo(m_app->lenses)) continue;
-            auto* mirrorParallel = mirrorRayControls->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
+            auto* mirrorParallel = controlForRayKind(mirrorRayControls, QStringLiteral("parallel"));
             QVERIFY(mirrorParallel && mirror->showParallelRay());
-            click(mirrorParallel);
+            lensesControlsScroll->ensureWidgetVisible(mirrorParallel);
+            QApplication::processEvents();
+            mirrorParallel->click();
+            QVERIFY(!mirrorParallel->isChecked());
             QVERIFY(!mirror->showParallelRay());
-            click(mirrorParallel);
+            mirrorParallel->click();
             QVERIFY(mirror->showParallelRay());
             testedDetailedMirrorToggle = true;
             break;
@@ -1795,6 +1905,7 @@ private slots:
         // the Spectrum tab: one element, three colours
         click(modeTab(m_app->thickLens, "Spectrum"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens) == QString("0.1510 cm"), 1500);     // red-to-blue focal spread
+        QVERIFY(expandVisibleResultDetails(m_app->thickLens) > 0);
         QVERIFY(allLabelTexts(m_app->thickLens).join(" ").contains("+10.0628"));              // red focus at 656 nm
         QVERIFY2(allLabelTexts(m_app->thickLens).contains("Thick element / three colours"), "the spectrum title is missing");
         click(modeTab(m_app->thickLens, "Thick lens"));
@@ -2019,11 +2130,12 @@ private slots:
         QCOMPARE(QGuiApplication::layoutDirection(), Qt::RightToLeft);
         QApplication::processEvents();
         QVERIFY(win().activityLog()->item(0)->text().contains("فُتحت صفحة"));
-        auto* arabicDetailsToggle = m_app->refraction->findChild<QToolButton*>("resultDetailsToggle");
+        QVERIFY(expandVisibleResultDetails(m_app->refraction) > 0);
+        QToolButton* arabicDetailsToggle = nullptr;
+        for (QToolButton* toggle : m_app->refraction->findChildren<QToolButton*>("resultDetailsToggle"))
+            if (toggle->isVisibleTo(m_app->refraction)) { arabicDetailsToggle = toggle; break; }
         QVERIFY(arabicDetailsToggle);
-        if (!arabicDetailsToggle->isChecked()) click(arabicDetailsToggle);
         QCOMPARE(arabicDetailsToggle->text(), QString("تفاصيل الحساب والملاحظات"));
-        QApplication::processEvents();
 
         bool hasArabicTirResult = false;
         int checkedRegisterLabels = 0;

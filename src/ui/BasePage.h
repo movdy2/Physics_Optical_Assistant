@@ -5,6 +5,7 @@
 class QHBoxLayout;
 class QPushButton;
 class QResizeEvent;
+class QShowEvent;
 class QToolButton;
 class QTabWidget;
 class QVBoxLayout;
@@ -52,6 +53,7 @@ protected:
 
     void setStatusInfo(const StatusInfo& info, bool paused);
     void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
     AppContext* m_ctx;
 
