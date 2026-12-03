@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and usage help
+    url: https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=question.yml
+    about: Ask a question or get help using the app.

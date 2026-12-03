@@ -7,10 +7,13 @@
 #include "ThemeManager.h"
 #include "ThickLens.h"
 
+#include <QBoxLayout>
 #include <QComboBox>
+#include <QFrame>
 #include <QLabel>
 #include <QHBoxLayout>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSizePolicy>
 #include <QSignalBlocker>
 #include <QStringList>
@@ -25,18 +28,55 @@ namespace ER = ExperimentReports;
 namespace TL = ThickLens;
 namespace {
 QString q(const std::string& s) { return QString::fromStdString(s); }
+
+void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
+    QWidget* body = panel->body()->parentWidget();
+    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
+    Q_ASSERT(body && panelLayout);
+    panelLayout->removeWidget(body);
+    auto* scroll = new QScrollArea(panel);
+    scroll->setObjectName(objectName);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(body);
+    panelLayout->addWidget(scroll, 1);
+}
+
+void addFoldout(QVBoxLayout* parent, const QString& title, QLayout* contents) {
+    auto* toggle = new QToolButton;
+    toggle->setObjectName("experimentFoldout");
+    toggle->setText(title);
+    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toggle->setArrowType(Qt::RightArrow);
+    toggle->setCheckable(true);
+    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* body = new QWidget;
+    body->setLayout(contents);
+    body->hide();
+    parent->addWidget(toggle);
+    parent->addWidget(body);
+    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
+        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        body->setVisible(expanded);
+    });
+}
 }
 
 ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Thick Lens & Aberration", "A real glass element: two radii, finite thickness and aperture",
                      "Thick Lens & Aberration", ctx, parent) {
-    auto cols = addThreeColumns();
+    auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
+    makePanelBodyScrollable(controls, "thickLensControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_tabs = new ModeTabs({"Thick lens", "Spectrum"});
     m_type = new QComboBox;
+    m_type->setAccessibleName("Element type");
+    m_type->setProperty("persistentStateKey", QStringLiteral("Element type"));
+    m_type->setProperty("accessibleNameSourceKey", QStringLiteral("Element type"));
     m_typeLabel = new QLabel("Element type");
     m_typeLabel->setObjectName("fieldLabel");
     auto* typeBox = new QWidget;
@@ -78,16 +118,14 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     buildButtons(f, "Signed radii: positive is convex towards the light. Power, principal planes and the third-order aberration.");
 
     // ---- Preset scenarios (complete working setups) ----
-    auto* presetLabel = new QLabel("Presets:");
-    presetLabel->setObjectName("fieldLabel");
-    f->addWidget(presetLabel);
     auto* presetRow = new QHBoxLayout;
     presetRow->setSpacing(4);
     auto makePreset = [&](const QString& label, int typeIdx, double n, double n0, double r1, double r2, double t, double D, double do_) {
         auto* b = new QPushButton(label);
         b->setObjectName("presetBtn");
+        b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(30);
+        b->setMinimumHeight(ThemeManager::scaled(30));
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, typeIdx, n, n0, r1, r2, t, D, do_] {
             m_type->setCurrentIndex(typeIdx);
@@ -109,14 +147,14 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Plano-convex", 2, 1.5, 1.0, +10.0, 0.0, 2.0, 5.0, 30.0);
     (void)makePreset("Magnifier · f≈5 cm", 0, 1.5, 1.0, +5.0, -5.0, 2.0, 5.0, 6.0);
     presetRow->addStretch(1);
-    f->addLayout(presetRow);
+    addFoldout(f, "Presets", presetRow);
 
     m_canvas = new ThickLensCanvas;
     m_diagram = new Panel("Thick element / principal planes", "SCALE: cm");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     auto* thickLensHelpBtn = new QToolButton;
     thickLensHelpBtn->setText("?");
-    thickLensHelpBtn->setFixedSize(24, 24);
+    thickLensHelpBtn->setMinimumSize(24, 24);
     thickLensHelpBtn->setToolTip("How to use — Thick Lens & Aberration");
     thickLensHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(thickLensHelpBtn, &QToolButton::clicked, this, [this] {
@@ -158,6 +196,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     setPanels(m_diagram, m_chartPanel, m_results, "SCALE: cm", "");
 
     connect(m_tabs, &ModeTabs::currentChanged, this, [this] { apply(false); });
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { apply(false); });
     connect(m_type, &QComboBox::activated, this, [this] { onTypeChosen(); });
     for (auto* field : {m_n, m_nMedium, m_r1, m_r2, m_thickness, m_diameter, m_object}) {
         connect(field, &UnitField::edited, this, [this] { apply(false); });
@@ -248,7 +287,11 @@ void ThickLensPage::apply(bool record) {
     if (in.spectrum) {
         // three markers: the focal length in the red, green and blue line (same Cauchy pairs as the report)
         struct Line { const char* name; double nm; QColor colour; };
-        const Line lines[] = {{"Red 656 nm", 656.3, QColor("#e05c4b")}, {"Green 588 nm", 587.6, QColor("#7bc96f")}, {"Blue 486 nm", 486.1, QColor("#5aa9e6")}};
+        const Line lines[] = {
+            {"Red 656 nm", 656.3, t.dark ? QColor("#fb4934") : QColor("#9d0006")},
+            {"Green 588 nm", 587.6, t.dark ? QColor("#b8bb26") : QColor("#79740e")},
+            {"Blue 486 nm", 486.1, t.dark ? QColor("#8ec07c") : QColor("#076678")}
+        };
         const auto cauchy = [&] {
             if (in.n < 1.45) return std::pair<double, double>{1.4750, 0.0140};
             if (in.n < 1.62) return std::pair<double, double>{1.5046, 0.0042};

@@ -4,6 +4,7 @@
 #include "Models.h"
 #include "StudyHub.h"
 #include "SessionLog.h"
+#include <map>
 #include <vector>
 
 namespace phy104 {
@@ -59,12 +60,20 @@ public:
     virtual std::vector<StudyNote> loadAll() const = 0;
 };
 
-/// Saves/loads the lab session (runs + notes) - the "optics_lab.phy" file.
+/// Saves/loads the lab session (runs + notes) in the user's persistence store.
 class ISessionStore {
 public:
     virtual ~ISessionStore() = default;
     virtual bool save(const SessionLog& log) const = 0;
     virtual bool load(SessionLog& log) const = 0;
+};
+
+/// Persists personal Study Hub notes, separate from the read-only course-note catalog.
+class IStudyHubNotesStore {
+public:
+    virtual ~IStudyHubNotesStore() = default;
+    virtual bool load(std::map<std::string, StudyHubNote>& notes, std::string& error) const = 0;
+    virtual bool save(const std::map<std::string, StudyHubNote>& notes, std::string& error) const = 0;
 };
 
 class IKeyboardRepository {

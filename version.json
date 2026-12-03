@@ -1,5 +1,5 @@
 {
-  "version": "3.0.9",
+  "version": "4.0.0",
   "name": "PHY104 Optical Assistant",
   "description": "Offline optics lab and study companion for PHY104",
   "build": {
@@ -8,15 +8,14 @@
     "qt": "6.x"
   },
   "features": [
-    "Michelson interferometer (movable M2, fringe counter, n slider, wavelength presets, beam path tracing)",
-    "Formula solver (Michelson OPD, fringe count, visibility + 42 formulas)",
-    "Arabic localization with RTL layout",
-    "Dashboard with run comparison charts",
-    "PDF report generation with page breaks",
-    "Formula copy-to-clipboard",
-    "Recent-formula panel (max 8 entries)",
-    "Casio-style LCD font",
-    "Dark and light themes"
+    "12 interactive optics experiments with English and Arabic RTL support",
+    "Responsive dashboard with saved-run comparison and elided labels with full-text tooltips",
+    "Markdown lab notes with live LaTeX preview and scientific keyboard",
+    "Equation Lab, chapter-based Study Hub, 42-formula solver, and scientific calculator",
+    "Configurable interface scaling with native high-DPI handling",
+    "High-contrast Gruvbox dark and light themes",
+    "CSV, Excel-compatible XLS, PDF reports, and privacy-conscious diagnostics",
+    "Linux x86_64 AppImage and Windows x64 installer and portable ZIP packaging"
   ],
   "attribution": {
     "lead": "Movdy2",
