@@ -74,7 +74,22 @@
         <file alias="minus.svg">icons/minus.svg</file>
         <file alias="square-function.svg">icons/square-function.svg</file>
     </qresource>
-    <!-- تمت الإضافة هنا -->
+    <qresource prefix="/themes">
+        <file alias="catppuccin-frappe.json">themes/catppuccin-frappe.json</file>
+        <file alias="catppuccin-latte.json">themes/catppuccin-latte.json</file>
+        <file alias="catppuccin-macchiato.json">themes/catppuccin-macchiato.json</file>
+        <file alias="catppuccin-mocha.json">themes/catppuccin-mocha.json</file>
+        <file alias="dracula-dark.json">themes/dracula-dark.json</file>
+        <file alias="dracula-light.json">themes/dracula-light.json</file>
+        <file alias="gruvbox-dark.json">themes/gruvbox-dark.json</file>
+        <file alias="gruvbox-light.json">themes/gruvbox-light.json</file>
+        <file alias="nord-dark.json">themes/nord-dark.json</file>
+        <file alias="nord-light.json">themes/nord-light.json</file>
+        <file alias="solarized-dark.json">themes/solarized-dark.json</file>
+        <file alias="solarized-light.json">themes/solarized-light.json</file>
+        <file alias="tokyo-night-dark.json">themes/tokyo-night-dark.json</file>
+        <file alias="tokyo-night-light.json">themes/tokyo-night-light.json</file>
+    </qresource>
     <qresource prefix="/styles">
         <file alias="phy104.qss">styles/phy104.qss</file>
     </qresource>
