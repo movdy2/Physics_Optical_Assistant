@@ -248,16 +248,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     themeGroup->setExclusive(true);
     QList<QMenu*> themeFamilies;
     QList<QAction*> themeActions;
-    struct ThemeOption { QString family; QString label; QString id; };
-    const QList<ThemeOption> themeOptions{
-        {"Gruvbox", "Dark", "gruvbox-dark"}, {"Gruvbox", "Light", "gruvbox-light"},
-        {"Catppuccin", "Latte", "catppuccin-latte"}, {"Catppuccin", "Frappé", "catppuccin-frappe"},
-        {"Catppuccin", "Macchiato", "catppuccin-macchiato"}, {"Catppuccin", "Mocha", "catppuccin-mocha"},
-        {"Nord", "Dark", "nord-dark"}, {"Nord", "Light", "nord-light"},
-        {"Dracula", "Dark", "dracula-dark"}, {"Dracula", "Light", "dracula-light"},
-        {"Tokyo Night", "Dark", "tokyo-night-dark"}, {"Tokyo Night", "Light", "tokyo-night-light"},
-        {"Solarized", "Dark", "solarized-dark"}, {"Solarized", "Light", "solarized-light"}};
-    for (const ThemeOption& option : themeOptions) {
+    const QList<ThemeDefinition> themeOptions = ThemeManager::availableThemes();
+    for (const ThemeDefinition& option : themeOptions) {
         QMenu* familyMenu = nullptr;
         for (QMenu* candidate : themeFamilies)
             if (candidate->property("sourceLabel").toString() == option.family) { familyMenu = candidate; break; }
