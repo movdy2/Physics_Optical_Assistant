@@ -12,6 +12,7 @@
 #include <QMap>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QUuid>
 #include <utility>
@@ -31,20 +32,14 @@ bool execute(QSqlDatabase& db, const QString& sql, QString* error = nullptr) {
 }
 
 bool encodeSession(const SessionLog& log, QByteArray& payload, QString& error) {
-    QTemporaryFile temporary(QDir::tempPath() + QStringLiteral("/phy104-session-XXXXXX.phy"));
-    if (!temporary.open()) {
-        error = temporary.errorString();
+    QTemporaryDir temporary(QDir::tempPath() + QStringLiteral("/phy104-session-XXXXXX"));
+    if (!temporary.isValid()) {
+        error = QStringLiteral("Could not create a temporary session directory.");
         return false;
     }
-    const QString path = temporary.fileName();
-    temporary.close();
-    // QSaveFile atomically replaces this destination. Windows may reject that replace
-    // because QTemporaryFile created the placeholder with restrictive temporary-file
-    // attributes; remove the closed placeholder before writing the serialized snapshot.
-    if (!QFile::remove(path)) {
-        error = QStringLiteral("Could not prepare the temporary session snapshot.");
-        return false;
-    }
+    // Use a previously nonexistent destination: QSaveFile can atomically commit it on
+    // Windows without attempting to replace the placeholder created by QTemporaryFile.
+    const QString path = temporary.filePath(QStringLiteral("snapshot.phy"));
     if (!JsonSessionStore(path).save(log)) {
         error = QStringLiteral("Could not serialize the session snapshot.");
         return false;
