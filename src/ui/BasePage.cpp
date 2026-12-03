@@ -1,60 +1,68 @@
 #include "BasePage.h"
 #include "AppContext.h"
 #include "Icons.h"
+#include "LanguageManager.h"
 #include "ThemeManager.h"
+#include "ui_BasePage.h"
 
 #include <QAction>
-#include <utility>
 #include <QHBoxLayout>
-#include <QLabel>
+#include <QList>
 #include <QMenu>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QShowEvent>
+#include <QPair>
+#include <QTabBar>
+#include <QTabWidget>
 #include <QToolButton>
+#include <QVariantMap>
 #include <QVBoxLayout>
+#include <utility>
 
 namespace phy104 {
 
 BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* context, QWidget* parent, bool showHeader)
     : QWidget(parent), m_ctx(context) {
-    setObjectName("pageArea");
-    // every page fills the whole window: no width cap, no centring, so a maximised window is used end to end
-    auto* outer = new QHBoxLayout(this);
-    outer->setContentsMargins(0, 0, 0, 0);
-    auto* inner = new QWidget;
-    inner->setObjectName("pageInner");
-    inner->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    outer->addWidget(inner, 1);
-    auto* root = new QVBoxLayout(inner);
-    if (showHeader) root->setContentsMargins(20, 22, 20, 14);
-    else root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(showHeader ? 14 : 0);
+    Ui::BasePage form;
+    form.setupUi(this);
 
-    if (showHeader) {
-        auto* header = new QHBoxLayout;
-        auto* titles = new QVBoxLayout;
-        titles->setSpacing(4);
-        auto* t = new QLabel(title);
-        t->setObjectName("pageTitle");
-        titles->addWidget(t);
-        if (!subtitle.isEmpty()) {
-            auto* s = new QLabel(subtitle);
-            s->setObjectName("pageSubtitle");
-            titles->addWidget(s);
-        }
-        auto* save = new QPushButton("Save");
-        m_saveButton = save;
-        save->setMinimumWidth(130);
-        save->setObjectName("outline");
-        save->setCursor(Qt::PointingHandCursor);
-        // one icon, three formats: PDF report / Excel / CSV (the menu is attached below)
-        m_exportButton = new QToolButton;
-        m_exportButton->setObjectName("exportMenu");
+    setObjectName("pageArea");
+    form.pageInner->setObjectName("pageInner");
+    m_root = form.rootLayout;
+    m_content = form.contentLayout;
+    m_columnsLayout = form.threeColumnsLayout;
+    m_firstColumnLayout = form.firstColumnLayout;
+    m_centerColumnLayout = form.centerColumnLayout;
+    m_lastColumnLayout = form.lastColumnLayout;
+    m_columnsHost = form.threeColumnsHost;
+    m_firstColumn = form.firstColumn;
+    m_lastColumn = form.lastColumn;
+    m_saveButton = form.saveSessionButton;
+    m_exportButton = showHeader ? form.exportMenu : nullptr;
+    if (!showHeader) delete form.exportMenu;
+
+    form.pageTitle->setObjectName("pageTitle");
+    form.pageSubtitle->setObjectName("pageSubtitle");
+    form.pageTitle->setText(title);
+    form.pageTitle->setWordWrap(true);
+    form.pageTitle->setMinimumWidth(0);
+    form.pageSubtitle->setText(subtitle);
+    form.pageSubtitle->setWordWrap(true);
+    form.pageSubtitle->setMinimumWidth(0);
+    form.pageSubtitle->setVisible(!subtitle.isEmpty());
+    form.pageHeader->setVisible(showHeader);
+    if (!showHeader) {
+        m_root->setContentsMargins(0, 0, 0, 0);
+        m_root->setSpacing(0);
+    }
+
+    m_saveButton->setCursor(Qt::PointingHandCursor);
+    m_saveButton->setFixedHeight(ThemeManager::scaled(36));
+    if (m_exportButton) {
         m_exportButton->setCursor(Qt::PointingHandCursor);
-        m_exportButton->setPopupMode(QToolButton::InstantPopup);
-        m_exportButton->setToolTip("Export: PDF report, Excel (.xls) or CSV (.csv)");
-        m_exportButton->setText("Export");
-        m_exportButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        m_exportButton->setIconSize(QSize(18, 18));
+        m_exportButton->setFixedHeight(ThemeManager::scaled(36));
+        m_exportButton->setMinimumWidth(100);
         auto* exportMenu = new QMenu(m_exportButton);
         for (const auto& entry : {std::pair<const char*, int>{"PDF report…", 0}, {"Excel (.xls)…", 1}, {"CSV (.csv)…", 2}}) {
             QAction* action = exportMenu->addAction(QString::fromUtf8(entry.first));
@@ -67,21 +75,20 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
         };
         refreshExportIcon();
         connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshExportIcon);
-        header->addLayout(titles, 1);
-        header->addSpacing(10);
-        header->addWidget(save, 0, Qt::AlignTop);
-        header->addSpacing(8);
-        header->addWidget(m_exportButton, 0, Qt::AlignTop);
-        root->addLayout(header);
-
-        connect(save, &QPushButton::clicked, this, [this] {
-            if (m_ctx->saveSession()) emit m_ctx->message(QString(" ") + m_ctx->sessionFile);
-        });
     }
 
-    m_content = new QVBoxLayout;
-    m_content->setSpacing(12);
-    root->addLayout(m_content, 1);
+    connect(m_saveButton, &QPushButton::clicked, this, [this] {
+        if (m_ctx->saveSession()) emit m_ctx->message(QString(" ") + m_ctx->sessionFile);
+    });
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { updateResponsiveColumns(); });
+
+}
+
+void BasePage::setCompactLayout() {
+    if (!m_root) return;
+    m_root->setContentsMargins(12, 10, 12, 8);
+    m_root->setSpacing(8);
+    m_content->setSpacing(8);
 }
 
 void BasePage::useSaveExportHeader() {
@@ -98,37 +105,122 @@ void BasePage::setStatusInfo(const StatusInfo& info, bool paused) {
     emit stateChanged();
 }
 
-BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth) {
-    auto* row = new QHBoxLayout;
-    row->setSpacing(12);
+BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool responsive) {
     Columns c;
     const bool rtl = (layoutDirection() == Qt::RightToLeft);
-    // In RTL mode, swap left/right so the sidebar appears on the right and the notebook on the left.
     const int firstWidth = rtl ? rightWidth : leftWidth;
-    const int secondWidth = rtl ? leftWidth : rightWidth;
-    auto make = [&](int width) {
-        auto* col = new QVBoxLayout;
-        col->setSpacing(12);
-        auto* holder = new QWidget;
-        holder->setLayout(col);
-        col->setContentsMargins(0, 0, 0, 0);
-        if (width > 0) holder->setFixedWidth(width);
-        row->addWidget(holder, width > 0 ? 0 : 1);
-        return col;
+    const int lastWidth = rtl ? leftWidth : rightWidth;
+    auto setColumnWidth = [](QWidget* column, int width) {
+        if (width > 0) column->setFixedWidth(width);
+        else {
+            column->setMinimumWidth(0);
+            column->setMaximumWidth(QWIDGETSIZE_MAX);
+        }
     };
-    auto* firstCol = make(firstWidth);
-    auto* centerCol = make(0);
-    auto* lastCol = make(secondWidth);
+
+    setColumnWidth(m_firstColumn, firstWidth);
+    setColumnWidth(m_lastColumn, lastWidth);
+    m_columnsLayout->setStretch(0, firstWidth > 0 ? 0 : 1);
+    m_columnsLayout->setStretch(1, 1);
+    m_columnsLayout->setStretch(2, lastWidth > 0 ? 0 : 1);
+
+    m_columnsHost->show();
     if (rtl) {
-        c.left = lastCol;
-        c.right = firstCol;
+        c.left = m_lastColumnLayout;
+        c.right = m_firstColumnLayout;
     } else {
-        c.left = firstCol;
-        c.right = lastCol;
+        c.left = m_firstColumnLayout;
+        c.right = m_lastColumnLayout;
     }
-    c.center = centerCol;
-    m_content->addLayout(row, 1);
+    c.center = m_centerColumnLayout;
+    m_centerColumn = m_centerColumnLayout->parentWidget();
+
+    if (responsive) {
+        m_responsiveEnabled = true;
+        m_firstColumnWidth = firstWidth;
+        m_lastColumnWidth = lastWidth;
+        m_controlsColumn = c.left->parentWidget();
+        m_diagramColumn = c.center->parentWidget();
+        m_resultsColumn = c.right->parentWidget();
+
+        m_responsiveTabs = new QTabWidget(this);
+        m_responsiveTabs->setObjectName(QStringLiteral("responsiveExperimentTabs"));
+        m_responsiveTabs->setDocumentMode(true);
+        m_responsiveTabs->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        // Start hidden for pages constructed at desktop width; compact mode will show it.
+        m_responsiveTabs->hide();
+        m_content->addWidget(m_responsiveTabs, 1);
+        updateResponsiveColumns();
+    }
     return c;
+}
+
+void BasePage::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    updateResponsiveColumns();
+}
+
+void BasePage::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    updateResponsiveColumns();
+}
+
+void BasePage::updateResponsiveColumns() {
+    if (!m_responsiveEnabled || !m_responsiveTabs) return;
+    const int breakpoint = ThemeManager::scaled(1000);
+    const bool compact = m_responsiveActive ? width() < breakpoint + ThemeManager::scaled(48)
+                                            : width() < breakpoint;
+    if (compact != m_responsiveActive) setResponsiveColumns(compact);
+}
+
+void BasePage::setResponsiveColumns(bool compact) {
+    if (compact == m_responsiveActive || !m_responsiveTabs) return;
+    m_responsiveActive = compact; // Set first to make geometry-triggered re-entry idempotent.
+
+    if (compact) {
+        for (QWidget* column : {m_firstColumn, m_centerColumn, m_lastColumn}) {
+            m_columnsLayout->removeWidget(column);
+            column->setMinimumWidth(0);
+            column->setMaximumWidth(QWIDGETSIZE_MAX);
+            column->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        }
+        const QList<QPair<QWidget*, QString>> pages{
+            {m_controlsColumn, QStringLiteral("Controls")},
+            {m_diagramColumn, QStringLiteral("Diagram")},
+            {m_resultsColumn, QStringLiteral("Results")}};
+        for (const auto& [column, sourceTitle] : pages) {
+            const QString translated = LanguageManager::instance().text(sourceTitle);
+            const int index = m_responsiveTabs->addTab(column, translated);
+            QVariantMap tabData;
+            tabData.insert(QStringLiteral("i18nSource"), sourceTitle);
+            tabData.insert(QStringLiteral("i18nLast"), translated);
+            if (QTabBar* bar = m_responsiveTabs->findChild<QTabBar*>()) bar->setTabData(index, tabData);
+        }
+        m_columnsHost->hide();
+        m_responsiveTabs->show();
+    } else {
+        while (m_responsiveTabs->count() > 0) {
+            QWidget* column = m_responsiveTabs->widget(0);
+            m_responsiveTabs->removeTab(0);
+            column->setParent(m_columnsHost);
+        }
+        if (m_firstColumnWidth > 0) m_firstColumn->setFixedWidth(m_firstColumnWidth);
+        else { m_firstColumn->setMinimumWidth(0); m_firstColumn->setMaximumWidth(QWIDGETSIZE_MAX); }
+        if (m_lastColumnWidth > 0) m_lastColumn->setFixedWidth(m_lastColumnWidth);
+        else { m_lastColumn->setMinimumWidth(0); m_lastColumn->setMaximumWidth(QWIDGETSIZE_MAX); }
+        m_firstColumn->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+        m_centerColumn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        m_lastColumn->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+        m_columnsLayout->addWidget(m_firstColumn);
+        m_columnsLayout->addWidget(m_centerColumn);
+        m_columnsLayout->addWidget(m_lastColumn);
+        m_columnsLayout->setStretch(0, m_firstColumnWidth > 0 ? 0 : 1);
+        m_columnsLayout->setStretch(1, 1);
+        m_columnsLayout->setStretch(2, m_lastColumnWidth > 0 ? 0 : 1);
+        m_responsiveTabs->hide();
+        m_columnsHost->show();
+    }
+    updateGeometry();
 }
 
 } // namespace phy104

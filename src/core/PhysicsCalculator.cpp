@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace phy104::PhysicsCalculator {
@@ -154,32 +155,52 @@ double fringePosition(int m, double lambda, double R, double d) {
 
 double relativeIntensity(double y, double lambda, double R, double d) {
     if (lambda * R == 0.0) return 0.0;
-    const double phase = std::numbers::pi * d * y / (lambda * R);
+    const double sinTheta = y / std::hypot(y, R);
+    const double phase = std::numbers::pi * d * sinTheta / lambda;
     const double c = std::cos(phase);
-    return c * c;                                      // I = I0 cos²(π d y / λR)
+    return c * c;                                      // I = I₀ cos²(π d sinθ / λ)
 }
 
 double fringePositionExact(int m, double lambda, double R, double d) {
     if (d == 0.0) return 0.0;
     const double sinTheta = m * lambda / d;
-    if (std::fabs(sinTheta) > 1.0) return 0.0;          // order does not propagate
+    if (std::fabs(sinTheta) >= 1.0) return 0.0;         // no finite screen position at or beyond grazing incidence
     return R * std::tan(std::asin(sinTheta));
 }
 
 double singleSlitEnvelope(double y, double lambda, double R, double slitWidth) {
     if (slitWidth <= 0.0 || lambda * R == 0.0) return 1.0;
-    const double beta = std::numbers::pi * slitWidth * y / (lambda * R);
+    if (!std::isfinite(y) || !std::isfinite(lambda) || !std::isfinite(R) ||
+        !std::isfinite(slitWidth) || lambda < 0.0 || R < 0.0)
+        return std::numeric_limits<double>::quiet_NaN();
+    // Exact screen geometry: sin(theta) = y / sqrt(y² + R²). For R >> |y| this
+    // reduces to the familiar Fraunhofer approximation sin(theta) ≈ y / R.
+    const double sinTheta = y / std::hypot(y, R);
+    const double beta = std::numbers::pi * slitWidth * sinTheta / lambda;
     if (std::fabs(beta) < 1e-12) return 1.0;
     const double s = std::sin(beta) / beta;
     return s * s;
 }
 
 double relativeIntensityUnequal(double y, double lambda, double R, double d, double ratio) {
-    if (lambda * R == 0.0) return 0.0;
-    const double phase = std::numbers::pi * d * y / (lambda * R);
+    if (lambda == 0.0 || R == 0.0) return 0.0;
+    if (!std::isfinite(y) || !std::isfinite(lambda) || !std::isfinite(R) ||
+        !std::isfinite(d) || !std::isfinite(ratio) || lambda <= 0.0 || R <= 0.0 ||
+        d < 0.0 || ratio < 0.0)
+        return std::numeric_limits<double>::quiet_NaN();
+    const double opticalScale = lambda * R;
+    if (opticalScale == 0.0) return 0.0;
+    if (!std::isfinite(opticalScale)) return std::numeric_limits<double>::quiet_NaN();
+
+    // Exact planar-screen geometry: sin(theta) = y / sqrt(y² + R²). The
+    // usual phase 2πdy/(λR) follows in the far-field small-angle limit.
+    const double sinTheta = y / std::hypot(y, R);
+    const double phase = 2.0 * std::numbers::pi * d * sinTheta / lambda;
     const double c = std::cos(phase);
-    const double i1 = 1.0, i2 = ratio;
-    return i1 + i2 + 2.0 * std::sqrt(i1 * i2) * c;
+    if (!std::isfinite(c)) return std::numeric_limits<double>::quiet_NaN();
+    const double amplitudeRatio = std::sqrt(ratio);
+    const double visibility = 2.0 * (amplitudeRatio / (1.0 + amplitudeRatio)) / (1.0 + amplitudeRatio);
+    return std::clamp(1.0 - visibility * (1.0 - c), 0.0, 1.0);
 }
 
 } // namespace phy104::PhysicsCalculator

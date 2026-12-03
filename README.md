@@ -1,58 +1,50 @@
 # PHY104 Optical Assistant
 
+المشروع كان اهداء الى  🦤🧢 ولكنه انقرض في ظروف غامضه  نتمنه له كل خير
 
-المشروع كان اهداء الى  🦤🧢 ولكنه انقرض في ظروف غامضه  نتمنه له كل خير 
-
-
-**An offline  free open source optics lab and study companion for PHY104.** Built with C++20 and Qt 6 for Windows and Linux. 
-
-
+**A free, open-source, offline optics lab and study companion for PHY104.** Built with C++20 and Qt 6 for Windows and Linux.
 
 ## عن المشروع
 
 <div dir="rtl" align="right">
 <p>مشروع <strong> محاكه ماده فيزياء 104</strong> أعدّه <strong>Movdy2</strong> بمساهمة <strong>أحمد سمير</strong> لمقرر فيزياء 104 في جامعة زويل للعلوم والتكنولوجيا، بإشراف علمي ومراجعة من الدكتور أشرف، مدرّس المقرر.</p>
 
-
 <p>يهدف البرنامج إلى مساعدة الطلاب والمدرّسين وأعضاء هيئة التدريس على تطبيق قوانين المقرر واستكشاف تجاربه. وهو بيئة تعليمية متكاملة، لا مجرد أداة واحدة، ويضم:</p>
 
 <ul>
 <li><strong>محلّل المعادلات (Formula Solver):</strong> يضم قوانين المقرر ويساعد على حل المسائل بإدخال المعطيات والتعويض بها.</li>
-<li><strong>11 تجربة فيزيائية</strong> مستمدة من المقرر.</li>
+<li><strong>12 تجربة فيزيائية</strong> مستمدة من المقرر، منها تجربة قياس الضوء وقانون التربيع العكسي.</li>
 <li>أدوات لتدوين الملاحظات والعمل على المسائل، وملخصات أُعدّت يدويًا للمراجعة.</li>
 </ul>
 
-
-
-<p><strong></strong></p>
 </div>
 
+[![Build](https://github.com/movdy2/Physics_Optical_Assistant/actions/workflows/build.yml/badge.svg)](https://github.com/movdy2/Physics_Optical_Assistant/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/movdy2/Physics_Optical_Assistant?display_name=tag)](https://github.com/movdy2/Physics_Optical_Assistant/releases/latest)
 
+![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/dashboard.png)
 
-[![Build](https://github.com/movdy2/phy104-sim/actions/workflows/build.yml/badge.svg)](https://github.com/movdy2/phy104-sim/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/movdy2/phy104-sim?display_name=tag)](https://github.com/movdy2/phy104-sim/releases/latest)
+## Download v4.0.0
 
-![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/readme-cover.png)
+| Platform | Download | SHA-256 |
+|---|---|---|
+| **Windows x64 installer** | [Setup (.exe)](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Windows-x64-Setup.exe) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
+| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Windows-x64-portable.zip) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
+| **Linux x86_64** | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Linux-x86_64.AppImage) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
 
-## Download v3.0.9
+See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v4.0.0) for release notes, downloads, and the generated SHA-256 manifest. Verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
 
-| Platform | Download |
-|---|---|
-| **Windows x64 installer** | [PHY104 Optical Assistant Setup](https://github.com/movdy2/phy104-sim/releases/download/v3.0.9/PHY104OpticalAssistant-3.0.9-Windows-x64-Setup.exe) |
-| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/phy104-sim/releases/download/v3.0.9/PHY104OpticalAssistant-3.0.9-Windows-x64-portable.zip) |
-| **Linux x86_64** | [AppImage](https://github.com/movdy2/phy104-sim/releases/download/v3.0.9/PHY104OpticalAssistant-3.0.9-Linux-x86_64.AppImage) |
-
-See the [v3.0.9 release page](https://github.com/movdy2/phy104-sim/releases/tag/v3.0.9) for all files and release notes.
+**Updates are manual:** the app does not check for updates or download them in the background. When you decide to update, download and install the full package for your platform from the release page. No update data is used unless you choose to download a release.
 
 ### Installation
 
-- **Windows installer:** download and run the Setup `.exe`.
+- **Windows installer:** download and run the Setup `.exe`. The installer is not code-signed, so Microsoft Defender SmartScreen may show an “unknown publisher” or “Windows protected your PC” warning. This is expected; verify the download using the SHA-256 checksum and only proceed if it came from this official release.
 - **Windows portable:** extract the ZIP, then run `PHY104OpticalAssistant.exe` from the extracted folder. The ZIP includes the Qt runtime and application data; the executable should not be separated from those files.
 - **Linux:** download the AppImage, make it executable, and run it:
 
   ```sh
-  chmod +x PHY104OpticalAssistant-3.0.9-Linux-x86_64.appimage
-  ./PHY104OpticalAssistant-3.0.9-Linux-x86_64.appimage
+  chmod +x PHY104OpticalAssistant-4.0.0-Linux-x86_64.AppImage
+  ./PHY104OpticalAssistant-4.0.0-Linux-x86_64.AppImage
   ```
 
   The AppImage is smoke-tested on Arch Linux. For normal AppImage mounting on Arch, install FUSE 2 and the runtime libraries if needed:
@@ -61,20 +53,34 @@ See the [v3.0.9 release page](https://github.com/movdy2/phy104-sim/releases/tag/
   sudo pacman -S --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon
   ```
 
+- **Nix:** build or run from the repository root using the flake in `packaging/nix/`:
+
+  ```sh
+  nix build ./packaging/nix
+  ./result/bin/PHY104OpticalAssistant
+  # Or build and run in one step:
+  nix run ./packaging/nix
+  ```
+
 ## Features
 
-- **11 interactive optics experiments:** refraction and total internal reflection, lenses and mirrors, prisms, double-slit interference, polarization, single-slit diffraction, diffraction gratings, thin films, Michelson interferometry, Newton's rings, and thick lenses with aberration.
+- **12 interactive optics experiments:** refraction and total internal reflection, lenses and mirrors, prisms, double-slit interference, polarization, single-slit diffraction, diffraction gratings, thin films, Michelson interferometry, Newton's rings, thick lenses with aberration, and point-source photometry with the inverse-square law.
 - **Study tools:** Markdown notes with live LaTeX preview and a scientific keyboard; Equation Lab; a chapter-based Study Hub; a 42-formula solver; and a scientific calculator.
-- **Save and export:** calculations and notes save locally. Export measurements to CSV or Excel-compatible `.xls`, or create and print a PDF lab report.
+- **Save and export:** calculations and notes save locally. Export measurements to CSV or Excel-compatible `.xls`, or create and print a PDF lab report. A privacy-conscious diagnostic report can be saved for bug reports without including notes, inputs, or file paths.
 - **English and Arabic:** switch languages in the app, with right-to-left Arabic layout and bundled Arabic-capable fonts. Equations and numeric entry remain left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
-- full open source run on linux suppourt arbic and engilsh 
+
+## Known limitations
+
+- The Windows installer is unsigned; Microsoft Defender SmartScreen may show a warning. Check its published SHA-256 before running it.
+- Prebuilt downloads currently target x86_64 Windows and Linux only.
+- On some Linux distributions, the AppImage may need FUSE 2 or host runtime libraries; see the installation notes above.
 
 ## Screenshots
 
-| Arabic dashboard · RTL | Refraction and total internal reflection |
+| Study Hub · Arabic RTL | Refraction and total internal reflection |
 |---|---|
-| ![Arabic dashboard in a right-to-left layout](docs/screenshots/dashboard_arabic.png) | ![Refraction and total internal reflection experiment](docs/screenshots/refraction_tir.png) |
+| ![Arabic Study Hub in a right-to-left layout](docs/screenshots/study_hub_arabic.png) | ![Refraction and total internal reflection experiment](docs/screenshots/refraction_tir.png) |
 
 | Notes workspace | Scientific calculator |
 |---|---|
@@ -90,6 +96,7 @@ More captures are in [`docs/screenshots/`](docs/screenshots/)
 - A C++20 compiler
 - Qt 6 with **Widgets**, **Svg**, and **PrintSupport**
 - Ninja (recommended)
+- Lua 5.4 (optional; only needed to regenerate the checked-in SVG diagrams)
 
 On Arch Linux, install the build dependencies with:
 
@@ -114,19 +121,31 @@ To capture screenshots after building, run:
 ./build/src/PHY104OpticalAssistant --screenshots build/screenshots
 ```
 
-Linux and Windows Qt builds and the core-only tests run in GitHub Actions.
+## Editing the interface in Qt Creator
+
+Open the repository's top-level `CMakeLists.txt` as a CMake project. Shared Designer forms are in `src/ui/` (`MainWindow.ui`, `BasePage.ui`, `Panel.ui`, `UnitField.ui`, `CalculatorKeypad.ui`, `ModeTabs.ui`, `MathSolverPage.ui`, `RegisterView.ui`, `ResultCard.ui`, `NoticeCard.ui`, `NotesPage.ui`, `ConstantsPage.ui`, `DashboardActivity.ui`, `DashboardPage.ui`, `DashboardTools.ui`, `DiagramsPage.ui`, `ReportPage.ui`, `ExportPage.ui`, and `StudyHubPage.ui`). CMake AUTOUIC generates their C++ wrappers during the build; edit the `.ui` files rather than generated `ui_*.h` files. Dashboard activity rows and the comparison chart remain data-driven C++ widgets; physics, session logic, and custom-painted diagrams also remain in C++.
+
+Linux and Windows Qt builds and the core-only tests run in GitHub Actions. The standalone Lua generator does not add a Lua runtime dependency to the application; when Lua 5.4 is installed, regenerate the diagrams with:
+
+```sh
+cmake --build build --target generate_diagrams
+# or write to another directory directly:
+mkdir -p /tmp/diagrams
+lua5.4 tools/make_diagrams.lua /tmp/diagrams
+```
 
 ## Project layout
 
 - `src/ui/` — Qt application, pages, diagrams, plots, themes, and language handling
 - `src/core/` — physics, calculations, reports, and export logic
-- `src/data/` — JSON repositories and session persistence
+- `src/data/` — bundled JSON repositories, legacy session codec, and SQLite user-state persistence
 - `data/` — built-in study and experiment data
 - `assets/` — translations, diagrams, bundled fonts, and icons
+- `packaging/` — Windows installer, Nix, Arch PKGBUILD, and Flatpak definitions
 - `tests/` — core, data, UI, and interaction tests
 
-The built-in formulas, constants, chapters, keyboard definitions, and optics presets are in `data/`. Session files are stored locally in the application's `.phy` format. Font and icon notices are in [`assets/fonts/LICENSES.txt`](assets/fonts/LICENSES.txt) and alongside the bundled Noto Sans Arabic font.
+The built-in formulas, constants, chapters, keyboard definitions, and optics presets are in `data/` and remain read-only JSON. Session state is stored in `user_data.sqlite3` in the app's per-user data directory. On first launch after upgrading, existing `optics_lab.phy` and `study_hub_notes.json` data are imported only after validation; the legacy sources are retained unchanged and are not silently rewritten. Preferences are imported from QSettings, whose original backend is also left untouched. If legacy data cannot be validated, startup fails rather than replacing it with an empty database. These retained sources are point-in-time migration inputs, not ongoing backups. The storage layer exposes a consistent, validated SQLite snapshot API that does not overwrite existing files; a user-facing restore workflow remains future work. Until then, close the application before manually copying `user_data.sqlite3` from the per-user data directory. The database uses normalized session tables with a compatibility JSON shadow. See [`docs/SQLITE_MIGRATION_PLAN.md`](docs/SQLITE_MIGRATION_PLAN.md) for schema and migration details. Font and icon notices are in [`assets/fonts/LICENSES.txt`](assets/fonts/LICENSES.txt) and alongside the bundled Noto Sans Arabic font.
 
 ## Project credits
 
-Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor.
+Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. The current project checklist is in [`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md).

@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QStringList>
 #include <QSizePolicy>
 #include <QStackedWidget>
 #include <QStyle>
@@ -33,6 +34,18 @@ qsizetype ScientificKeyboard::caretOffset(const QString& latex) {
 
 ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidget* parent)
     : QFrame(parent), m_pages(std::move(pages)) {
+    // Keep the keypad focused on PHY104 essentials; the Variables tab is curated in keyboard.json.
+    // Equation Lab's extracted variable list remains separate and equation-specific.
+    const QStringList categories{"Greek symbols", "Math operators", "Functions", "Variables"};
+    std::vector<ScientificPage> calculatorPages;
+    for (const QString& category : categories) {
+        const auto page = std::find_if(m_pages.begin(), m_pages.end(), [&category](const ScientificPage& candidate) {
+            return QString::fromStdString(candidate.name) == category;
+        });
+        if (page == m_pages.end()) { calculatorPages.clear(); break; }
+        calculatorPages.push_back(*page);
+    }
+    if (calculatorPages.size() == static_cast<std::size_t>(categories.size())) m_pages = std::move(calculatorPages);
     setObjectName("sciKeyboard");
     setFocusPolicy(Qt::StrongFocus);
     auto* root = new QVBoxLayout(this);
@@ -98,11 +111,7 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
                 b->setProperty("shiftLegend", QString::fromStdString(key.shiftLegend));
                 b->setProperty("shiftLatex", QString::fromStdString(key.shiftLatex));
                 if (useLatex) {
-                    QFont f(ThemeManager::monoFont());
-                    f.setPixelSize(15);
-                    b->setIcon(QIcon(LatexRenderer::render(QString::fromStdString(key.latex), f,
-                                                           ThemeManager::instance().theme().text, 2.0)));
-                    b->setIconSize(QSize(30, 16));
+                    b->setProperty("latexIcon", true);
                     b->setToolTip(QString::fromStdString(key.legend));
                 } else {
                     b->setText(QString::fromStdString(key.legend));
@@ -162,6 +171,18 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
     });
     connect(m_insert, &QPushButton::clicked, this, &ScientificKeyboard::insertPending);
     connect(close, &QToolButton::clicked, this, &ScientificKeyboard::closeRequested);
+    const auto refreshLatexKeyIcons = [this] {
+        for (QPushButton* button : findChildren<QPushButton*>("rkey")) {
+            if (!button->property("latexIcon").toBool()) continue;
+            QFont keyFont(ThemeManager::monoFont());
+            keyFont.setPixelSize(ThemeManager::scaled(15));
+            button->setIcon(QIcon(LatexRenderer::render(button->property("latex").toString(), keyFont,
+                                                        ThemeManager::instance().theme().text, 2.0)));
+            button->setIconSize(QSize(ThemeManager::scaled(30), ThemeManager::scaled(16)));
+        }
+    };
+    refreshLatexKeyIcons();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshLatexKeyIcons);
     refreshDisplay();
 }
 
@@ -223,7 +244,8 @@ void ScientificKeyboard::handleControl(const QString& control, QPushButton* butt
 }
 
 void ScientificKeyboard::applyShift() {                           // SHIFT: capital Greek letters on the Greek page
-    for (auto* b : findChildren<QPushButton*>("rkey")) {
+    const auto buttons = findChildren<QPushButton*>("rkey");
+    for (auto* b : buttons) {
         const QString capital = b->property("shiftLegend").toString();
         if (capital.isEmpty()) continue;
         b->setText(m_shift ? capital : b->property("legend").toString());

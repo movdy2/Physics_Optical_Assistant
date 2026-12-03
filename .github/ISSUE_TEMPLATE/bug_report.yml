@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a reproducible problem in PHY104 Optical Assistant
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search existing issues first. For privacy, do not attach a `.phy` session or diagnostic report until you have reviewed it for personal information.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected instead.
+      placeholder: A clear, concise description.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the page, input values (not private notes), and actions needed to reproduce it.
+      placeholder: |
+        1. Open …
+        2. Enter …
+        3. Select …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      placeholder: e.g. 3.6.0 or a development commit
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Arch Linux
+        - Other Linux distribution
+        - NixOS
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic details
+      description: Attach a diagnostic report only after checking its contents. Do not include passwords, personal data, or session files.
+      render: text
+    validations:
+      required: false

@@ -2,6 +2,8 @@
 
 #include <QTime>
 
+#include <algorithm>
+
 namespace phy104 {
 
 AppContext::AppContext(OpticsPresets p, std::vector<ReferenceTopic> t, std::string unit,

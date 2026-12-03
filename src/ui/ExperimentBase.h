@@ -2,7 +2,7 @@
 #include "BasePage.h"
 #include "ExperimentReports.h"
 
-#include <QSettings>
+#include "SqliteSettings.h"
 #include <vector>
 
 class QLabel;
@@ -16,19 +16,19 @@ class Panel;
 class RegisterView;
 class UnitField;
 
-/// Abstract base shared by all 11 experiment modules.
+/// Abstract base shared by all 12 experiment modules.
 ///
 /// ExperimentBase is a QWidget subclass (via BasePage) and owns everything that is
 /// identical across the experiment screens:
 ///   * the page title / "Calculate & Simulate" / "Save & Export" header (BasePage)
 ///   * the Calculate & Simulate, Send to Notes, Reset and Restore buttons
 ///   * bound input fields with the paused / last-valid pattern
-///   * the right-side Results Panel and its two LCD registers
-///   * shared logic: send-to-notes, register (LCD) text updates, apply-issues
-///   * per-module field persistence via QSettings (saveState / restoreState)
+///   * the right-side Results Panel and its two formatted result cards
+///   * shared logic: send-to-notes, result-card updates, apply-issues
+///   * per-module field persistence via SQLite preferences (saveState / restoreState)
 ///
 /// Concrete modules (Refraction, Lenses, Prisms, Wave, Newton's Rings, Michelson,
-/// Thin-Film, Grating, Single-Slit, Polarization, Thick Lens) inherit from it —
+/// Thin-Film, Grating, Single-Slit, Polarization, Thick Lens, Photometry) inherit from it —
 /// directly or via ExperimentPage / ModelPage — and implement apply() / reset().
 class ExperimentBase : public BasePage {
     Q_OBJECT
@@ -38,11 +38,11 @@ public:
 
     /// Persist every bound input field's current value under
     /// `ui/experimentState/<experiment>/<fieldId>`.
-    void saveState(QSettings& settings) const;
-    /// Restore every bound input field from QSettings. Only takes effect the first
+    void saveState(SqliteSettings& settings) const;
+    /// Restore every bound input field from SQLite preferences. Only takes effect the first
     /// time it is called for a given page instance (in-session edits are never
     /// clobbered by a later restore).
-    void restoreState(QSettings& settings);
+    void restoreState(SqliteSettings& settings);
     /// True once restoreState() has been applied for this instance.
     bool stateRestored() const { return m_stateRestored; }
 
@@ -64,7 +64,7 @@ protected:
     void setPanels(Panel* diagram, Panel* chart, Panel* results,
                    const QString& diagramMeta, const QString& chartMeta);
     void refreshMetas(bool paused);
-    void buildButtons(QVBoxLayout* fields, const QString& hint);  // Calc & Simulate / Send to Notes / Reset / Restore
+    void buildButtons(QVBoxLayout* fields, const QString& hint, QVBoxLayout* footer = nullptr);  // sticky actions when footer is supplied
     void sendToNotes();                         // appends the last valid result to session notes
     void setNormalHint(const QString& text);
 

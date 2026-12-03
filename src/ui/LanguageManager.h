@@ -32,6 +32,7 @@ protected:
 
 private:
     LanguageManager() = default;
+    void applyLayoutDirection();
     void translateWidget(QWidget* widget);
     void translateAction(QAction* action);
     void translateValue(QObject* owner, const char* field, const QString& value,

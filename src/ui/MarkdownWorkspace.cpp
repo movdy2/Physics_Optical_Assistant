@@ -19,10 +19,12 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextList>
+#include <QTextOption>
 #include <QTimer>
 #include <QUrl>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <utility>
 
 namespace phy104 {
@@ -30,12 +32,19 @@ namespace phy104 {
 // ============================================================================ MarkdownEditor
 MarkdownEditor::MarkdownEditor(QWidget* parent) : QPlainTextEdit(parent) {
     setObjectName("mdEditor");
-    QFont f(ThemeManager::uiFont());
-    f.setFamilies(ThemeManager::uiFontFamilies());
-    f.setPixelSize(13);
-    setFont(f);
-    setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
+    const auto refreshEditorFont = [this] {
+        QFont editorFont(ThemeManager::uiFont());
+        editorFont.setFamilies(ThemeManager::uiFontFamilies());
+        editorFont.setPixelSize(ThemeManager::scaled(13));
+        setFont(editorFont);
+        setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
+    };
+    refreshEditorFont();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshEditorFont);
     setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    QTextOption textOption = document()->defaultTextOption();
+    textOption.setTextDirection(Qt::LayoutDirectionAuto);
+    document()->setDefaultTextOption(textOption);
     setPlaceholderText("Write physics notes in Markdown…\n\n# Title   ## Chapter   ### Formula name   #### Exam warning\n- bullet points      $ n₁ sin θ₁ = n₂ sin θ₂ $ for formulas");
     setUndoRedoEnabled(true);
 }
@@ -129,8 +138,8 @@ QString MarkdownWorkspace::starterNotes() {
 
 QString MarkdownWorkspace::problemTemplate() {
     if (LanguageManager::instance().isArabic())
-        return "### المعطيات:\n- \n\n### المعادلة:\n- $ $\n\n### التعويض والحل:\n- \n";
-    return "### Given:\n- \n\n### Formula:\n- $ $\n\n### Substitution & Solution:\n- \n";
+        return "### المعطيات:\n- \n\n### المعادلة:\n- [اكتب المعادلة]\n\n### التعويض والحل:\n- \n";
+    return "### Given:\n- \n\n### Formula:\n- [Enter formula]\n\n### Substitution & Solution:\n- \n";
 }
 
 QString MarkdownWorkspace::toPreviewMarkdown(const QString& markdown) {
@@ -163,7 +172,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     auto* title = new QLabel("MARKDOWN · FORMULA JOTTER");
     title->setObjectName("caption");
     m_modeTabs = new ModeTabs({"Edit", "Split", "Preview"});
-    m_modeTabs->setFixedWidth(210);
+    m_modeTabs->setFixedWidth(ThemeManager::scaled(210));
     m_modeTabs->setCurrent(Split);
     header->addWidget(title);
     header->addStretch();
@@ -175,15 +184,23 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     toolbarScroll->setFrameShape(QFrame::NoFrame);
     toolbarScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     toolbarScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    toolbarScroll->setFixedHeight(86);
+    toolbarScroll->setFixedHeight(ThemeManager::scaled(86));
     root->addWidget(toolbarScroll);
+    const auto refreshScaledGeometry = [this, toolbarScroll] {
+        m_modeTabs->setFixedWidth(ThemeManager::scaled(210));
+        toolbarScroll->setFixedHeight(ThemeManager::scaled(86));
+    };
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshScaledGeometry);
 
     m_editor = new MarkdownEditor;
     m_highlighter = new GruvboxMarkdownHighlighter(m_editor->document());
     m_preview = new QTextBrowser;
     m_preview->setObjectName("mdPreview");
+    QTextOption previewTextOption = m_preview->document()->defaultTextOption();
+    previewTextOption.setTextDirection(Qt::LayoutDirectionAuto);
+    m_preview->document()->setDefaultTextOption(previewTextOption);
     m_preview->setOpenExternalLinks(true);
-    m_splitter = new QSplitter(Qt::Vertical);               // editor above the preview: both get the full width
+    m_splitter = new QSplitter(Qt::Horizontal);             // Obsidian-style editor | live preview split view
     m_splitter->setChildrenCollapsible(false);
     m_splitter->addWidget(m_editor);
     m_splitter->addWidget(m_preview);
@@ -215,7 +232,17 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     connect(m_statsTimer, &QTimer::timeout, this, &MarkdownWorkspace::updateStats);
     connect(m_editor, &QPlainTextEdit::textChanged, this, [this] {
         if (m_loading) return;
-        m_editor->setProperty("i18nBuiltinContent", false);
+        if (m_editor->property("i18nBuiltinContent").toBool()) {
+            const QString source = m_editor->property("i18nBuiltinSource").toString();
+            const QString current = m_editor->toPlainText();
+            const QString lastText = m_editor->property("i18nBuiltinLastText").toString();
+            const bool stillBuiltin = !source.isEmpty() &&
+                (current == source || current == lastText || current == LanguageManager::instance().text(source));
+            if (!stillBuiltin) {
+                m_editor->setProperty("i18nBuiltinContent", false);
+                m_editor->setProperty("i18nBuiltinSource", QString());
+            }
+        }
         m_pending = true;
         m_saved->setText("Editing…");
         m_saveTimer->start();
@@ -253,7 +280,8 @@ QWidget* MarkdownWorkspace::buildToolbar() {
         auto* line = new QFrame;
         line->setFrameShape(QFrame::VLine);
         line->setFixedHeight(18);
-        line->setStyleSheet(QString(" ") + ThemeManager::instance().theme().border.name() + ";");
+        line->setStyleSheet(QString("background-color: %1; border: none;")
+                                .arg(ThemeManager::instance().theme().border.name()));
         row->addSpacing(2);
         row->addWidget(line);
         row->addSpacing(2);
@@ -299,7 +327,7 @@ QWidget* MarkdownWorkspace::buildToolbar() {
         QAction* a = menu->addAction(f.name);
         connect(a, &QAction::triggered, this, [this, n = QString(f.name), fm = QString(f.formula)] {
             if (m_mode == Preview) setMode(Split);
-            snippet(QString(" ") + LanguageManager::instance().text(n) + QString("$") + fm + "$\n");
+            snippet(QString("### ") + LanguageManager::instance().text(n) + QString("\n- $") + fm + "$\n");
         });
     }
     formulas->setMenu(menu);
@@ -335,6 +363,9 @@ void MarkdownWorkspace::setMarkdown(const QString& markdown) {
     m_editor->setProperty("i18nBuiltinContent", false);
     m_loading = true;
     m_editor->setPlainText(markdown);
+    QTextOption editorTextOption = m_editor->document()->defaultTextOption();
+    editorTextOption.setTextDirection(Qt::LayoutDirectionAuto);
+    m_editor->document()->setDefaultTextOption(editorTextOption);
     m_loading = false;
     m_pending = false;
     renderPreview();
@@ -375,7 +406,7 @@ QString MarkdownWorkspace::withFormulaImages(const QString& markdown, QList<QPai
     const MarkdownPalette pal = m_highlighter->palette();
     QFont f(ThemeManager::uiFont());
     f.setFamilies(ThemeManager::uiFontFamilies());
-    f.setPixelSize(16);
+    f.setPixelSize(ThemeManager::scaled(16));
     auto image = [&](const QString& formula) {
         const QString name = QString("latex://%1").arg(resources.size());
         resources.append({name, LatexRenderer::render(LatexRenderer::fromPlainMath(formula), f, pal.math, 2.0)});
@@ -411,7 +442,11 @@ void MarkdownWorkspace::renderPreview() {
     const int scroll = m_preview->verticalScrollBar()->value();
     QList<QPair<QString, QPixmap>> resources;
     const QString source = withFormulaImages(markdown(), resources);
-    m_preview->document()->setMarkdown(source);
+    QTextDocument* previewDocument = m_preview->document();
+    previewDocument->setMarkdown(source);
+    QTextOption previewTextOption = previewDocument->defaultTextOption();
+    previewTextOption.setTextDirection(Qt::LayoutDirectionAuto);
+    previewDocument->setDefaultTextOption(previewTextOption);
     for (const auto& [name, pix] : std::as_const(resources))       // resources are added after setMarkdown (it clears the document)
         m_preview->document()->addResource(QTextDocument::ImageResource, QUrl(name), pix);
     restylePreview();

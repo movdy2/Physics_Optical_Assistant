@@ -6,20 +6,23 @@
 
 namespace phy104 {
 
-/// Dark "optical bench" background with a faint grid; subclasses draw the diagram.
+/// High-DPI, antialiased optical canvas with an optional low-contrast bench grid.
 class GridCanvas : public QWidget {
     Q_OBJECT
 public:
     explicit GridCanvas(QWidget* parent = nullptr);
-    /// Enable/disable painter antialiasing. Disabled by default for the grid;
-    /// subclasses that need smooth lines can enable it.
-    void setAntialiased(bool on) { m_antialiased = on; }
+    /// Toggle a low-contrast optical-bench grid behind the diagram.
+    void setBackgroundGrid(bool on) { m_backgroundGrid = on; update(); }
+    bool backgroundGrid() const { return m_backgroundGrid; }
+    /// Enable/disable high-quality vector line and text rendering.
+    void setAntialiased(bool on) { m_antialiased = on; update(); }
     bool antialiased() const { return m_antialiased; }
 protected:
     void paintEvent(QPaintEvent*) override;
     virtual void paintDiagram(class QPainter& painter, const QRectF& area) = 0;
 private:
-    bool m_antialiased = false;
+    bool m_backgroundGrid = true;
+    bool m_antialiased = true;
 };
 
 struct ChartSeries {
@@ -43,7 +46,7 @@ struct ChartPoint {
     double xUncertainty = 0, yUncertainty = 0;
 };
 
-/// Simple line / scatter chart (ticks, grid, legend) drawn with QPainter.
+/// Simple line / scatter chart (ticks, optional background grid, legend) drawn with QPainter.
 class LineChart : public QWidget {
     Q_OBJECT
 public:
@@ -58,9 +61,13 @@ public:
     void setAnnotations(const QList<ChartVLine>& vlines, const QList<ChartHLine>& hlines,
                         const QList<ChartRegion>& regions, const QList<ChartPoint>& points);
     void clearAnnotations() { setAnnotations({}, {}, {}, {}); }
-    /// Enable/disable painter antialiasing. Disabled by default; enable for smooth curves.
-    void setAntialiased(bool on) { m_antialiased = on; }
+    /// Toggle the subtle chart grid independently from the optical-diagram grid.
+    void setBackgroundGrid(bool on) { m_backgroundGrid = on; update(); }
+    bool backgroundGrid() const { return m_backgroundGrid; }
+    /// Enable/disable painter antialiasing. Enabled by default for smooth, crisp chart curves.
+    void setAntialiased(bool on) { m_antialiased = on; update(); }
     bool antialiased() const { return m_antialiased; }
+    double yAxisMinimum() const { return m_yMin; }
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -78,7 +85,8 @@ private:
     QList<ChartHLine> m_hlines;
     QList<ChartRegion> m_regions;
     QList<ChartPoint> m_points;
-    bool m_antialiased = false;
+    bool m_backgroundGrid = true;
+    bool m_antialiased = true;
 };
 
 } // namespace phy104

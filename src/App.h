@@ -17,6 +17,7 @@ class GratingPage;
 class MichelsonPage;
 class NewtonRingsPage;
 class PolarizationPage;
+class PhotometryPage;
 class SingleSlitPage;
 class ThickLensPage;
 class ThinFilmPage;
@@ -37,7 +38,7 @@ class App {
 public:
     struct Paths {
         QString dataDir;          // folder with the JSON files
-        QString sessionFile;      // the autosaved .phy file
+        QString sessionFile;      // legacy .phy import path; the database is created beside it
     };
 
     /// Throws std::runtime_error when a data file is missing or invalid.
@@ -58,6 +59,7 @@ public:
     GratingPage* grating = nullptr;
     ThinFilmPage* thinFilm = nullptr;
     ThickLensPage* thickLens = nullptr;
+    PhotometryPage* photometry = nullptr;
     MichelsonPage* michelson = nullptr;
     NewtonRingsPage* newton = nullptr;
     EquationLabPage* equationLab = nullptr;

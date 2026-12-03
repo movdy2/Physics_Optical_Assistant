@@ -9,6 +9,9 @@ on:
       - "data/**"
       - "assets/**"
       - "packaging/**"
+      - "docs/releases/**"
+      - "README.md"
+      - "version.json"
   push:
     tags:
       - "v*"
@@ -25,8 +28,9 @@ jobs:
   linux-appimage:
     name: Linux · x86_64 · AppImage
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Qt and AppImage runtime dependencies
         run: |
@@ -42,7 +46,7 @@ jobs:
           fi
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools qt6-svg-dev \
-            libgl1-mesa-dev libegl1-mesa-dev curl desktop-file-utils 2>&1 | tee apt-install.log
+            libqt6sql6-sqlite libgl1-mesa-dev libegl1-mesa-dev curl desktop-file-utils 2>&1 | tee apt-install.log
           install_status=${PIPESTATUS[0]}
           if [ "$install_status" -ne 0 ]; then
             tail -n 25 apt-install.log | while IFS= read -r line; do
@@ -69,7 +73,7 @@ jobs:
 
       - name: Upload build logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-logs-linux
           path: |
@@ -81,8 +85,22 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          ./build/src/PHY104OpticalAssistant --screenshots build/smoke-native || true
-          test -s build/smoke-native/dashboard_arabic.png || true
+          mkdir -p build/smoke-native
+          set +e
+          output="$(timeout --signal=TERM --kill-after=10s 180s ./build/src/PHY104OpticalAssistant --screenshots build/smoke-native 2>&1)"
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            printf '%s\n' "$output" | tail -n 30 | while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              echo "::error title=Native Linux smoke::$line"
+            done
+            exit "$status"
+          fi
+          if [ ! -s build/smoke-native/dashboard_arabic.png ]; then
+            echo "::error title=Native Linux smoke::Application launched but produced no Arabic dashboard screenshot"
+            exit 1
+          fi
 
       - name: Assemble the AppDir
         run: |
@@ -114,14 +132,15 @@ jobs:
           curl --fail --location --retry 3 \
             https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage \
             --output tools/appimage/linuxdeploy-plugin-qt-x86_64.AppImage
-          echo "df908b19f1ed1cdafa79508d415aa12d6c56ce4d56d4149aa8c09286718706e5  tools/appimage/linuxdeploy-x86_64.AppImage" | sha256sum --check -
+          echo "36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1  tools/appimage/linuxdeploy-x86_64.AppImage" | sha256sum --check -
           echo "cfc1055b2b9dbc08412b579f20990b7b41a17b61beaa5847dc9477c96c9e9617  tools/appimage/linuxdeploy-plugin-qt-x86_64.AppImage" | sha256sum --check -
           chmod +x tools/appimage/linuxdeploy-x86_64.AppImage tools/appimage/linuxdeploy-plugin-qt-x86_64.AppImage
 
       - name: Bundle Qt and create AppImage
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-          EXTRA_QT_MODULES: svg
+          EXTRA_QT_MODULES: svg sql
+          EXTRA_QT_PLUGINS: sqldrivers/libqsqlite.so
           EXTRA_PLATFORM_PLUGINS: libqoffscreen.so
         run: |
           export QMAKE="$(command -v qmake6)"
@@ -142,16 +161,117 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           QT_QPA_PLATFORM: offscreen
         run: |
-          ./dist/PHY104OpticalAssistant-${APP_VERSION}-Linux-x86_64.AppImage \
-            --screenshots build/smoke-appimage || true
-          test -s build/smoke-appimage/dashboard_arabic.png || true
+          mkdir -p build/smoke-appimage
+          set +e
+          output="$(timeout --signal=TERM --kill-after=10s 180s ./dist/PHY104OpticalAssistant-${APP_VERSION}-Linux-x86_64.AppImage --screenshots build/smoke-appimage 2>&1)"
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            printf '%s\n' "$output" | tail -n 30 | while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              echo "::error title=AppImage smoke::$line"
+            done
+            exit "$status"
+          fi
+          if [ ! -s build/smoke-appimage/dashboard_arabic.png ]; then
+            echo "::error title=AppImage smoke::AppImage launched but produced no Arabic dashboard screenshot"
+            exit 1
+          fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-linux-appimage
           path: dist/*.AppImage
           if-no-files-found: error
           retention-days: 14
+
+  arch-pkgbuild-smoke:
+    name: Arch Linux · PKGBUILD smoke test
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Arch build and runtime dependencies
+        run: pacman -Syu --noconfirm --needed base-devel cmake ninja qt6-base qt6-svg mesa libegl git
+
+      - name: Point the PKGBUILD at the checked-out commit
+        run: |
+          set -Eeuox pipefail
+          trap 'status=$?; echo "::error title=Arch fixture setup failed::line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
+          source_worktree="$GITHUB_WORKSPACE/packaging/aur/phy104-smoke-checkout"
+          source_repo="$GITHUB_WORKSPACE/packaging/aur/phy104-smoke-source.git"
+          mkdir -p "$source_worktree"
+          tar -C "$GITHUB_WORKSPACE" \
+            --exclude='./.git' \
+            --exclude='./packaging/aur/phy104-smoke-checkout' \
+            --exclude='./packaging/aur/phy104-smoke-source.git' \
+            -cf - . | tar -x -C "$source_worktree"
+          git -C "$source_worktree" init -q
+          git config --global --add safe.directory "$source_worktree"
+          git -C "$source_worktree" config user.name "PHY104 CI"
+          git -C "$source_worktree" config user.email "ci@example.invalid"
+          git -C "$source_worktree" add -A
+          git -C "$source_worktree" commit -qm "Package smoke-test source"
+          pkgver="$(sed -n 's/^pkgver=//p' packaging/aur/PKGBUILD)"
+          test -n "$pkgver"
+          git -C "$source_worktree" tag "v$pkgver"
+          git clone --bare "$source_worktree" "$source_repo"
+          sed -i "s|git+https://github.com/movdy2/Physics_Optical_Assistant.git|git+file://$source_repo|" packaging/aur/PKGBUILD
+
+      - name: Build package as an unprivileged user
+        run: |
+          useradd --create-home --user-group builder
+          chown -R builder:builder "$GITHUB_WORKSPACE/packaging/aur"
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/aur' && makepkg --nodeps --noconfirm"
+
+      - name: Unpack package and launch the packaged app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -Eeuox pipefail
+          trap 'status=$?; echo "::error title=Arch package smoke failed::line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
+          pkgname="$(sed -n 's/^pkgname=//p' packaging/aur/PKGBUILD)"
+          pkgver="$(sed -n 's/^pkgver=//p' packaging/aur/PKGBUILD)"
+          pkgrel="$(sed -n 's/^pkgrel=//p' packaging/aur/PKGBUILD)"
+          package="packaging/aur/${pkgname}-${pkgver}-${pkgrel}-x86_64.pkg.tar.zst"
+          test -s "$package"
+          package_root=/tmp/phy104-arch-package
+          rm -rf "$package_root"
+          mkdir -p "$package_root"
+          bsdtar -xf "$package" -C "$package_root"
+          app="$package_root/usr/bin/PHY104OpticalAssistant"
+          if [ ! -x "$app" ]; then
+            package_contents="$(bsdtar -tf "$package" | tr '\n' ' ')"
+            echo "::error title=Arch package binary missing::Archive entries: $package_contents"
+            find "$package_root" -maxdepth 5 -type f -print
+            exit 1
+          fi
+          test -s "$package_root/usr/bin/data/formulas.json"
+          ldd "$app" | tee /tmp/phy104-ldd.txt
+          if grep -q 'not found' /tmp/phy104-ldd.txt; then
+            echo "::error title=Arch package::The packaged application has unresolved shared libraries."
+            exit 1
+          fi
+          install -d -o builder -g builder /tmp/phy104-arch-smoke
+          set +e
+          launch_output="$(su builder -c "QT_QPA_PLATFORM=offscreen '$app' --screenshots /tmp/phy104-arch-smoke" 2>&1)"
+          launch_status=$?
+          set -e
+          if [ "$launch_status" -ne 0 ]; then
+            echo "$launch_output"
+            while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              echo "::error title=Arch app launch::$line"
+            done <<< "$launch_output"
+            exit "$launch_status"
+          fi
+          if [ ! -s /tmp/phy104-arch-smoke/dashboard_arabic.png ]; then
+            echo "::error title=Arch package smoke::The packaged app did not create the Arabic dashboard screenshot."
+            ls -la /tmp/phy104-arch-smoke
+            exit 1
+          fi
 
   arch-appimage-smoke:
     name: Arch Linux · AppImage smoke test
@@ -164,7 +284,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-linux-appimage
           path: dist
@@ -185,27 +305,30 @@ jobs:
           chmod +x "$appimage"
           mkdir -p build/smoke-arch
           set +e
-          output="$("$appimage" --screenshots build/smoke-arch 2>&1)" || true
+          output="$("$appimage" --screenshots build/smoke-arch 2>&1)"
           status=$?
           set -e
           if [ "$status" -ne 0 ]; then
             printf '%s\n' "$output" | tail -n 25 | while IFS= read -r line; do
               line="${line//'%'/'%25'}"
-              echo "::warning title=AppImage on Arch::$line"
+              echo "::error title=AppImage on Arch::$line"
             done
-            echo "::warning title=Arch smoke::AppImage exited with status $status (non-fatal)"
+            echo "::error title=Arch smoke::AppImage exited with status $status"
+            exit "$status"
           fi
           if [ ! -s build/smoke-arch/dashboard_arabic.png ]; then
-            echo "::warning title=Arch smoke::AppImage did not create the Arabic dashboard screenshot (non-fatal)"
+            echo "::error title=Arch smoke::AppImage did not create the Arabic dashboard screenshot"
+            ls -la build/smoke-arch
+            exit 1
           fi
 
   windows-installer:
     name: Windows · x64 · installer and portable ZIP
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -246,7 +369,7 @@ jobs:
 
       - name: Upload build logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-logs-windows
           path: |
@@ -272,7 +395,7 @@ jobs:
           $data = Join-Path $PWD "build\src\Release\data"
           Copy-Item $exe $stage
           Copy-Item $data (Join-Path $stage "data") -Recurse
-          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime (Join-Path $stage "PHY104OpticalAssistant.exe")
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime --sql (Join-Path $stage "PHY104OpticalAssistant.exe")
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path (Join-Path $stage "Qt6Widgets.dll"))) { throw "Qt runtime was not deployed" }
           if (!(Test-Path (Join-Path $stage "platforms\qwindows.dll"))) { throw "Windows Qt platform plugin was not deployed" }
@@ -303,7 +426,7 @@ jobs:
             throw "Windows installer was not created"
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: |
@@ -315,30 +438,75 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux-appimage, windows-installer]
+    needs: [linux-appimage, windows-installer, arch-pkgbuild-smoke, arch-appimage-smoke]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA256 checksums for release assets
+      - name: Verify release assets and generate SHA-256 checksums
+        shell: bash
         run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          expected=(
+            "PHY104OpticalAssistant-${version}-Windows-x64-Setup.exe"
+            "PHY104OpticalAssistant-${version}-Windows-x64-portable.zip"
+            "PHY104OpticalAssistant-${version}-Linux-x86_64.AppImage"
+          )
+          for asset in "${expected[@]}"; do
+            if [[ ! -s "release-assets/$asset" ]]; then
+              echo "::error title=Missing release asset::$asset"
+              exit 1
+            fi
+          done
+          asset_count=$(find release-assets -maxdepth 1 -type f | wc -l)
+          if [[ "$asset_count" -ne "${#expected[@]}" ]]; then
+            echo "::error title=Unexpected release assets::Expected exactly ${#expected[@]} packages, found $asset_count"
+            find release-assets -maxdepth 1 -type f -print
+            exit 1
+          fi
           cd release-assets
-          sha256sum * > SHA256SUMS.txt
+          sha256sum "${expected[@]}" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Create release with app packages
+      - name: Create or refresh release assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release-assets/* \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            release_notes="$(gh release view "$tag" --json body --jq .body)"
+            marker="Refreshed packages for $tag"
+            if ! grep -Fq "$marker" <<< "$release_notes"; then
+              release_notes+=$'\n\n### Refreshed packages for '"$tag"$'\n'
+              release_notes+=$'- Rebuilt Linux AppImage and Windows installer/portable ZIP from the updated source.\n'
+              release_notes+=$'- Refreshed Notes/sidebar workflow, scientific keypad with curated PHY104 variables, and experiment UI fixes.\n'
+              release_notes+=$'- Replaced SHA256SUMS.txt to match the refreshed downloads.\n'
+            fi
+            printf '%s\n' "$release_notes" > release-notes-updated.md
+            gh release upload "$tag" release-assets/* --clobber
+            gh release edit "$tag" --title "$tag" --notes-file release-notes-updated.md
+          else
+            notes_file="docs/releases/${tag#v}.md"
+            if [[ -s "$notes_file" ]]; then
+              gh release create "$tag" release-assets/* \
+                --title "$tag" \
+                --verify-tag \
+                --notes-file "$notes_file"
+            else
+              gh release create "$tag" release-assets/* \
+                --title "$tag" \
+                --verify-tag \
+                --generate-notes
+            fi
+          fi

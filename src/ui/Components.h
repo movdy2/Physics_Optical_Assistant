@@ -11,6 +11,7 @@ class QHBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QToolButton;
 class QVBoxLayout;
 
 namespace phy104 {
@@ -21,7 +22,8 @@ class Panel : public QFrame {
 public:
     explicit Panel(const QString& title, const QString& meta = QString(), QWidget* parent = nullptr);
     QVBoxLayout* body() const;
-    void setMeta(const QString& meta);
+    void addHeaderWidget(QWidget* widget);
+    void setMeta(const QString& meta, const QString& tooltip = QString());
     void setTitle(const QString& title);
 private:
     QLabel* m_title;
@@ -46,6 +48,7 @@ public:
     void setUnit(const QString& unit);
     QString unit() const;
     void setSpinner(bool enabled, double step = 1.0);   // ▲▼ arrows
+    void setPasteButtonVisible(bool visible);
     void setShowPlus(bool on) { m_plus = on; }
     bool showsPlus() const { return m_plus; }          // "+30.00" for signed quantities
     void setError(bool on, const QString& message = QString());
@@ -65,6 +68,7 @@ private:
     void step(int direction);
 
     QLineEdit* m_edit;
+    QFrame* m_shell;
     QLabel* m_unit;
     QWidget* m_arrows;
     QPushButton* m_pasteBtn;
@@ -94,14 +98,14 @@ class ModeTabs : public QWidget {
 public:
     explicit ModeTabs(const QStringList& labels, QWidget* parent = nullptr);
     int current() const;
-    void setCurrent(int index);
+    void setCurrent(int index, bool notify = false);
 signals:
     void currentChanged(int index);
 private:
     QButtonGroup* m_group;
 };
 
-/// One calculation register: title + mode, numbered lines, big result, footer.
+/// Calculation register with a prominent answer and collapsible calculation details and notes.
 class RegisterView : public QFrame {
     Q_OBJECT
 public:
@@ -109,9 +113,26 @@ public:
     void setRegister(const LcdRegister& reg);
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 private:
     void updateTextAlignment();
+    void updateWrappedLabelHeights();
     QVBoxLayout* m_layout;
+    bool m_detailsExpanded = false;
+};
+
+/// Native-theme result card. Result math is kept LTR while surrounding UI may be RTL.
+class ResultCard : public QFrame {
+    Q_OBJECT
+public:
+    explicit ResultCard(QWidget* parent = nullptr);
+    void setRegister(const LcdRegister& result);
+private:
+    QLabel* m_title;
+    QLabel* m_caption;
+    QLabel* m_value;
+    QLabel* m_details;
+    QToolButton* m_detailsToggle = nullptr;
 };
 
 /// Short explanatory card (amber title) or error card (red).
@@ -128,6 +149,9 @@ private:
 
 /// Caption above a field: vertical widget (small muted label + field).
 QWidget* labeled(const QString& label, QWidget* field);
+
+/// Consistent sidebar group for controls that change what a diagram displays.
+QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent = nullptr);
 
 /// Removes and deletes every child item of a layout.
 void clearLayout(QLayout* layout);

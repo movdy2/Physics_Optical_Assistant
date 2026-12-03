@@ -3,6 +3,7 @@
 #include <QFont>
 #include <QObject>
 #include <QStringList>
+#include <QList>
 
 class QApplication;
 class QLineEdit;
@@ -10,13 +11,14 @@ class QWidget;
 
 namespace phy104 {
 
-/// Gruvbox theme colors shared by the application.
+/// Shared semantic colors for the selectable application palettes.
 struct Theme {
     bool dark = true;
 
     // surfaces
-    QColor bg, sidebar, titleBar, card, cardHover, input, canvas, grid, border;
-    QColor surface, surfaceHover;
+    QColor bg, bgPage, sidebar, titleBar, card, cardHover, input, canvas, grid, border, borderCard;
+    QColor surface, surfaceHover, headerButtonBorder;
+    QColor placeholder, okDot, badDot;
 
     // text
     QColor text, muted, dim;
@@ -35,13 +37,37 @@ struct Theme {
 
     static Theme gruvboxDark();
     static Theme gruvboxLight();
+    static Theme nordDark();
+    static Theme nordLight();
+    static Theme catppuccinLatte();
+    static Theme catppuccinFrappe();
+    static Theme catppuccinMacchiato();
+    static Theme catppuccinMocha();
+    static Theme draculaDark();
+    static Theme draculaLight();
+    static Theme tokyoNightDark();
+    static Theme tokyoNightLight();
+    static Theme solarizedDark();
+    static Theme solarizedLight();
 };
 
-/// Loads the bundled UI, Arabic fallback, and mono fonts, applies palette + style sheet,
-/// and announces theme changes.
+/// Descriptive metadata bundled beside each palette's semantic colors.
+struct ThemeDefinition {
+    QString id;
+    QString family;
+    QString label;
+    int order = 0;
+    bool dark = true;
+};
+
+/// Loads bundled palettes, applies the shared widget stylesheet, and announces theme changes.
 class ThemeManager : public QObject {
     Q_OBJECT
 public:
+    /// Palette metadata loaded from the same bundled JSON files as the colors.
+    static QList<ThemeDefinition> availableThemes();
+    /// Validate every bundled palette and report a useful error on malformed data.
+    static bool validateThemeData(QString* error = nullptr);
     static ThemeManager& instance();
 
     static void loadFonts();                       // call once, before creating widgets
@@ -50,19 +76,25 @@ public:
     static QStringList uiFontFamilies() { return {uiFont(), "Noto Sans Arabic", "DejaVu Sans", "Segoe UI", "Arial"}; }
     static QString monoFont() { return "JetBrains Mono"; }
 
-    /// Apply a theme to the application.
-    /// @param dark true = Gruvbox dark, false = Gruvbox light
+    /// Apply a theme to the application. The bool overload changes the current palette family.
+    /// @param dark true = dark appearance, false = light appearance
     void apply(QApplication& app, bool dark);
-
-    /// Set the application layout direction based on the active language.
-    /// Call this whenever the user toggles between English and Arabic.
-    static void setLayoutDirectionForLanguage(bool isArabic);
+    /// Apply one of the selectable named palettes; the ID is persisted between launches.
+    void apply(QApplication& app, const QString& themeId);
 
     const Theme& theme() const { return m_theme; }
     bool isDark() const { return m_theme.dark; }
 
     /// The theme chosen in the last run (saved by apply(); read by main() before the UI is built).
     static bool storedDarkTheme();
+    static QString themeId();
+
+    /// User-selected scale mode: "auto", "100", "125", or "150" percent.
+    static QString uiScaleMode();
+    static void setUiScaleMode(const QString& mode);
+    /// Current effective UI scale; Auto delegates native display scaling to Qt.
+    static qreal uiScaleFactor();
+    static int scaled(int logicalPixels);
 
 signals:
     void themeChanged();

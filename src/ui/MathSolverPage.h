@@ -8,6 +8,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QShowEvent;
 
 namespace phy104 {
 class AppContext;
@@ -22,21 +23,24 @@ public:
     /// The current result as plain text, e.g. "0.5236" or "1.5708"
     QString resultText() const;
 
+protected:
+    void showEvent(QShowEvent* event) override;
+
 private slots:
     void calculate();
     void clearAll();
     void toggleAngleMode(bool degrees);
-    void onCopyResult();
     void refreshHistory();
 
 private:
+    void refreshInputPlaceholderPalette();
+
     MathCalculator m_calc;
     QLineEdit* m_input = nullptr;
     QLabel* m_result = nullptr;
     QLabel* m_status = nullptr;
     QLabel* m_historyEmpty = nullptr;
     QPushButton* m_angleButton = nullptr;
-    QPushButton* m_copyBtn = nullptr;
     QPushButton* m_historyClear = nullptr;
     QListWidget* m_historyList = nullptr;
     CalculatorKeypad* m_keypad = nullptr;

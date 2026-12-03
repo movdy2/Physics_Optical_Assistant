@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PHY104 Optical Assistant
+Comment=Offline optics lab notebook and simulator
+Exec=PHY104OpticalAssistant
+Icon=phy104-optical-assistant
+Terminal=false
+Categories=Education;Science;
