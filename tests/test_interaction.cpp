@@ -1243,9 +1243,10 @@ private slots:
         QVERIFY(parallelRay && lens->showParallelRay());
         controlsScroll->ensureWidgetVisible(parallelRay);
         QApplication::processEvents();
-        click(parallelRay);
+        parallelRay->click();
+        QVERIFY(!parallelRay->isChecked());
         QVERIFY(!lens->showParallelRay());
-        click(parallelRay);
+        parallelRay->click();
         QVERIFY(lens->showParallelRay());
         QVERIFY(!lens->isAncestorOf(rayControls));
         auto* mirrorRayControls = m_app->lenses->findChild<QWidget*>(QStringLiteral("mirrorDiagramOptions"));
@@ -1268,9 +1269,10 @@ private slots:
             QVERIFY(mirrorParallel && mirror->showParallelRay());
             lensesControlsScroll->ensureWidgetVisible(mirrorParallel);
             QApplication::processEvents();
-            click(mirrorParallel);
+            mirrorParallel->click();
+            QVERIFY(!mirrorParallel->isChecked());
             QVERIFY(!mirror->showParallelRay());
-            click(mirrorParallel);
+            mirrorParallel->click();
             QVERIFY(mirror->showParallelRay());
             testedDetailedMirrorToggle = true;
             break;
