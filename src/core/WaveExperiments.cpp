@@ -584,10 +584,12 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
         c.curve.reserve(401);
         for (int k = 0; k <= 400; ++k) {
             const double t = c.xMax * k / 400.0;
-            c.curve.push_back({t, thinFilmReflectance(t, 1.0, in.n, in.n2, in.lambdaNm, in.thetaDeg)});
+            // The axis is thickness at the chosen λ, and the curve is the transmitted intensity 1 − R,
+            // so it passes through the marker. (It used to plot R itself under the I_t label.)
+            c.curve.push_back({t, 1.0 - thinFilmReflectance(t, 1.0, in.n, in.n2, in.lambdaNm, in.thetaDeg)});
         }
         c.marker = {{in.thicknessNm, trans}};
-        c.legend = std::string("I_t = 1 − R(λ)   ● t = ") + num(in.thicknessNm) + " nm";
+        c.legend = std::string("I_t = ") + tFormula + std::string("   ● t = ") + num(in.thicknessNm) + " nm";
         return out;
     }
     LcdRegister a;
