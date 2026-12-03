@@ -3,6 +3,8 @@
 #include "FormulaEngine.h"
 #include "FormulaManager.h"
 #include "JsonRepositories.h"
+#include "data/SqliteSettings.h"
+#include "data/SqliteUserStore.h"
 #include "SolverEngine.h"
 #include "ui/AppContext.h"
 #include "ui/BasePage.h"
@@ -22,10 +24,17 @@
 #include "ui/ThickLensPage.h"
 
 #include <QFileInfo>
+#include <stdexcept>
 
 namespace phy104 {
 
 App::App(const Paths& paths) {
+    const QString userDataDir = QFileInfo(paths.sessionFile).absolutePath();
+    const QString userDatabasePath = userDataDir + "/user_data.sqlite3";
+    SqliteSettings::setDatabasePath(userDatabasePath);
+    QString settingsError;
+    if (!SqliteSettings::initialize(&settingsError))
+        throw std::runtime_error((QStringLiteral("Could not migrate preferences: ") + settingsError).toStdString());
     const QString d = paths.dataDir;
 
     // ---- data layer
@@ -45,8 +54,14 @@ App::App(const Paths& paths) {
     m_solver = std::make_shared<SolverEngine>(constantsRepo.loadAll());
     for (const auto& w : m_engine->warnings()) dataWarnings << QString::fromStdString(w);
 
+    const QString legacyStudyNotesPath = userDataDir + "/study_hub_notes.json";
+    auto sqliteStore = std::make_unique<SqliteUserStore>(userDatabasePath, paths.sessionFile, legacyStudyNotesPath);
+    if (!sqliteStore->isReady())
+        throw std::runtime_error((QStringLiteral("Could not open the user-data database: ") + sqliteStore->errorString()).toStdString());
+    IStudyHubNotesStore* studyNotesStore = sqliteStore.get();
+    std::unique_ptr<ISessionStore> sessionStore = std::move(sqliteStore);
     m_context = std::make_unique<AppContext>(presetsRepo.load(), referenceRepo.loadAll(), referenceRepo.unitDiscipline(),
-                                             std::make_unique<JsonSessionStore>(paths.sessionFile), "optics_lab.phy");
+                                             std::move(sessionStore), "user_data.sqlite3");
 
     // ---- presentation layer: the order is the sidebar order of the Figma design
     m_window = std::make_unique<MainWindow>(m_context.get());
@@ -74,13 +89,15 @@ App::App(const Paths& paths) {
     m_window->addPage("Newton's Rings", "circle-dot", newton);                              // 10
     thickLens = new ThickLensPage(m_context.get());
     m_window->addPage("Thick Lens & Aberration", "aperture", thickLens);                    // 11
+    photometry = new PhotometryPage(m_context.get());
+    m_window->addPage("Photometry & Inverse-Square Law", "sun", photometry);                 // 12
     notes = new NotesPage(m_context.get(), keyboardRepo.scientific());
     const int notesIndex = m_window->addPage("Notes", "notebook-pen", notes);             // standalone Notes shortcut
     equationLab = new EquationLabPage(m_context.get(), keyboardRepo.scientific());
     m_window->addPage("Equation Lab", "square-function", equationLab);
     diagrams = new DiagramsPage;
-    const QString studyHubNotes = QFileInfo(paths.sessionFile).absolutePath() + "/study_hub_notes.json";
-    studyHub = new StudyHubPage(studyHubRepo.loadAll(), studyNotesRepo.loadAll(), m_context.get(), diagrams, studyHubNotes);
+    studyHub = new StudyHubPage(studyHubRepo.loadAll(), studyNotesRepo.loadAll(), m_context.get(), diagrams,
+                                studyNotesStore, userDatabasePath);
     m_window->addPage("Study Hub", "book-open", studyHub);                                // chapters, notes, setups
     solver = new SolverPage(m_engine, m_manager, m_solver, m_context.get());
     m_window->addPage("Formula Solver", "sigma", solver);
@@ -88,9 +105,10 @@ App::App(const Paths& paths) {
     m_window->addPage("Calculator", "calculator", calculator);
     exportPage = new ExportPage(m_context.get());
     const int exportIndex = m_window->addPage("Export", "download", exportPage);
+    m_window->hideNavEntry("Export");  // export remains available from Dashboard and page actions, not as a sidebar shortcut
     reportPage = new ReportPage(m_context.get(), exportPage);
     exportPage->setReportPage(reportPage);
-    reportPage->setSources({refraction, lenses, prisms, wave, polarization, singleSlit, grating, thinFilm, michelson, newton, thickLens});
+    reportPage->setSources({refraction, lenses, prisms, wave, polarization, singleSlit, grating, thinFilm, michelson, newton, thickLens, photometry});
     dashboard->setNotesPage(notesIndex);
     dashboard->setExportPage(exportIndex);
 

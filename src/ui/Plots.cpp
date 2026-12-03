@@ -4,6 +4,8 @@
 
 #include <QFontMetricsF>
 #include <QPainter>
+#include <QPainterPath>
+#include <QSizePolicy>
 
 #include <algorithm>
 #include <cmath>
@@ -13,9 +15,79 @@ namespace {
 QString displayText(const QString& source) {
     return LanguageManager::instance().text(source);
 }
+
+QStringList wrapText(const QFontMetricsF& metrics, const QString& source, int maxWidth) {
+    const QString normalized = source.simplified();
+    if (normalized.isEmpty()) return {};
+    const int width = std::max(1, maxWidth);
+    QStringList lines;
+    QString current;
+    const QStringList words = normalized.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (const QString& word : words) {
+        const QString candidate = current.isEmpty() ? word : current + QLatin1Char(' ') + word;
+        if (metrics.horizontalAdvance(candidate) <= width) {
+            current = candidate;
+            continue;
+        }
+        if (!current.isEmpty()) {
+            lines << current;
+            current.clear();
+        }
+        if (metrics.horizontalAdvance(word) <= width) {
+            current = word;
+            continue;
+        }
+        QString chunk;
+        for (const QChar ch : word) {
+            if (!chunk.isEmpty() && metrics.horizontalAdvance(chunk + ch) > width) {
+                lines << chunk;
+                chunk.clear();
+            }
+            chunk += ch;
+        }
+        current = chunk;
+    }
+    if (!current.isEmpty()) lines << current;
+    return lines;
+}
+
+void drawIsolatedText(QPainter& painter, const QPointF& baseline, const QString& value) {
+    bool containsArabic = false;
+    for (const QChar ch : value) {
+        const ushort code = ch.unicode();
+        if ((code >= 0x0600 && code <= 0x08FF) || (code >= 0xFB50 && code <= 0xFEFF)) {
+            containsArabic = true;
+            break;
+        }
+    }
+    if (containsArabic) {
+        QString isolated;
+        bool inLtrRun = false;
+        for (const QChar ch : value) {
+            const ushort code = ch.unicode();
+            const bool isArabic = (code >= 0x0600 && code <= 0x08FF) || (code >= 0xFB50 && code <= 0xFEFF);
+            if (!isArabic && !inLtrRun) {
+                isolated.append(QChar(ushort(0x2066))); // LRI: keep Latin/math runs ordered inside RTL labels
+                inLtrRun = true;
+            } else if (isArabic && inLtrRun) {
+                isolated.append(QChar(ushort(0x2069))); // PDI
+                inLtrRun = false;
+            }
+            isolated.append(ch);
+        }
+        if (inLtrRun) isolated.append(QChar(ushort(0x2069)));
+        painter.drawText(baseline, isolated);
+        return;
+    }
+    const QFontMetricsF fm(painter.font());
+    const QRectF bounds(baseline.x(), baseline.y() - fm.ascent(), fm.horizontalAdvance(value) + 2.0, fm.height() + 1.0);
+    painter.drawText(bounds, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextForceLeftToRight, value);
+}
 } // namespace
 
 GridCanvas::GridCanvas(QWidget* parent) : QWidget(parent) {
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setAttribute(Qt::WA_OpaquePaintEvent);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
 }
 
@@ -23,19 +95,44 @@ void GridCanvas::paintEvent(QPaintEvent*) {
     const Theme& t = ThemeManager::instance().theme();
     QPainter p(this);
     if (m_antialiased)
-        p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+        p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
     p.fillRect(rect(), t.canvas);
-    p.setPen(QPen(t.grid, 1));
-    for (int x = 0; x < width(); x += 36) p.drawLine(x, 0, x, height());
-    for (int y = 0; y < height(); y += 36) p.drawLine(0, y, width(), y);
+
+    if (m_backgroundGrid) {
+        constexpr int minorSpacing = 24;
+        constexpr int majorSpacing = minorSpacing * 5;
+        QPainterPath minorLines, majorLines;
+        for (int x = minorSpacing; x < width(); x += minorSpacing) {
+            QPainterPath& path = (x % majorSpacing == 0) ? majorLines : minorLines;
+            path.moveTo(x + 0.5, 0);
+            path.lineTo(x + 0.5, height());
+        }
+        for (int y = minorSpacing; y < height(); y += minorSpacing) {
+            QPainterPath& path = (y % majorSpacing == 0) ? majorLines : minorLines;
+            path.moveTo(0, y + 0.5);
+            path.lineTo(width(), y + 0.5);
+        }
+        QColor minor = t.grid;
+        minor.setAlpha(t.dark ? 92 : 112);
+        QColor major = t.grid;
+        major.setAlpha(t.dark ? 145 : 160);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(minor, 0.8));
+        p.drawPath(minorLines);
+        p.setPen(QPen(major, 1.0));
+        p.drawPath(majorLines);
+    }
+
+    const QRectF area(rect());
     p.save();
-    paintDiagram(p, QRectF(rect()));
+    p.setClipRect(area, Qt::IntersectClip);
+    paintDiagram(p, area);
     p.restore();
 }
 
 // ---------------------------------------------------------------------------------- LineChart
 LineChart::LineChart(QWidget* parent) : QWidget(parent) {
-    setMinimumHeight(170);
+    setMinimumHeight(132);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
 }
 
@@ -71,45 +168,109 @@ void LineChart::paintEvent(QPaintEvent*) {
     p.fillRect(rect(), t.canvas);
 
     QFont mono(ThemeManager::monoFont());
-    mono.setPixelSize(9);
+    mono.setPixelSize(ThemeManager::scaled(9));
     p.setFont(mono);
     const QFontMetricsF fm(mono);
 
-    const QRectF plot(46, 24, width() - 46 - 18, height() - 24 - 44);
+    const double plotWidth = std::max(1.0, double(width() - 64));
+    const double legendLeft = 46.0;
+    const double legendWidth = std::max(1.0, double(width()) - legendLeft - 10.0);
+    struct LegendDrawItem { QStringList lines; bool marker = false; };
+    QList<LegendDrawItem> legendItems;
+    int legendLineCount = 0;
+    auto addLegendItem = [&](const QString& source, bool marker) {
+        if (source.isEmpty()) return;
+        const int textWidth = std::max(1, static_cast<int>(std::floor(legendWidth - (marker ? 24.0 : 0.0))));
+        QStringList lines = wrapText(fm, displayText(source), textWidth);
+        if (lines.isEmpty()) return;
+        legendLineCount += static_cast<int>(lines.size());
+        legendItems.push_back({lines, marker});
+    };
+    for (const QString& item : m_legend) addLegendItem(item, true);
+    addLegendItem(m_caption, false);
+
+    const QStringList yLabelLines = wrapText(fm, displayText(m_yLabel), std::max(1, width() - 16));
+    const QStringList xLabelLines = wrapText(fm, displayText(m_xLabel), static_cast<int>(std::floor(plotWidth)));
+    const int lineHeight = std::max(12, static_cast<int>(std::ceil(fm.height())) + 2);
+    const int xLineCount = std::max(1, static_cast<int>(xLabelLines.size()));
+    const int lowerReserve = legendLineCount > 0
+        ? 54 + (xLineCount + legendLineCount - 2) * lineHeight
+        : 42 + (xLineCount - 1) * lineHeight;
+    const int plotTop = 12 + std::max(1, static_cast<int>(yLabelLines.size())) * lineHeight;
+    const QRectF plot(46, plotTop,
+                      std::max(1.0, static_cast<double>(width() - 64)),
+                      std::max(1.0, static_cast<double>(height() - plotTop - lowerReserve)));
     auto X = [&](double x) { return plot.left() + (x - m_xMin) / (m_xMax - m_xMin) * plot.width(); };
     auto Y = [&](double y) { return plot.bottom() - (y - m_yMin) / (m_yMax - m_yMin) * plot.height(); };
 
-    const QString yLabel = displayText(m_yLabel);
-    const QString xLabel = displayText(m_xLabel);
-    p.setPen(t.dim);
-    p.drawText(QPointF(8, 14), yLabel);
-    p.drawText(QPointF(plot.right() - fm.horizontalAdvance(xLabel), plot.bottom() + 36), xLabel);
+    p.setPen(t.muted);
+    for (int i = 0; i < yLabelLines.size(); ++i)
+        drawIsolatedText(p, QPointF(8, 14 + i * lineHeight), yLabelLines[i]);
+    for (int i = 0; i < xLabelLines.size(); ++i) {
+        const QString& line = xLabelLines[i];
+        drawIsolatedText(p, QPointF(plot.right() - fm.horizontalAdvance(line), plot.bottom() + 30 + i * lineHeight), line);
+    }
 
-    for (const ChartRegion& r : m_regions) {                              // shaded regions first (under the grid)
+    for (const ChartRegion& r : m_regions) {                              // shaded regions behind the data
         QColor fill = r.color.isValid() ? r.color : t.amber;
         fill.setAlpha(34);
         p.fillRect(QRectF(X(r.x0), plot.top(), X(r.x1) - X(r.x0), plot.height()), fill);
         if (!r.label.isEmpty()) {
             p.setPen(r.color.isValid() ? r.color : t.amber);
-            p.drawText(QPointF(X(r.x0) + 8, plot.top() + 28), displayText(r.label));
+            drawIsolatedText(p, QPointF(X(r.x0) + 8, plot.top() + 28), displayText(r.label));
         }
     }
     p.setPen(QPen(t.border, 1));
-    for (int i = 0; i <= m_xTicks; ++i) {                                 // vertical grid + x tick labels
-        const double v = m_xMin + (m_xMax - m_xMin) * i / m_xTicks;
-        p.setPen(QPen(t.grid.lighter(115), 1));
-        p.drawLine(QPointF(X(v), plot.top()), QPointF(X(v), plot.bottom()));
-        p.setPen(t.dim);
-        const QString s = QString::number(v, 'f', m_xDec);
-        p.drawText(QPointF(X(v) - fm.horizontalAdvance(s) / 2, plot.bottom() + 14), s);
+    const int xDivisions = std::max(1, m_xTicks);
+    double widestXTick = 1.0;
+    for (int i = 0; i <= xDivisions; ++i) {
+        const double value = m_xMin + (m_xMax - m_xMin) * i / xDivisions;
+        widestXTick = std::max(widestXTick, fm.horizontalAdvance(QString::number(value, 'f', m_xDec)));
     }
-    for (int i = 0; i <= m_yTicks; ++i) {                                 // horizontal grid + y tick labels
-        const double v = m_yMin + (m_yMax - m_yMin) * i / m_yTicks;
-        p.setPen(QPen(t.grid.lighter(115), 1));
-        p.drawLine(QPointF(plot.left(), Y(v)), QPointF(plot.right(), Y(v)));
+    const int xLabelSlots = std::max(1, static_cast<int>(plot.width() / (widestXTick + 8.0)));
+    const int xStride = std::max(1, static_cast<int>(std::ceil(double(xDivisions) / xLabelSlots)));
+    for (int i = 0; i <= xDivisions; ++i) {                               // thin tick labels to prevent overlap
+        if (i % xStride != 0 && i != xDivisions) continue;
+        const double value = m_xMin + (m_xMax - m_xMin) * i / xDivisions;
         p.setPen(t.dim);
-        const QString s = QString::number(v, 'f', m_yDec);
-        p.drawText(QPointF(plot.left() - 6 - fm.horizontalAdvance(s), Y(v) + 3), s);
+        const QString label = QString::number(value, 'f', m_xDec);
+        drawIsolatedText(p, QPointF(X(value) - fm.horizontalAdvance(label) / 2.0, plot.bottom() + 14), label);
+    }
+    const int yDivisions = std::max(1, m_yTicks);
+    const int yLabelSlots = std::max(1, static_cast<int>(plot.height() / (fm.height() + 4.0)));
+    const int yStride = std::max(1, static_cast<int>(std::ceil(double(yDivisions) / yLabelSlots)));
+    for (int i = 0; i <= yDivisions; ++i) {                               // thin tick labels to prevent overlap
+        if (i % yStride != 0 && i != yDivisions) continue;
+        const double value = m_yMin + (m_yMax - m_yMin) * i / yDivisions;
+        p.setPen(t.dim);
+        const QString label = QString::number(value, 'f', m_yDec);
+        drawIsolatedText(p, QPointF(plot.left() - 6 - fm.horizontalAdvance(label), Y(value) + 3), label);
+    }
+    if (m_backgroundGrid) {
+        constexpr int subdivisionsPerTick = 5;
+        const int xSubdivisions = xDivisions * subdivisionsPerTick;
+        const int ySubdivisions = yDivisions * subdivisionsPerTick;
+        QPainterPath minorGrid, majorGrid;
+        for (int i = 1; i < xSubdivisions; ++i) {
+            const qreal x = plot.left() + plot.width() * i / xSubdivisions;
+            QPainterPath& path = (i % subdivisionsPerTick == 0) ? majorGrid : minorGrid;
+            path.moveTo(x + 0.5, plot.top());
+            path.lineTo(x + 0.5, plot.bottom());
+        }
+        for (int i = 1; i < ySubdivisions; ++i) {
+            const qreal y = plot.top() + plot.height() * i / ySubdivisions;
+            QPainterPath& path = (i % subdivisionsPerTick == 0) ? majorGrid : minorGrid;
+            path.moveTo(plot.left(), y + 0.5);
+            path.lineTo(plot.right(), y + 0.5);
+        }
+        QColor minorColor = t.grid;
+        minorColor.setAlpha(t.dark ? 58 : 78);
+        QColor majorColor = t.grid;
+        majorColor.setAlpha(t.dark ? 106 : 128);
+        p.setPen(QPen(minorColor, 0.8));
+        p.drawPath(minorGrid);
+        p.setPen(QPen(majorColor, 1.0));
+        p.drawPath(majorGrid);
     }
     p.setPen(QPen(t.border, 1));
     p.setBrush(Qt::NoBrush);
@@ -126,7 +287,7 @@ void LineChart::paintEvent(QPaintEvent*) {
         p.drawLine(QPointF(plot.left(), Y(h.y)), QPointF(plot.right(), Y(h.y)));
         p.setPen(t.muted);
         const QString label = displayText(h.label);
-        p.drawText(QPointF(plot.right() - 8 - fm.horizontalAdvance(label), Y(h.y) - 6), label);
+        drawIsolatedText(p, QPointF(plot.right() - 8 - fm.horizontalAdvance(label), Y(h.y) - 6), label);
     }
     for (const ChartVLine& v : m_vlines) {
         p.setPen(QPen(v.color.isValid() ? v.color : t.text, 1.4, Qt::DashLine));
@@ -176,7 +337,7 @@ void LineChart::paintEvent(QPaintEvent*) {
         p.setPen(v.color.isValid() ? v.color : t.text);
         const QString label = displayText(v.label);
         const double lw = fm.horizontalAdvance(label);
-        p.drawText(QPointF(std::min(plot.right() - lw, std::max(plot.left(), X(v.x) - lw / 2)), v.labelAtTop ? plot.top() - 6 : plot.bottom() - 18), label);
+        drawIsolatedText(p, QPointF(std::min(plot.right() - lw, std::max(plot.left(), X(v.x) - lw / 2)), v.labelAtTop ? plot.top() - 6 : plot.bottom() - 18), label);
     }
     for (const ChartPoint& pt : m_points) {
         const QColor col = pt.color.isValid() ? pt.color : t.sage;
@@ -210,24 +371,25 @@ void LineChart::paintEvent(QPaintEvent*) {
             p.setPen(t.text);
             const QString label = displayText(pt.label);
             const double lw = fm.horizontalAdvance(label);
-            p.drawText(QPointF(std::min(plot.right() - lw - 4, X(pt.x) + 10), Y(pt.y) - 8), label);
+            drawIsolatedText(p, QPointF(std::min(plot.right() - lw - 4, X(pt.x) + 10), Y(pt.y) - 8), label);
         }
     }
 
-    // legend
-    double x = plot.left();
-    const double y = height() - 8;
-    for (const QString& item : m_legend) {
-        const QString label = displayText(item);
-        p.setPen(Qt::NoPen);
-        p.setBrush(t.sage);
-        p.drawEllipse(QPointF(x + 3, y - 3), 3, 3);
-        p.setPen(t.muted);
-        p.drawText(QPointF(x + 12, y), label);
-        x += 18 + fm.horizontalAdvance(label) + 14;
+    // Legend items occupy their own wrapped rows below the x-axis title; every label stays visible.
+    double legendY = plot.bottom() + 30 + (xLineCount - 1) * lineHeight + 16;
+    for (const LegendDrawItem& item : legendItems) {
+        for (int line = 0; line < item.lines.size(); ++line) {
+            if (item.marker && line == 0) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(t.sage);
+                p.drawEllipse(QPointF(legendLeft + 3.0, legendY - 3.0), 3.0, 3.0);
+            }
+            p.setPen(t.muted);
+            const double indent = item.marker ? (line == 0 ? 12.0 : 24.0) : 0.0;
+            drawIsolatedText(p, QPointF(legendLeft + indent, legendY), item.lines[line]);
+            legendY += lineHeight;
+        }
     }
-    p.setPen(t.muted);
-    p.drawText(QPointF(x, y), displayText(m_caption));
 }
 
 } // namespace phy104

@@ -6,11 +6,13 @@
 #include <QComboBox>
 #include <QEvent>
 #include <QFile>
+#include <QGuiApplication>
 #include <QGroupBox>
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLayout>
 #include <QRegularExpression>
 #include <QSet>
 #include <QVector>
@@ -18,7 +20,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QPlainTextEdit>
-#include <QSettings>
+#include "SqliteSettings.h"
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QTabBar>
@@ -35,8 +37,8 @@
 namespace phy104 {
 namespace {
 
-QSettings* languageSettings() {
-    static QSettings settings("PHY104", "PHY104OpticalAssistant");
+SqliteSettings* languageSettings() {
+    static SqliteSettings settings;
     return &settings;
 }
 
@@ -48,7 +50,7 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Lenses & Mirrors"), QStringLiteral("العدسات والمرايا")},
         {QStringLiteral("Prisms"), QStringLiteral("الموشورات")},
         {QStringLiteral("Wave Interference (Double-Slit)"), QStringLiteral("تداخل الموجات (الشق المزدوج)")},
-        {QStringLiteral("Wave Interference"), QStringLiteral("تداخل الموجات")},
+        {QStringLiteral("Wave Interference"), QStringLiteral("تداخل الموجات (الشق المزدوج)")},
         {QStringLiteral("Polarization (Malus & Brewster)"), QStringLiteral("الاستقطاب (مالوس وبروستر)")},
         {QStringLiteral("Single-Slit Diffraction"), QStringLiteral("حيود الشق الواحد")},
         {QStringLiteral("Diffraction Grating"), QStringLiteral("محزوز الحيود")},
@@ -56,7 +58,37 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Michelson Interferometry"), QStringLiteral("تداخل ميكلسون")},
         {QStringLiteral("Newton's Rings"), QStringLiteral("حلقات نيوتن")},
         {QStringLiteral("Thick Lens & Aberration"), QStringLiteral("العدسة السميكة والزيغ")},
+        {QStringLiteral("Photometry & Inverse-Square Law"), QStringLiteral("قياس الضوء وقانون التربيع العكسي")},
+        {QStringLiteral("Point-source illuminance, detector angle and ambient light."), QStringLiteral("استضاءة مصدر نقطي وزاوية الكاشف والضوء المحيط.")},
+        {QStringLiteral("Illuminance from a point source at a tilted detector"), QStringLiteral("الاستضاءة من مصدر نقطي عند كاشف مائل")},
+        {QStringLiteral("Point source / detector geometry"), QStringLiteral("هندسة المصدر النقطي والكاشف")},
+        {QStringLiteral("Illuminance vs source distance"), QStringLiteral("الاستضاءة مقابل بُعد المصدر")},
+        {QStringLiteral("Luminous intensity · I"), QStringLiteral("شدة الإضاءة · I")},
+        {QStringLiteral("Source-to-detector distance · r"), QStringLiteral("المسافة بين المصدر والكاشف · r")},
+        {QStringLiteral("Incidence from detector normal · θ"), QStringLiteral("زاوية السقوط من عمود الكاشف · θ")},
+        {QStringLiteral("Ambient illuminance · Eₐ"), QStringLiteral("استضاءة الخلفية · Eₐ")},
+        {QStringLiteral("Inverse square · normal"), QStringLiteral("التربيع العكسي · سقوط عمودي")},
+        {QStringLiteral("Tilt + ambient"), QStringLiteral("ميل وخلفية ضوئية")},
+        {QStringLiteral("How to use — Photometry"), QStringLiteral("طريقة الاستخدام — قياس الضوء")},
+        {QStringLiteral("distance r (m)"), QStringLiteral("المسافة r (م)")},
+        {QStringLiteral("illuminance E (lx)"), QStringLiteral("الاستضاءة E (لوكس)")},
+        {QStringLiteral("Total (source + ambient)"), QStringLiteral("الإجمالي (المصدر + الخلفية)")},
+        {QStringLiteral("Source only"), QStringLiteral("المصدر فقط")},
+        {QStringLiteral("POINT SOURCE / ILLUMINANCE"), QStringLiteral("مصدر نقطي / استضاءة")},
+        {QStringLiteral("detector"), QStringLiteral("الكاشف")},
+        {QStringLiteral("normal"), QStringLiteral("العمود المقام")},
+        {QStringLiteral("ILLUMINANCE AT DETECTOR"), QStringLiteral("الاستضاءة عند الكاشف")},
+        {QStringLiteral("TOTAL ILLUMINANCE · E"), QStringLiteral("الاستضاءة الكلية · E")},
+        {QStringLiteral("INVERSE-SQUARE CHECK"), QStringLiteral("تحقق قانون التربيع العكسي")},
+        {QStringLiteral("SOURCE-ONLY RATIO · 2r / r"), QStringLiteral("نسبة المصدر فقط · 2r / r")},
+        {QStringLiteral("E = I cos(θ) / r² + Eₐ"), QStringLiteral("E = I cos(θ) / r² + Eₐ")},
+        {QStringLiteral("Esource ∝ 1/r²"), QStringLiteral("مساهمة المصدر ∝ 1/r²")},
+        {QStringLiteral("At 2r: Esource becomes Esource/4"), QStringLiteral("عند 2r: تصبح مساهمة المصدر ربع قيمتها")},
+        {QStringLiteral("For a point source, the source contribution falls with the square of distance. Doubling r makes that contribution one quarter; a constant ambient background is added afterward and therefore does not itself follow the inverse-square law."), QStringLiteral("في المصدر النقطي، تتناقص مساهمة المصدر مع مربع المسافة. مضاعفة r تجعل هذه المساهمة ربع قيمتها؛ أما استضاءة الخلفية الثابتة فتُضاف لاحقًا ولا تتبع قانون التربيع العكسي.")},
+        {QStringLiteral("For a point source, E = I cos(θ)/r² + Eₐ. I is luminous intensity in the detector direction, θ is measured from the detector normal, and Eₐ is a separately measured ambient contribution. Require I ≥ 0, r > 0, 0° ≤ θ ≤ 90°, and Eₐ ≥ 0."), QStringLiteral("للمصدر النقطي، E = I cos(θ)/r² + Eₐ. تمثل I شدة الإضاءة باتجاه الكاشف، وتقاس θ من عمود الكاشف، وتمثل Eₐ مساهمة استضاءة الخلفية المقاسة بصورة مستقلة. يشترط I ≥ 0 و r > 0 و 0° ≤ θ ≤ 90° و Eₐ ≥ 0.")},
         {QStringLiteral("Notes"), QStringLiteral("الملاحظات")},
+        {QStringLiteral("# Lab notes\n\n## Refraction & TIR\n\n### Snell's law\n- $n₁ sin θ₁ = n₂ sin θ₂$\n- compare the fitted index with the reference value\n\n#### Exam warning\nAngles are measured from the normal, not from the surface.\n"),
+         QStringLiteral("# ملاحظات المختبر\n\n## الانكسار والانعكاس الكلي الداخلي\n\n### قانون سنيل\n- $n₁ sin θ₁ = n₂ sin θ₂$\n- قارن معامل الانكسار المستخرج بالقيمة المرجعية\n\n#### تنبيه للاختبار\nتُقاس الزوايا من العمود المقام، لا من السطح.\n")},
         {QStringLiteral("Equation Lab"), QStringLiteral("مختبر المعادلات")},
         {QStringLiteral("Study Hub"), QStringLiteral("مركز الدراسة")},
         {QStringLiteral("Formula Solver"), QStringLiteral("محلّل المعادلات")},
@@ -90,6 +122,11 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("⌨ Keyboard"), QStringLiteral("⌨ لوحة المفاتيح")},
         {QStringLiteral("☾ Dark"), QStringLiteral("☾ داكن")},
         {QStringLiteral("☀ Light"), QStringLiteral("☀ فاتح")},
+        {QStringLiteral("Save diagnostics…"), QStringLiteral("حفظ التشخيصات…")},
+        {QStringLiteral("Save diagnostic report"), QStringLiteral("حفظ تقرير التشخيص")},
+        {QStringLiteral("Toggle dark and light theme"), QStringLiteral("التبديل بين المظهر الداكن والفاتح")},
+        {QStringLiteral("Switch between dark and light themes."), QStringLiteral("التبديل بين المظهر الداكن والفاتح.")},
+        {QStringLiteral("Save a privacy-conscious report to attach to a bug report."), QStringLiteral("حفظ تقرير دعم لا يتضمن المحتوى الشخصي لإرفاقه ببلاغ عن خطأ.")},
         {QStringLiteral("Send to Notes"), QStringLiteral("إرسال إلى الملاحظات")},
 
         {QStringLiteral("Save"), QStringLiteral("حفظ")},
@@ -109,9 +146,11 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Reset parameters"), QStringLiteral("إعادة ضبط القيم")},
         {QStringLiteral("Calculate && Simulate"), QStringLiteral("احسب وحاكِ")},
         {QStringLiteral("Calculate & Simulate"), QStringLiteral("احسب وحاكِ")},
+        {QStringLiteral("Calculate and simulate experiment"), QStringLiteral("حساب التجربة ومحاكاتها")},
         {QStringLiteral("Calculate &&\nSimulate"), QStringLiteral("احسب وحاكِ")},
         {QStringLiteral("Send to\nNotes"), QStringLiteral("إرسال إلى\nالملاحظات")},
         {QStringLiteral("Solve"), QStringLiteral("حل")},
+        {QStringLiteral("Solved"), QStringLiteral("تم الحل")},
         {QStringLiteral("Clear"), QStringLiteral("مسح")},
         {QStringLiteral("Generate summary"), QStringLiteral("إنشاء ملخص")},
         {QStringLiteral("Close (Esc)"), QStringLiteral("إغلاق (Esc)")},
@@ -124,8 +163,8 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("AUTOSAVED"), QStringLiteral("حُفظ تلقائيًا")},
         {QStringLiteral("Review formula references, record observations and export your measured data."), QStringLiteral("راجع مراجع المعادلات، وسجّل الملاحظات، وصدّر بيانات القياس.")},
         {QStringLiteral("No saved calculations yet: press Calculate & Simulate"), QStringLiteral("لا توجد حسابات محفوظة بعد: اضغط «احسب وحاكِ».")},
-        {QStringLiteral("Open any of the 11 experiment screens"), QStringLiteral("افتح أيًا من شاشات التجارب الإحدى عشرة")},
-        {QStringLiteral("Browse all 11"), QStringLiteral("استعراض التجارب الـ11")},
+        {QStringLiteral("Open any of the 12 experiment screens"), QStringLiteral("افتح أيًا من شاشات التجارب الاثنتي عشرة")},
+        {QStringLiteral("Browse all 12"), QStringLiteral("استعراض التجارب الـ12")},
         {QStringLiteral("Your optical bench / choose an experiment or resume a saved run"), QStringLiteral("منضدتك البصرية / اختر تجربة أو استأنف تشغيلًا محفوظًا")},
         {QStringLiteral("EXPERIMENTS"), QStringLiteral("التجارب")},
         {QStringLiteral("Geometrical & wave optics"), QStringLiteral("البصريات الهندسية والموجية")},
@@ -136,7 +175,7 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("EXPERIMENT MODULES"), QStringLiteral("وحدات التجارب")},
         {QStringLiteral("Recent export"), QStringLiteral("آخر تصدير")},
         {QStringLiteral("No export yet"), QStringLiteral("لا يوجد تصدير بعد")},
-        {QStringLiteral("The file you export last is remembered here and in the .phy session."), QStringLiteral("يُحفظ آخر ملف تصدير هنا وفي جلسة .phy.")},
+        {QStringLiteral("The file you export last is remembered here and in your SQLite session database."), QStringLiteral("يُحفظ آخر ملف تصدير هنا وفي قاعدة بيانات الجلسة SQLite.")},
         {QStringLiteral("No data series yet"), QStringLiteral("لا توجد سلاسل بيانات بعد")},
         {QStringLiteral("Every experiment page publishes its data series while you type, so this list fills up as you work."), QStringLiteral("تنشر كل صفحة تجربة سلسلة بياناتها أثناء إدخال القيم، وستمتلئ هذه القائمة مع العمل.")},
         {QStringLiteral("Run a calculation on an experiment page: its table is published here automatically."), QStringLiteral("أجرِ حسابًا في صفحة تجربة لنشر جدولها هنا تلقائيًا.")},
@@ -226,6 +265,12 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Lens type"), QStringLiteral("نوع العدسة")},
         {QStringLiteral("Mirror type"), QStringLiteral("نوع المرآة")},
         {QStringLiteral("Experiment controls"), QStringLiteral("عناصر التحكم بالتجربة")},
+        {QStringLiteral("Controls"), QStringLiteral("عناصر التحكم")},
+        {QStringLiteral("Diagram"), QStringLiteral("المخطط")},
+        {QStringLiteral("Results"), QStringLiteral("النتائج")},
+        {QStringLiteral("Calculation details and notes"), QStringLiteral("تفاصيل الحساب والملاحظات")},
+        {QStringLiteral("Expand to view the supporting calculations and notes."), QStringLiteral("وسّع لعرض خطوات الحساب والملاحظات الداعمة.")},
+
         {QStringLiteral("Incident medium"), QStringLiteral("الوسط الساقط")},
         {QStringLiteral("Transmitted medium"), QStringLiteral("الوسط النافذ")},
         {QStringLiteral("Refractive index · n₁"), QStringLiteral("معامل الانكسار · n₁")},
@@ -253,10 +298,9 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Standard uncertainty (1σ). Enter 0 to treat this quantity as exact."), QStringLiteral("عدم اليقين المعياري (1σ). أدخل 0 لاعتبار هذه الكمية دقيقة.")},
         {QStringLiteral("Independent standard uncertainties; enter 0 when a value is treated as exact."), QStringLiteral("حالات عدم اليقين المعيارية مستقلة؛ أدخل 0 عندما تُعد القيمة دقيقة.")},
         {QStringLiteral("Measurement uncertainties · 1σ"), QStringLiteral("حالات عدم اليقين في القياس · 1σ")},
+        {QStringLiteral("Expand to enter independent 1σ measurement uncertainties. Leave at 0 to treat inputs as exact."), QStringLiteral("افتح هذا القسم لإدخال حالات عدم اليقين المعيارية المستقلة عند 1σ. اترك القيمة 0 للتعامل مع المدخلات كقيم دقيقة.")},
         {QStringLiteral("Reset parameters"), QStringLiteral("إعادة ضبط القيم")},
         {QStringLiteral("Restore the last-valid value, then calculate again."), QStringLiteral("استعادة آخر قيمة صحيحة ثم إعادة الحساب.")},
-        {QStringLiteral("Enter a number or expression."), QStringLiteral("أدخل رقمًا أو تعبيرًا.")},
-        {QStringLiteral("Enter numbers only (for example 1.5 or 0.5*mm)"), QStringLiteral("أدخل أرقامًا فقط (مثل 1.5 أو 0.5*mm)")},
         {QStringLiteral("Nothing to send yet: calculate first"), QStringLiteral("لا يوجد ما يُرسل بعد؛ أجرِ الحساب أولًا")},
         {QStringLiteral("Regression analysis"), QStringLiteral("تحليل الانحدار")},
         {QStringLiteral("Results / Snell's law"), QStringLiteral("النتائج / قانون سنيل")},
@@ -278,7 +322,7 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Focal length per wavelength"), QStringLiteral("البعد البؤري لكل طول موجي")},
         {QStringLiteral("No data series yet"), QStringLiteral("لا توجد سلاسل بيانات بعد")},
         {QStringLiteral("CSV, Excel and PDF reports / Prepare complete data files or a formatted laboratory report"), QStringLiteral("تقارير CSV وExcel وPDF / أنشئ ملفات بيانات كاملة أو تقريرًا مخبريًا منسقًا")},
-        {QStringLiteral("The file you export last is remembered here and in the .phy session."), QStringLiteral("يُحفظ آخر ملف تصدير هنا وفي جلسة .phy.")},
+        {QStringLiteral("The file you export last is remembered here and in your SQLite session database."), QStringLiteral("يُحفظ آخر ملف تصدير هنا وفي قاعدة بيانات الجلسة SQLite.")},
         {QStringLiteral("Units are shown alongside their fields"), QStringLiteral("تظهر الوحدات بجانب حقولها")},
         {QStringLiteral("Page actions"), QStringLiteral("إجراءات الصفحة")},
         {QStringLiteral("Session saved"), QStringLiteral("تم حفظ الجلسة")},
@@ -286,9 +330,8 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Nothing to compare yet: press Calculate & Simulate on two settings and they appear here."), QStringLiteral("لا توجد بيانات للمقارنة بعد: اضغط «احسب وحاكِ» لإعدادين لتظهر هنا.")},
         {QStringLiteral("These runs carry no sweep data (they were saved by an older version of the session file)."), QStringLiteral("لا تحتوي هذه التشغيلات على بيانات مسح (حُفظت بإصدار أقدم من ملف الجلسة).")},
         {QStringLiteral("Nothing to compare yet"), QStringLiteral("لا توجد بيانات للمقارنة بعد")},
-        {QStringLiteral("Enter a number or expression."), QStringLiteral("أدخل رقمًا أو تعبيرًا.")},
         {QStringLiteral("Search by name or ID…"), QStringLiteral("ابحث بالاسم أو المعرّف…")},
-        {QStringLiteral("Browse all 11"), QStringLiteral("استعراض التجارب الـ11")},
+        {QStringLiteral("Browse all 12"), QStringLiteral("استعراض التجارب الـ12")},
         {QStringLiteral("Keyboard · closed"), QStringLiteral("لوحة المفاتيح · مغلقة")},
         {QStringLiteral("Keyboard · open"), QStringLiteral("لوحة المفاتيح · مفتوحة")},
         {QStringLiteral("LaTeX · math mode"), QStringLiteral("LaTeX · وضع الرياضيات")},
@@ -300,7 +343,7 @@ const QHash<QString, QString>& arabicCatalog() {
         {QStringLiteral("Export data"), QStringLiteral("تصدير البيانات")},
         {QStringLiteral("Calculator"), QStringLiteral("الحاسبة")},
         {QStringLiteral("Formula Solver"), QStringLiteral("محلّل المعادلات")},
-        {QStringLiteral("Browse all 11"), QStringLiteral("استعراض التجارب الـ11")},
+        {QStringLiteral("Browse all 12"), QStringLiteral("استعراض التجارب الـ12")},
         {QStringLiteral("Polarization"), QStringLiteral("الاستقطاب")},
         {QStringLiteral("Thin lens"), QStringLiteral("عدسة رقيقة")},
         {QStringLiteral("Converging lens"), QStringLiteral("عدسة مجمِّعة")},
@@ -533,19 +576,23 @@ LanguageManager& LanguageManager::instance() {
     return manager;
 }
 
+void LanguageManager::applyLayoutDirection() {
+    QGuiApplication::setLayoutDirection(isArabic() ? Qt::RightToLeft : Qt::LeftToRight);
+}
+
 void LanguageManager::install(QApplication& app) {
     if (m_app && m_app != &app) m_app->removeEventFilter(this);
     m_app = &app;
     const QString saved = languageSettings()->value("ui/language", "en").toString().toLower();
     m_language = saved == "ar" ? UiLanguage::Arabic : UiLanguage::English;
     app.installEventFilter(this);
-    app.setLayoutDirection(isArabic() ? Qt::RightToLeft : Qt::LeftToRight);
+    applyLayoutDirection();
 }
 
 void LanguageManager::setLanguage(UiLanguage language) {
     m_language = language;
     languageSettings()->setValue("ui/language", isArabic() ? "ar" : "en");
-    if (m_app) m_app->setLayoutDirection(isArabic() ? Qt::RightToLeft : Qt::LeftToRight);
+    applyLayoutDirection();
 }
 
 QString LanguageManager::text(const QString& source) const {
@@ -645,6 +692,9 @@ void LanguageManager::translateWidget(QWidget* widget) {
         update(group, "title", group->title(), [group](const QString& v) { group->setTitle(v); });
     update(widget, "windowTitle", widget->windowTitle(), [widget](const QString& v) { widget->setWindowTitle(v); });
     update(widget, "toolTip", widget->toolTip(), [widget](const QString& v) { widget->setToolTip(v); });
+    update(widget, "accessibleName", widget->accessibleName(), [widget](const QString& v) { widget->setAccessibleName(v); });
+    const QString accessibleSource = widget->property("accessibleNameSourceKey").toString();
+    if (!accessibleSource.isEmpty()) widget->setAccessibleName(text(accessibleSource));
 
     if (auto* edit = qobject_cast<QLineEdit*>(widget))
         update(edit, "placeholder", edit->placeholderText(), [edit](const QString& v) { edit->setPlaceholderText(v); });
@@ -655,10 +705,13 @@ void LanguageManager::translateWidget(QWidget* widget) {
         // Only the untouched app-provided starter note is eligible for localization. Once the
         // student edits it, the flag is cleared and their authored content is never rewritten.
         if (edit->property("i18nBuiltinContent").toBool()) {
-            update(edit, "plainText", edit->toPlainText(), [edit](const QString& v) {
+            const QString source = edit->property("i18nBuiltinSource").toString();
+            const QString translated = text(source.isEmpty() ? edit->toPlainText() : source);
+            edit->setProperty("i18nBuiltinLastText", translated);
+            if (translated != edit->toPlainText()) {
                 const QSignalBlocker blocker(edit);
-                edit->setPlainText(v);
-            });
+                edit->setPlainText(translated);
+            }
         }
     }
 
@@ -760,7 +813,7 @@ void LanguageManager::translateWidget(QWidget* widget) {
 
 void LanguageManager::apply(QWidget* root) {
     if (!root) return;
-    if (m_app) m_app->setLayoutDirection(isArabic() ? Qt::RightToLeft : Qt::LeftToRight);
+    applyLayoutDirection();
     root->setLayoutDirection(isArabic() ? Qt::RightToLeft : Qt::LeftToRight);
     m_applying = true;
     translateWidget(root);
@@ -771,6 +824,7 @@ void LanguageManager::apply(QWidget* root) {
     }
     m_applying = false;
     root->updateGeometry();
+    if (QLayout* layout = root->layout()) layout->activate();
     root->update();
 }
 

@@ -41,5 +41,12 @@ if(TARGET phy104_ui)
     phy104_enable_warnings(test_interaction)
     target_compile_definitions(test_interaction PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")
     add_test(NAME interaction_tests COMMAND test_interaction)
-    set_tests_properties(interaction_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+    # Real-window interactions are slowest under ASan/UBSan; allow the instrumented suite to complete.
+    set(interaction_test_timeout 600)
+    if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
+        set(interaction_test_timeout 1800)
+    endif()
+    set_tests_properties(interaction_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        TIMEOUT ${interaction_test_timeout})
 endif()

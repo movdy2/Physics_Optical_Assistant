@@ -12,6 +12,7 @@
 #include "ui/LanguageManager.h"
 #include "ui/SolverPage.h"
 #include "ui/ThemeManager.h"
+#include "data/SqliteSettings.h"
 
 #include <QApplication>
 #include <QDir>
@@ -107,14 +108,19 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QCoreApplication::setApplicationVersion(QStringLiteral(PHY104_APP_VERSION));
+    const QString userDatabasePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/user_data.sqlite3";
+    phy104::SqliteSettings::setDatabasePath(userDatabasePath);
+    QString settingsError;
+    if (!phy104::SqliteSettings::initialize(&settingsError)) {
+        QMessageBox::critical(nullptr, "PHY104 Optical Assistant", "Could not load preferences: " + settingsError);
+        return 1;
+    }
     phy104::LanguageManager::instance().install(app);
     phy104::ThemeManager::loadFonts();
     phy104::ThemeManager::instance().apply(app, phy104::ThemeManager::storedDarkTheme());   // as last time
 
-    // --- RTL layout direction for Arabic UI ---
-    const bool isArabic = (phy104::LanguageManager::instance().language() == phy104::UiLanguage::Arabic);
-    phy104::ThemeManager::instance().setLayoutDirectionForLanguage(isArabic);
-    // Numeric inputs and formula widgets keep forced LTR via C++ (Components.cpp, MathSolverPage.cpp, SolverPage.cpp)
+    // LanguageManager sets the global direction before any pages are constructed and on each language switch.
+    // Numeric inputs and formula widgets keep forced LTR via C++ (Components.cpp, MathSolverPage.cpp, SolverPage.cpp).
 
     try {
         phy104::App application({QCoreApplication::applicationDirPath() + "/data",
@@ -124,9 +130,6 @@ int main(int argc, char* argv[]) {
                                  "Problems found in the data files:\n- " + application.dataWarnings.join("\n-"));
 
         phy104::MainWindow& window = application.window();
-        QObject::connect(&window, &phy104::MainWindow::themeToggled,
-                         [&app](bool dark) { phy104::ThemeManager::instance().apply(app, dark); });
-
         const qsizetype shot = app.arguments().indexOf("--screenshots");
         if (shot >= 0 && shot + 1 < app.arguments().size()) {
             takeScreenshots(app, application, app.arguments().at(shot + 1));

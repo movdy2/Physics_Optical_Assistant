@@ -1,0 +1,65 @@
+# SQLite persistence migration plan
+
+## Scope and inventory
+
+Only user-authored state belongs in the new database. Bundled learning content remains JSON and is read-only at runtime.
+
+| Existing store | User data | Current behavior | Migration target |
+| --- | --- | --- | --- |
+| `optics_lab.phy` | Saved calculation runs and optional sweep data; current snapshots, LCD registers and any snapshot series; session Notes Markdown; Equation Lab equations; session number; most recent export record | Versioned JSON schema 1–7. Saves use `QSaveFile`; loading parses into a temporary `SessionLog` before replacing live state. Older schemas are rewritten in-place after load. | SQLite `session_metadata`, `session_runs`, `session_snapshots`, and `session_equations`, with `session_state.payload_json` retained as an atomic compatibility shadow. Preserve IDs, order, nullable/non-finite numeric values, text, and latest-export metadata. |
+| `study_hub_notes.json` | Chapter-keyed full note text and optional summary | Versioned JSON schema 1–2. Atomic save; malformed or unsupported files are rejected without replacing the in-memory notes. | `study_hub_notes(chapter_key PRIMARY KEY, text, summary)` table. |
+| `QSettings` (`PHY104/PHY104OpticalAssistant`) | Theme ID/dark setting, UI scale, interface language, last page, and per-experiment field values | Platform-native settings backend; experiment fields are written at window close and restored the first time a page opens. | A key/value `preferences` table preserves logical keys and primitive QVariant-compatible values. The QSettings source is imported once and left unchanged. |
+| `data/*.json` | None; shipped catalog/configuration | Read-only app resources/files: formulas, variables, constants, chapters, keyboard definitions, presets, reference topics, Study Hub content, and study-note catalog. | **Remain JSON.** No runtime write path was found; these files are content/configuration rather than user state. |
+
+The session and user-database paths are assembled in `src/main.cpp` and `src/App.cpp` under `QStandardPaths::AppDataLocation`; the legacy Study Hub note file is beside them. The preferences importer reads the old Qt organization/application settings scope once, while current preference reads and writes use the same SQLite database as sessions and personal notes.
+
+## First database version (implemented foundation)
+
+- SQLite is accessed through Qt's `QSQLITE` driver. Foreign keys are enabled, writes use prepared statements, WAL journaling and `synchronous=FULL` are requested, and schema versions 1–3 are recorded in `schema_migrations`. Version 2 adds the per-source import ledger; version 3 adds normalized session entities and migrates any existing SQLite session payload transactionally.
+- `session_state` keeps a transactional canonical JSON shadow for migration/recovery compatibility; `session_metadata`, `session_runs`, `session_snapshots`, and `session_equations` are the live session source of truth. Run IDs/order, sweep payloads, snapshots/registers, Markdown, equations, session number and latest export are reconstructed with parity against the version-1–7 JSON codec. Session rows and their JSON shadow update in the same transaction.
+- `study_hub_notes(chapter_key, text, summary)` is active from schema version 1 and receives a versioned, transactional one-time import tracked by `source_imports` in version 2. `preferences(key, value_json)` is wired through a QSettings-compatible adapter. The one-time QSettings import retains primitive QVariant type names and values (theme/language strings, booleans, page indices and numeric experiment fields); the source QSettings backend remains untouched.
+- A legacy `.phy` file is copied into a temporary file for parsing so the existing auto-upgrader can never rewrite the source. Only after it parses successfully is the canonical document inserted into SQLite in a transaction. Presence of the singleton session row makes retries idempotent. The original file is not removed or modified.
+- A malformed legacy session or notes file, unsupported future schema, corrupt SQLite file, or malformed stored preference fails closed (startup reports an error); it must not be interpreted as empty state and overwritten.
+- `SqliteUserStore::backupTo` uses SQLite's consistent `VACUUM INTO` snapshot, validates the copied database with `quick_check` and its schema version, and refuses to overwrite a destination. It is a storage API, not yet a user-facing restore workflow.
+
+Current tables and ownership are:
+
+```sql
+schema_migrations(version INTEGER PRIMARY KEY, applied_at_utc TEXT NOT NULL)
+session_state(id INTEGER PRIMARY KEY CHECK(id = 1), payload_json TEXT NOT NULL, updated_at_utc TEXT NOT NULL) -- compatibility shadow
+session_metadata(id INTEGER PRIMARY KEY CHECK(id = 1), session_number INTEGER NOT NULL, notes TEXT NOT NULL, last_export_json TEXT NOT NULL)
+session_runs(run_id INTEGER PRIMARY KEY, ordinal INTEGER NOT NULL UNIQUE, experiment TEXT NOT NULL, description TEXT NOT NULL, result TEXT NOT NULL, valid INTEGER NOT NULL, series_json TEXT NOT NULL)
+session_snapshots(experiment TEXT PRIMARY KEY, ordinal INTEGER NOT NULL UNIQUE, payload_json TEXT NOT NULL)
+session_equations(ordinal INTEGER PRIMARY KEY, equation TEXT NOT NULL)
+study_hub_notes(chapter_key TEXT PRIMARY KEY, text TEXT NOT NULL, summary TEXT NOT NULL)
+preferences(key TEXT PRIMARY KEY, value_json TEXT NOT NULL)
+source_imports(source_key TEXT PRIMARY KEY, imported_at_utc TEXT NOT NULL)
+```
+
+Session row writes, note replacement/import, and QSettings import each use transactions. `source_imports` records completed QSettings/Study Hub imports; a session row is the idempotency marker for `.phy`. The settings adapter records a QVariant type name alongside its JSON-compatible primitive value.
+
+## Normalized session schema (version 3)
+
+The live session uses stable run IDs plus ordinals, separate metadata/equation/snapshot tables, and JSON subdocuments only for complex snapshot and sweep structures. The previous singleton JSON document remains a shadow until normalized-read parity and restore behavior have been verified in CI. Version 3 migrates old singleton payloads into these tables in one transaction; future changes must use a new schema version.
+
+## One-time import and failure safety
+
+1. Open/create the SQLite database and apply schema migrations in one transaction at a time.
+2. Detect an import marker per source (`phy-session`, `study-hub-notes`, `qsettings`) so interrupted imports can be retried idempotently.
+3. Parse legacy files without modifying the source. The `.phy` codec runs against a private temporary copy so its existing schema-upgrade rewrite cannot mutate the original file.
+4. Import a complete source in a transaction. On any parse, constraint, or write failure, roll back and fail startup with the retained legacy source untouched; never replace it with an empty session.
+5. Verify source and target counts plus a canonical field-by-field comparison for representative fixtures before writing the import marker.
+6. Keep `.phy`, `study_hub_notes.json`, and QSettings untouched as point-in-time migration inputs until at least one released version has verified database reads/writes and an explicit restore path. They are not synchronized with later SQLite edits. Do not silently delete or rename them.
+7. Only after migration and compatibility tests are stable should application startup prefer SQLite. Keep an export/backup path and document the database location.
+
+## Progress and remaining work
+
+1. **Done:** Add a SQLite session store behind `ISessionStore` and a notes repository behind `IStudyHubNotesStore`; keep bundled JSON repositories read-only. Session state and personal Study Hub notes now use `user_data.sqlite3` in the per-user app-data directory. `.phy` and `study_hub_notes.json` are retained unchanged as point-in-time migration inputs (not ongoing backups).
+2. **Done:** Add an initial database schema/version ledger, transactional session and notes writes, startup imports, strict failure behavior, and regression tests for parity and byte-for-byte backup retention.
+3. **Done in this increment:** Move Study Hub personal notes to the SQLite `study_hub_notes` repository; transactionally import legacy notes schema versions 1–2 using a per-source marker; leave the JSON source untouched.
+4. **Done in this increment:** Migrate theme, UI scale, language, last-page and experiment-field preferences from QSettings to SQLite, preserving primitive QVariant types and leaving the QSettings source untouched.
+5. **Done in this increment:** Add a consistent, validated SQLite backup snapshot API that refuses overwrites; tests reopen the snapshot and check session and personal notes. **Remaining:** Add a user-facing restore workflow and document recovery procedures.
+6. **Done in this increment:** Compare every normalized session load against the compatibility shadow and reject mismatches; exercise the JSON session codec's migrations from `.phy` schemas 1–7; cover Study Hub notes schemas 1–2; and inject failed session/note writes to verify rollback. Tests also reject damaged normalized rows, a mismatched session shadow, truncated and future-version databases, and malformed stored preferences. SQLite-import tests now cover `.phy` source versions 1–7 and verify the original files remain byte-for-byte unchanged. **Remaining:** Inventory and cover the dynamic experiment-field preference keys, and extend normalization of complex sweep/snapshot subdocuments if SQL-level inspection requires it before considering legacy removal.
+7. Update user-data/backup/privacy documentation and smoke tests before removing any legacy write implementation. Bundled JSON content remains JSON.
+
+The SQLite cutover adds Qt Sql and deploys SQL plugins for Windows and AppImage packaging. QSettings is now import-only and remains untouched as a point-in-time migration source.

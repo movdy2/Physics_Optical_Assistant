@@ -4,8 +4,12 @@
 
 class QHBoxLayout;
 class QPushButton;
+class QResizeEvent;
+class QShowEvent;
 class QToolButton;
+class QTabWidget;
 class QVBoxLayout;
+class QWidget;
 
 namespace phy104 {
 
@@ -41,15 +45,36 @@ signals:
 protected:
     /// Controls (fixed width) | centre (stretch) | right column (fixed width), below the header.
     struct Columns { QVBoxLayout* left; QVBoxLayout* center; QVBoxLayout* right; };
-    Columns addThreeColumns(int leftWidth = 238, int rightWidth = 274);
+    /// Optionally switch experiment columns to Controls / Diagram / Results tabs on compact screens.
+    Columns addThreeColumns(int leftWidth = 280, int rightWidth = 274, bool responsive = false);
     QVBoxLayout* content() const { return m_content; }
+    /// Reduce shell whitespace for dense experiment workspaces while retaining the shared header.
+    void setCompactLayout();
 
     void setStatusInfo(const StatusInfo& info, bool paused);
+    void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
     AppContext* m_ctx;
 
 private:
+    void updateResponsiveColumns();
+    void setResponsiveColumns(bool compact);
+
     QVBoxLayout* m_content;
+    QVBoxLayout* m_root = nullptr;
+    QHBoxLayout* m_columnsLayout = nullptr;
+    QVBoxLayout* m_firstColumnLayout = nullptr;
+    QVBoxLayout* m_centerColumnLayout = nullptr;
+    QVBoxLayout* m_lastColumnLayout = nullptr;
+    QWidget* m_columnsHost = nullptr;
+    QWidget* m_firstColumn = nullptr;
+    QWidget* m_lastColumn = nullptr;
+    QWidget *m_controlsColumn = nullptr, *m_diagramColumn = nullptr, *m_resultsColumn = nullptr;
+    QWidget* m_centerColumn = nullptr;
+    QTabWidget* m_responsiveTabs = nullptr;
+    int m_firstColumnWidth = 0, m_lastColumnWidth = 0;
+    bool m_responsiveEnabled = false, m_responsiveActive = false;
     QPushButton* m_saveButton = nullptr;
     QToolButton* m_exportButton = nullptr;
     StatusInfo m_status;

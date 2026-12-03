@@ -3,16 +3,22 @@
 #include "AppContext.h"
 #include "Components.h"
 #include "OpticsCanvases.h"
+#include "ThemeManager.h"
 #include "PhysicsCalculator.h"
 #include "ThemeManager.h"
 #include "Uncertainty.h"
 
+#include <QBoxLayout>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFrame>
+#include <QGridLayout>
 #include <QLabel>
 #include <QHBoxLayout>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QSizePolicy>
+#include <QScrollArea>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -52,6 +58,41 @@ void niceRange(double lo, double hi, int intervals, double& outLo, double& outHi
     while (outHi < hi - 1e-9) { outHi += step; outLo = outHi - step * intervals; }
 }
 
+QWidget* addFoldout(QVBoxLayout* parent, const QString& title, QLayout* contents) {
+    auto* toggle = new QToolButton;
+    toggle->setObjectName("experimentFoldout");
+    toggle->setText(title);
+    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toggle->setArrowType(Qt::RightArrow);
+    toggle->setCheckable(true);
+    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* body = new QWidget;
+    body->setLayout(contents);
+    body->hide();
+    parent->addWidget(toggle);
+    parent->addWidget(body);
+    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
+        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        body->setVisible(expanded);
+    });
+    return body;
+}
+
+void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
+    QWidget* body = panel->body()->parentWidget();
+    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
+    Q_ASSERT(body && panelLayout);
+    panelLayout->removeWidget(body);
+
+    auto* scroll = new QScrollArea(panel);
+    scroll->setObjectName(objectName);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(body);
+    panelLayout->addWidget(scroll, 1);
+}
+
 QWidget* uncertaintyInputs(const std::vector<std::pair<QString, UnitField*>>& inputs) {
     auto* root = new QWidget;
     auto* layout = new QVBoxLayout(root);
@@ -62,6 +103,7 @@ QWidget* uncertaintyInputs(const std::vector<std::pair<QString, UnitField*>>& in
     toggle->setText("Measurement uncertainties · 1σ");
     toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     toggle->setArrowType(Qt::RightArrow);
+    toggle->setToolTip("Expand to enter independent 1σ measurement uncertainties. Leave at 0 to treat inputs as exact.");
     toggle->setCheckable(true);
     auto* editor = new QWidget;
     editor->setObjectName("uncertaintyInputs");
@@ -91,9 +133,10 @@ QWidget* uncertaintyInputs(const std::vector<std::pair<QString, UnitField*>>& in
 // ============================================================================ Refraction & TIR
 RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Refraction & TIR", "Snell's law and the critical angle", "Refraction & TIR", ctx, parent) {
-    auto cols = addThreeColumns();
+    auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
+    makePanelBodyScrollable(controls, "refractionControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Refraction", "TIR"});
@@ -129,16 +172,18 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     buildButtons(f, "SI units · angles in degrees");
 
     // ---- Preset scenarios ---
-    auto* presetLabel = new QLabel("Presets:");
-    presetLabel->setObjectName("fieldLabel");
-    f->addWidget(presetLabel);
-    auto* presetRow = new QHBoxLayout;
-    presetRow->setSpacing(4);
+    auto* presetGrid = new QGridLayout;
+    presetGrid->setHorizontalSpacing(6);
+    presetGrid->setVerticalSpacing(6);
+    presetGrid->setColumnStretch(0, 1);
+    presetGrid->setColumnStretch(1, 1);
+    int presetIndex = 0;
     auto makePreset = [&](const QString& label, double n1Val, double n2Val, double thetaVal, bool tir) {
         auto* b = new QPushButton(label);
         b->setObjectName("presetBtn");
+        b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(30);
+        b->setMinimumHeight(ThemeManager::scaled(30));
         connect(b, &QPushButton::clicked, this, [this, n1Val, n2Val, thetaVal, tir] {
             m_mode->setCurrent(tir ? 1 : 0);
             m_n1->setValue(n1Val, 2);
@@ -146,15 +191,17 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
             m_theta->setValue(thetaVal, 2);
             apply(false);
         });
-        presetRow->addWidget(b);
+        b->setMinimumWidth(0);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
+        ++presetIndex;
         return b;
     };
     (void)makePreset("Air→Glass · 30°", 1.0, 1.5, 30.0, false);
     (void)makePreset("Glass→Air · 30°", 1.5, 1.0, 30.0, false);
     (void)makePreset("TIR · 50°", 1.5, 1.0, 50.0, true);
     (void)makePreset("Water→Air · 45°", 1.333, 1.0, 45.0, false);
-    presetRow->addStretch(1);
-    f->addLayout(presetRow);
+    addFoldout(f, "Presets", presetGrid);
 
     m_canvasStack = new QStackedWidget;
     m_canvas = new RefractionCanvas;
@@ -165,7 +212,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     auto* refrHelpBtn = new QToolButton;
     refrHelpBtn->setText("?");
-    refrHelpBtn->setFixedSize(24, 24);
+    refrHelpBtn->setMinimumSize(24, 24);
     refrHelpBtn->setToolTip("How to use — Refraction & TIR");
     refrHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(refrHelpBtn, &QToolButton::clicked, this, [this] {
@@ -177,11 +224,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
             "<p><b>Chart:</b> regression of sin θ₂ vs sin θ₁ gives slope n₁/n₂. Error bars show 1σ uncertainty.</p>"
             "<p>Try setting n₁=1.5, n₂=1.0, θ₁=50° to see total internal reflection.</p>");
     });
-    auto* refrHelpBar = new QHBoxLayout;
-    refrHelpBar->setContentsMargins(0, 0, 0, 0);
-    refrHelpBar->addStretch(1);
-    refrHelpBar->addWidget(refrHelpBtn);
-    m_diagram->body()->addLayout(refrHelpBar);
+    m_diagram->addHeaderWidget(refrHelpBtn);
     m_diagram->body()->addWidget(m_canvasStack);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Regression analysis", "");
@@ -261,6 +304,7 @@ void RefractionPage::reset() {
 }
 
 void RefractionPage::apply(bool record) {
+    updateModeTexts();
     if (!readFields()) return;
     RefractionInput in;
     in.n1 = m_n1->value(); in.n2 = m_n2->value(); in.theta1 = m_theta->value();
@@ -355,13 +399,17 @@ void RefractionPage::apply(bool record) {
 // ============================================================================ Lenses & Mirrors
 LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Lenses & Mirrors", "Gaussian optics · real-is-positive sign convention", "Lenses & Mirrors", ctx, parent) {
-    auto cols = addThreeColumns();
+    auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
+    makePanelBodyScrollable(controls, "lensesControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Thin lens", "Mirror"});
     m_type = new QComboBox;
+    m_type->setAccessibleName("Lens or mirror type");
+    m_type->setProperty("persistentStateKey", QStringLiteral("Lens or mirror type"));
+    m_type->setProperty("accessibleNameSourceKey", QStringLiteral("Lens or mirror type"));
     m_f = new UnitField("cm");  m_f->setShowPlus(true);
     m_r = new UnitField("cm");  m_r->setShowPlus(true);
     m_s = new UnitField("cm");  m_s->setShowPlus(true);
@@ -395,21 +443,51 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_s->setToolTip("Object distance from the optical element in cm (real-is-positive convention).");
     f->addWidget(labeled("Object height · hₒ", m_h));
     m_h->setToolTip("Object height in cm. Sign indicates orientation (positive = upright).");
+
+    m_rayParallel = new QCheckBox("Parallel ray");
+    m_rayParallel->setChecked(true);
+    m_rayParallel->setObjectName("rayToggle");
+    m_rayParallel->setProperty("rayKind", "parallel");
+    m_rayFocal = new QCheckBox("Focal ray");
+    m_rayFocal->setChecked(true);
+    m_rayFocal->setObjectName("rayToggle");
+    m_rayFocal->setProperty("rayKind", "focal");
+    m_rayCenter = new QCheckBox("Center ray");
+    m_rayCenter->setChecked(true);
+    m_rayCenter->setObjectName("rayToggle");
+    m_rayCenter->setProperty("rayKind", "center");
+    m_lensRayControls = diagramOptions("lensDiagramOptions", {m_rayParallel, m_rayFocal, m_rayCenter});
+    f->addWidget(m_lensRayControls);
+
+    auto* mrayParallel = new QCheckBox("Parallel ray");
+    mrayParallel->setChecked(true);
+    mrayParallel->setObjectName("rayToggle");
+    mrayParallel->setProperty("rayKind", "parallel");
+    auto* mrayCenter = new QCheckBox("Center ray");
+    mrayCenter->setChecked(true);
+    mrayCenter->setObjectName("rayToggle");
+    mrayCenter->setProperty("rayKind", "center");
+    m_mirrorRayControls = diagramOptions("mirrorDiagramOptions", {mrayParallel, mrayCenter});
+    m_mirrorRayControls->hide();
+    f->addWidget(m_mirrorRayControls);
+
     f->addWidget(uncertaintyInputs({{"σ(f)", m_sigmaF}, {"σ(dₒ)", m_sigmaS}, {"σ(hₒ)", m_sigmaH}}));
     m_sigmaF->setToolTip("Standard uncertainty (1σ) on focal length. Enter 0 to treat as exact.");
     m_sigmaS->setToolTip("Standard uncertainty (1σ) on object distance. Enter 0 to treat as exact.");
     m_sigmaH->setToolTip("Standard uncertainty (1σ) on object height. Enter 0 to treat as exact.");
     // ---- Preset scenarios (Item 19) ----
-    auto* presetLabel = new QLabel("Presets:");
-    presetLabel->setObjectName("fieldLabel");
-    f->addWidget(presetLabel);
-    auto* presetRow = new QHBoxLayout;
-    presetRow->setSpacing(4);
+    auto* presetGrid = new QGridLayout;
+    presetGrid->setHorizontalSpacing(6);
+    presetGrid->setVerticalSpacing(6);
+    presetGrid->setColumnStretch(0, 1);
+    presetGrid->setColumnStretch(1, 1);
+    int presetIndex = 0;
     auto makePreset = [&](const QString& label, double fVal, double sVal, double hVal) {
         auto* b = new QPushButton(label);
         b->setObjectName("presetBtn");
+        b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(30);
+        b->setMinimumHeight(ThemeManager::scaled(30));
         connect(b, &QPushButton::clicked, this, [this, fVal, sVal, hVal] {
             m_syncing = true;
             m_f->setValue(fVal, 2);
@@ -418,7 +496,10 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
             m_syncing = false;
             apply(false);
         });
-        presetRow->addWidget(b);
+        b->setMinimumWidth(0);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
+        ++presetIndex;
         return b;
     };
     m_presetBeyond2f = makePreset("dₒ > 2f", 10.0, 30.0, 3.0);
@@ -426,7 +507,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_presetBetweenF2f = makePreset("f < dₒ < 2f", 10.0, 15.0, 3.0);
     m_presetAtF = makePreset("dₒ = f (no image)", 10.0, 10.0, 3.0);
     m_presetInsideF = makePreset("dₒ < f", 10.0, 5.0, 3.0);
-    f->addLayout(presetRow);
+    addFoldout(f, "Presets", presetGrid);
     buildButtons(f, "Real-is-positive. Distances measured from the optical element.");
 
     // centre: lens mode = lens + mirror comparison, mirror mode = one detailed mirror + chart
@@ -434,13 +515,14 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     auto* lensPage = new QWidget;
     auto* lp = new QVBoxLayout(lensPage);
     lp->setContentsMargins(0, 0, 0, 0);
-    lp->setSpacing(12);
+    lp->setSpacing(8);
     m_lens = new LensCanvas;
     m_lensPanel = new Panel("Thin lens / principal rays", "SCALE: cm");
     m_lensPanel->body()->setContentsMargins(0, 0, 0, 0);
+    m_lensPanel->body()->setSpacing(6);
     auto* lensHelpBtn = new QToolButton;
     lensHelpBtn->setText("?");
-    lensHelpBtn->setFixedSize(24, 24);
+    lensHelpBtn->setMinimumSize(24, 24);
     lensHelpBtn->setToolTip("How to use — Lenses & Mirrors");
     lensHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(lensHelpBtn, &QToolButton::clicked, this, [this] {
@@ -449,71 +531,36 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
             "<p><b>f:</b> focal length in cm. Positive = converging lens or concave mirror, negative = diverging.</p>"
             "<p><b>dₒ:</b> object distance from the optical element in cm.</p>"
             "<p><b>hₒ:</b> object height in cm.</p>"
-            "<p><b>Ray toggles:</b> show/hide the principal rays (parallel, focal, center).</p>"
+            "<p><b>Diagram options:</b> use the checkboxes in Experiment controls to show or hide the principal rays. The available rays follow the selected lens or mirror mode.</p>"
             "<p><b>Mirror mode:</b> shows a detailed concave mirror with R = 2f and image distance chart.</p>"
             "<p>Presets cover dₒ &gt; 2f, dₒ = 2f, f &lt; dₒ &lt; 2f, dₒ = f, and dₒ &lt; f cases.</p>");
     });
-    auto* lensHelpBar = new QHBoxLayout;
-    lensHelpBar->setContentsMargins(0, 0, 0, 0);
-    lensHelpBar->addStretch(1);
-    lensHelpBar->addWidget(lensHelpBtn);
-    m_lensPanel->body()->addLayout(lensHelpBar);
-    // ---- Principal-ray toggles for lens canvas (Item 18) ----
-    auto* lensRayBar = new QWidget;
-    auto* lensRayLayout = new QHBoxLayout(lensRayBar);
-    lensRayLayout->setContentsMargins(8, 4, 8, 4);
-    lensRayLayout->setSpacing(8);
-    m_rayParallel = new QCheckBox("Parallel ray");
-    m_rayParallel->setChecked(true);
-    m_rayParallel->setObjectName("rayToggle");
-    m_rayFocal = new QCheckBox("Focal ray");
-    m_rayFocal->setChecked(true);
-    m_rayFocal->setObjectName("rayToggle");
-    m_rayCenter = new QCheckBox("Center ray");
-    m_rayCenter->setChecked(true);
-    m_rayCenter->setObjectName("rayToggle");
+    m_lensPanel->addHeaderWidget(lensHelpBtn);
     connect(m_rayParallel, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowParallelRay(on); });
     connect(m_rayFocal, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowFocalRay(on); });
     connect(m_rayCenter, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowCenterRay(on); });
-    lensRayLayout->addWidget(m_rayParallel);
-    lensRayLayout->addWidget(m_rayFocal);
-    lensRayLayout->addWidget(m_rayCenter);
-    lensRayLayout->addStretch();
-    m_lensPanel->body()->addWidget(lensRayBar);
-    m_lensPanel->body()->addWidget(m_lens);
+    m_lensPanel->body()->addWidget(m_lens, 1);
     m_mirrorSmall = new MirrorCanvas;
     m_mirrorSmallPanel = new Panel("Spherical mirror / concave", "");
     m_mirrorSmallPanel->body()->setContentsMargins(0, 0, 0, 0);
-    m_mirrorSmallPanel->body()->addWidget(m_mirrorSmall);
+    m_mirrorSmallPanel->body()->setSpacing(6);
+    m_mirrorSmallPanel->body()->addWidget(m_mirrorSmall, 1);
     lp->addWidget(m_lensPanel, 1);
     lp->addWidget(m_mirrorSmallPanel, 1);
 
     auto* mirrorPage = new QWidget;
     auto* mp = new QVBoxLayout(mirrorPage);
     mp->setContentsMargins(0, 0, 0, 0);
-    mp->setSpacing(12);
+    mp->setSpacing(8);
     m_mirrorBig = new MirrorCanvas;
     m_mirrorBig->setDetailed(true);
-    // ---- Principal-ray toggles for mirror canvas (Item 18) ----
-    auto* mirrorRayBar = new QWidget;
-    auto* mirrorRayLayout = new QHBoxLayout(mirrorRayBar);
-    mirrorRayLayout->setContentsMargins(8, 4, 8, 4);
-    mirrorRayLayout->setSpacing(8);
-    auto* mrayParallel = new QCheckBox("Parallel ray");
-    mrayParallel->setChecked(true);
-    mrayParallel->setObjectName("rayToggle");
-    auto* mrayCenter = new QCheckBox("Center ray");
-    mrayCenter->setChecked(true);
-    mrayCenter->setObjectName("rayToggle");
+    // Keep mirror ray options in the same sidebar group as the lens ray controls.
     connect(mrayParallel, &QCheckBox::toggled, m_mirrorBig, [this](bool on) { m_mirrorBig->setShowParallelRay(on); });
     connect(mrayCenter, &QCheckBox::toggled, m_mirrorBig, [this](bool on) { m_mirrorBig->setShowCenterRay(on); });
-    mirrorRayLayout->addWidget(mrayParallel);
-    mirrorRayLayout->addWidget(mrayCenter);
-    mirrorRayLayout->addStretch();
     m_mirrorBigPanel = new Panel("Spherical mirror / concave", "");
     m_mirrorBigPanel->body()->setContentsMargins(0, 0, 0, 0);
-    m_mirrorBigPanel->body()->addWidget(mirrorRayBar);
-    m_mirrorBigPanel->body()->addWidget(m_mirrorBig);
+    m_mirrorBigPanel->body()->setSpacing(6);
+    m_mirrorBigPanel->body()->addWidget(m_mirrorBig, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Image distance vs object distance", "");
     m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
@@ -556,6 +603,8 @@ void LensesPage::updateModeTexts() {
     m_type->setCurrentIndex(std::max(0, sign));
     m_typeLabel->setText(mirror ? "Mirror type" : "Lens type");
     m_radiusBlock->setVisible(mirror);
+    m_lensRayControls->setVisible(!mirror);
+    m_mirrorRayControls->setVisible(mirror);
     m_centerStack->setCurrentIndex(mirror ? 1 : 0);
     setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, m_chartPanel, m_results, "SCALE: cm", "");
     setNormalHint(mirror ? "Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror."
@@ -695,9 +744,13 @@ void LensesPage::apply(bool record) {
 // ============================================================================ Prisms
 PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Prisms", "Refraction through a prism · minimum deviation", "Prisms", ctx, parent) {
-    auto cols = addThreeColumns();
+    auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
+
+    // Keep the panel header fixed while the long control list remains reachable at short heights.
+    makePanelBodyScrollable(controls, "prismControlsScroll");
+
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Single ray", "Dispersion"});
@@ -717,11 +770,14 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::sigmaPrismIndex), m_sigmaNPrism); bind(QString::fromLatin1(FieldIds::sigmaMediumIndex), m_sigmaNMedium);
     bind(QString::fromLatin1(FieldIds::sigmaPrismApex), m_sigmaApex); bind(QString::fromLatin1(FieldIds::sigmaPrismIncidence), m_sigmaIncidence);
     bind(QString::fromLatin1(FieldIds::sigmaWavelength), m_sigmaLambda);
-    m_materialLabel = new QLabel;
+    m_materialLabel = new QLabel("Prism material");
     m_materialLabel->setObjectName("fieldLabel");
-    m_surroundLabel = new QLabel;
+    m_surroundLabel = new QLabel("Surrounding medium");
     m_surroundLabel->setObjectName("fieldLabel");
     auto holder = [](QLabel* label, QWidget* field) {
+        field->setAccessibleName(label->text());
+        field->setProperty("persistentStateKey", label->text());
+        field->setProperty("accessibleNameSourceKey", label->text());
         auto* w = new QWidget;
         auto* l = new QVBoxLayout(w);
         l->setContentsMargins(0, 0, 0, 0);
@@ -743,6 +799,18 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_incidence->setToolTip("Angle of incidence on the first face, measured from the normal, in degrees.");
     f->addWidget(labeled("Wavelength · λ", m_lambda));
     m_lambda->setToolTip("Wavelength in nm. Used for Cauchy dispersion (e.g. 589.3 nm sodium D line).");
+
+    m_chkNormals = new QCheckBox("Show normals");
+    m_chkNormals->setChecked(true);
+    m_chkNormals->setObjectName("rayToggle");
+    m_chkNormals->setProperty("overlayKind", "normals");
+    m_chkBends = new QCheckBox("Show bend angles");
+    m_chkBends->setChecked(true);
+    m_chkBends->setObjectName("rayToggle");
+    m_chkBends->setProperty("overlayKind", "bendAngles");
+    auto* prismDiagramOptions = diagramOptions("prismDiagramOptions", {m_chkNormals, m_chkBends});
+    f->addWidget(prismDiagramOptions);
+
     f->addWidget(uncertaintyInputs({{"σ(n prism)", m_sigmaNPrism}, {"σ(n medium)", m_sigmaNMedium},
                                     {"σ(A)", m_sigmaApex}, {"σ(i₁)", m_sigmaIncidence}, {"σ(λ)", m_sigmaLambda}}));
     m_sigmaNPrism->setToolTip("Standard uncertainty (1σ) on prism index. Enter 0 to treat as exact.");
@@ -751,58 +819,50 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_sigmaIncidence->setToolTip("Standard uncertainty (1σ) on incidence angle. Enter 0 to treat as exact.");
     m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
     // ---- Preset scenario buttons (Item 19) ----
-    auto* presetLabel = new QLabel("Presets:");
-    presetLabel->setObjectName("fieldLabel");
-    f->addWidget(presetLabel);
-    auto* presetRow = new QHBoxLayout;
-    presetRow->setSpacing(4);
+    auto* presetGrid = new QGridLayout;
+    presetGrid->setHorizontalSpacing(6);
+    presetGrid->setVerticalSpacing(6);
+    presetGrid->setColumnStretch(0, 1);
+    presetGrid->setColumnStretch(1, 1);
+    int presetIndex = 0;
     auto makePreset = [&](const QString& label, double apex, double incidence, const QString& material, const QString& surround) {
         auto* b = new QPushButton(label);
         b->setObjectName("presetBtn");
+        b->setToolTip(label);
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(30);
+        b->setMinimumHeight(ThemeManager::scaled(30));
         connect(b, &QPushButton::clicked, this, [this, apex, incidence, material, surround] {
             m_syncing = true;
             applyPreset(apex, incidence, material, surround);
             m_syncing = false;
             apply(false);
         });
-        presetRow->addWidget(b);
+        b->setMinimumWidth(0);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
+        ++presetIndex;
         return b;
     };
     m_presetEquilateral = makePreset("Equilateral · crown", 60.0, 48.5904, "crown", "air");
     m_presetMinDev = makePreset("Min dev finder · 60°", 60.0, 30.0, "crown", "air");
     m_presetThin = makePreset("Thin prism · A=10°", 10.0, 5.0, "crown", "air");
     m_presetHighIndex = makePreset("High index · flint", 60.0, 45.0, "flint", "air");
-    f->addLayout(presetRow);
+    addFoldout(f, "Presets", presetGrid);
     // ---- Minimum-deviation finder (Item 17) ----
     m_btnMinDev = new QPushButton("Set i → i_min");
-    m_btnMinDev->setObjectName("primary");
+    m_btnMinDev->setObjectName("secondary");
     m_btnMinDev->setCursor(Qt::PointingHandCursor);
-    m_btnMinDev->setMinimumHeight(34);
+    m_btnMinDev->setMinimumHeight(ThemeManager::scaled(34));
     f->addWidget(m_btnMinDev);
     buildButtons(f, "SI units · angles in degrees");
 
     m_canvas = new PrismCanvas;
-    // ---- Normal and bend toggles (Item 21) ----
-    m_chkNormals = new QCheckBox("Show normals");
-    m_chkNormals->setChecked(true);
-    m_chkNormals->setObjectName("rayToggle");
-    m_chkBends = new QCheckBox("Show bend angles");
-    m_chkBends->setChecked(true);
-    m_chkBends->setObjectName("rayToggle");
-    auto* toggleBar = new QWidget;
-    auto* toggleLayout = new QHBoxLayout(toggleBar);
-    toggleLayout->setContentsMargins(8, 4, 8, 4);
-    toggleLayout->setSpacing(8);
-    toggleLayout->addWidget(m_chkNormals);
-    toggleLayout->addWidget(m_chkBends);
-    toggleLayout->addStretch();
     m_diagram = new Panel("Prism ray path", "SYMMETRIC PASSAGE");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
+    m_diagram->body()->setSpacing(6);
     auto* prismHelpBtn = new QToolButton;
     prismHelpBtn->setText("?");
-    prismHelpBtn->setFixedSize(24, 24);
+    prismHelpBtn->setMinimumSize(24, 24);
     prismHelpBtn->setToolTip("How to use — Prisms");
     prismHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(prismHelpBtn, &QToolButton::clicked, this, [this] {
@@ -811,17 +871,13 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
             "<p><b>A:</b> apex angle of the prism in degrees.</p>"
             "<p><b>i₁:</b> angle of incidence on the first face from the normal, in degrees.</p>"
             "<p><b>λ:</b> wavelength in nm (for dispersion calculations).</p>"
+            "<p><b>Diagram options:</b> use the Experiment controls checkboxes to show or hide surface normals and bend-angle labels.</p>"
             "<p><b>Minimum deviation:</b> click \"Set i → i_min\" to find the angle of minimum deviation, where the ray passes symmetrically through the prism.</p>"
             "<p><b>Dispersion mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
             "<p>Presets include equilateral crown (60°), minimum deviation finder, thin prism (10°), and high-index flint.</p>");
     });
-    auto* prismHelpBar = new QHBoxLayout;
-    prismHelpBar->setContentsMargins(0, 0, 0, 0);
-    prismHelpBar->addStretch(1);
-    prismHelpBar->addWidget(prismHelpBtn);
-    m_diagram->body()->addLayout(prismHelpBar);
-    m_diagram->body()->addWidget(toggleBar);
-    m_diagram->body()->addWidget(m_canvas);
+    m_diagram->addHeaderWidget(prismHelpBtn);
+    m_diagram->body()->addWidget(m_canvas, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Deviation vs. incidence angle", "");
     m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
@@ -915,7 +971,7 @@ void PrismsPage::apply(bool record) {
     in.dnMediumDlambda = wavelengthSlope(m_surround);
     m_materialLabel->setText(QString("Prism material · n = %1").arg(in.nPrism, 0, 'f', 3));
     m_surroundLabel->setText(QString("Surrounding medium · n = %1").arg(in.nMedium, 0, 'f', 3));
-    m_diagram->setTitle(in.dispersion ? "Prism ray path · visible spectrum" : "Prism ray path");
+    m_diagram->setTitle(in.dispersion ? "Prism ray path · spectrum" : "Prism ray path");
     setPanels(m_diagram, m_chartPanel, m_results,
               in.dispersion ? "7 COLOURS · 400–700 NM" : "SYMMETRIC PASSAGE", "");
 
@@ -988,10 +1044,15 @@ void PrismsPage::apply(bool record) {
 
 // ============================================================================ Wave interference
 WavePage::WavePage(AppContext* ctx, QWidget* parent)
-    : ExperimentPage("Wave Interference", "Young's double-slit experiment · coherent monochromatic light", "Wave Interference", ctx, parent) {
-    auto cols = addThreeColumns();
+    : ExperimentPage("Wave Interference", "Young's double-slit · coherent monochromatic light", "Wave Interference", ctx, parent) {
+    setCompactLayout();
+    auto cols = addThreeColumns(330, 290, true);
+    auto* row = qobject_cast<QHBoxLayout*>(content()->itemAt(content()->count() - 1)->layout());
+    if (row) row->setSpacing(8);
+    for (QVBoxLayout* column : {cols.left, cols.center, cols.right}) column->setSpacing(8);
     auto* controls = new Panel("Experiment controls");
-    controls->body()->setSpacing(10);
+    controls->body()->setContentsMargins(8, 8, 8, 8);
+    controls->body()->setSpacing(0);
     cols.left->addWidget(controls, 1);
 
     m_source = new QComboBox;
@@ -1000,7 +1061,9 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_lambda = new UnitField("nm");
     m_d = new UnitField("mm");
     m_L = new UnitField("m");
-    m_order = new UnitField;  m_order->setSpinner(true, 1.0);
+    m_order = new UnitField;
+    m_order->setProperty("fieldId", QString::fromLatin1(FieldIds::order));
+    m_order->setSpinner(true, 1.0);
     m_sigmaLambda = new UnitField("nm"); m_sigmaD = new UnitField("mm"); m_sigmaL = new UnitField("m");
     m_sigmaLambda->setObjectName(FieldIds::sigmaWavelength);
     m_sigmaD->setObjectName(FieldIds::sigmaSlitSeparation);
@@ -1010,12 +1073,28 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::sigmaScreenDistance), m_sigmaL);
 
     m_slitWidth = new UnitField("mm");  m_slitWidth->setSpinner(true, 0.01);
+    m_slitWidth->setObjectName(FieldIds::slitWidth);
+    bind(QString::fromLatin1(FieldIds::slitWidth), m_slitWidth);
     m_intensityRatio = new UnitField;  m_intensityRatio->setSpinner(true, 0.01);
-    m_chkExact = new QCheckBox("Exact formula y = L tan(asin(mλ/d))");  m_chkExact->setObjectName("rayToggle");
-    m_chkEnvelope = new QCheckBox("Show diffraction envelope");  m_chkEnvelope->setObjectName("rayToggle");
+    m_intensityRatio->setObjectName(FieldIds::intensityRatio);
+    bind(QString::fromLatin1(FieldIds::intensityRatio), m_intensityRatio);
+    m_chkExact = new QCheckBox("Use exact geometry");  m_chkExact->setObjectName("exactFormulaToggle");
+    m_chkEnvelope = new QCheckBox("Show diffraction envelope");  m_chkEnvelope->setObjectName("showEnvelopeToggle");
 
     m_view = new ModeTabs({"Intensity", "Wavefronts"});
-    auto* f = controls->body();
+    auto* controlsScroll = new QScrollArea;
+    controlsScroll->setObjectName("controlsScroll");
+    controlsScroll->setWidgetResizable(true);
+    controlsScroll->setFrameShape(QFrame::NoFrame);
+    controlsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto* controlsContent = new QWidget;
+    auto* f = new QVBoxLayout(controlsContent);
+    f->setContentsMargins(2, 2, 4, 2);
+    f->setSpacing(6);
+    controlsScroll->setWidget(controlsContent);
+    controls->body()->addWidget(controlsScroll, 1);
+    m_view->setObjectName("waveModeTabs");
+    controls->body()->addWidget(m_view);
     f->addWidget(labeled("Source preset", m_source));
     m_source->setToolTip("Choose a standard light source preset (wavelength), or Custom to enter λ manually.");
     f->addWidget(labeled("Wavelength · λ", m_lambda));
@@ -1034,47 +1113,58 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
     m_sigmaD->setToolTip("Standard uncertainty (1σ) on slit separation. Enter 0 to treat as exact.");
     m_sigmaL->setToolTip("Standard uncertainty (1σ) on screen distance. Enter 0 to treat as exact.");
-    f->addWidget(m_chkExact);
     m_chkExact->setToolTip("Use the exact formula y = L·tan(asin(mλ/d)) instead of the small-angle approximation y ≈ L·mλ/d.");
-    f->addWidget(m_chkEnvelope);
+    f->addWidget(diagramOptions("waveDiagramOptions", {m_chkExact, m_chkEnvelope}));
     m_chkEnvelope->setToolTip("Show the single-slit diffraction envelope that modulates the double-slit interference pattern.");
-    f->addWidget(m_view);
     m_view->setToolTip("Intensity: show the screen intensity profile.  Wavefronts: show the Huygens wavefront schematic.");
-    buildButtons(f, "Small angles: y ≈ Lθ. Ideal narrow slits.");
+    auto* actionFooter = new QFrame(controls);
+    actionFooter->setObjectName("experimentActionFooter");
+    actionFooter->setFrameShape(QFrame::NoFrame);
+    actionFooter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* footerLayout = new QVBoxLayout(actionFooter);
+    footerLayout->setContentsMargins(8, 8, 8, 8);
+    footerLayout->setSpacing(4);
+    controls->body()->addWidget(actionFooter);
+    buildButtons(f, "Small angles: y ≈ Lθ. Ideal narrow slits.", footerLayout);
 
     // ---- Preset scenarios ---
-    auto* presetLabel = new QLabel("Presets:");
-    presetLabel->setObjectName("fieldLabel");
-    f->addWidget(presetLabel);
-    auto* presetRow = new QHBoxLayout;
-    presetRow->setSpacing(4);
-    auto makePreset = [&](const QString& label, double lambda, double d, double L, double slitWidth) {
+    auto* presetGrid = new QGridLayout;
+    presetGrid->setHorizontalSpacing(6);
+    presetGrid->setVerticalSpacing(6);
+    presetGrid->setColumnStretch(0, 1);
+    presetGrid->setColumnStretch(1, 1);
+    int presetIndex = 0;
+    auto makePreset = [&](const QString& label, const QString& detail, double lambda, double d, double L, double slitWidth) {
         auto* b = new QPushButton(label);
         b->setObjectName("presetBtn");
         b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(30);
+        b->setToolTip(detail);
+        b->setMinimumWidth(0);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        b->setMinimumHeight(ThemeManager::scaled(32));
         connect(b, &QPushButton::clicked, this, [this, lambda, d, L, slitWidth] {
             m_lambda->setValue(lambda, 1);
             m_d->setValue(d, 3);
             m_L->setValue(L, 3);
             m_slitWidth->setValue(slitWidth, 4);
+            m_chkEnvelope->setChecked(slitWidth > 0.0);
             apply(false);
         });
-        presetRow->addWidget(b);
+        presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
+        ++presetIndex;
         return b;
     };
-    (void)makePreset("Red laser · d=0.25mm", 650.0, 0.25, 1.5, 0.0);
-    (void)makePreset("Green laser · d=0.1mm", 532.0, 0.1, 2.0, 0.0);
-    (void)makePreset("With envelope · a=0.05mm", 532.0, 0.2, 1.5, 0.05);
-    presetRow->addStretch(1);
-    f->addLayout(presetRow);
+    (void)makePreset("Red laser", "650 nm · d = 0.25 mm · L = 1.5 m", 650.0, 0.25, 1.5, 0.0);
+    (void)makePreset("Green laser", "532 nm · d = 0.1 mm · L = 2.0 m", 532.0, 0.1, 2.0, 0.0);
+    (void)makePreset("Envelope", "532 nm · d = 0.2 mm · L = 1.5 m · a = 0.05 mm", 532.0, 0.2, 1.5, 0.05);
+    addFoldout(f, "Presets", presetGrid);
 
     m_canvas = new WaveCanvas;
     m_diagram = new Panel("Wavefronts and interference pattern", "SCHEMATIC · NOT TO SCALE");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     auto* waveHelpBtn = new QToolButton;
     waveHelpBtn->setText("?");
-    waveHelpBtn->setFixedSize(24, 24);
+    waveHelpBtn->setMinimumSize(24, 24);
     waveHelpBtn->setToolTip("How to use — Wave Interference");
     waveHelpBtn->setCursor(Qt::PointingHandCursor);
     connect(waveHelpBtn, &QToolButton::clicked, this, [this] {
@@ -1088,11 +1178,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
             "<p><b>I₂/I₁:</b> intensity ratio between slits. Unequal intensities reduce fringe contrast.</p>"
             "<p><b>Exact formula:</b> use y = L·tan(asin(mλ/d)) for large angles instead of the small-angle approximation.</p>");
     });
-    auto* waveHelpBar = new QHBoxLayout;
-    waveHelpBar->setContentsMargins(0, 0, 0, 0);
-    waveHelpBar->addStretch(1);
-    waveHelpBar->addWidget(waveHelpBtn);
-    m_diagram->body()->addLayout(waveHelpBar);
+    m_diagram->addHeaderWidget(waveHelpBtn);
     m_diagram->body()->addWidget(m_canvas);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Screen intensity profile", "");
@@ -1102,6 +1188,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     cols.center->addWidget(m_chartPanel, 2);
 
     m_results = new Panel("Fringe calculation", ctx->nextRunLabel());
+    m_results->body()->setContentsMargins(8, 8, 8, 8);
+    m_results->body()->setSpacing(8);
     m_reg1 = new RegisterView;
     m_reg2 = new RegisterView;
     m_results->body()->addWidget(m_reg1);
@@ -1176,8 +1264,22 @@ void WavePage::apply(bool record) {
     ChartSeries curve;
     const double lam = in.wavelengthNm * 1e-9, d = in.separationMm * 1e-3;
     const double slitWidthM = in.slitWidthMm * 1e-3;
-    for (int k = -200; k <= 200; ++k) {
-        const double y = k * 0.05;                           // mm
+    const double fringeSpacingMm = lam * in.screenM / d * 1e3;
+    const double selectedOrderYmm = (in.useExactFormula
+        ? PC::fringePositionExact(in.order, lam, in.screenM, d)
+        : PC::fringePosition(in.order, lam, in.screenM, d)) * 1e3;
+    double envelopeHalfWidthMm = 0.0;
+    if (in.showEnvelope && slitWidthM > 0.0) {
+        const double sinFirstMinimum = lam / slitWidthM;
+        envelopeHalfWidthMm = sinFirstMinimum < 1.0
+            ? in.screenM * std::tan(std::asin(sinFirstMinimum)) * 1e3 : 100.0;
+    }
+    const double plotRangeMm = std::clamp(std::max({10.0, 4.0 * fringeSpacingMm, 1.15 * envelopeHalfWidthMm,
+                                                     std::fabs(selectedOrderYmm) + fringeSpacingMm}), 10.0, 100.0);
+    const double desiredSamples = std::ceil(2.0 * plotRangeMm / std::max(fringeSpacingMm, 1e-9) * 32.0);
+    const int sampleCount = desiredSamples >= 16001.0 ? 16001 : std::max(801, static_cast<int>(desiredSamples));
+    for (int k = 0; k <= sampleCount; ++k) {
+        const double y = -plotRangeMm + 2.0 * plotRangeMm * k / sampleCount;
         const double env = in.showEnvelope && slitWidthM > 0.0 ? PC::singleSlitEnvelope(y * 1e-3, lam, in.screenM, slitWidthM) : 1.0;
         curve.points << QPointF(y, PC::relativeIntensityUnequal(y * 1e-3, lam, in.screenM, d, in.intensityRatio) * env);
     }
@@ -1192,22 +1294,29 @@ void WavePage::apply(bool record) {
     if (in.showEnvelope && slitWidthM > 0.0) {
         ChartSeries envelope;
         envelope.line = true;
-        for (int k = -200; k <= 200; ++k) {
-            const double y = k * 0.05;
+        for (int k = 0; k <= sampleCount; ++k) {
+            const double y = -plotRangeMm + 2.0 * plotRangeMm * k / sampleCount;
             envelope.points << QPointF(y, PC::singleSlitEnvelope(y * 1e-3, lam, in.screenM, slitWidthM));
         }
         seriesList << envelope;
     }
-    m_chart->setAxes(-10, 10, 4, 0, "y (mm)", 0, 1.0, 2, 1, "I / I₀");
+    m_chart->setAxes(-plotRangeMm, plotRangeMm, 4, plotRangeMm < 20.0 ? 1 : 0, "y (mm)", 0, 1.0, 2, 1, "I / I₀");
     m_chart->setSeries(seriesList);
-    QString legendFormula = in.useExactFormula ? QString("exact y = L tan(asin(mλ/d))") : QString("cos²(πdy / λL)");
+    QString legendFormula = QString("I(y) = cos²(πd sinθ/λ), sinθ = y/√(y²+L²)");
     QString legendEnvelope = in.showEnvelope && slitWidthM > 0.0 ? QString(" · envelope a = %1 mm").arg(QString::number(in.slitWidthMm, 'f', 3)) : QString();
     QString legendRatio = in.intensityRatio != 1.0 ? QString(" · I₂/I₁ = %1").arg(QString::number(in.intensityRatio, 'f', 2)) : QString();
     m_chart->setLegend({"Samples · error bars = 1σ"}, legendFormula + legendEnvelope + legendRatio + QString(" · d = %1 mm").arg(QString::number(in.separationMm, 'f', 3)));
 
     m_ctx->publish({"Wave Interference", r.parameters, r.registers, r.headline, ER::doubleSlitSweep(in), {}});
     if (record) {
-        m_ctx->recordRun("Wave Interference", QString("Double-slit · %1 nm · d %2 mm").arg(in.wavelengthNm).arg(in.separationMm), q(r.headline), true);
+        QString description = QString("Double-slit · λ %1 nm · d %2 mm · L %3 m · m %4")
+            .arg(in.wavelengthNm).arg(in.separationMm).arg(in.screenM).arg(in.order);
+        if (in.showEnvelope && in.slitWidthMm > 0.0)
+            description += QString(" · envelope a %1 mm").arg(in.slitWidthMm);
+        if (in.intensityRatio != 1.0)
+            description += QString(" · I₂/I₁ %1").arg(in.intensityRatio);
+        description += in.useExactFormula ? " · exact position" : " · small-angle position";
+        m_ctx->recordRun("Wave Interference", description, q(r.headline), true);
         refreshMetas(false);
     }
 }
