@@ -89,6 +89,8 @@ App::App(const Paths& paths) {
     m_window->addPage("Newton's Rings", "circle-dot", newton);                              // 10
     thickLens = new ThickLensPage(m_context.get());
     m_window->addPage("Thick Lens & Aberration", "aperture", thickLens);                    // 11
+    photometry = new PhotometryPage(m_context.get());
+    m_window->addPage("Photometry & Inverse-Square Law", "sun", photometry);                 // 12
     notes = new NotesPage(m_context.get(), keyboardRepo.scientific());
     const int notesIndex = m_window->addPage("Notes", "notebook-pen", notes);             // standalone Notes shortcut
     equationLab = new EquationLabPage(m_context.get(), keyboardRepo.scientific());
@@ -106,7 +108,7 @@ App::App(const Paths& paths) {
     m_window->hideNavEntry("Export");  // export remains available from Dashboard and page actions, not as a sidebar shortcut
     reportPage = new ReportPage(m_context.get(), exportPage);
     exportPage->setReportPage(reportPage);
-    reportPage->setSources({refraction, lenses, prisms, wave, polarization, singleSlit, grating, thinFilm, michelson, newton, thickLens});
+    reportPage->setSources({refraction, lenses, prisms, wave, polarization, singleSlit, grating, thinFilm, michelson, newton, thickLens, photometry});
     dashboard->setNotesPage(notesIndex);
     dashboard->setExportPage(exportIndex);
 
