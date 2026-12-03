@@ -16,7 +16,7 @@ class Panel;
 class RegisterView;
 class UnitField;
 
-/// Abstract base shared by all 11 experiment modules.
+/// Abstract base shared by all 12 experiment modules.
 ///
 /// ExperimentBase is a QWidget subclass (via BasePage) and owns everything that is
 /// identical across the experiment screens:
@@ -28,7 +28,7 @@ class UnitField;
 ///   * per-module field persistence via SQLite preferences (saveState / restoreState)
 ///
 /// Concrete modules (Refraction, Lenses, Prisms, Wave, Newton's Rings, Michelson,
-/// Thin-Film, Grating, Single-Slit, Polarization, Thick Lens) inherit from it —
+/// Thin-Film, Grating, Single-Slit, Polarization, Thick Lens, Photometry) inherit from it —
 /// directly or via ExperimentPage / ModelPage — and implement apply() / reset().
 class ExperimentBase : public BasePage {
     Q_OBJECT

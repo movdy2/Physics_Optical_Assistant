@@ -477,7 +477,7 @@ int main() {
         const char* experiments[] = {"Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference",
                                       "Polarization (Malus & Brewster)", "Single-Slit Diffraction", "Diffraction Grating",
                                       "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings",
-                                      "Thick Lens & Aberration"};
+                                      "Thick Lens & Aberration", "Photometry & Inverse-Square Law"};
         for (const char* name : experiments) {
             LcdRegister step;
             step.title = "CALCULATION";
@@ -487,10 +487,10 @@ int main() {
         auto sheets = DataExport::workbookSheets(log, series, {});
         CHECK(sheets.size() == 5 && sheets[0].name == "Parameters" && sheets[2].name == "Measurements" &&
               sheets[3].name == "Analysis" && sheets[4].name == "Notes");
-        CHECK(sheets[0].rows.size() == 12);                                      // header + all 11 experiment snapshots
-        CHECK(sheets[1].rows.size() == 12);                                      // header + one result step per experiment
-        CHECK(std::get<std::string>(sheets[0].rows.back()[0].value) == "Thick Lens & Aberration");
-        CHECK(std::get<std::string>(sheets[1].rows.back()[0].value) == "Thick Lens & Aberration");
+        CHECK(sheets[0].rows.size() == 13);                                      // header + all 12 experiment snapshots
+        CHECK(sheets[1].rows.size() == 13);                                      // header + one result step per experiment
+        CHECK(std::get<std::string>(sheets[0].rows.back()[0].value) == "Photometry & Inverse-Square Law");
+        CHECK(std::get<std::string>(sheets[1].rows.back()[0].value) == "Photometry & Inverse-Square Law");
         ExportOptions only; only.parameters = only.steps = only.notes = false;
         CHECK(DataExport::workbookSheets(log, series, only).size() == 2);
 

@@ -17,6 +17,7 @@ class GratingPage;
 class MichelsonPage;
 class NewtonRingsPage;
 class PolarizationPage;
+class PhotometryPage;
 class SingleSlitPage;
 class ThickLensPage;
 class ThinFilmPage;
@@ -58,6 +59,7 @@ public:
     GratingPage* grating = nullptr;
     ThinFilmPage* thinFilm = nullptr;
     ThickLensPage* thickLens = nullptr;
+    PhotometryPage* photometry = nullptr;
     MichelsonPage* michelson = nullptr;
     NewtonRingsPage* newton = nullptr;
     EquationLabPage* equationLab = nullptr;
