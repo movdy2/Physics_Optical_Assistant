@@ -553,20 +553,43 @@ private slots:
         QVERIFY(exportModes);
         QCOMPARE(exportModes->current(), 0);
     }
-    void dashboardBrowseListsAllElevenExperiments() {
+    void dashboardBrowseListsAllTwelveExperiments() {
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
         const auto actions = browse->menu()->actions();
-        QCOMPARE(actions.size(), 11);
-        QVERIFY(actions.back()->text().contains("Thick Lens & Aberration"));
+        QCOMPARE(actions.size(), 12);
+        QVERIFY(actions.back()->text().contains("Photometry & Inverse-Square Law"));
         auto* count = m_app->dashboard->findChild<QLabel*>("experimentCount");
         QVERIFY(count);
-        QCOMPARE(count->text(), QString("11"));
+        QCOMPARE(count->text(), QString("12"));
         QVERIFY(allLabelTexts(m_app->dashboard).contains("EXPERIMENTS"));
         actions.back()->trigger();
-        QCOMPARE(win().currentPage(), idx(m_app->thickLens));
+        QCOMPARE(win().currentPage(), idx(m_app->photometry));
     }
+    void photometryIncludesCosineIncidenceAndAdditiveAmbientLight() {
+        goTo(m_app->photometry);
+        QCOMPARE(bigValue(m_app->photometry), QString("25 lx"));
+        UnitField* angle = nullptr;
+        UnitField* ambient = nullptr;
+        UnitField* distance = nullptr;
+        for (UnitField* field : m_app->photometry->findChildren<UnitField*>()) {
+            const QString id = field->property("fieldId").toString();
+            if (id == QStringLiteral("photometry.angle")) angle = field;
+            else if (id == QStringLiteral("photometry.ambient")) ambient = field;
+            else if (id == QStringLiteral("photometry.distance")) distance = field;
+        }
+        QVERIFY(angle && ambient && distance);
+        typeInto(angle, "60");
+        typeInto(ambient, "5");
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->photometry), QString("17.5 lx"), 1500);
+        typeInto(distance, "0");
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->photometry->isPaused(), 1500);
+        click(findControl(m_app->photometry, "restoreInput"));
+        QTRY_VERIFY_WITH_TIMEOUT(!m_app->photometry->isPaused(), 1500);
+        QCOMPARE(bigValue(m_app->photometry), QString("17.5 lx"));
+    }
+
     void dashboardActivityRowsShowFullTextAndStatusColours() {
         AppContext& ctx = m_app->context();
         const QString description = QStringLiteral("A deliberately long experiment description that wraps instead of being ellipsized");
@@ -2215,14 +2238,15 @@ private slots:
         QCOMPARE(workspace()->markdown(), notes);                                  // the notes page reloaded the appended text
     }
 
-    void allElevenExperimentsShareLayoutAndSendToNotes() {
+    void allTwelveExperimentsShareLayoutAndSendToNotes() {
         const std::vector<std::pair<QWidget*, QString>> experiments{
             {m_app->refraction, "Refraction & TIR"}, {m_app->lenses, "Lenses & Mirrors"},
             {m_app->prisms, "Prisms"}, {m_app->wave, "Wave Interference"},
             {m_app->polarization, "Polarization (Malus & Brewster)"},
             {m_app->singleSlit, "Single-Slit Diffraction"}, {m_app->grating, "Diffraction Grating"},
             {m_app->thinFilm, "Thin-Film Interference"}, {m_app->michelson, "Michelson Interferometry"},
-            {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"}
+            {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"},
+            {m_app->photometry, "Photometry & Inverse-Square Law"}
         };
         AppContext& context = m_app->context();
         const QString previousNotes = QString::fromStdString(context.log.notes());
@@ -2508,14 +2532,16 @@ private slots:
         m_app->studyHub->selectSection(2);
         auto* diagrams = m_app->diagrams->findChild<QListWidget*>("diagramList");
         QVERIFY2(diagrams, "the Optical Setups gallery is missing from Study Hub");
-        QCOMPARE(diagrams->count(), 11);
+        QCOMPARE(diagrams->count(), 12);
         const QStringList expectedSetups = {
             "Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference (Double-Slit)",
             "Polarization (Malus & Brewster)", "Single-Slit Diffraction", "Diffraction Grating",
-            "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings", "Thick Lens & Aberration"
+            "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings", "Thick Lens & Aberration",
+            "Photometry & Inverse-Square Law"
         };
         for (int i = 0; i < expectedSetups.size(); ++i)
             QCOMPARE(diagrams->item(i)->text(), expectedSetups[i]);
+        QVERIFY(QFile::exists(QStringLiteral(":/diagrams/photometry.svg")));
         auto* variants = m_app->diagrams->findChild<QComboBox*>("diagramVariantSelector");
         QVERIFY(variants);
         diagrams->setCurrentRow(0);
@@ -2599,10 +2625,10 @@ private slots:
             "الانكسار والانعكاس الكلي الداخلي", "العدسات والمرايا", "الموشورات",
             "تداخل الموجات (الشق المزدوج)", "الاستقطاب (مالوس وبروستر)", "حيود الشق الواحد",
             "محزوز الحيود", "تداخل الأغشية الرقيقة", "تداخل ميكلسون", "حلقات نيوتن",
-            "العدسة السميكة والزيغ"};
+            "العدسة السميكة والزيغ", "قياس الضوء وقانون التربيع العكسي"};
         const QList<QWidget*> experimentPages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
             m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-            m_app->newton, m_app->thickLens};
+            m_app->newton, m_app->thickLens, m_app->photometry};
         const auto navigation = win().navButtons();
         QVERIFY(navigation.size() >= arabicExperimentTitles.size() + 1);
         for (int i = 0; i < arabicExperimentTitles.size(); ++i) {
@@ -2616,11 +2642,16 @@ private slots:
                      qPrintable(QStringLiteral("Arabic page title %1: %2")
                                     .arg(i).arg(title->text())));
         }
+        UnitField* photometryIntensity = nullptr;
+        for (UnitField* field : m_app->photometry->findChildren<UnitField*>())
+            if (field->property("fieldId").toString() == QStringLiteral("photometry.intensity")) photometryIntensity = field;
+        QVERIFY(photometryIntensity);
+        QCOMPARE(photometryIntensity->accessibleName(), QStringLiteral("شدة الإضاءة · I"));
 
         auto* experimentMenu = m_app->dashboard->findChild<QMenu*>("allExperimentsMenu");
         QVERIFY(experimentMenu);
         const auto actions = experimentMenu->actions();
-        QCOMPARE(actions.size(), 11);
+        QCOMPARE(actions.size(), 12);
         const auto hasArabicText = [](const QString& text) {
             for (const QChar ch : text)
                 if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;

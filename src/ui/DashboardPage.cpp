@@ -42,7 +42,7 @@ const CardInfo kCards[4] = {
     {PreviewIcon::Waves, "Wave Interference", 4}};
 
 struct ExperimentLink { const char* title; const char* description; const char* icon; int page; };
-const ExperimentLink kAllExperiments[11] = {
+const ExperimentLink kAllExperiments[12] = {
     {"Refraction & TIR", "Snell's law, critical angle and total internal reflection.", "split", 1},
     {"Lenses & Mirrors", "Thin lenses, mirrors and principal-ray imaging.", "focus", 2},
     {"Prisms", "Minimum deviation, index and dispersion.", "triangle", 3},
@@ -53,7 +53,8 @@ const ExperimentLink kAllExperiments[11] = {
     {"Thin-Film Interference", "Reflection, transmission and visible film colours.", "layers", 8},
     {"Michelson Interferometry", "Fringes, mirror motion and wavelength.", "git-merge", 9},
     {"Newton's Rings", "Ring radii, contact and wavelength.", "circle-dot", 10},
-    {"Thick Lens & Aberration", "Principal planes, focal lengths and spherical aberration.", "aperture", 11}};
+    {"Thick Lens & Aberration", "Principal planes, focal lengths and spherical aberration.", "aperture", 11},
+    {"Photometry & Inverse-Square Law", "Point-source illuminance, detector angle and ambient light.", "sun", 12}};
 
 /// One row of the activity log sidebar: run number, experiment, result, status.
 class LogRow : public QFrame {
@@ -234,7 +235,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     // --- browse all experiments
     auto* experimentMenu = new QMenu(m_browseExperiments);
     experimentMenu->setObjectName("allExperimentsMenu");
-    for (int i = 0; i < 11; ++i) {
+    for (int i = 0; i < 12; ++i) {
         const ExperimentLink& experiment = kAllExperiments[i];
         const Theme& theme = ThemeManager::instance().theme();
         QAction* action = experimentMenu->addAction(
@@ -248,7 +249,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [experimentMenu] {
         const Theme& theme = ThemeManager::instance().theme();
         const auto actions = experimentMenu->actions();
-        for (int i = 0; i < 11; ++i) {
+        for (int i = 0; i < 12; ++i) {
             const ExperimentLink& experiment = kAllExperiments[i];
             actions[i]->setIcon(Icons::get(experiment.icon, theme.text, theme.amber, 18));
         }
@@ -412,7 +413,8 @@ int DashboardPage::pageForExperiment(const std::string& name) const {
         {"Refraction & TIR", 1}, {"Lenses & Mirrors", 2}, {"Prisms", 3},
         {"Wave Interference", 4}, {"Polarization", 5}, {"Single-Slit Diffraction", 6},
         {"Diffraction Grating", 7}, {"Thin-Film Interference", 8}, {"Michelson Interferometry", 9},
-        {"Newton's Rings", 10}, {"Thick Lens & Aberration", 11}};
+        {"Newton's Rings", 10}, {"Thick Lens & Aberration", 11},
+        {"Photometry & Inverse-Square Law", 12}};
     for (const auto& m : map)
         if (m.name == name) return m.page;
     return -1;

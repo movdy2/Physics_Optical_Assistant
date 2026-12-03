@@ -9,7 +9,7 @@ namespace phy104 {
 
 class SvgDiagramView;
 
-/// Gallery of reference setups for all eleven interactive experiment modules.
+/// Gallery of reference setups for all twelve interactive experiment modules.
 class DiagramsPage : public QWidget {
     Q_OBJECT
 public:
