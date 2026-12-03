@@ -26,10 +26,10 @@ std::string seriesPrefix(const DataSeries& s) {
     return base.empty() ? "series" : base;
 }
 
-constexpr std::array<const char*, 11> kExperimentNames{
+constexpr std::array<const char*, 12> kExperimentNames{
     "Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference", "Polarization (Malus & Brewster)",
     "Single-Slit Diffraction", "Diffraction Grating", "Thin-Film Interference", "Michelson Interferometry",
-    "Newton's Rings", "Thick Lens & Aberration"
+    "Newton's Rings", "Thick Lens & Aberration", "Photometry & Inverse-Square Law"
 };
 
 } // namespace

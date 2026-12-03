@@ -89,6 +89,11 @@ const QList<DiagramInfo>& diagrams() {
             {"Thick Lens & Spherical Aberration", ":/diagrams/thick_lens.svg",
              "A thick lens has separated principal planes. Marginal and paraxial rays may focus at different points, producing spherical aberration.",
              {"\\frac{1}{f}=(n-1)\\left(\\frac{1}{R_1}-\\frac{1}{R_2}+\\frac{(n-1)d}{nR_1R_2}\\right)"}}
+        }},
+        {"Photometry & Inverse-Square Law", {
+            {"Point Source and Detector", ":/diagrams/photometry.svg",
+             "A point source illuminates a detector. Illuminance falls with the square of range and with the cosine of the incidence angle; ambient light is added separately.",
+             {"E_s=\\frac{I\\cos\\theta}{r^2}", "E=E_s+E_a", "E_s(2r)=\\frac{E_s(r)}{4}"}}
         }}
     };
     return list;
