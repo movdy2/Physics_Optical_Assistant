@@ -100,6 +100,57 @@ A practical roadmap for improving the application. Work through the priorities i
 - [ ] Welcome contributors with clear setup steps, contribution guidance, and beginner-friendly tasks.
 - [ ] Share releases through relevant educational and open-source communities without spam or artificial engagement; let project quality earn genuine stars and contributors.
 
+## 12. Fix issues found in the repository review
+
+**Source:** a full repository review at commit `1b6ffab`. The Qt-free core build and `tests/test_core.cpp` pass; the Qt-dependent suites were not run in that environment, so re-confirm the UI items before fixing them. The physics findings were reproduced with small programs compiled against `src/core`. Items are ordered by value within each group, and the correctness bugs come first.
+
+### Correctness bugs
+
+- [ ] **Thin film — first bright/dark thickness:** `src/core/WaveExperiments.cpp` (`firstBright` near line 498, `firstDark` near 550, registers near 565–566 and 600–601) always uses λ/(4n) and ignores cos θₜ. With two phase reversals (n₀ < n < n₂, for example a soap film on glass or MgF₂ on glass) the first bright thickness is λ/(2n), and the transmission register has the mirror error. Use the branch already computed (`oneReversal`) and include cos θₜ.
+- [ ] **Thin film — transmission chart:** `src/core/WaveExperiments.cpp:576–586` labels the chart `I_t / I_t,max` and marks 1 − R, but fills the curve with `thinFilmReflectance(...)`. Plot 1 − R, and fix the legend, which says "R(λ)" on a thickness axis.
+- [ ] **Grating — oblique incidence:** `src/core/WaveExperiments.cpp:675–690` and `730–734` derive ±θ from positive orders only, so the order table, the "Order angles" notice and "Δθ(±1)" are wrong when θᵢ ≠ 0; `src/ui/OpticsCanvases.cpp:1036` drops the −sin θᵢ term. Derive each angle from its own signed order and list only orders that propagate.
+- [ ] **Grating — overlap warning units:** `src/core/WaveExperiments.cpp:771–783` compares a separation in degrees with a width in radians (`1/(M·d/λ)`), so the threshold is about 57× too small and unresolved pairs are not flagged.
+- [ ] **Study Hub — raw citation markers:** all 98 content lines in `data/notes.json` (20 notes) and 98 strings in `assets/i18n/ar-lessons.json` end with `[cite: 2]`. They are shown verbatim by `src/ui/StudyHubPage.cpp:347–353` and indexed for search at line 306. Strip them in the data or at display time.
+- [ ] **Export — printing the data table:** `src/ui/ExportPage.cpp:343, 345, 349, 354` emit `QString(">")` where `<h2>`, `<p>`, `<tr><th>` and `<th>` belong, so the printed page loses the series title, the note and every header cell. Restore the opening tags.
+- [ ] **Grating — extreme line density:** `src/core/WaveExperiments.cpp:627, 674, 728, 734` cast `floor(d/λ)` to `int`, which is undefined once d/λ exceeds INT_MAX (N ≲ 8e-6 lines/cm at 600 nm) and prints "−2147483648". Add an upper bound to the input guard.
+- [ ] **Number formatting — non-finite values:** `src/core/NumberFormat.cpp:30, 39–44, 48` cast `floor(log10|v|)` to `int` and negate `INT_MIN` in `superscriptInt`, both undefined for ±inf and NaN. Return a safe string for non-finite input.
+- [ ] **Report — notes lose formulas and images:** `src/core/ReportDocument.cpp:74–112` supports only headings, `-`/`*` bullets, `**bold**` and `` `code` ``, while the preview in `src/ui/MarkdownWorkspace.cpp:401–430` renders `$…$`, `$$…$$`, `\(…\)` and images. Reuse the preview renderer or add math and image handling, and support ordered lists.
+- [ ] **Equation Lab — equations are not saved when typed:** `src/ui/EquationLabPage.cpp:211–215` only updates the in-memory log. Call `saveSession()` (debounced) so a crash or a killed process does not lose them.
+
+### Risky code, performance and data safety
+
+- [ ] **Preferences — one connection and commit per key:** `src/data/SqliteSettings.cpp:40–56, 203–224` opens a new connection for every `value()`/`setValue()`, and `setValue` commits its own transaction. `src/ui/ExperimentBase.cpp:71–96` writes one key per field and per control, on every page switch (`src/ui/MainWindow.cpp:526–531`) and for all pages on close (`565–575`). Keep one connection and add a batched write.
+- [ ] **Session autosave — temp-file round trip:** `src/data/SqliteUserStore.cpp:34–81, 468–486` serialise the session to a temporary `.phy` file and read it back on every save and load, then rewrite the normalized tables and the JSON shadow; the 700 ms notes autosave triggers this after each typing pause. Encode and decode in memory, and review the legacy `.phy` fallback in `load()` (`505–508`).
+- [ ] **Expression and LaTeX parsers — no depth limit:** the recursive-descent parser in `src/core/ExpressionEvaluator.cpp:26–199` and `src/core/EquationText.cpp` crashes the process on deeply nested input (100,000 nested parentheses reproduced a segmentation fault). Add a depth cap with a clear error.
+- [ ] **Experiment state — positional keys:** `src/ui/ExperimentBase.cpp:26–59` keys persisted controls by object or accessible name plus an occurrence index (fallback `unnamed`), so adding or reordering a control re-points saved state. Require the existing `persistentStateKey` property and version the per-page state.
+- [ ] **Localization — duplicated catalog and word-level fallback:** `src/ui/LanguageManager.cpp:47–410` hard-codes about 317 entries next to 1,827 JSON entries in `assets/i18n/ar-*.json`; 217 keys exist in both (37 with different Arabic), 248 keys appear in more than one JSON file (59 conflicting), and about 17% of JSON keys are no longer used. The fallback in `translateEmbedded` (`511–564`) runs about 669 regex replacements on any unmatched string and can rewrite English words in user-authored text, such as variable names in the Equation Lab table. Generate one catalog, drop the fallback for user content, and add a drift test.
+- [ ] **Model-layer validation:** `src/core/WaveExperiments.cpp` (`thinFilm` 478–485, `grating` 644–660, `newtonRings`, `michelson`, `polarization`) and `src/core/ThickLens.cpp` compare with `<= 0` without `std::isfinite`; `michelson` divides by `(1+v)` at v = −1 (line 473); `ExpressionEvaluator::tanDeg(90)` returns NaN instead of throwing (`150–155`); `src/core/PhysicsCalculator.cpp` returns 1.0 for a non-positive slit width (`171–172`), 0.0 for non-propagating orders (`164–169`), and has no domain guards in `indexFromMinimumDeviation`/`cauchyIndex` (`111–120`).
+- [ ] **Identifier scan disagrees with evaluation:** `src/core/ExpressionEvaluator.cpp:211–233` excludes only functions and `pi`, while `lookup()` (`120–131`) also resolves `e`, `nm`, `um`, `mm`, `cm` and `km`; the number scanner also swallows trailing letters (`2n` hides `n`). Align the two so unit suffixes are not reported as unknown variables.
+- [ ] **Uncertainty propagation:** `src/core/Uncertainty.cpp:35` uses a finite-difference step `max(|v|·1e-6, σ·1e-3, 1e-8)` whose absolute floor is far above SI optical scales; exceptions from `evaluate` are not caught, and the weighted fit reports χ² without a reduced χ².
+
+### Missing tests
+
+- [ ] **Physics registers and curves:** `tests/test_core.cpp:539–760` checks `registers[0]` and chart markers only, and `tests/test_physics.cpp:387–532` covers helper functions at normal incidence. Add two-reversal first bright/dark thickness, the oblique-incidence order table against `allowedGratingOrders`, the overlap warning in degrees, transmission curve = 1 − R, and extreme N.
+- [ ] **Print table:** `tests/test_interaction.cpp:2493–2497` only checks that the button exists. Assert balanced tags and that the title and every header appear in the rendered document.
+- [ ] **Experiment-state round trip:** `src/ui/ExperimentBase.cpp:71–130` is covered only by two hand-written keys in `tests/test_data.cpp:762–792`. Add a change-page-restart test.
+- [ ] **Equation Lab persistence, localization drift, stray markers:** nothing covers `src/ui/EquationLabPage.cpp:197, 211–215`, catalog consistency (`tests/test_interaction.cpp:2634–2806` derives its expectations from the same catalog), or markers such as `[cite:` in `data/notes.json`.
+- [ ] **Test isolation:** `tests/test_data.cpp:758–819` writes to the real `QSettings("PHY104", "PHY104OpticalAssistant")` without `QStandardPaths::setTestModeEnabled(true)` (unlike `tests/test_interaction.cpp:241`) and leaves the global `SqliteSettings` path pointing at a deleted database.
+
+### Documentation gaps
+
+- [ ] **Add a project license:** `README.md:5` calls the project "free, open-source", but there is no `LICENSE`; `packaging/aur/PKGBUILD` says `license=('unknown')` and `packaging/README.md` defers it. Choose a license and add the file.
+- [ ] **README accuracy:** `README.md:68` and `version.json` say "42-formula solver" (`data/formulas.json` has 45); `README.md:97` omits Qt Sql, which `src/CMakeLists.txt` requires.
+- [ ] **Backup and restore:** document where `user_data.sqlite3` lives, the `-wal`/`-shm` sidecars and a restore procedure; expose `SqliteUserStore::backupTo` (`src/data/SqliteUserStore.cpp:590–645`) in the UI and explain the retained legacy files. See `docs/SQLITE_MIGRATION_PLAN.md` item 5.
+- [ ] **Stale roadmap entries:** section 4 above (bot references) finds nothing in a repository-wide search, so close or reword it. `docs/releases/4.0.0.md` should record which CI run gated the release, since the interaction suite was not run locally.
+
+### Developer experience and repository hygiene
+
+- [ ] **Remove `assets/src/`:** a stale, unreferenced copy of `src/` (39 files, about 3,900 lines) that pollutes search and confuses contributors.
+- [ ] **Remove `src/trigger.txt`:** a stray "final build trigger" file. Together with the `[cite: 2]` markers and the stripped tags in `ExportPage.cpp`, it suggests automated edits that never had a human review pass.
+- [ ] **Build identity and version duplication:** `CMakeLists.txt:29` hard-codes `PHY104_GIT_COMMIT "unknown"`, and `src/core/version.h.in` is never included (the app uses `PHY104_APP_VERSION` from `src/CMakeLists.txt:24`). Version 4.0.0 is repeated in `CMakeLists.txt`, `version.json`, `packaging/aur/PKGBUILD`, `.SRCINFO` and `docs/releases/4.0.0.md`; generate them from one source or add a consistency check.
+- [ ] **CI hardening:** pin the actions in `.github/workflows/build.yml` and `package.yml` to commit SHAs instead of `@v7`/`@v8`; remove the hard-coded release-note text in `package.yml:489–495`; make the `core-only` job use the project warning flags, run `ctest`, and include `test_physics`.
+- [ ] **Smaller cleanups:** `src/core/DataExport.cpp` (12 hard-coded experiment names, the workbook is built twice in `describeWorkbook`, `csvField` ignores `\r`); `src/core/XlsWriter.cpp` (`safeSheetName` does not trim or de-duplicate); `src/core/FormulaEngine.cpp` (leftover `(void)eq;`); `src/core/SessionLog.cpp:8–20` (`addRun` returns a reference invalidated by the next `addRun`); `src/ui/LatexRenderer.cpp:51–163` (paint lambdas copy child boxes, so cost grows quadratically with nesting).
+
 ## Definition of done for a release
 
 - [ ] Data migration is tested and user data is protected.
