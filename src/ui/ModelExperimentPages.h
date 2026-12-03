@@ -8,7 +8,7 @@ class QTimer;
 namespace phy104 {
 class ResultCard;
 
-/// Shared body of the six model screens (header with Save / Export, tabs + fields on the
+/// Shared body of the seven model screens (header with Save / Export, tabs + fields on the
 /// left, diagram + chart in the middle, result cards + Interpretation / Input guard on the right).
 /// A subclass builds its fields in the constructor and implements compute() / updateCanvas() / resetFields().
 class ModelPage : public ExperimentPage {
@@ -170,6 +170,20 @@ private:
     QPushButton *m_presetMalus, *m_presetBrewster;
     bool m_syncing = false;
     class PolarizationCanvas* m_canvas;
+};
+
+class PhotometryPage : public ModelPage {
+    Q_OBJECT
+public:
+    explicit PhotometryPage(AppContext* ctx, QWidget* parent = nullptr);
+protected:
+    ModelReport compute(const ReportContext& ctx) override;
+    void updateCanvas() override;
+    void resetFields() override;
+    QString runDescription() const override;
+private:
+    UnitField *m_intensity, *m_distance, *m_angle, *m_ambient;
+    class PhotometryCanvas* m_canvas;
 };
 
 } // namespace phy104

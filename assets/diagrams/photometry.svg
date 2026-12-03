@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" role="img" aria-labelledby="title desc">
+  <title id="title">Point-source photometry</title>
+  <desc id="desc">A point source sends light to a tilted detector. The diagram shows distance r and incidence angle theta from the detector normal.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0 L10 5 L0 10 z" fill="#d79921"/>
+    </marker>
+    <marker id="dim" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto-start-reverse" markerUnits="strokeWidth">
+      <path d="M8 0 L0 4 L8 8" fill="none" stroke="#928374" stroke-width="1.5"/>
+    </marker>
+  </defs>
+  <rect width="900" height="520" rx="24" fill="#282828"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M160 250 H650" stroke="#d79921" stroke-width="5" marker-end="url(#arrow)"/>
+    <circle cx="150" cy="250" r="24" fill="#458588" stroke="#83a598" stroke-width="5"/>
+    <path d="M150 205 V185 M150 315 V295 M105 250 H85 M215 250 H195 M118 218 L104 204 M196 296 L182 282 M182 218 L196 204 M104 296 L118 282" stroke="#83a598" stroke-width="5"/>
+    <path d="M690 175 L770 325" stroke="#83a598" stroke-width="12"/>
+    <path d="M690 250 L630 137" stroke="#458588" stroke-width="4" stroke-dasharray="12 10" marker-end="url(#arrow)"/>
+    <path d="M650 250 A40 40 0 0 0 670 215" stroke="#ebdbb2" stroke-width="3"/>
+    <path d="M150 250 V390 M690 250 V390" stroke="#504945" stroke-width="2" stroke-dasharray="8 8"/>
+    <path d="M160 390 H680" stroke="#928374" stroke-width="3" marker-start="url(#dim)" marker-end="url(#dim)"/>
+  </g>
+  <g font-family="sans-serif" fill="#ebdbb2">
+    <text x="70" y="115" font-size="27" font-weight="700">POINT SOURCE</text>
+    <text x="83" y="350" font-size="25" fill="#83a598">I (cd)</text>
+    <text x="695" y="135" font-size="25" fill="#83a598">DETECTOR</text>
+    <text x="610" y="200" font-size="22">normal</text>
+    <text x="656" y="225" font-size="24" fill="#d79921">θ</text>
+    <text x="410" y="430" font-size="28" text-anchor="middle">range r (m)</text>
+    <text x="450" y="486" font-size="30" font-weight="700" text-anchor="middle">Eₛ = I cos θ / r²  ·  E = Eₛ + Eₐ</text>
+  </g>
+</svg>
