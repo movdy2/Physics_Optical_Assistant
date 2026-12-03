@@ -329,6 +329,29 @@ bool ExportPage::exportAs(bool excel) {
     return true;
 }
 
+QString printableTableHtml(const DataSeries& series) {
+    QString html = QString("<h2>") + QString::fromStdString(series.name).toHtmlEscaped() + "</h2><p>"
+                 + QString::fromStdString(series.description).toHtmlEscaped() + "</p>";
+    if (!series.note.empty()) html += QString("<p>") + QString::fromStdString(series.note).toHtmlEscaped() + "</p>";
+    if (!series.analysis.empty()) {
+        html += "<h3>Analysis and uncertainty</h3><table border='1' cellspacing='0' cellpadding='4'>";
+        for (const auto& [name, value] : series.analysis)
+            html += QString("<tr><th>") + QString::fromStdString(name).toHtmlEscaped() + "</th><td>" +
+                    QString::fromStdString(value).toHtmlEscaped() + "</td></tr>";
+        html += "</table>";
+    }
+    html += "<table border='1' cellspacing='0' cellpadding='4'><tr>";
+    for (const std::string& h : series.headers) html += QString("<th>") + QString::fromStdString(h).toHtmlEscaped() + "</th>";
+    html += "</tr>";
+    for (const auto& row : series.rows) {
+        html += "<tr>";
+        for (double v : row) html += QString("<td>") + (std::isnan(v) ? QString("—") : QString::number(v, 'g', 6)) + QString("</td>");
+        html += "</tr>";
+    }
+    html += "</table>";
+    return html;
+}
+
 void ExportPage::printTable() {
     const Snapshot* snap = currentSnapshot();
     if (!snap || snap->series.rows.empty()) { emit m_ctx->message("Nothing to print: publish a sweep first"); return; }
@@ -339,28 +362,8 @@ void ExportPage::printTable() {
     if (dialog.exec() != QDialog::Accepted) return;
 
     // the same table as the preview, as simple HTML (no CSS tricks: Qt's rich text engine prints it as it is shown)
-    const DataSeries& series = snap->series;
-    QString html = QString(">") + QString::fromStdString(series.name).toHtmlEscaped() + "</h2><p>"
-                 + QString::fromStdString(series.description).toHtmlEscaped() + "</p>";
-    if (!series.note.empty()) html += QString(">") + QString::fromStdString(series.note).toHtmlEscaped() + "</p>";
-    if (!series.analysis.empty()) {
-        html += "<h3>Analysis and uncertainty</h3><table border='1' cellspacing='0' cellpadding='4'>";
-        for (const auto& [name, value] : series.analysis)
-            html += QString(">") + QString::fromStdString(name).toHtmlEscaped() + "</th><td>" +
-                    QString::fromStdString(value).toHtmlEscaped() + "</td></tr>";
-        html += "</table>";
-    }
-    html += "<table border='1' cellspacing='0' cellpadding='4'><tr>";
-    for (const std::string& h : series.headers) html += QString(">") + QString::fromStdString(h).toHtmlEscaped() + "</th>";
-    html += "</tr>";
-    for (const auto& row : snap->series.rows) {
-        html += "<tr>";
-        for (double v : row) html += QString("<td>") + (std::isnan(v) ? QString("—") : QString::number(v, 'g', 6)) + QString("</td>");
-        html += "</tr>";
-    }
-    html += "</table>";
     QTextDocument doc;
-    doc.setHtml(html);
+    doc.setHtml(printableTableHtml(snap->series));
     doc.print(&printer);
     emit m_ctx->message(QString(" ") + QString::fromStdString(snap->series.name));
 }
