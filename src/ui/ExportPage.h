@@ -11,12 +11,18 @@ class QTableWidget;
 
 namespace phy104 {
 
+struct DataSeries;
 struct Snapshot;
 class ModeTabs;
 class NoticeCard;
 class RecentExportPanel;
 class ReportPage;
 class UnitField;
+
+/// The data table as simple HTML for printing: the same table as the preview, without CSS tricks
+/// (Qt's rich text engine prints it as it is shown). It touches no dialog or printer, so the markup
+/// can be checked without one.
+QString printableTableHtml(const DataSeries& series);
 
 /// The single Export destination: a full-series CSV/Excel workspace and an academic PDF-report workspace
 /// share one sidebar entry, one page header and the same recent-export history.
