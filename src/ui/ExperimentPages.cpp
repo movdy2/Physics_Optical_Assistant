@@ -407,6 +407,9 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
 
     m_mode = new ModeTabs({"Thin lens", "Mirror"});
     m_type = new QComboBox;
+    m_type->setAccessibleName("Lens or mirror type");
+    m_type->setProperty("persistentStateKey", QStringLiteral("Lens or mirror type"));
+    m_type->setProperty("accessibleNameSourceKey", QStringLiteral("Lens or mirror type"));
     m_f = new UnitField("cm");  m_f->setShowPlus(true);
     m_r = new UnitField("cm");  m_r->setShowPlus(true);
     m_s = new UnitField("cm");  m_s->setShowPlus(true);
@@ -767,11 +770,14 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::sigmaPrismIndex), m_sigmaNPrism); bind(QString::fromLatin1(FieldIds::sigmaMediumIndex), m_sigmaNMedium);
     bind(QString::fromLatin1(FieldIds::sigmaPrismApex), m_sigmaApex); bind(QString::fromLatin1(FieldIds::sigmaPrismIncidence), m_sigmaIncidence);
     bind(QString::fromLatin1(FieldIds::sigmaWavelength), m_sigmaLambda);
-    m_materialLabel = new QLabel;
+    m_materialLabel = new QLabel("Prism material");
     m_materialLabel->setObjectName("fieldLabel");
-    m_surroundLabel = new QLabel;
+    m_surroundLabel = new QLabel("Surrounding medium");
     m_surroundLabel->setObjectName("fieldLabel");
     auto holder = [](QLabel* label, QWidget* field) {
+        field->setAccessibleName(label->text());
+        field->setProperty("persistentStateKey", label->text());
+        field->setProperty("accessibleNameSourceKey", label->text());
         auto* w = new QWidget;
         auto* l = new QVBoxLayout(w);
         l->setContentsMargins(0, 0, 0, 0);
