@@ -495,7 +495,13 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     const bool oneReversal = topRev != botRev;
     const double phase = std::numbers::pi * opd / in.lambdaNm;   // 2πnt·cosθₜ/λ = π·opd/λ
     const double refl = oneReversal ? std::pow(std::sin(phase), 2) : std::pow(std::cos(phase), 2);
-    const double firstBright = in.lambdaNm / (4 * in.n);
+    // First thickness that meets the register's own condition for the current phase-reversal branch.
+    // Reflection reports the first bright thickness and transmission the first dark one; both sit at
+    // OPD = λ/2 with one net reversal and at OPD = λ with two (where q = 0 is the zero-thickness limit).
+    const double quarterWaveNm = in.lambdaNm / (4.0 * in.n * cosThetaT);          // 2nt·cosθₜ = λ/2
+    const double firstThicknessNm = oneReversal ? quarterWaveNm : 2.0 * quarterWaveNm;
+    // cosθₜ = 0 means the ray never enters the film, so no finite thickness satisfies the condition.
+    const std::string firstThickness = std::isfinite(firstThicknessNm) ? fx(firstThicknessNm) + " nm" : std::string("—");
 
     const bool colours = in.colours;
     if (colours) {
@@ -547,7 +553,6 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     Report& rep = out.report;
     if (in.transmission) {
         const double trans = 1.0 - refl;                            // lossless, equal-amplitude interfaces
-        const double firstDark = in.lambdaNm / (4 * in.n);
         LcdRegister a;
         a.title = "OPTICAL PATH / PHASE";
         const std::string opdLine = "OPD = 2nt·cosθₜ";
@@ -563,7 +568,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
         b.title = oneReversal ? "NO NET PHASE REVERSAL" : "ONE PHASE REVERSAL";
         b.lines = {brightCondT, darkCondT, "q = 0, 1, 2, …"};
         b.resultLabel = "FIRST DARK THICKNESS";
-        b.resultValue = fx(firstDark) + " nm";
+        b.resultValue = firstThickness;
         rep.registers = {a, b};
         rep.notices = {interpretation("Transmission is the complement of reflection: I_t = 1 − I_r. Phase reversal depends on whether n₂ > n (substrate denser) or n₂ < n (substrate rarer)."),
                        guard(guardText)};
@@ -598,10 +603,10 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     b.title = oneReversal ? "ONE PHASE REVERSAL" : "TWO PHASE REVERSALS";
     b.lines = {brightCondR, darkCondR, "q = 0, 1, 2, …"};
     b.resultLabel = "FIRST BRIGHT THICKNESS";
-    b.resultValue = fx(firstBright) + " nm";
+    b.resultValue = firstThickness;
     rep.registers = {a, b};
-    rep.notices = {interpretation(oneReversal ? "One net phase reversal: thickness λ/(4n) gives the first bright reflection; λ/(2n) returns to dark."
-                                                : "Two net phase reversals: thickness λ/(4n) gives the first dark reflection; λ/(2n) returns to bright."), guard(guardText)};
+    rep.notices = {interpretation(oneReversal ? "One net phase reversal: thickness λ/(4n·cosθₜ) gives the first bright reflection; λ/(2n·cosθₜ) returns to dark."
+                                                : "Two net phase reversals: thickness λ/(4n·cosθₜ) gives the first dark reflection; λ/(2n·cosθₜ) returns to bright."), guard(guardText)};
     rep.headline = std::string("I_r/I_r,max = ") + fx(refl);
     rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · n = ") + fx(in.n) + std::string(" · n₂ = ") + fx(in.n2), std::string("t = ") + NF::fixed(in.thicknessNm, 2) + " nm"}, "RETAINED REFLECTION", a.resultValue);
     rep.parameters = {{"λ", num(in.lambdaNm) + " nm"}, {"n", num(in.n)}, {"n₂", num(in.n2)}, {"t", num(in.thicknessNm) + " nm"}, {"mode", "reflection"}};
