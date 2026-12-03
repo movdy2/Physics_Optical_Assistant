@@ -29,6 +29,10 @@ static int g_failures = 0;
 #define CHECK(cond) do { if (!(cond)) { ++g_failures; \
     std::cerr << "FAIL line " << __LINE__ << ": " #cond "\n"; } } while (0)
 static bool near(double a, double b, double tol = 1e-4) { return std::fabs(a - b) < tol; }
+static bool noticeHas(const ModelReport& r, const std::string& text) {
+    for (const auto& n : r.report.notices) if (n.body.find(text) != std::string::npos) return true;
+    return false;
+}
 
 // ---------- fakes ----------
 struct FakeFormulas : IFormulaRepository {
@@ -644,6 +648,28 @@ int main() {
         GratingInput g2b; g2b.linesPerCm = 5200; g2b.lambdaNm = 600; g2b.lambda2Nm = 400; g2b.order = 4;
         auto g2br = WE::grating(g2b);
         CHECK(g2br.report.paused);   // λ₁ m=4 doesn't propagate
+        // --- overlap warning: separation in degrees against the half-width in degrees (Rayleigh)
+        // N = 5000 (d = 2000 nm), M = 20, λ₁ = 600 nm: the first minimum is λ/(M·d) = 0.015 away in sin θ,
+        // so the half-width is asin(sin θₘ + 0.015) − θₘ: 0.90° at m = 1, 2.05° at m = 3 (64.16°).
+        const auto overlap = [](double lambda2Nm, double order, double incidenceDeg = 0, double slits = 20) {
+            GratingInput x; x.linesPerCm = 5000; x.lambdaNm = 600; x.lambda2Nm = lambda2Nm; x.slits = slits; x.order = order; x.incidenceDeg = incidenceDeg;
+            return WE::grating(x);
+        };
+        const auto warns = [](const ModelReport& r) { return noticeHas(r, "Overlap warning"); };
+        const ModelReport ov = overlap(616.6, 1);                           // 0.499° apart: one merged hump
+        CHECK(!ov.report.paused);
+        CHECK(noticeHas(ov, "Overlap warning: order m = 1 for λ₁ = 600 nm and λ₂ = 616.6 nm are separated by only 0.50°, less than the 0.90° half-width of the λ₁ peak — peaks may not be resolved."));
+        CHECK(!warns(overlap(700, 1)));                                     // 3.03° apart: the dip falls to 4%
+        CHECK(warns(overlap(629.9, 1)) && !warns(overlap(630, 1)) && !warns(overlap(630.1, 1)));   // the limit is λ/(mM) = 30 nm
+        CHECK(warns(overlap(616.6, -1)) && noticeHas(overlap(616.6, -1), "order m = -1"));
+        CHECK(noticeHas(overlap(616.6, 1, 30), "separated by only 0.48°, less than the 0.88°"));   // θᵢ = 30°: −11.54° and −11.05°
+        CHECK(noticeHas(overlap(608, 3), "separated by only 1.63°, less than the 2.05°"));          // cos θ widens the peak at 64°
+        CHECK(!warns(overlap(616.6, 3)) && !warns(overlap(610, 3)));        // 3.50° and 2.05° apart at m = 3
+        CHECK(noticeHas(overlap(616.6, 0), "separated by only 0.00°"));     // the zero orders coincide
+        CHECK(noticeHas(overlap(660, 3, 0, 2), "separated by only 17.73°, less than the 25.84°")); // M = 2: the first minimum is past the horizon
+        // the boundary is the Rayleigh gap that the resolving-power model reports for the same grating
+        GratingResolutionInput res; res.slits = 20; res.order = 1;
+        CHECK(WE::gratingResolution(res).report.registers[0].resultValue == "30 nm");
         // --- single slit: a = 0.1 mm, λ = 500 nm, L = 1 m
         auto s = WE::singleSlit({});
         CHECK(s.report.registers[0].title == "FIRST MINIMUM" && has(s.report.registers[0], "a sin θ₁ = λ") && has(s.report.registers[0], "sin θ₁ = 5×10⁻⁷ / 10⁻⁴"));
