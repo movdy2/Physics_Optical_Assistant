@@ -703,6 +703,21 @@ int main() {
         ThinFilmInput tb; tb.transmission = true; tb.thicknessNm = 200;                                     // 2nt = λ: bright
         CHECK(near(std::stod(WE::thinFilm(tb).report.registers[0].resultValue), 1.0, 1e-9));
         CHECK(near(WE::thinFilm(tb).chart.marker[0].second, 1.0, 1e-9));
+        // the transmission curve plots 1 − R against thickness (it used to plot R under the I_t label)
+        const ChartData tc = WE::thinFilm(tb).chart;                                                       // x step 1 nm over 0–400 nm
+        CHECK(tc.xLabel == "t (nm)" && tc.yLabel == "I_t / I_t,max" && tc.curve.size() == 401);
+        CHECK(near(tc.curve[200].first, 200.0, 1e-9) && near(tc.curve[200].second, 1.0, 1e-9));            // t = 200 nm: bright
+        CHECK(near(tc.curve[100].second, 0.0, 1e-9) && near(tc.curve[0].second, 1.0, 1e-9));               // t = 100 nm dark, t → 0 bright
+        CHECK(near(ft.chart.curve[100].second, 0.0, 1e-9) && near(ft.chart.marker[0].second, 0.0, 1e-9));  // default t = 100 nm: curve meets the marker
+        bool transmissionCurveIsComplement = true;
+        for (const auto& pt : tc.curve)
+            transmissionCurveIsComplement = transmissionCurveIsComplement && near(pt.second, 1.0 - thinFilmReflectance(pt.first, 1.0, 1.5, 1.5, 600.0, 0.0), 1e-12);
+        CHECK(transmissionCurveIsComplement);
+        CHECK(tc.legend.find("R(λ)") == std::string::npos && tc.legend.find("cos²(2πnt·cosθₜ/λ)") != std::string::npos);
+        ThinFilmInput tTwo; tTwo.transmission = true; tTwo.n2 = 2.0; tTwo.thicknessNm = 200;               // two reversals: R(200) = cos²(π) = 1
+        const ChartData t2c = WE::thinFilm(tTwo).chart;
+        CHECK(near(t2c.curve[200].second, 0.0, 1e-9) && near(t2c.marker[0].second, 0.0, 1e-9));            // was 1.0 on the curve against a 0.0 marker
+        CHECK(t2c.legend.find("sin²(2πnt·cosθₜ/λ)") != std::string::npos);
         ThinFilmInput tthi; tthi.transmission = true; tthi.n2 = 1.52;                                       // two reversals on transmission
         CHECK(WE::thinFilm(tthi).report.registers[1].resultValue == "200.0000 nm");                         // first dark = λ/(2n), not λ/(4n)
         ThinFilmInput tto; tto.transmission = true; tto.thetaDeg = 60.0;
