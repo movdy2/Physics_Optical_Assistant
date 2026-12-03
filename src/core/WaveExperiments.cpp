@@ -25,6 +25,14 @@ std::string sub(int i) {
     result += ')';
     return result;
 }
+/// Order with an explicit sign: "+1", "-1", "0".
+std::string signedOrder(int k) { return (k > 0 ? "+" : "") + std::to_string(k); }
+/// Angle with an explicit sign, except for 0.00 itself: "+17.46", "-53.13", "0.00".
+std::string signedAngle(double degrees, int decimals = 2) {
+    std::string text = NF::signedFixed(degrees, decimals);
+    if (text[0] == '+' && text.find_first_not_of("+0.") == std::string::npos) text.erase(0, 1);
+    return text;
+}
 bool isInteger(double v) { return std::fabs(v - std::round(v)) < 1e-9; }
 
 std::size_t brightFringeCountInsideCentralEnvelope(double separationToWidth) {
@@ -670,21 +678,35 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
 
     const int m = static_cast<int>(std::lround(in.order));
     const double d = 0.01 / in.linesPerCm, lam = in.lambdaNm * 1e-9;
-    const double sinTheta = m * lam / d - std::sin(in.incidenceDeg * kDeg);
+    const double sinIncidence = std::sin(in.incidenceDeg * kDeg);
+    const double sinTheta = m * lam / d - sinIncidence;
     const double angle = std::asin(sinTheta) / kDeg;
     const auto orders = allowedGratingOrders(in.linesPerCm, in.lambdaNm, in.incidenceDeg);
+    // Every propagating order with the angle it lands at. The pattern is only symmetric at normal
+    // incidence, so each order gets its own angle and orders without a real angle are left out.
+    const auto angleOf = [&](int k) { return std::asin(std::clamp(k * lam / d - sinIncidence, -1.0, 1.0)) / kDeg; };
+    const auto orderText = [&](int k) { return signedOrder(k) + std::string(" at ") + signedAngle(angleOf(k)) + "°"; };
+    constexpr std::size_t edge = 6;                                    // keep both ends when the list is long
+    std::vector<std::string> orderTexts;
+    if (orders.size() <= 2 * edge + 1) {
+        for (int k : orders) orderTexts.push_back(orderText(k));
+    } else {
+        for (std::size_t i = 0; i < edge; ++i) orderTexts.push_back(orderText(orders[i]));
+        orderTexts.push_back(std::string("… ") + std::to_string(orders.size() - 2 * edge) + " more orders");
+        for (std::size_t i = orders.size() - edge; i < orders.size(); ++i) orderTexts.push_back(orderText(orders[i]));
+    }
 
     ModelReport out;
     Report& rep = out.report;
     if (in.orderList) {
         // Second tab: the order table — every propagating order with the angle it lands at.
-        const int capacity = static_cast<int>(std::floor(d / lam + 1e-9));
-        auto angleOf = [&](int k) { return std::asin(std::clamp(k * lam / d - std::sin(in.incidenceDeg * kDeg), -1.0, 1.0)) / kDeg; };
-        std::vector<std::string> table{std::string("m = 0 at ") + NF::fixed(angleOf(0), 2) + "°"};
-        for (int k = 1; k <= std::min(capacity, 3); ++k)
-            table.push_back(std::string("±") + std::to_string(k) + std::string(" at ±") + NF::fixed(angleOf(k), 2) + "°");
-        table.push_back(capacity > 3 ? std::string("… up to ±") + std::to_string(capacity) + std::string(" at ±") + NF::fixed(angleOf(capacity), 2) + "°"
-                                     : std::string("no real angle beyond ±") + std::to_string(std::max(0, capacity)));
+        std::vector<std::string> table;
+        for (const std::string& text : orderTexts)                      // the elision line is the only entry that is not an order
+            table.push_back(text.starts_with("…") ? text : std::string("m = ") + text);
+        if (orders.empty()) table.push_back("no order propagates");
+        else table.push_back(std::string("no real angle for m < ") + signedOrder(orders.front()) + std::string(" or m > ") + signedOrder(orders.back()));
+        const auto propagates = [&](int k) { return std::binary_search(orders.begin(), orders.end(), k); };
+        const bool hasPlus1 = propagates(1), hasMinus1 = propagates(-1), hasPlus2 = propagates(2);
         LcdRegister a;
         a.title = "ORDER TABLE";
         a.lines = table;
@@ -692,15 +714,18 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
         a.resultValue = std::to_string(orders.size()) + " orders";
         LcdRegister b;
         b.title = "ANGULAR SEPARATION";
-        b.lines = {std::string("Δθ(±1) = 2θ₁ = ") + NF::fixed(2 * angleOf(1), 2) + "°",
-                   std::string("θ₂ − θ₁ = ") + NF::fixed(angleOf(2) - angleOf(1), 2) + "°",
-                   "the angular step widens with |m|", std::string("d/λ = ") + fx(d / lam)};
+        b.lines = {hasPlus1 && hasMinus1 ? std::string("Δθ(±1) = θ₊₁ − θ₋₁ = ") + NF::fixed(angleOf(1) - angleOf(-1), 2) + "°"
+                                         : std::string("Δθ(±1): order ") + signedOrder(hasPlus1 ? -1 : 1) + " has no real angle",
+                   hasPlus1 && hasPlus2 ? std::string("θ₊₂ − θ₊₁ = ") + NF::fixed(angleOf(2) - angleOf(1), 2) + "°"
+                                        : std::string("order ") + signedOrder(hasPlus1 ? 2 : 1) + " has no real angle",
+                   "the angular step widens away from the normal", std::string("d/λ = ") + fx(d / lam)};
         b.resultLabel = "ORDER CAPACITY · d/λ";
         b.resultValue = fx(d / lam);
         rep.registers = {a, b};
-        rep.notices = {interpretation(std::string("Every order sits where d sin θₘ = mλ: the step in sin θ is the constant λ/d, so the angles widen as |m| grows — θ₂ − θ₁ = ") + NF::fixed(angleOf(2) - angleOf(1), 2) + std::string("° against θ₁ = ") + NF::fixed(angleOf(1), 2) + std::string("°. d/λ = ") + fx(d / lam) + " fixes how many orders can propagate at all."),
+        rep.notices = {interpretation(std::string("Every order sits where d(sin θₘ + sin θᵢ) = mλ: the step in sin θ is the constant λ/d, so the angular step widens away from the normal. An order propagates while −1 ≤ mλ/d − sin θᵢ ≤ 1, so d/λ = ") + fx(d / lam) + " and θᵢ fix how many can propagate."),
                        guard(guardText)};
-        rep.headline = std::to_string(orders.size()) + std::string(" orders inside ±") + NF::fixed(capacity > 0 ? angleOf(capacity) : 0.0, 2) + "°";
+        rep.headline = orders.empty() ? std::string("0 orders")
+                                      : std::to_string(orders.size()) + std::string(" orders from ") + signedAngle(angleOf(orders.front())) + "° to " + signedAngle(angleOf(orders.back())) + "°";
         rep.retained = retained({std::string("N = ") + num(in.linesPerCm) + std::string(" lines/cm · λ = ") + NF::fixed(in.lambdaNm, 1) + " nm",
                                  std::string("M = ") + num(in.slits) + std::string(" · θᵢ = ") + num(in.incidenceDeg) + "°"}, "RETAINED ORDER COUNT", a.resultValue);
         rep.parameters = {{"N", num(in.linesPerCm) + " lines/cm"}, {"λ", num(in.lambdaNm) + " nm"}, {"m", std::to_string(m)},
@@ -732,17 +757,17 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     b.title = "PROPAGATING ORDERS";
     std::string list;
     for (std::size_t i = 0; i < orders.size(); ++i) list += (i ? ", " : "") + std::to_string(orders[i]);
-    b.lines = {std::string("|m| ≤ floor(d/λ) = ") + std::to_string(static_cast<int>(std::floor(d / lam + 1e-9))), std::string("m = ") + list};
+    // At oblique incidence the bound is not |m| ≤ d/λ: the allowed range of m shifts with sin θᵢ.
+    b.lines = {in.incidenceDeg == 0 ? std::string("|m| ≤ floor(d/λ) = ") + std::to_string(static_cast<int>(std::floor(d / lam + 1e-9)))
+                                    : std::string("−1 ≤ mλ/d − sin θᵢ ≤ 1"),
+               std::string("m = ") + list};
     b.resultLabel = "TOTAL ALLOWED PEAKS";
     b.resultValue = std::to_string(orders.size()) + " orders";
     rep.registers = {a, b};
     std::string angles;
-    const double si = std::sin(in.incidenceDeg * kDeg);
-    for (int k = 1; k <= static_cast<int>(std::floor(d / lam + 1e-9)); ++k) {
-        const double sk = std::clamp(k * lam / d - si, -1.0, 1.0);
-        angles += (k > 1 ? ", " : "") + std::string(k == 1 ? "±" : "±") + std::to_string(k) + std::string(" at ±") + NF::fixed(std::asin(sk) / kDeg, 2) + "°";
-    }
-    rep.notices = {interpretation(std::string("The zero order is undeviated. Order angles: ") + angles + "; the next order has no real angle."), guard(guardText)};
+    for (std::size_t i = 0; i < orderTexts.size(); ++i) angles += (i ? ", " : "") + orderTexts[i];
+    const std::string limits = orders.empty() ? std::string() : std::string("; no real angle for m < ") + signedOrder(orders.front()) + " or m > " + signedOrder(orders.back());
+    rep.notices = {interpretation(std::string("The zero order is undeviated. Order angles: ") + angles + limits + "."), guard(guardText)};
     rep.headline = std::string("θ") + std::string(m > 0 ? "₊" : "") + sub(std::abs(m)) + std::string(" = ") + a.resultValue;
     rep.retained = retained({std::string("N = ") + num(in.linesPerCm) + std::string(" lines/cm · λ = ") + NF::fixed(in.lambdaNm, 1) + " nm", std::string("m = ") + std::to_string(m) + std::string(" · M = ") + num(in.slits)}, "RETAINED ORDER ANGLE", a.resultValue);
     rep.parameters = {{"N", num(in.linesPerCm) + " lines/cm"}, {"λ", num(in.lambdaNm) + " nm"}, {"m", std::to_string(m)}, {"M", num(in.slits)},
