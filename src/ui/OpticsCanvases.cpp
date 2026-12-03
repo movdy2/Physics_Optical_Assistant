@@ -1033,8 +1033,12 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         text(p, QPointF(x, by + 28), QString::number(m), t.muted, 9, Qt::AlignHCenter);
     }
     if (!orders.empty()) {
-        const double lim = std::asin(std::clamp(orders.back() * lam / d, -1.0, 1.0)) * 180 / std::numbers::pi;
-        text(p, QPointF(a.center().x(), a.bottom() - 10), num(-lim, 2) + QString("+") + num(lim, 2) + "°", t.muted, 10, Qt::AlignHCenter);
+        // Label the bar strip with the angles of its outermost orders. At oblique incidence the
+        // pattern is asymmetric, so each end uses its own order and the same −sin θᵢ term as the bars.
+        const double sinI = std::sin(m_in.incidenceDeg * std::numbers::pi / 180);
+        const double lo = std::asin(std::clamp(orders.front() * lam / d - sinI, -1.0, 1.0)) * 180 / std::numbers::pi;
+        const double hi = std::asin(std::clamp(orders.back() * lam / d - sinI, -1.0, 1.0)) * 180 / std::numbers::pi;
+        text(p, QPointF(a.center().x(), a.bottom() - 10), num(lo, 2) + QString("° … ") + num(hi, 2) + "°", t.muted, 10, Qt::AlignHCenter);
     }
 }
 
