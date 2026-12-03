@@ -212,6 +212,18 @@ private:
     PolarizationInput m_in;
 };
 
+/// Point-source illuminance geometry: source-to-detector range and angle from the detector normal.
+class PhotometryCanvas : public GridCanvas {
+    Q_OBJECT
+public:
+    explicit PhotometryCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
+    void setInput(const PhotometryInput& in) { m_in = in; update(); }
+protected:
+    void paintDiagram(QPainter& p, const QRectF& area) override;
+private:
+    PhotometryInput m_in;
+};
+
 /// Thick lens: the real glass shape with both vertices, the principal planes H1/H2, the focal points and
 /// the marginal-ray spherical aberration (the paraxial focus and the marginal crossing are both marked).
 class ThickLensCanvas : public GridCanvas {
