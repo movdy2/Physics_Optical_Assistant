@@ -1234,8 +1234,15 @@ private slots:
         const auto lensRayChecks = rayControls->findChildren<QCheckBox*>(QStringLiteral("rayToggle"));
         QCOMPARE(lensRayChecks.size(), 3);
         for (QCheckBox* check : lensRayChecks) QVERIFY(check->isVisibleTo(m_app->lenses));
-        auto* parallelRay = rayControls->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
+        auto controlForRayKind = [](QWidget* root, const QString& kind) -> QCheckBox* {
+            for (QCheckBox* check : root->findChildren<QCheckBox*>(QStringLiteral("rayToggle")))
+                if (check->property("rayKind").toString() == kind) return check;
+            return nullptr;
+        };
+        auto* parallelRay = controlForRayKind(rayControls, QStringLiteral("parallel"));
         QVERIFY(parallelRay && lens->showParallelRay());
+        controlsScroll->ensureWidgetVisible(parallelRay);
+        QApplication::processEvents();
         click(parallelRay);
         QVERIFY(!lens->showParallelRay());
         click(parallelRay);
@@ -1257,8 +1264,10 @@ private slots:
         bool testedDetailedMirrorToggle = false;
         for (MirrorCanvas* mirror : mirrors) {
             if (!mirror->isVisibleTo(m_app->lenses)) continue;
-            auto* mirrorParallel = mirrorRayControls->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
+            auto* mirrorParallel = controlForRayKind(mirrorRayControls, QStringLiteral("parallel"));
             QVERIFY(mirrorParallel && mirror->showParallelRay());
+            lensesControlsScroll->ensureWidgetVisible(mirrorParallel);
+            QApplication::processEvents();
             click(mirrorParallel);
             QVERIFY(!mirror->showParallelRay());
             click(mirrorParallel);
