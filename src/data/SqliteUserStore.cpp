@@ -38,6 +38,13 @@ bool encodeSession(const SessionLog& log, QByteArray& payload, QString& error) {
     }
     const QString path = temporary.fileName();
     temporary.close();
+    // QSaveFile atomically replaces this destination. Windows may reject that replace
+    // because QTemporaryFile created the placeholder with restrictive temporary-file
+    // attributes; remove the closed placeholder before writing the serialized snapshot.
+    if (!QFile::remove(path)) {
+        error = QStringLiteral("Could not prepare the temporary session snapshot.");
+        return false;
+    }
     if (!JsonSessionStore(path).save(log)) {
         error = QStringLiteral("Could not serialize the session snapshot.");
         return false;

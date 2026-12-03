@@ -28,6 +28,7 @@ jobs:
   linux-appimage:
     name: Linux · x86_64 · AppImage
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -86,7 +87,7 @@ jobs:
         run: |
           mkdir -p build/smoke-native
           set +e
-          output="$(./build/src/PHY104OpticalAssistant --screenshots build/smoke-native 2>&1)"
+          output="$(timeout --signal=TERM --kill-after=10s 180s ./build/src/PHY104OpticalAssistant --screenshots build/smoke-native 2>&1)"
           status=$?
           set -e
           if [ "$status" -ne 0 ]; then
@@ -162,7 +163,7 @@ jobs:
         run: |
           mkdir -p build/smoke-appimage
           set +e
-          output="$(./dist/PHY104OpticalAssistant-${APP_VERSION}-Linux-x86_64.AppImage --screenshots build/smoke-appimage 2>&1)"
+          output="$(timeout --signal=TERM --kill-after=10s 180s ./dist/PHY104OpticalAssistant-${APP_VERSION}-Linux-x86_64.AppImage --screenshots build/smoke-appimage 2>&1)"
           status=$?
           set -e
           if [ "$status" -ne 0 ]; then
