@@ -147,6 +147,8 @@ BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool 
         m_responsiveTabs->setObjectName(QStringLiteral("responsiveExperimentTabs"));
         m_responsiveTabs->setDocumentMode(true);
         m_responsiveTabs->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        // Start hidden for pages constructed at desktop width; compact mode will show it.
+        m_responsiveTabs->hide();
         m_content->addWidget(m_responsiveTabs, 1);
         updateResponsiveColumns();
     }
