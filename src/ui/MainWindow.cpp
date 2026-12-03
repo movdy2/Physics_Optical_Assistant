@@ -557,7 +557,18 @@ void MainWindow::refreshIcons() {
 
 void MainWindow::restoreLastPage() {
     SqliteSettings settings;
-    const int last = settings.value(QStringLiteral("ui/lastPage"), 0).toInt();
+    int last = settings.value(QStringLiteral("ui/lastPage"), 0).toInt();
+    // Photometry was inserted after the original 11 experiment pages. Preserve the old
+    // last-page destination for users whose saved index referred to Notes or a later tool.
+    constexpr int kFirstShiftedPage = 12;
+    const int pageIndexSchema = settings.value(QStringLiteral("ui/lastPageSchema"), 0).toInt();
+    if (pageIndexSchema < 1) {
+        if (last >= kFirstShiftedPage) {
+            ++last;
+            settings.setValue(QStringLiteral("ui/lastPage"), last);
+        }
+        settings.setValue(QStringLiteral("ui/lastPageSchema"), 1);
+    }
     if (last >= 0 && last < m_stack->count()) setCurrentPage(last);
 }
 

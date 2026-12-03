@@ -1212,6 +1212,65 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(14, half + 92), "not between polarizer axes.", t.muted, 10);
 }
 
+void PhotometryCanvas::paintDiagram(QPainter& p, const QRectF& a) {
+    const Theme& t = th();
+    const double theta = std::clamp(m_in.angleDeg, 0.0, 90.0) * kDeg;
+    const QPointF source(a.left() + a.width() * 0.20, a.top() + a.height() * 0.48);
+    const QPointF detector(a.left() + a.width() * 0.76, a.top() + a.height() * 0.48);
+    const QPointF incoming(-1.0, 0.0);
+    const QPointF normal(-std::cos(theta), -std::sin(theta));
+    const QPointF tangent(std::sin(theta), -std::cos(theta));
+    const double sensorLength = std::min(76.0, a.height() * 0.35);
+
+    text(p, QPointF(a.left() + 14, a.top() + 18), "POINT SOURCE / ILLUMINANCE", t.amber, 10);
+    mathText(p, QPointF(a.right() - 12, a.top() + 36), QString("E = I cos θ / r² + Eₐ"), t.text, 10, Qt::AlignRight, true);
+
+    // Source and central ray.
+    p.setPen(QPen(t.sage, 2.0));
+    p.setBrush(t.canvas);
+    p.drawEllipse(source, 11, 11);
+    for (int i = 0; i < 8; ++i) {
+        const double phi = i * std::numbers::pi / 4.0;
+        const QPointF d(std::cos(phi), std::sin(phi));
+        p.drawLine(source + d * 14.0, source + d * 21.0);
+    }
+    ray(p, source + QPointF(14, 0), detector - QPointF(7, 0), t.amber, 2.0, 0.55);
+
+    // Detector surface and its normal point back toward the source; θ is the angle of incidence.
+    p.setPen(QPen(t.blue, 3.0, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(detector - tangent * sensorLength / 2.0, detector + tangent * sensorLength / 2.0);
+    ray(p, detector, detector + normal * 50.0, t.sage, 1.5, 0.86, Qt::DashLine);
+    arcDirs(p, detector, incoming, normal, 24.0, t.muted, 1.2);
+
+    text(p, source + QPointF(0, -34), QString("I = ") + num(m_in.intensityCd, 3) + " cd", t.sage, 9, Qt::AlignHCenter);
+    text(p, detector + QPointF(8, -sensorLength * 0.64 - 12), QString("θ = ") + num(m_in.angleDeg, 2) + "°", t.text, 9);
+    text(p, detector + QPointF(10, sensorLength * 0.64 + 4), "detector", t.blue, 9);
+
+    // Dimension line for the source-detector distance.
+    const double dimensionY = std::min(a.bottom() - 38.0, detector.y() + sensorLength * 0.72);
+    p.setPen(QPen(t.dim, 1.0, Qt::DashLine));
+    p.drawLine(QPointF(source.x(), source.y() + 15), QPointF(source.x(), dimensionY));
+    p.drawLine(QPointF(detector.x(), detector.y() + 15), QPointF(detector.x(), dimensionY));
+    p.setPen(QPen(t.muted, 1.2));
+    p.drawLine(QPointF(source.x(), dimensionY), QPointF(detector.x(), dimensionY));
+    head(p, QPointF(source.x(), dimensionY), QPointF(-1, 0), t.muted, 5);
+    head(p, QPointF(detector.x(), dimensionY), QPointF(1, 0), t.muted, 5);
+    mathText(p, QPointF((source.x() + detector.x()) / 2.0, dimensionY - 10),
+             QString("r = ") + num(m_in.distanceM, 3) + " m", t.text, 9, Qt::AlignHCenter);
+
+    // Ambient light is an additive detector reading, not part of the point-source inverse-square term.
+    for (int i = 0; i < 3; ++i) {
+        const double x = detector.x() + 25 + i * 12;
+        const double y = detector.y() - 26;
+        ray(p, QPointF(x, y), QPointF(x, y + 18), t.dim, 1.1, 0.86, Qt::DashLine);
+    }
+    const PhotometryDisplayData display = photometryDisplayData(m_in);
+    mathText(p, QPointF(a.center().x(), a.bottom() - 22),
+             QString("Esource = ") + num(display.sourceLux, 3) + " lx", t.text, 9, Qt::AlignHCenter);
+    mathText(p, QPointF(a.center().x(), a.bottom() - 7),
+             QString("ambient Eₐ = ") + num(m_in.ambientLux, 3) + " lx (added)", t.muted, 9, Qt::AlignHCenter);
+}
+
 // ============================================================================ dashboard previews
 PreviewIcon::PreviewIcon(Kind kind, QWidget* parent) : QWidget(parent), m_kind(kind) { setFixedSize(130, 132); }
 
