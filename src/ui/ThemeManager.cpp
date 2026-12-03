@@ -5,6 +5,12 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QLineEdit>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QDir>
+#include <QSet>
+#include <algorithm>
 #include <QList>
 #include <QPair>
 #include <QPalette>
@@ -16,314 +22,98 @@
 
 namespace phy104 {
 
-// ============================================================================
-// Theme Definitions (Gruvbox, Nord, Catppuccin, Dracula, Tokyo Night and Solarized)
-// ============================================================================
-
-Theme Theme::gruvboxDark() {
-    Theme t;
-    t.dark = true;
-    // Classic Gruvbox dark: warm charcoal surfaces, parchment text, amber + olive-green accents.
-    t.bg = "#282828";
-    t.bgPage = "#1d2021";
-    t.placeholder = "#a89984";
-    t.okDot = "#b8bb26";
-    t.badDot = "#ff7a66";
-    t.sidebar = "#32302f";
-    t.titleBar = "#1d2021";
-    t.card = "#3c3836";
-    t.cardHover = "#504945";
-    t.input = "#282828";
-    t.canvas = "#1d2021";
-    t.grid = "#3c3836";
-    t.border = "#928374";
-    t.borderCard = "#928374";
-    t.surface = "#3c3836";
-    t.surfaceHover = "#504945";
-    t.headerButtonBorder = "#7c6f64";
-    t.text = "#ebdbb2";
-    t.muted = "#d5c4a1";
-    t.dim = "#bdae93";
-    t.accentPrimary = "#d79921";
-    t.accentPrimaryHover = "#fabd2f";
-    t.accentPrimaryPressed = "#b57614";
-    t.accentPrimaryTint = QColor(215, 153, 33, 36);
-    t.accentAmber = "#fabd2f";
-    t.accentAmberHover = "#fabd2f";
-    t.accentAmberPressed = "#d79921";
-    t.accentAmberTint = QColor(215, 153, 33, 36);
-    t.accentTeal = "#8ec07c";
-    t.accentTealHover = "#689d6a";
-    t.lime = "#b8bb26";
-    t.error = "#ff7a66";
-    t.errorBg = QColor(251, 73, 52, 20);
-    t.yellow = t.accentAmber;
-    t.green = "#b8bb26";
-    t.red = "#fb4934";
-    t.orange = "#fe8019";
-    t.blue = "#8ec07c";
-    t.aqua = "#8ec07c";
-    t.amber = t.accentAmber;
-    t.sage = t.accentTeal;
-    return t;
-}
-
-Theme Theme::gruvboxLight() {
-    Theme t;
-    t.dark = false;
-    // Clean light surfaces keep warm amber accents while improving legibility and whitespace.
-    t.bg = "#f7f9fc";
-    t.bgPage = "#f1f4f8";
-    t.placeholder = "#667085";
-    t.okDot = "#3f6b45";
-    t.badDot = "#a4323a";
-    t.sidebar = "#ffffff";
-    t.titleBar = "#f7f9fc";
-    t.card = "#ffffff";
-    t.cardHover = "#f0f4f8";
-    t.input = "#ffffff";
-    t.canvas = "#f7f9fc";
-    t.grid = "#e1e7ef";
-    // Keep boundaries visible against the white surfaces while avoiding heavy outlines.
-    t.border = "#8793a5";
-    t.borderCard = "#8793a5";
-    t.surface = "#ffffff";
-    t.surfaceHover = "#eef3f8";
-    t.headerButtonBorder = "#8793a5";
-    t.text = "#1f2937";
-    t.muted = "#435166";
-    t.dim = "#617085";
-    // Deep amber stays readable on white; teal and semantic colors are tuned for light surfaces.
-    t.accentPrimary = "#8f5b0a";
-    t.accentPrimaryHover = "#754a0a";
-    t.accentPrimaryPressed = "#684109";
-    t.accentPrimaryTint = QColor(143, 91, 10, 28);
-    t.accentAmber = "#8f5b0a";
-    t.accentAmberHover = "#754a0a";
-    t.accentAmberPressed = "#684109";
-    t.accentAmberTint = QColor(143, 91, 10, 28);
-    t.accentTeal = "#0b6870";
-    t.accentTealHover = "#07545a";
-    t.lime = "#536b12";
-    t.error = "#a4323a";
-    t.errorBg = QColor(164, 50, 58, 16);
-    t.yellow = t.accentAmber;
-    t.green = t.okDot;
-    t.red = t.error;
-    t.orange = "#a34f12";
-    t.blue = t.accentTeal;
-    t.aqua = t.accentTeal;
-    t.amber = t.accentAmber;
-    t.sage = t.accentTeal;
-    return t;
-}
-
-Theme Theme::nordDark() {
-    Theme t = Theme::gruvboxDark();
-    t.bg = "#2e3440";
-    t.bgPage = "#242933";
-    t.sidebar = "#2b303b";
-    t.titleBar = "#242933";
-    t.card = "#3b4252";
-    t.cardHover = "#434c5e";
-    t.input = "#2e3440";
-    t.canvas = "#242933";
-    t.grid = "#3b4252";
-    t.border = "#596579";
-    t.borderCard = "#4c566a";
-    t.surface = "#3b4252";
-    t.surfaceHover = "#434c5e";
-    t.headerButtonBorder = "#596579";
-    t.placeholder = "#9aa5b8";
-    t.okDot = "#a3be8c";
-    t.badDot = "#bf616a";
-    t.text = "#eceff4";
-    t.muted = "#d8dee9";
-    t.dim = "#aeb8c8";
-    t.accentPrimary = "#88c0d0";
-    t.accentPrimaryHover = "#8fbcbb";
-    t.accentPrimaryPressed = "#5e81ac";
-    t.accentPrimaryTint = QColor(136, 192, 208, 38);
-    t.accentAmber = "#ebcb8b";
-    t.accentAmberHover = "#f0d399";
-    t.accentAmberPressed = "#d08770";
-    t.accentAmberTint = QColor(235, 203, 139, 38);
-    t.accentTeal = "#8fbcbb";
-    t.accentTealHover = "#88c0d0";
-    t.lime = "#a3be8c";
-    t.error = "#bf616a";
-    t.errorBg = QColor(191, 97, 106, 28);
-    t.yellow = t.accentAmber;
-    t.green = t.okDot;
-    t.red = "#bf616a";
-    t.orange = "#d08770";
-    t.blue = "#81a1c1";
-    t.aqua = "#8fbcbb";
-    t.amber = t.accentAmber;
-    t.sage = t.accentTeal;
-    return t;
-}
-
-Theme Theme::nordLight() {
-    Theme t = Theme::gruvboxLight();
-    t.dark = false;
-    t.bg = "#eceff4";
-    t.bgPage = "#e5e9f0";
-    t.sidebar = "#e5e9f0";
-    t.titleBar = "#e5e9f0";
-    t.card = "#f8f9fb";
-    t.cardHover = "#e5e9f0";
-    t.input = "#ffffff";
-    t.canvas = "#e5e9f0";
-    t.grid = "#d8dee9";
-    t.border = "#8793a5";
-    t.borderCard = "#aab3c1";
-    t.surface = "#f8f9fb";
-    t.surfaceHover = "#e5e9f0";
-    t.headerButtonBorder = "#8793a5";
-    t.placeholder = "#667085";
-    t.okDot = "#4f7c54";
-    t.badDot = "#a63b45";
-    t.text = "#2e3440";
-    t.muted = "#3b4252";
-    t.dim = "#596579";
-    t.accentPrimary = "#4c6f9c";
-    t.accentPrimaryHover = "#3b5f8c";
-    t.accentPrimaryPressed = "#34557d";
-    t.accentPrimaryTint = QColor(76, 111, 156, 30);
-    t.accentAmber = "#8a5c13";
-    t.accentAmberHover = "#70490f";
-    t.accentAmberPressed = "#5f3e0d";
-    t.accentAmberTint = QColor(138, 92, 19, 30);
-    t.accentTeal = "#376d72";
-    t.accentTealHover = "#2e5c60";
-    t.lime = "#4f7c54";
-    t.error = "#a63b45";
-    t.errorBg = QColor(166, 59, 69, 18);
-    t.yellow = t.accentAmber;
-    t.green = t.okDot;
-    t.red = "#a63b45";
-    t.orange = "#a85d24";
-    t.blue = "#4c6f9c";
-    t.aqua = "#376d72";
-    t.amber = t.accentAmber;
-    t.sage = t.accentTeal;
-    return t;
-}
-
 namespace {
-Theme makeAlternativePalette(bool dark, const char* bg, const char* page, const char* sidebar,
-                              const char* card, const char* cardHover, const char* input,
-                              const char* grid, const char* border, const char* text,
-                              const char* muted, const char* dim, const char* placeholder,
-                              const char* primary, const char* amber, const char* teal,
-                              const char* ok, const char* error) {
-    Theme t = dark ? Theme::gruvboxDark() : Theme::gruvboxLight();
-    t.dark = dark;
-    t.bg = bg;
-    t.bgPage = page;
-    t.sidebar = sidebar;
-    t.titleBar = page;
-    t.card = card;
-    t.cardHover = cardHover;
-    t.input = input;
-    t.canvas = page;
-    t.grid = grid;
-    t.border = border;
-    t.borderCard = border;
-    t.surface = card;
-    t.surfaceHover = cardHover;
-    t.headerButtonBorder = border;
-    t.text = text;
-    t.muted = muted;
-    t.dim = dim;
-    t.placeholder = placeholder;
-    t.accentPrimary = primary;
-    t.accentPrimaryHover = dark ? QColor(primary).lighter(115) : QColor(primary).darker(115);
-    t.accentPrimaryPressed = QColor(primary).darker(dark ? 125 : 130);
-    t.accentPrimaryTint = QColor(QColor(primary).red(), QColor(primary).green(), QColor(primary).blue(), 34);
-    t.accentAmber = amber;
-    t.accentAmberHover = dark ? QColor(amber).lighter(115) : QColor(amber).darker(115);
-    t.accentAmberPressed = QColor(amber).darker(dark ? 125 : 130);
-    t.accentAmberTint = QColor(QColor(amber).red(), QColor(amber).green(), QColor(amber).blue(), 34);
-    t.accentTeal = teal;
-    t.accentTealHover = dark ? QColor(teal).lighter(115) : QColor(teal).darker(115);
-    t.lime = ok;
-    t.okDot = ok;
-    t.badDot = error;
-    t.error = error;
-    t.errorBg = QColor(QColor(error).red(), QColor(error).green(), QColor(error).blue(), 24);
-    t.yellow = amber;
-    t.green = ok;
-    t.red = error;
-    t.orange = amber;
-    t.blue = primary;
-    t.aqua = teal;
-    t.amber = amber;
-    t.sage = teal;
+const QStringList& themeColorKeys() {
+    static const QStringList keys{
+        "bg", "bgPage", "sidebar", "titleBar", "card", "cardHover", "input", "canvas", "grid", "border", "borderCard",
+        "surface", "surfaceHover", "headerButtonBorder", "placeholder", "okDot", "badDot", "text", "muted", "dim",
+        "accentPrimary", "accentPrimaryHover", "accentPrimaryPressed", "accentPrimaryTint", "accentAmber", "accentAmberHover",
+        "accentAmberPressed", "accentAmberTint", "accentTeal", "accentTealHover", "lime", "error", "errorBg",
+        "yellow", "green", "red", "orange", "blue", "aqua", "amber", "sage"};
+    return keys;
+}
+
+bool readThemeJson(const QString& id, QJsonObject* object, QString* error = nullptr) {
+    QFile file(QStringLiteral(":/themes/%1.json").arg(id));
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = QStringLiteral("Could not open theme resource %1").arg(file.fileName());
+        return false;
+    }
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        if (error) *error = QStringLiteral("Invalid JSON in %1: %2").arg(file.fileName(), parseError.errorString());
+        return false;
+    }
+    *object = document.object();
+    if (object->value(QStringLiteral("id")).toString() != id ||
+        !object->value(QStringLiteral("family")).isString() || object->value(QStringLiteral("family")).toString().isEmpty() ||
+        !object->value(QStringLiteral("label")).isString() || object->value(QStringLiteral("label")).toString().isEmpty() ||
+        !object->value(QStringLiteral("order")).isDouble() || !object->value(QStringLiteral("dark")).isBool() ||
+        object->value(QStringLiteral("mode")).toString() != QStringLiteral("full")) {
+        if (error) *error = QStringLiteral("Theme %1 has invalid metadata").arg(id);
+        return false;
+    }
+    const QJsonValue colorsValue = object->value(QStringLiteral("colors"));
+    if (!colorsValue.isObject()) {
+        if (error) *error = QStringLiteral("Theme %1 has no colors object").arg(id);
+        return false;
+    }
+    const QJsonObject colors = colorsValue.toObject();
+    for (const QString& key : themeColorKeys()) {
+        const QJsonValue value = colors.value(key);
+        const QColor color(value.toString());
+        if (!value.isString() || !color.isValid()) {
+            if (error) *error = QStringLiteral("Theme %1 has missing or invalid color '%2'").arg(id, key);
+            return false;
+        }
+    }
+    if (colors.size() != themeColorKeys().size()) {
+        if (error) *error = QStringLiteral("Theme %1 contains unknown color fields").arg(id);
+        return false;
+    }
+    return true;
+}
+
+Theme loadThemeData(const QString& id, QString* error = nullptr) {
+    QJsonObject object;
+    if (!readThemeJson(id, &object, error)) return Theme{};
+    const QJsonObject c = object.value(QStringLiteral("colors")).toObject();
+    auto color = [&c](const char* name) { return QColor(c.value(QLatin1String(name)).toString()); };
+    Theme t;
+    t.dark = object.value(QStringLiteral("dark")).toBool();
+    t.bg = color("bg"); t.bgPage = color("bgPage"); t.sidebar = color("sidebar"); t.titleBar = color("titleBar");
+    t.card = color("card"); t.cardHover = color("cardHover"); t.input = color("input"); t.canvas = color("canvas");
+    t.grid = color("grid"); t.border = color("border"); t.borderCard = color("borderCard"); t.surface = color("surface");
+    t.surfaceHover = color("surfaceHover"); t.headerButtonBorder = color("headerButtonBorder");
+    t.placeholder = color("placeholder"); t.okDot = color("okDot"); t.badDot = color("badDot");
+    t.text = color("text"); t.muted = color("muted"); t.dim = color("dim");
+    t.accentPrimary = color("accentPrimary"); t.accentPrimaryHover = color("accentPrimaryHover");
+    t.accentPrimaryPressed = color("accentPrimaryPressed"); t.accentPrimaryTint = color("accentPrimaryTint");
+    t.accentAmber = color("accentAmber"); t.accentAmberHover = color("accentAmberHover");
+    t.accentAmberPressed = color("accentAmberPressed"); t.accentAmberTint = color("accentAmberTint");
+    t.accentTeal = color("accentTeal"); t.accentTealHover = color("accentTealHover");
+    t.lime = color("lime"); t.error = color("error"); t.errorBg = color("errorBg");
+    t.yellow = color("yellow"); t.green = color("green"); t.red = color("red"); t.orange = color("orange");
+    t.blue = color("blue"); t.aqua = color("aqua"); t.amber = color("amber"); t.sage = color("sage");
     return t;
 }
 }
 
-Theme Theme::catppuccinLatte() {
-    return makeAlternativePalette(false, "#eff1f5", "#e6e9ef", "#e6e9ef", "#f8f9fc", "#dce0e8",
-                                  "#eff1f5", "#ccd0da", "#acb0be", "#4c4f69", "#5c5f77", "#6c6f85",
-                                  "#7c7f93", "#1e66f5", "#df8e1d", "#179299", "#40a02b", "#d20f39");
-}
-
-Theme Theme::catppuccinFrappe() {
-    return makeAlternativePalette(true, "#303446", "#292c3c", "#292c3c", "#414559", "#51576d",
-                                  "#303446", "#414559", "#626880", "#c6d0f5", "#b5bfe2", "#a5adce",
-                                  "#838ba7", "#8caaee", "#e5c890", "#81c8be", "#a6d189", "#e78284");
-}
-
-Theme Theme::catppuccinMacchiato() {
-    return makeAlternativePalette(true, "#24273a", "#1e2030", "#1e2030", "#363a4f", "#494d64",
-                                  "#24273a", "#363a4f", "#6e738d", "#cad3f5", "#b8c0e0", "#a5adcb",
-                                  "#8087a2", "#8aadf4", "#eed49f", "#8bd5ca", "#a6da95", "#ed8796");
-}
-
-Theme Theme::catppuccinMocha() {
-    return makeAlternativePalette(true, "#1e1e2e", "#181825", "#181825", "#313244", "#45475a",
-                                  "#1e1e2e", "#313244", "#6c7086", "#cdd6f4", "#bac2de", "#a6adc8",
-                                  "#7f849c", "#89b4fa", "#f9e2af", "#94e2d5", "#a6e3a1", "#f38ba8");
-}
-
-Theme Theme::draculaDark() {
-    return makeAlternativePalette(true, "#282a36", "#21222c", "#21222c", "#343746", "#44475a",
-                                  "#282a36", "#343746", "#6272a4", "#f8f8f2", "#e2e2dc", "#b6b6c2",
-                                  "#8b8d9a", "#bd93f9", "#ffb86c", "#8be9fd", "#50fa7b", "#ff5555");
-}
-
-Theme Theme::draculaLight() {
-    return makeAlternativePalette(false, "#f8f8f2", "#eeeeeb", "#eeeeeb", "#ffffff", "#e4e4e1",
-                                  "#ffffff", "#dedee4", "#aaaab5", "#282a36", "#44475a", "#626578",
-                                  "#75798d", "#6b45b1", "#b45a0a", "#006d77", "#287a3d", "#c12f4a");
-}
-
-Theme Theme::tokyoNightDark() {
-    return makeAlternativePalette(true, "#1a1b26", "#16161e", "#16161e", "#24283b", "#2f354d",
-                                  "#1a1b26", "#24283b", "#414868", "#c0caf5", "#a9b1d6", "#787c99",
-                                  "#737aa2", "#7aa2f7", "#e0af68", "#7dcfff", "#9ece6a", "#f7768e");
-}
-
-Theme Theme::tokyoNightLight() {
-    return makeAlternativePalette(false, "#d5d6db", "#e1e2e7", "#e1e2e7", "#f5f6fa", "#c4c8d2",
-                                  "#ffffff", "#c4c8d2", "#9699a3", "#343b58", "#4c505e", "#626a85",
-                                  "#70778a", "#34548a", "#8a5b13", "#0f6c88", "#587539", "#b3344c");
-}
-
-Theme Theme::solarizedDark() {
-    return makeAlternativePalette(true, "#002b36", "#073642", "#002b36", "#073642", "#0b4653",
-                                  "#002b36", "#0b4653", "#586e75", "#839496", "#93a1a1", "#657b83",
-                                  "#586e75", "#268bd2", "#b58900", "#2aa198", "#859900", "#dc322f");
-}
-
-Theme Theme::solarizedLight() {
-    return makeAlternativePalette(false, "#fdf6e3", "#eee8d5", "#eee8d5", "#fdf6e3", "#e5dec9",
-                                  "#fdf6e3", "#eee8d5", "#b6aa8e", "#657b83", "#586e75", "#839496",
-                                  "#93a1a1", "#268bd2", "#b58900", "#2aa198", "#859900", "#dc322f");
-}
+Theme Theme::gruvboxDark() { return loadThemeData(QStringLiteral("gruvbox-dark")); }
+Theme Theme::gruvboxLight() { return loadThemeData(QStringLiteral("gruvbox-light")); }
+Theme Theme::nordDark() { return loadThemeData(QStringLiteral("nord-dark")); }
+Theme Theme::nordLight() { return loadThemeData(QStringLiteral("nord-light")); }
+Theme Theme::catppuccinLatte() { return loadThemeData(QStringLiteral("catppuccin-latte")); }
+Theme Theme::catppuccinFrappe() { return loadThemeData(QStringLiteral("catppuccin-frappe")); }
+Theme Theme::catppuccinMacchiato() { return loadThemeData(QStringLiteral("catppuccin-macchiato")); }
+Theme Theme::catppuccinMocha() { return loadThemeData(QStringLiteral("catppuccin-mocha")); }
+Theme Theme::draculaDark() { return loadThemeData(QStringLiteral("dracula-dark")); }
+Theme Theme::draculaLight() { return loadThemeData(QStringLiteral("dracula-light")); }
+Theme Theme::tokyoNightDark() { return loadThemeData(QStringLiteral("tokyo-night-dark")); }
+Theme Theme::tokyoNightLight() { return loadThemeData(QStringLiteral("tokyo-night-light")); }
+Theme Theme::solarizedDark() { return loadThemeData(QStringLiteral("solarized-dark")); }
+Theme Theme::solarizedLight() { return loadThemeData(QStringLiteral("solarized-light")); }
 
 // ============================================================================
 // ThemeManager
@@ -332,6 +122,52 @@ Theme Theme::solarizedLight() {
 ThemeManager& ThemeManager::instance() {
     static ThemeManager manager;
     return manager;
+}
+
+QList<ThemeDefinition> ThemeManager::availableThemes() {
+    QList<ThemeDefinition> definitions;
+    const QDir directory(QStringLiteral(":/themes"));
+    for (const QString& fileName : directory.entryList({QStringLiteral("*.json")}, QDir::Files)) {
+        const QString id = fileName.left(fileName.size() - 5);
+        QJsonObject object;
+        if (!readThemeJson(id, &object)) continue;
+        definitions.push_back({id, object.value(QStringLiteral("family")).toString(),
+                               object.value(QStringLiteral("label")).toString(),
+                               object.value(QStringLiteral("order")).toInt(),
+                               object.value(QStringLiteral("dark")).toBool()});
+    }
+    std::sort(definitions.begin(), definitions.end(), [](const ThemeDefinition& left, const ThemeDefinition& right) {
+        return left.order < right.order;
+    });
+    return definitions;
+}
+
+bool ThemeManager::validateThemeData(QString* error) {
+    const QDir directory(QStringLiteral(":/themes"));
+    const QStringList files = directory.entryList({QStringLiteral("*.json")}, QDir::Files);
+    if (files.isEmpty()) {
+        if (error) *error = QStringLiteral("No bundled theme data found");
+        return false;
+    }
+    QSet<QString> ids;
+    QSet<int> orders;
+    for (const QString& fileName : files) {
+        const QString id = fileName.left(fileName.size() - 5);
+        QJsonObject object;
+        QString reason;
+        if (!readThemeJson(id, &object, &reason)) {
+            if (error) *error = reason;
+            return false;
+        }
+        const int order = object.value(QStringLiteral("order")).toInt(-1);
+        if (ids.contains(id) || orders.contains(order)) {
+            if (error) *error = QStringLiteral("Duplicate theme ID or order in %1").arg(fileName);
+            return false;
+        }
+        ids.insert(id);
+        orders.insert(order);
+    }
+    return true;
 }
 
 void ThemeManager::loadFonts() {
@@ -365,19 +201,15 @@ QString scaleStyleSheet(QString qss, qreal scale) {
 }
 
 bool isDarkThemeId(const QString& id) {
-    return id.endsWith("-dark") || id == "catppuccin-frappe" ||
-           id == "catppuccin-macchiato" || id == "catppuccin-mocha";
+    QJsonObject object;
+    return readThemeJson(id, &object) && object.value(QStringLiteral("dark")).toBool();
 }
 }
 
 QString ThemeManager::themeId() {
     const QString saved = settingsScope()->value("ui/theme").toString().toLower();
-    const QStringList themes{
-        "gruvbox-dark", "gruvbox-light", "nord-dark", "nord-light",
-        "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha",
-        "dracula-dark", "dracula-light", "tokyo-night-dark", "tokyo-night-light",
-        "solarized-dark", "solarized-light"};
-    if (themes.contains(saved)) return saved;
+    for (const ThemeDefinition& definition : availableThemes())
+        if (definition.id == saved) return saved;
     return settingsScope()->value("ui/dark", true).toBool() ? QStringLiteral("gruvbox-dark")
                                                               : QStringLiteral("gruvbox-light");
 }
@@ -433,29 +265,20 @@ void ThemeManager::apply(QApplication& app, bool dark) {
 
 void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     const QString normalized = requestedThemeId.toLower();
-    const QStringList supported{
-        "gruvbox-dark", "gruvbox-light", "nord-dark", "nord-light",
-        "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha",
-        "dracula-dark", "dracula-light", "tokyo-night-dark", "tokyo-night-light",
-        "solarized-dark", "solarized-light"};
-    const QString id = supported.contains(normalized) ? normalized : QStringLiteral("gruvbox-dark");
+    QString id = QStringLiteral("gruvbox-dark");
+    for (const ThemeDefinition& definition : availableThemes()) {
+        if (definition.id == normalized) { id = normalized; break; }
+    }
+    QString loadError;
+    m_theme = loadThemeData(id, &loadError);
+    if (!m_theme.bg.isValid()) {
+        qWarning("ThemeManager: %s; falling back to Gruvbox dark", qPrintable(loadError));
+        id = QStringLiteral("gruvbox-dark");
+        m_theme = loadThemeData(id);
+    }
     settingsScope()->setValue("ui/theme", id);
-    const bool dark = isDarkThemeId(id);
+    const bool dark = m_theme.dark;
     settingsScope()->setValue("ui/dark", dark);
-    if (id == "nord-dark") m_theme = Theme::nordDark();
-    else if (id == "nord-light") m_theme = Theme::nordLight();
-    else if (id == "catppuccin-latte") m_theme = Theme::catppuccinLatte();
-    else if (id == "catppuccin-frappe") m_theme = Theme::catppuccinFrappe();
-    else if (id == "catppuccin-macchiato") m_theme = Theme::catppuccinMacchiato();
-    else if (id == "catppuccin-mocha") m_theme = Theme::catppuccinMocha();
-    else if (id == "dracula-dark") m_theme = Theme::draculaDark();
-    else if (id == "dracula-light") m_theme = Theme::draculaLight();
-    else if (id == "tokyo-night-dark") m_theme = Theme::tokyoNightDark();
-    else if (id == "tokyo-night-light") m_theme = Theme::tokyoNightLight();
-    else if (id == "solarized-dark") m_theme = Theme::solarizedDark();
-    else if (id == "solarized-light") m_theme = Theme::solarizedLight();
-    else if (id == "gruvbox-light") m_theme = Theme::gruvboxLight();
-    else m_theme = Theme::gruvboxDark();
     const Theme& t = m_theme;
 
     app.setStyle(QStyleFactory::create("Fusion"));

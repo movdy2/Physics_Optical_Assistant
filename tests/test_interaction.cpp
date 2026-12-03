@@ -63,6 +63,7 @@
 #include <QMenu>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSet>
 #include <QPalette>
 #include <QPlainTextEdit>
 #include <QPoint>
@@ -924,6 +925,20 @@ private slots:
         QVERIFY(arabic && english && scale125 && nordDark && nordLight && catppuccinLatte &&
                 catppuccinMocha && draculaDark && tokyoDark && solarizedDark && solarizedLight);
         QCOMPARE(themeMenu->actions().size(), 6);
+        QSet<QString> menuThemeIds;
+        QList<QMenu*> pendingMenus{themeMenu};
+        while (!pendingMenus.isEmpty()) {
+            QMenu* current = pendingMenus.takeFirst();
+            for (QAction* action : current->actions()) {
+                if (action->menu()) pendingMenus.push_back(action->menu());
+                else menuThemeIds.insert(action->data().toString());
+            }
+        }
+        QSet<QString> definitionIds;
+        for (const ThemeDefinition& definition : ThemeManager::availableThemes())
+            definitionIds.insert(definition.id);
+        QVERIFY(menuThemeIds == definitionIds);
+        QCOMPARE(menuThemeIds.size(), 14);
 
         nordDark->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nord-dark"));

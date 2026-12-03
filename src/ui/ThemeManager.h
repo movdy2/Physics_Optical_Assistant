@@ -3,6 +3,7 @@
 #include <QFont>
 #include <QObject>
 #include <QStringList>
+#include <QList>
 
 class QApplication;
 class QLineEdit;
@@ -50,11 +51,23 @@ struct Theme {
     static Theme solarizedLight();
 };
 
-/// Loads the bundled UI, Arabic fallback, and mono fonts, applies palette + style sheet,
-/// and announces theme changes.
+/// Descriptive metadata bundled beside each palette's semantic colors.
+struct ThemeDefinition {
+    QString id;
+    QString family;
+    QString label;
+    int order = 0;
+    bool dark = true;
+};
+
+/// Loads bundled palettes, applies the shared widget stylesheet, and announces theme changes.
 class ThemeManager : public QObject {
     Q_OBJECT
 public:
+    /// Palette metadata loaded from the same bundled JSON files as the colors.
+    static QList<ThemeDefinition> availableThemes();
+    /// Validate every bundled palette and report a useful error on malformed data.
+    static bool validateThemeData(QString* error = nullptr);
     static ThemeManager& instance();
 
     static void loadFonts();                       // call once, before creating widgets
