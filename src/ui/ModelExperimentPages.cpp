@@ -1155,4 +1155,80 @@ QString PolarizationPage::runDescription() const {
     return QString("θ %1° · Iᵢₙ %2 W/m² · %3").arg(m_angle->text(), m_intensity->text(), m_tabs->current() == 1 ? "brewster" : "malus");
 }
 
+// ============================================================================ Photometry
+PhotometryPage::PhotometryPage(AppContext* ctx, QWidget* parent)
+    : ModelPage("Photometry & Inverse-Square Law", "Illuminance from a point source at a tilted detector", "Photometry & Inverse-Square Law", ctx, parent) {
+    m_intensity = addField(QStringLiteral("photometry.intensity"), "Luminous intensity · I", "cd", 100.0, 3, false, true, 1.0);
+    m_intensity->setToolTip("Luminous intensity I toward the detector, in candela (cd). Range: 0 to 1,000,000 cd.");
+    m_distance = addField(QStringLiteral("photometry.distance"), "Source-to-detector distance · r", "m", 2.0, 3, false, true, 0.1);
+    m_distance->setToolTip("Distance r from the point source to the detector, in metres. Valid range: 0.01 to 10,000 m.");
+    m_angle = addField(QStringLiteral("photometry.angle"), "Incidence from detector normal · θ", "°", 0.0, 2, false, true, 1.0);
+    m_angle->setToolTip("Angle θ between the incoming ray and the detector normal. Valid range: 0° to 90°.");
+    m_ambient = addField(QStringLiteral("photometry.ambient"), "Ambient illuminance · Eₐ", "lx", 0.0, 3, false, true, 0.5);
+    m_ambient->setToolTip("Ambient illuminance already measured at the detector plane; it is added after the source contribution. Range: 0 to 1,000,000 lx.");
+
+    auto* presets = new QGridLayout;
+    presets->setHorizontalSpacing(6);
+    presets->setVerticalSpacing(6);
+    presets->setColumnStretch(0, 1);
+    presets->setColumnStretch(1, 1);
+    const auto makePreset = [this, presets](const QString& label, double intensity, double distance, double angle, double ambient, int index) {
+        auto* button = new QPushButton(label);
+        button->setObjectName("presetBtn");
+        button->setToolTip(label);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setMinimumHeight(ThemeManager::scaled(30));
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        connect(button, &QPushButton::clicked, this, [this, intensity, distance, angle, ambient] {
+            m_intensity->setValue(intensity, 3);
+            m_distance->setValue(distance, 3);
+            m_angle->setValue(angle, 2);
+            m_ambient->setValue(ambient, 3);
+            apply(false);
+        });
+        presets->addWidget(button, index / 2, index % 2);
+    };
+    makePreset("Inverse square · normal", 100.0, 1.0, 0.0, 0.0, 0);
+    makePreset("Tilt + ambient", 120.0, 2.0, 30.0, 5.0, 1);
+    addFoldout(m_fieldLayout, "Presets", presets);
+
+    m_canvas = new PhotometryCanvas;
+    build("Point source / detector geometry", m_canvas, "Illuminance vs source distance",
+          "Esource = I cos(θ)/r²; total detector reading E = Esource + Ea. θ is measured from the detector normal. Doubling distance quarters only the source contribution.");
+    useNativeResultCards();
+
+    auto* helpButton = new QToolButton;
+    helpButton->setText("?");
+    helpButton->setMinimumSize(24, 24);
+    helpButton->setToolTip("How to use — Photometry");
+    helpButton->setCursor(Qt::PointingHandCursor);
+    connect(helpButton, &QToolButton::clicked, this, [this] {
+        phy104::showHelpDialog(this, "How to use — Photometry",
+            "<h3>Photometry &amp; inverse-square law</h3>"
+            "<p>Model a point source and a detector. <b>I</b> is the source's luminous intensity toward the detector, in candela. <b>r</b> is their separation in metres.</p>"
+            "<p><b>θ</b> is the incidence angle between the incoming ray and the detector normal (0° is head-on). The source contribution is <b>Esource = I cos(θ)/r²</b>, in lux.</p>"
+            "<p><b>Ea</b> is ambient illuminance already measured at the detector plane. The total reading is <b>E = Esource + Ea</b>; ambient light does not follow the source's inverse-square law.</p>"
+            "<p>The chart sweeps distance at the current intensity, angle, and ambient level. Presets demonstrate normal incidence and the combined tilt/background case.</p>");
+    });
+    m_diagram->addHeaderWidget(helpButton);
+    reset();
+}
+ModelReport PhotometryPage::compute(const ReportContext& ctx) {
+    return WE::photometry({m_intensity->value(), m_distance->value(), m_angle->value(), m_ambient->value()}, ctx);
+}
+void PhotometryPage::updateCanvas() {
+    m_canvas->setInput({m_intensity->value(), m_distance->value(), m_angle->value(), m_ambient->value()});
+    retitle("Point source / detector geometry", "Illuminance vs source distance");
+}
+void PhotometryPage::resetFields() {
+    m_intensity->setValue(100.0, 3);
+    m_distance->setValue(2.0, 3);
+    m_angle->setValue(0.0, 2);
+    m_ambient->setValue(0.0, 3);
+}
+QString PhotometryPage::runDescription() const {
+    return QString("I %1 cd · r %2 m · θ %3° · Eₐ %4 lx")
+        .arg(m_intensity->text(), m_distance->text(), m_angle->text(), m_ambient->text());
+}
+
 } // namespace phy104
