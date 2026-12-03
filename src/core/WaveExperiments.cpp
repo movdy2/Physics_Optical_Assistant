@@ -799,14 +799,19 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
         }
         c.legend2 = std::string("M = ") + num(in.slits) + std::string(" slits · ● order ") + std::string(m > 0 ? "+" : "") + std::to_string(m) + std::string(" @ ") + num(in.lambda2Nm) + " nm" +
                     (secondPropagates ? "" : "  (λ₂ order does not propagate)");
-        // Overlap flag
+        // Overlap flag: Rayleigh — the λ₂ peak falls inside the first minimum of the λ₁ peak.
         if (secondPropagates) {
-            const double sep = std::fabs(angle - angle2);
-            const double width = 1.0 / (in.slits * std::abs(d / lam));   // approximate peak width
-            if (sep < 2 * width) {
+            const double sep = std::fabs(angle - angle2);                 // degrees
+            // The first minimum of a principal maximum lies λ/(M·d) away in sin θ, which is
+            // λ/(M·d·cos θ) in angle: the half-width. Compare it with the separation, both in degrees.
+            const double sinStep = lam / (in.slits * d);
+            const double sinMinimum = sinTheta + (sinTheta2 >= sinTheta ? sinStep : -sinStep);
+            const double halfWidth = std::fabs(std::asin(std::clamp(sinMinimum, -1.0, 1.0)) / kDeg - angle);
+            if (sep < halfWidth * (1.0 - 1e-12)) {                        // exactly at the limit is "just resolved"
                 rep.notices.push_back(interpretation(std::string("Overlap warning: order m = ") + std::to_string(m) +
                     std::string(" for λ₁ = ") + num(in.lambdaNm) + std::string(" nm and λ₂ = ") + num(in.lambda2Nm) + " nm are separated by only " +
-                    NF::fixed(sep, 2) + "° — peaks may not be resolved."));
+                    NF::fixed(sep, 2) + "°, less than the " + NF::fixed(halfWidth, 2) +
+                    "° half-width of the λ₁ peak — peaks may not be resolved."));
             }
         }
     }
