@@ -69,6 +69,7 @@
 #include <QPoint>
 #include <QPointF>
 #include <QRawFont>
+#include <QRegularExpression>
 #include <QRect>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -80,6 +81,7 @@
 #include <QTest>
 #include <QTextBlock>
 #include <QTextCursor>
+#include <QTextDocument>
 #include <QTextOption>
 #include <QTextBrowser>
 #include <QTextEdit>
@@ -2494,6 +2496,57 @@ private slots:
         goTo(m_app->exportPage);
         m_app->exportPage->showDataExport();
         QVERIFY2(findButton(m_app->exportPage, "Print…"), "no Print button on the series-export pane");
+    }
+    void printTableBuildsWellFormedHtml() {
+        DataSeries series;
+        series.name = "Snell <sweep> & fit";
+        series.description = "Glass → air · n₁ = 1.5000";
+        series.note = "sin θ is dimensionless";
+        series.headers = {"θ₁ (°)", "θ₂ (°)"};
+        series.rows = {{30.0, 19.4712}, {kNaN, 0.0}};
+        series.analysis = {{"slope", "0.5000"}, {"χ²", "1.2"}};
+        const QString html = printableTableHtml(series);
+
+        // every element is opened before it is closed, and nothing is left open
+        const QRegularExpression tag(R"((</?)([a-z][a-z0-9]*))", QRegularExpression::CaseInsensitiveOption);
+        QStringList open;
+        auto tags = tag.globalMatch(html);
+        while (tags.hasNext()) {
+            const QRegularExpressionMatch match = tags.next();
+            const QString name = match.captured(2).toLower();
+            if (match.captured(1) != QStringLiteral("</")) { open.push_back(name); continue; }   // "<" opens, "</" closes
+            QVERIFY2(!open.isEmpty() && open.last() == name, qPrintable("unmatched </" + name + "> in " + html));
+            open.removeLast();
+        }
+        QVERIFY2(open.isEmpty(), qPrintable("unclosed <" + open.join(">, <") + "> in " + html));
+
+        // the title, the note and every header cell are real elements, and the text is escaped
+        QVERIFY2(html.startsWith("<h2>Snell &lt;sweep&gt; &amp; fit</h2><p>"), qPrintable(html));
+        QVERIFY(html.contains("<p>Glass → air · n₁ = 1.5000</p>") && html.contains("<p>sin θ is dimensionless</p>"));
+        QVERIFY(html.contains("<h3>Analysis and uncertainty</h3>"));
+        QVERIFY(html.contains("<tr><th>slope</th><td>0.5000</td></tr>") && html.contains("<tr><th>χ²</th><td>1.2</td></tr>"));
+        QVERIFY(html.contains("<tr><th>θ₁ (°)</th><th>θ₂ (°)</th></tr>"));
+        QVERIFY(html.contains("<tr><td>30</td><td>19.4712</td></tr>") && html.contains("<tr><td>—</td><td>0</td></tr>"));
+        QCOMPARE(static_cast<int>(html.count("<th>")), 4);                // 2 analysis names + 2 column headers
+        QCOMPARE(static_cast<int>(html.count("<td>")), 6);                // 2 analysis values + 2 × 2 data cells
+        QCOMPARE(static_cast<int>(html.count("<table")), 2);
+
+        // what the rich text engine prints keeps the title, the note and the headers
+        QTextDocument doc;
+        doc.setHtml(html);
+        const QString plain = doc.toPlainText();
+        QVERIFY2(plain.startsWith(QString::fromStdString(series.name)), qPrintable("printed document starts with: " + plain.left(40)));
+        for (const QString& expected : {QString::fromStdString(series.description), QString::fromStdString(series.note),
+                                        QString::fromStdString(series.headers[0]), QString::fromStdString(series.headers[1]),
+                                        QStringLiteral("Analysis and uncertainty"), QStringLiteral("0.5000"), QStringLiteral("19.4712")})
+            QVERIFY2(plain.contains(expected), qPrintable("missing from the printed document: " + expected));
+
+        // a series without a note or analysis prints only the title, the description and the table
+        DataSeries bare;
+        bare.name = "Bare"; bare.description = "d"; bare.headers = {"x"}; bare.rows = {{1.0}};
+        const QString bareHtml = printableTableHtml(bare);
+        QCOMPARE(static_cast<int>(bareHtml.count("<p>")), 1);
+        QVERIFY(!bareHtml.contains("<h3>") && bareHtml.contains("<tr><th>x</th></tr><tr><td>1</td></tr>"));
     }
     // ------------------------------------------------------------------ Study Hub (JSON array -> page)
     void studyHubKeepsChapterConstantsAndRemovesGlobalConstantsTab() {
