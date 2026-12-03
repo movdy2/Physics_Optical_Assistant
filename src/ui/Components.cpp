@@ -61,6 +61,8 @@ QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& option
 
 QWidget* labeled(const QString& label, QWidget* field) {
     if (auto* unitField = qobject_cast<UnitField*>(field)) unitField->setPasteButtonVisible(false);
+    field->setProperty("persistentStateKey", label);
+    field->setProperty("accessibleNameSourceKey", label);
     auto* w = new QWidget;
     auto* l = new QVBoxLayout(w);
     l->setContentsMargins(0, 0, 0, 0);
@@ -280,6 +282,16 @@ bool UnitField::eventFilter(QObject* watched, QEvent* event) {
 
 // ---------------------------------------------------------------------------- ModeTabs
 ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent), m_group(new QButtonGroup(this)) {
+    if (objectName().isEmpty()) {
+        QString stateId;
+        for (const QChar ch : labels.join(QLatin1Char('_')).toLower()) {
+            if (ch.isLetterOrNumber()) stateId.append(ch);
+            else stateId.append(QLatin1Char('_'));
+        }
+        setObjectName(QStringLiteral("modeTabs_%1").arg(stateId));
+    }
+    setAccessibleName(labels.join(QStringLiteral(" / ")));
+    setProperty("accessibleNameSourceKey", accessibleName());
     Ui::ModeTabs form;
     form.setupUi(this);
     auto* l = form.tabsLayout;
@@ -292,6 +304,7 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
         b->setMinimumWidth(0);
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         b->setToolTip(label);
+        b->setAccessibleName(label);
         m_group->addButton(b, id++);
         l->addWidget(b, 1);
     }
@@ -300,8 +313,12 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
     connect(m_group, &QButtonGroup::idClicked, this, &ModeTabs::currentChanged);
 }
 int ModeTabs::current() const { return m_group->checkedId(); }
-void ModeTabs::setCurrent(int index) {
-    if (auto* b = m_group->button(index)) b->setChecked(true);
+void ModeTabs::setCurrent(int index, bool notify) {
+    if (auto* b = m_group->button(index)) {
+        const bool changed = current() != index;
+        b->setChecked(true);
+        if (notify && changed) emit currentChanged(index);
+    }
 }
 
 // ---------------------------------------------------------------------------- Result-card labels
