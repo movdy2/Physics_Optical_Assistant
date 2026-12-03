@@ -1264,7 +1264,7 @@ void PhotometryCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         const double y = detector.y() - 26;
         ray(p, QPointF(x, y), QPointF(x, y + 18), t.dim, 1.1, 0.86, Qt::DashLine);
     }
-    const PhotometryDisplayData display = photometryDisplayData(m_in);
+    const PhotometryDisplayData display = WE::photometryDisplayData(m_in);
     mathText(p, QPointF(a.center().x(), a.bottom() - 22),
              QString("Esource = ") + num(display.sourceLux, 3) + " lx", t.text, 9, Qt::AlignHCenter);
     mathText(p, QPointF(a.center().x(), a.bottom() - 7),
