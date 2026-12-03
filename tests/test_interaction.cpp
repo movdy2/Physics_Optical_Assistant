@@ -676,9 +676,10 @@ private slots:
     void experimentColumnsBecomeAccessibleTabsOnCompactWindows() {
         auto* tabs = m_app->prisms->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
         QVERIFY(tabs);
+        goTo(m_app->prisms);
         win().resize(1920, 1000);
         QApplication::processEvents();
-        goTo(m_app->prisms);
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->prisms->width() > ThemeManager::scaled(1048), 1500);
         QTRY_VERIFY_WITH_TIMEOUT(!tabs->isVisibleTo(&win()), 1500);
 
         win().resize(1080, 720);
@@ -1205,7 +1206,9 @@ private slots:
         const auto overlayChecks = prismOptions->findChildren<QCheckBox*>(QStringLiteral("rayToggle"));
         QCOMPARE(overlayChecks.size(), 2);
         for (QCheckBox* check : overlayChecks) QVERIFY(check->isVisibleTo(m_app->prisms));
-        auto* normalsToggle = prismOptions->findChild<QCheckBox*>(QStringLiteral("rayToggle"));
+        QCheckBox* normalsToggle = nullptr;
+        for (QCheckBox* check : overlayChecks)
+            if (check->property("overlayKind").toString() == QLatin1String("normals")) normalsToggle = check;
         QVERIFY(normalsToggle && prism->showNormals());
         prismControlsScroll->ensureWidgetVisible(normalsToggle);
         QApplication::processEvents();
