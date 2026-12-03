@@ -45,10 +45,11 @@ jobs:
           assets = Path("assets/diagrams")
           outputs = sorted(generated.glob("*.svg"))
           tracked = sorted(assets.glob("*.svg"))
-          if len(outputs) != 13 or [p.name for p in outputs] != [p.name for p in tracked]:
-              raise SystemExit("Expected 13 Lua outputs matching assets/diagrams")
+          generated_assets = [p for p in tracked if p.name != "photometry.svg"]
+          if len(outputs) != 13 or [p.name for p in outputs] != [p.name for p in generated_assets]:
+              raise SystemExit("Expected 13 Lua outputs matching generator-managed diagrams")
           ns = "{http://www.w3.org/2000/svg}"
-          for output, asset in zip(outputs, tracked):
+          for output, asset in zip(outputs, generated_assets):
               root = ET.parse(output).getroot()
               title = root.find(ns + "title")
               desc = root.find(ns + "desc")
