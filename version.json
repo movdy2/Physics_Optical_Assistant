@@ -8,7 +8,7 @@
     "qt": "6.x"
   },
   "features": [
-    "11 interactive optics experiments with English and Arabic RTL support",
+    "12 interactive optics experiments with English and Arabic RTL support",
     "Responsive dashboard with saved-run comparison and elided labels with full-text tooltips",
     "Markdown lab notes with live LaTeX preview and scientific keyboard",
     "Equation Lab, chapter-based Study Hub, 42-formula solver, and scientific calculator",

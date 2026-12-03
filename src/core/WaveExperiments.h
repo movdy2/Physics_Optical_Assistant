@@ -1,6 +1,6 @@
 #pragma once
-// The six wave-optics screens of the second Figma batch: Newton's rings, Michelson interferometer,
-// thin film, diffraction grating, single slit, Malus / Brewster. Pure C++: registers, notices and chart
+// The seven model screens of the second Figma batch: Newton's rings, Michelson interferometer,
+// thin film, diffraction grating, single slit, Malus / Brewster and photometry. Pure C++: registers, notices and chart
 // data are returned as plain structs; the pages only paint them.
 #include "ExperimentReports.h"
 
@@ -102,6 +102,12 @@ struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order 
 /// `brewster` is the second tab: the interface at θB with the Fresnel reflectances instead of Malus' law.
 struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, n1 = 1.0, n2 = 1.5; bool unpolarized = true; bool brewster = false; };
 
+/// Point-source photometry at a plane detector. `angleDeg` is between the source ray and detector normal;
+/// ambientLux is an independently measured background at the detector plane.
+struct PhotometryInput { double intensityCd = 100.0, distanceM = 2.0, angleDeg = 0.0, ambientLux = 0.0; };
+/// Derived illuminance components used by the report and the ray diagram.
+struct PhotometryDisplayData { double sourceLux = 0.0, totalLux = 0.0, cosineFactor = 1.0; };
+
 namespace WaveExperiments {
 
 ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx = {});
@@ -111,6 +117,8 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx = {});
 ModelReport grating(const GratingInput& in, const ReportContext& ctx = {});
 ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx = {});
 ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx = {});
+ModelReport photometry(const PhotometryInput& in, const ReportContext& ctx = {});
+PhotometryDisplayData photometryDisplayData(const PhotometryInput& in);
 /// Third tab of the single slit: two slits of finite width - the double-slit fringes inside the slit envelope.
 ModelReport doubleSlitEnvelope(const SingleSlitInput& in, const ReportContext& ctx = {});
 /// Third tab of the grating: resolving power R = mN, the Rayleigh separation and the free spectral range.

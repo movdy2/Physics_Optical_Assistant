@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
           "rendered equation size follows the selected interface scale");
     ThemeManager::setUiScaleMode(previousScale);
     const QStringList diagramFiles = QDir(":/diagrams").entryList({"*.svg"}, QDir::Files);
-    check(diagramFiles.size() == 13, "all setup-diagram SVG resources are embedded");
+    check(diagramFiles.size() == 14, "all setup-diagram SVG resources are embedded");
     for (const QString& file : diagramFiles) {
         SvgDiagramView view;
         check(view.load(":/diagrams/" + file), "setup SVG renders: " + file);
