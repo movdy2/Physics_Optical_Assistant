@@ -2684,6 +2684,51 @@ private slots:
         QVERIFY(m_app->studyHub->noteSummaryEditor()->isVisibleTo(&win()));
     }
 
+    void studyHubShowsNoCitationMarkers() {
+        // the key points must reach the student without the raw "[cite: n]" markers of the source data
+        goTo(m_app->studyHub);
+        m_app->studyHub->selectSection(1);
+        auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
+        auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
+        QVERIFY(materialList && detailBody && search && materialList->count() > 0);
+        auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
+        QVERIFY(bodyLayout);
+        int points = 0;
+        for (int row = 0; row < materialList->count(); ++row) {
+            materialList->setCurrentRow(row);
+            QApplication::processEvents();
+            for (int i = 0; i < bodyLayout->count(); ++i) {
+                QWidget* item = bodyLayout->itemAt(i)->widget();
+                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint") {
+                    ++points;
+                    QVERIFY2(!point->text().contains(QStringLiteral("[cite:")), qPrintable(point->text()));
+                    QVERIFY2(!point->property("studyNoteContent").toString().contains(QStringLiteral("[cite:")), qPrintable(point->text()));
+                }
+            }
+        }
+        QVERIFY(points > 0);
+        search->setText(QStringLiteral("cite:"));                         // the markers are not in the search index either
+        QCOMPARE(materialList->count(), 0);
+        search->clear();
+        QCOMPARE(materialList->count(), 20);
+
+        // neither the English catalog nor the Arabic lessons file keeps a marker
+        QFile lessonTranslations(":/i18n/ar-lessons.json");
+        QVERIFY(lessonTranslations.open(QIODevice::ReadOnly));
+        const QJsonObject arabicLessons = QJsonDocument::fromJson(lessonTranslations.readAll()).object();
+        QVERIFY(!arabicLessons.isEmpty());
+        for (auto it = arabicLessons.constBegin(); it != arabicLessons.constEnd(); ++it) {
+            QVERIFY2(!it.key().contains(QStringLiteral("[cite:")), qPrintable(it.key()));
+            QVERIFY2(!it.value().toString().contains(QStringLiteral("[cite:")), qPrintable(it.value().toString()));
+        }
+        const auto catalog = JsonStudyNotesRepository(QString::fromUtf8(DATA_DIR) + "/notes.json").loadAll();
+        QCOMPARE(static_cast<int>(catalog.size()), 20);
+        for (const StudyNote& note : catalog)
+            for (const std::string& line : note.content)
+                QVERIFY2(line.find("[cite:") == std::string::npos, qPrintable(QString::fromStdString(line)));
+    }
+
     void arabicLocaleLocalizesAllExperimentsAndStudyNotes() {
         go(0);
         if (!LanguageManager::instance().isArabic()) toggleLanguage();
