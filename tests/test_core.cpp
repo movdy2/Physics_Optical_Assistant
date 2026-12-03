@@ -556,6 +556,17 @@ int main() {
         CHECK(f.report.registers[1].title == "ONE PHASE REVERSAL" && f.report.registers[1].resultValue == "100.0000 nm" && has(f.report.registers[1], "Dark: 2nt·cosθₜ = qλ"));
         ThinFilmInput dark; dark.thicknessNm = 200;
         CHECK(near(std::stod(WE::thinFilm(dark).report.registers[0].resultValue), 0.0, 1e-9));              // t = λ/(2n): dark
+        // first bright thickness follows the phase-reversal branch and the refraction angle
+        ThinFilmInput twoRev; twoRev.n2 = 2.0;                                                             // n₀ < n < n₂: both interfaces reverse
+        CHECK(WE::thinFilm(twoRev).report.registers[1].resultValue == "200.0000 nm");                       // λ/(2n), not λ/(4n)
+        ThinFilmInput oblique; oblique.thetaDeg = 60.0;                                                    // cosθₜ = 0.81650
+        CHECK(WE::thinFilm(oblique).report.registers[1].resultValue == "122.4745 nm");                     // λ/(4n·cosθₜ)
+        ThinFilmInput obliqueTwo; obliqueTwo.thetaDeg = 60.0; obliqueTwo.n2 = 2.0;
+        CHECK(WE::thinFilm(obliqueTwo).report.registers[1].resultValue == "244.9490 nm");                  // λ/(2n·cosθₜ)
+        ThinFilmInput atFirst = obliqueTwo; atFirst.thicknessNm = 244.9490;                                // the reported thickness is bright
+        CHECK(near(std::stod(WE::thinFilm(atFirst).report.registers[0].resultValue), 1.0, 1e-4));
+        ThinFilmInput noRay; noRay.n = 0.5; noRay.thetaDeg = 89.9;                                         // sin θₜ > 1: the ray never enters the film
+        CHECK(WE::thinFilm(noRay).report.registers[1].resultValue == "—");
         // --- diffraction grating: N = 5000 lines/cm, λ = 600 nm, m = +1, M = 20
         auto g = WE::grating({});
         CHECK(has(g.report.registers[0], "d = 0.01 / N") && has(g.report.registers[0], " = 0.01 / 5000 m") && has(g.report.registers[0], " = 2.0000 × 10⁻⁶ m"));
@@ -692,11 +703,16 @@ int main() {
         ThinFilmInput tb; tb.transmission = true; tb.thicknessNm = 200;                                     // 2nt = λ: bright
         CHECK(near(std::stod(WE::thinFilm(tb).report.registers[0].resultValue), 1.0, 1e-9));
         CHECK(near(WE::thinFilm(tb).chart.marker[0].second, 1.0, 1e-9));
+        ThinFilmInput tthi; tthi.transmission = true; tthi.n2 = 1.52;                                       // two reversals on transmission
+        CHECK(WE::thinFilm(tthi).report.registers[1].resultValue == "200.0000 nm");                         // first dark = λ/(2n), not λ/(4n)
+        ThinFilmInput tto; tto.transmission = true; tto.thetaDeg = 60.0;
+        CHECK(WE::thinFilm(tto).report.registers[1].resultValue == "122.4745 nm");                          // first dark = λ/(4n·cosθₜ)
         // --- thin film: n₂-dependent phase reversal (n₂ > n → both reverse → cos²)
         ThinFilmInput n2hi; n2hi.n2 = 1.52;   // oil film on glass: both interfaces reverse
         auto fhi = WE::thinFilm(n2hi);
         CHECK(near(std::stod(fhi.report.registers[0].resultValue), 0.0, 1e-9));   // R(600) = cos²(π/2) = 0
         CHECK(fhi.report.registers[1].title == "TWO PHASE REVERSALS");
+        CHECK(fhi.report.registers[1].resultValue == "200.0000 nm");                // first bright = λ/(2n) with two reversals
         // --- thin film: n₂ < n (soap film in air: one reversal → sin², same as base)
         ThinFilmInput n2lo; n2lo.n2 = 1.0;
         auto flo = WE::thinFilm(n2lo);
