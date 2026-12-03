@@ -100,8 +100,11 @@ int main(int argc, char* argv[]) {
                 contentLines += note.content.size();
                 equationLines += note.equations.size();
                 if (chapters.empty() || chapters.back() != note.chapter) chapters.push_back(note.chapter);
-                for (const std::string& line : note.content)
+                for (const std::string& line : note.content) {
                     expectNotesData(!line.empty(), "study-note content is non-empty: " + note.id);
+                    expectNotesData(line.find("[cite:") == std::string::npos,
+                                    "study-note content carries no raw citation marker: " + note.id);
+                }
                 for (const std::string& equation : note.equations)
                     expectNotesData(!equation.empty(), "study-note equation is non-empty: " + note.id);
             }
