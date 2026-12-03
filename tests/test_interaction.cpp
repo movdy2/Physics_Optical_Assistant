@@ -1212,9 +1212,10 @@ private slots:
         QVERIFY(normalsToggle && prism->showNormals());
         prismControlsScroll->ensureWidgetVisible(normalsToggle);
         QApplication::processEvents();
-        click(normalsToggle);
+        normalsToggle->click();
+        QVERIFY(!normalsToggle->isChecked());
         QVERIFY(!prism->showNormals());
-        click(normalsToggle);
+        normalsToggle->click();
         QVERIFY(prism->showNormals());
         QCOMPARE(prism->sizePolicy().horizontalPolicy(), QSizePolicy::Expanding);
         QCOMPARE(prism->sizePolicy().verticalPolicy(), QSizePolicy::Expanding);
