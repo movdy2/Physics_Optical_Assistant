@@ -105,6 +105,11 @@ int main(int argc, char** argv) {
     check(nordDark.text.isValid() && nordDark.accentPrimary.isValid() && nordLight.text.isValid() &&
               nordLight.accentPrimary.isValid() && nordDark.okDot.isValid() && nordLight.badDot.isValid(),
           "Nord palettes define text, accents and semantic status colors");
+    QString themeDataError;
+    check(ThemeManager::validateThemeData(&themeDataError),
+          QString("all bundled theme data validates: ") + themeDataError);
+    const QList<ThemeDefinition> themeDefinitions = ThemeManager::availableThemes();
+    check(themeDefinitions.size() == 14, "all 14 palettes are discovered from bundled theme definitions");
     const Theme alternatePalettes[]{Theme::catppuccinLatte(), Theme::catppuccinFrappe(), Theme::catppuccinMacchiato(),
                                     Theme::catppuccinMocha(), Theme::draculaDark(), Theme::draculaLight(),
                                     Theme::tokyoNightDark(), Theme::tokyoNightLight(), Theme::solarizedDark(),
