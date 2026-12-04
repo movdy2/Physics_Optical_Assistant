@@ -134,7 +134,18 @@ cmake --build build --target generate_diagrams
 # or write to another directory directly:
 mkdir -p /tmp/diagrams
 lua5.4 tools/make_diagrams.lua /tmp/diagrams
+lua5.4 tools/check_diagrams.lua /tmp/diagrams   # the files must be the ones in assets/diagrams
 ```
+
+The Arabic catalog is generated as well: edit `assets/i18n/src/ar-*.json`, never `assets/i18n/ar.json`, and run
+
+```sh
+lua5.4 tools/i18n/build_catalog.lua           # rewrite assets/i18n/ar.json
+lua5.4 tools/i18n/build_catalog.lua --check   # what the i18n_catalog_drift test runs
+lua5.4 tools/i18n/build_catalog.lua --report  # strings that only the word-level fallback translates
+```
+
+Every repository tool is Lua and uses the standard library alone. `tools/annotate_warnings.lua <build.log>` turns compiler warnings into a CI annotation. Python remains only as the host of `aqtinstall`, which installs Qt on the Windows CI runners.
 
 ## Project layout
 
