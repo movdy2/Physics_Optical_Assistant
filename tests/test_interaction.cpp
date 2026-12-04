@@ -8,6 +8,7 @@
 #include "ui/ExperimentPages.h"
 #include "ui/MainWindow.h"
 #include "ui/EquationLabPage.h"
+#include "ui/ExperimentBase.h"
 #include "ui/ExportPage.h"
 #include "ui/ExportService.h"
 #include "ui/RecentExportPanel.h"
@@ -59,6 +60,7 @@
 #include <QUuid>
 #include <QSplitter>
 #include <QSizePolicy>
+#include <QSlider>
 #include <QListWidget>
 #include <QMenu>
 #include <QScrollArea>
@@ -295,6 +297,75 @@ private slots:
         QCOMPARE(tabs->current(), 1);
         QVERIFY(envelope->isChecked());
         QCOMPARE(source->currentIndex(), source->count() - 1);
+    }
+
+    void experimentControlsCarryUniquePersistentStateKeys() {
+        // Every mode strip, combo, check box and slider of an experiment page carries its own
+        // persistentStateKey: the persisted key is control/<type>/<key>, never a name or a position.
+        const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
+            m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
+            m_app->newton, m_app->thickLens, m_app->photometry};
+        QCOMPARE(pages.size(), 12);
+        int keyed = 0;
+        for (ExperimentBase* page : pages) {
+            QSet<QString> keys;
+            for (QWidget* widget : page->findChildren<QWidget*>()) {
+                QString type;
+                if (qobject_cast<ModeTabs*>(widget)) type = QStringLiteral("mode");
+                else if (qobject_cast<QComboBox*>(widget)) type = QStringLiteral("combo");
+                else if (qobject_cast<QCheckBox*>(widget)) type = QStringLiteral("check");
+                else if (qobject_cast<QSlider*>(widget)) type = QStringLiteral("slider");
+                else continue;
+                const QString id = widget->property("persistentStateKey").toString().trimmed();
+                QVERIFY2(!id.isEmpty(), qPrintable(QStringLiteral("%1: a %2 control has no persistentStateKey")
+                                                       .arg(page->experimentName(), type)));
+                const QString key = type + QLatin1Char('/') + id;
+                QVERIFY2(!keys.contains(key), qPrintable(QStringLiteral("%1: two %2 controls share the key \"%3\"")
+                                                             .arg(page->experimentName(), type, id)));
+                keys.insert(key);
+                ++keyed;
+            }
+        }
+        QVERIFY2(keyed >= 40, qPrintable(QStringLiteral("only %1 keyed controls were found").arg(keyed)));
+        // the keys the round-trip test above relies on
+        QCOMPARE(m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"))->property("persistentStateKey").toString(),
+                 QStringLiteral("View"));
+        QCOMPARE(m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"))->property("persistentStateKey").toString(),
+                 QStringLiteral("Show diffraction envelope"));
+        QCOMPARE(m_app->wave->findChild<QComboBox*>()->property("persistentStateKey").toString(),
+                 QStringLiteral("Source preset"));
+    }
+
+    void positionalExperimentStateIsNotRestored() {
+        // state written before persistentStateKey existed: positional control keys and no version
+        const QString group = QStringLiteral("ui/experimentState/Wave Interference/");
+        SqliteSettings legacy;
+        legacy.setValue(group + QStringLiteral("control/mode/waveModeTabs/0"), 1);
+        legacy.setValue(group + QStringLiteral("control/check/showEnvelopeToggle/0"), true);
+        legacy.setValue(group + QStringLiteral("control/combo/Source preset/0"), 2);
+        legacy.setValue(group + QStringLiteral("lambda"), 633.0);       // a bound field keeps its stable id
+        QVERIFY(!legacy.value(group + QStringLiteral("stateVersion")).isValid());
+
+        goTo(m_app->wave);
+        auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
+        auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
+        auto* source = m_app->wave->findChild<QComboBox*>();
+        QVERIFY(tabs && envelope && source);
+        QCOMPARE(tabs->current(), 0);                  // defaults: the positional keys are not read back
+        QVERIFY(!envelope->isChecked());
+        QCOMPARE(source->currentIndex(), 0);
+        UnitField* lambda = nullptr;
+        for (UnitField* field : m_app->wave->findChildren<UnitField*>())
+            if (field->property("accessibleNameSourceKey").toString() == QStringLiteral("Wavelength · λ")) lambda = field;
+        QVERIFY(lambda);
+        QCOMPARE(lambda->value(), 633.0);
+
+        goTo(m_app->refraction);                       // leaving the page saves it with the current layout
+        SqliteSettings saved;
+        QCOMPARE(saved.value(group + QStringLiteral("stateVersion")).toInt(), ExperimentBase::kStateVersion);
+        QCOMPARE(saved.value(group + QStringLiteral("control/mode/View")).toInt(), 0);
+        QCOMPARE(saved.value(group + QStringLiteral("control/check/Show diffraction envelope")).toBool(), false);
+        QCOMPARE(saved.value(group + QStringLiteral("control/combo/Source preset")).toInt(), 0);
     }
 
     void resultHierarchyLeadsWithAnswerAndCollapsesSupportingDetails() {
