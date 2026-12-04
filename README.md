@@ -151,3 +151,11 @@ The built-in formulas, constants, chapters, keyboard definitions, and optics pre
 ## Project credits
 
 Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. The current project checklist is in [`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md).
+
+## License
+
+Copyright (c) 2026 Movdy2.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License version 3 as published by the Free Software Foundation.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [GNU General Public License](LICENSE) for the full text. SPDX-License-Identifier: `GPL-3.0-only`.

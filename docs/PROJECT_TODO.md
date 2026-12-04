@@ -138,7 +138,7 @@ A practical roadmap for improving the application. Work through the priorities i
 
 ### Documentation gaps
 
-- [ ] **Add a project license:** `README.md:5` calls the project "free, open-source", but there is no `LICENSE`; `packaging/aur/PKGBUILD` says `license=('unknown')` and `packaging/README.md` defers it. Choose a license and add the file.
+- [x] **Add a project license:** `README.md:5` calls the project "free, open-source", but there was no `LICENSE`; `packaging/aur/PKGBUILD` said `license=('unknown')` and `packaging/README.md` deferred it. Fixed: `LICENSE` holds the GNU General Public License v3.0 (SPDX `GPL-3.0-only`), Copyright (c) 2026 Movdy2, as chosen by the project owner; the PKGBUILD, `.SRCINFO`, Nix metadata and packaging notes declare it, and the README has a License section.
 - [x] **README accuracy:** `README.md:68` and `version.json` said "42-formula solver" (`data/formulas.json` has 45); `README.md:97` omitted Qt Sql, which `src/CMakeLists.txt` requires. Fixed: both now say 45-formula solver (and the stale "42 formulas" comment in `tests/test_data.cpp`), and the requirements list Qt 6 **Sql**, with a note that the SQLite driver is needed for the local session database.
 - [ ] **Backup and restore:** document where `user_data.sqlite3` lives, the `-wal`/`-shm` sidecars and a restore procedure; expose `SqliteUserStore::backupTo` (`src/data/SqliteUserStore.cpp:590–645`) in the UI and explain the retained legacy files. See `docs/SQLITE_MIGRATION_PLAN.md` item 5.
 - [ ] **Stale roadmap entries:** section 4 above (bot references) finds nothing in a repository-wide search, so close or reword it. `docs/releases/4.0.0.md` should record which CI run gated the release, since the interaction suite was not run locally.
