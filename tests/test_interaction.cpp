@@ -2578,6 +2578,26 @@ private slots:
         QCOMPARE(statusLeft->text(), before);                  // nothing wrote to the status bar after ~MainWindow
         delete statusLeft;
     }
+    /// The same teardown with an edit that is a number. The page then pauses, rebuilds its
+    /// result rows and re-parents the new labels into the window. Qt 6.4 closes a visible window
+    /// in QWidget::~QWidget() only after taking it out of the focus chain, and re-parenting a
+    /// label into such a window reads its null focus_prev (QWidgetPrivate::reparentFocusWidgets,
+    /// SIGSEGV at address 0x8), so the window must be hidden before the base class starts.
+    void destroyingTheWindowWhileAValidEditIsPendingDoesNotRebuildIntoADeadWindow() {
+        goTo(m_app->refraction);
+        QLabel* statusLeft = nullptr;
+        for (auto* label : win().findChildren<QLabel*>())
+            if (label->property("statusRole").toString() == "left") statusLeft = label;
+        QVERIFY(statusLeft);
+        statusLeft->setParent(nullptr);                        // outlives the window
+        QCOMPARE(statusLeft->text(), QString("Ready"));
+        const auto fields = m_app->refraction->findChildren<UnitField*>();
+        QVERIFY(fields.size() >= 3);
+        typeInto(fields[0], "0");                              // a number, but out of range: the page pauses and rebuilds its result rows
+        m_app.reset();                                         // the window is destroyed before the 350 ms live-update timer fires
+        QCOMPARE(statusLeft->text(), QString("Ready"));        // the late edit was delivered while the window was still whole
+        delete statusLeft;
+    }
     void scientificKeyboardWorksLikeTheDesign() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
