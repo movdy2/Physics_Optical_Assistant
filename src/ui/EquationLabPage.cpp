@@ -211,7 +211,7 @@ QString EquationLabPage::currentEquation() const {
 void EquationLabPage::saveEquations() {
     std::vector<std::string> lines;
     for (const QString& l : m_source->toPlainText().split('\n')) if (!l.trimmed().isEmpty()) lines.push_back(l.toStdString());
-    m_ctx->log.setEquations(std::move(lines));
+    m_ctx->setEquations(std::move(lines));                  // kept in memory now, written to the session after a typing pause
 }
 
 void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const std::string& output) {
