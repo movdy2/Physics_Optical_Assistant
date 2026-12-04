@@ -123,6 +123,7 @@ QComboBox* ModelPage::addCombo(const QString& label, const QStringList& items, c
 
 ModeTabs* ModelPage::addTabs(const QStringList& tabs) {
     m_tabs = new ModeTabs(tabs);
+    m_tabs->setProperty("persistentStateKey", QStringLiteral("Mode"));
     m_fieldLayout->insertWidget(0, m_tabs);
     connect(m_tabs, &ModeTabs::currentChanged, this, [this] { apply(false); });
     return m_tabs;
@@ -983,6 +984,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_exactGeom->setToolTip("Geometry model: exact sin/cos vs small-angle approximation for fringe positions.");
     m_showEnvelopeOnly = new QCheckBox("Show sinc² envelope only");
     m_showEnvelopeOnly->setObjectName("showEnvelopeOnly");
+    m_showEnvelopeOnly->setProperty("persistentStateKey", QStringLiteral("Show sinc² envelope only"));
     m_showEnvelopeOnly->setToolTip("On the Envelope tab, show only the single-slit sinc² envelope without double-slit fringes.");
     m_showEnvelopeOnly->setChecked(false);
     m_showEnvelopeOnly->setVisible(false);
