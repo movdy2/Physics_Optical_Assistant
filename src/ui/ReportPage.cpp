@@ -77,7 +77,7 @@ const QColor kFormulaInk("#076678");                                     // the 
 /// directory, so the report does the same; anything else (a web address, a missing file) prints as its alt text.
 QImage loadNoteImage(const QString& source) {
     if (source.startsWith(QLatin1String("data:"), Qt::CaseInsensitive)) {
-        const int comma = source.indexOf(',');
+        const qsizetype comma = source.indexOf(',');
         if (comma < 0) return {};
         const QByteArray payload = source.mid(comma + 1).toLatin1();
         const bool base64 = source.left(comma).contains(QLatin1String(";base64"), Qt::CaseInsensitive);
