@@ -12,8 +12,6 @@
 #include <QMap>
 #include <QSqlError>
 #include <QSqlQuery>
-#include <QTemporaryDir>
-#include <QTemporaryFile>
 #include <QUuid>
 #include <utility>
 
@@ -31,68 +29,26 @@ bool execute(QSqlDatabase& db, const QString& sql, QString* error = nullptr) {
     return false;
 }
 
-bool encodeSession(const SessionLog& log, QByteArray& payload, QString& error) {
-    QTemporaryDir temporary(QDir::tempPath() + QStringLiteral("/phy104-session-XXXXXX"));
-    if (!temporary.isValid()) {
-        error = QStringLiteral("Could not create a temporary session directory.");
-        return false;
-    }
-    // Use a previously nonexistent destination: QSaveFile can atomically commit it on
-    // Windows without attempting to replace the placeholder created by QTemporaryFile.
-    const QString path = temporary.filePath(QStringLiteral("snapshot.phy"));
-    if (!JsonSessionStore(path).save(log)) {
-        error = QStringLiteral("Could not serialize the session snapshot.");
-        return false;
-    }
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        error = file.errorString();
-        return false;
-    }
-    payload = file.readAll();
-    file.close();
-    QFile::remove(path);
-    error.clear();
-    return true;
+/// The document of a session and its ".phy" bytes, built once in memory.
+QJsonObject encodeSession(const SessionLog& log, QByteArray& payload) {
+    const QJsonObject root = sessionDocument(log);
+    payload = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    return root;
 }
 
 bool decodeSession(const QByteArray& payload, SessionLog& log, QString& error) {
-    QTemporaryFile temporary(QDir::tempPath() + QStringLiteral("/phy104-session-XXXXXX.phy"));
-    if (!temporary.open()) {
-        error = temporary.errorString();
-        return false;
-    }
-    if (temporary.write(payload) != payload.size() || !temporary.flush()) {
-        error = temporary.errorString();
-        return false;
-    }
-    const QString path = temporary.fileName();
-    temporary.close();
-    SessionLog loaded;
-    if (!JsonSessionStore(path).load(loaded)) {
-        QFile::remove(path);
-        error = QStringLiteral("The stored session document is invalid.");
-        return false;
-    }
-    QFile::remove(path);
-    log = std::move(loaded);
-    error.clear();
-    return true;
+    return decodeSessionDocument(payload, log, nullptr, &error);
 }
 
 QString compactObject(const QJsonValue& value) {
     return QString::fromUtf8(QJsonDocument(value.toObject()).toJson(QJsonDocument::Compact));
 }
 
-bool writeNormalizedSession(QSqlDatabase& db, const QByteArray& payload, QString* error) {
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(payload, &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject() ||
-        document.object().value("format").toString() != QStringLiteral("phy104-session")) {
-        if (error) *error = QStringLiteral("Session JSON could not be normalized: ") + parseError.errorString();
+bool writeNormalizedSession(QSqlDatabase& db, const QJsonObject& root, const QByteArray& payload, QString* error) {
+    if (root.value("format").toString() != QStringLiteral("phy104-session")) {
+        if (error) *error = QStringLiteral("Session JSON could not be normalized: not a phy104-session document.");
         return false;
     }
-    const QJsonObject root = document.object();
     QSqlQuery shadow(db);
     shadow.prepare(QStringLiteral("INSERT INTO session_state(id, payload_json, updated_at_utc) VALUES(1, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(id) DO UPDATE SET payload_json=excluded.payload_json, updated_at_utc=excluded.updated_at_utc"));
     shadow.addBindValue(QString::fromUtf8(payload));
@@ -161,8 +117,8 @@ bool writeNormalizedSession(QSqlDatabase& db, const QByteArray& payload, QString
     return true;
 }
 
-bool normalizedSessionPayload(QSqlDatabase& db, QByteArray& payload, QString* error) {
-    QJsonObject root{{"format", QStringLiteral("phy104-session")}, {"version", kCurrentSessionFormatVersion}};
+bool normalizedSessionDocument(QSqlDatabase& db, QJsonObject& root, QString* error) {
+    root = QJsonObject{{"format", QStringLiteral("phy104-session")}, {"version", kCurrentSessionFormatVersion}};
     QSqlQuery metadata(db);
     if (!metadata.exec(QStringLiteral("SELECT session_number, notes, last_export_json FROM session_metadata WHERE id=1"))) {
         if (error) *error = metadata.lastError().text();
@@ -231,7 +187,6 @@ bool normalizedSessionPayload(QSqlDatabase& db, QByteArray& payload, QString* er
     }
     while (equation.next()) equations.append(equation.value(0).toString());
     root.insert("equations", equations);
-    payload = QJsonDocument(root).toJson(QJsonDocument::Compact);
     if (error) error->clear();
     return true;
 }
@@ -354,19 +309,21 @@ bool SqliteUserStore::normalizeExistingSession() {
         if (hadOldSession) oldPayload = oldSession.value(0).toString().toUtf8();
     }
     QByteArray payload;
+    QJsonObject root;
     if (hadOldSession) {
         SessionLog decoded;
         QString decodeError;
-        if (!decodeSession(oldPayload, decoded, decodeError) || !encodeSession(decoded, payload, decodeError)) {
+        if (!decodeSession(oldPayload, decoded, decodeError)) {
             m_error = QStringLiteral("Could not migrate the existing SQLite session: ") + decodeError;
             return false;
         }
+        root = encodeSession(decoded, payload);
     }
     if (!m_database.transaction()) {
         m_error = m_database.lastError().text();
         return false;
     }
-    if (hadOldSession && !writeNormalizedSession(m_database, payload, &m_error)) {
+    if (hadOldSession && !writeNormalizedSession(m_database, root, payload, &m_error)) {
         m_database.rollback();
         return false;
     }
@@ -394,25 +351,16 @@ bool SqliteUserStore::importLegacySession() {
     if (!QFileInfo::exists(m_legacySessionPath)) return true;
 
     SessionLog legacy;
-    // Parse through a private copy: the legacy JSON loader may upgrade old schemas in place.
-    QTemporaryFile copy(QDir::tempPath() + QStringLiteral("/phy104-import-XXXXXX.phy"));
-    if (!copy.open()) {
-        m_error = copy.errorString();
-        return false;
-    }
+    // Decode from memory: an older schema is migrated in the parsed copy, never in the user's file.
     QFile source(m_legacySessionPath);
     if (!source.open(QIODevice::ReadOnly)) {
         m_error = source.errorString();
         return false;
     }
     const QByteArray bytes = source.readAll();
-    if (copy.write(bytes) != bytes.size() || !copy.flush()) {
-        m_error = copy.errorString();
-        return false;
-    }
-    const QString temporaryPath = copy.fileName();
-    copy.close();
-    if (!JsonSessionStore(temporaryPath).load(legacy)) {
+    source.close();
+    QString decodeError;
+    if (!decodeSession(bytes, legacy, decodeError)) {
         m_error = QStringLiteral("The legacy session could not be validated; its source was retained.");
         return false;
     }
@@ -468,12 +416,12 @@ bool SqliteUserStore::importLegacyStudyHubNotes() {
 bool SqliteUserStore::save(const SessionLog& log) const {
     if ((!m_ready && !m_initializing) || !m_database.isOpen()) return false;
     QByteArray payload;
-    if (!encodeSession(log, payload, m_error)) return false;
+    const QJsonObject root = encodeSession(log, payload);
     if (!m_database.transaction()) {
         m_error = m_database.lastError().text();
         return false;
     }
-    if (!writeNormalizedSession(m_database, payload, &m_error)) {
+    if (!writeNormalizedSession(m_database, root, payload, &m_error)) {
         m_database.rollback();
         return false;
     }
@@ -487,7 +435,7 @@ bool SqliteUserStore::save(const SessionLog& log) const {
 }
 
 bool SqliteUserStore::load(SessionLog& log) const {
-    if (!m_database.isOpen()) return false;
+    if ((!m_ready && !m_initializing) || !m_database.isOpen()) return false;
     QSqlQuery marker(m_database);
     if (!marker.exec(QStringLiteral("SELECT 1 FROM source_imports WHERE source_key='normalized-session-v3'"))) {
         m_error = sqlError(marker);
@@ -497,12 +445,17 @@ bool SqliteUserStore::load(SessionLog& log) const {
         m_error = QStringLiteral("The SQLite session schema has not completed its migration.");
         return false;
     }
-    QByteArray payload;
+    // The session is read from the database only. A legacy ".phy" file was imported once by
+    // initialize(); load() never opens it, so it can neither be rewritten nor read behind a
+    // failed import.
+    QJsonObject root;
     QString error;
-    if (!normalizedSessionPayload(m_database, payload, &error)) {
+    if (!normalizedSessionDocument(m_database, root, &error)) {
         QSqlQuery exists(m_database);
-        if (exists.exec(QStringLiteral("SELECT 1 FROM session_state WHERE id=1")) && !exists.next())
-            return JsonSessionStore(m_legacySessionPath).load(log);
+        if (exists.exec(QStringLiteral("SELECT 1 FROM session_state WHERE id=1")) && !exists.next()) {
+            m_error = QStringLiteral("No session has been saved yet.");
+            return false;
+        }
         m_error = error;
         return false;
     }
@@ -512,21 +465,15 @@ bool SqliteUserStore::load(SessionLog& log) const {
             ? shadow.lastError().text() : QStringLiteral("The compatibility session shadow is missing.");
         return false;
     }
-    QJsonParseError normalizedParseError;
     QJsonParseError shadowParseError;
-    const QJsonDocument normalizedDocument = QJsonDocument::fromJson(payload, &normalizedParseError);
     const QJsonDocument shadowDocument = QJsonDocument::fromJson(shadow.value(0).toString().toUtf8(), &shadowParseError);
-    if (normalizedParseError.error != QJsonParseError::NoError || !normalizedDocument.isObject() ||
-        shadowParseError.error != QJsonParseError::NoError || !shadowDocument.isObject() ||
-        normalizedDocument.object() != shadowDocument.object()) {
+    if (shadowParseError.error != QJsonParseError::NoError || !shadowDocument.isObject() ||
+        root != shadowDocument.object()) {
         m_error = QStringLiteral("The normalized session and compatibility shadow do not match.");
         return false;
     }
     SessionLog loaded;
-    if (!decodeSession(payload, loaded, error)) {
-        m_error = error;
-        return false;
-    }
+    sessionLogFromDocument(root, loaded);
     log = std::move(loaded);
     m_error.clear();
     return true;
