@@ -21,6 +21,7 @@
 #include "ThickLens.h"
 #include "Uncertainty.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -272,7 +273,46 @@ int main() {
     CHECK(ExpressionEvaluator::evaluate("cos(360)", {}, D::Degrees) == 1.0);
     CHECK(near(ExpressionEvaluator::evaluate("asin(0.5)", {}, D::Degrees), 30.0, 1e-9));
     CHECK(near(ExpressionEvaluator::evaluate("atan(1)", {}, D::Degrees), 45.0, 1e-9));
-    CHECK(!std::isfinite(ExpressionEvaluator::evaluate("tan(90)", {}, D::Degrees)));
+
+    // ---------- function domain guards: a pole, an argument outside the domain or an overflow throws ----------
+    {
+        const auto errorOf = [](const char* expr, AngleUnit unit = D::Radians, const VariableMap& vars = {}) {
+            try { ExpressionEvaluator::evaluate(expr, vars, unit); } catch (const std::exception& e) { return std::string(e.what()); }
+            return std::string();
+        };
+        // tan(90°) used to answer NaN; every odd multiple of 90° is the same pole
+        CHECK(errorOf("tan(90)", D::Degrees) == "tan is undefined (division by zero)");
+        CHECK(errorOf("tan(-90)", D::Degrees) == "tan is undefined (division by zero)");
+        CHECK(errorOf("tan(270)", D::Degrees) == "tan is undefined (division by zero)");
+        CHECK(errorOf("tan(450)", D::Degrees) == "tan is undefined (division by zero)");
+        CHECK(ExpressionEvaluator::evaluate("tan(0)", {}, D::Degrees) == 0.0);
+        CHECK(ExpressionEvaluator::evaluate("tan(180)", {}, D::Degrees) == 0.0);
+        CHECK(near(ExpressionEvaluator::evaluate("tan(45)", {}, D::Degrees), 1.0, 1e-12));
+        // cot in degrees is cos/sin: 0 at 90° (it used to be 1/tan(90°) = NaN), undefined at 0° and 180°
+        CHECK(ExpressionEvaluator::evaluate("cot(90)", {}, D::Degrees) == 0.0);
+        CHECK(ExpressionEvaluator::evaluate("cot(270)", {}, D::Degrees) == 0.0);
+        CHECK(near(ExpressionEvaluator::evaluate("cot(45)", {}, D::Degrees), 1.0, 1e-12));
+        CHECK(near(ExpressionEvaluator::evaluate("cot(135)", {}, D::Degrees), -1.0, 1e-12));
+        CHECK(errorOf("cot(0)", D::Degrees) == "cot is undefined (division by zero)");
+        CHECK(errorOf("cot(180)", D::Degrees) == "cot is undefined (division by zero)");
+        CHECK(errorOf("cot(0)") == "cot is undefined (division by zero)");
+        // no function hands back a NaN or an infinity
+        const VariableMap infinite{{"x", std::numeric_limits<double>::infinity()}};
+        const VariableMap notANumber{{"x", std::numeric_limits<double>::quiet_NaN()}};
+        for (const char* fn : {"sin", "cos", "tan", "floor", "ceil", "round"}) {
+            const std::string name = fn;
+            CHECK(errorOf((name + "(x)").c_str(), D::Radians, infinite) == name + " is not finite for this argument");
+            CHECK(errorOf((name + "(x)").c_str(), D::Degrees, notANumber) == name + " is not finite for this argument");
+        }
+        CHECK(errorOf("exp(1000)") == "exp is not finite for this argument");
+        CHECK(errorOf("cosh(1000)") == "cosh is not finite for this argument");
+        CHECK(errorOf("sqrt(-1)") == "sqrt requires a non-negative argument, got -1.000000");
+        CHECK(errorOf("asin(2)") == "asin requires argument in [-1, 1], got 2.000000");
+        // a finite argument still works, and the guard does not change ordinary results
+        CHECK(near(ExpressionEvaluator::evaluate("exp(1)"), std::exp(1.0), 1e-12));
+        CHECK(near(ExpressionEvaluator::evaluate("floor(-1.5)"), -2.0, 1e-12));
+        CHECK(near(ExpressionEvaluator::evaluate("cot(1)"), 1.0 / std::tan(1.0), 1e-12));
+    }
 
     // ---------- free math calculator ----------
     MathCalculator calc(3);
@@ -1439,6 +1479,152 @@ int main() {
         MichelsonInput mz; mz.lambdaNm = 632.8; mz.displacementUm = 0.0; mz.n = 1.0;
         auto rz = WE::michelson(mz);
         CHECK(std::isfinite(std::stod(rz.report.registers[1].resultValue)));
+    }
+
+    // ---------- model layer: a non-finite or out-of-domain input is paused, never calculated ----------
+    {
+        namespace WE = WaveExperiments;
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        const double inf = std::numeric_limits<double>::infinity();
+        // paused, not valid, and the issue names the field
+        const auto pausedWith = [](const ModelReport& r, const char* field) {
+            return r.report.paused && !r.report.valid && r.report.registers.size() == 1 &&
+                   std::any_of(r.report.issues.begin(), r.report.issues.end(),
+                               [field](const FieldIssue& i) { return i.field == field; });
+        };
+        // nothing a paused or a valid report shows is "nan", "inf" or a non-finite chart point
+        const auto finiteText = [](const std::string& text) {
+            return text.find("nan") == std::string::npos && text.find("inf") == std::string::npos;
+        };
+        const auto allFinite = [&](const ModelReport& r) {
+            for (const auto& reg : r.report.registers) {
+                if (!finiteText(reg.title) || !finiteText(reg.resultValue) || !finiteText(reg.resultLabel)) return false;
+                for (const auto& line : reg.lines) if (!finiteText(line)) return false;
+                for (const auto& line : reg.extraLines) if (!finiteText(line)) return false;
+            }
+            if (!finiteText(r.report.headline) || !finiteText(r.report.statusText)) return false;
+            for (const auto& p : r.chart.curve) if (!std::isfinite(p.first) || !std::isfinite(p.second)) return false;
+            for (const auto& p : r.chart.curve2) if (!std::isfinite(p.first) || !std::isfinite(p.second)) return false;
+            for (const auto& p : r.chart.marker) if (!std::isfinite(p.first) || !std::isfinite(p.second)) return false;
+            return std::isfinite(r.chart.xMin) && std::isfinite(r.chart.xMax) &&
+                   std::isfinite(r.chart.yMin) && std::isfinite(r.chart.yMax);
+        };
+
+        // ---- Newton's rings ----
+        CHECK(!WE::newtonRings({}).report.paused && allFinite(WE::newtonRings({})));
+        for (double bad : {nan, inf, -inf}) {
+            NewtonInput in; in.lambdaNm = bad;   CHECK(pausedWith(WE::newtonRings(in), FieldIds::wavelength) && allFinite(WE::newtonRings(in)));
+            in = {}; in.radiusM = bad;           CHECK(pausedWith(WE::newtonRings(in), FieldIds::radiusOfCurvature));
+            in = {}; in.n = bad;                 CHECK(pausedWith(WE::newtonRings(in), FieldIds::refractiveIndex));
+            in = {}; in.order = bad;             CHECK(pausedWith(WE::newtonRings(in), FieldIds::order));
+            in = {}; in.sigmaLambdaNm = bad;     CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonLambda));
+            in = {}; in.sigmaRadiusM = bad;      CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonRadius));
+            in = {}; in.sigmaN = bad;            CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonIndex));
+        }
+        { NewtonInput in; in.sigmaN = -0.1; CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonIndex)); }
+        { NewtonInput in; in.order = 1e300; CHECK(pausedWith(WE::newtonRings(in), FieldIds::order)); }   // lround would overflow
+
+        // ---- Michelson: (1 + V) is the denominator of the normalized intensity ----
+        CHECK(!WE::michelson({}).report.paused && allFinite(WE::michelson({})));
+        { MichelsonInput in; in.visibility = -1.0; CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonVisibility)); }
+        { MichelsonInput in; in.visibility = 1.5;  CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonVisibility)); }
+        for (double bad : {nan, inf, -inf}) {
+            MichelsonInput in; in.lambdaNm = bad;          CHECK(pausedWith(WE::michelson(in), FieldIds::wavelength) && allFinite(WE::michelson(in)));
+            in = {}; in.n = bad;                          CHECK(pausedWith(WE::michelson(in), FieldIds::refractiveIndex));
+            in = {}; in.displacementUm = bad;             CHECK(pausedWith(WE::michelson(in), FieldIds::mirrorDisplacement));
+            in = {}; in.coherenceLengthUm = bad;          CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonCoherenceLength));
+            in = {}; in.plateThicknessUm = bad;           CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonPlateThickness));
+            in = {}; in.plateIndex = bad;                 CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonPlateIndex));
+            in = {}; in.visibility = bad;                 CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonVisibility));
+            in = {}; in.tiltMrad = bad;                   CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonTiltMrad));
+            // wavelength mode
+            in = {}; in.wavelengthMode = true; in.visibility = bad;        CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonVisibility));
+            in = {}; in.wavelengthMode = true; in.coherenceLengthUm = bad; CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonCoherenceLength));
+            // the canvas display state never carries a NaN, whatever the fields hold
+            in = {}; in.visibility = bad;
+            const MichelsonDisplayData d = WE::michelsonDisplayData(in);      // the wavelength is valid: everything is finite
+            CHECK(std::isfinite(d.normalizedIntensity) && std::isfinite(d.visibility) &&
+                  std::isfinite(d.pathDifferenceNm) && std::isfinite(d.wavelengthNm) && std::isfinite(d.fringeCount));
+            for (double v : d.circularIntensity) CHECK(std::isfinite(v));
+            for (double v : d.detectorIntensity) CHECK(std::isfinite(v));
+            // with a wavelength that is not a number the picture still never carries a NaN
+            in.lambdaNm = bad;
+            const MichelsonDisplayData d2 = WE::michelsonDisplayData(in);
+            CHECK(std::isfinite(d2.normalizedIntensity) && d2.visibility == 0.0 && std::isfinite(d2.fringeCount));
+            for (double v : d2.circularIntensity) CHECK(std::isfinite(v));
+            for (double v : d2.detectorIntensity) CHECK(std::isfinite(v));
+        }
+        {   // V is clamped to [0, 1] for the display: V = -1 must not divide by zero
+            MichelsonInput in; in.visibility = -1.0;
+            const MichelsonDisplayData d = WE::michelsonDisplayData(in);
+            CHECK(d.visibility == 0.0 && std::isfinite(d.normalizedIntensity));
+        }
+        { MichelsonInput in; in.lambdaNm = 0.0; in.wavelengthMode = true; in.solveFor = 1;
+          const MichelsonDisplayData d = WE::michelsonDisplayData(in);
+          CHECK(std::isfinite(d.normalizedIntensity) && std::isfinite(d.pathDifferenceNm)); }
+
+        // ---- thin film ----
+        CHECK(!WE::thinFilm({}).report.paused && allFinite(WE::thinFilm({})));
+        for (double bad : {nan, inf, -inf}) {
+            ThinFilmInput in; in.lambdaNm = bad;     CHECK(pausedWith(WE::thinFilm(in), FieldIds::wavelength) && allFinite(WE::thinFilm(in)));
+            in = {}; in.n = bad;                     CHECK(pausedWith(WE::thinFilm(in), FieldIds::refractiveIndex));
+            in = {}; in.n2 = bad;                    CHECK(pausedWith(WE::thinFilm(in), FieldIds::filmSubstrateIndex));
+            in = {}; in.thicknessNm = bad;           CHECK(pausedWith(WE::thinFilm(in), FieldIds::thickness));
+            in = {}; in.thetaDeg = bad;              CHECK(pausedWith(WE::thinFilm(in), FieldIds::filmIncidenceAngle));
+            CHECK(thinFilmReflectance(bad, 1.5, 600.0) == 0.0 && thinFilmReflectance(100.0, bad, 600.0) == 0.0);
+            CHECK(thinFilmReflectance(100.0, 1.0, 1.5, 1.5, bad, 0.0) == 0.0 && thinFilmReflectance(100.0, 1.0, 1.5, 1.5, 600.0, bad) == 0.0);
+            CHECK(thinFilmColourVisibility(bad, 1.5) == 0.0);
+            const FilmColour c = thinFilmColour(bad, 1.5, 1.5);        // no lround of NaN in Rgb::hex()
+            CHECK(c.hex.size() == 7 && c.hex[0] == '#' && thinFilmColour(100.0, bad, 1.5).hex.size() == 7);
+        }
+
+        // ---- grating ----
+        CHECK(!WE::grating({}).report.paused && allFinite(WE::grating({})));
+        for (double bad : {nan, inf, -inf}) {
+            GratingInput in; in.linesPerCm = bad;    CHECK(pausedWith(WE::grating(in), FieldIds::gratingDensity) && allFinite(WE::grating(in)));
+            in = {}; in.lambdaNm = bad;              CHECK(pausedWith(WE::grating(in), FieldIds::wavelength));
+            in = {}; in.slits = bad;                 CHECK(pausedWith(WE::grating(in), FieldIds::illuminatedSlits));
+            in = {}; in.order = bad;                 CHECK(pausedWith(WE::grating(in), FieldIds::order));
+            in = {}; in.lambda2Nm = bad;             CHECK(pausedWith(WE::grating(in), FieldIds::gratingLambda2));
+            in = {}; in.incidenceDeg = bad;          CHECK(pausedWith(WE::grating(in), FieldIds::gratingIncidence) && allFinite(WE::grating(in)));
+            in = {}; in.orderList = true; in.incidenceDeg = bad; CHECK(pausedWith(WE::grating(in), FieldIds::gratingIncidence));
+        }
+        { GratingInput in; in.lambda2Nm = -1.0; CHECK(pausedWith(WE::grating(in), FieldIds::gratingLambda2)); }
+        { GratingInput in; in.incidenceDeg = 90.5; CHECK(pausedWith(WE::grating(in), FieldIds::gratingIncidence)); }
+
+        // ---- grating resolution: same d/λ bound as grating() ----
+        CHECK(!WE::gratingResolution({}).report.paused && allFinite(WE::gratingResolution({})));
+        for (double bad : {nan, inf, -inf}) {
+            GratingResolutionInput in; in.linesPerCm = bad; CHECK(pausedWith(WE::gratingResolution(in), FieldIds::gratingDensity) && allFinite(WE::gratingResolution(in)));
+            in = {}; in.lambdaNm = bad;                        CHECK(pausedWith(WE::gratingResolution(in), FieldIds::wavelength));
+            in = {}; in.order = bad;                           CHECK(pausedWith(WE::gratingResolution(in), FieldIds::order));
+            in = {}; in.slits = bad;                           CHECK(pausedWith(WE::gratingResolution(in), FieldIds::illuminatedSlits));
+        }
+        { GratingResolutionInput in; in.linesPerCm = 1e-6; CHECK(pausedWith(WE::gratingResolution(in), FieldIds::gratingDensity)); }   // d/λ = 1.67e10
+        { GratingResolutionInput in; in.linesPerCm = 1e-320; CHECK(pausedWith(WE::gratingResolution(in), FieldIds::gratingDensity)); } // d = inf
+
+        // ---- polarization ----
+        CHECK(!WE::polarization({}).report.paused && allFinite(WE::polarization({})));
+        for (double bad : {nan, inf, -inf}) {
+            PolarizationInput in; in.incidentIntensity = bad; CHECK(pausedWith(WE::polarization(in), FieldIds::incidentIntensity) && allFinite(WE::polarization(in)));
+            in = {}; in.angleDeg = bad;                         CHECK(pausedWith(WE::polarization(in), FieldIds::relativeAngle));
+            in = {}; in.n1 = bad;                               CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex1));
+            in = {}; in.n2 = bad;                               CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex2));
+            in = {}; in.brewster = true; in.n1 = bad;           CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex1));
+        }
+
+        // ---- the screens that already validated: still finite, still valid ----
+        for (double bad : {nan, inf, -inf}) {
+            SingleSlitInput in; in.widthMm = bad;  CHECK(WE::singleSlit(in).report.paused && allFinite(WE::singleSlit(in)));
+            in = {}; in.lambdaNm = bad;           CHECK(WE::singleSlit(in).report.paused);
+            in = {}; in.screenM = bad;            CHECK(WE::singleSlit(in).report.paused);
+            in = {}; in.separationMm = bad;       CHECK(WE::doubleSlitEnvelope(in).report.paused);
+            PhotometryInput p; p.intensityCd = bad; CHECK(WE::photometry(p).report.paused && allFinite(WE::photometry(p)));
+            p = {}; p.distanceM = bad;              CHECK(WE::photometry(p).report.paused);
+        }
+        CHECK(!WE::singleSlit({}).report.paused && allFinite(WE::singleSlit({})));
+        CHECK(!WE::doubleSlitEnvelope({}).report.paused && allFinite(WE::doubleSlitEnvelope({})));
+        CHECK(!WE::photometry({}).report.paused && allFinite(WE::photometry({})));
     }
 
     if (g_failures == 0) std::cout << "All core tests passed\n";

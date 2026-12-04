@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace phy104::ThickLens {
 namespace {
@@ -23,6 +24,11 @@ Result analyse(const ThickLensInput& in) {
     Result out;
     const auto fail = [&out](const std::string& why) { out.valid = false; out.error = why; return out; };
 
+    // NaN and ±inf pass every `<= 0` test below and would turn the whole result into NaN.
+    if (!std::isfinite(in.n) || !std::isfinite(in.nMedium) || !std::isfinite(in.thickness) ||
+        !std::isfinite(in.diameter) || !std::isfinite(in.objectDistance) ||
+        !std::isfinite(in.r1) || !std::isfinite(in.r2))
+        return fail("Every lens parameter must be a finite number.");
     if (in.n <= 0) return fail("The lens index n must be positive.");
     if (in.nMedium <= 0) return fail("The surrounding index must be positive.");
     if (in.thickness < 0) return fail("The centre thickness t cannot be negative.");
@@ -90,11 +96,15 @@ Result analyse(const ThickLensInput& in) {
 }
 
 double cauchyIndex(double a, double b, double wavelengthNm) {
+    // B/λ² has a pole at λ = 0, and a non-finite input would give a non-finite index.
+    if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(wavelengthNm) || wavelengthNm <= 0.0)
+        return std::numeric_limits<double>::quiet_NaN();
     const double um = wavelengthNm / 1000.0;
     return a + b / (um * um);
 }
 
 double thinLensImage(double objectDistance, double focalLength) {
+    if (!std::isfinite(objectDistance) || !std::isfinite(focalLength)) return 0.0;
     if (std::fabs(focalLength) < 1e-12) return 0.0;
     const double inv = 1.0 / focalLength - 1.0 / objectDistance;
     if (std::fabs(inv) < 1e-12) return 0.0;
