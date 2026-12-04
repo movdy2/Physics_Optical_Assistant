@@ -187,7 +187,7 @@ Report refraction(const RefractionInput& in, const ReportContext& ctx) {
             analysis.extraLines.push_back(std::string(fit.weighted ? "WEIGHTED FIT · " : "OLS FIT · ") +
                 std::string("slope = ") + num(fit.slope) + std::string(" ± ") + num(fit.slopeUncertainty) + " (1σ)");
             const std::string fitQuality = fit.degreesOfFreedom <= 0 ? "fit quality = n/a" :
-                fit.weighted ? std::string("χ²/ν = ") + num(fit.chiSquared / fit.degreesOfFreedom) :
+                fit.weighted ? std::string("χ²/ν = ") + num(fit.reducedChiSquared) :
                                std::string("residual s = ") + num(std::sqrt(fit.chiSquared / fit.degreesOfFreedom));
             analysis.extraLines.push_back(std::string("intercept = ") + num(fit.intercept) + std::string(" ± ") + num(fit.interceptUncertainty) + " (1σ)"+
                 std::string(" · R² = ") + num(fit.r2) + std::string(" · ") + fitQuality);
@@ -351,7 +351,7 @@ DataSeries refractionSweep(const RefractionInput& in) {
         if (fit.weighted) {
             s.analysis.emplace_back("χ²", num(fit.chiSquared));
             if (fit.degreesOfFreedom > 0)
-                s.analysis.emplace_back("Reduced χ²", num(fit.chiSquared / fit.degreesOfFreedom));
+                s.analysis.emplace_back("Reduced χ²", num(fit.reducedChiSquared));
         } else {
             s.analysis.emplace_back("Residual sum of squares", num(fit.chiSquared));
             if (fit.degreesOfFreedom > 0)
@@ -411,6 +411,7 @@ LinearFit linearFit(const std::vector<double>& x, const std::vector<double>& y,
                 f.slopeUncertainty = weighted.slopeUncertainty;
                 f.interceptUncertainty = weighted.interceptUncertainty;
                 f.chiSquared = weighted.chiSquared;
+                f.reducedChiSquared = weighted.reducedChiSquared;
                 f.degreesOfFreedom = weighted.degreesOfFreedom;
                 f.weighted = true;
                 f.ok = true;
