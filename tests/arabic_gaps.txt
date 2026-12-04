@@ -1,0 +1,336 @@
+# Static labels that the Arabic interface still shows in English or in a mix of both languages.
+#
+# tests/test_interaction.cpp (arabicInterfaceHasNoUnlistedUntranslatedLabels) walks every page and
+# mode in Arabic and fails when a string is looked up that the catalog does not answer and that is
+# not listed here, and when a string listed here has since been translated or is no longer shown.
+# The fix is a translation in assets/i18n/src/ar-{ui,content,lessons,core}.json followed by
+# lua tools/i18n/build_catalog.lua; then delete the line from this file.
+#
+# Only strings without a digit and with a Latin word of four letters or more are listed: numbers,
+# measured values and formulas change from run to run. One string per line, sorted; a line break
+# inside a string is written as \n and a backslash as \\.
+ diffraction_sweep
+ABBE NUMBER / DISPERSION
+ABBE NUMBER Vd
+ACTIVITY LOG
+Adjustable calculator keypad divider
+Advanced settings
+Air-path approximation
+Air→Glass
+Angle of incidence on the first face, measured from the normal, in degrees.
+Angle of incidence; shifts all orders via the grating equation.
+Beam balance sets fringe visibility V. Equal arms give maximum contrast.
+Brewster
+CALCULATED LASER WAVELENGTH
+CAUCHY / crown glass
+CONCAVE / PARAXIAL PRINCIPAL RAYS
+CONCAVE / REAL IMAGE
+CURRENT TOTAL PATH DIFFERENCE
+Calculate
+Calculate the current inputs and simulate the experiment.
+Center ray
+Central intensity
+Central normalized intensity
+Centre thickness t in cm. Finite thickness shifts principal planes.
+Chapters / Notes / Optical Setups
+Chapters, study notes and optical setups
+Choose a standard light source preset (wavelength), or Custom to enter λ manually.
+Choose a standard light source preset, or Custom to enter λ manually.
+Choose the incident medium preset, or Custom to enter n₁ manually.
+Choose the transmitted medium preset, or Custom to enter n₂ manually.
+Clear all
+Clear aperture D in cm. Limits the accepted beam / marginal rays.
+Coherence length
+Coherence length · Lc
+Concave spherical mirror / principal rays
+Converging element
+Counted central fringes
+Crown
+DIAMETER
+DIAMETER · D₄
+Dark-ring radius squared vs order
+Delete selected
+Desktop
+Diagram options
+Diffracted intensity vs angle
+Diffraction Grating curve
+Diffraction order m. Peak angle from d·sin θ = mλ.
+Displacement mode
+Distance between the two slits in mm. Fringe spacing ∝ λL/d.
+Distance from the slits to the screen in m. Fringe spacing ∝ L.
+Drag the divider to move the keypad up or down.
+Edit / Split / Preview
+Element type sets the sign of both radii; magnitudes stay as typed.
+Equilateral
+Equilateral · crown
+Esource
+Esource = I cos(θ)/r²; total detector reading E = Esource + Ea. θ is measured from the detector normal. Doubling distance quarters only the source contribution.
+Exact
+Exact · tan(asin(λ/a))
+Exact: yₘ = L tan θₘ, sin θₘ = mλ/a
+FILM COLOUR / λ SWEEP
+FOCAL SPREAD f(red) − f(blue)
+FRINGE SHIFT
+Film layers / colour by thickness
+Film layers / transmitted beam
+Film layers / two reflected rays
+Film medium between lens and plate (affects effective wavelength).
+Film refractive index n. Sets optical thickness nt.
+First radius R₁ in cm. Positive = convex towards the incoming light.
+Flint
+Focal length in cm. Positive = converging lens / concave mirror, negative = diverging.
+Focal ray
+Fringe Spacing   ● current Δx
+Fringe count N
+Fringe order m
+Fringes and the slit envelope
+Fringes mode
+Fringes tab
+Geometry model
+Geometry model: exact sin/cos vs small-angle approximation for fringe positions.
+Glass→Air
+Grating / angular observation screen
+Grating / every propagating order
+Grating / two lines one Rayleigh step apart
+Greek symbols / Math operators / Functions / Variables
+Green laser
+Guarded case / E_FOCAL_PLANE
+HAIDINGER FRINGES
+High index
+High index · flint
+How to use — Diffraction Grating
+How to use — Lenses & Mirrors
+How to use — Michelson Interferometer
+How to use — Newton's Rings
+How to use — Polarization
+How to use — Prisms
+How to use — Refraction & TIR
+How to use — Single-Slit Diffraction
+How to use — Thick Lens & Aberration
+How to use — Thin-Film Interference
+How to use — Wave Interference
+I / Imax
+I/Imax
+INTERFEROMETER
+Incidence angle
+Incident beam: unpolarized (half intensity through first polarizer) or already polarized.
+Incident intensity I_in in W/m² before the first polarizer.
+Incident wave type. Plane coherent wave illuminates the slit(s).
+Index n
+Intensity / Geometry / Envelope
+Intensity / Wavefronts
+Intensity ratio I₂/I₁
+Intensity scale. Normalized divides by the central maximum I₀.
+Intensity vs relative angle
+Intensity: show the screen intensity profile.  Wavefronts: show the Huygens wavefront schematic.
+Interface at Brewster / reflected beam s-polarized
+LAB NOTEBOOK
+LASER WAVELENGTH
+Laser
+Laser wavelength
+Laser wavelength in nm. In Laser wavelength mode select whether λ, N, or d is the unknown.
+Laser wavelength mode
+Laser wavelength · λ
+Laser wavelength λ
+Laser λ
+Lens index n. Higher n = stronger power for the same radii.
+Lens on plate / reflected rings
+Lens or mirror type
+Lens/mirror type sets the sign convention for f and R.
+Lenses & Mirrors calculation
+MICHELSON
+MICHELSON · INTERFEROMETER
+MICHELSON · LASER WAVELENGTH
+Magnifier
+Malus
+Malus / Brewster
+Meniscus
+Michelson interferometer optical bench
+Min dev finder
+Minima: a sin θ = mλ. Intensity: the envelope. Geometry: where each minimum lands. Envelope: two slits of width a — fringes inside the envelope, missing orders at d/a.
+Minimum position vs order
+Mirror tilt
+Mirror travel
+Movable mirror shift
+N is line density, not slit count. Transmission: intensity fan. Orders: every peak with its angle. Resolution: R = m·M — raise M to split closer lines.
+NORMALIZED INTENSITY
+OPTICAL PATH / PHASE
+OVERLAY MULTIPLE RUNS
+Object distance dₒ in cm, measured from the first vertex V₁.
+Object distance from the optical element in cm (real-is-positive convention).
+Object height in cm. Sign indicates orientation (positive = upright).
+On the Envelope tab, show only the single-slit sinc² envelope without double-slit fringes.
+Optical bench / detector fringes
+Optical bench / fringe pattern
+PERCEIVED COLOUR
+PHASE-REFERENCED DETECTOR
+PRINCIPAL PLANES / cm
+PRINT / Notes, registers, diagrams and charts of every experiment in one document
+Parallel ray
+Paste from clipboard
+Peak electric field Amplitude of the electric field
+Peak magnetic field Amplitude of the magnetic field
+Plate index
+Plate index · n_p
+Plate thickness
+Presets
+Primary wavelength λ₁ in nm. Angular spread scales with λ/d.
+Prism material
+Prism material preset (uses Cauchy dispersion if available).
+Prisms calculation
+RADIUS
+RADIUS · r₄
+ROUND-TRIP PATH CHANGE
+RUN COMPARISON
+R_s(θ) stays non-zero   ● s-pol
+Radius of curvature of the lens surface in m. Larger R = smaller rings.
+Ray-traced deviation
+Real-is-positive. Distances measured from the optical element.
+Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror.
+Recent calculations — tap a row to reopen
+Recent formulas
+Red laser
+Reflectance of the whole spectrum
+Reflected / Dark rings
+Reflected intensity vs thickness
+Reflected: dark contact center. Transmitted: bright contact center, dark rings at half orders.
+Reflection / Transmission / Colours
+Refraction / TIR
+Refraction: Snell's law with two media.  TIR: total internal reflection (requires n₁ > n₂).
+Refractive index of the plate material.
+Relative angle θ between polarizer axes in °. Malus: I = I₀·cos²θ for polarized input.
+Resolution tab
+Runs overlaid
+S · laser
+SI units
+SI units · angles in degrees
+SI units · angles in degrees\n\nالانعكاس الكلي الداخلي requires n₁ > n₂\nand θ₁ > θc.
+SWATCH
+Samples
+Screen distance L
+Screen distance L in m. Linear fringe spacing ≈ L·λ/a.
+Scroll Left
+Scroll Right
+Search equations and solve for one unknown.
+Second radius R₂ in cm. Positive = convex towards the incoming light.
+Second slit separation d (envelope tab only). Fringes inside the envelope; missing orders when d/a is integer.
+Second wavelength
+Select runs to overlay
+Series data / PDF report
+Shift / Fringes / Laser λ
+Show bend angles
+Show diffraction envelope
+Show normals
+Show sinc² envelope only
+Show the single-slit diffraction envelope that modulates the double-slit interference pattern.
+Signed radii: positive is convex towards the light. Power, principal planes and the third-order aberration.
+Signed radii: positive is محدّب towards the light. Power, principal planes and the third-order aberration.
+Single line and a just-resolved pair
+Single ray / Dispersion
+Single ray: trace one ray through the prism.  Dispersion: show how different wavelengths bend differently.
+Single-slit intensity vs angle
+Slit / screen diffraction pattern
+Slit / where the minima land
+Slit separation d
+Slit width a in mm. First minimum at sin θ = λ/a; central width ∝ λ/a.
+Small angles: y ≈ Lθ. Ideal narrow slits.
+Small-angle
+Soap
+Solve for
+Spherical mirror / concave
+Study material / My notes
+Substrate index n₂. n > n₂ gives one phase reversal at top only.
+Surrounding medium
+Surrounding medium preset (usually air).
+Sweep samples
+THICK-LENS FOCAL LENGTH
+THICK-LENS FOCAL LENGTH · f
+THICK-LENS POWER / SI
+TIR / no real θ₂
+The reflected angle equals the incident angle. Snell’s law sets the refracted angle when light crosses between media.
+Theoretical Intensity   ● First Minimum
+Theoretical Intensity   ● current Δx
+Thick element / three colours
+Thick lens
+Thick lens / Spectrum
+Thin lens / Mirror
+Thin lens: converging/diverging lens imaging.  Mirror: spherical concave/convex mirror imaging.
+Thin prism
+Transmission / Orders / Resolution
+Transmitted intensity vs thickness
+Two polarizers / independent Brewster reference
+Two slits / fringes inside the envelope
+Use exact geometry
+Use the exact formula y = L·tan(asin(mλ/d)) instead of the small-angle approximation y ≈ L·mλ/d.
+Valid outcome: photometry
+Viewing angle
+Water→Air
+Wavelength
+Wavelength of light in nm. Ring radius r ≈ sqrt(m·λ·R/n).
+Wavelength · λ₁
+Wavelength λ in nm. Sets fringe scale; first minimum at sin θ = λ/a.
+Workbook ready
+Workbook جاهز
+acos
+air→glass
+angles in degrees
+angles in degrees\n\nTIR requires n₁ > n₂\nand θ₁ > θc.
+angles in degrees\n\nالانعكاس الكلي الداخلي requires n₁ > n₂\nand θ₁ > θc.
+arcsin
+asin
+atan
+brewster
+ceil
+coherent source
+cosh
+crown
+current d
+dark centre
+dispersion splits the foci
+dᵢ measured from H₂
+every peak marked ●
+every row shown
+f(λ) of one element
+flint
+floor
+full precision retained
+integer
+inverse-square
+laser
+lines/cm
+medium, contrast and actuator controls
+mirror travel versus fringe spacing
+mrad
+n = slider
+n medium
+n prism
+one order: saturated colours
+order
+p-polarized reflectance vs incidence
+round
+sinh
+slits
+solveFor
+spherical
+swatch
+tan(asin(λ/a))
+tanh
+two-slit fringes
+wavelength
+θc = asin(n₂ / n₁)
+θ₁ / degrees
+θ₂ / degrees
+σ(R) uncertainty
+σ(n medium)
+σ(n prism)
+σ(n) uncertainty
+σ(λ) uncertainty
+الهواء-path approximation
+تُحسب القدرة التحليلية باستخدام العرض المضاء كله؛ فإذا كان B هو العرض المضاء، فإن N_used = B/d وR = mN_used. ويفصل حد رايلي بين الطولين الموجيين بمقدار δλ = λ / R.
+حقيقية-is-positive. For a مرآة محدّبة, f and R are negative: the focus and center lie behind the مرآة.
+صالح outcome: قياس الضوء
+مرآة travel
+مرآة travel · d/Δx
+مصنف Excel
+ملف Excel (.xls)…
+● ENGINE READY
