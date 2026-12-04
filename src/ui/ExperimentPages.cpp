@@ -140,6 +140,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Refraction", "TIR"});
+    m_mode->setProperty("persistentStateKey", QStringLiteral("Mode"));
     m_med1 = mediaCombo(ctx->presets, true);
     m_med2 = mediaCombo(ctx->presets, true);
     m_n1 = new UnitField;  m_n1->setSpinner(true, 0.01);
@@ -406,6 +407,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Thin lens", "Mirror"});
+    m_mode->setProperty("persistentStateKey", QStringLiteral("Mode"));
     m_type = new QComboBox;
     m_type->setAccessibleName("Lens or mirror type");
     m_type->setProperty("persistentStateKey", QStringLiteral("Lens or mirror type"));
@@ -447,14 +449,17 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_rayParallel = new QCheckBox("Parallel ray");
     m_rayParallel->setChecked(true);
     m_rayParallel->setObjectName("rayToggle");
+    m_rayParallel->setProperty("persistentStateKey", QStringLiteral("Lens parallel ray"));
     m_rayParallel->setProperty("rayKind", "parallel");
     m_rayFocal = new QCheckBox("Focal ray");
     m_rayFocal->setChecked(true);
     m_rayFocal->setObjectName("rayToggle");
+    m_rayFocal->setProperty("persistentStateKey", QStringLiteral("Lens focal ray"));
     m_rayFocal->setProperty("rayKind", "focal");
     m_rayCenter = new QCheckBox("Center ray");
     m_rayCenter->setChecked(true);
     m_rayCenter->setObjectName("rayToggle");
+    m_rayCenter->setProperty("persistentStateKey", QStringLiteral("Lens center ray"));
     m_rayCenter->setProperty("rayKind", "center");
     m_lensRayControls = diagramOptions("lensDiagramOptions", {m_rayParallel, m_rayFocal, m_rayCenter});
     f->addWidget(m_lensRayControls);
@@ -462,10 +467,12 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     auto* mrayParallel = new QCheckBox("Parallel ray");
     mrayParallel->setChecked(true);
     mrayParallel->setObjectName("rayToggle");
+    mrayParallel->setProperty("persistentStateKey", QStringLiteral("Mirror parallel ray"));
     mrayParallel->setProperty("rayKind", "parallel");
     auto* mrayCenter = new QCheckBox("Center ray");
     mrayCenter->setChecked(true);
     mrayCenter->setObjectName("rayToggle");
+    mrayCenter->setProperty("persistentStateKey", QStringLiteral("Mirror center ray"));
     mrayCenter->setProperty("rayKind", "center");
     m_mirrorRayControls = diagramOptions("mirrorDiagramOptions", {mrayParallel, mrayCenter});
     m_mirrorRayControls->hide();
@@ -754,6 +761,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Single ray", "Dispersion"});
+    m_mode->setProperty("persistentStateKey", QStringLiteral("Mode"));
     m_material = mediaCombo(ctx->presets, false);
     m_surround = mediaCombo(ctx->presets, true);
     m_apex = new UnitField("°");
@@ -803,10 +811,12 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_chkNormals = new QCheckBox("Show normals");
     m_chkNormals->setChecked(true);
     m_chkNormals->setObjectName("rayToggle");
+    m_chkNormals->setProperty("persistentStateKey", QStringLiteral("Show normals"));
     m_chkNormals->setProperty("overlayKind", "normals");
     m_chkBends = new QCheckBox("Show bend angles");
     m_chkBends->setChecked(true);
     m_chkBends->setObjectName("rayToggle");
+    m_chkBends->setProperty("persistentStateKey", QStringLiteral("Show bend angles"));
     m_chkBends->setProperty("overlayKind", "bendAngles");
     auto* prismDiagramOptions = diagramOptions("prismDiagramOptions", {m_chkNormals, m_chkBends});
     f->addWidget(prismDiagramOptions);
@@ -1079,7 +1089,9 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_intensityRatio->setObjectName(FieldIds::intensityRatio);
     bind(QString::fromLatin1(FieldIds::intensityRatio), m_intensityRatio);
     m_chkExact = new QCheckBox("Use exact geometry");  m_chkExact->setObjectName("exactFormulaToggle");
+    m_chkExact->setProperty("persistentStateKey", QStringLiteral("Use exact geometry"));
     m_chkEnvelope = new QCheckBox("Show diffraction envelope");  m_chkEnvelope->setObjectName("showEnvelopeToggle");
+    m_chkEnvelope->setProperty("persistentStateKey", QStringLiteral("Show diffraction envelope"));
 
     m_view = new ModeTabs({"Intensity", "Wavefronts"});
     auto* controlsScroll = new QScrollArea;
@@ -1094,6 +1106,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     controlsScroll->setWidget(controlsContent);
     controls->body()->addWidget(controlsScroll, 1);
     m_view->setObjectName("waveModeTabs");
+    m_view->setProperty("persistentStateKey", QStringLiteral("View"));
     controls->body()->addWidget(m_view);
     f->addWidget(labeled("Source preset", m_source));
     m_source->setToolTip("Choose a standard light source preset (wavelength), or Custom to enter λ manually.");
