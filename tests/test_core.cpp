@@ -23,6 +23,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <stdexcept>
 
 using namespace phy104;
 
@@ -1153,11 +1154,52 @@ int main() {
         CHECK(near(ratio.standardUncertainty, 0.075));
         CHECK(!propagateUncertainty({1.0}, {-0.1}, [](const std::vector<double>& x) { return x[0]; }).valid);
 
+        // The step must follow the scale of the input: an absolute floor of 1e-8 is above SI optical scales.
+        const double pi = 3.14159265358979323846;
+        const double filmThickness = 5.05e-6, filmWavelength = 6e-7, filmSigma = 1e-9;      // metres
+        const auto film = propagateUncertainty({filmWavelength}, {filmSigma}, [=](const std::vector<double>& x) {
+            return 0.5 * (1.0 + std::cos(4.0 * pi * 1.5 * filmThickness / x[0]));           // thick-film reflectance vs λ
+        });
+        const double filmPhase = 4.0 * pi * 1.5 * filmThickness / filmWavelength;
+        const double filmExact = 2.0 * pi * 1.5 * filmThickness * std::fabs(std::sin(filmPhase)) /
+                                 (filmWavelength * filmWavelength) * filmSigma;
+        CHECK(film.valid && near(film.standardUncertainty, filmExact, 1e-6 * filmExact));
+        const auto reciprocal = propagateUncertainty({5e-8}, {5e-10}, [](const std::vector<double>& x) { return 1.0 / x[0]; });
+        CHECK(reciprocal.valid && near(reciprocal.standardUncertainty, 2e5, 1e-4));         // σ/v² = 2e5 m⁻¹
+        const auto sinZero = propagateUncertainty({0.0}, {0.1}, [](const std::vector<double>& x) { return std::sin(x[0]); });
+        CHECK(sinZero.valid && near(sinZero.standardUncertainty, 0.1, 1e-9));                // v = 0 takes its scale from σ
+
+        // A model that throws where a perturbed input leaves its domain must not take the caller down.
+        bool escaped = false;
+        try {
+            (void)propagateUncertainty({1.0}, {0.1}, [](const std::vector<double>&) -> double { throw std::runtime_error("off the domain"); });
+        } catch (...) { escaped = true; }
+        CHECK(!escaped);
+        const auto oneSided = propagateUncertainty({1.0}, {0.1}, [](const std::vector<double>& x) -> double {
+            if (x[0] > 1.0) throw std::domain_error("above 1");
+            return x[0];
+        });
+        CHECK(oneSided.valid && near(oneSided.standardUncertainty, 0.1, 1e-9));              // the low side still gives the derivative
+        const auto bothSides = propagateUncertainty({1.0}, {0.1}, [](const std::vector<double>& x) -> double {
+            if (std::fabs(x[0] - 1.0) > 1e-9) throw std::domain_error("off the point");
+            return x[0];
+        });
+        CHECK(!bothSides.valid && near(bothSides.value, 1.0));
+
         const WeightedLinearFit fit = weightedLinearFit({0, 1, 2, 3}, {1.02, 2.98, 5.03, 6.99}, {0.1, 0.1, 0.1, 0.1});
         CHECK(fit.ok && near(fit.slope, 2.0, 0.03) && near(fit.intercept, 1.0, 0.03));
         CHECK(fit.slopeUncertainty > 0.0 && fit.interceptUncertainty > 0.0);
         CHECK(fit.degreesOfFreedom == 2 && fit.chiSquared >= 0.0 && fit.r2 > 0.99);
+        CHECK(near(fit.reducedChiSquared, fit.chiSquared / 2.0, 1e-12));                    // χ²/ν, the fit quality per degree of freedom
+        const WeightedLinearFit exactFit = weightedLinearFit({0, 1, 2, 3}, {1, 3, 5, 7}, {0.1, 0.1, 0.1, 0.1});
+        CHECK(exactFit.ok && exactFit.reducedChiSquared < 1e-20);                           // a perfect line: χ²/ν ≈ 0
+        const WeightedLinearFit twoPoints = weightedLinearFit({0, 1}, {1, 3}, {0.1, 0.1});
+        CHECK(twoPoints.ok && twoPoints.degreesOfFreedom == 0 && std::isnan(twoPoints.reducedChiSquared));
         CHECK(!weightedLinearFit({0, 1}, {1, 3}, {0, 0.1}).ok);      // known σy must be positive
+        CHECK(std::isnan(weightedLinearFit({0, 1}, {1, 3}, {0, 0.1}).reducedChiSquared));
+        const ER::LinearFit reportFit = ER::linearFit({0, 1, 2, 3}, {1.02, 2.98, 5.03, 6.99}, {0.1, 0.1, 0.1, 0.1});
+        CHECK(reportFit.ok && reportFit.weighted && near(reportFit.reducedChiSquared, reportFit.chiSquared / 2.0, 1e-12));
+        CHECK(std::isnan(ER::linearFit({0, 1, 2, 3}, {1, 3, 5, 7}).reducedChiSquared));     // OLS has no χ²/ν
 
         RefractionInput refraction; refraction.sigmaN1 = 0.001; refraction.sigmaN2 = 0.001; refraction.sigmaTheta1 = 0.1;
         const Report refractionReport = ER::refraction(refraction);
