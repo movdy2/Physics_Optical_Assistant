@@ -421,7 +421,7 @@ bool migrateSession(QJsonObject& root, int& sourceVersion) {
 
 } // namespace
 
-bool JsonSessionStore::save(const SessionLog& log) const {
+QJsonObject sessionDocument(const SessionLog& log) {
     QJsonArray runs;
     for (const RunRecord& r : log.runs()) {
         QJsonObject run{{"id", r.id}, {"experiment", QString::fromStdString(r.experiment)},
@@ -441,29 +441,16 @@ bool JsonSessionStore::save(const SessionLog& log) const {
                         {"series", QString::fromStdString(e.series)}, {"when", QString::fromStdString(e.when)},
                         {"rows", e.rows}, {"columns", e.columns}};
     }
-    const QJsonObject root{{"format", "phy104-session"}, {"version", kCurrentSessionFormatVersion}, {"session", log.sessionNumber()},
-                           {"notes", QString::fromStdString(log.notes())}, {"runs", runs}, {"snapshots", snapshots},
-                           {"equations", equations}, {"recentExport", recentExport}};
-    QDir().mkpath(QFileInfo(m_path).absolutePath());
-    QSaveFile file(m_path);                                   // atomic: never leaves a half-written file
-    if (!file.open(QIODevice::WriteOnly)) return false;
-    const QByteArray contents = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    return file.write(contents) == contents.size() && file.commit();
+    return {{"format", "phy104-session"}, {"version", kCurrentSessionFormatVersion}, {"session", log.sessionNumber()},
+            {"notes", QString::fromStdString(log.notes())}, {"runs", runs}, {"snapshots", snapshots},
+            {"equations", equations}, {"recentExport", recentExport}};
 }
 
-bool JsonSessionStore::load(SessionLog& log) const {
-    QFile file(m_path);
-    if (!file.open(QIODevice::ReadOnly)) return false;
-    const QByteArray contents = file.readAll();
-    file.close(); // release the original before atomically replacing a migrated file on Windows
-    QJsonParseError parseError;
-    const QJsonDocument doc = QJsonDocument::fromJson(contents, &parseError);
-    if (parseError.error != QJsonParseError::NoError || !doc.isObject() ||
-        doc.object().value("format").toString() != "phy104-session") return false;
-    QJsonObject root = doc.object();
-    int sourceVersion = 0;
-    if (!migrateSession(root, sourceVersion)) return false; // unknown future versions must not overwrite user data
+QByteArray sessionDocumentBytes(const SessionLog& log) {
+    return QJsonDocument(sessionDocument(log)).toJson(QJsonDocument::Indented);
+}
 
+void sessionLogFromDocument(const QJsonObject& root, SessionLog& log) {
     SessionLog loaded;
     std::vector<RunRecord> runs;
     for (const auto& item : root.value("runs").toArray()) {
@@ -500,8 +487,46 @@ bool JsonSessionStore::load(SessionLog& log) const {
         e.columns = recent.value("columns").toInt();
         loaded.setLastExport(std::move(e));
     }
+    log = std::move(loaded); // parse/validate first so a rejected document leaves the live session untouched
+}
 
-    log = std::move(loaded); // parse/validate first so a rejected file leaves the live session untouched
+bool decodeSessionDocument(const QByteArray& bytes, SessionLog& log, int* sourceVersion, QString* error) {
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(bytes, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject() ||
+        doc.object().value("format").toString() != "phy104-session") {
+        if (error) *error = parseError.error != QJsonParseError::NoError
+            ? QStringLiteral("The session document is not valid JSON: ") + parseError.errorString()
+            : QStringLiteral("The session document is not a phy104-session document.");
+        return false;
+    }
+    QJsonObject root = doc.object();
+    int version = 0;
+    if (!migrateSession(root, version)) { // unknown future versions must not overwrite user data
+        if (error) *error = QStringLiteral("The session document uses an unsupported format version.");
+        return false;
+    }
+    if (sourceVersion) *sourceVersion = version;
+    sessionLogFromDocument(root, log);
+    if (error) error->clear();
+    return true;
+}
+
+bool JsonSessionStore::save(const SessionLog& log) const {
+    QDir().mkpath(QFileInfo(m_path).absolutePath());
+    QSaveFile file(m_path);                                   // atomic: never leaves a half-written file
+    if (!file.open(QIODevice::WriteOnly)) return false;
+    const QByteArray contents = sessionDocumentBytes(log);
+    return file.write(contents) == contents.size() && file.commit();
+}
+
+bool JsonSessionStore::load(SessionLog& log) const {
+    QFile file(m_path);
+    if (!file.open(QIODevice::ReadOnly)) return false;
+    const QByteArray contents = file.readAll();
+    file.close(); // release the original before atomically replacing a migrated file on Windows
+    int sourceVersion = 0;
+    if (!decodeSessionDocument(contents, log, &sourceVersion)) return false;
     if (sourceVersion < kCurrentSessionFormatVersion) save(log); // atomically rewrite in the current schema
     return true;
 }
