@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <limits>
 #include <vector>
 
 namespace phy104 {
@@ -14,6 +15,8 @@ struct UncertainEstimate {
 
 /// First-order propagation for independent input uncertainties, using centred finite differences.
 /// Inputs and uncertainties must be ordered identically; uncertainties are non-negative 1σ values.
+/// `evaluate` may return a non-finite value or throw where the perturbed input leaves the model's domain:
+/// the estimate is then invalid (or one-sided) instead of the exception escaping.
 UncertainEstimate propagateUncertainty(
     const std::vector<double>& values,
     const std::vector<double>& standardUncertainties,
@@ -26,6 +29,9 @@ struct WeightedLinearFit {
     double slopeUncertainty = 0.0;
     double interceptUncertainty = 0.0;
     double chiSquared = 0.0;
+    /// χ²/ν: the fit quality per degree of freedom (about 1 when the uncertainties describe the scatter).
+    /// NaN when ν ≤ 0 (two points) or the fit failed.
+    double reducedChiSquared = std::numeric_limits<double>::quiet_NaN();
     double r2 = 0.0;
     int degreesOfFreedom = 0;
     bool ok = false;
