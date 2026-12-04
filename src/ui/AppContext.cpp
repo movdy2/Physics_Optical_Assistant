@@ -36,14 +36,15 @@ void AppContext::recordRun(const QString& experiment, const QString& description
         run.series = series->second;                           // the sweep stays attached to its run
     emit runsChanged();
     saveSession();
-    emit message(QString(" ") + QString::fromStdString(SessionLog::runLabel(log.runs().back().id)) + QString(" ") + result);
+    // The run label and the computed result are shown as they are: neither is an interface sentence.
+    emit userMessage(QString(" ") + QString::fromStdString(SessionLog::runLabel(log.runs().back().id)) + QString(" ") + result);
 }
 
 bool AppContext::deleteRun(int id) {
     if (!log.removeRun(id)) return false;
     emit runsChanged();
     saveSession();
-    emit message(QString(" ") + QString::fromStdString(SessionLog::runLabel(id)));
+    emit userMessage(QString(" ") + QString::fromStdString(SessionLog::runLabel(id)));
     return true;
 }
 
@@ -70,7 +71,7 @@ void AppContext::recordExport(const ExportRecord& record) {
     log.setLastExport(record);
     saveSession();                                             // the recent export survives a restart
     emit exportRecorded();
-    emit message(QString(" ") + QString::fromStdString(record.path));
+    emit userMessage(QString(" ") + QString::fromStdString(record.path));
 }
 
 bool AppContext::saveSession() {
@@ -80,7 +81,7 @@ bool AppContext::saveSession() {
         m_lastSaved = QTime::currentTime().toString("HH:mm");
         m_equationsTimer.stop();                                     // this write already carries the equations that were waiting
     } else {
-        emit message(QString(" ") + sessionFile);                    // the debounced write stays pending and tries again
+        emit userMessage(QString(" ") + sessionFile);                // the debounced write stays pending and tries again
     }
     return ok;
 }

@@ -17,6 +17,7 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
@@ -106,6 +107,11 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     setScreenshotLanguage(originalLanguage);
 }
 
+/// Keeps the language walk away from a message box whose text names files, paths or data keys.
+void showVerbatim(QMessageBox& box) {
+    for (auto* label : box.findChildren<QLabel*>()) phy104::LanguageManager::setUserContent(label);
+}
+
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QCoreApplication::setApplicationVersion(QStringLiteral(PHY104_VERSION_STRING));
@@ -126,9 +132,12 @@ int main(int argc, char* argv[]) {
     try {
         phy104::App application({QCoreApplication::applicationDirPath() + "/data",
                                   QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/optics_lab.phy"});
-        if (!application.dataWarnings.isEmpty())                // show data mistakes instead of hiding them
-            QMessageBox::warning(nullptr, "PHY104 Optical Assistant",
-                                 "Problems found in the data files:\n- " + application.dataWarnings.join("\n-"));
+        if (!application.dataWarnings.isEmpty()) {              // show data mistakes instead of hiding them
+            QMessageBox box(QMessageBox::Warning, "PHY104 Optical Assistant",
+                            "Problems found in the data files:\n- " + application.dataWarnings.join("\n-"));
+            showVerbatim(box);                                  // file paths and parser text: no word replacement
+            box.exec();
+        }
 
         phy104::MainWindow& window = application.window();
         const qsizetype shot = app.arguments().indexOf("--screenshots");
@@ -142,7 +151,9 @@ int main(int argc, char* argv[]) {
         application.context().saveSession();                    // autosave on exit
         return code;
     } catch (const std::exception& e) {
-        QMessageBox::critical(nullptr, "PHY104 Optical Assistant", e.what());
+        QMessageBox box(QMessageBox::Critical, "PHY104 Optical Assistant", e.what());
+        showVerbatim(box);                                      // the text names files and data keys
+        box.exec();
         return 1;
     }
 }

@@ -33,6 +33,7 @@ protected:
 
 private:
     void refresh();
+    void refreshLastSaved();                              // the "Session restored" / time + session file label
     void refreshLog();                                    // rebuild the activity-log sidebar rows
     void refreshComparison();                             // rebuild the run-comparison chart panel
     void deleteSelectedRun();

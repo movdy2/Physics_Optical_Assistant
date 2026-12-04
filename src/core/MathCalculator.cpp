@@ -25,7 +25,9 @@ CalcEntry MathCalculator::evaluate(const std::string& expression) {
         m_ans = value;
     } catch (const std::exception& e) {
         const std::string message = e.what();
-        entry.error = message.rfind("Math error", 0) == 0 ? message : "Math error: " + message;
+        // " · " keeps the two halves apart: the interface translates each one on its own, so
+        // whatever the evaluator quotes from the typed expression stays verbatim.
+        entry.error = message.rfind("Math error", 0) == 0 ? message : "Math error · " + message;
     }
     m_history.push_back(entry);
     trim();

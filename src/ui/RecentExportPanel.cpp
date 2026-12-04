@@ -1,5 +1,7 @@
 #include "RecentExportPanel.h"
 
+#include "LanguageManager.h"
+
 #include <QDesktopServices>
 #include <QFileInfo>
 #include <QLabel>
@@ -48,13 +50,18 @@ RecentExportPanel::RecentExportPanel(QWidget* parent)
 void RecentExportPanel::setRecord(const ExportRecord& record) {
     m_path = QString::fromStdString(record.path);
     if (m_path.isEmpty()) {
+        m_file->setProperty("i18nSkip", false);          // the placeholder texts are the app's own
         m_file->setText("No export yet");
         m_meta->setText("—");
+        m_location->setProperty("i18nSkip", false);
         m_location->setText("The file you export last is remembered here and in your SQLite session database.");
         m_openFolder->setEnabled(false);
         return;
     }
 
+    // With a file exported, these two labels show its name and path, which the student chose.
+    LanguageManager::setUserContent(m_file);
+    LanguageManager::setUserContent(m_location);
     const QFileInfo info(m_path);
     m_file->setText(info.fileName());
     QString metadata = QString::fromStdString(record.format);
