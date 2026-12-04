@@ -276,9 +276,12 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
         id = QStringLiteral("gruvbox-dark");
         m_theme = loadThemeData(id);
     }
-    settingsScope()->setValue("ui/theme", id);
-    const bool dark = m_theme.dark;
-    settingsScope()->setValue("ui/dark", dark);
+    {
+        const SqliteSettings::Transaction transaction(*settingsScope());   // the theme and its dark flag are written together
+        settingsScope()->setValue("ui/theme", id);
+        const bool dark = m_theme.dark;
+        settingsScope()->setValue("ui/dark", dark);
+    }
     const Theme& t = m_theme;
 
     app.setStyle(QStyleFactory::create("Fusion"));
