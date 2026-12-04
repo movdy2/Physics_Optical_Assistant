@@ -21,6 +21,7 @@
 #include "ThickLens.h"
 #include "Uncertainty.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
