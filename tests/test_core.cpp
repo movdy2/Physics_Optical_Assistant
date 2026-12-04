@@ -22,6 +22,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <limits>
 
 using namespace phy104;
 
@@ -274,6 +275,15 @@ int main() {
     CHECK(NumberFormat::signedFixed(15) == "+15.0000" && NumberFormat::signedFixed(-0.5) == "-0.5000");
     CHECK(NumberFormat::scientific(5.32e-7) == "5.320 × 10⁻⁷" && NumberFormat::scientific(2.5e-4) == "2.500 × 10⁻⁴");
     CHECK(NumberFormat::scientific(9.99996e-5) == "1.000 × 10⁻⁴");
+    // non-finite values never reach an int cast, and denormals keep a real mantissa
+    const double infinity = std::numeric_limits<double>::infinity(), notANumber = std::numeric_limits<double>::quiet_NaN();
+    CHECK(NumberFormat::scientific(infinity) == "inf" && NumberFormat::scientific(-infinity) == "-inf" && NumberFormat::scientific(notANumber) == NumberFormat::fixed(notANumber, 3));
+    CHECK(NumberFormat::scientificCompact(infinity) == "inf" && NumberFormat::scientificCompact(-infinity) == "-inf" && NumberFormat::scientificCompact(notANumber) == NumberFormat::general(notANumber, 6));
+    CHECK(NumberFormat::scientific(0.0) == "0.000" && NumberFormat::scientificCompact(0.0) == "0");
+    CHECK(NumberFormat::superscriptInt(std::numeric_limits<int>::min()) == "⁻²¹⁴⁷⁴⁸³⁶⁴⁸" && NumberFormat::superscriptInt(std::numeric_limits<int>::max()) == "²¹⁴⁷⁴⁸³⁶⁴⁷");
+    CHECK(NumberFormat::scientific(4.9406564584124654e-324) == "4.941 × 10⁻³²⁴" && NumberFormat::scientific(1.7976931348623157e308) == "1.798 × 10³⁰⁸");
+    CHECK(NumberFormat::scientific(-1.23456e-7) == "-1.235 × 10⁻⁷" && NumberFormat::scientific(123456.0) == "1.235 × 10⁵" && NumberFormat::scientificCompact(-1.23456e-7) == "-1.23456×10⁻⁷");
+    CHECK(NumberFormat::scientific(1e-300) == "1.000 × 10⁻³⁰⁰" && NumberFormat::scientific(2.5e-310) == "2.500 × 10⁻³¹⁰" && NumberFormat::scientificCompact(2.5e-310) == "2.5×10⁻³¹⁰");
     CHECK(NumberFormat::general(0.5) == "0.5" && NumberFormat::general(30) == "30");
 
     // --- Refraction & TIR (glass crown -> air, 30°)
@@ -670,6 +680,29 @@ int main() {
         // the boundary is the Rayleigh gap that the resolving-power model reports for the same grating
         GratingResolutionInput res; res.slits = 20; res.order = 1;
         CHECK(WE::gratingResolution(res).report.registers[0].resultValue == "30 nm");
+        // --- extreme line density: d/λ past the supported range is refused, never cast to int
+        const auto extreme = [](double linesPerCm, double lambdaNm = 600) {
+            GratingInput x; x.linesPerCm = linesPerCm; x.lambdaNm = lambdaNm; return WE::grating(x);
+        };
+        const ModelReport tiny = extreme(1e-6);                            // d/λ = 1.67e10, past INT_MAX
+        CHECK(tiny.report.paused && tiny.report.issues[0].field == "N" && tiny.report.issues[0].label == "N");
+        CHECK(tiny.report.issues[0].message == "d/λ = 1.66667e+10 is out of range: the model needs 0 < d/λ ≤ 1000. Raise N or lower λ.");
+        CHECK(extreme(1e-320).report.paused);                             // d = inf
+        CHECK(extreme(std::numeric_limits<double>::max() * 10.0).report.paused);   // N = inf: d = 0
+        CHECK(extreme(5000, 1e-320).report.paused && extreme(5000, infinity).report.paused);   // λ underflows to 0, λ = inf
+        CHECK(extreme(notANumber).report.paused);
+        CHECK(WE::allowedGratingOrders(1e-6, 600, 0).empty() && WE::allowedGratingOrders(1e-320, 600, 0).empty() && WE::allowedGratingOrders(5000, 1e-320, 0).empty());
+        // the bound: d/λ = 1001 is refused, 999 is accepted (1999 orders, the list is elided)
+        const ModelReport tooDense = extreme(1e7 / (600.0 * 1001.0));
+        CHECK(tooDense.report.paused && tooDense.report.issues[0].message == "d/λ = 1001 is out of range: the model needs 0 < d/λ ≤ 1000. Raise N or lower λ.");
+        CHECK(WE::allowedGratingOrders(1e7 / (600.0 * 1001.0), 600, 0).empty());
+        const ModelReport dense = extreme(1e7 / (600.0 * 999.0));
+        CHECK(!dense.report.paused && dense.report.registers[1].resultValue == "1999 orders" && has(dense.report.registers[1], "|m| ≤ floor(d/λ) = 999"));
+        CHECK(has(dense.report.registers[1], "m = -999, -998, -997, -996, -995, -994, … 1987 more orders, 994, 995, 996, 997, 998, 999"));
+        CHECK(WE::allowedGratingOrders(1e7 / (600.0 * 999.0), 600, 0).size() == 1999);
+        // a long list on the main tab keeps both ends, like the order table (N = 1000 lines/cm → 33 orders)
+        GratingInput coarse; coarse.linesPerCm = 1000;
+        CHECK(has(WE::grating(coarse).report.registers[1], "m = -16, -15, -14, -13, -12, -11, … 21 more orders, 11, 12, 13, 14, 15, 16"));
         // --- single slit: a = 0.1 mm, λ = 500 nm, L = 1 m
         auto s = WE::singleSlit({});
         CHECK(s.report.registers[0].title == "FIRST MINIMUM" && has(s.report.registers[0], "a sin θ₁ = λ") && has(s.report.registers[0], "sin θ₁ = 5×10⁻⁷ / 10⁻⁴"));
