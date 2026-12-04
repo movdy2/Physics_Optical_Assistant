@@ -17,6 +17,10 @@ public:
     SqliteSettings() = default;
 
     static void setDatabasePath(const QString& path);
+    /// Redirects the one-time import of the legacy QSettings("PHY104", "PHY104OpticalAssistant")
+    /// preferences to `path`, an INI file; an empty path restores the real store. The tests use
+    /// it so that they never read or write the user's own preferences (the registry on Windows).
+    static void setLegacySettingsPath(const QString& path);
     static bool initialize(QString* error = nullptr);
     /// Closes the shared connection; the next value() or setValue() opens it again. A Transaction
     /// scope that is still open is rolled back.

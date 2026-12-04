@@ -22,6 +22,7 @@ struct Shared {
     std::recursive_mutex mutex;  // guards every field below and every use of the connection; a
                                  // Transaction scope holds it for its whole lifetime
     QString configuredPath;
+    QString legacySettingsPath;  // INI file the QSettings import reads instead of the real store
     QString connectionName;      // empty while no connection is registered
     QString openPath;            // file the open connection is attached to
     QSqlDatabase db;
@@ -43,6 +44,14 @@ QString databasePath() {
     const Shared& s = shared();
     if (!s.configuredPath.isEmpty()) return s.configuredPath;
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/user_data.sqlite3");
+}
+
+/// Caller holds the lock. The legacy preferences: the real QSettings store, or the INI file the
+/// tests point the import at.
+QSettings legacySettings() {
+    const Shared& s = shared();
+    if (!s.legacySettingsPath.isEmpty()) return QSettings(s.legacySettingsPath, QSettings::IniFormat);
+    return QSettings(QStringLiteral("PHY104"), QStringLiteral("PHY104OpticalAssistant"));
 }
 
 /// Caller holds the lock.
@@ -151,7 +160,7 @@ bool openAndPrepare(const QString& path, QString* error) {
         return false;
     }
     if (!marker.next()) {
-        QSettings legacy(QStringLiteral("PHY104"), QStringLiteral("PHY104OpticalAssistant"));
+        const QSettings legacy = legacySettings();
         if (!s.db.transaction()) {
             if (error) *error = s.db.lastError().text();
             return false;
@@ -210,6 +219,11 @@ void SqliteSettings::setDatabasePath(const QString& path) {
     std::lock_guard lock(shared().mutex);
     shared().configuredPath = path;
     closeLocked();  // also when the path is unchanged: the next initialize() starts from the file
+}
+
+void SqliteSettings::setLegacySettingsPath(const QString& path) {
+    std::lock_guard lock(shared().mutex);
+    shared().legacySettingsPath = path;
 }
 
 bool SqliteSettings::initialize(QString* error) {
