@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "Components.h"
+#include "LanguageManager.h"
 #include "ThemeManager.h"
 #include "ui_MathSolverPage.h"
 
@@ -64,6 +65,10 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     m_historyEmpty->setObjectName("calcHistoryEmpty");
     m_historyList = ui.historyList;
     m_historyList->setObjectName("calcHistory");
+    // A history row starts with the expression the student typed, so the rows are built here
+    // (refreshHistory) and never touched by the generic language walk.
+    LanguageManager::setUserContent(m_historyList);
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, &MathSolverPage::refreshHistory);
     m_historyList->setSelectionMode(QAbstractItemView::SingleSelection);
     m_historyClear = ui.historyClear;
     m_historyClear->setObjectName("calcHistoryClear");
@@ -165,8 +170,8 @@ void MathSolverPage::refreshHistory() {
     const auto& entries = m_calc.history();
     for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
         const QString expression = QString::fromStdString(it->expression);
-        const QString result = it->ok ? QString("= %1").arg(QString::fromStdString(it->result))
-                                      : QString("Error: %1").arg(QString::fromStdString(it->error));
+        const QString result = it->ok ? LanguageManager::instance().text("= %1").arg(QString::fromStdString(it->result))
+                                      : LanguageManager::instance().text("Error: %1").arg(QString::fromStdString(it->error));
         auto* item = new QListWidgetItem(expression + QString("\n") + result, m_historyList);
         item->setData(Qt::UserRole, expression);
         item->setToolTip(expression + QString("\n") + result);

@@ -1,0 +1,14 @@
+{
+  "Calculation paused / d must be > 0": "src/core/ExperimentReports.cpp joins \"Calculation paused / \" and \"d must be > 0\" at run time",
+  "Expression is nested too deeply (limit 64)": "src/core/ParseDepth.h builds it from the parser name, \" is nested too deeply (limit \" and kMaxParseDepth",
+  "LaTeX is nested too deeply (limit 64)": "src/core/ParseDepth.h builds it from the parser name, \" is nested too deeply (limit \" and kMaxParseDepth",
+  "The slit width sets the envelope and the separation sets the fine fringes: %1 bright maxima lie inside the central envelope, and the fringe at m = %2 is missing because it lands on the first slit minimum.": "src/core/WaveExperiments.cpp appends the optional \", and the fringe at m = \" clause to the sentence",
+  "The slit width sets the envelope and the separation sets the fine fringes: %1 bright maxima lie inside the central envelope.": "src/core/WaveExperiments.cpp ends the same sentence with \".\" when no fringe is missing",
+  "Nature of Light & Propagation (%1)": "src/ui/SolverPage.cpp builds the chapter filter item from the chapter title and the formula count",
+  "Polarization & Malus's Law (%1)": "src/ui/SolverPage.cpp builds the chapter filter item from the chapter title and the formula count",
+  "TIR & Prisms (%1)": "src/ui/SolverPage.cpp builds the chapter filter item from the chapter title and the formula count",
+  "Spherical Mirrors & Thin Lenses (%1)": "src/ui/SolverPage.cpp builds the chapter filter item from the chapter title and the formula count",
+  "Wave Interference (%1)": "src/ui/SolverPage.cpp builds the chapter filter item from the chapter title and the formula count",
+  "Thin-Film Interference (%1)": "src/ui/SolverPage.cpp builds the chapter filter item from the chapter title and the formula count",
+  "Diffraction (%1)": "src/ui/SolverPage.cpp builds the chapter filter item from the chapter title and the formula count"
+}

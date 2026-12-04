@@ -54,6 +54,7 @@ signals:
     void notesAppended();                        // the notes text was changed from outside the editor
     void exportRecorded();                       // a file was exported: the "recent export" card refreshes
     void message(const QString& text);           // shown in the status bar
+    void userMessage(const QString& text);       // a path or file name for the status bar: never translated
 
 private:
     std::map<std::string, DataSeries> m_lastSeries;            // the sweep each screen published last

@@ -78,7 +78,7 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
     }
 
     connect(m_saveButton, &QPushButton::clicked, this, [this] {
-        if (m_ctx->saveSession()) emit m_ctx->message(QString(" ") + m_ctx->sessionFile);
+        if (m_ctx->saveSession()) emit m_ctx->userMessage(QString(" ") + m_ctx->sessionFile);
     });
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { updateResponsiveColumns(); });
 

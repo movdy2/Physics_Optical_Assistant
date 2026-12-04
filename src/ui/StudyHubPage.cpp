@@ -240,7 +240,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     });
     const auto queueStudyNoteSave = [this] {
         if (m_loadingNote || m_notesLoadFailed) return;
-        m_noteStatus->setText(QString(" ") + QFileInfo(m_notesFilePath).fileName());
+        setNoteStatus(QString(" ") + QFileInfo(m_notesFilePath).fileName(), true);
         m_noteSaveTimer->start();
     };
     connect(m_notesEditor, &QPlainTextEdit::textChanged, this, queueStudyNoteSave);
@@ -253,7 +253,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     });
     loadCurrentNote();
     if (m_notesLoadFailed)
-        m_noteStatus->setText(QString(" ") + m_notesLoadError);
+        setNoteStatus(QString(" ") + m_notesLoadError, true);
 
     connect(m_noteViews, &ModeTabs::currentChanged, m_noteStack, &QStackedWidget::setCurrentIndex);
     connect(m_studyMaterialSearch, &QLineEdit::textChanged, this, [this](const QString&) { filterStudyMaterials(); });
@@ -406,9 +406,14 @@ void StudyHubPage::loadCurrentNote() {
     m_noteSummaryEditor->setPlainText(QString::fromStdString(note.summary));
     m_loadedNoteKey = key;
     m_loadingNote = false;
-    if (key.isEmpty()) m_noteStatus->setText("Select a chapter to write its notes.");
-    else if (m_notesDirty) m_noteStatus->setText(QString(" ") + QFileInfo(m_notesFilePath).fileName());
-    else m_noteStatus->setText(QString(" ") + QFileInfo(m_notesFilePath).fileName());
+    if (key.isEmpty()) setNoteStatus("Select a chapter to write its notes.");
+    else setNoteStatus(QString(" ") + QFileInfo(m_notesFilePath).fileName(), true);
+}
+
+void StudyHubPage::setNoteStatus(const QString& text, bool verbatim) {
+    if (!m_noteStatus) return;
+    m_noteStatus->setProperty("i18nSkip", verbatim);
+    m_noteStatus->setText(text);
 }
 
 void StudyHubPage::saveCurrentNote() {
@@ -429,11 +434,12 @@ void StudyHubPage::saveCurrentNote() {
     std::string error;
     if (m_notesStore && m_notesStore->save(m_studyNotes, error)) {
         m_notesDirty = false;
-        m_noteStatus->setText(QString("Saved notes ") + QFileInfo(m_notesFilePath).fileName());
+        // The file name is the %1 of a catalog pattern, so it is never passed through the word fallback.
+        setNoteStatus(LanguageManager::instance().text("Saved notes %1").arg(QFileInfo(m_notesFilePath).fileName()));
     } else {
         const QString message = QString::fromStdString(error);
-        m_noteStatus->setText(QString(" ") + message);
-        emit m_ctx->message(QString(" ") + message);
+        setNoteStatus(QString(" ") + message, true);
+        emit m_ctx->userMessage(QString(" ") + message);
     }
 }
 
