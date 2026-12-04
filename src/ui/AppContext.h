@@ -43,6 +43,10 @@ public:
     void recordExport(const ExportRecord& record);
     /// Writes the session to the configured persistence store. Returns false (and emits message) on failure.
     bool saveSession();
+    /// "Back up user data…": writes a validated snapshot of the whole user database (session, personal
+    /// Study Hub notes and preferences) without overwriting an existing file. The caller flushes what
+    /// is still on screen first. Returns false and describes the reason on failure.
+    bool backupUserData(const QString& destinationPath, QString* error = nullptr) const;
     QString lastSavedTime() const { return m_lastSaved; }
     /// "RUN 014": the number the next saved calculation will get.
     QString nextRunLabel() const;

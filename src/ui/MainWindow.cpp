@@ -6,6 +6,7 @@
 #include "LanguageManager.h"
 #include "ThemeManager.h"
 #include "JsonRepositories.h"
+#include "StudyHubPage.h"
 #include "data/SqliteSettings.h"
 #include "data/SqliteUserStore.h"
 #include "ui_MainWindow.h"
@@ -268,9 +269,13 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         themeActions.push_back(action);
         connect(action, &QAction::triggered, this, [id = option.id] { ThemeManager::instance().apply(*qApp, id); });
     }
+    settingsMenu->addSeparator();
+    QAction* backupAction = settingsMenu->addAction(LanguageManager::instance().text("Back up user data…"));
+    backupAction->setObjectName(QStringLiteral("settingsBackupAction"));
+    connect(backupAction, &QAction::triggered, this, &MainWindow::chooseBackupDestination);
     m_settingsButton->setMenu(settingsMenu);
     const auto refreshSettingsMenu = [this, languageMenu, englishAction, arabicAction, scaleMenu, scaleActions,
-                                      scaleOptions, themeMenu, themeFamilies, themeActions] {
+                                      scaleOptions, themeMenu, themeFamilies, themeActions, backupAction] {
         const bool arabic = LanguageManager::instance().isArabic();
         languageMenu->setTitle(LanguageManager::instance().text("Interface language"));
         englishAction->setText(LanguageManager::instance().text("English"));
@@ -291,6 +296,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
             action->setText(LanguageManager::instance().text(action->property("sourceLabel").toString()));
             action->setChecked(action->data().toString() == ThemeManager::themeId());
         }
+        backupAction->setText(LanguageManager::instance().text("Back up user data…"));
         m_settingsButton->setText(LanguageManager::instance().text("Settings"));
         m_settingsButton->setAccessibleName(LanguageManager::instance().text("Settings"));
         m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, and appearance settings."));
@@ -360,6 +366,20 @@ void MainWindow::installShortcuts() {
     });
 }
 
+MainWindow::~MainWindow() {
+    // The pages and the context outlive this object's members: QWidget::~QWidget() closes a
+    // visible window, the field that had focus emits `edited` when it loses focus, its page
+    // recalculates and emits `stateChanged`, and a page may report through the context. A
+    // callback from here on would run on a window whose members are already destroyed (the
+    // status bar wrote a message into a destroyed QString and crashed on exit), so every
+    // connection into this object is cut before the base class starts tearing the window down.
+    if (m_ctx) disconnect(m_ctx, nullptr, this, nullptr);
+    disconnect(&ThemeManager::instance(), nullptr, this, nullptr);
+    disconnect(m_stack, nullptr, this, nullptr);
+    for (int i = 0; i < m_stack->count(); ++i)
+        disconnect(m_stack->widget(i), nullptr, this, nullptr);
+}
+
 void MainWindow::triggerPrimaryAction() {
     QWidget* page = m_stack->currentWidget();
     if (!page) return;
@@ -416,6 +436,46 @@ void MainWindow::saveDiagnosticReport() {
         QDir(base).filePath("PHY104-diagnostic.txt"), "Text files (*.txt)");
     if (path.isEmpty()) return;
     showMessage(writeDiagnosticReport(path) ? "Diagnostic report saved." : "Could not save diagnostic report.");
+}
+
+void MainWindow::chooseBackupDestination() {
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString suggested = QDir(base).filePath(
+        QStringLiteral("PHY104-user-data-%1.sqlite3").arg(QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss")));
+    QFileDialog dialog(this, LanguageManager::instance().text("Back up user data"), suggested,
+                       LanguageManager::instance().text("SQLite database (*.sqlite3)"));
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setOption(QFileDialog::DontConfirmOverwrite, true);   // the backup never overwrites: one clear refusal instead of a "replace?" that is then refused
+    if (dialog.exec() != QDialog::Accepted) return;
+    const QString path = dialog.selectedFiles().value(0);
+    if (!path.isEmpty()) backupUserData(path);
+}
+
+bool MainWindow::backupUserData(const QString& destinationPath) {
+    // The snapshot must carry what is on screen now, not what the last autosave happened to write.
+    m_ctx->saveSession();                                        // Equation Lab text that is waiting for a pause
+    for (int i = 0; i < m_stack->count(); ++i)
+        if (auto* hub = qobject_cast<StudyHubPage*>(m_stack->widget(i))) hub->flushStudyNotes();
+    {
+        SqliteSettings settings;
+        const SqliteSettings::Transaction transaction(settings);   // the pages commit once together
+        settings.setValue(QStringLiteral("ui/lastPage"), m_stack->currentIndex());   // what a close would have written
+        saveExperimentState(settings);
+    }
+    QString error;
+    if (!m_ctx->backupUserData(destinationPath, &error)) {
+        showMessage(QString(" ") + error, true);                 // the reason names a path or a database error: shown as it is
+        return false;
+    }
+    const QString name = QFileInfo(destinationPath).fileName();
+    showMessage(QString(" ") + destinationPath, true);
+    addActivity("Backed up", name, true);
+    return true;
+}
+
+void MainWindow::saveExperimentState(SqliteSettings& settings) const {
+    for (int i = 0; i < m_stack->count(); ++i)
+        if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(i))) page->saveState(settings);
 }
 
 QString MainWindow::pageName(int index) const {
@@ -583,10 +643,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     const SqliteSettings::Transaction transaction(settings);
     settings.setValue(QStringLiteral("ui/lastPage"), m_stack->currentIndex());
     // Persist every experiment page's bound field values so they survive a restart.
-    for (int i = 0; i < m_stack->count(); ++i) {
-        if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(i)))
-            page->saveState(settings);
-    }
+    saveExperimentState(settings);
     QMainWindow::closeEvent(event);
 }
 

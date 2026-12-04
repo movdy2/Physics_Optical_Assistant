@@ -2503,6 +2503,81 @@ private slots:
         QCOMPARE(QString::fromStdString(stored[1]), first);
         QCOMPARE(restarted.equationLab->source()->toPlainText(), second + "\n" + first);   // the restored page shows them again
     }
+    /// Settings ▸ "Back up user data…": the snapshot carries what is still on screen (Equation Lab
+    /// text waiting for its pause, the field values of the page that is showing), is one
+    /// self-contained file, is never overwritten, and the restore procedure of docs/USER_DATA.md
+    /// starts the application from it.
+    void backupUserDataWritesARestorableSnapshot() {
+        const QString equation = "E = h\\nu";
+        const QString note = "A note that only the backup has written so far.";
+        goTo(m_app->studyHub);
+        m_app->studyHub->selectSection(1);
+        auto* hubNotes = m_app->studyHub->notesEditor();
+        QVERIFY(hubNotes);
+        hubNotes->setPlainText(note);                                   // written 650 ms later, or when the page is flushed
+
+        goTo(m_app->refraction);
+        const auto fields = m_app->refraction->findChildren<UnitField*>();
+        QVERIFY(fields.size() >= 3);
+        typeInto(fields[0], "1.77");                                    // n₁: the page saves its fields on a page switch or on close
+        m_app->equationLab->source()->setPlainText(equation);           // written 1.5 s after the last keystroke
+        QVERIFY(m_app->context().equationsSavePending());
+
+        const QString backupPath = m_tmp->filePath("user-data-backup.sqlite3");
+        QVERIFY2(win().backupUserData(backupPath), qPrintable(win().statusLeftText()));
+        QCOMPARE(win().statusLeftText(), QString(" ") + backupPath);
+        QVERIFY(!m_app->context().equationsSavePending());               // the flush wrote the pending equations
+        QVERIFY(QFileInfo::exists(backupPath));
+        QVERIFY2(!QFileInfo::exists(backupPath + "-wal") && !QFileInfo::exists(backupPath + "-shm"),
+                 "the backup is one self-contained file");
+        QFile backupFile(backupPath);
+        QVERIFY(backupFile.open(QIODevice::ReadOnly));
+        const QByteArray snapshot = backupFile.readAll();
+        backupFile.close();
+        QVERIFY(!win().backupUserData(backupPath));                      // an existing file is never overwritten
+        QCOMPARE(win().statusLeftText(), QString(" The backup destination already exists; it will not be overwritten."));
+        QFile again(backupPath);
+        QVERIFY(again.open(QIODevice::ReadOnly));
+        QCOMPARE(again.readAll(), snapshot);
+
+        // Restore as docs/USER_DATA.md describes it: close the application, copy the snapshot over
+        // user_data.sqlite3 of an empty data directory, start again.
+        m_app.reset();
+        const QString restoreDir = m_tmp->filePath("restored");
+        QVERIFY(QDir().mkpath(restoreDir));
+        QVERIFY(QFile::copy(backupPath, restoreDir + "/user_data.sqlite3"));
+        {
+            App restored(App::Paths{DATA_DIR, restoreDir + "/optics_lab.phy"});
+            QCOMPARE(restored.equationLab->source()->toPlainText(), equation);
+            restored.studyHub->selectSection(1);
+            QCOMPARE(restored.studyHub->notesEditor()->toPlainText(), note);
+            restored.window().setCurrentPage(restored.window().indexOf(restored.refraction));   // a page restores its fields when it is first opened
+            QApplication::processEvents();
+            const auto restoredFields = restored.refraction->findChildren<UnitField*>();
+            QVERIFY(restoredFields.size() >= 3);
+            QCOMPARE(restoredFields[0]->text().toDouble(), 1.77);
+        }
+    }
+    /// Destroying the window while a field is being edited must not call back into the window.
+    /// QWidget::~QWidget() closes a visible window; the field that had focus emits `edited` when
+    /// it loses focus, its page recalculates and emits `stateChanged`, and a page reports through
+    /// the context. The left status label is moved out of the window first, so that a status
+    /// refresh arriving after ~MainWindow would change its text here (and be a use-after-free).
+    void destroyingTheWindowWhileAFieldIsBeingEditedDoesNotRefreshTheStatusBar() {
+        goTo(m_app->refraction);
+        QLabel* statusLeft = nullptr;
+        for (auto* label : win().findChildren<QLabel*>())
+            if (label->property("statusRole").toString() == "left") statusLeft = label;
+        QVERIFY(statusLeft);
+        statusLeft->setParent(nullptr);                        // outlives the window
+        const QString before = statusLeft->text();
+        const auto fields = m_app->refraction->findChildren<UnitField*>();
+        QVERIFY(fields.size() >= 3);
+        typeInto(fields[0], "x");                              // not a number: the 350 ms live-update timer of the field is running
+        m_app.reset();                                         // ... and the window is destroyed before it fires
+        QCOMPARE(statusLeft->text(), before);                  // nothing wrote to the status bar after ~MainWindow
+        delete statusLeft;
+    }
     void scientificKeyboardWorksLikeTheDesign() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;

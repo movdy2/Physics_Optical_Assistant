@@ -19,12 +19,14 @@ namespace phy104 {
 
 class AppContext;
 class ExperimentBase;
+class SqliteSettings;
 
 /// Figma shell: single-page navigation sidebar | active page | status bar.
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(AppContext* context, QWidget* parent = nullptr);
+    ~MainWindow() override;
 
     /// Adds a page to the stack and the single v2.3 navigation list. Returns the stack index.
     int addPage(const QString& title, const QString& icon, QWidget* page);
@@ -44,6 +46,10 @@ public:
     QString statusLeftText() const;
     /// Writes a privacy-conscious support report without user notes, inputs, or filesystem paths.
     bool writeDiagnosticReport(const QString& path) const;
+    /// Settings ▸ "Back up user data…": flushes what is still on screen (Equation Lab text waiting
+    /// for its pause, Study Hub note edits, the field values of every experiment page) and writes a
+    /// validated snapshot of the user database to destinationPath, which is never overwritten.
+    bool backupUserData(const QString& destinationPath);
 
     /// "Ctrl+S", "Ctrl+P", "Ctrl+Return", "Ctrl+1".."Ctrl+9", "Ctrl+Tab": what the window listens to.
     QStringList shortcutKeys() const { return m_shortcutKeys; }
@@ -65,6 +71,8 @@ private:
     void closeEvent(QCloseEvent* event) override;
     void refreshStatus();
     void saveDiagnosticReport();
+    void chooseBackupDestination();
+    void saveExperimentState(SqliteSettings& settings) const;
     void showMessage(const QString& text, bool userText = false);
     void addActivity(const QString& action, const QString& detail = QString(), bool detailIsUserText = false);
     void refreshActivityLog();
