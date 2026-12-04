@@ -54,28 +54,13 @@ std::string SolverEngine::formatNumber(double value) {
 
 std::string SolverEngine::substitute(const std::string& text,
                                      const std::map<std::string, std::string>& replacements) {
+    // The evaluator's own tokenizer, so numbers ("3e8", "2n") and calls ("sin(x)") are split here
+    // exactly as the parser splits them.
     std::string out;
-    std::size_t i = 0;
-    while (i < text.size()) {
-        const unsigned char c = static_cast<unsigned char>(text[i]);
-        if (std::isalpha(c) || c == '_') {
-            std::size_t j = i;
-            while (j < text.size() && (std::isalnum(static_cast<unsigned char>(text[j])) || text[j] == '_')) ++j;
-            const std::string name = text.substr(i, j - i);
-            std::size_t k = j;
-            while (k < text.size() && text[k] == ' ') ++k;
-            const bool isFunction = k < text.size() && text[k] == '(';
-            const auto it = replacements.find(name);
-            out += (!isFunction && it != replacements.end()) ? it->second : name;
-            i = j;
-        } else if (std::isdigit(c) || c == '.') {              // copy numbers untouched (3e8)
-            std::size_t j = i;
-            while (j < text.size() && (std::isalnum(static_cast<unsigned char>(text[j])) || text[j] == '.')) ++j;
-            out += text.substr(i, j - i);
-            i = j;
-        } else {
-            out += text[i++];
-        }
+    for (const auto& token : ExpressionEvaluator::tokenize(text)) {
+        const auto it = token.kind == ExpressionEvaluator::TokenKind::Name ? replacements.find(token.text)
+                                                                          : replacements.end();
+        out += it != replacements.end() ? it->second : token.text;
     }
     return out;
 }
