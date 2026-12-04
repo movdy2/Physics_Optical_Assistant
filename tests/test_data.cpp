@@ -793,6 +793,90 @@ int main(int argc, char* argv[]) {
             experiment.endGroup();
             expect(experiment.value("ui/experimentState/Lenses & Mirrors/f").toDouble() == 14.0,
                    "group state resets correctly after each experiment page");
+
+            // ---- one connection, and a scope that commits its writes together ----
+            {
+                SqliteSettings::close();
+                SqliteSettings::resetStatistics();
+                SqliteSettings probe;
+                probe.setValue(QStringLiteral("test/one"), 1);
+                probe.setValue(QStringLiteral("test/two"), 2);
+                const QVariant readBack = probe.value(QStringLiteral("test/one"));
+                const SqliteSettings::Statistics afterTwoWrites = SqliteSettings::statistics();
+                expect(readBack.toInt() == 1 && afterTwoWrites.opens == 1 && afterTwoWrites.commits == 2 &&
+                       QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
+                       "preference reads and writes share one connection that stays open");
+
+                SqliteSettings::resetStatistics();
+                bool scopeCommitted = false;
+                {
+                    SqliteSettings::Transaction transaction(probe);
+                    for (int i = 0; i < 20; ++i) probe.setValue(QStringLiteral("test/batch/%1").arg(i), i);
+                    scopeCommitted = transaction.commit();
+                }
+                const SqliteSettings::Statistics afterScope = SqliteSettings::statistics();
+                expect(scopeCommitted && afterScope.commits == 1 && afterScope.opens == 0 &&
+                       probe.value(QStringLiteral("test/batch/0")).toInt() == 0 &&
+                       probe.value(QStringLiteral("test/batch/19")).toInt() == 19,
+                       "a scope commits twenty keys in one transaction on the open connection");
+
+                bool readInsideScope = false;
+                {
+                    SqliteSettings::Transaction transaction(probe);
+                    probe.setValue(QStringLiteral("test/uncommitted"), 7);
+                    readInsideScope = probe.value(QStringLiteral("test/uncommitted")).toInt() == 7;
+                    transaction.rollback();
+                }
+                expect(readInsideScope && !probe.value(QStringLiteral("test/uncommitted")).isValid(),
+                       "a read inside a scope sees its writes and a rolled-back scope keeps none of them");
+
+                // A trigger installed from another connection rejects one key of the inner scope.
+                const QString triggerConnection = QStringLiteral("preference-trigger-test-") +
+                    QUuid::createUuid().toString(QUuid::WithoutBraces);
+                bool triggerInstalled = false;
+                {
+                    QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), triggerConnection);
+                    database.setDatabaseName(settingsDatabase);
+                    if (database.open()) {
+                        QSqlQuery query(database);
+                        triggerInstalled = query.exec(QStringLiteral(
+                            "CREATE TRIGGER fail_preference BEFORE INSERT ON preferences WHEN NEW.key='test/rejected' "
+                            "BEGIN SELECT RAISE(ABORT, 'test failure'); END"));
+                    }
+                    database.close();
+                    database = QSqlDatabase();
+                    QSqlDatabase::removeDatabase(triggerConnection);
+                }
+                bool outerCommitted = false;
+                bool innerCommitted = true;
+                {
+                    SqliteSettings::Transaction outer(probe);
+                    probe.setValue(QStringLiteral("test/outer"), QStringLiteral("kept"));
+                    {
+                        SqliteSettings::Transaction inner(probe);
+                        probe.setValue(QStringLiteral("test/inner"), QStringLiteral("discarded"));
+                        probe.setValue(QStringLiteral("test/rejected"), QStringLiteral("rejected"));
+                        innerCommitted = inner.commit();
+                    }
+                    outerCommitted = outer.commit();
+                }
+                expect(triggerInstalled && !innerCommitted && outerCommitted &&
+                       probe.value(QStringLiteral("test/outer")).toString() == "kept" &&
+                       !probe.value(QStringLiteral("test/inner")).isValid() &&
+                       !probe.value(QStringLiteral("test/rejected")).isValid(),
+                       "a failed write rolls back its own scope and the enclosing scope still commits");
+
+                bool closedWhileScopeOpen = false;
+                {
+                    SqliteSettings::Transaction transaction(probe);
+                    probe.setValue(QStringLiteral("test/closed-scope"), 1);
+                    SqliteSettings::close();
+                    closedWhileScopeOpen = !QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings"));
+                }
+                expect(closedWhileScopeOpen && !probe.value(QStringLiteral("test/closed-scope")).isValid() &&
+                       QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
+                       "closing the shared connection discards an open scope and the next read reopens it");
+            }
             for (const QString& key : preferenceKeys) {
                 if (oldPreferences.contains(key)) legacy.setValue(key, oldPreferences.value(key));
                 else legacy.remove(key);
@@ -817,6 +901,7 @@ int main(int argc, char* argv[]) {
                        malformedPreferenceError.contains("ui/theme"),
                        "SQLite rejects a malformed stored preference instead of silently defaulting it");
             }
+            SqliteSettings::close();
             QFile::remove(settingsDatabase);
             QFile::remove(settingsDatabase + QStringLiteral("-wal"));
             QFile::remove(settingsDatabase + QStringLiteral("-shm"));
