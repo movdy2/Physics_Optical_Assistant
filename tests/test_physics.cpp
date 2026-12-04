@@ -439,6 +439,30 @@ static void testThinFilm() {
         CHECK(near(R, expected, 1e-6));
     }
 
+    // Two reversals (n₀ < n < n₂): the first bright thickness is λ/(2n) and λ/(4n) is dark;
+    // one reversal is the mirror image. This is what the register's "first bright thickness" reports.
+    {
+        CHECK(near(thinFilmReflectance(200.0, 1.0, 1.5, 2.0, 600.0, 0.0), 1.0, 1e-9));   // cos²(π) = 1
+        CHECK(near(thinFilmReflectance(100.0, 1.0, 1.5, 2.0, 600.0, 0.0), 0.0, 1e-9));   // cos²(π/2) = 0
+        CHECK(near(thinFilmReflectance(100.0, 1.0, 1.5, 1.0, 600.0, 0.0), 1.0, 1e-9));   // sin²(π/2) = 1
+        CHECK(near(thinFilmReflectance(200.0, 1.0, 1.5, 1.0, 600.0, 0.0), 0.0, 1e-9));   // sin²(π) = 0
+    }
+
+    // Oblique incidence: the path difference carries cosθₜ, so the first bright thickness grows by 1/cosθₜ
+    {
+        const double cosThetaT = std::sqrt(1.0 - std::pow(std::sin(60.0 * kPi / 180.0) / 1.5, 2));   // 0.81650
+        CHECK(near(cosThetaT, 0.81649658, 1e-6));
+        const double oneReversalFirst = 600.0 / (4.0 * 1.5 * cosThetaT);      // λ/(4n·cosθₜ) = 122.4745 nm
+        const double twoReversalFirst = 600.0 / (2.0 * 1.5 * cosThetaT);      // λ/(2n·cosθₜ) = 244.9490 nm
+        CHECK(near(oneReversalFirst, 122.4745, 1e-3) && near(twoReversalFirst, 244.9490, 1e-3));
+        CHECK(near(thinFilmReflectance(oneReversalFirst, 1.0, 1.5, 1.0, 600.0, 60.0), 1.0, 1e-6));
+        CHECK(near(thinFilmReflectance(twoReversalFirst, 1.0, 1.5, 2.0, 600.0, 60.0), 1.0, 1e-6));
+        // the normal-incidence bright thickness is no longer bright at 60°, and R follows sin² of the tilted phase
+        const double R = thinFilmReflectance(100.0, 1.0, 1.5, 1.5, 600.0, 60.0);
+        CHECK(!near(R, 1.0, 1e-3));
+        CHECK(near(R, std::pow(std::sin(kPi * 2.0 * 1.5 * 100.0 * cosThetaT / 600.0), 2), 1e-9));
+    }
+
     // Edge cases: invalid parameters → return 0
     {
         double R = thinFilmReflectance(100.0, 1.0, 1.5, 2.0, 0.0, 0.0);
@@ -502,6 +526,22 @@ static void testGrating() {
         CHECK(orders[0] == 0);
     }
 
+    // Oblique incidence: the allowed range shifts with sin θᵢ (d = 2000 nm, λ = 600 nm, θᵢ = 30°)
+    // mλ/d − sin θᵢ must stay in [−1, 1]: m = −1 … +5, where +5 lands exactly on +90° and −2 / +6 are past the horizon
+    {
+        auto orders = allowedGratingOrders(5000.0, 600.0, 30.0);
+        CHECK(orders.size() == 7);
+        CHECK(orders.front() == -1 && orders.back() == 5);
+        bool contiguous = true;
+        for (std::size_t i = 1; i < orders.size(); ++i) contiguous = contiguous && orders[i] == orders[i - 1] + 1;
+        CHECK(contiguous);
+        // the mirror image at θᵢ = −30°: the same count, the orders negated
+        auto mirrored = allowedGratingOrders(5000.0, 600.0, -30.0);
+        CHECK(mirrored.size() == 7 && mirrored.front() == -5 && mirrored.back() == 1);
+        // the zero order is undeviated: sin θ₀ = −sin θᵢ
+        CHECK(near(gratingIntensity(-30.0, 5000.0, 600.0, 20, 30.0), 1.0, 1e-9));
+    }
+
     // Edge case: N <= 0 or λ <= 0 → empty
     {
         auto orders = allowedGratingOrders(0.0, 600.0, 0.0);
@@ -509,6 +549,24 @@ static void testGrating() {
 
         auto orders2 = allowedGratingOrders(5000.0, 0.0, 0.0);
         CHECK(orders2.empty());
+    }
+
+    // d/λ beyond the supported range: no order list at all (the count would not fit an int)
+    {
+        CHECK(allowedGratingOrders(1e-6, 600.0, 0.0).empty());            // d/λ = 1.67e10, past INT_MAX
+        CHECK(allowedGratingOrders(1e-320, 600.0, 0.0).empty());          // d = inf
+        CHECK(allowedGratingOrders(5000.0, 1e-320, 0.0).empty());         // λ underflows to 0
+        CHECK(allowedGratingOrders(std::numeric_limits<double>::infinity(), 600.0, 0.0).empty());        // N = inf: d = 0
+        CHECK(allowedGratingOrders(std::numeric_limits<double>::quiet_NaN(), 600.0, 0.0).empty());
+    }
+
+    // the bound itself: d/λ = 1000 → 2001 orders (N = 20 lines/cm, λ = 500 nm), 999 → 1999, 1001 → refused
+    {
+        auto atBound = allowedGratingOrders(20.0, 500.0, 0.0);            // d = 500 µm, λ = 0.5 µm
+        CHECK(atBound.size() == 2001 && atBound.front() == -1000 && atBound.back() == 1000);
+        auto below = allowedGratingOrders(1e7 / (600.0 * 999.0), 600.0, 0.0);
+        CHECK(below.size() == 1999 && below.front() == -999 && below.back() == 999);
+        CHECK(allowedGratingOrders(1e7 / (600.0 * 1001.0), 600.0, 0.0).empty());
     }
 
     // ---- gratingIntensity: principal maxima at sin θ + sin θᵢ = mλ/d ----
@@ -523,6 +581,21 @@ static void testGrating() {
     {
         double I = gratingIntensity(10.0, 5000.0, 600.0, 20);
         CHECK(I >= 0.0 && I <= 1.0);
+    }
+
+    // Oblique incidence: one principal maximum per allowed order, at sin θ = mλ/d − sin θᵢ
+    {
+        bool everyOrderIsAPeak = true;
+        for (int m = -1; m <= 5; ++m) {
+            const double theta = std::asin(m * 600.0 / 2000.0 - 0.5) * 180.0 / kPi;
+            everyOrderIsAPeak = everyOrderIsAPeak && near(gratingIntensity(theta, 5000.0, 600.0, 20, 30.0), 1.0, 1e-6);
+        }
+        CHECK(everyOrderIsAPeak);
+        // halfway between the zero order (−30°) and the +1 order (−11.54°) the pattern is far from a maximum
+        const double mid = 0.5 * (std::asin(-0.5) + std::asin(0.3 - 0.5)) * 180.0 / kPi;
+        CHECK(gratingIntensity(mid, 5000.0, 600.0, 20, 30.0) < 0.5);
+        // at normal incidence the same order sits at asin(mλ/d): θ₊₁ = 17.4576°
+        CHECK(near(gratingIntensity(17.45760313, 5000.0, 600.0, 20, 0.0), 1.0, 1e-6));
     }
 
     // Edge case: d = 0 (N infinite) → division by zero in d = 0.01/N
