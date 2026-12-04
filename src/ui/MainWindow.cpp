@@ -366,6 +366,20 @@ void MainWindow::installShortcuts() {
     });
 }
 
+MainWindow::~MainWindow() {
+    // The pages and the context outlive this object's members: QWidget::~QWidget() closes a
+    // visible window, the field that had focus emits `edited` when it loses focus, its page
+    // recalculates and emits `stateChanged`, and a page may report through the context. A
+    // callback from here on would run on a window whose members are already destroyed (the
+    // status bar wrote a message into a destroyed QString and crashed on exit), so every
+    // connection into this object is cut before the base class starts tearing the window down.
+    if (m_ctx) disconnect(m_ctx, nullptr, this, nullptr);
+    disconnect(&ThemeManager::instance(), nullptr, this, nullptr);
+    disconnect(m_stack, nullptr, this, nullptr);
+    for (int i = 0; i < m_stack->count(); ++i)
+        disconnect(m_stack->widget(i), nullptr, this, nullptr);
+}
+
 void MainWindow::triggerPrimaryAction() {
     QWidget* page = m_stack->currentWidget();
     if (!page) return;
