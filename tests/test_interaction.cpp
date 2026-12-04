@@ -3271,7 +3271,7 @@ private slots:
         QVERIFY(wide.save(picture));
         m_app->context().setNotes(QStringLiteral(
             "# Optics\n\n1. Snell: $n₁ sin θ₁ = n₂ sin θ₂$\n2. second step\n\n$$E = mc^2$$\n\n"
-            "![diagram](%1)\n\n![gone](no-such-file.png)\n\n$x = \\notacommand{y}$\n\n```\n$x$ stays code\n```\n").arg(picture));
+            "![diagram](%1)\n\n![missing-diagram](no-such-file.png)\n\n$x = \\notacommand{y}$\n\n```\n$x$ stays code\n```\n").arg(picture));
 
         goTo(m_app->exportPage);
         m_app->exportPage->showPdfReport();
@@ -3288,8 +3288,10 @@ private slots:
 
         QTextDocument* doc = page->preview()->document();
         int images = 0, numbered = 0;
+        bool formulaInListItem = false;
         for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
             if (b.textList() && b.textList()->format().style() == QTextListFormat::ListDecimal) ++numbered;
+            const bool firstStep = b.text().contains("Snell:");               // "1. Snell: $n₁ sin θ₁ = n₂ sin θ₂$"
             for (auto it = b.begin(); !it.atEnd(); ++it)
                 if (it.fragment().charFormat().isImageFormat()) {
                     const QTextImageFormat format = it.fragment().charFormat().toImageFormat();
@@ -3297,14 +3299,15 @@ private slots:
                     const QVariant res = doc->resource(QTextDocument::ImageResource, QUrl(format.name()));
                     QVERIFY2(!res.value<QImage>().isNull(), qPrintable("no image behind " + format.name()));
                     QVERIFY(format.width() > 0 && format.height() > 0);
+                    if (firstStep && format.name() == "img://latex-0") formulaInListItem = true;
                     ++images;
                 }
         }
         QCOMPARE(images, 3);                                                 // two formulas and one picture
         QCOMPARE(numbered, 2);                                               // "1." and "2." stayed a numbered list
+        QVERIFY2(formulaInListItem, "the formula of the first list item is still printed as raw Markdown");
         const QString plain = page->preview()->toPlainText();
-        QVERIFY2(!plain.contains("n₁ sin θ₁"), "the formula is still printed as raw Markdown");
-        QVERIFY(plain.contains("gone") && plain.contains("x = \\notacommand{y}") && plain.contains("$x$ stays code"));
+        QVERIFY(plain.contains("missing-diagram") && plain.contains("x = \\notacommand{y}") && plain.contains("$x$ stays code"));
         m_app->context().setNotes("");
     }
 };

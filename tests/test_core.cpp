@@ -1093,17 +1093,17 @@ int main() {
         CHECK(markdownToHtml("```\n$n$ & `x`\n```") == "<pre style=\"font-family:monospace\">$n$ &amp; `x`</pre>");
         CHECK(markdownToHtml("```\nunterminated") == "<pre style=\"font-family:monospace\">unterminated</pre>");
 
-        NoteResources snell;
-        CHECK(markdownToHtml("Snell: $n₁ sin θ₁ = n₂ sin θ₂$ and \\(x + 1\\) and **$y$**", &snell)
+        NoteResources snellNotes;
+        CHECK(markdownToHtml("Snell: $n₁ sin θ₁ = n₂ sin θ₂$ and \\(x + 1\\) and **$y$**", &snellNotes)
               == "<p>Snell: <img src=\"img://latex-0\" alt=\"n₁ sin θ₁ = n₂ sin θ₂\"> and <img src=\"img://latex-1\" alt=\"x + 1\"> and <b><img src=\"img://latex-2\" alt=\"y\"></b></p>");
-        CHECK((snell.formulas == std::vector<std::string>{"n₁ sin θ₁ = n₂ sin θ₂", "x + 1", "y"}));
-        CHECK(snell.formulaTag(1, 120, 24) == "<img src=\"img://latex-1\" width=\"120\" height=\"24\" alt=\"x + 1\">");
-        CHECK(snell.formulaText(1) == "<span style=\"font-family:monospace\">x + 1</span>");
-        CHECK(markdownToHtml("$$E = mc^2$$", &snell) == "<p style=\"text-align:center; margin:6pt 0\"><img src=\"img://latex-3\" alt=\"E = mc^2\"></p>");
-        CHECK(snell.formulas.back() == "E = mc^2");
-        CHECK(markdownToHtml("cost $5 and $6", &snell) == "<p>cost $5 and $6</p>");          // the Notes preview leaves these alone too
-        CHECK(markdownToHtml("`$x$` stays code", &snell) == "<p><span style=\"font-family:monospace\">$x$</span> stays code</p>");
-        CHECK(snell.formulas.size() == 4);
+        CHECK((snellNotes.formulas == std::vector<std::string>{"n₁ sin θ₁ = n₂ sin θ₂", "x + 1", "y"}));
+        CHECK(snellNotes.formulaTag(1, 120, 24) == "<img src=\"img://latex-1\" width=\"120\" height=\"24\" alt=\"x + 1\">");
+        CHECK(snellNotes.formulaText(1) == "<span style=\"font-family:monospace\">x + 1</span>");
+        CHECK(markdownToHtml("$$E = mc^2$$", &snellNotes) == "<p style=\"text-align:center; margin:6pt 0\"><img src=\"img://latex-3\" alt=\"E = mc^2\"></p>");
+        CHECK(snellNotes.formulas.back() == "E = mc^2");
+        CHECK(markdownToHtml("cost $5 and $6", &snellNotes) == "<p>cost $5 and $6</p>");          // the Notes preview leaves these alone too
+        CHECK(markdownToHtml("`$x$` stays code", &snellNotes) == "<p><span style=\"font-family:monospace\">$x$</span> stays code</p>");
+        CHECK(snellNotes.formulas.size() == 4);
 
         NoteResources pictures;
         CHECK(markdownToHtml("![diagram](figures/one.png) ![](two.png) ![t](a.png \"title\")", &pictures)
