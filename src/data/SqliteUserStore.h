@@ -10,7 +10,8 @@ namespace phy104 {
 inline constexpr int kCurrentUserDatabaseSchemaVersion = 3;
 
 /// SQLite-backed user state. Legacy JSON is read only for one-time imports;
-/// source files remain unchanged as point-in-time migration inputs.
+/// source files remain unchanged as point-in-time migration inputs. The session is encoded and
+/// decoded in memory: saving and loading never touch a temporary file.
 class SqliteUserStore final : public ISessionStore, public IStudyHubNotesStore {
 public:
     SqliteUserStore(QString databasePath, QString legacySessionPath, QString legacyNotesPath = {});

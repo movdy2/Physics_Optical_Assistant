@@ -758,6 +758,120 @@ int main(int argc, char* argv[]) {
                    "malformed Study Hub notes block migration without altering their source");
         }
 
+        // ---- in-memory session codec: the same bytes and values as the .phy file store ----
+        {
+            SessionLog original;
+            DataSeries sweep;
+            sweep.id = "grating";
+            sweep.name = "Grating sweep";
+            sweep.headers = {"order", "angle"};
+            sweep.rows = {{1.0, 12.4}, {2.0, kNaN}};
+            original.addRun("Diffraction Grating", "600 nm", "theta = 12.4000 deg", true).series = sweep;
+            original.setNotes("Notes with unicode: θ₂ ≥ θc");
+            original.setEquations({"d \\sin \\theta = m \\lambda"});
+            Snapshot snapshot;
+            snapshot.experiment = "Diffraction Grating";
+            snapshot.parameters = {{"d", "5000 lines/mm"}};
+            snapshot.headline = "theta = 12.4000 deg";
+            snapshot.series = sweep;
+            original.setSnapshot(snapshot);
+            ExportRecord exported;
+            exported.path = "/tmp/grating.csv";
+            exported.format = "CSV (.csv)";
+            exported.series = "grating";
+            exported.when = "2026-12-03";
+            exported.rows = 2;
+            exported.columns = 2;
+            original.setLastExport(exported);
+
+            const QString path = QDir::tempPath() + "/phy104_test_session_memory.phy";
+            JsonSessionStore fileStore(path);
+            QFile saved(path);
+            const bool savedToFile = fileStore.save(original) && saved.open(QIODevice::ReadOnly);
+            const QByteArray fileBytes = savedToFile ? saved.readAll() : QByteArray();
+            saved.close();
+            expect(savedToFile && sessionDocumentBytes(original) == fileBytes,
+                   "the in-memory encoder produces the same bytes as the .phy file store");
+
+            SessionLog fromMemory;
+            SessionLog fromFile;
+            int sourceVersion = 0;
+            QString decodeError;
+            const bool decoded = decodeSessionDocument(fileBytes, fromMemory, &sourceVersion, &decodeError);
+            expect(decoded && decodeError.isEmpty() && sourceVersion == kCurrentSessionFormatVersion &&
+                   fileStore.load(fromFile) && fromMemory.notes() == fromFile.notes() &&
+                   fromMemory.runs().size() == fromFile.runs().size() &&
+                   fromMemory.runs().front().series.rows.size() == 2 &&
+                   std::isnan(fromMemory.runs().front().series.rows[1][1]) &&
+                   fromMemory.snapshots().size() == fromFile.snapshots().size() &&
+                   fromMemory.equations() == fromFile.equations() &&
+                   fromMemory.lastExport().path == fromFile.lastExport().path &&
+                   fromMemory.sessionNumber() == fromFile.sessionNumber(),
+                   "the in-memory decoder reads a .phy document into the same session as the file store");
+
+            SessionLog untouched;
+            untouched.setNotes("leave live session untouched");
+            expect(!decodeSessionDocument(QByteArray("not-json"), untouched, nullptr, &decodeError) &&
+                   untouched.notes() == "leave live session untouched" && !decodeError.isEmpty(),
+                   "a rejected document leaves the session untouched and says why");
+            QFile::remove(path);
+        }
+
+        // ---- the SQLite store encodes and decodes in memory: no temporary files ----
+        {
+            QTemporaryDir directory;
+            SessionLog original;
+            DataSeries sweep;
+            sweep.id = "refraction";
+            sweep.name = "Refraction sweep";
+            sweep.headers = {"theta1", "theta2", "R"};
+            for (int i = 0; i < 200; ++i) sweep.rows.push_back({0.5 * i, 0.3 * i, 0.01 * i});
+            original.addRun("Refraction", "Glass to air", "theta2 = 48.5904 deg", true).series = sweep;
+            original.setNotes("encoded in memory");
+
+            SqliteUserStore store(directory.filePath("memory.sqlite3"), directory.filePath("missing-legacy.phy"));
+            SessionLog none;
+            expect(store.isReady() && !store.load(none) && store.errorString().contains("No session"),
+                   "an empty user database reports that no session has been saved yet");
+            const bool saved = store.save(original);
+            SessionLog loaded;
+            const bool loadedOk = saved && store.load(loaded);
+            expect(saved && loadedOk && loaded.notes() == original.notes() && loaded.runs().size() == 1 &&
+                   loaded.runs().front().series.rows.size() == 200 &&
+                   loaded.runs().front().series.rows[199] == sweep.rows[199],
+                   "a session encoded in memory round-trips through the SQLite store");
+
+            // The temporary directory is not needed at all: point TMPDIR at a path that does not
+            // exist (where the former temp-file round trip could not even create its directory).
+            const QByteArray previousTmpDir = qgetenv("TMPDIR");
+            qputenv("TMPDIR", QFile::encodeName(directory.filePath("no-such-temp-dir")));
+            SessionLog withoutTempDir;
+            const bool savedWithoutTempDir = store.save(original);
+            const bool loadedWithoutTempDir = savedWithoutTempDir && store.load(withoutTempDir);
+            if (previousTmpDir.isEmpty()) qunsetenv("TMPDIR");
+            else qputenv("TMPDIR", previousTmpDir);
+            expect(savedWithoutTempDir && loadedWithoutTempDir && withoutTempDir.notes() == original.notes(),
+                   "a session is saved and loaded without the temporary directory");
+
+            QString shadow;
+            const QString connection = QStringLiteral("shadow-bytes-test-") +
+                QUuid::createUuid().toString(QUuid::WithoutBraces);
+            {
+                QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+                database.setDatabaseName(directory.filePath("memory.sqlite3"));
+                if (database.open()) {
+                    QSqlQuery query(database);
+                    if (query.exec(QStringLiteral("SELECT payload_json FROM session_state WHERE id=1")) && query.next())
+                        shadow = query.value(0).toString();
+                }
+                database.close();
+                database = QSqlDatabase();
+                QSqlDatabase::removeDatabase(connection);
+            }
+            expect(shadow == QString::fromUtf8(sessionDocumentBytes(original)),
+                   "the compatibility shadow is the in-memory session document");
+        }
+
         // ---- QSettings preference import, type preservation, and group path behavior ----
         {
             QSettings legacy(QStringLiteral("PHY104"), QStringLiteral("PHY104OpticalAssistant"));
