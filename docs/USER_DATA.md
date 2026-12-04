@@ -1,0 +1,80 @@
+# User data: location, backup and restore
+
+Everything the application keeps for one user is in one SQLite database, `user_data.sqlite3`: the
+lab session (saved calculations and their sweeps, the current snapshots, the Notes Markdown, the
+Equation Lab equations, the last export), the personal Study Hub notes, and the preferences (theme,
+display scale, interface language, last page, experiment field values and control states). The
+bundled content in `data/` is read-only and is not part of it.
+
+## Where it lives
+
+The database is in the per-user application data directory (`QStandardPaths::AppDataLocation`):
+
+| Platform | Directory |
+| --- | --- |
+| Linux | `~/.local/share/PHY104OpticalAssistant/` |
+| Windows | `%APPDATA%\PHY104OpticalAssistant\` (`C:\Users\<user>\AppData\Roaming\PHY104OpticalAssistant\`) |
+| Flatpak | `~/.var/app/io.github.movdy2.PhysicsOpticalAssistant/data/PHY104OpticalAssistant/` |
+
+The directory holds:
+
+| File | What it is |
+| --- | --- |
+| `user_data.sqlite3` | The database. |
+| `user_data.sqlite3-wal`, `user_data.sqlite3-shm` | The write-ahead log and its index. They exist while the application is running and can remain when it is killed; after a clean close they are merged into the database and removed. |
+| `optics_lab.phy`, `study_hub_notes.json` | The files of the versions before the database (see [Retained legacy files](#retained-legacy-files)). |
+
+## Backup
+
+**In the application:** Settings (at the bottom of the sidebar) ▸ **Back up user data…**. Choose
+where to save the file. The application first writes what is still only on screen — Equation Lab
+text that was waiting for its pause, Study Hub note edits, the field values of the experiment pages
+— and then writes a consistent snapshot of the whole database. The snapshot is made with SQLite's
+`VACUUM INTO` into a temporary file, checked (`PRAGMA quick_check` and the schema version) and only
+then given the name you chose. An existing file is never overwritten: choose another name if the
+backup is refused.
+
+The result is one self-contained file. It has no `-wal`/`-shm` sidecars and can be copied or
+archived like any other file.
+
+**By hand:** close the application first, then copy `user_data.sqlite3` together with the two
+sidecar files if they are still there. Copying only `user_data.sqlite3` while the application is
+running gives an incomplete database, because the newest writes are in the write-ahead log.
+
+## Restore
+
+A backup replaces the whole database; it is not merged with what is there. To restore:
+
+1. Close the application.
+2. In the data directory, rename the current `user_data.sqlite3` (for example to
+   `user_data.sqlite3.before-restore`) and keep it until the restored data is what you want.
+3. Delete `user_data.sqlite3-wal` and `user_data.sqlite3-shm` if they exist. A write-ahead log that
+   belongs to the old database must not be replayed on top of the restored file.
+4. Copy the backup file into the directory as `user_data.sqlite3`.
+5. Start the application.
+
+If the backup is damaged, or was written by a newer version of the application, startup reports an
+error instead of starting with an empty database. Put the file from step 2 back in that case.
+
+The personal Study Hub notes and the preferences are restored with the session: they are all in the
+same file. An experiment page shows its saved field values the first time it is opened.
+`backupUserDataWritesARestorableSnapshot` in `tests/test_interaction.cpp` takes a backup, follows
+the steps above in an empty directory and starts the application from the restored file.
+
+## Retained legacy files
+
+The versions before the database kept the session in `optics_lab.phy`, the personal Study Hub notes
+in `study_hub_notes.json` (both in the data directory) and the preferences in the platform settings
+store (`HKEY_CURRENT_USER\Software\PHY104\PHY104OpticalAssistant` on Windows,
+`~/.config/PHY104/PHY104OpticalAssistant.conf` on Linux).
+
+The first start after the upgrade imported each of them once, after checking that they parse, and
+left the originals untouched. Since then the application reads and writes only the database. The
+old files are a record of the moment of the import: they are not updated when the database changes,
+so they are not backups. The application never deletes or rewrites them; keep them until you have a
+backup you trust, then remove them if you wish.
+
+## Privacy
+
+The database, and every backup of it, contains the user's notes and experiment inputs. A backup
+carries the same information as the database; treat it accordingly.

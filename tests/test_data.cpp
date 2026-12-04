@@ -445,6 +445,9 @@ int main(int argc, char* argv[]) {
                 QString backupError;
                 expect(reopened.backupTo(backupPath, &backupError),
                        "SQLite creates a consistent, validated backup snapshot");
+                expect(!QFileInfo::exists(backupPath + QStringLiteral("-wal")) &&
+                           !QFileInfo::exists(backupPath + QStringLiteral("-shm")),
+                       "the SQLite backup is one self-contained file without write-ahead log sidecars");
                 expect(!reopened.backupTo(backupPath, &backupError),
                        "SQLite backup refuses to overwrite an existing snapshot");
                 SqliteUserStore backupStore(backupPath, directory.filePath("missing-backup-session.phy"));

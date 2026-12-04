@@ -474,5 +474,9 @@
   "unpolarized reflected = %1%": "الانعكاس غير المستقطب = %1%",
   "Geometrical & wave optics": "البصريات الهندسية والموجية",
   "reversal": "تغيّر في الطور",
-  "no reversal": "لا يوجد تغيّر في الطور"
+  "no reversal": "لا يوجد تغيّر في الطور",
+  "Back up user data": "نسخ بيانات المستخدم احتياطيًا",
+  "Back up user data…": "نسخ بيانات المستخدم احتياطيًا…",
+  "Backed up": "تم النسخ الاحتياطي",
+  "SQLite database (*.sqlite3)": "قاعدة بيانات SQLite (*.sqlite3)"
 }
