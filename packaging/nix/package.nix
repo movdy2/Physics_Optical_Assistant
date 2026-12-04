@@ -55,6 +55,7 @@ in
       homepage = "https://github.com/movdy2/Physics_Optical_Assistant";
       changelog = "https://github.com/movdy2/Physics_Optical_Assistant/releases/";
       mainProgram = "PHY104OpticalAssistant";
+      license = lib.licenses.gpl3Only;
       platforms = lib.platforms.linux;
     };
   })
