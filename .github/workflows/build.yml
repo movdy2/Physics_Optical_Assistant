@@ -163,6 +163,30 @@ jobs:
           fi
           exit "$test_status"
 
+      # TEMPORARY: symbolized backtrace of the interaction-suite crash (removed once the crash is fixed)
+      - name: Diagnose the interaction crash under gdb
+        if: failure()
+        env:
+          QT_QPA_PLATFORM: offscreen
+          ASAN_OPTIONS: detect_leaks=0:handle_segv=0:handle_sigbus=0:handle_sigfpe=0:handle_sigill=0:allow_user_segv_handler=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          if ! command -v gdb > /dev/null; then
+            echo "::error title=gdb backtrace::gdb is not installed on this runner"
+            exit 0
+          fi
+          gdb -batch -ex run -ex "bt 30" --args ./build-sanitized/tests/test_interaction backupUserDataWritesARestorableSnapshot > gdb.log 2>&1 || true
+          if ! grep -aqE "SIGSEGV|SIGABRT|received signal" gdb.log; then
+            gdb -batch -ex run -ex "bt 30" --args ./build-sanitized/tests/test_interaction > gdb.log 2>&1 || true
+          fi
+          {
+            grep -aE "Program received signal|Received signal" gdb.log | head -2
+            grep -aE "^#[0-9]+ " gdb.log | head -8
+          } | while IFS= read -r line; do
+            line="${line//'%'/'%25'}"
+            echo "::error title=gdb backtrace::$line"
+          done
+
       - name: Upload sanitizer diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@v7
