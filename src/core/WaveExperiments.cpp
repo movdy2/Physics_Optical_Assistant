@@ -17,6 +17,9 @@ namespace {
 constexpr double kDeg = std::numbers::pi / 180.0;
 std::string fx(double v) { return NF::fixed(v, 4); }
 std::string num(double v) { return NF::general(v, 6); }
+/// A value shown in a paused report: "non-finite" reads better than "nan" or "inf".
+std::string describe(double v) { return std::isfinite(v) ? num(v) : std::string("non-finite"); }
+std::string describeFixed(double v, int decimals) { return std::isfinite(v) ? NF::fixed(v, decimals) : std::string("non-finite"); }
 std::string sub(int i) {
     static const char* d[] = {"₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"};
     if (i >= 0 && i < 10) return d[i];
@@ -49,6 +52,13 @@ bool anyUncertainty(std::initializer_list<double> values) {
     return std::any_of(values.begin(), values.end(), [](double value) { return value > 0.0; });
 }
 
+/// Uncertainties are propagated as they are, so a NaN, an infinity or a negative σ is rejected
+/// here instead of turning the result into "nan mm".
+void validateSigma(std::vector<FieldIssue>& issues, const char* field, double sigma, const char* label) {
+    if (!std::isfinite(sigma) || sigma < 0.0)
+        issues.push_back({field, std::string("Enter ") + label + " ≥ 0.", label});
+}
+
 LcdRegister retained(std::vector<std::string> lines, const std::string& label, const std::string& value) {
     LcdRegister r;
     r.title = "LAST VALID";
@@ -75,14 +85,18 @@ Notice guard(const std::string& body) { return {"Input guard", body, false}; }
 // ================================================================================ Newton's rings
 ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx) {
     std::vector<FieldIssue> issues;
-    if (in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
-    if (in.radiusM <= 0) issues.push_back({FieldIds::radiusOfCurvature, "Enter R > 0 m.", "R"});
-    if (in.n <= 0) issues.push_back({FieldIds::refractiveIndex, "Enter n > 0.", "n"});
-    if (in.order < 0 || !isInteger(in.order)) issues.push_back({FieldIds::order, "Enter an integer m ≥ 0.", "m"});
+    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
+    if (!std::isfinite(in.radiusM) || in.radiusM <= 0) issues.push_back({FieldIds::radiusOfCurvature, "Enter R > 0 m.", "R"});
+    if (!std::isfinite(in.n) || in.n <= 0) issues.push_back({FieldIds::refractiveIndex, "Enter n > 0.", "n"});
+    // The upper bound keeps the cast to int below defined (lround of 1e300 is not).
+    if (in.order < 0 || in.order > 1.0e9 || !isInteger(in.order)) issues.push_back({FieldIds::order, "Enter an integer m ≥ 0.", "m"});
+    validateSigma(issues, FieldIds::sigmaNewtonLambda, in.sigmaLambdaNm, "σ(λ)");
+    validateSigma(issues, FieldIds::sigmaNewtonRadius, in.sigmaRadiusM, "σ(R)");
+    validateSigma(issues, FieldIds::sigmaNewtonIndex, in.sigmaN, "σ(n)");
     const std::string guardText = "Require λ, R, n > 0 and integer m ≥ 0. This relation assumes normal incidence, contact at the center and r ≪ R.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
-                      {std::string("λ = ") + num(in.lambdaNm) + std::string(" nm   R = ") + num(in.radiusM) + " m", std::string("n = ") + num(in.n) + std::string("   m = ") + num(in.order), std::string("ACTION: ") + issues.front().message},
+                      {std::string("λ = ") + describe(in.lambdaNm) + std::string(" nm   R = ") + describe(in.radiusM) + " m", std::string("n = ") + describe(in.n) + std::string("   m = ") + describe(in.order), std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
     const int m = static_cast<int>(std::lround(in.order));
@@ -197,10 +211,19 @@ MichelsonState resolveMichelsonState(const MichelsonInput& in) {
         state.pathDifferenceNm = 2.0 * in.n * state.displacementUm * 1000.0 + plateNm;
         state.fringeCount = state.pathDifferenceNm / state.wavelengthNm;
     }
-    const double baseVisibility = std::clamp(in.visibility, 0.0, 1.0);
+    // (1 + V) is the denominator of the normalized intensity, so V stays inside [0, 1] whatever
+    // the caller passes; a non-finite V means "no fringes" instead of a NaN picture.
+    const double baseVisibility = std::isfinite(in.visibility) ? std::clamp(in.visibility, 0.0, 1.0) : 0.0;
     state.visibility = baseVisibility;
-    if (in.coherenceLengthUm > 0.0)
+    if (std::isfinite(in.coherenceLengthUm) && in.coherenceLengthUm > 0.0)
         state.visibility *= std::exp(-std::fabs(state.pathDifferenceNm) / 1000.0 / in.coherenceLengthUm);
+    if (!std::isfinite(state.pathDifferenceNm) || !std::isfinite(state.wavelengthNm) || state.wavelengthNm <= 0.0) {
+        state.visibility = 0.0;               // no defined phase: a uniform field, never NaN
+        state.phaseRad = 0.0;
+        state.intensity = 1.0;
+        state.fringeCount = 0.0;              // fringes per wavelength: not defined without one
+        return state;
+    }
     state.phaseRad = 2.0 * std::numbers::pi * state.pathDifferenceNm / state.wavelengthNm;
     state.intensity = (1.0 + state.visibility * std::cos(state.phaseRad)) / (1.0 + state.visibility);
     return state;
@@ -278,6 +301,10 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
             issues.push_back({FieldIds::mirrorDisplacement, "Enter M1 displacement d from 0 to 2 µm.", "d"});
         if (!std::isfinite(in.viewAngleDeg) || std::fabs(in.viewAngleDeg) >= 90.0)
             issues.push_back({FieldIds::michelsonViewAngle, "Enter a viewing angle between −90° and 90°.", "θ"});
+        if (!std::isfinite(in.visibility) || in.visibility < 0.0 || in.visibility > 1.0)
+            issues.push_back({FieldIds::michelsonVisibility, "Enter 0 ≤ V ≤ 1.", "V"});
+        if (!std::isfinite(in.coherenceLengthUm) || in.coherenceLengthUm < 0.0)
+            issues.push_back({FieldIds::michelsonCoherenceLength, "Coherence length must be ≥ 0 (0 = infinite).", "Lc"});
         if (in.solveFor == 0 && (!std::isfinite(in.fringeCount) || in.fringeCount <= 0.0))
             issues.push_back({FieldIds::michelsonFringeCount, "Count a positive number of central fringes N.", "N"});
         if (in.solveFor == 1 && (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0.0))
@@ -356,16 +383,20 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
         return out;
     }
     std::vector<FieldIssue> issues;
-    if (in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
-    if (in.n < 1) issues.push_back({FieldIds::refractiveIndex, "Enter n ≥ 1.", "n"});
-    if (in.displacementUm < -2.0 || in.displacementUm > 2.0)
+    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
+    if (!std::isfinite(in.n) || in.n < 1) issues.push_back({FieldIds::refractiveIndex, "Enter n ≥ 1.", "n"});
+    if (!std::isfinite(in.displacementUm) || in.displacementUm < -2.0 || in.displacementUm > 2.0)
         issues.push_back({FieldIds::mirrorDisplacement, "Keep the movable mirror stage within −2 to +2 µm.", "Δx"});
-    if (in.coherenceLengthUm < 0) issues.push_back({FieldIds::wavelength, "Coherence length must be ≥ 0 (0 = infinite).", "Lc"});
-    if (in.plateThicknessUm < 0) issues.push_back({FieldIds::refractiveIndex, "Plate thickness must be ≥ 0.", "t"});
-    if (in.plateIndex < 1) issues.push_back({FieldIds::refractiveIndex, "Plate index must be ≥ 1.", "n_plate"});
+    if (!std::isfinite(in.coherenceLengthUm) || in.coherenceLengthUm < 0) issues.push_back({FieldIds::michelsonCoherenceLength, "Coherence length must be ≥ 0 (0 = infinite).", "Lc"});
+    if (!std::isfinite(in.plateThicknessUm) || in.plateThicknessUm < 0) issues.push_back({FieldIds::michelsonPlateThickness, "Plate thickness must be ≥ 0.", "t"});
+    if (!std::isfinite(in.plateIndex) || in.plateIndex < 1) issues.push_back({FieldIds::michelsonPlateIndex, "Plate index must be ≥ 1.", "n_plate"});
+    // The normalized intensity divides by (1 + V): V = −1 would be a division by zero.
+    if (!std::isfinite(in.visibility) || in.visibility < 0.0 || in.visibility > 1.0)
+        issues.push_back({FieldIds::michelsonVisibility, "Enter 0 ≤ V ≤ 1.", "V"});
+    if (!std::isfinite(in.tiltMrad)) issues.push_back({FieldIds::michelsonTiltMrad, "Enter a finite mirror tilt.", "tilt"});
     const std::string guardText = "Require λ > 0 and n ≥ 1. The simulated movable mirror stage travels ±2 µm; equal-amplitude beams give full visibility, while unequal beams reduce fringe contrast. Coherence length 0 = infinite.";
     if (!issues.empty())
-        return paused(issues.front().label + " out of range", issues, {std::string("λ = ") + num(in.lambdaNm) + " nm", std::string("n = ") + num(in.n), std::string("ACTION: ") + issues.front().message},
+        return paused(issues.front().label + " out of range", issues, {std::string("λ = ") + describe(in.lambdaNm) + " nm", std::string("n = ") + describe(in.n), std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
     // Total OPD: mirror travel contribution (2nΔx) plus glass-plate contribution (2(n_plate−1)t, round trip)
@@ -482,15 +513,15 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
 // ================================================================================ thin film
 ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     std::vector<FieldIssue> issues;
-    if (in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
-    if (in.n <= 0) issues.push_back({FieldIds::refractiveIndex, "Enter n > 0.", "n"});
-    if (in.n2 <= 0) issues.push_back({FieldIds::filmSubstrateIndex, "Enter n₂ > 0.", "n₂"});
-    if (in.thicknessNm <= 0) issues.push_back({FieldIds::thickness, "Enter t > 0 nm.", "t"});
-    if (std::fabs(in.thetaDeg) > 89.9) issues.push_back({FieldIds::filmIncidenceAngle, "Keep |θ| < 90°.", "θ"});
+    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
+    if (!std::isfinite(in.n) || in.n <= 0) issues.push_back({FieldIds::refractiveIndex, "Enter n > 0.", "n"});
+    if (!std::isfinite(in.n2) || in.n2 <= 0) issues.push_back({FieldIds::filmSubstrateIndex, "Enter n₂ > 0.", "n₂"});
+    if (!std::isfinite(in.thicknessNm) || in.thicknessNm <= 0) issues.push_back({FieldIds::thickness, "Enter t > 0 nm.", "t"});
+    if (!std::isfinite(in.thetaDeg) || std::fabs(in.thetaDeg) > 89.9) issues.push_back({FieldIds::filmIncidenceAngle, "Keep |θ| < 90°.", "θ"});
     const std::string guardText = "Require λ, n, n₂, t > 0 and |θ| < 90°. Assumes equal-amplitude interface reflections; phase reversal depends on n₀=1.0 vs n vs n₂ relations.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
-                      {std::string("λ = ") + num(in.lambdaNm) + std::string(" nm   n = ") + num(in.n), std::string("n₂ = ") + num(in.n2) + std::string("   t = ") + num(in.thicknessNm) + " nm", std::string("θ = ") + num(in.thetaDeg) + std::string("°   ACTION: ") + issues.front().message},
+                      {std::string("λ = ") + describe(in.lambdaNm) + std::string(" nm   n = ") + describe(in.n), std::string("n₂ = ") + describe(in.n2) + std::string("   t = ") + describe(in.thicknessNm) + " nm", std::string("θ = ") + describe(in.thetaDeg) + std::string("°   ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
     // Snell's law: sin(θₜ) = sin(θ₀)/n (n₀ = 1.0), OPD = 2nt·cos(θₜ)
@@ -663,10 +694,12 @@ double gratingIntensity(double thetaDeg, double linesPerCm, double lambdaNm, dou
 
 ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     std::vector<FieldIssue> issues;
-    if (in.linesPerCm <= 0) issues.push_back({FieldIds::gratingDensity, "Enter N > 0 lines/cm.", "N"});
-    if (in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
-    if (in.slits < 2 || !isInteger(in.slits)) issues.push_back({FieldIds::illuminatedSlits, "Enter an integer M ≥ 2.", "M"});
-    if (!isInteger(in.order)) issues.push_back({FieldIds::order, "Enter an integer order m.", "m"});
+    if (!std::isfinite(in.linesPerCm) || in.linesPerCm <= 0) issues.push_back({FieldIds::gratingDensity, "Enter N > 0 lines/cm.", "N"});
+    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
+    if (!std::isfinite(in.slits) || in.slits < 2 || !isInteger(in.slits)) issues.push_back({FieldIds::illuminatedSlits, "Enter an integer M ≥ 2.", "M"});
+    if (!std::isfinite(in.order) || !isInteger(in.order)) issues.push_back({FieldIds::order, "Enter an integer order m.", "m"});
+    if (!std::isfinite(in.lambda2Nm) || in.lambda2Nm < 0.0) issues.push_back({FieldIds::gratingLambda2, "Enter λ₂ ≥ 0 nm.", "λ₂"});
+    if (!std::isfinite(in.incidenceDeg) || std::fabs(in.incidenceDeg) > 90.0) issues.push_back({FieldIds::gratingIncidence, "Enter |θᵢ| ≤ 90°.", "θᵢ"});
     const std::string guardText = "Require N, λ > 0 and integer M ≥ 2. Reject selected m if |mλ/d| > 1; never evaluate asin outside its domain.";
     if (issues.empty()) {
         const double d = 0.01 / in.linesPerCm, lam = in.lambdaNm * 1e-9;
@@ -686,7 +719,7 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
         }
     }
     if (!issues.empty())
-        return paused(issues.front().label + " out of range", issues, {std::string("N = ") + num(in.linesPerCm) + std::string(" lines/cm   λ = ") + num(in.lambdaNm) + " nm", std::string("m = ") + num(in.order) + std::string("   M = ") + num(in.slits), std::string("ACTION: ") + issues.front().message},
+        return paused(issues.front().label + " out of range", issues, {std::string("N = ") + describe(in.linesPerCm) + std::string(" lines/cm   λ = ") + describe(in.lambdaNm) + " nm", std::string("m = ") + describe(in.order) + std::string("   M = ") + describe(in.slits), std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
     const int m = static_cast<int>(std::lround(in.order));                // |m| ≤ 2·d/λ ≤ 2000 after the guard
@@ -856,7 +889,7 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
         issues.push_back({FieldIds::slitWidth, "No finite first minimum on the screen: λ/a must be < 1.", "a"});
     const std::string guardText = "At β = 0 use the limit I/I₀ = 1, not 0/0. A finite first minimum on the screen requires λ/a < 1.";
     if (!issues.empty())
-        return paused(issues.front().label + " out of range", issues, {std::string("a = ") + NF::fixed(in.widthMm, 4) + std::string(" mm   λ = ") + num(in.lambdaNm) + " nm", std::string("L = ") + num(in.screenM) + " m", std::string("ACTION: ") + issues.front().message},
+        return paused(issues.front().label + " out of range", issues, {std::string("a = ") + describeFixed(in.widthMm, 4) + std::string(" mm   λ = ") + describe(in.lambdaNm) + " nm", std::string("L = ") + describe(in.screenM) + " m", std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
     const double a = in.widthMm * 1e-3, lam = in.lambdaNm * 1e-9;
@@ -957,13 +990,13 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
 // ================================================================================ Malus' law and Brewster's angle
 ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) {
     std::vector<FieldIssue> issues;
-    if (in.incidentIntensity < 0) issues.push_back({FieldIds::incidentIntensity, "Enter Iᵢₙ ≥ 0.", "Iᵢₙ"});
-    if (in.angleDeg < 0 || in.angleDeg > 90) issues.push_back({FieldIds::relativeAngle, "Enter 0° ≤ θ ≤ 90°.", "θ"});
-    if (in.n1 <= 0) issues.push_back({FieldIds::refractiveIndex1, "Enter n₁ > 0.", "n₁"});
-    if (in.n2 <= 0) issues.push_back({FieldIds::refractiveIndex2, "Enter n₂ > 0.", "n₂"});
+    if (!std::isfinite(in.incidentIntensity) || in.incidentIntensity < 0) issues.push_back({FieldIds::incidentIntensity, "Enter Iᵢₙ ≥ 0.", "Iᵢₙ"});
+    if (!std::isfinite(in.angleDeg) || in.angleDeg < 0 || in.angleDeg > 90) issues.push_back({FieldIds::relativeAngle, "Enter 0° ≤ θ ≤ 90°.", "θ"});
+    if (!std::isfinite(in.n1) || in.n1 <= 0) issues.push_back({FieldIds::refractiveIndex1, "Enter n₁ > 0.", "n₁"});
+    if (!std::isfinite(in.n2) || in.n2 <= 0) issues.push_back({FieldIds::refractiveIndex2, "Enter n₂ > 0.", "n₂"});
     const std::string guardText = "Require Iᵢₙ ≥ 0 and n₁, n₂ > 0. Brewster assumes transparent, nonmagnetic media.";
     if (!issues.empty())
-        return paused(issues.front().label + " out of range", issues, {std::string("Iᵢₙ = ") + num(in.incidentIntensity) + std::string(" W/m²   θ = ") + num(in.angleDeg) + "°", std::string("n₁ = ") + num(in.n1) + std::string("   n₂ = ") + num(in.n2), std::string("ACTION: ") + issues.front().message},
+        return paused(issues.front().label + " out of range", issues, {std::string("Iᵢₙ = ") + describe(in.incidentIntensity) + std::string(" W/m²   θ = ") + describe(in.angleDeg) + "°", std::string("n₁ = ") + describe(in.n1) + std::string("   n₂ = ") + describe(in.n2), std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
     const double i0 = in.unpolarized ? in.incidentIntensity / 2 : in.incidentIntensity;
@@ -1091,7 +1124,7 @@ ModelReport doubleSlitEnvelope(const SingleSlitInput& in, const ReportContext& c
     const std::string guardText = "Two identical slits of finite width a, separation d > a, equal amplitudes and L large. A finite envelope minimum requires λ/a < 1; missing fringes appear where d/a is an integer.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
-                      {std::string("a = ") + num(in.widthMm) + std::string(" mm   λ = ") + num(in.lambdaNm) + " nm", std::string("d = ") + num(in.separationMm) + std::string(" mm   L = ") + num(in.screenM) + " m",
+                      {std::string("a = ") + describe(in.widthMm) + std::string(" mm   λ = ") + describe(in.lambdaNm) + " nm", std::string("d = ") + describe(in.separationMm) + std::string(" mm   L = ") + describe(in.screenM) + " m",
                        std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
@@ -1149,18 +1182,24 @@ ModelReport doubleSlitEnvelope(const SingleSlitInput& in, const ReportContext& c
 // -------------------------------------------------------------------------------- grating: resolving power
 ModelReport gratingResolution(const GratingResolutionInput& in, const ReportContext& ctx) {
     std::vector<FieldIssue> issues;
-    if (in.linesPerCm <= 0) issues.push_back({FieldIds::gratingDensity, "Enter N > 0 lines/cm.", "N"});
-    if (in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
-    if (in.order < 1 || !isInteger(in.order)) issues.push_back({FieldIds::order, "Enter an integer order m ≥ 1.", "m"});
-    if (in.slits < 2) issues.push_back({FieldIds::illuminatedSlits, "Enter M ≥ 2 illuminated lines.", "M"});
+    if (!std::isfinite(in.linesPerCm) || in.linesPerCm <= 0) issues.push_back({FieldIds::gratingDensity, "Enter N > 0 lines/cm.", "N"});
+    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
+    if (!std::isfinite(in.order) || in.order < 1 || !isInteger(in.order)) issues.push_back({FieldIds::order, "Enter an integer order m ≥ 1.", "m"});
+    if (!std::isfinite(in.slits) || in.slits < 2) issues.push_back({FieldIds::illuminatedSlits, "Enter M ≥ 2 illuminated lines.", "M"});
     const std::string guardText = "Resolving power uses the whole illuminated width: with B the illuminated width, N_used = B/d and R = mN_used. Rayleigh separation δλ = λ / R.";
     if (issues.empty()) {
         const double d = 0.01 / in.linesPerCm, lam = in.lambdaNm * 1e-9;
-        if (in.order * lam / d > 1.0) issues.push_back({FieldIds::order, "This order does not propagate: |mλ/d| > 1.", "m"});
+        // The same d/λ bound as grating(): it keeps the cast of the order to int defined.
+        const double ratio = d / lam;
+        if (!(ratio > 0.0 && ratio <= kMaxGratingRatio)) {
+            issues.push_back({FieldIds::gratingDensity, "d/λ = " + num(ratio) + " is out of range: the model needs 0 < d/λ ≤ " + num(kMaxGratingRatio) + ". Raise N or lower λ.", "N"});
+        } else if (in.order * lam / d > 1.0) {
+            issues.push_back({FieldIds::order, "This order does not propagate: |mλ/d| > 1.", "m"});
+        }
     }
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
-                      {std::string("N = ") + num(in.linesPerCm) + std::string(" lines/cm   λ = ") + num(in.lambdaNm) + " nm", std::string("m = ") + num(in.order) + std::string("   M = ") + num(in.slits),
+                      {std::string("N = ") + describe(in.linesPerCm) + std::string(" lines/cm   λ = ") + describe(in.lambdaNm) + " nm", std::string("m = ") + describe(in.order) + std::string("   M = ") + describe(in.slits),
                        std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
@@ -1313,7 +1352,7 @@ namespace phy104 {
 // -------------------------------------------------------------------------------- thin film: colours
 
 double thinFilmReflectance(double thicknessNm, double n, double wavelengthNm) {
-    if (wavelengthNm <= 0) return 0.0;
+    if (!std::isfinite(thicknessNm) || !std::isfinite(n) || !std::isfinite(wavelengthNm) || wavelengthNm <= 0) return 0.0;
     return std::pow(std::sin(2 * std::numbers::pi * n * thicknessNm / wavelengthNm), 2);
 }
 
@@ -1321,7 +1360,9 @@ double thinFilmReflectance(double thicknessNm, double n, double wavelengthNm) {
 /// Phase reversal: π at top if n > n0, π at bottom if n2 > n. Net phase determines sin² vs cos².
 /// OPD = 2 n t cos(θₜ) via Snell's law: sin(θₜ) = (n0/n) sin(θ₀).
 double thinFilmReflectance(double thicknessNm, double n0, double n, double n2, double wavelengthNm, double thetaDeg) {
-    if (wavelengthNm <= 0 || thicknessNm <= 0 || n <= 0.0 || n2 <= 0.0) return 0.0;
+    if (!std::isfinite(thicknessNm) || !std::isfinite(n0) || !std::isfinite(n) || !std::isfinite(n2) ||
+        !std::isfinite(wavelengthNm) || !std::isfinite(thetaDeg) ||
+        wavelengthNm <= 0 || thicknessNm <= 0 || n <= 0.0 || n2 <= 0.0) return 0.0;
     // Snell's law: angle inside film
     const double sinThetaT = std::fabs(n0 / n) * std::sin(thetaDeg * std::numbers::pi / 180.0);
     const double cosThetaT = std::sqrt(std::max(0.0, 1.0 - sinThetaT * sinThetaT));
@@ -1336,7 +1377,7 @@ double thinFilmReflectance(double thicknessNm, double n0, double n, double n2, d
 
 double thinFilmColourVisibility(double thicknessNm, double n) {
     const double opd = 2 * n * thicknessNm;
-    if (opd <= 0) return 0.0;
+    if (!std::isfinite(opd) || opd <= 0) return 0.0;
     const double orders = opd * (1.0 / 400.0 - 1.0 / 700.0);          // how many orders fit across the visible band
     return std::exp(-orders * orders / 2.2);                         // 1 for a thin film, -> 0 for a thick one
 }
@@ -1346,6 +1387,8 @@ FilmColour thinFilmColour(double thicknessNm, double n) {
 }
 
 FilmColour thinFilmColour(double thicknessNm, double n, double n2) {
+    // A NaN would reach Rgb::hex() (lround of NaN); treat it like "no film at all".
+    if (!std::isfinite(thicknessNm) || !std::isfinite(n) || !std::isfinite(n2)) { thicknessNm = 0.0; n = 1.0; n2 = 1.0; }
     FilmColour out;
     const auto refl = [thicknessNm, n, n2](double w) { return thinFilmReflectance(thicknessNm, 1.0, n, n2, w, 0.0); };
     const Rgb rgb = Spectrum::reflectanceToRgb(refl);

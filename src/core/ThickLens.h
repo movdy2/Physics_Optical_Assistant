@@ -59,12 +59,15 @@ struct Result {
     double fNumber = 0;                             // f/# = BFL / D (only meaningful for a converging lens)
     std::string saClass;                            // "UNDER-CORRECTED" / "OVER-CORRECTED" / "NEGLIGIBLE"
 };
+/// Paraxial analysis of the element; `valid = false` with a readable `error` when an input is
+/// not finite, n or the surrounding index is not positive, t < 0, D or dₒ <= 0 or a radius is zero.
 Result analyse(const ThickLensInput& in);
 
 /// Paraxial image distance for a thin lens of the same focal length, for the comparison line.
 double thinLensImage(double objectDistance, double focalLength);
 
 /// Cauchy's two-term dispersion n(λ) = A + B/λ², wavelength in nm (the same law as PhysicsCalculator).
+/// NaN unless λ > 0 and every argument is finite.
 double cauchyIndex(double a, double b, double wavelengthNm);
 
 /// dᵢ vs dₒ of the thick lens (principal planes), dₒ from 1.2|f| to 8|f| - for the chart.
