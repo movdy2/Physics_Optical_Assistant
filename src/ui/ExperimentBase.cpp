@@ -6,10 +6,11 @@
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QHash>
+#include <QDebug>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QSet>
 #include <QSlider>
 #include <QSizePolicy>
 #include <QStringList>
@@ -23,9 +24,13 @@ namespace {
 enum class StatefulKind { Mode, Combo, Check, Slider };
 struct StatefulControl { QWidget* widget; QString key; StatefulKind kind; };
 
+// A control is persisted under `control/<type>/<persistentStateKey>`, and only when the page
+// gave it that key (labeled(), compactLabeled() and the pages themselves set it). Object names,
+// accessible names and the order of the controls are not stable: they change with the layout,
+// with the interface language and whenever a control is added, so they are never used as keys.
 QList<StatefulControl> statefulControls(QWidget* root) {
     QList<StatefulControl> controls;
-    QHash<QString, int> occurrences;
+    QSet<QString> used;
     for (QWidget* widget : root->findChildren<QWidget*>()) {
         StatefulKind kind;
         QString type;
@@ -35,19 +40,16 @@ QList<StatefulControl> statefulControls(QWidget* root) {
         else if (qobject_cast<QSlider*>(widget)) { kind = StatefulKind::Slider; type = QStringLiteral("slider"); }
         else continue;
 
-        QString id = widget->property("persistentStateKey").toString();
-        if (id.isEmpty()) id = widget->objectName();
-        if (id.isEmpty()) id = widget->property("i18nSource_accessibleName").toString();
-        if (id.isEmpty()) id = widget->accessibleName();
-        if (id.isEmpty()) {
-            if (auto* check = qobject_cast<QCheckBox*>(widget)) id = check->property("i18nSource_text").toString();
-            if (id.isEmpty()) if (auto* check = qobject_cast<QCheckBox*>(widget)) id = check->text();
+        const QString id = widget->property("persistentStateKey").toString().trimmed();
+        if (id.isEmpty()) continue;                       // no stable key: the page does not persist it
+        const QString key = QStringLiteral("control/%1/%2").arg(type, id);
+        if (used.contains(key)) {
+            qWarning("ExperimentBase: two %s controls share the persistentStateKey \"%s\"; only the first is persisted",
+                     qPrintable(type), qPrintable(id));
+            continue;
         }
-        if (id.isEmpty()) id = QStringLiteral("unnamed");
-        const QString prefix = type + QLatin1Char('/') + id;
-        const int occurrence = occurrences.value(prefix, 0);
-        occurrences.insert(prefix, occurrence + 1);
-        controls.push_back({widget, QStringLiteral("control/%1/%2").arg(prefix).arg(occurrence), kind});
+        used.insert(key);
+        controls.push_back({widget, key, kind});
     }
     return controls;
 }
@@ -71,6 +73,7 @@ ExperimentBase::Binding* ExperimentBase::find(const QString& id) {
 void ExperimentBase::saveState(SqliteSettings& settings) const {
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
     settings.beginGroup(group);
+    settings.setValue(QStringLiteral("stateVersion"), kStateVersion);
     for (const Binding& b : m_bindings) {
         bool ok = false;
         const double v = b.field->value(&ok);
@@ -107,7 +110,13 @@ void ExperimentBase::restoreState(SqliteSettings& settings) {
         restoredAny = true;
     }
 
-    const auto controls = statefulControls(this);
+    // Controls are read back only from state written with the current layout. Older state keyed
+    // them by name and position (`control/<type>/<name or "unnamed">/<index>`), which points at
+    // whichever control sits in that position now, so it is ignored and the controls keep their
+    // defaults. Bound fields have always used stable ids and are restored from every version.
+    const QVariant storedVersion = settings.value(QStringLiteral("stateVersion"));
+    const bool controlsRestorable = storedVersion.isValid() && storedVersion.toInt() == kStateVersion;
+    const auto controls = controlsRestorable ? statefulControls(this) : QList<StatefulControl>{};
     // Restore sliders first; their value handlers may select a Custom combo entry.
     // Restore combo indices afterward so the user's explicitly saved preset is retained.
     for (const StatefulControl& control : controls) {
