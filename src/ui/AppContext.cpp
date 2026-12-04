@@ -1,5 +1,7 @@
 #include "AppContext.h"
 
+#include "data/UserDataBackup.h"
+
 #include <QTime>
 
 #include <algorithm>
@@ -84,6 +86,15 @@ bool AppContext::saveSession() {
         emit userMessage(QString(" ") + sessionFile);                // the debounced write stays pending and tries again
     }
     return ok;
+}
+
+bool AppContext::backupUserData(const QString& destinationPath, QString* error) const {
+    const auto* backup = dynamic_cast<const IUserDataBackup*>(m_store.get());
+    if (!backup) {
+        if (error) *error = QStringLiteral("This session store cannot be backed up.");
+        return false;
+    }
+    return backup->backupTo(destinationPath, error);
 }
 
 QString AppContext::nextRunLabel() const {
