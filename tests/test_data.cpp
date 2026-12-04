@@ -186,7 +186,7 @@ int main(int argc, char* argv[]) {
         expect(everything.front()->chapter == "nature_of_light" && everything.back()->chapter == "diffraction", "chapter sort order");
         expect(manager.search("SNELL").size() == 1 && manager.search("snell_law").size() == 1, "search by name / id");
         expect(manager.search("", "diffraction").size() == 6, "diffraction chapter has 6 formulas");
-        expect(FormulaManager::paginate(everything, 0, 5).pageCount == 9, "42 formulas / 5 per page = 9 pages");
+        expect(FormulaManager::paginate(everything, 0, 5).pageCount == 9, "45 formulas / 5 per page = 9 pages");
         for (const auto& f : engine.formulas()) expect(!f.latex.empty(), "formula has LaTeX: " + f.id);
 
         // ---- presets used by the experiment pages

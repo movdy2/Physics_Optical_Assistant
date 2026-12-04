@@ -65,7 +65,7 @@ See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistan
 ## Features
 
 - **12 interactive optics experiments:** refraction and total internal reflection, lenses and mirrors, prisms, double-slit interference, polarization, single-slit diffraction, diffraction gratings, thin films, Michelson interferometry, Newton's rings, thick lenses with aberration, and point-source photometry with the inverse-square law.
-- **Study tools:** Markdown notes with live LaTeX preview and a scientific keyboard; Equation Lab; a chapter-based Study Hub; a 42-formula solver; and a scientific calculator.
+- **Study tools:** Markdown notes with live LaTeX preview and a scientific keyboard; Equation Lab; a chapter-based Study Hub; a 45-formula solver; and a scientific calculator.
 - **Save and export:** calculations and notes save locally. Export measurements to CSV or Excel-compatible `.xls`, or create and print a PDF lab report. A privacy-conscious diagnostic report can be saved for bug reports without including notes, inputs, or file paths.
 - **English and Arabic:** switch languages in the app, with right-to-left Arabic layout and bundled Arabic-capable fonts. Equations and numeric entry remain left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
@@ -94,7 +94,7 @@ More captures are in [`docs/screenshots/`](docs/screenshots/)
 
 - CMake 3.21 or newer
 - A C++20 compiler
-- Qt 6 with **Widgets**, **Svg**, and **PrintSupport**
+- Qt 6 with **Widgets**, **Svg**, **PrintSupport**, and **Sql** (the SQLite driver is needed for the local session database)
 - Ninja (recommended)
 - Lua 5.4 (optional; only needed to regenerate the checked-in SVG diagrams)
 
