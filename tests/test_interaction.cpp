@@ -2558,6 +2558,26 @@ private slots:
             QCOMPARE(restoredFields[0]->text().toDouble(), 1.77);
         }
     }
+    /// Destroying the window while a field is being edited must not call back into the window.
+    /// QWidget::~QWidget() closes a visible window; the field that had focus emits `edited` when
+    /// it loses focus, its page recalculates and emits `stateChanged`, and a page reports through
+    /// the context. The left status label is moved out of the window first, so that a status
+    /// refresh arriving after ~MainWindow would change its text here (and be a use-after-free).
+    void destroyingTheWindowWhileAFieldIsBeingEditedDoesNotRefreshTheStatusBar() {
+        goTo(m_app->refraction);
+        QLabel* statusLeft = nullptr;
+        for (auto* label : win().findChildren<QLabel*>())
+            if (label->property("statusRole").toString() == "left") statusLeft = label;
+        QVERIFY(statusLeft);
+        statusLeft->setParent(nullptr);                        // outlives the window
+        const QString before = statusLeft->text();
+        const auto fields = m_app->refraction->findChildren<UnitField*>();
+        QVERIFY(fields.size() >= 3);
+        typeInto(fields[0], "x");                              // not a number: the 350 ms live-update timer of the field is running
+        m_app.reset();                                         // ... and the window is destroyed before it fires
+        QCOMPARE(statusLeft->text(), before);                  // nothing wrote to the status bar after ~MainWindow
+        delete statusLeft;
+    }
     void scientificKeyboardWorksLikeTheDesign() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;

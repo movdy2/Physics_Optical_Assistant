@@ -26,6 +26,7 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     explicit MainWindow(AppContext* context, QWidget* parent = nullptr);
+    ~MainWindow() override;
 
     /// Adds a page to the stack and the single v2.3 navigation list. Returns the stack index.
     int addPage(const QString& title, const QString& icon, QWidget* page);
