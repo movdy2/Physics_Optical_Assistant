@@ -1,5 +1,7 @@
 #include "ExpressionEvaluator.h"
 
+#include "ParseDepth.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -40,6 +42,7 @@ private:
     const VariableMap& m_vars;
     AngleUnit m_unit;
     std::size_t m_pos = 0;
+    int m_depth = 0;
 
     void skipSpaces() {
         while (m_pos < m_text.size() && std::isspace(static_cast<unsigned char>(m_text[m_pos]))) ++m_pos;
@@ -70,6 +73,9 @@ private:
         }
     }
     double parseUnary() {
+        // Every recursive cycle of the grammar (parentheses, function arguments, sign chains and
+        // a^b^c) passes through here, so one counter bounds the whole recursion.
+        const ParseDepthGuard guard(m_depth, "Expression");
         if (accept('-')) return -parseUnary();
         if (accept('+')) return parseUnary();
         return parsePower();

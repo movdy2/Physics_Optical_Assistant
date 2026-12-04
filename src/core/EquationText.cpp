@@ -1,5 +1,7 @@
 #include "EquationText.h"
 
+#include "ParseDepth.h"
+
 #include <cctype>
 #include <map>
 #include <set>
@@ -24,7 +26,7 @@ struct Item { std::string text; bool operandEnd = false; bool operandStart = fal
 
 class FromLatex {
 public:
-    explicit FromLatex(const std::string& s) : m_s(s) {}
+    explicit FromLatex(const std::string& s, int depth = 0) : m_s(s), m_depth(depth) {}
 
     std::string run() {
         const std::string out = sequence(false);
@@ -35,6 +37,7 @@ public:
 private:
     const std::string& m_s;
     std::size_t m_i = 0;
+    int m_depth = 0;
 
     bool atEnd() const { return m_i >= m_s.size(); }
     void skipSpaces() { while (!atEnd() && std::isspace(static_cast<unsigned char>(m_s[m_i]))) ++m_i; }
@@ -148,6 +151,8 @@ private:
     }
 
     std::string sequence(bool untilBrace) {
+        // Groups, \frac, exponents and bracketed function arguments all recurse through here.
+        const ParseDepthGuard guard(m_depth, "LaTeX");
         std::vector<Item> items;
         for (;;) {
             skipSpaces();
@@ -200,7 +205,7 @@ private:
                         else if (raw.compare(k, 6, "\\right") == 0) k += 6;
                         else cleaned += raw[k++];
                     }
-                    FromLatex sub(cleaned);
+                    FromLatex sub(cleaned, m_depth);                          // continues at the current depth
                     arg = sub.run();                                          // includes the brackets
                 } else {
                     Item operand = atom();
@@ -238,6 +243,7 @@ public:
 private:
     const std::string& m_s;
     std::size_t m_i = 0;
+    int m_depth = 0;
 
     void skip() { while (m_i < m_s.size() && std::isspace(static_cast<unsigned char>(m_s[m_i]))) ++m_i; }
     bool accept(char c) { skip(); if (m_i < m_s.size() && m_s[m_i] == c) { ++m_i; return true; } return false; }
@@ -266,6 +272,9 @@ private:
     }
 
     Piece factor() {
+        // Every recursive cycle of the grammar (parentheses, function arguments, sign chains and
+        // a^b^c) passes through here, so one counter bounds the whole recursion.
+        const ParseDepthGuard guard(m_depth, "Expression");
         if (accept('-')) { Piece p = factor(); return {std::string("-") + p.latex, false}; }
         if (accept('+')) return factor();
         return power();
