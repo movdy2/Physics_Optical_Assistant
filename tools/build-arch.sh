@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Arch Linux build script for PHY104 Optical Assistant v4.0.0
+# Arch Linux build script for PHY104 Optical Assistant
 # Installs build dependencies, configures, builds, and tests the project.
 set -euo pipefail
 
 echo "=== PHY104 Optical Assistant — Arch Linux build script ==="
-echo "Version: 4.0.0"
+version="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' version.json | head -n 1)"
+echo "Version: ${version:-unknown}"
 echo
 
 # 1. Install build dependencies via pacman

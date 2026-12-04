@@ -21,8 +21,7 @@ target_link_libraries(phy104_ui PUBLIC phy104_data phy104_core Qt6::Widgets Qt6:
 phy104_enable_warnings(phy104_ui STRICT)
 
 add_executable(PHY104OpticalAssistant main.cpp ../assets/assets.qrc)
-target_compile_definitions(PHY104OpticalAssistant PRIVATE "PHY104_APP_VERSION=\"${PROJECT_VERSION}\"")
-target_link_libraries(PHY104OpticalAssistant PRIVATE phy104_ui)
+target_link_libraries(PHY104OpticalAssistant PRIVATE phy104_ui)      # version.h comes from phy104_core's include path
 phy104_enable_warnings(PHY104OpticalAssistant STRICT)
 
 # Install the app beside its built-in data: main.cpp resolves data/ from the executable directory.
