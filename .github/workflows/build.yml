@@ -104,9 +104,16 @@ jobs:
         run: |
           log=ctest.log
           [ -f "$log" ] || exit 0
-          grep -aE "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test #[0-9]+: .*Failed|The following tests FAILED|Errors while running CTest" "$log" | head -30 | while read -r line; do
-            echo "::error title=failing test::${line}"
-          done
+          # A step keeps at most ten annotations: one annotation holds the tests that failed
+          # (the ctest summary line of a crashing test is "***Exception: SegFault") and the
+          # failures themselves, most specific first.
+          {
+            grep -aE "^[0-9]+/[0-9]+ Test +#[0-9]+: .*\*\*\*|The following tests FAILED|Errors while running CTest" "$log" | head -6
+            grep -aE "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test +#[0-9]+: .*Failed|^[[:space:]]*[0-9]+ - .*\((Failed|SEGFAULT|Timeout|Not Run|Subprocess aborted|Exception.*)\)" "$log" | head -14
+          } | awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }' > failing-tests.txt
+          if [ -s failing-tests.txt ]; then
+            echo "::error title=failing test::$(cat failing-tests.txt)"
+          fi
 
       - name: Upload test logs
         if: failure()
@@ -148,7 +155,9 @@ jobs:
       - name: Run ASan/UBSan test suite
         env:
           QT_QPA_PLATFORM: offscreen
-          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          # The fast unwinder needs frame pointers, which the distribution Qt does not have:
+          # without this a fatal signal is reported without a stack.
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:fast_unwind_on_fatal=0
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
           set +e
@@ -156,36 +165,26 @@ jobs:
           test_status=${PIPESTATUS[0]}
           set -e
           if [ "$test_status" -ne 0 ]; then
-            tail -n 80 sanitized-ctest.log | while IFS= read -r line; do
-              line="${line//'%'/'%25'}"
-              echo "::error title=ASan/UBSan test::$line"
-            done
+            # A step keeps at most ten annotations, and the last lines of the log are the names
+            # of the tests that ran after the failure. Pack the report header with its first
+            # frames, the failing tests and the end of the log into one annotation each.
+            report=$( {
+              grep -aE "ERROR: (Address|Leak)Sanitizer|runtime error:|SUMMARY: (Address|Undefined|Leak)Sanitizer" sanitized-ctest.log | head -4
+              grep -aE "^ +#[0-9]+ 0x" sanitized-ctest.log | head -12
+            } | awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }')
+            if [ -n "$report" ]; then
+              echo "::error title=ASan/UBSan report::$report"
+            fi
+            failed=$(grep -aE "^[0-9]+/[0-9]+ Test +#[0-9]+: .*\*\*\*|FAIL:|FAIL!|QFATAL|Received signal|The following tests FAILED|Errors while running CTest" sanitized-ctest.log |
+              head -10 | awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }')
+            if [ -n "$failed" ]; then
+              echo "::error title=failing test::$failed"
+            fi
+            tail=$(tail -n 30 sanitized-ctest.log |
+              awk '{ gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }')
+            echo "::error title=ASan/UBSan log tail::$tail"
           fi
           exit "$test_status"
-
-      # TEMPORARY: symbolized backtrace of the interaction-suite crash (removed once the crash is fixed)
-      - name: Diagnose the interaction crash under gdb
-        if: failure()
-        env:
-          QT_QPA_PLATFORM: offscreen
-          ASAN_OPTIONS: detect_leaks=0:handle_segv=0:handle_sigbus=0:handle_sigfpe=0:handle_sigill=0:allow_user_segv_handler=1
-          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
-        run: |
-          if ! command -v gdb > /dev/null; then
-            echo "::error title=gdb backtrace::gdb is not installed on this runner"
-            exit 0
-          fi
-          gdb -batch -ex run -ex "bt 30" --args ./build-sanitized/tests/test_interaction backupUserDataWritesARestorableSnapshot > gdb.log 2>&1 || true
-          if ! grep -aqE "SIGSEGV|SIGABRT|received signal" gdb.log; then
-            gdb -batch -ex run -ex "bt 30" --args ./build-sanitized/tests/test_interaction > gdb.log 2>&1 || true
-          fi
-          {
-            grep -aE "Program received signal|Received signal" gdb.log | head -2
-            grep -aE "^#[0-9]+ " gdb.log | head -8
-          } | while IFS= read -r line; do
-            line="${line//'%'/'%25'}"
-            echo "::error title=gdb backtrace::$line"
-          done
 
       - name: Upload sanitizer diagnostics on failure
         if: failure()

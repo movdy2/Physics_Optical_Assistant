@@ -378,6 +378,15 @@ MainWindow::~MainWindow() {
     disconnect(m_stack, nullptr, this, nullptr);
     for (int i = 0; i < m_stack->count(); ++i)
         disconnect(m_stack->widget(i), nullptr, this, nullptr);
+
+    // A visible window is closed by QWidget::~QWidget() only after it has taken itself out of
+    // the focus chain. The field that had focus then emits `edited`, its page recalculates and
+    // rebuilds its result rows, and re-parenting one of the new labels makes Qt walk the focus
+    // chain of a window whose links are already null: QWidgetPrivate::reparentFocusWidgets()
+    // reads topLevel->focus_prev and crashes (Qt 6.4, SIGSEGV at address 0x8). Hide the window
+    // here instead, while every member and the focus chain are intact, so that the late edit is
+    // delivered to a live window and the base class has nothing left to close.
+    if (isVisible()) hide();
 }
 
 void MainWindow::triggerPrimaryAction() {
