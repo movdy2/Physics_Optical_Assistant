@@ -131,6 +131,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     // Keep the activity stream available to existing observers, but do not add a
     // recent-activity panel to the v2.3 shell.
     m_activityLog = new QListWidget(centralWidget());
+    LanguageManager::setUserContent(m_activityLog);   // rows are composed in refreshActivityLog()
     m_activityLog->setObjectName("activityLog");
     m_activityLog->hide();
 
@@ -302,7 +303,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     for (auto it = recentRuns.rbegin(); it != recentRuns.rend(); ++it)
         addActivity("Calculated", QString("%1 · %2").arg(QString::fromStdString(SessionLog::runLabel(it->id)),
                                                          QString::fromStdString(it->experiment)));
-    if (ctx->log.hasExport()) addActivity("Exported", QFileInfo(QString::fromStdString(ctx->log.lastExport().path)).fileName());
+    if (ctx->log.hasExport())
+        addActivity("Exported", QFileInfo(QString::fromStdString(ctx->log.lastExport().path)).fileName(), true);
     connect(ctx, &AppContext::runsChanged, this, [this] {
         const int count = m_ctx->log.savedCalculations();
         m_savedRunCountLabel->setText(QStringLiteral("%1").arg(count, 2, 10, QChar('0')));
@@ -316,7 +318,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         m_lastRunCount = count;
     });
     connect(ctx, &AppContext::exportRecorded, this, [this] {
-        addActivity("Exported", QFileInfo(QString::fromStdString(m_ctx->log.lastExport().path)).fileName());
+        addActivity("Exported", QFileInfo(QString::fromStdString(m_ctx->log.lastExport().path)).fileName(), true);
     });
     connect(ctx, &AppContext::notesAppended, this, [this] { addActivity("Sent result to Notes"); });
 
@@ -324,7 +326,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_messageTimer->setSingleShot(true);
     m_messageTimer->setInterval(4500);
     connect(m_messageTimer, &QTimer::timeout, this, [this] { m_transient.clear(); refreshStatus(); });
-    connect(ctx, &AppContext::message, this, &MainWindow::showMessage);
+    connect(ctx, &AppContext::message, this, [this](const QString& text) { showMessage(text); });
+    connect(ctx, &AppContext::userMessage, this, [this](const QString& text) { showMessage(text, true); });
     connect(m_stack, &QStackedWidget::currentChanged, this, [this] { refreshStatus(); });
     connect(m_diagnosticsButton, &QPushButton::clicked, this, &MainWindow::saveDiagnosticReport);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this, applyWindowIcon] {
@@ -345,7 +348,7 @@ void MainWindow::installShortcuts() {
         m_shortcutKeys << key.toString(QKeySequence::NativeText);
     };
     add(QKeySequence(QKeySequence::Save), [this] {                                           // Ctrl+S: write the SQLite session
-        if (m_ctx->saveSession()) showMessage(QString(" ") + m_ctx->sessionFile);
+        if (m_ctx->saveSession()) showMessage(QString(" ") + m_ctx->sessionFile, true);
     });
     add(QKeySequence(QKeySequence::Print), [this] { openReportPage(); });                     // Ctrl+P: the PDF report mode on Export
     add(QKeySequence(Qt::CTRL | Qt::Key_Return), [this] { triggerPrimaryAction(); });
@@ -422,9 +425,9 @@ QString MainWindow::pageName(int index) const {
     return {};
 }
 
-void MainWindow::addActivity(const QString& action, const QString& detail) {
+void MainWindow::addActivity(const QString& action, const QString& detail, bool detailIsUserText) {
     if (!m_activityLog) return;
-    m_activityEntries.insert(m_activityEntries.begin(), {action, detail, QTime::currentTime().toString("HH:mm")});
+    m_activityEntries.insert(m_activityEntries.begin(), {action, detail, QTime::currentTime().toString("HH:mm"), detailIsUserText});
     if (m_activityEntries.size() > 3) m_activityEntries.resize(3);
     refreshActivityLog();
 }
@@ -434,7 +437,8 @@ void MainWindow::refreshActivityLog() {
     m_activityLog->clear();
     for (const ActivityEntry& entry : m_activityEntries) {
         QString text = LanguageManager::instance().text(entry.action);
-        if (!entry.detail.isEmpty()) text += QString(" ") + LanguageManager::instance().text(entry.detail);
+        if (!entry.detail.isEmpty())
+            text += QString(" ") + (entry.detailIsUserText ? entry.detail : LanguageManager::instance().text(entry.detail));
         auto* item = new QListWidgetItem(entry.time + QString(" ") + text);
         item->setToolTip(item->text());
         m_activityLog->addItem(item);
@@ -445,9 +449,12 @@ void MainWindow::refreshStatus() {
     BasePage::StatusInfo info;
     if (auto* page = qobject_cast<BasePage*>(m_stack->currentWidget())) info = page->statusInfo();
     if (!m_statusLeft || !m_statusMid || !m_statusRight) return;
-    m_statusLeft->setText(m_transient.isEmpty()
-        ? LanguageManager::instance().text(info.left)
-        : LanguageManager::instance().text(m_transient));
+    if (!m_transient.isEmpty() && m_transientIsUserText) {
+        LanguageManager::setUserContent(m_statusLeft);               // a path or file name: shown as it is
+        m_statusLeft->setText(m_transient);
+    } else {
+        LanguageManager::instance().setTranslatedText(m_statusLeft, m_transient.isEmpty() ? info.left : m_transient);
+    }
     m_statusMid->setText(LanguageManager::instance().text(info.mid));
     m_statusRight->setText(LanguageManager::instance().text(info.right));
     for (QLabel* label : {m_statusLeft, m_statusMid, m_statusRight}) {
@@ -457,8 +464,9 @@ void MainWindow::refreshStatus() {
     }
 }
 
-void MainWindow::showMessage(const QString& text) {
+void MainWindow::showMessage(const QString& text, bool userText) {
     m_transient = text;
+    m_transientIsUserText = userText;
     m_messageTimer->start();
     refreshStatus();
 }
