@@ -4,6 +4,7 @@
 #include "EquationText.h"
 #include "ExpressionEvaluator.h"
 #include "LatexFormatter.h"
+#include "LanguageManager.h"
 #include "LatexRenderer.h"
 #include "Plots.h"
 #include "ScientificKeyboard.h"
@@ -230,6 +231,9 @@ void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const st
         sym->setForeground(t.amber);
         auto* val = new QTableWidgetItem(m_values[id].value);
         auto* unit = new QTableWidgetItem(m_values[id].unit);
+        // The symbol, its value and its unit are the student's own text: the language walk leaves
+        // them alone, otherwise a variable called "angle" would be shown (and read back) in Arabic.
+        for (QTableWidgetItem* own : {sym, val, unit}) LanguageManager::setUserContent(own);
         QString status;
         if (id == output) { status = "Computed"; val->setForeground(t.dim); }
         else {

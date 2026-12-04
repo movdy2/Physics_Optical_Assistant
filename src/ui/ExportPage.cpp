@@ -3,6 +3,7 @@
 #include "Components.h"
 #include "DataExport.h"
 #include "ExportService.h"
+#include "LanguageManager.h"
 #include "RecentExportPanel.h"
 #include "ReportPage.h"
 #include "ThemeManager.h"
@@ -112,7 +113,11 @@ ExportPage::ExportPage(AppContext* ctx, QWidget* parent)
     connect(m_folder, &QComboBox::activated, this, [this](int index) {
         if (m_folder->itemData(index).toString().isEmpty()) {
             const QString dir = QFileDialog::getExistingDirectory(this, "Destination folder");
-            if (!dir.isEmpty()) { m_folder->insertItem(index, dir, dir); m_folder->setCurrentIndex(index); }
+            if (!dir.isEmpty()) {
+                m_folder->insertItem(index, dir, dir);
+                LanguageManager::setUserContent(m_folder, index);   // a path the student chose, not a label
+                m_folder->setCurrentIndex(index);
+            }
             else m_folder->setCurrentIndex(0);
         }
     });
@@ -317,7 +322,7 @@ bool ExportPage::exportAs(bool excel) {
     const auto format = excel ? SeriesExportFormat::Workbook : SeriesExportFormat::Csv;
     QString error;
     if (!ExportService::writeSeriesFile(path, m_ctx->log, s, format, options, &error)) {
-        emit m_ctx->message(error);
+        emit m_ctx->userMessage(error);   // the path and the file-system error, verbatim
         return false;
     }
 
@@ -365,7 +370,7 @@ void ExportPage::printTable() {
     QTextDocument doc;
     doc.setHtml(printableTableHtml(snap->series));
     doc.print(&printer);
-    emit m_ctx->message(QString(" ") + QString::fromStdString(snap->series.name));
+    emit m_ctx->message(QString(" ") + QString::fromStdString(snap->series.name));   // the experiment's own series name
 }
 
 void ExportPage::exportPrimary() { exportAs(m_format->current() == 0); }

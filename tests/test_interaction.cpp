@@ -81,6 +81,8 @@
 #include <QTemporaryDir>
 #include <QVBoxLayout>
 #include <QTest>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -212,6 +214,13 @@ void chooseItem(QComboBox* c, int index) {
 }
 
 } // namespace
+
+/// What one pass over the interface in Arabic says about the catalog.
+struct CatalogWalk {
+    QSet<QString> usedKeys;      // catalog keys the interface looked up
+    QSet<QString> fallbackOnly;  // strings the catalog lacks that the word-level fallback still translates
+    QSet<QString> untranslated;  // strings the catalog lacks that stay English
+};
 
 class InteractionTest : public QObject {
     Q_OBJECT
@@ -2809,11 +2818,11 @@ private slots:
         QCOMPARE(materialList->count(), 20);
 
         // neither the English catalog nor the Arabic lessons file keeps a marker
-        QFile lessonTranslations(":/i18n/ar-lessons.json");
-        QVERIFY(lessonTranslations.open(QIODevice::ReadOnly));
-        const QJsonObject arabicLessons = QJsonDocument::fromJson(lessonTranslations.readAll()).object();
-        QVERIFY(!arabicLessons.isEmpty());
-        for (auto it = arabicLessons.constBegin(); it != arabicLessons.constEnd(); ++it) {
+        QFile catalogFile(":/i18n/ar.json");
+        QVERIFY(catalogFile.open(QIODevice::ReadOnly));
+        const QJsonObject arabicCatalog = QJsonDocument::fromJson(catalogFile.readAll()).object();
+        QVERIFY(!arabicCatalog.isEmpty());
+        for (auto it = arabicCatalog.constBegin(); it != arabicCatalog.constEnd(); ++it) {
             QVERIFY2(!it.key().contains(QStringLiteral("[cite:")), qPrintable(it.key()));
             QVERIFY2(!it.value().toString().contains(QStringLiteral("[cite:")), qPrintable(it.value().toString()));
         }
@@ -2914,11 +2923,11 @@ private slots:
         formulaMenuButton->menu()->actions().first()->trigger();
         QVERIFY(localizedWorkspace.markdown().contains("### قانون سنيل"));
 
-        QFile lessonTranslations(":/i18n/ar-lessons.json");
-        QVERIFY(lessonTranslations.open(QIODevice::ReadOnly));
-        const QJsonObject arabicLessons = QJsonDocument::fromJson(lessonTranslations.readAll()).object();
-        const auto translated = [&arabicLessons](const QString& source) {
-            return arabicLessons.value(source).toString();
+        QFile catalogFile(":/i18n/ar.json");
+        QVERIFY(catalogFile.open(QIODevice::ReadOnly));
+        const QJsonObject arabicCatalog = QJsonDocument::fromJson(catalogFile.readAll()).object();
+        const auto translated = [&arabicCatalog](const QString& source) {
+            return arabicCatalog.value(source).toString();
         };
         const auto catalog = JsonStudyNotesRepository(QString::fromUtf8(DATA_DIR) + "/notes.json").loadAll();
         QCOMPARE(static_cast<int>(catalog.size()), 20);
@@ -3403,6 +3412,276 @@ private slots:
         QVERIFY(plain.contains("missing-diagram") && plain.contains("x = \\notacommand{y}") && plain.contains("$x$ stays code"));
         m_app->context().setNotes("");
     }
+    // ------------------------------------------------------------------ translation catalog drift
+    void dumpCatalogWalk() {
+        const QString dir = qEnvironmentVariable("PHY104_I18N_DUMP");
+        if (dir.isEmpty()) QSKIP("set PHY104_I18N_DUMP to a directory to dump the catalog walk");
+        const CatalogWalk walk = walkInterfaceInArabic();
+        const auto write = [&dir](const char* name, const QSet<QString>& values) {
+            QStringList sorted(values.begin(), values.end());
+            sorted.sort();
+            QFile file(dir + "/" + name);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+            for (const QString& value : sorted) file.write(value.toUtf8().replace("\n", "\\n") + "\n");
+        };
+        write("used_keys.txt", walk.usedKeys);
+        write("fallback_only.txt", walk.fallbackOnly);
+        write("untranslated.txt", walk.untranslated);
+        qInfo() << "used" << walk.usedKeys.size() << "fallbackOnly" << walk.fallbackOnly.size()
+                << "untranslated" << walk.untranslated.size();
+    }
+
+    /// Every catalog key with a placeholder must keep its arguments verbatim: a variable name or a
+    /// path that happens to be a catalog word ("light", "Notes") must never be rewritten.
+    void catalogPatternsKeepTheirArgumentsVerbatim() {
+        QFile catalogFile(":/i18n/ar.json");
+        QVERIFY(catalogFile.open(QIODevice::ReadOnly));
+        const QJsonObject arabicCatalog = QJsonDocument::fromJson(catalogFile.readAll()).object();
+        QVERIFY(!arabicCatalog.isEmpty());
+        auto& language = LanguageManager::instance();
+        if (!language.isArabic()) toggleLanguage();
+        QCOMPARE(language.language(), UiLanguage::Arabic);
+
+        // The sentinels are catalog words on purpose: the word-level fallback rewrites each of them.
+        const QStringList sentinels = {"Notes", "Result", "Mirror", "Screen", "Angle",
+                                      "Source", "Value", "Beam", "Summary", "Chapter"};
+        for (const QString& sentinel : sentinels)
+            QVERIFY2(language.text("zzz " + sentinel + " zzz") != "zzz " + sentinel + " zzz",
+                     qPrintable("sentinel " + sentinel + " is not one of the words the fallback rewrites"));
+
+        const QRegularExpression placeholder(QStringLiteral("%([1-9])"));
+        int checked = 0, skipped = 0;
+        for (auto it = arabicCatalog.constBegin(); it != arabicCatalog.constEnd(); ++it) {
+            const QString key = it.key();
+            const QString value = it.value().toString();
+            if (!key.contains(placeholder)) continue;
+            QString sample;                                        // the string the sources produce
+            QHash<int, QString> arguments;
+            qsizetype copied = 0;
+            auto matches = placeholder.globalMatch(key);
+            while (matches.hasNext()) {
+                const QRegularExpressionMatch match = matches.next();
+                sample += key.mid(copied, match.capturedStart() - copied);
+                const int index = match.captured(1).toInt();
+                if (!arguments.contains(index)) arguments.insert(index, sentinels.at((index - 1) % sentinels.size()));
+                sample += arguments.value(index);
+                copied = match.capturedEnd();
+            }
+            sample += key.mid(copied);
+
+            QString used;
+            language.setLookupObserver([&used](Lookup kind, const QString& looked) {
+                if (kind != Lookup::Fallback) used = looked;
+            });
+            const QString translated = language.text(sample);
+            language.setLookupObserver(nullptr);
+            if (used != key) {
+                // A sample that is itself a catalog string in another case ("SAVED" + "Notes" is
+                // "Saved notes") is answered by the case-insensitive lookup before any pattern runs.
+                const bool shadowedByCase = !used.isEmpty() && used.toCaseFolded() == sample.toCaseFolded();
+                QVERIFY2(shadowedByCase, qPrintable(QStringLiteral("pattern %1 was resolved by %2").arg(key, used)));
+                ++skipped;
+                continue;
+            }
+
+            QString expected = value;
+            for (auto arg = arguments.cbegin(); arg != arguments.cend(); ++arg)
+                expected.replace(QLatin1Char('%') + QString::number(arg.key()), arg.value());
+            QCOMPARE(translated, expected);
+            ++checked;
+        }
+        QVERIFY2(checked > 100, qPrintable(QStringLiteral("only %1 pattern keys were checked").arg(checked)));
+        QVERIFY2(skipped <= 5, qPrintable(QStringLiteral("%1 pattern keys could not be exercised").arg(skipped)));
+        toggleLanguage();
+    }
+
+    /// The chapter filter is rebuilt on every search: its items must be shown in the language of
+    /// the moment and switch back with the rest of the interface.
+    void chapterFilterIsLocalized() {
+        goTo(m_app->solver);
+        QComboBox* chapter = nullptr;
+        for (QComboBox* combo : m_app->solver->findChildren<QComboBox*>())
+            if (combo->count() > 0 && combo->itemText(0).startsWith(QStringLiteral("All chapters"))) chapter = combo;
+        QVERIFY2(chapter, "the chapter filter was not found");
+        if (!LanguageManager::instance().isArabic()) toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
+        bool arabic = false;
+        for (int i = 0; i < chapter->count(); ++i)
+            if (chapter->itemText(i).startsWith(QStringLiteral("الحيود"))) arabic = true;   // "Diffraction (n)"
+        QVERIFY2(arabic, qPrintable("the chapter filter is not localized: " + chapter->itemText(chapter->count() - 1)));
+        toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
+        bool english = false;
+        for (int i = 0; i < chapter->count(); ++i)
+            if (chapter->itemText(i).startsWith(QStringLiteral("Diffraction ("))) english = true;
+        QVERIFY2(english, "the chapter filter did not switch back to English");
+    }
+
+    /// Text the student wrote (variable names, values, paths, file names) is never passed through
+    /// the word-level fallback, whatever language the interface is in.
+    void userAuthoredTextIsNeverTranslated() {
+        auto& language = LanguageManager::instance();
+        if (!language.isArabic()) toggleLanguage();
+        QCOMPARE(language.language(), UiLanguage::Arabic);
+        QVERIFY(language.text("zzz Notes zzz") != "zzz Notes zzz");   // the fallback does rewrite this word
+
+        // ---- Equation Lab: what the student typed into the value and unit cells is theirs, even
+        //      when it is a word the catalog knows; the status column is the app's own text
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* source = lab->findChild<QPlainTextEdit*>(QStringLiteral("mdEditor"));
+        auto* table = lab->findChild<QTableWidget*>();
+        QVERIFY(source && table);
+        source->setPlainText("y = 2 * x");
+        QTest::qWait(400);
+        QApplication::processEvents();
+        QCOMPARE(table->rowCount(), 2);
+        const auto rowOf = [table](const QString& symbol) {
+            for (int r = 0; r < table->rowCount(); ++r) if (table->item(r, 0)->text() == symbol) return r;
+            return -1;
+        };
+        const int yRow = rowOf("y"), xRow = rowOf("x");
+        QVERIFY2(yRow >= 0 && xRow >= 0, "the parsed variables are not listed as typed");
+        table->item(yRow, 1)->setText("Notes");                       // a value the student typed
+        table->item(xRow, 2)->setText("Notes");                       // a unit the student typed
+        QTest::qWait(400);                                            // the page re-reads the table
+        QApplication::processEvents();
+        toggleLanguage();                                           // English ...
+        toggleLanguage();                                           // ... and Arabic again: the walk runs twice
+        QCOMPARE(language.language(), UiLanguage::Arabic);
+        QCOMPARE(table->item(yRow, 0)->text(), QStringLiteral("y"));
+        QCOMPARE(table->item(xRow, 0)->text(), QStringLiteral("x"));
+        QCOMPARE(table->item(yRow, 1)->text(), QStringLiteral("Notes"));
+        QCOMPARE(table->item(xRow, 2)->text(), QStringLiteral("Notes"));
+        QVERIFY2(table->item(yRow, 3)->text() != QStringLiteral("Computed"), "the status column is no longer translated");
+        QVERIFY2(table->item(xRow, 3)->text() != QStringLiteral("Known"), "the status column is no longer translated");
+
+        // ---- Equation Lab: a parse error that quotes what was typed
+        source->setPlainText("\\Notes");
+        QTest::qWait(400);
+        QApplication::processEvents();
+        QString parseError;
+        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("hint")))
+            if (label->text().contains("Notes")) parseError = label->text();
+        QVERIFY2(parseError.contains("\\Notes"), qPrintable("the error lost the typed command: " + parseError));
+        QVERIFY2(parseError != QStringLiteral(" Unsupported LaTeX command \\Notes"),
+                 "the error message itself is not translated");
+
+        // ---- Calculator: the error line and the history row keep the expression
+        goTo(m_app->calculator);
+        auto* calculator = m_app->calculator;
+        auto* input = calculator->findChild<QLineEdit*>(QStringLiteral("lcdInput"));
+        auto* status = calculator->findChild<QLabel*>(QStringLiteral("statusError"));
+        auto* history = calculator->findChild<QListWidget*>(QStringLiteral("calcHistory"));
+        QVERIFY(input && status && history);
+        input->setText("Notes + 1");
+        QTest::keyClick(input, Qt::Key_Return);
+        QApplication::processEvents();
+        QVERIFY2(status->text().contains("Notes"), qPrintable("the calculator error lost the expression: " + status->text()));
+        QVERIFY2(status->text() != QStringLiteral(" Unknown variable 'Notes'"), "the calculator error is not translated");
+        QCOMPARE(history->count(), 1);
+        QVERIFY2(history->item(0)->text().contains("Notes + 1"), qPrintable("history row: " + history->item(0)->text()));
+        toggleLanguage();
+        toggleLanguage();
+        QVERIFY(history->item(0)->text().contains("Notes + 1"));
+
+        // ---- Status bar: a path goes through untouched, an interface sentence is translated
+        const QString path = QStringLiteral(" /tmp/Notes/light.txt");
+        QMetaObject::invokeMethod(&m_app->context(), "userMessage", Qt::DirectConnection, Q_ARG(QString, path));
+        QApplication::processEvents();
+        QCOMPARE(win().statusLeftText(), path);
+        QMetaObject::invokeMethod(&m_app->context(), "message", Qt::DirectConnection,
+                                  Q_ARG(QString, QStringLiteral("Nothing to export yet")));
+        QApplication::processEvents();
+        QVERIFY2(win().statusLeftText() != QStringLiteral("Nothing to export yet"), "the status bar stopped translating sentences");
+        QVERIFY2(win().statusLeftText().contains("Nothing") == false, "the status bar shows English");
+
+        // ---- Labels that end with a path or a file name are kept out of the walk
+        goTo(m_app->dashboard);
+        int pathLabels = 0;
+        for (auto* label : m_app->dashboard->findChildren<QLabel*>())
+            if (label->text().contains(m_app->context().sessionFile)) {
+                ++pathLabels;
+                QVERIFY2(label->property("i18nSkip").toBool(), "a label with the session path is not marked as user content");
+            }
+        QVERIFY(pathLabels > 0);
+        goTo(m_app->studyHub);
+        int fileLabels = 0;
+        for (auto* label : m_app->studyHub->findChildren<QLabel*>())
+            if (label->text().contains(QStringLiteral("user_data.sqlite3"))) {
+                ++fileLabels;
+                QVERIFY2(label->property("i18nSkip").toBool(), "the notes caption with the database name is not marked");
+            }
+        QVERIFY(fileLabels > 0);
+
+        // ---- The marking itself: marked items stay, unmarked items are translated
+        QWidget host;
+        auto* list = new QListWidget(&host);
+        auto* own = new QListWidgetItem("Notes", list);
+        auto* app = new QListWidgetItem("Notes", list);
+        LanguageManager::setUserContent(own);
+        auto* combo = new QComboBox(&host);
+        combo->addItem("Notes");
+        combo->addItem("Notes");
+        LanguageManager::setUserContent(combo, 0);
+        auto* tree = new QTreeWidget(&host);
+        tree->setColumnCount(2);
+        auto* node = new QTreeWidgetItem(tree);
+        node->setText(0, "Notes");
+        node->setText(1, "Notes");
+        LanguageManager::setUserContent(node, 0);
+        auto* cells = new QTableWidget(1, 2, &host);
+        cells->setItem(0, 0, new QTableWidgetItem("Notes"));
+        cells->setItem(0, 1, new QTableWidgetItem("Notes"));
+        LanguageManager::setUserContent(cells->item(0, 0));
+        auto* label = new QLabel("Notes", &host);
+        LanguageManager::setUserContent(label);
+        language.apply(&host);
+        QCOMPARE(own->text(), QStringLiteral("Notes"));
+        QVERIFY(app->text() != QStringLiteral("Notes"));
+        QCOMPARE(combo->itemText(0), QStringLiteral("Notes"));
+        QVERIFY(combo->itemText(1) != QStringLiteral("Notes"));
+        QCOMPARE(node->text(0), QStringLiteral("Notes"));
+        QVERIFY(node->text(1) != QStringLiteral("Notes"));
+        QCOMPARE(cells->item(0, 0)->text(), QStringLiteral("Notes"));
+        QVERIFY(cells->item(0, 1)->text() != QStringLiteral("Notes"));
+        QCOMPARE(label->text(), QStringLiteral("Notes"));
+
+        toggleLanguage();
+        QCOMPARE(language.language(), UiLanguage::English);
+    }
+
+private:
+    /// Switches to Arabic, visits every page, mode strip and menu, and records how each lookup resolved.
+    CatalogWalk walkInterfaceInArabic() {
+        CatalogWalk walk;
+        auto& language = LanguageManager::instance();
+        bool recording = true;
+        language.setLookupObserver([&](Lookup kind, const QString& key) {
+            if (!recording) return;
+            if (kind != Lookup::Fallback) { walk.usedKeys.insert(key); return; }
+            recording = false;                                    // text() below must not report itself
+            const bool translated = language.text(key) != key;
+            recording = true;
+            (translated ? walk.fallbackOnly : walk.untranslated).insert(key);
+        });
+        if (!language.isArabic()) toggleLanguage();
+        for (int i = 0; i < win().pageCount(); ++i) {
+            go(i);
+            for (QPushButton* tab : win().findChildren<QPushButton*>(QStringLiteral("modeTab")))
+                if (tab->isVisibleTo(&win()) && tab->isEnabled())
+                    QTest::mouseClick(tab, Qt::LeftButton, Qt::NoModifier, tab->rect().center());
+            QApplication::processEvents();
+            language.apply(&win());
+            QApplication::processEvents();
+        }
+        for (QMenu* menu : win().findChildren<QMenu*>()) language.apply(menu);
+        language.setLookupObserver(nullptr);
+        toggleLanguage();
+        return walk;
+    }
+
+
 };
 
 QTEST_MAIN(InteractionTest)

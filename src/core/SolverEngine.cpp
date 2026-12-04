@@ -137,7 +137,9 @@ SolveResult SolverEngine::solve(const Formula& formula,
         try {
             userValue = ExpressionEvaluator::evaluate(prepareInput(inputs.at(var.id), unit), m_constants);
         } catch (const std::exception& e) {
-            result.error = std::string("Invalid value for ") + var.display + std::string(": ") + e.what();
+            // " · " keeps the two halves apart: the interface translates each one on its own, so the
+            // variable name and whatever the evaluator quotes from the input stay verbatim.
+            result.error = std::string("Invalid value for ") + var.display + std::string(" · ") + e.what();
             return result;
         }
         internal[var.id] = (unit == "deg") ? userValue * kDegToRad : userValue;
@@ -162,7 +164,7 @@ SolveResult SolverEngine::solve(const Formula& formula,
         try {
             internalValue = ExpressionEvaluator::evaluate(expr, internal);
         } catch (const std::exception& e) {
-            result.error = std::string("Calculation error: ") + e.what();
+            result.error = std::string("Calculation error · ") + e.what();
             return false;
         }
         if (!std::isfinite(internalValue)) {

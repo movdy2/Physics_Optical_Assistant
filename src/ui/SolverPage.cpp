@@ -232,14 +232,21 @@ void SolverPage::refreshChapterCombo() {
 
     QSignalBlocker block(m_chapter);
     m_chapter->clear();
+    // The list is rebuilt on every search, so each item is shown in the language of the moment and
+    // keeps its English text for the next language switch.
+    const auto addChapter = [this](const QString& source, const QString& id) {
+        const int index = m_chapter->count();
+        m_chapter->addItem(source, id);
+        LanguageManager::instance().setTranslatedText(m_chapter, index, source);
+    };
     int total = 0;
     for (const auto& [id, n] : counts) total += n;
-    m_chapter->addItem(QString("All chapters (%1)").arg(total), QString());
+    addChapter(QString("All chapters (%1)").arg(total), QString());
     for (const Chapter& c : m_manager->chapters()) {
         const auto it = counts.find(c.id);
         const int n = it == counts.end() ? 0 : it->second;
-        m_chapter->addItem(QString("%1 (%2)").arg(QString::fromStdString(c.title)).arg(n),
-                           QString::fromStdString(c.id));
+        addChapter(QString("%1 (%2)").arg(QString::fromStdString(c.title)).arg(n),
+                   QString::fromStdString(c.id));
     }
     const int idx = m_chapter->findData(previous);
     m_chapter->setCurrentIndex(idx >= 0 ? idx : 0);

@@ -7,16 +7,30 @@
 
 class QAction;
 class QApplication;
+class QComboBox;
+class QLabel;
 class QEvent;
+class QListWidgetItem;
+class QTableWidgetItem;
+class QTreeWidgetItem;
 class QWidget;
 
 namespace phy104 {
 
 enum class UiLanguage { English, Arabic };
 
+/// How LanguageManager::text() resolved a source string.
+enum class Lookup {
+    Exact,       ///< the catalog holds the string itself
+    CaseFolded,  ///< the catalog holds it with different letter case
+    Pattern,     ///< the catalog key with %1, %2 … placeholders matched
+    Fallback,    ///< the catalog has nothing: the word-level replacement ran
+};
+
 /// Small offline UI catalog and runtime language switch. Arabic uses a right-to-left layout;
 /// equations, symbols and numeric input remain unchanged.
 class LanguageManager final : public QObject {
+    Q_OBJECT
 public:
     static LanguageManager& instance();
 
@@ -24,8 +38,34 @@ public:
     UiLanguage language() const { return m_language; }
     bool isArabic() const { return m_language == UiLanguage::Arabic; }
     void setLanguage(UiLanguage language);
+
+    /// Translates an application-authored string. The generated catalog is consulted first; a
+    /// string it does not hold falls back to a word-level replacement, which is why student-authored
+    /// text must never be passed here. Mark the widget or item that shows it with setUserContent().
     QString text(const QString& source) const;
     void apply(QWidget* root);
+
+    /// Marks a widget or item as showing student-authored text (variable names, expressions, file
+    /// names, paths). The language walk leaves that text exactly as it is.
+    static void setUserContent(QWidget* widget);
+    static void setUserContent(QTableWidgetItem* item);
+    static void setUserContent(QListWidgetItem* item);
+    static void setUserContent(QComboBox* combo, int index);
+    static void setUserContent(QTreeWidgetItem* item, int column);
+
+    /// Shows an application-authored string in a label, translated now. The language walk keeps
+    /// translating the label on a language change, from the source string remembered here.
+    void setTranslatedText(QLabel* label, const QString& source);
+    /// The same for one combo item, for a page that rebuilds its items while the app runs.
+    void setTranslatedText(QComboBox* combo, int index, const QString& source);
+
+    /// Diagnostics and tests: called with every catalog key text() used (Exact, CaseFolded, Pattern)
+    /// and with the source string whenever the catalog had nothing and the fallback ran (Fallback).
+    void setLookupObserver(std::function<void(Lookup, const QString&)> observer);
+
+signals:
+    /// Emitted by setLanguage(), before the new language is applied to the widgets.
+    void languageChanged();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -33,6 +73,7 @@ protected:
 private:
     LanguageManager() = default;
     void applyLayoutDirection();
+    QString translateCatalog(const QString& source, bool* resolved = nullptr) const;
     void translateWidget(QWidget* widget);
     void translateAction(QAction* action);
     void translateValue(QObject* owner, const char* field, const QString& value,
@@ -41,6 +82,7 @@ private:
     QApplication* m_app = nullptr;
     UiLanguage m_language = UiLanguage::English;
     bool m_applying = false;
+    std::function<void(Lookup, const QString&)> m_lookupObserver;
 };
 
 } // namespace phy104

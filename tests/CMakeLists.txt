@@ -1,3 +1,12 @@
+# Translation catalog drift: assets/i18n/ar.json must be what tools/i18n/build_catalog.py generates
+# from assets/i18n/src/*.json, and no catalog key may be left without a reference in the sources.
+# Python is needed for this check only; the application build never runs the generator.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME i18n_catalog_drift
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/i18n/build_catalog.py --check)
+endif()
+
 add_executable(test_core test_core.cpp)
 target_link_libraries(test_core PRIVATE phy104_core)
 phy104_enable_warnings(test_core)

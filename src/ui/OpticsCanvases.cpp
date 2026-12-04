@@ -1398,7 +1398,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(a.right() - 20, a.top() + 18), QString::fromStdString(r.element).toUpper(), t.amber, 10, Qt::AlignRight);
     text(p, QPointF(20, a.bottom() - 34), QString(" ") + num(r.focalLength) + QString(" ") + num(r.backFocal) + " cm", t.muted, 10);
     text(p, QPointF(20, a.bottom() - 18), QString(" ") + num(in.thickness) + QString(" ") + num(in.diameter) + QString(" ") + QString::fromStdString(r.saClass), t.muted, 10);
-    text(p, QPointF(a.right() - 20, a.bottom() - 18), QString(" ") + num(h, 2) + " cm) vs paraxial focus", t.dim, 9, Qt::AlignRight);
+    text(p, QPointF(a.right() - 20, a.bottom() - 18), QString("marginal (h = ") + num(h, 2) + " cm) vs paraxial focus", t.dim, 9, Qt::AlignRight);
 }
 
 } // namespace phy104

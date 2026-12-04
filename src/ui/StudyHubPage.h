@@ -88,6 +88,8 @@ private:
     void showStudyMaterial(int row);
     void loadCurrentNote();
     void saveCurrentNote();
+    /// Sets the note caption. verbatim text (file names, store errors) is kept out of the language walk.
+    void setNoteStatus(const QString& text, bool verbatim = false);
 };
 
 } // namespace phy104
