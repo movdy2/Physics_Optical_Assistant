@@ -94,6 +94,49 @@ int main() {
     CHECK((ExpressionEvaluator::identifiers("na*sin(thetaa)=nb*sin(thetab)+2e3*pi") ==
            std::vector<std::string>{"na", "thetaa", "nb", "thetab"}));
 
+    // ---------- identifier scan: the same tokens the parser sees ----------
+    {
+        using Ids = std::vector<std::string>;
+        // names evaluate() resolves on its own are not variables: the unit suffixes and the constants
+        CHECK(ExpressionEvaluator::identifiers("550*nm + 2*mm + 3*um + 4*cm + 5*km + e*pi + 2e3") == Ids{});
+        CHECK(ExpressionEvaluator::isBuiltInName("nm") && ExpressionEvaluator::isBuiltInName("pi"));
+        CHECK(!ExpressionEvaluator::isBuiltInName("na") && !ExpressionEvaluator::isBuiltInName("sin"));
+        // the number scanner stops where strtod stops: "2n" is 2 followed by n, "2e3" is one number
+        CHECK((ExpressionEvaluator::identifiers("2n + 3e3*m") == Ids{"n", "m"}));
+        // a name followed by "(" is a call whatever it is called (the parser answers "Unknown function")
+        CHECK((ExpressionEvaluator::identifiers("sin(x) + foo(y) + z (w)") == Ids{"x", "y", "w"}));
+        // normalize() runs first, as in evaluate(): √x is sqrt(x), π is pi
+        CHECK(ExpressionEvaluator::identifiers("√x + 2π") == Ids{"x"});
+        CHECK((ExpressionEvaluator::identifiers("b + a + b") == Ids{"b", "a"}));   // first appearance, once each
+
+        // the scan may only report names the evaluator cannot resolve itself: supplying them as
+        // variables must not change the result
+        const auto sameWithoutVariables = [](const char* expr) {
+            VariableMap vars;
+            for (const auto& id : ExpressionEvaluator::identifiers(expr)) vars[id] = 0.7;
+            try { return near(ExpressionEvaluator::evaluate(expr, vars), ExpressionEvaluator::evaluate(expr), 1e-12); }
+            catch (const std::exception&) { return false; }
+        };
+        for (const char* expr : {"550*nm", "2e3", "e*pi", "sin(30)", "2*π", "1.5e-3*mm", "0x1p3*cm"})
+            CHECK(sameWithoutVariables(expr));
+        // and an expression that reports a variable cannot be evaluated without it
+        const auto errorOf = [](const char* expr) {
+            try { ExpressionEvaluator::evaluate(expr); } catch (const std::exception& e) { return std::string(e.what()); }
+            return std::string();
+        };
+        for (const char* expr : {"x*nm", "2n", "sin(y)+z", "foo(y)", "a+b"})
+            CHECK(!ExpressionEvaluator::identifiers(expr).empty() && !errorOf(expr).empty());
+        CHECK(errorOf("x*nm") == "Unknown variable 'x'");           // the unit suffix is not the missing name
+        CHECK(errorOf("z (2)") == "Unknown function 'z'");         // a call is a call even with a space
+        CHECK(errorOf("2n") == "Unexpected character 'n'");        // what the scan reports for "2n"
+
+        // SolverEngine::substitute shares the tokenizer
+        const std::map<std::string, std::string> shown{{"n", "1.5"}, {"x", "2"}};
+        CHECK(SolverEngine::substitute("2n*sin(x)", shown) == "21.5*sin(2)");     // "2n" is 2 then n
+        CHECK(SolverEngine::substitute("3e8*x + nm", shown) == "3e8*2 + nm");      // 3e8 is one number, nm stays
+        CHECK(SolverEngine::substitute("x (y)", shown) == "x (y)");                // a call is left alone
+    }
+
     // ---------- parsers: nesting cap (deep input used to overflow the stack and kill the process) ----------
     {
         const auto repeat = [](std::size_t n, const std::string& unit, const std::string& core, const std::string& tail) {

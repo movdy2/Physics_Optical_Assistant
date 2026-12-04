@@ -19,14 +19,35 @@ enum class AngleUnit { Radians, Degrees };
 /// Throws std::runtime_error with a readable message on bad input.
 class ExpressionEvaluator {
 public:
+    /// One piece of an expression, as the parser sees it.
+    enum class TokenKind {
+        Name,      // a variable or built-in name: "x", "pi", "nm"
+        Function,  // a name followed by "(": "sin(x)" - "sin" is the call, never a variable
+        Number,    // a numeric literal, read by the same strtod call the parser uses
+        Other      // any other single character, spaces included
+    };
+    struct Token {
+        TokenKind kind = TokenKind::Other;
+        std::string text;
+    };
+
     static double evaluate(const std::string& expression, const VariableMap& variables = {},
                            AngleUnit angleUnit = AngleUnit::Radians);
 
-    /// Variable names used in an expression, in order of first appearance
-    /// (function names and "pi" are not variables).
+    /// Splits an expression the way the parser does, without evaluating it. Numbers end where
+    /// strtod stops ("2e3" is one number, "2n" is 2 followed by the name n), and a name is a
+    /// Function when the next non-space character is "(".
+    static std::vector<Token> tokenize(const std::string& expression);
+
+    /// Variable names used in an expression, in order of first appearance. Names the evaluator
+    /// resolves on its own are left out: function names, the constants "pi" and "e" and the
+    /// unit suffixes "nm", "um", "mm", "cm" and "km".
     static std::vector<std::string> identifiers(const std::string& expression);
 
     static bool isFunctionName(const std::string& name);
+
+    /// True for the names evaluate() resolves without a variable: "pi", "e" and the unit suffixes.
+    static bool isBuiltInName(const std::string& name);
 
     /// Converts keyboard symbols (× ÷ − π √ [ ] { }) into plain ASCII.
     static std::string normalize(std::string text);
