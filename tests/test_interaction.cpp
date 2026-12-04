@@ -87,6 +87,8 @@
 #include <QTextEdit>
 #include <QTabWidget>
 #include <QTextFragment>
+#include <QTextImageFormat>
+#include <QTextList>
 #include <QToolButton>
 #include <algorithm>
 #include <cstdlib>
@@ -3261,6 +3263,49 @@ private slots:
         file.close();
         QCOMPARE(QString::fromStdString(m_app->context().log.lastExport().format), QString("PDF report"));
         QVERIFY(allLabelTexts(page).contains(QFileInfo(path).fileName()));
+    }
+    void reportPrintsTheFormulasAndPicturesOfTheNotes() {
+        const QString picture = m_tmp->path() + "/note-diagram.png";
+        QImage wide(760, 100, QImage::Format_ARGB32);
+        wide.fill(Qt::red);
+        QVERIFY(wide.save(picture));
+        m_app->context().setNotes(QStringLiteral(
+            "# Optics\n\n1. Snell: $n₁ sin θ₁ = n₂ sin θ₂$\n2. second step\n\n$$E = mc^2$$\n\n"
+            "![diagram](%1)\n\n![gone](no-such-file.png)\n\n$x = \\notacommand{y}$\n\n```\n$x$ stays code\n```\n").arg(picture));
+
+        goTo(m_app->exportPage);
+        m_app->exportPage->showPdfReport();
+        QApplication::processEvents();
+        auto* page = m_app->reportPage;
+        page->refreshPreview();
+        const QString html = page->html();
+        QVERIFY2(html.contains("img://latex-0\" width=\""), "the inline formula is not a sized picture");
+        QVERIFY2(html.contains("img://latex-1\" width=\""), "the display formula is not a sized picture");
+        QVERIFY2(html.contains("img://note-0\" width=\"380\" height=\"50\""), "the note picture was not fitted to the preview column");
+        QVERIFY2(!html.contains("img://note-1"), "a missing picture must not leave a broken image behind");
+        QVERIFY2(!html.contains("img://latex-2"), "a formula the renderer rejects must not leave a broken image behind");
+        QVERIFY(html.contains("<ol>") && html.contains("<pre style=\"font-family:monospace\">"));
+
+        QTextDocument* doc = page->preview()->document();
+        int images = 0, numbered = 0;
+        for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+            if (b.textList() && b.textList()->format().style() == QTextListFormat::ListDecimal) ++numbered;
+            for (auto it = b.begin(); !it.atEnd(); ++it)
+                if (it.fragment().charFormat().isImageFormat()) {
+                    const QTextImageFormat format = it.fragment().charFormat().toImageFormat();
+                    if (!format.name().startsWith("img://latex-") && !format.name().startsWith("img://note-")) continue;   // not from the notes
+                    const QVariant res = doc->resource(QTextDocument::ImageResource, QUrl(format.name()));
+                    QVERIFY2(!res.value<QImage>().isNull(), qPrintable("no image behind " + format.name()));
+                    QVERIFY(format.width() > 0 && format.height() > 0);
+                    ++images;
+                }
+        }
+        QCOMPARE(images, 3);                                                 // two formulas and one picture
+        QCOMPARE(numbered, 2);                                               // "1." and "2." stayed a numbered list
+        const QString plain = page->preview()->toPlainText();
+        QVERIFY2(!plain.contains("n₁ sin θ₁"), "the formula is still printed as raw Markdown");
+        QVERIFY(plain.contains("gone") && plain.contains("x = \\notacommand{y}") && plain.contains("$x$ stays code"));
+        m_app->context().setNotes("");
     }
 };
 
