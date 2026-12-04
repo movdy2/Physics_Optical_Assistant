@@ -2,7 +2,7 @@
 
 ## Arch Linux PKGBUILD
 
-`aur/` contains an Arch package recipe pinned to the upstream `v4.0.0` source tag. It is a repository recipe, not yet a published AUR listing. To build and install it from a checkout:
+`aur/` contains an Arch package recipe pinned to the upstream `v<pkgver>` source tag. It is a repository recipe, not yet a published AUR listing. To build and install it from a checkout:
 
 ```sh
 cd packaging/aur
