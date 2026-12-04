@@ -1,6 +1,8 @@
 #pragma once
 // JSON implementations of the repository interfaces declared in core/Repositories.h
 #include "Repositories.h"
+#include <QByteArray>
+#include <QJsonObject>
 #include <QMap>
 #include <QString>
 
@@ -81,6 +83,19 @@ bool saveStudyHubNotes(const QString& path, const QMap<QString, StudyHubNote>& n
 
 /// Current schema version for the ".phy" session JSON format.
 inline constexpr int kCurrentSessionFormatVersion = 7;
+
+/// In-memory session codec. The legacy ".phy" store and the SQLite user store share it, so a
+/// session is built and parsed without a temporary file, and one file never goes through two
+/// different codecs.
+QJsonObject sessionDocument(const SessionLog& log);
+/// The document as a ".phy" file body: indented UTF-8 JSON in the current schema.
+QByteArray sessionDocumentBytes(const SessionLog& log);
+/// Fills `log` from a document in the current schema (as produced by sessionDocument()).
+void sessionLogFromDocument(const QJsonObject& root, SessionLog& log);
+/// Parses and migrates a ".phy" document. `log` is left untouched when the document is rejected;
+/// `sourceVersion` receives the schema version the document was written with.
+bool decodeSessionDocument(const QByteArray& bytes, SessionLog& log, int* sourceVersion = nullptr,
+                           QString* error = nullptr);
 
 /// Legacy ".phy" session codec. Kept for backwards-compatible import/export and recovery;
 /// the application now uses SqliteUserStore as the writable session repository.
