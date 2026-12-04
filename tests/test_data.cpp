@@ -16,7 +16,9 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -34,6 +36,9 @@ static std::string full(double v) { std::ostringstream o; o << std::setprecision
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     Q_UNUSED(app);
+    // Nothing in this suite may touch the real user data: every standard location (the default
+    // preference and session databases included) goes to the test directory instead.
+    QStandardPaths::setTestModeEnabled(true);
     const QString dir = DATA_DIR;
     int failures = 0, solved = 0, skipped = 0;
     try {
@@ -874,12 +879,14 @@ int main(int argc, char* argv[]) {
 
         // ---- QSettings preference import, type preservation, and group path behavior ----
         {
-            QSettings legacy(QStringLiteral("PHY104"), QStringLiteral("PHY104OpticalAssistant"));
-            const QStringList preferenceKeys{"ui/theme", "ui/scale", "ui/language", "ui/lastPage", "ui/dark",
-                                             "ui/experimentState/Refraction & TIR/n1"};
-            QMap<QString, QVariant> oldPreferences;
-            for (const QString& key : preferenceKeys)
-                if (legacy.contains(key)) oldPreferences.insert(key, legacy.value(key));
+            // The import reads QSettings("PHY104", "PHY104OpticalAssistant"). The real store holds
+            // the user's theme, language and last page (the registry on Windows), so the test
+            // writes a temporary INI file and points the import at it: nothing real is read,
+            // written or restored, whatever happens in between.
+            QTemporaryDir settingsDirectory;
+            const QString legacyFile = settingsDirectory.filePath("legacy-preferences.ini");
+            SqliteSettings::setLegacySettingsPath(legacyFile);
+            QSettings legacy(legacyFile, QSettings::IniFormat);
             legacy.setValue("ui/theme", QStringLiteral("tokyo-night-dark"));
             legacy.setValue("ui/scale", QStringLiteral("125"));
             legacy.setValue("ui/language", QStringLiteral("ar"));
@@ -887,7 +894,10 @@ int main(int argc, char* argv[]) {
             legacy.setValue("ui/dark", false);
             legacy.setValue("ui/experimentState/Refraction & TIR/n1", 1.51);
             legacy.sync();
-            const QString settingsDatabase = QDir::tempPath() + "/phy104-settings-test-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".sqlite3";
+            expect(QFileInfo::exists(legacyFile) && legacy.fileName() == legacyFile &&
+                       QStandardPaths::writableLocation(QStandardPaths::AppDataLocation).contains(QStringLiteral("qttest")),
+                       "the legacy preferences and the standard locations are test files, not the user's own");
+            const QString settingsDatabase = settingsDirectory.filePath("settings.sqlite3");
             SqliteSettings::setDatabasePath(settingsDatabase);
             QString settingsError;
             const bool initialized = SqliteSettings::initialize(&settingsError);
@@ -991,11 +1001,6 @@ int main(int argc, char* argv[]) {
                        QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
                        "closing the shared connection discards an open scope and the next read reopens it");
             }
-            for (const QString& key : preferenceKeys) {
-                if (oldPreferences.contains(key)) legacy.setValue(key, oldPreferences.value(key));
-                else legacy.remove(key);
-            }
-            legacy.sync();
             {
                 const QString connection = QStringLiteral("malformed-preference-test-") +
                     QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -1015,10 +1020,13 @@ int main(int argc, char* argv[]) {
                        malformedPreferenceError.contains("ui/theme"),
                        "SQLite rejects a malformed stored preference instead of silently defaulting it");
             }
+            // Back to the defaults: nothing that follows may find a path to a deleted database
+            // or an import that reads a file this scope is about to remove.
             SqliteSettings::close();
-            QFile::remove(settingsDatabase);
-            QFile::remove(settingsDatabase + QStringLiteral("-wal"));
-            QFile::remove(settingsDatabase + QStringLiteral("-shm"));
+            SqliteSettings::setDatabasePath(QString());
+            SqliteSettings::setLegacySettingsPath(QString());
+            expect(!QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
+                       "the shared preference connection is closed when the test ends");
         }
 
         for (unsigned seed = 1; seed <= 25; ++seed) {   // 25 different random data sets
