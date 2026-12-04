@@ -5,6 +5,26 @@
 #include <cstdlib>
 
 namespace phy104::NumberFormat {
+namespace {
+
+// |value| = |mantissa| × 10^exponent with 1 ≤ |mantissa| < 10 for every finite, non-zero value.
+// Returns false for 0 and for inf/NaN, which never reach the int cast.
+bool normalize(double value, double& mantissa, int& exponent) {
+    if (!std::isfinite(value) || value == 0.0) return false;
+    exponent = static_cast<int>(std::floor(std::log10(std::fabs(value))));         // −324 … 308: inside int
+    mantissa = value / std::pow(10.0, exponent);
+    if (exponent >= -300) return true;                                             // 10^exponent is a normal double
+    // Below 1e-300, 10^exponent is subnormal or zero and the division loses the mantissa.
+    // Scale with frexp instead: |value| = fraction · 2ᵉ with fraction in [0.5, 1).
+    int binaryExponent = 0;
+    const double fraction = std::frexp(std::fabs(value), &binaryExponent);
+    const double powerOfTen = binaryExponent * std::log10(2.0);                    // |value| = fraction · 10^powerOfTen
+    exponent = static_cast<int>(std::floor(std::log10(fraction) + powerOfTen));
+    mantissa = std::copysign(fraction * std::pow(10.0, powerOfTen - exponent), value);   // 1 ≤ |mantissa| < 10
+    return true;
+}
+
+} // namespace
 
 std::string fixed(double value, int decimals) {
     char buffer[64];
@@ -26,27 +46,26 @@ std::string general(double value, int digits) {
 }
 
 std::string scientific(double value, int decimals) {
-    if (value == 0.0) return fixed(0.0, decimals);
-    int exponent = static_cast<int>(std::floor(std::log10(std::fabs(value))));
-    double mantissa = value / std::pow(10.0, exponent);
+    double mantissa = 0.0;
+    int exponent = 0;
+    if (!normalize(value, mantissa, exponent)) return fixed(value, decimals);      // "0.0000", "inf", "-inf", "nan"
     if (std::fabs(std::stod(fixed(mantissa, decimals))) >= 10.0) { mantissa /= 10.0; ++exponent; }   // 9.9996 -> 10.000
-    static const char* superscript[] = {"⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"};
-    std::string exp = exponent < 0 ? "⁻" : "";
-    for (char ch : std::to_string(std::abs(exponent))) exp += superscript[ch - '0'];
-    return fixed(mantissa, decimals) + std::string(" × 10") + exp;
+    return fixed(mantissa, decimals) + std::string(" × 10") + superscriptInt(exponent);
 }
 
 std::string superscriptInt(int value) {
     static const char* digits[] = {"⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"};
+    // Negate in unsigned arithmetic: std::abs(INT_MIN) is undefined.
+    const unsigned int magnitude = value < 0 ? 0u - static_cast<unsigned int>(value) : static_cast<unsigned int>(value);
     std::string out = value < 0 ? "⁻" : "";
-    for (char ch : std::to_string(std::abs(value))) out += digits[ch - '0'];
+    for (char ch : std::to_string(magnitude)) out += digits[ch - '0'];
     return out;
 }
 
 std::string scientificCompact(double value) {
-    if (value == 0.0) return "0";
-    int exponent = static_cast<int>(std::floor(std::log10(std::fabs(value))));
-    double mantissa = value / std::pow(10.0, exponent);
+    double mantissa = 0.0;
+    int exponent = 0;
+    if (!normalize(value, mantissa, exponent)) return general(value, 6);          // "0", "inf", "-inf", "nan"
     if (std::fabs(mantissa) >= 9.99995) { mantissa /= 10.0; ++exponent; }
     if (exponent == 0) return general(mantissa, 6);
     const std::string m = general(mantissa, 6);
