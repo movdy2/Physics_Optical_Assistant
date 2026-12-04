@@ -8,6 +8,7 @@
 #include "FieldIds.h"
 #include "FormulaManager.h"
 #include "NumberFormat.h"
+#include "ParseDepth.h"
 #include "SessionLog.h"
 #include "WaveExperiments.h"
 #include "ReportDocument.h"
@@ -92,6 +93,50 @@ int main() {
     }
     CHECK((ExpressionEvaluator::identifiers("na*sin(thetaa)=nb*sin(thetab)+2e3*pi") ==
            std::vector<std::string>{"na", "thetaa", "nb", "thetab"}));
+
+    // ---------- parsers: nesting cap (deep input used to overflow the stack and kill the process) ----------
+    {
+        const auto repeat = [](std::size_t n, const std::string& unit, const std::string& core, const std::string& tail) {
+            std::string text;
+            text.reserve(n * (unit.size() + tail.size()) + core.size());
+            for (std::size_t i = 0; i < n; ++i) text += unit;
+            text += core;
+            for (std::size_t i = 0; i < n; ++i) text += tail;
+            return text;
+        };
+        // true when fn() reports the nesting cap, with the limit in the message
+        const auto depthError = [](const char* what, auto&& fn) {
+            try { fn(); } catch (const std::runtime_error& e) {
+                return std::string(e.what()) == std::string(what) + " is nested too deeply (limit " +
+                                             std::to_string(kMaxParseDepth) + ")";
+            }
+            return false;
+        };
+        const std::size_t huge = 100000;                       // the input that used to segfault
+        CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "(", "1", ")")); }));
+        CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "sin(", "0", ")")); }));
+        CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "-", "1", "")); }));
+        CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "2^", "2", "")); }));
+        // the cap itself: one call plus kMaxParseDepth - 1 parentheses is the deepest accepted input
+        CHECK(near(ExpressionEvaluator::evaluate(repeat(kMaxParseDepth - 1, "(", "1", ")")), 1.0, 1e-12));
+        CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(kMaxParseDepth, "(", "1", ")")); }));
+        CHECK(near(ExpressionEvaluator::evaluate("2*(3+4)^2"), 98));   // ordinary expressions are unaffected
+
+        CHECK(depthError("LaTeX", [&] { EquationText::latexToExpression(repeat(huge, "{", "x", "}")); }));
+        CHECK(depthError("LaTeX", [&] { EquationText::latexToExpression(repeat(huge, "\\frac{1}{", "x", "}")); }));
+        CHECK(depthError("LaTeX", [&] { EquationText::latexToExpression(repeat(huge, "\\sin(", "x", ")")); }));   // sub-parser path
+        CHECK(EquationText::latexToExpression(repeat(kMaxParseDepth - 1, "{", "x", "}")) ==
+              repeat(kMaxParseDepth - 1, "(", "x", ")"));
+        CHECK(depthError("LaTeX", [&] { EquationText::latexToExpression(repeat(kMaxParseDepth, "{", "x", "}")); }));
+
+        CHECK(depthError("Expression", [&] { EquationText::expressionToLatex(repeat(huge, "(", "x", ")")); }));
+        CHECK(depthError("Expression", [&] { EquationText::expressionToLatex(repeat(huge, "-", "x", "")); }));
+        CHECK(depthError("Expression", [&] { EquationText::expressionToLatex(repeat(huge, "x^", "2", "")); }));
+        CHECK(EquationText::expressionToLatex(repeat(kMaxParseDepth - 1, "(", "x", ")")) ==
+              repeat(kMaxParseDepth - 1, "\\left(", "x", "\\right)"));
+        CHECK(depthError("Expression", [&] { EquationText::expressionToLatex(repeat(kMaxParseDepth, "(", "x", ")")); }));
+        CHECK(EquationText::expressionToLatex("n1*sin(theta1)") == "n_{1} \\sin\\left(\\theta_{1}\\right)");
+    }
 
     // ---------- formula engine ----------
     FakeConstants constants;
