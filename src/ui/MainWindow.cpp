@@ -566,6 +566,7 @@ void MainWindow::restoreLastPage() {
     constexpr int kFirstShiftedPage = 12;
     const int pageIndexSchema = settings.value(QStringLiteral("ui/lastPageSchema"), 0).toInt();
     if (pageIndexSchema < 1) {
+        const SqliteSettings::Transaction transaction(settings);   // the index and its schema marker move together
         if (last >= kFirstShiftedPage) {
             ++last;
             settings.setValue(QStringLiteral("ui/lastPage"), last);
@@ -577,6 +578,9 @@ void MainWindow::restoreLastPage() {
 
 void MainWindow::closeEvent(QCloseEvent* event) {
     SqliteSettings settings;
+    // One transaction for the last page and every experiment page: the whole state is committed
+    // once on close. Each page's saveState() is a savepoint inside it.
+    const SqliteSettings::Transaction transaction(settings);
     settings.setValue(QStringLiteral("ui/lastPage"), m_stack->currentIndex());
     // Persist every experiment page's bound field values so they survive a restart.
     for (int i = 0; i < m_stack->count(); ++i) {

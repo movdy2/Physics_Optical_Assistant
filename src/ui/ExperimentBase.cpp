@@ -72,6 +72,9 @@ ExperimentBase::Binding* ExperimentBase::find(const QString& id) {
 
 void ExperimentBase::saveState(SqliteSettings& settings) const {
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
+    // The version, every bound field and every control are one transaction: one commit for the
+    // page instead of one per key, and a page is never left half-saved.
+    const SqliteSettings::Transaction transaction(settings);
     settings.beginGroup(group);
     settings.setValue(QStringLiteral("stateVersion"), kStateVersion);
     for (const Binding& b : m_bindings) {
