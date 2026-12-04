@@ -635,11 +635,17 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     return out;
 }
 // ================================================================================ diffraction grating
+// d/λ sets how many orders exist (about 2·d/λ + 1). Past this bound the order list and the fan stop
+// being meaningful, and the count would no longer fit an int: the model refuses the input instead.
+constexpr double kMaxGratingRatio = 1000.0;
+
 std::vector<int> allowedGratingOrders(double linesPerCm, double lambdaNm, double incidenceDeg) {
     std::vector<int> orders;
     if (linesPerCm <= 0 || lambdaNm <= 0) return orders;
     const double d = 0.01 / linesPerCm, lam = lambdaNm * 1e-9, si = std::sin(incidenceDeg * kDeg);
-    const int limit = static_cast<int>(std::floor(2.0 * d / lam)) + 1;
+    const double ratio = d / lam;
+    if (!(ratio > 0.0 && ratio <= kMaxGratingRatio)) return orders;      // also catches inf and NaN
+    const int limit = static_cast<int>(std::floor(2.0 * ratio)) + 1;     // at most 2001
     for (int m = -limit; m <= limit; ++m)
         if (std::fabs(m * lam / d - si) <= 1.0 + 1e-12) orders.push_back(m);
     return orders;
@@ -664,20 +670,28 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     const std::string guardText = "Require N, λ > 0 and integer M ≥ 2. Reject selected m if |mλ/d| > 1; never evaluate asin outside its domain.";
     if (issues.empty()) {
         const double d = 0.01 / in.linesPerCm, lam = in.lambdaNm * 1e-9;
-        const double s = in.order * lam / d - std::sin(in.incidenceDeg * kDeg);
-        if (std::fabs(s) > 1.0) issues.push_back({FieldIds::order, "No real angle: |mλ/d| > 1.", "m"});
-        if (in.lambda2Nm > 0.0) {
-            const double lam2 = in.lambda2Nm * 1e-9;
-            const double s2 = in.order * lam2 / d - std::sin(in.incidenceDeg * kDeg);
-            if (std::fabs(s2) > 1.0) issues.push_back({FieldIds::wavelength, "No real angle for λ₂: |mλ₂/d| > 1.", "λ₂"});
+        const double ratio = d / lam;
+        // d/λ must stay inside the supported range, otherwise the order count overflows an int
+        // (d = 1e4 m at N = 1e-6 lines/cm) or is not a number at all (d = inf at N = 1e-320).
+        if (!(ratio > 0.0 && ratio <= kMaxGratingRatio)) {
+            issues.push_back({FieldIds::gratingDensity, "d/λ = " + num(ratio) + " is out of range: the model needs 0 < d/λ ≤ " + num(kMaxGratingRatio) + ". Raise N or lower λ.", "N"});
+        } else {
+            const double s = in.order * lam / d - std::sin(in.incidenceDeg * kDeg);
+            if (std::fabs(s) > 1.0) issues.push_back({FieldIds::order, "No real angle: |mλ/d| > 1.", "m"});
+            if (in.lambda2Nm > 0.0) {
+                const double lam2 = in.lambda2Nm * 1e-9;
+                const double s2 = in.order * lam2 / d - std::sin(in.incidenceDeg * kDeg);
+                if (std::fabs(s2) > 1.0) issues.push_back({FieldIds::wavelength, "No real angle for λ₂: |mλ₂/d| > 1.", "λ₂"});
+            }
         }
     }
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues, {std::string("N = ") + num(in.linesPerCm) + std::string(" lines/cm   λ = ") + num(in.lambdaNm) + " nm", std::string("m = ") + num(in.order) + std::string("   M = ") + num(in.slits), std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
-    const int m = static_cast<int>(std::lround(in.order));
+    const int m = static_cast<int>(std::lround(in.order));                // |m| ≤ 2·d/λ ≤ 2000 after the guard
     const double d = 0.01 / in.linesPerCm, lam = in.lambdaNm * 1e-9;
+    const double ratio = d / lam;                                         // 0 < d/λ ≤ kMaxGratingRatio
     const double sinIncidence = std::sin(in.incidenceDeg * kDeg);
     const double sinTheta = m * lam / d - sinIncidence;
     const double angle = std::asin(sinTheta) / kDeg;
@@ -755,10 +769,17 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     a.resultValue = (m == 0 ? fx(0.0) : NF::signedFixed(angle)) + "°";
     LcdRegister b;
     b.title = "PROPAGATING ORDERS";
+    // The same elision as the order table: a grating with hundreds of orders must not fill the register.
     std::string list;
-    for (std::size_t i = 0; i < orders.size(); ++i) list += (i ? ", " : "") + std::to_string(orders[i]);
+    if (orders.size() <= 2 * edge + 1) {
+        for (std::size_t i = 0; i < orders.size(); ++i) list += (i ? ", " : "") + std::to_string(orders[i]);
+    } else {
+        for (std::size_t i = 0; i < edge; ++i) list += (i ? ", " : "") + std::to_string(orders[i]);
+        list += std::string(", … ") + std::to_string(orders.size() - 2 * edge) + " more orders";
+        for (std::size_t i = orders.size() - edge; i < orders.size(); ++i) list += ", " + std::to_string(orders[i]);
+    }
     // At oblique incidence the bound is not |m| ≤ d/λ: the allowed range of m shifts with sin θᵢ.
-    b.lines = {in.incidenceDeg == 0 ? std::string("|m| ≤ floor(d/λ) = ") + std::to_string(static_cast<int>(std::floor(d / lam + 1e-9)))
+    b.lines = {in.incidenceDeg == 0 ? std::string("|m| ≤ floor(d/λ) = ") + std::to_string(static_cast<int>(std::floor(ratio + 1e-9)))
                                     : std::string("−1 ≤ mλ/d − sin θᵢ ≤ 1"),
                std::string("m = ") + list};
     b.resultLabel = "TOTAL ALLOWED PEAKS";

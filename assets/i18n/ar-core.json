@@ -100,6 +100,7 @@
   "The slit width sets the envelope and the separation sets the fine fringes: %1 fringes fit inside the central envelope, and the fringe at m = %2 is missing because it lands on the first slit minimum.": "يحدد عرض الشق الغلاف، بينما تحدد المسافة بين الشقين الأهداب الدقيقة: يقع %1 هدبًا داخل الغلاف المركزي، ويغيب الهدب عند m = %2 لوقوعه عند أول حد أدنى للشق.",
   "The order does not propagate: |mλ/d| > 1.": "لا تنتشر هذه الرتبة: |mλ/d| > 1.",
   "No real angle: |mλ/d| > 1.": "لا توجد زاوية حقيقية: |mλ/d| > 1.",
+  "d/λ = %1 is out of range: the model needs 0 < d/λ ≤ 1000. Raise N or lower λ.": "قيمة d/λ = %1 خارج النطاق: يتطلب النموذج 0 < d/λ ≤ 1000. ارفع قيمة N أو اخفض قيمة λ.",
   "No first minimum: λ/a > 1.": "لا يوجد حد أدنى أول: λ/a > 1.",
   "At β = 0 use the limit I/I₀ = 1, not 0/0. A real first minimum needs λ/a ≤ 1.": "عند β = 0، استخدم النهاية I/I₀ = 1 بدلًا من 0/0. ويتطلب وجود الحد الأدنى الأول λ/a ≤ 1.",
   "Dark fringes are almost evenly spaced on the screen: y₁ = %1 mm. The central lobe is twice as wide as a side lobe, and the side maxima sit at 1.43 θ₁, 2.46 θ₁, …": "تتوزع الأهداب المظلمة على الشاشة بتباعد شبه منتظم: y₁ = %1 mm. ويبلغ عرض الفص المركزي ضعف عرض الفص الجانبي، وتقع العظمى الجانبية عند 1.43 θ₁ و2.46 θ₁، …",
