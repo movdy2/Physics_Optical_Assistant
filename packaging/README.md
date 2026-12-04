@@ -9,7 +9,7 @@ cd packaging/aur
 makepkg -si
 ```
 
-The application data is installed beside the executable because the app resolves its built-in database relative to the executable path. The release source has no project-level `LICENSE` file yet, so the recipe marks the license as `unknown`; resolve the upstream licensing before publishing this recipe to the AUR.
+The application data is installed beside the executable because the app resolves its built-in database relative to the executable path. The recipe declares `GPL-3.0-only`, the license of the `LICENSE` file in the repository root.
 
 ## Flatpak
 
