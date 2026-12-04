@@ -299,11 +299,14 @@ static void testWaveInterference() {
     }
 
     // Edge cases: orders at or beyond grazing incidence have no finite screen position.
+    // The answer is NaN ("not defined"), not 0.0, which used to look like the central fringe.
     {
         double atGrazing = fringePositionExact(1, 250e-6, 1.5, 0.25e-3);
         double beyondGrazing = fringePositionExact(500, 600e-9, 1.5, 0.25e-3);
-        CHECK(near(atGrazing, 0.0));
-        CHECK(near(beyondGrazing, 0.0));
+        CHECK(std::isnan(atGrazing));
+        CHECK(std::isnan(beyondGrazing));
+        CHECK(std::isnan(fringePositionExact(1, 600e-9, 1.5, 0.0)));
+        CHECK(std::isnan(fringePositionExact(1, std::numeric_limits<double>::quiet_NaN(), 1.5, 0.25e-3)));
     }
 
     // ---- relativeIntensity: I = cos²(π d sinθ / λ), sinθ = y/sqrt(y²+L²) ----
@@ -344,13 +347,16 @@ static void testWaveInterference() {
         CHECK(near(env, 0.0, 1e-6));
     }
 
-    // Edge case: slitWidth <= 0 or λ * R == 0 → return 1.0 (guarded)
+    // Edge case: no slit, no wavelength or no screen distance → NaN. 1.0 used to claim a fully
+    // bright envelope where there is no pattern at all.
     {
-        double env = singleSlitEnvelope(1.0, 600e-9, 1.5, 0.0);
-        CHECK(near(env, 1.0));
-
-        double env2 = singleSlitEnvelope(1.0, 0.0, 1.5, 0.1e-3);
-        CHECK(near(env2, 1.0));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, 600e-9, 1.5, 0.0)));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, 600e-9, 1.5, -0.1e-3)));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, 0.0, 1.5, 0.1e-3)));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, 600e-9, 0.0, 0.1e-3)));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, 600e-9, -1.5, 0.1e-3)));
+        CHECK(std::isnan(singleSlitEnvelope(std::numeric_limits<double>::quiet_NaN(), 600e-9, 1.5, 0.1e-3)));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, std::numeric_limits<double>::infinity(), 1.5, 0.1e-3)));
     }
 
     // ---- relativeIntensityUnequal: I = I1 + I2 + 2√(I1I₂)cos(δ) ----
@@ -760,6 +766,94 @@ static void testPhotometry() {
 }
 
 // ============================================================================
+// 8. Model-layer validation: non-finite inputs and out-of-domain arguments
+// ============================================================================
+static void testModelLayerValidation() {
+    std::cout << "--- Model-layer validation ---\n";
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    // ---- PhysicsCalculator: NaN and ±inf never pass a `<= 0` test, so they are rejected explicitly ----
+    {
+        for (double bad : {nan, inf, -inf}) {
+            CHECK(!refraction(bad, 1.5, 30.0).valid);
+            CHECK(!refraction(1.0, bad, 30.0).valid);
+            CHECK(!refraction(1.0, 1.5, bad).valid);
+            CHECK(!fresnelReflectance(bad, 1.5, 30.0).tir && std::isnan(fresnelReflectance(bad, 1.5, 30.0).R));
+            CHECK(!criticalAngleDeg(bad, 1.0).has_value());
+            CHECK(!criticalAngleDeg(1.5, bad).has_value());
+            CHECK(!refractiveIndex(bad, 1.0).has_value());
+            CHECK(!prism(bad, 1.0, 60.0, 45.0).valid);
+            CHECK(!prism(1.5, bad, 60.0, 45.0).valid);
+            CHECK(!prism(1.5, 1.0, bad, 45.0).valid);
+            CHECK(!prism(1.5, 1.0, 60.0, bad).valid);
+            CHECK(!minimumDeviationDeg(bad, 1.0, 60.0).has_value());
+            CHECK(!minimumDeviationIncidenceDeg(1.5, 1.0, bad).has_value());
+            CHECK(!indexFromMinimumDeviation(bad, 60.0).has_value());
+            CHECK(!indexFromMinimumDeviation(37.0, bad).has_value());
+            CHECK(std::isnan(cauchyIndex(1.5, 0.004, bad)));
+            CHECK(std::isnan(cauchyIndex(bad, 0.004, 589.3)));
+            CHECK(!imageFormation(bad, 10.0).valid);
+            CHECK(!imageFormation(30.0, bad).valid);
+            CHECK(std::isnan(fringeSpacing(bad, 1.5, 0.25e-3)));
+            CHECK(std::isnan(fringePosition(2, 600e-9, bad, 0.25e-3)));
+            CHECK(std::isnan(relativeIntensity(0.0, 600e-9, 1.5, bad)));
+            CHECK(std::isnan(relativeIntensityUnequal(0.0, 600e-9, 1.5, 0.25e-3, bad)));
+        }
+        // valid inputs are untouched
+        CHECK(refraction(1.0, 1.5, 30.0).valid && near(refraction(1.0, 1.5, 30.0).refractedDeg, 19.4712, 1e-4));
+        CHECK(near(fresnelReflectance(1.0, 1.5, 30.0).R, 0.04154, 1e-4));      // (Rs + Rp)/2 at 30°
+        CHECK(near(*indexFromMinimumDeviation(37.1808, 60.0), 1.5, 1e-4));
+        CHECK(near(cauchyIndex(1.4879057, 0.0042, 589.3), 1.5, 1e-5));
+        CHECK(imageFormation(30.0, 10.0).valid && near(imageFormation(30.0, 10.0).imageDistance, 15.0));
+        CHECK(near(fringeSpacing(600e-9, 1.5, 0.25e-3), 0.0036, 1e-9));
+    }
+
+    // ---- indexFromMinimumDeviation: a prism needs 0° < A < 180°, and the index must be positive ----
+    {
+        CHECK(!indexFromMinimumDeviation(37.0, 0.0).has_value());        // sin(A/2) = 0: division by zero
+        CHECK(!indexFromMinimumDeviation(37.0, -60.0).has_value());
+        CHECK(!indexFromMinimumDeviation(37.0, 180.0).has_value());     // parallel faces
+        CHECK(!indexFromMinimumDeviation(37.0, 200.0).has_value());
+        CHECK(!indexFromMinimumDeviation(320.0, 60.0).has_value());     // sin((A + δ)/2) < 0
+        CHECK(!indexFromMinimumDeviation(-120.0, 60.0).has_value());    // sin((A + δ)/2) = 0
+        CHECK(indexFromMinimumDeviation(0.0, 60.0).has_value());        // δmin = 0: grazing, n = 1
+        CHECK(near(*indexFromMinimumDeviation(0.0, 60.0), 1.0, 1e-12));
+    }
+
+    // ---- cauchyIndex: B/λ² has a pole at λ = 0 ----
+    {
+        CHECK(std::isnan(cauchyIndex(1.5, 0.004, 0.0)));
+        CHECK(std::isnan(cauchyIndex(1.5, 0.004, -589.3)));
+        CHECK(std::isnan(ThickLens::cauchyIndex(1.5, 0.004, 0.0)));
+        CHECK(std::isnan(ThickLens::cauchyIndex(1.5, 0.004, nan)));
+        CHECK(near(ThickLens::cauchyIndex(1.5, 0.004, 589.3), cauchyIndex(1.5, 0.004, 589.3), 1e-12));
+    }
+
+    // ---- ThickLens::analyse: every parameter must be finite ----
+    {
+        ThickLensInput base;
+        base.n = 1.5; base.nMedium = 1.0; base.r1 = 10.0; base.r2 = -10.0;
+        base.thickness = 2.0; base.diameter = 5.0; base.objectDistance = 30.0;
+        CHECK(ThickLens::analyse(base).valid);
+        for (double bad : {nan, inf, -inf}) {
+            ThickLensInput in = base; in.n = bad;          CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.nMedium = bad;                   CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.thickness = bad;                 CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.diameter = bad;                  CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.objectDistance = bad;            CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.r1 = bad;                        CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.r2 = bad;                        CHECK(!ThickLens::analyse(in).valid);
+            CHECK(ThickLens::imageCurve(in).empty());
+        }
+        ThickLensInput in = base; in.n = nan;
+        const auto r = ThickLens::analyse(in);
+        CHECK(!r.valid && r.error == "Every lens parameter must be a finite number.");
+        CHECK(ThickLens::thinLensImage(nan, 10.0) == 0.0 && ThickLens::thinLensImage(30.0, inf) == 0.0);
+    }
+}
+
+// ============================================================================
 // main
 // ============================================================================
 int main() {
@@ -770,6 +864,7 @@ int main() {
     testGrating();
     testMichelson();
     testPhotometry();
+    testModelLayerValidation();
 
     if (g_failures == 0) {
         std::cout << "\nAll physics tests PASSED.\n";

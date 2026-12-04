@@ -7,7 +7,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <string>
@@ -155,7 +154,7 @@ private:
         double r = std::fmod(d, 180.0);
         if (r < 0) r += 180.0;
         if (r == 0.0) return 0.0;
-        if (r == 90.0) return std::numeric_limits<double>::quiet_NaN();
+        if (r == 90.0) throw std::runtime_error("tan is undefined (division by zero)");   // 90° + k·180°
         return std::tan(r * std::numbers::pi / 180.0);
     }
     static double toDeg(double rad) { return rad * 180.0 / std::numbers::pi; }
@@ -178,7 +177,7 @@ private:
         return x;
     }
 
-    double callFunction(const std::string& f, double x) const {
+    double applyFunction(const std::string& f, double x) const {
         const bool deg = m_unit == AngleUnit::Degrees;
         if (f == "sin")  return deg ? sinDeg(x) : std::sin(x);
         if (f == "cos")  return deg ? cosDeg(x) : std::cos(x);
@@ -186,7 +185,12 @@ private:
         if (f == "sec")  return guardSecCsc((deg ? cosDeg(x) : std::cos(x)), "sec");
         if (f == "csc")  return guardSecCsc((deg ? sinDeg(x) : std::sin(x)), "csc");
         if (f == "cot") {
-            const double t = (deg ? tanDeg(x) : std::tan(x));
+            if (deg) {                                  // cos/sin keeps the exact values at multiples of 90°
+                const double s = sinDeg(x);
+                if (std::fabs(s) < 1e-15) throw std::runtime_error("cot is undefined (division by zero)");
+                return cosDeg(x) / s;
+            }
+            const double t = std::tan(x);
             if (std::fabs(t) < 1e-15) throw std::runtime_error("cot is undefined (division by zero)");
             return 1.0 / t;
         }
@@ -206,6 +210,14 @@ private:
         if (f == "round") return std::round(x);
         if (f == "sgn")  return x > 0 ? 1.0 : (x < 0 ? -1.0 : 0.0);
         throw std::runtime_error(std::string("Unknown function '") + f + "'");
+    }
+
+    /// No function hands back a NaN or an infinity: a pole (tan 90°), an argument outside the
+    /// domain (sin of infinity) and an overflow (exp 1000) all raise a readable error instead.
+    double callFunction(const std::string& f, double x) const {
+        const double result = applyFunction(f, x);
+        if (!std::isfinite(result)) throw std::runtime_error(f + " is not finite for this argument");
+        return result;
     }
 };
 
