@@ -123,6 +123,7 @@ DataSeries thickLensSweep(const ThickLensInput& in);        // dₒ, dᵢ, m (pr
 struct LinearFit {
     double slope = 0, intercept = 0, r2 = 0;
     double slopeUncertainty = 0, interceptUncertainty = 0, chiSquared = 0; // OLS stores the residual sum of squares
+    double reducedChiSquared = std::numeric_limits<double>::quiet_NaN();  // χ²/ν of a weighted fit; NaN for OLS and for ν ≤ 0
     int degreesOfFreedom = 0;
     bool weighted = false;
     bool ok = false;
