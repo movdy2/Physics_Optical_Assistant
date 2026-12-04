@@ -2374,6 +2374,26 @@ private slots:
         lab->source()->setPlainText("\\frac{1}");
         QTRY_VERIFY_WITH_TIMEOUT(!lab->parsed(), 2000);                              // syntax error is reported, not a crash
     }
+    void equationLabSavesTypedEquationsAfterAPause() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        const QString first = "r_m = \\sqrt{\\frac{m\\lambda R}{n}}";
+        const QString second = "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}";
+        lab->source()->setPlainText(first + "\n" + second);
+        QCOMPARE(m_app->context().log.equations().size(), std::size_t{2});      // in memory at once
+        QVERIFY(m_app->context().equationsSavePending());                       // ... and written after a pause, not per keystroke
+        QVERIFY(m_app->context().saveSession());                                // Ctrl+S, a run or the notes write them now and cancel the pending write
+        QVERIFY(!m_app->context().equationsSavePending());
+        lab->source()->setPlainText(second + "\n" + first);                     // a later edit is debounced again
+        QVERIFY(m_app->context().equationsSavePending());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_app->context().equationsSavePending(), 10000);
+        App second(App::Paths{DATA_DIR, sessionFile()});                        // nothing else saved the session in between
+        const std::vector<std::string> stored = second.context().log.equations();
+        QCOMPARE(stored.size(), std::size_t{2});
+        QCOMPARE(QString::fromStdString(stored[0]), second);
+        QCOMPARE(QString::fromStdString(stored[1]), first);
+        QCOMPARE(second.equationLab->source()->toPlainText(), second + "\n" + first);   // the restored page shows them again
+    }
     void scientificKeyboardWorksLikeTheDesign() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
