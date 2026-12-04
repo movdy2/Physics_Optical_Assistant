@@ -104,7 +104,7 @@ jobs:
         run: |
           log=ctest.log
           [ -f "$log" ] || exit 0
-          grep -aE "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test #[0-9]+: .*Failed|The following tests FAILED|Errors while running CTest" "$log" | head -30 | while read -r line; do
+          grep -aE "FAIL:|FAIL!|QFATAL|Segmentation|SegFault|Aborted|Test #[0-9]+: .*Failed|^ *[0-9]+ - .*\((Failed|SEGFAULT|Timeout|Not Run|Subprocess aborted|Exception.*)\)|The following tests FAILED|Errors while running CTest" "$log" | head -30 | while read -r line; do
             echo "::error title=failing test::${line}"
           done
 
@@ -164,24 +164,38 @@ jobs:
           exit "$test_status"
 
       # TEMPORARY: symbolized backtrace of the interaction-suite crash (removed once the crash is fixed)
-      - name: Diagnose the interaction crash under gdb
+      - name: Diagnose the interaction crash
         if: failure()
         env:
           QT_QPA_PLATFORM: offscreen
-          ASAN_OPTIONS: detect_leaks=0:handle_segv=0:handle_sigbus=0:handle_sigfpe=0:handle_sigill=0:allow_user_segv_handler=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
-          if ! command -v gdb > /dev/null; then
-            echo "::error title=gdb backtrace::gdb is not installed on this runner"
-            exit 0
-          fi
-          gdb -batch -ex run -ex "bt 30" --args ./build-sanitized/tests/test_interaction backupUserDataWritesARestorableSnapshot > gdb.log 2>&1 || true
+          sudo apt-get install -y --no-install-recommends gdb
+          test=./build-sanitized/tests/test_interaction
+          # 1. the slow unwinder reports the stack of a fatal signal without frame pointers
+          ASAN_OPTIONS="detect_leaks=0:halt_on_error=1:fast_unwind_on_fatal=0" \
+            "$test" backupUserDataWritesARestorableSnapshot > asan-single.log 2>&1 || true
+          {
+            grep -aE "ERROR: AddressSanitizer|Program received signal|Received signal|Totals:" asan-single.log | head -2
+            grep -aE "^    #[0-9]+ " asan-single.log | head -24
+          } | while IFS= read -r line; do
+            line="${line//'%'/'%25'}"
+            echo "::error title=ASan slow-unwinder backtrace::$line"
+          done
+          # 2. gdb: the stack and the register state at the faulting instruction
+          run_gdb() {
+            ASAN_OPTIONS="detect_leaks=0:handle_segv=0:handle_sigbus=0:handle_sigfpe=0:handle_sigill=0:allow_user_segv_handler=1" \
+              gdb -batch -ex run -ex "bt 40" -ex "info registers rax rbx rcx rdx rsi rdi rbp rsp" \
+              --args "$@" > gdb.log 2>&1 || true
+          }
+          run_gdb "$test" backupUserDataWritesARestorableSnapshot
           if ! grep -aqE "SIGSEGV|SIGABRT|received signal" gdb.log; then
-            gdb -batch -ex run -ex "bt 30" --args ./build-sanitized/tests/test_interaction > gdb.log 2>&1 || true
+            run_gdb "$test"
           fi
           {
             grep -aE "Program received signal|Received signal" gdb.log | head -2
-            grep -aE "^#[0-9]+ " gdb.log | head -8
+            grep -aE "^#[0-9]+ " gdb.log | head -20
+            grep -aE "^(rax|rbx|rcx|rdx|rsi|rdi|rbp|rsp) " gdb.log | head -8
           } | while IFS= read -r line; do
             line="${line//'%'/'%25'}"
             echo "::error title=gdb backtrace::$line"
