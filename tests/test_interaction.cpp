@@ -264,6 +264,9 @@ private slots:
         m_tmp = std::make_unique<QTemporaryDir>();
         QVERIFY2(m_tmp->isValid(), "could not create an isolated interaction-test directory");
         SqliteSettings::setDatabasePath(databaseFile());
+        // The one-time import of the legacy preferences must not read the user's own store (the
+        // registry on Windows, ~/.qttest on Unix): give it an empty file inside the test directory.
+        SqliteSettings::setLegacySettingsPath(m_tmp->filePath(QStringLiteral("legacy-preferences.ini")));
         LanguageManager::instance().setLanguage(UiLanguage::English);
         ThemeManager::setUiScaleMode(QStringLiteral("auto"));
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
@@ -275,6 +278,8 @@ private slots:
     void cleanup() {
         m_app.reset();
         SqliteSettings::close();   // release the shared preferences connection before the directory is removed
+        SqliteSettings::setDatabasePath(QString());
+        SqliteSettings::setLegacySettingsPath(QString());
         m_tmp.reset();
     }
     void cleanupTestCase() { m_app.reset(); }
