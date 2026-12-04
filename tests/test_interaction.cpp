@@ -2387,12 +2387,12 @@ private slots:
         lab->source()->setPlainText(second + "\n" + first);                     // a later edit is debounced again
         QVERIFY(m_app->context().equationsSavePending());
         QTRY_VERIFY_WITH_TIMEOUT(!m_app->context().equationsSavePending(), 10000);
-        App second(App::Paths{DATA_DIR, sessionFile()});                        // nothing else saved the session in between
-        const std::vector<std::string> stored = second.context().log.equations();
+        App restarted(App::Paths{DATA_DIR, sessionFile()});                     // nothing else saved the session in between
+        const std::vector<std::string> stored = restarted.context().log.equations();
         QCOMPARE(stored.size(), std::size_t{2});
         QCOMPARE(QString::fromStdString(stored[0]), second);
         QCOMPARE(QString::fromStdString(stored[1]), first);
-        QCOMPARE(second.equationLab->source()->toPlainText(), second + "\n" + first);   // the restored page shows them again
+        QCOMPARE(restarted.equationLab->source()->toPlainText(), second + "\n" + first);   // the restored page shows them again
     }
     void scientificKeyboardWorksLikeTheDesign() {
         goTo(m_app->equationLab);
