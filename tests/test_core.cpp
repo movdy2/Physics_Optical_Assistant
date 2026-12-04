@@ -1084,6 +1084,56 @@ int main() {
         CHECK(markdownToHtml("use `Ans` here") == "<p>use <span style=\"font-family:monospace\">Ans</span> here</p>");
         CHECK(markdownToHtml("a < b") == "<p>a &lt; b</p>");
         CHECK(markdownToHtml("") .empty());
+
+        // the Notes preview renders ordered lists, code fences, formulas and pictures; the report must too
+        CHECK(markdownToHtml("1. a\n2. b") == "<ol><li>a</li><li>b</li></ol>");
+        CHECK(markdownToHtml("3. c\n4. d") == "<ol start=\"3\"><li>c</li><li>d</li></ol>");
+        CHECK(markdownToHtml("1. a\n- b\n+ c\n\ntext") == "<ol><li>a</li></ol><ul><li>b</li><li>c</li></ul><p>text</p>");
+        CHECK(markdownToHtml("2.5 nm is not a list") == "<p>2.5 nm is not a list</p>");
+        CHECK(markdownToHtml("```\n$n$ & `x`\n```") == "<pre style=\"font-family:monospace\">$n$ &amp; `x`</pre>");
+        CHECK(markdownToHtml("```\nunterminated") == "<pre style=\"font-family:monospace\">unterminated</pre>");
+
+        NoteResources snellNotes;
+        CHECK(markdownToHtml("Snell: $n₁ sin θ₁ = n₂ sin θ₂$ and \\(x + 1\\) and **$y$**", &snellNotes)
+              == "<p>Snell: <img src=\"img://latex-0\" alt=\"n₁ sin θ₁ = n₂ sin θ₂\"> and <img src=\"img://latex-1\" alt=\"x + 1\"> and <b><img src=\"img://latex-2\" alt=\"y\"></b></p>");
+        CHECK((snellNotes.formulas == std::vector<std::string>{"n₁ sin θ₁ = n₂ sin θ₂", "x + 1", "y"}));
+        CHECK(snellNotes.formulaTag(1, 120, 24) == "<img src=\"img://latex-1\" width=\"120\" height=\"24\" alt=\"x + 1\">");
+        CHECK(snellNotes.formulaText(1) == "<span style=\"font-family:monospace\">x + 1</span>");
+        CHECK(markdownToHtml("$$E = mc^2$$", &snellNotes) == "<p style=\"text-align:center; margin:6pt 0\"><img src=\"img://latex-3\" alt=\"E = mc^2\"></p>");
+        CHECK(snellNotes.formulas.back() == "E = mc^2");
+        CHECK(markdownToHtml("cost $5 and $6", &snellNotes) == "<p>cost $5 and $6</p>");          // the Notes preview leaves these alone too
+        CHECK(markdownToHtml("`$x$` stays code", &snellNotes) == "<p><span style=\"font-family:monospace\">$x$</span> stays code</p>");
+        CHECK(snellNotes.formulas.size() == 4);
+
+        NoteResources pictures;
+        CHECK(markdownToHtml("![diagram](figures/one.png) ![](two.png) ![t](a.png \"title\")", &pictures)
+              == "<p><img src=\"img://note-0\" alt=\"diagram\"> <img src=\"img://note-1\" alt=\"image\"> <img src=\"img://note-2\" alt=\"t\"></p>");
+        CHECK((pictures.imageSources == std::vector<std::string>{"figures/one.png", "two.png", "a.png"}));
+        CHECK((pictures.imageAlts == std::vector<std::string>{"diagram", "", "t"}));
+        CHECK(pictures.imageTag(0, 300, 200) == "<img src=\"img://note-0\" width=\"300\" height=\"200\" alt=\"diagram\">");
+        CHECK(pictures.imageText(0) == "diagram" && pictures.imageText(1) == "two.png");
+        CHECK(markdownToHtml("![a \"q\" <b>](x.png)", &pictures) == "<p><img src=\"img://note-3\" alt=\"a &quot;q&quot; &lt;b&gt;\"></p>");
+
+        // without a place to attach the pictures, formulas and images stay as written
+        CHECK(markdownToHtml("$x$ and ![alt](a.png)") == "<p>$x$ and ![alt](a.png)</p>");
+
+        // reportHtml collects what the notes reference, and nothing when the notes are switched off
+        ReportContent formulaNotes;
+        formulaNotes.notes = "# Optics\n\n$$E = mc^2$$\n\n1. $n₁ sin θ₁$\n2. ![missing](no-such.png)";
+        NoteResources collected;
+        const std::string withFormulas = reportHtml(formulaNotes, o, &collected);
+        CHECK((collected.formulas == std::vector<std::string>{"E = mc^2", "n₁ sin θ₁"}));
+        CHECK((collected.imageSources == std::vector<std::string>{"no-such.png"}));
+        CHECK(withFormulas.find("<h3>Optics</h3>") != std::string::npos);
+        CHECK(withFormulas.find("<p style=\"text-align:center; margin:6pt 0\"><img src=\"img://latex-0\" alt=\"E = mc^2\"></p>") != std::string::npos);
+        CHECK(withFormulas.find("<ol><li><img src=\"img://latex-1\" alt=\"n₁ sin θ₁\"></li><li><img src=\"img://note-0\" alt=\"missing\"></li></ol>") != std::string::npos);
+        CHECK(withFormulas.find(collected.formulaTag(0)) != std::string::npos && withFormulas.find(collected.imageTag(0)) != std::string::npos);
+        NoteResources skipped;
+        ReportOptions withoutNotes = o;
+        withoutNotes.notes = false;
+        reportHtml(formulaNotes, withoutNotes, &skipped);
+        CHECK(skipped.formulas.empty() && skipped.imageSources.empty());
+        CHECK(reportHtml(formulaNotes, o).find("img://latex-0") == std::string::npos);         // no resources: the Markdown is left alone
         CHECK(reportFileStem("2026-11-13") == "PHY104_report_2026-11-13" && reportFileStem("") == "PHY104_report");
         CHECK(reportImageKey("chart", "Newton's Rings") == "img://chart-newton-s-rings");
     }
