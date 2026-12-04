@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc='Offline optics lab and study companion for PHY104'
 arch=('x86_64')
 url='https://github.com/movdy2/Physics_Optical_Assistant'
-license=('unknown') # The upstream repository currently does not publish a project license.
+license=('GPL-3.0-only')
 depends=('gcc-libs' 'qt6-base' 'qt6-svg' 'mesa' 'fontconfig' 'freetype2' 'harfbuzz' 'libglvnd' 'libxkbcommon')
 makedepends=('cmake' 'ninja')
 source=("${pkgname}::git+https://github.com/movdy2/Physics_Optical_Assistant.git#tag=v${pkgver}")
