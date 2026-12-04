@@ -33,36 +33,11 @@ jobs:
       - name: Verify standalone Lua diagram generator
         run: |
           test ! -e tools/make_diagrams.py
+          test ! -e tools/i18n/build_catalog.py
           generated="$RUNNER_TEMP/diagrams"
           mkdir -p "$generated"
           lua5.4 tools/make_diagrams.lua "$generated"
-          python3 - "$generated" <<'PY'
-          from pathlib import Path
-          import sys
-          import xml.etree.ElementTree as ET
-
-          generated = Path(sys.argv[1])
-          assets = Path("assets/diagrams")
-          outputs = sorted(generated.glob("*.svg"))
-          tracked = sorted(assets.glob("*.svg"))
-          generated_assets = [p for p in tracked if p.name != "photometry.svg"]
-          if len(outputs) != 13 or [p.name for p in outputs] != [p.name for p in generated_assets]:
-              raise SystemExit("Expected 13 Lua outputs matching generator-managed diagrams")
-          ns = "{http://www.w3.org/2000/svg}"
-          for output, asset in zip(outputs, generated_assets):
-              root = ET.parse(output).getroot()
-              title = root.find(ns + "title")
-              desc = root.find(ns + "desc")
-              if (root.tag != ns + "svg" or title is None or desc is None
-                      or title.get("id") != "diagram-title" or desc.get("id") != "diagram-description"
-                      or root.get("role") != "img"):
-                  raise SystemExit(f"{output} is missing accessible SVG metadata")
-              if root.get("shape-rendering") != "geometricPrecision":
-                  raise SystemExit(f"{output} is missing high-quality rendering settings")
-              if output.read_bytes() != asset.read_bytes():
-                  raise SystemExit(f"{asset} is stale; regenerate with tools/make_diagrams.lua")
-          print(f"Validated {len(outputs)} reproducible SVG diagrams")
-          PY
+          lua5.4 tools/check_diagrams.lua "$generated"
 
       - name: Build
         id: build
@@ -72,17 +47,7 @@ jobs:
 
       - name: Annotate compiler warnings
         if: always()
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          log = Path("build.log")
-          if log.exists():
-              warnings = list(dict.fromkeys(line.strip() for line in log.read_text(errors="replace").splitlines()
-                                            if "warning:" in line))
-              if warnings:
-                  message = " | ".join(warnings).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                  print(f"::warning title=compiler warnings::{message}")
-          PY
+        run: lua5.4 tools/annotate_warnings.lua build.log
 
       - name: Verify install tree for distro and Flatpak packaging
         run: |

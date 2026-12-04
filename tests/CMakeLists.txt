@@ -1,10 +1,13 @@
-# Translation catalog drift: assets/i18n/ar.json must be what tools/i18n/build_catalog.py generates
+# Translation catalog drift: assets/i18n/ar.json must be what tools/i18n/build_catalog.lua generates
 # from assets/i18n/src/*.json, and no catalog key may be left without a reference in the sources.
-# Python is needed for this check only; the application build never runs the generator.
-find_package(Python3 COMPONENTS Interpreter QUIET)
-if(Python3_Interpreter_FOUND)
+# Lua 5.3 or newer is needed for this check only; the application build never runs the generator.
+# The script uses the standard library alone, so a plain interpreter is enough.
+find_program(PHY104_LUA_EXECUTABLE NAMES lua5.4 lua54 lua5.3 lua53 lua)
+if(PHY104_LUA_EXECUTABLE)
     add_test(NAME i18n_catalog_drift
-             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/i18n/build_catalog.py --check)
+             COMMAND ${PHY104_LUA_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/i18n/build_catalog.lua --check)
+else()
+    message(STATUS "Lua not found: the i18n_catalog_drift test is not registered")
 endif()
 
 add_executable(test_core test_core.cpp)
