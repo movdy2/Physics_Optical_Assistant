@@ -3,6 +3,7 @@
 #include "Components.h"
 #include "ExperimentReports.h"
 #include "Icons.h"
+#include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "Plots.h"
 #include "ThemeManager.h"
@@ -272,6 +273,10 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     toolsForm.exportDataButton->setObjectName("primary");
     m_lastSaved = toolsForm.lastSavedLabel;
     m_lastSaved->setObjectName("hint");
+    // The label ends with the session file path, which must never be rewritten by the language
+    // walk. Its one interface sentence is translated in refreshLastSaved() instead.
+    LanguageManager::setUserContent(m_lastSaved);
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, &DashboardPage::refreshLastSaved);
 
     toolsForm.comparisonPanel->setObjectName("panel");
     toolsForm.comparisonHeader->setObjectName("panelHeader");
@@ -438,8 +443,14 @@ void DashboardPage::refresh() {
 
     refreshLog();
 
+    refreshLastSaved();
+}
+
+void DashboardPage::refreshLastSaved() {
+    if (!m_lastSaved) return;
     const QString when = m_ctx->lastSavedTime();
-    m_lastSaved->setText((when == "restored" ? QString("Session restored") : QString(" ") + when) + QString(" ") + m_ctx->sessionFile);
+    m_lastSaved->setText((when == "restored" ? LanguageManager::instance().text("Session restored") : QString(" ") + when) +
+                         QString(" ") + m_ctx->sessionFile);
 }
 
 void DashboardPage::deleteSelectedRun() {

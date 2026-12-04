@@ -162,6 +162,7 @@ ReportPage::ReportPage(AppContext* ctx, QWidget* parent)
             const QString dir = QFileDialog::getExistingDirectory(this, "Destination folder");
             if (!dir.isEmpty()) {
                 m_folder->insertItem(index, dir, dir);
+                LanguageManager::setUserContent(m_folder, index);   // a path the student chose, not a label
                 m_folder->setCurrentIndex(index);
             } else {
                 m_folder->setCurrentIndex(0);
@@ -458,14 +459,14 @@ void ReportPage::savePdf() {
     printer.setPageOrientation(m_paper->current() == 1 ? QPageLayout::Landscape : QPageLayout::Portrait);
     printer.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
     if (!renderTo(printer)) {
-        emit m_ctx->message(QString(" ") + path);
+        emit m_ctx->userMessage(QString(" ") + path);
         return;
     }
 
     const ExportRecord rec = ExportService::makeRecord(
         path, "PDF report", "report", static_cast<int>(m_ctx->log.runs().size()), m_sections);
     m_ctx->recordExport(rec);
-    emit m_ctx->message(QString(" ") + QFileInfo(path).fileName());
+    emit m_ctx->userMessage(QString(" ") + QFileInfo(path).fileName());
     refreshRecent();
 }
 
