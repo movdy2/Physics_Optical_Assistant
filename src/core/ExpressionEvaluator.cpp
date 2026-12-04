@@ -18,6 +18,21 @@ namespace {
 const char* const kFunctions[] = {"sin", "cos", "tan", "sec", "csc", "cot", "asin", "acos", "atan", "sqrt", "abs", "ln", "log",
                                   "sinh", "cosh", "tanh", "exp", "floor", "ceil", "round", "sgn"};
 
+// The names the evaluator resolves without a variable. One table for both Parser::lookup() and
+// isBuiltInName(), so the identifier scan cannot drift from what evaluate() accepts.
+struct BuiltIn {
+    const char* name;
+    double value;
+};
+constexpr BuiltIn kBuiltIns[] = {{"pi", std::numbers::pi}, {"e", std::numbers::e},  {"nm", 1e-9}, {"um", 1e-6},
+                                 {"mm", 1e-3},             {"cm", 1e-2},             {"km", 1e3}};
+
+const BuiltIn* findBuiltIn(const std::string& name) {
+    for (const BuiltIn& b : kBuiltIns)
+        if (name == b.name) return &b;
+    return nullptr;
+}
+
 // Grammar:
 //   expr    = term   { ('+'|'-') term }
 //   term    = unary  { ('*'|'/') unary }
@@ -122,13 +137,7 @@ private:
     double lookup(const std::string& name) const {
         const auto it = m_vars.find(name);                 // user variables win
         if (it != m_vars.end()) return it->second;
-        if (name == "pi") return std::numbers::pi;
-        if (name == "e")  return std::numbers::e;
-        if (name == "nm") return 1e-9;
-        if (name == "um") return 1e-6;
-        if (name == "mm") return 1e-3;
-        if (name == "cm") return 1e-2;
-        if (name == "km") return 1e3;
+        if (const BuiltIn* b = findBuiltIn(name)) return b->value;
         throw std::runtime_error(std::string("Unknown variable '") + name + "'");
     }
 
@@ -216,30 +225,48 @@ bool ExpressionEvaluator::isFunctionName(const std::string& name) {
                        [&](const char* f) { return name == f; });
 }
 
-std::vector<std::string> ExpressionEvaluator::identifiers(const std::string& expression) {
-    std::vector<std::string> result;
+bool ExpressionEvaluator::isBuiltInName(const std::string& name) {
+    return findBuiltIn(name) != nullptr;
+}
+
+std::vector<ExpressionEvaluator::Token> ExpressionEvaluator::tokenize(const std::string& expression) {
+    std::vector<Token> tokens;
     std::size_t i = 0;
     while (i < expression.size()) {
         const unsigned char c = static_cast<unsigned char>(expression[i]);
-        if (std::isalpha(c) || c == '_') {
+        if (std::isdigit(c) || c == '.') {                // the same strtod call Parser::parsePrimary makes
+            char* end = nullptr;
+            std::strtod(expression.c_str() + i, &end);
+            std::size_t j = static_cast<std::size_t>(end - expression.c_str());
+            if (j <= i) j = i + 1;                         // a lone "." converts nothing
+            tokens.push_back({TokenKind::Number, expression.substr(i, j - i)});
+            i = j;
+        } else if (std::isalpha(c) || c == '_') {
             std::size_t j = i;
             while (j < expression.size() &&
                    (std::isalnum(static_cast<unsigned char>(expression[j])) || expression[j] == '_'))
                 ++j;
             const std::string name = expression.substr(i, j - i);
-            if (!isFunctionName(name) && name != "pi" &&
-                std::find(result.begin(), result.end(), name) == result.end())
-                result.push_back(name);
-            i = j;
-        } else if (std::isdigit(c) || c == '.') {          // skip numbers like 3e8 / 0.5
-            std::size_t j = i;
-            while (j < expression.size() &&
-                   (std::isalnum(static_cast<unsigned char>(expression[j])) || expression[j] == '.'))
-                ++j;
+            std::size_t k = j;
+            while (k < expression.size() && std::isspace(static_cast<unsigned char>(expression[k]))) ++k;
+            const bool call = k < expression.size() && expression[k] == '(';   // Parser::accept skips spaces too
+            tokens.push_back({call ? TokenKind::Function : TokenKind::Name, name});
             i = j;
         } else {
+            tokens.push_back({TokenKind::Other, expression.substr(i, 1)});
             ++i;
         }
+    }
+    return tokens;
+}
+
+std::vector<std::string> ExpressionEvaluator::identifiers(const std::string& expression) {
+    std::vector<std::string> result;
+    // evaluate() normalizes first (π -> pi, √x -> sqrt(x), …), so the scan does the same.
+    for (const Token& token : tokenize(normalize(expression))) {
+        if (token.kind != TokenKind::Name || isBuiltInName(token.text)) continue;
+        if (std::find(result.begin(), result.end(), token.text) == result.end())
+            result.push_back(token.text);
     }
     return result;
 }
