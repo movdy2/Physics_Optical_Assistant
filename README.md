@@ -90,6 +90,8 @@ More captures are in [`docs/screenshots/`](docs/screenshots/)
 
 ## Build from source
 
+The release version lives in `version.json`. CMake reads it and refuses to configure when `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO` or `docs/releases/<version>.md` declare a different one, so bump them together.
+
 ### Requirements
 
 - CMake 3.21 or newer

@@ -845,6 +845,8 @@ private slots:
         const QString contents = QString::fromUtf8(report.readAll());
         QVERIFY(contents.contains(QStringLiteral("PHY104 Optical Assistant diagnostic report")));
         QVERIFY(contents.contains(QStringLiteral("Qt version:")));
+        QVERIFY(contents.contains(QStringLiteral("Build commit: ")));      // from the generated version.h
+        QVERIFY(contents.contains(QStringLiteral("Build date: ")));
         QVERIFY(contents.contains(QStringLiteral("SQLite database schema: 3; session payload schema: 7")));
         QVERIFY(!contents.contains(privateMarker));
         QVERIFY(!contents.contains(sessionFile()));
