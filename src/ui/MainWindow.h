@@ -65,8 +65,8 @@ private:
     void closeEvent(QCloseEvent* event) override;
     void refreshStatus();
     void saveDiagnosticReport();
-    void showMessage(const QString& text);
-    void addActivity(const QString& action, const QString& detail = QString());
+    void showMessage(const QString& text, bool userText = false);
+    void addActivity(const QString& action, const QString& detail = QString(), bool detailIsUserText = false);
     void refreshActivityLog();
     QString pageName(int index) const;
 
@@ -79,8 +79,9 @@ private:
     std::vector<NavEntry> m_nav;
     QLabel *m_statusLeft = nullptr, *m_statusMid = nullptr, *m_statusRight = nullptr;
     QString m_transient;
+    bool m_transientIsUserText = false;
     QTimer* m_messageTimer = nullptr;
-    struct ActivityEntry { QString action; QString detail; QString time; };
+    struct ActivityEntry { QString action; QString detail; QString time; bool detailIsUserText = false; };
     QListWidget* m_activityLog;
     std::vector<ActivityEntry> m_activityEntries;
     int m_lastRunCount = 0;
