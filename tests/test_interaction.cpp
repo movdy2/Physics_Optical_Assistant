@@ -274,6 +274,7 @@ private slots:
     }
     void cleanup() {
         m_app.reset();
+        SqliteSettings::close();   // release the shared preferences connection before the directory is removed
         m_tmp.reset();
     }
     void cleanupTestCase() { m_app.reset(); }
@@ -427,6 +428,26 @@ private slots:
             return rowFound;
         }();
         QVERIFY(found);
+    }
+
+    void experimentStateIsCommittedOncePerPageSwitchAndOnceOnClose() {
+        goTo(m_app->refraction);
+        SqliteSettings::resetStatistics();
+        goTo(m_app->wave);                         // leaving the page saves its state
+        QCOMPARE(SqliteSettings::statistics().opens, 0);     // the connection stays open
+        QCOMPARE(SqliteSettings::statistics().commits, 1);
+        goTo(m_app->refraction);                   // leaving the next page saves its state
+        QCOMPARE(SqliteSettings::statistics().commits, 2);
+        go(idx(m_app->refraction));                // staying on a page writes nothing
+        QCOMPARE(SqliteSettings::statistics().commits, 2);
+
+        SqliteSettings::resetStatistics();
+        win().close();                             // the last page and every experiment page in one transaction
+        QCOMPARE(SqliteSettings::statistics().commits, 1);
+        SqliteSettings settings;
+        QCOMPARE(settings.value(QStringLiteral("ui/lastPage")).toInt(), idx(m_app->refraction));
+        QVERIFY(settings.value(QStringLiteral("ui/experimentState/Wave Interference/stateVersion")).isValid());
+        QVERIFY(settings.value(QStringLiteral("ui/experimentState/Refraction & TIR/stateVersion")).isValid());
     }
 
     // ------------------------------------------------------------------ navigation
