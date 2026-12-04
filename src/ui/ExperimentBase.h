@@ -46,6 +46,10 @@ public:
     /// True once restoreState() has been applied for this instance.
     bool stateRestored() const { return m_stateRestored; }
 
+    /// Layout version of the per-page state written by saveState(). Bump it whenever a key
+    /// changes meaning: controls are only read back from state written with the current version.
+    static constexpr int kStateVersion = 2;
+
     /// The experiment name the session uses ("Thin-Film Interference", ...).
     QString experimentName() const { return m_experiment; }
     /// The live diagram canvas and chart, captured into the printable report.
