@@ -4,8 +4,11 @@
 
 #include <QObject>
 #include <QString>
+#include <QTimer>
 #include <map>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace phy104 {
 
@@ -30,6 +33,10 @@ public:
     /// Dashboard: drops a saved calculation (and its sweep). Returns false when the id is unknown.
     bool deleteRun(int id);
     void setNotes(const QString& markdown);      // autosaves
+    /// Equation Lab: replaces the written equations (LaTeX, in order) and writes the session after a typing pause.
+    void setEquations(std::vector<std::string> equations);
+    /// True while the debounced write of the equations is still pending.
+    bool equationsSavePending() const { return m_equationsTimer.isActive(); }
     /// "Send to Notes": appends a Markdown block to the session notes, saves, and tells the notes page to reload.
     void appendNotes(const QString& markdown);
     /// Export modes share the latest file record in SQLite and report it here.
@@ -52,6 +59,7 @@ private:
     std::map<std::string, DataSeries> m_lastSeries;            // the sweep each screen published last
     std::unique_ptr<ISessionStore> m_store;
     QString m_lastSaved = "--:--";
+    QTimer m_equationsTimer;                                 // debounced write of the Equation Lab text
 };
 
 } // namespace phy104
