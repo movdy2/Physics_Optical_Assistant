@@ -93,6 +93,7 @@
 #include <QTextFragment>
 #include <QTextImageFormat>
 #include <QTextList>
+#include <QTextStream>
 #include <QToolButton>
 #include <algorithm>
 #include <cstdlib>
@@ -3455,6 +3456,62 @@ private slots:
         write("untranslated.txt", walk.untranslated);
         qInfo() << "used" << walk.usedKeys.size() << "fallbackOnly" << walk.fallbackOnly.size()
                 << "untranslated" << walk.untranslated.size();
+    }
+
+    /// Localization drift: a static label the interface looks up in Arabic must be in the catalog
+    /// or be one of the strings listed in tests/arabic_gaps.txt. The walk visits every page and
+    /// every mode, so a new English label without a translation fails here instead of reaching an
+    /// Arabic user. Measured values, numbers and formulas change from run to run and are left out:
+    /// a string is checked when it has no digit and a Latin word of four letters or more.
+    void arabicInterfaceHasNoUnlistedUntranslatedLabels() {
+        const CatalogWalk walk = walkInterfaceInArabic();
+        const QRegularExpression word(QStringLiteral("[A-Za-z]{4,}"));
+        const QRegularExpression digit(QStringLiteral("[0-9]"));
+        QSet<QString> missing;
+        for (const QSet<QString>& strings : {walk.untranslated, walk.fallbackOnly})
+            for (const QString& text : strings)
+                if (text.contains(word) && !text.contains(digit)) missing.insert(text);
+
+        QFile file(QStringLiteral(SOURCE_DIR) + QStringLiteral("/tests/arabic_gaps.txt"));
+        QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text), qPrintable("cannot read " + file.fileName()));
+        QTextStream in(&file);
+        in.setEncoding(QStringConverter::Utf8);
+        QSet<QString> listed;
+        int lineNumber = 0;
+        while (!in.atEnd()) {
+            const QString line = in.readLine();
+            ++lineNumber;
+            if (line.isEmpty() || line.startsWith('#')) continue;
+            QString text;
+            for (int i = 0; i < line.size(); ++i) {
+                if (line.at(i) == '\\' && i + 1 < line.size()) {
+                    const QChar next = line.at(++i);
+                    text += next == 'n' ? QLatin1Char('\n') : next;          // \n is a line break, \\ a backslash
+                } else {
+                    text += line.at(i);
+                }
+            }
+            QVERIFY2(!listed.contains(text), qPrintable(QStringLiteral("tests/arabic_gaps.txt lists the same string twice (line %1)").arg(lineNumber)));
+            listed.insert(text);
+        }
+
+        QStringList added, removed;
+        for (const QString& text : missing) if (!listed.contains(text)) added << text;
+        for (const QString& text : listed) if (!missing.contains(text)) removed << text;
+        added.sort();
+        removed.sort();
+        qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
+                << missing.size() << "static labels without a translation,"
+                << added.size() << "new," << removed.size() << "translated since the list was written";
+        QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
+                     "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
+                     "tests/arabic_gaps.txt. Add the translation to assets/i18n/src/*.json and run "
+                     "lua tools/i18n/build_catalog.lua, or list the string:\n  %2")
+                     .arg(added.size()).arg(added.join("\n  "))));
+        QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
+                     "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
+                     "delete them from the file:\n  %2")
+                     .arg(removed.size()).arg(removed.join("\n  "))));
     }
 
     /// Every catalog key with a placeholder must keep its arguments verbatim: a variable name or a
