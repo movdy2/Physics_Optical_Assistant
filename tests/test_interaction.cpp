@@ -896,6 +896,8 @@ private slots:
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
+        QCOMPARE(browse->text(), QStringLiteral("Browse all 11"));
+        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 11 experiment screens"));
         const auto actions = browse->menu()->actions();
         QCOMPARE(actions.size(), 11);
         QVERIFY(actions.back()->text().contains("Thick Lens & Aberration"));
