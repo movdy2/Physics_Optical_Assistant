@@ -4,6 +4,7 @@
 #include "FormulaEngine.h"
 #include "FormulaManager.h"
 #include "JsonRepositories.h"
+#include "LegacyJson.h"
 #include "SqliteUserStore.h"
 #include "Preferences.h"
 #include "SqliteSettings.h"
@@ -38,6 +39,26 @@
 using namespace phy104;
 
 static std::string full(double v) { std::ostringstream o; o << std::setprecision(15) << v; return o.str(); }
+
+// The legacy file stores are no longer part of the application: the fixtures below are written the
+// way the versions before the database wrote them, and only the importers read them back.
+static bool writeFile(const QString& path, const QByteArray& bytes) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(bytes) == bytes.size();
+}
+static QByteArray readFileBytes(const QString& path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+}
+/// study_hub_notes.json in schema 2, as the last version before the database wrote it.
+static QByteArray legacyStudyHubNotes(const QMap<QString, StudyHubNote>& notes) {
+    QJsonObject stored;
+    for (auto it = notes.begin(); it != notes.end(); ++it)
+        stored.insert(it.key(), QJsonObject{{"text", QString::fromStdString(it.value().text)},
+                                            {"summary", QString::fromStdString(it.value().summary)}});
+    return QJsonDocument(QJsonObject{{"format", "phy104-study-hub-notes"}, {"version", 2}, {"notes", stored}})
+        .toJson(QJsonDocument::Indented);
+}
 
 int main(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
@@ -126,7 +147,7 @@ int main(int argc, char* argv[]) {
                             "all 98 content points and 57 equations from the uploaded catalog are retained");
         }
 
-        // ---- user-authored Study Hub notes use an independent, chapter-keyed JSON file ----
+        // ---- the legacy Study Hub notes file: read-only import of schema 1 and 2 ----
         {
             const QString path = QDir::tempPath() + "/phy104_study_hub_notes_test.json";
             QFile::remove(path);
@@ -138,10 +159,12 @@ int main(int argc, char* argv[]) {
             auto expectNotes = [&](bool ok, const std::string& what) {
                 if (!ok) { ++failures; std::cerr << "FAIL: " << what << "\n"; }
             };
-            expectNotes(saveStudyHubNotes(path, notes, &error) && error.isEmpty(), "Study Hub notes and summaries save atomically");
+            const QByteArray current = legacyStudyHubNotes(notes);
+            expectNotes(writeFile(path, current), "a schema-2 Study Hub notes fixture is written");
             QMap<QString, StudyHubNote> loaded;
-            expectNotes(loadStudyHubNotes(path, loaded, &error) && loaded == notes,
-                        "Study Hub note and summary round-trip through JSON");
+            expectNotes(readLegacyStudyHubNotes(path, loaded, &error) && error.isEmpty() && loaded == notes,
+                        "Study Hub note text and summary load from the legacy file");
+            expectNotes(readFileBytes(path) == current, "reading the legacy notes file leaves it byte-for-byte unchanged");
 
             // Existing version-1 files stored only a string for each chapter; keep those notes intact.
             const QJsonObject legacyRoot{{"format", "phy104-study-hub-notes"}, {"version", 1},
@@ -152,7 +175,7 @@ int main(int argc, char* argv[]) {
                 legacy.write(QJsonDocument(legacyRoot).toJson());
                 legacy.close();
                 QMap<QString, StudyHubNote> migrated;
-                expectNotes(loadStudyHubNotes(path, migrated, &error) &&
+                expectNotes(readLegacyStudyHubNotes(path, migrated, &error) &&
                             migrated.value("refraction").text == "legacy note" && migrated.value("refraction").summary.empty(),
                             "version-1 Study Hub notes load with an empty summary");
             }
@@ -165,13 +188,25 @@ int main(int argc, char* argv[]) {
                 damaged.close();
                 QMap<QString, StudyHubNote> preserved{{"keep", {"retain", "existing in-memory data"}}};
                 const auto beforeLoad = preserved;
-                expectNotes(!loadStudyHubNotes(path, preserved, &error) && preserved == beforeLoad && !error.isEmpty(),
+                expectNotes(!readLegacyStudyHubNotes(path, preserved, &error) && preserved == beforeLoad && !error.isEmpty(),
                             "malformed notes JSON is reported without changing loaded notes");
-                expectNotes(!saveStudyHubNotes(path, notes, &error), "saving refuses to overwrite malformed notes JSON");
                 const bool intact = damaged.open(QIODevice::ReadOnly) && damaged.readAll() == damagedJson;
                 damaged.close();
-                expectNotes(intact, "malformed notes JSON remains intact after a rejected save");
+                expectNotes(intact, "malformed notes JSON remains intact after the rejected import");
             }
+            // A version the application does not know is refused the same way, and a file that is
+            // not there is not an error at all.
+            const QJsonObject futureRoot{{"format", "phy104-study-hub-notes"}, {"version", 3}, {"notes", QJsonObject{}}};
+            const QByteArray futureBytes = QJsonDocument(futureRoot).toJson();
+            expectNotes(writeFile(path, futureBytes), "unsupported-version notes fixture is written");
+            QMap<QString, StudyHubNote> preserved{{"keep", {"retain", "existing in-memory data"}}};
+            const auto beforeLoad = preserved;
+            expectNotes(!readLegacyStudyHubNotes(path, preserved, &error) && preserved == beforeLoad && !error.isEmpty() &&
+                        readFileBytes(path) == futureBytes,
+                        "an unsupported notes version is rejected without changing loaded notes or the file");
+            QMap<QString, StudyHubNote> none{{"keep", {"retain", "existing in-memory data"}}};
+            expectNotes(readLegacyStudyHubNotes(path + ".missing", none, &error) && none.isEmpty() && error.isEmpty(),
+                        "a missing legacy notes file yields no notes and is not an error");
             QFile::remove(path);
         }
 
@@ -210,10 +245,10 @@ int main(int argc, char* argv[]) {
         expect(!presets.sources.empty() && presets.sources[0].wavelengthNm == 532.0, "first light source is the 532 nm green laser");
         expect(referenceRepo.loadAll().size() >= 4 && referenceRepo.unitDiscipline().rfind("Unit discipline", 0) == 0, "reference topics");
 
-        // ---- session file round trip
+        // ---- the legacy .phy session document: written as the versions before the database wrote it,
+        //      read back by the importer, which never changes the file
         {
             const QString path = QDir::tempPath() + "/phy104_test_session.phy";
-            JsonSessionStore store(path);
             SessionLog log;
             RunRecord& first = log.addRun("Prisms", "A 60°", "δmin = 37.1808°", true);
             first.series.id = "prism_sweep";
@@ -235,16 +270,14 @@ int main(int argc, char* argv[]) {
             recent.rows = 8;
             recent.columns = 3;
             log.setLastExport(recent);
-            expect(store.save(log), "session saved");
-            QFile savedFile(path);
-            const bool savedFileOpened = savedFile.open(QIODevice::ReadOnly);
-            expect(savedFileOpened, "saved session can be inspected");
-            const QJsonObject savedSession = QJsonDocument::fromJson(savedFile.readAll()).object();
+            const QByteArray document = sessionDocumentBytes(log);
+            expect(writeFile(path, document), "a session is written as a .phy document");
+            const QJsonObject savedSession = QJsonDocument::fromJson(document).object();
             expect(savedSession.value("version").toInt() == kCurrentSessionFormatVersion,
                    "new sessions use the current versioned .phy format");
             expect(!savedSession.contains("drawing"), "saved session omits removed drawing data");
             SessionLog back;
-            expect(store.load(back) && back.runs().size() == 2 && back.runs()[1].id == 2 && !back.runs()[1].valid, "session runs restored");
+            expect(readLegacySessionFile(path, back) && back.runs().size() == 2 && back.runs()[1].id == 2 && !back.runs()[1].valid, "session runs restored");
             expect(back.notes() == log.notes(), "session notes restored (UTF-8)");
             const RunRecord& kept = back.runs()[0];
             expect(kept.series.id == "prism_sweep" && kept.series.headers.size() == 2 && kept.series.rows.size() == 3,
@@ -262,44 +295,36 @@ int main(int argc, char* argv[]) {
                    back.lastExport().series == "refraction" && back.lastExport().when == recent.when &&
                    back.lastExport().rows == 8 && back.lastExport().columns == 3, "recent export restored from the .phy file");
 
-            savedFile.close();
+            // The importer migrates the schema in memory; the user's file is never rewritten.
             QJsonObject legacySession = savedSession;
             legacySession.insert("version", 5);
             legacySession.insert("drawing", QJsonObject{{"shapes", QJsonArray{QJsonObject{{"type", "pen"}}}}});
-            QFile legacyFile(path);
-            expect(legacyFile.open(QIODevice::WriteOnly), "legacy session can be written for compatibility check");
-            legacyFile.write(QJsonDocument(legacySession).toJson());
-            legacyFile.close();
+            const QByteArray legacyBytes = QJsonDocument(legacySession).toJson();
+            expect(writeFile(path, legacyBytes), "legacy session can be written for compatibility check");
             SessionLog legacyBack;
-            expect(store.load(legacyBack) && legacyBack.notes() == log.notes() && legacyBack.runs().size() == log.runs().size(),
+            int sourceVersion = 0;
+            expect(readLegacySessionFile(path, legacyBack, &sourceVersion) && sourceVersion == 5 &&
+                   legacyBack.notes() == log.notes() && legacyBack.runs().size() == log.runs().size(),
                    "legacy version-5 session data loads");
-            QFile migratedFile(path);
-            expect(migratedFile.open(QIODevice::ReadOnly), "migrated legacy session remains readable");
-            const QJsonObject migrated = QJsonDocument::fromJson(migratedFile.readAll()).object();
-            expect(migrated.value("version").toInt() == kCurrentSessionFormatVersion && !migrated.contains("drawing"),
-                   "legacy session is atomically migrated to the current schema and legacy drawing data is removed");
-            migratedFile.close();
+            expect(readFileBytes(path) == legacyBytes,
+                   "reading a legacy session leaves the file byte-for-byte unchanged: it is migrated in memory only");
 
             // Version 3 predates recent-export metadata. Migration must retain the rest of the session.
             QJsonObject version3 = savedSession;
             version3.insert("version", 3);
             version3.remove("recentExport");
-            QFile oldFile(path);
-            expect(oldFile.open(QIODevice::WriteOnly | QIODevice::Truncate), "version-3 fixture can be written");
-            oldFile.write(QJsonDocument(version3).toJson());
-            oldFile.close();
+            expect(writeFile(path, QJsonDocument(version3).toJson()), "version-3 fixture can be written");
             SessionLog version3Back;
-            expect(store.load(version3Back) && version3Back.notes() == log.notes() && version3Back.runs().size() == 2,
+            expect(readLegacySessionFile(path, version3Back, &sourceVersion) && sourceVersion == 3 &&
+                   version3Back.notes() == log.notes() && version3Back.runs().size() == 2,
                    "version-3 sessions without recent-export data still open");
             expect(!version3Back.hasExport(), "migration defaults a missing version-3 recent export to empty");
 
             const QJsonObject version1{{"format", "phy104-session"}, {"version", 1}, {"session", 1}};
-            QFile oldestFile(path);
-            expect(oldestFile.open(QIODevice::WriteOnly | QIODevice::Truncate), "version-1 fixture can be written");
-            oldestFile.write(QJsonDocument(version1).toJson());
-            oldestFile.close();
+            expect(writeFile(path, QJsonDocument(version1).toJson()), "version-1 fixture can be written");
             SessionLog version1Back;
-            expect(store.load(version1Back) && version1Back.runs().empty() && version1Back.notes().empty(),
+            expect(readLegacySessionFile(path, version1Back, &sourceVersion) && sourceVersion == 1 &&
+                   version1Back.runs().empty() && version1Back.notes().empty(),
                    "version-1 sessions migrate missing run and note fields safely");
 
             // Exercise each supported source schema with the fields introduced by that version.
@@ -324,37 +349,30 @@ int main(int argc, char* argv[]) {
                 if (sourceVersion < 6) fixture.remove("snapshots");
                 if (sourceVersion == 5 || sourceVersion == 6)
                     fixture.insert("drawing", QJsonObject{{"shapes", QJsonArray{QJsonObject{{"type", "pen"}}}}});
-                QFile fixtureFile(path);
-                const bool fixtureWritten = fixtureFile.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
-                    fixtureFile.write(QJsonDocument(fixture).toJson()) > 0;
-                fixtureFile.close();
+                const QByteArray fixtureBytes = QJsonDocument(fixture).toJson();
+                const bool fixtureWritten = writeFile(path, fixtureBytes);
                 SessionLog migratedVersion;
-                const bool loaded = fixtureWritten && store.load(migratedVersion);
-                QFile migratedVersionFile(path);
-                const bool migratedVersionOpened = migratedVersionFile.open(QIODevice::ReadOnly);
-                const QJsonObject migratedRoot = migratedVersionOpened
-                    ? QJsonDocument::fromJson(migratedVersionFile.readAll()).object() : QJsonObject{};
-                migratedVersionFile.close();
-                expect(loaded && migratedVersion.sessionNumber() == log.sessionNumber() &&
+                int reportedVersion = 0;
+                const bool loaded = fixtureWritten && readLegacySessionFile(path, migratedVersion, &reportedVersion);
+                expect(loaded && reportedVersion == sourceVersion && migratedVersion.sessionNumber() == log.sessionNumber() &&
                        (sourceVersion == 1 || migratedVersion.runs().size() == log.runs().size()) &&
-                       migratedVersionOpened && migratedRoot.value("version").toInt() == kCurrentSessionFormatVersion &&
-                       !migratedRoot.contains("drawing"),
-                       "session migration fixture is accepted and normalized from version " + std::to_string(sourceVersion));
+                       readFileBytes(path) == fixtureBytes,
+                       "session migration fixture is accepted in memory from version " + std::to_string(sourceVersion));
             }
 
             QJsonObject future = savedSession;
             future.insert("version", kCurrentSessionFormatVersion + 1);
-            QFile futureFile(path);
-            expect(futureFile.open(QIODevice::WriteOnly | QIODevice::Truncate), "future-version fixture can be written");
-            futureFile.write(QJsonDocument(future).toJson());
-            futureFile.close();
+            expect(writeFile(path, QJsonDocument(future).toJson()), "future-version fixture can be written");
             SessionLog untouched;
             untouched.setNotes("leave live session untouched");
-            expect(!store.load(untouched) && untouched.notes() == "leave live session untouched",
+            expect(!readLegacySessionFile(path, untouched) && untouched.notes() == "leave live session untouched",
                    "an unsupported future format is rejected without mutating the live session");
             QFile::remove(path);
             SessionLog none;
-            expect(!JsonSessionStore(QDir::tempPath() + "/does_not_exist.phy").load(none), "missing session file is not an error");
+            QString missingError;
+            expect(!readLegacySessionFile(QDir::tempPath() + "/does_not_exist.phy", none, nullptr, &missingError) &&
+                   !missingError.isEmpty(),
+                   "a missing legacy session file is reported; the importer skips a file that is not there");
         }
 
         // ---- SQLite session migration: transactional copy, round trip, and retained JSON backup ----
@@ -365,7 +383,7 @@ int main(int argc, char* argv[]) {
             const QString legacyNotesPath = directory.filePath("study_hub_notes.json");
             QMap<QString, StudyHubNote> originalStudyNotes;
             originalStudyNotes.insert("refraction", StudyHubNote{"Personal note text", "Short recap"});
-            const bool notesSaved = saveStudyHubNotes(legacyNotesPath, originalStudyNotes);
+            const bool notesSaved = writeFile(legacyNotesPath, legacyStudyHubNotes(originalStudyNotes));
             QFile legacyNotesBeforeFile(legacyNotesPath);
             const bool legacyNotesRead = legacyNotesBeforeFile.open(QIODevice::ReadOnly);
             const QByteArray notesBackupBefore = legacyNotesRead ? legacyNotesBeforeFile.readAll() : QByteArray();
@@ -395,7 +413,7 @@ int main(int argc, char* argv[]) {
             lastExport.columns = 2;
             original.setLastExport(lastExport);
             original.setSessionNumber(42);
-            const bool legacySaved = JsonSessionStore(legacyPath).save(original);
+            const bool legacySaved = writeFile(legacyPath, sessionDocumentBytes(original));
             QFile legacyBeforeFile(legacyPath);
             const bool legacyRead = legacyBeforeFile.open(QIODevice::ReadOnly);
             const QByteArray backupBefore = legacyRead ? legacyBeforeFile.readAll() : QByteArray();
@@ -506,14 +524,8 @@ int main(int argc, char* argv[]) {
             for (int sourceVersion = 1; sourceVersion <= kCurrentSessionFormatVersion; ++sourceVersion) {
                 const QString sourcePath = directory.filePath(QStringLiteral("legacy-session-v%1.phy").arg(sourceVersion));
                 const QString targetPath = directory.filePath(QStringLiteral("legacy-session-v%1.sqlite3").arg(sourceVersion));
-                bool sourceReady = JsonSessionStore(sourcePath).save(original);
-                QJsonObject root;
-                if (sourceReady) {
-                    QFile sourceFile(sourcePath);
-                    sourceReady = sourceFile.open(QIODevice::ReadOnly);
-                    if (sourceReady) root = QJsonDocument::fromJson(sourceFile.readAll()).object();
-                    sourceFile.close();
-                }
+                bool sourceReady = true;
+                QJsonObject root = sessionDocument(original);
                 root.insert("version", sourceVersion);
                 if (sourceVersion == 1) {
                     root.remove("runs");
@@ -846,8 +858,8 @@ int main(int argc, char* argv[]) {
                 {QStringLiteral("ui/experimentState/Refraction & TIR/control/combo/Incident medium"), 2},
                 {QStringLiteral("ui/experimentState/Refraction & TIR/control/check/Show labels"), false}};
 
-            const bool fixturesWritten = JsonSessionStore(legacyPath).save(original) &&
-                saveStudyHubNotes(legacyNotesPath, originalNotes);
+            const bool fixturesWritten = writeFile(legacyPath, sessionDocumentBytes(original)) &&
+                writeFile(legacyNotesPath, legacyStudyHubNotes(originalNotes));
             {
                 QSettings legacy(legacySettingsPath, QSettings::IniFormat);
                 for (const auto& [key, value] : originalPreferences) legacy.setValue(key, value);
@@ -866,7 +878,7 @@ int main(int argc, char* argv[]) {
             SessionLog before;
             QMap<QString, StudyHubNote> notesBefore;
             QMap<QString, QVariant> preferencesBefore;
-            bool beforeLoaded = JsonSessionStore(legacyPath).load(before) && loadStudyHubNotes(legacyNotesPath, notesBefore);
+            bool beforeLoaded = readLegacySessionFile(legacyPath, before) && readLegacyStudyHubNotes(legacyNotesPath, notesBefore);
             {
                 QSettings legacy(legacySettingsPath, QSettings::IniFormat);
                 for (const QString& key : legacy.allKeys()) preferencesBefore.insert(key, legacy.value(key));
@@ -892,7 +904,7 @@ int main(int argc, char* argv[]) {
                        store.errorString().toStdString());
 
                 // The session: every field, compared as the canonical document. The session in the
-                // database written back as a .phy file is what the legacy store writes.
+                // database written back as a .phy file is what the versions before the database wrote.
                 expect(sessionDocument(before) == sessionDocument(after) &&
                        sessionDocumentBytes(after) == sessionDocumentBytes(before),
                        "the imported session equals the legacy session field for field and re-exports to the same .phy bytes");
@@ -1047,7 +1059,7 @@ int main(int argc, char* argv[]) {
                    "the shared preference connection is closed after the before/after comparison");
         }
 
-        // ---- in-memory session codec: the same bytes and values as the .phy file store ----
+        // ---- in-memory session codec: the same bytes and values as the .phy file ----
         {
             SessionLog original;
             DataSeries sweep;
@@ -1074,13 +1086,10 @@ int main(int argc, char* argv[]) {
             original.setLastExport(exported);
 
             const QString path = QDir::tempPath() + "/phy104_test_session_memory.phy";
-            JsonSessionStore fileStore(path);
-            QFile saved(path);
-            const bool savedToFile = fileStore.save(original) && saved.open(QIODevice::ReadOnly);
-            const QByteArray fileBytes = savedToFile ? saved.readAll() : QByteArray();
-            saved.close();
+            const bool savedToFile = writeFile(path, sessionDocumentBytes(original));
+            const QByteArray fileBytes = readFileBytes(path);
             expect(savedToFile && sessionDocumentBytes(original) == fileBytes,
-                   "the in-memory encoder produces the same bytes as the .phy file store");
+                   "the in-memory encoder produces the bytes of the .phy file");
 
             SessionLog fromMemory;
             SessionLog fromFile;
@@ -1088,7 +1097,7 @@ int main(int argc, char* argv[]) {
             QString decodeError;
             const bool decoded = decodeSessionDocument(fileBytes, fromMemory, &sourceVersion, &decodeError);
             expect(decoded && decodeError.isEmpty() && sourceVersion == kCurrentSessionFormatVersion &&
-                   fileStore.load(fromFile) && fromMemory.notes() == fromFile.notes() &&
+                   readLegacySessionFile(path, fromFile) && fromMemory.notes() == fromFile.notes() &&
                    fromMemory.runs().size() == fromFile.runs().size() &&
                    fromMemory.runs().front().series.rows.size() == 2 &&
                    std::isnan(fromMemory.runs().front().series.rows[1][1]) &&
@@ -1096,7 +1105,7 @@ int main(int argc, char* argv[]) {
                    fromMemory.equations() == fromFile.equations() &&
                    fromMemory.lastExport().path == fromFile.lastExport().path &&
                    fromMemory.sessionNumber() == fromFile.sessionNumber(),
-                   "the in-memory decoder reads a .phy document into the same session as the file store");
+                   "the in-memory decoder reads a .phy document into the same session as the file reader");
 
             SessionLog untouched;
             untouched.setNotes("leave live session untouched");
