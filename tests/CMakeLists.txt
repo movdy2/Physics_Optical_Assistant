@@ -6,8 +6,12 @@ find_program(PHY104_LUA_EXECUTABLE NAMES lua5.4 lua54 lua5.3 lua53 lua)
 if(PHY104_LUA_EXECUTABLE)
     add_test(NAME i18n_catalog_drift
              COMMAND ${PHY104_LUA_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/i18n/build_catalog.lua --check)
+    # Arabic terminology: the catalog sources must use the terms of docs/ARABIC_GLOSSARY.md and none
+    # of the forms its "Avoid" column lists.
+    add_test(NAME i18n_glossary_terms
+             COMMAND ${PHY104_LUA_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/i18n/check_glossary.lua)
 else()
-    message(STATUS "Lua not found: the i18n_catalog_drift test is not registered")
+    message(STATUS "Lua not found: the i18n_catalog_drift and i18n_glossary_terms tests are not registered")
 endif()
 
 add_executable(test_core test_core.cpp)
