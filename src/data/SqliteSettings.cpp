@@ -305,6 +305,10 @@ void SqliteSettings::endGroup() {
     if (!m_groups.isEmpty()) m_groups.removeLast();
 }
 
+std::unique_ptr<IPreferences::Transaction> SqliteSettings::transaction() const {
+    return std::make_unique<Transaction>(*this);
+}
+
 SqliteSettings::Transaction::Transaction(const SqliteSettings& settings) {
     std::lock_guard lock(shared().mutex);
     Shared& s = shared();
