@@ -4,7 +4,9 @@
 # mode in Arabic and fails when a string is looked up that the catalog does not answer and that is
 # not listed here, and when a string listed here has since been translated or is no longer shown.
 # The fix is a translation in assets/i18n/src/ar-{ui,content,lessons,core}.json followed by
-# lua tools/i18n/build_catalog.lua; then delete the line from this file.
+# lua tools/i18n/build_catalog.lua; then delete the line from this file. Use the terms of
+# docs/ARABIC_GLOSSARY.md: tools/i18n/check_glossary.lua fails when a translation uses a form the
+# glossary lists under "Avoid".
 #
 # Only strings without a digit and with a Latin word of four letters or more are listed: numbers,
 # measured values and formulas change from run to run. One string per line, sorted; a line break
