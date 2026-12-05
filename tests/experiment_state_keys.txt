@@ -1,0 +1,142 @@
+# Inventory of the preference keys the twelve experiment pages persist (ExperimentBase::saveState).
+#
+# One key per line: <experiment> TAB <key> TAB <type>. The key is relative to the page's
+# `ui/experimentState/<experiment>` group; the type is what saveState() writes (double for a
+# bound input field, int for `stateVersion` and for mode, combo and slider controls, bool for
+# check boxes). The pages come in the order of the sidebar, the keys of a page sorted.
+#
+# tests/test_interaction.cpp (experimentStateKeysMatchTheInventory) fails when the pages, this
+# file and the keys written to the SQLite preferences disagree, and when a key depends on the
+# interface language. tests/test_data.cpp imports every key from legacy QSettings and
+# round-trips it through SQLite with its type.
+#
+# Regenerate the file after adding, renaming or removing a persisted field or control:
+#   PHY104_STATE_KEYS_DUMP=tests/experiment_state_keys.txt QT_QPA_PLATFORM=offscreen \
+#     <build>/tests/test_interaction experimentStateKeysMatchTheInventory
+#
+Refraction & TIR	control/combo/Incident medium	int
+Refraction & TIR	control/combo/Transmitted medium	int
+Refraction & TIR	control/mode/Mode	int
+Refraction & TIR	n1	double
+Refraction & TIR	n2	double
+Refraction & TIR	sigmaN1	double
+Refraction & TIR	sigmaN2	double
+Refraction & TIR	sigmaTheta1	double
+Refraction & TIR	stateVersion	int
+Refraction & TIR	theta1	double
+Lenses & Mirrors	control/check/Lens center ray	bool
+Lenses & Mirrors	control/check/Lens focal ray	bool
+Lenses & Mirrors	control/check/Lens parallel ray	bool
+Lenses & Mirrors	control/check/Mirror center ray	bool
+Lenses & Mirrors	control/check/Mirror parallel ray	bool
+Lenses & Mirrors	control/combo/Lens or mirror type	int
+Lenses & Mirrors	control/mode/Mode	int
+Lenses & Mirrors	f	double
+Lenses & Mirrors	h	double
+Lenses & Mirrors	s	double
+Lenses & Mirrors	sigmaF	double
+Lenses & Mirrors	sigmaH	double
+Lenses & Mirrors	sigmaS	double
+Lenses & Mirrors	stateVersion	int
+Prisms	apex	double
+Prisms	control/check/Show bend angles	bool
+Prisms	control/check/Show normals	bool
+Prisms	control/combo/Prism material	int
+Prisms	control/combo/Surrounding medium	int
+Prisms	control/mode/Mode	int
+Prisms	incidence	double
+Prisms	lambda	double
+Prisms	sigmaApex	double
+Prisms	sigmaIncidence	double
+Prisms	sigmaLambda	double
+Prisms	sigmaNMedium	double
+Prisms	sigmaNPrism	double
+Prisms	stateVersion	int
+Wave Interference	L	double
+Wave Interference	a	double
+Wave Interference	control/check/Show diffraction envelope	bool
+Wave Interference	control/check/Use exact geometry	bool
+Wave Interference	control/combo/Source preset	int
+Wave Interference	control/mode/View	int
+Wave Interference	d	double
+Wave Interference	intensityRatio	double
+Wave Interference	lambda	double
+Wave Interference	m	double
+Wave Interference	sigmaD	double
+Wave Interference	sigmaL	double
+Wave Interference	sigmaLambda	double
+Wave Interference	stateVersion	int
+Polarization (Malus & Brewster)	I	double
+Polarization (Malus & Brewster)	control/combo/Incident beam	int
+Polarization (Malus & Brewster)	control/mode/Mode	int
+Polarization (Malus & Brewster)	n1	double
+Polarization (Malus & Brewster)	n2	double
+Polarization (Malus & Brewster)	stateVersion	int
+Polarization (Malus & Brewster)	theta	double
+Single-Slit Diffraction	L	double
+Single-Slit Diffraction	a	double
+Single-Slit Diffraction	control/check/Show sinc² envelope only	bool
+Single-Slit Diffraction	control/combo/Geometry model	int
+Single-Slit Diffraction	control/combo/Incident wave	int
+Single-Slit Diffraction	control/combo/Intensity scale	int
+Single-Slit Diffraction	control/mode/Mode	int
+Single-Slit Diffraction	d	double
+Single-Slit Diffraction	lambda	double
+Single-Slit Diffraction	stateVersion	int
+Diffraction Grating	M	double
+Diffraction Grating	N	double
+Diffraction Grating	control/combo/Incidence	int
+Diffraction Grating	control/mode/Mode	int
+Diffraction Grating	lambda	double
+Diffraction Grating	lambda2Grating	double
+Diffraction Grating	m	double
+Diffraction Grating	stateVersion	int
+Thin-Film Interference	control/mode/Mode	int
+Thin-Film Interference	lambda	double
+Thin-Film Interference	n	double
+Thin-Film Interference	n2film	double
+Thin-Film Interference	stateVersion	int
+Thin-Film Interference	t	double
+Thin-Film Interference	thetaFilm	double
+Michelson Interferometry	cohLengthMichelson	double
+Michelson Interferometry	control/combo/Arm medium · n	int
+Michelson Interferometry	control/combo/Beam balance	int
+Michelson Interferometry	control/combo/M2 drive	int
+Michelson Interferometry	control/combo/Solve for	int
+Michelson Interferometry	control/combo/Source preset	int
+Michelson Interferometry	control/mode/Mode	int
+Michelson Interferometry	control/slider/Index n · 1.000–2.500	int
+Michelson Interferometry	control/slider/Mirror tilt · mrad	int
+Michelson Interferometry	control/slider/Mirror travel · d/Δx	int
+Michelson Interferometry	dx	double
+Michelson Interferometry	lambda	double
+Michelson Interferometry	michelsonFringeCount	double
+Michelson Interferometry	michelsonViewAngle	double
+Michelson Interferometry	plateIndexMichelson	double
+Michelson Interferometry	plateThicknessMichelson	double
+Michelson Interferometry	stateVersion	int
+Newton's Rings	R	double
+Newton's Rings	control/combo/Film medium	int
+Newton's Rings	control/combo/Viewing mode	int
+Newton's Rings	control/mode/Mode	int
+Newton's Rings	lambda	double
+Newton's Rings	m	double
+Newton's Rings	sigmaNewtonIndex	double
+Newton's Rings	sigmaNewtonLambda	double
+Newton's Rings	sigmaNewtonRadius	double
+Newton's Rings	stateVersion	int
+Thick Lens & Aberration	D	double
+Thick Lens & Aberration	control/combo/Element type	int
+Thick Lens & Aberration	control/mode/Mode	int
+Thick Lens & Aberration	do	double
+Thick Lens & Aberration	n	double
+Thick Lens & Aberration	nMedium	double
+Thick Lens & Aberration	r1	double
+Thick Lens & Aberration	r2	double
+Thick Lens & Aberration	stateVersion	int
+Thick Lens & Aberration	t	double
+Photometry & Inverse-Square Law	photometry.ambient	double
+Photometry & Inverse-Square Law	photometry.angle	double
+Photometry & Inverse-Square Law	photometry.distance	double
+Photometry & Inverse-Square Law	photometry.intensity	double
+Photometry & Inverse-Square Law	stateVersion	int

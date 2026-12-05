@@ -6,6 +6,7 @@
 #include "JsonRepositories.h"
 #include "SqliteUserStore.h"
 #include "SqliteSettings.h"
+#include "ExperimentStateKeys.h"
 #include "SolverEngine.h"
 
 #include "PhysicsCalculator.h"
@@ -17,11 +18,14 @@
 #include <QSqlQuery>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QMetaType>
+#include <QVector>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -1003,6 +1007,18 @@ int main(int argc, char* argv[]) {
                 expect(closedWhileScopeOpen && !probe.value(QStringLiteral("test/closed-scope")).isValid() &&
                        QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
                        "closing the shared connection discards an open scope and the next read reopens it");
+
+                // A scope that starts while the connection is closed opens it. It belongs to that
+                // new connection, so it must commit like any other scope.
+                SqliteSettings::close();
+                bool reopenedScopeCommitted = false;
+                {
+                    SqliteSettings::Transaction transaction(probe);
+                    probe.setValue(QStringLiteral("test/reopened-scope"), 11);
+                    reopenedScopeCommitted = transaction.commit();
+                }
+                expect(reopenedScopeCommitted && probe.value(QStringLiteral("test/reopened-scope")).toInt() == 11,
+                       "a scope that opens the shared connection commits its writes");
             }
             {
                 const QString connection = QStringLiteral("malformed-preference-test-") +
@@ -1030,6 +1046,87 @@ int main(int argc, char* argv[]) {
             SqliteSettings::setLegacySettingsPath(QString());
             expect(!QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
                        "the shared preference connection is closed when the test ends");
+        }
+
+        // ---- every dynamic experiment-state key: the legacy import and the SQLite round trip ----
+        {
+            // The keys the twelve experiment pages persist (tests/experiment_state_keys.txt). The
+            // one-time QSettings import and the SQLite store must keep every one of them with its
+            // type: a field stays a double, a control index an int, a check box a bool.
+            QString inventoryError;
+            const QVector<ExperimentStateKeys::Entry> inventory =
+                ExperimentStateKeys::read(QStringLiteral(SOURCE_DIR) + QStringLiteral("/tests/experiment_state_keys.txt"), &inventoryError);
+            expect(inventoryError.isEmpty() && inventory.size() >= 100,
+                   "the experiment-state key inventory is readable" +
+                       (inventoryError.isEmpty() ? std::string() : ": " + inventoryError.toStdString()));
+
+            const auto sentinel = [](const QString& type, int i) -> QVariant {
+                if (type == QStringLiteral("double")) return QVariant(1.25 + i * 0.001);
+                if (type == QStringLiteral("bool")) return QVariant(i % 2 == 0);
+                return QVariant(1000 + i);
+            };
+            const auto same = [](const QVariant& stored, const QVariant& expected) {
+                if (!stored.isValid() || stored.metaType().id() != expected.metaType().id()) return false;
+                if (expected.metaType().id() == QMetaType::Double)
+                    return std::fabs(stored.toDouble() - expected.toDouble()) <= 1e-12 * std::max(1.0, std::fabs(expected.toDouble()));
+                return stored == expected;
+            };
+
+            QTemporaryDir directory;
+            const QString legacyFile = directory.filePath(QStringLiteral("legacy-preferences.ini"));
+            const QString settingsDatabase = directory.filePath(QStringLiteral("settings.sqlite3"));
+            SqliteSettings::setLegacySettingsPath(legacyFile);
+            SqliteSettings::setDatabasePath(settingsDatabase);
+            {
+                QSettings legacy(legacyFile, QSettings::IniFormat);
+                for (int i = 0; i < inventory.size(); ++i) legacy.setValue(inventory[i].fullKey(), sentinel(inventory[i].type, i));
+                legacy.sync();
+            }
+            QString importError;
+            const bool initialized = SqliteSettings::initialize(&importError);
+            SqliteSettings preferences;
+            int wrong = 0;
+            QString firstWrong;
+            for (int i = 0; i < inventory.size(); ++i) {
+                const QVariant stored = preferences.value(inventory[i].fullKey());
+                const QVariant expected = sentinel(inventory[i].type, i);
+                if (!same(stored, expected)) {
+                    if (wrong++ == 0)
+                        firstWrong = QStringLiteral("%1: stored %2, expected %3")
+                                         .arg(inventory[i].fullKey(),
+                                              QString::fromLatin1(stored.isValid() && stored.typeName() ? stored.typeName() : "nothing"),
+                                              QString::fromLatin1(expected.typeName()));
+                }
+            }
+            expect(initialized && wrong == 0,
+                   "the one-time QSettings import keeps all " + std::to_string(inventory.size()) +
+                       " dynamic experiment-state keys with their type" +
+                       (initialized ? (wrong ? ": " + std::to_string(wrong) + " wrong, first " + firstWrong.toStdString() : std::string())
+                                    : ": " + importError.toStdString()));
+
+            // The store keeps them as well: write every key again, drop the connection, read back.
+            SqliteSettings::close();
+            {
+                const SqliteSettings::Transaction transaction(preferences);
+                for (int i = 0; i < inventory.size(); ++i)
+                    preferences.setValue(inventory[i].fullKey(), sentinel(inventory[i].type, i + 500));
+            }
+            SqliteSettings::close();
+            int lost = 0;
+            QString firstLost;
+            for (int i = 0; i < inventory.size(); ++i) {
+                const QVariant stored = preferences.value(inventory[i].fullKey());
+                if (!same(stored, sentinel(inventory[i].type, i + 500))) {
+                    if (lost++ == 0) firstLost = inventory[i].fullKey();
+                }
+            }
+            expect(lost == 0,
+                   "every dynamic experiment-state key round-trips through the SQLite store with its type" +
+                       (lost ? ": " + std::to_string(lost) + " wrong, first " + firstLost.toStdString() : std::string()));
+
+            SqliteSettings::close();
+            SqliteSettings::setDatabasePath(QString());
+            SqliteSettings::setLegacySettingsPath(QString());
         }
 
         for (unsigned seed = 1; seed <= 25; ++seed) {   // 25 different random data sets

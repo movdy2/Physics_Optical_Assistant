@@ -29,6 +29,7 @@
 #include "ui/LanguageManager.h"
 #include "ui/VirtualKeyboard.h"
 #include "SqliteSettings.h"
+#include "ExperimentStateKeys.h"
 
 #include <QApplication>
 #include <QGuiApplication>
@@ -350,6 +351,126 @@ private slots:
                  QStringLiteral("Show diffraction envelope"));
         QCOMPARE(m_app->wave->findChild<QComboBox*>()->property("persistentStateKey").toString(),
                  QStringLiteral("Source preset"));
+    }
+
+    /// The dynamic experiment-state keys (docs/SQLITE_MIGRATION_PLAN.md, item 6): the inventory in
+    /// tests/experiment_state_keys.txt is what the pages persist, it does not depend on the
+    /// interface language, and the pages write exactly these keys into the SQLite preferences.
+    void experimentStateKeysMatchTheInventory() {
+        QStringList problems;
+        const auto collect = [this, &problems] {
+            QVector<ExperimentStateKeys::Entry> entries;
+            const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
+                m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
+                m_app->newton, m_app->thickLens, m_app->photometry};
+            if (pages.size() != 12) problems << QStringLiteral("the app has %1 experiment pages, not 12").arg(pages.size());
+            for (ExperimentBase* page : pages) {
+                const QStringList keys = page->stateKeys();
+                QSet<QString> seen;
+                for (const QString& key : keys) {
+                    if (key.isEmpty() || key != key.trimmed() || key.contains(QLatin1Char('\t')) || key.contains(QLatin1Char('\n')))
+                        problems << QStringLiteral("%1: malformed key \"%2\"").arg(page->experimentName(), key);
+                    if (seen.contains(key))
+                        problems << QStringLiteral("%1: the key \"%2\" is used twice").arg(page->experimentName(), key);
+                    seen.insert(key);
+                }
+                if (!seen.contains(QStringLiteral("stateVersion")))
+                    problems << QStringLiteral("%1: stateVersion is missing").arg(page->experimentName());
+                QStringList sorted = keys;
+                sorted.sort();
+                for (const QString& key : sorted)
+                    entries.push_back({page->experimentName(), key, ExperimentStateKeys::typeOf(key)});
+            }
+            return entries;
+        };
+
+        const QVector<ExperimentStateKeys::Entry> english = collect();
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+        QVERIFY2(english.size() >= 100, qPrintable(QStringLiteral("only %1 experiment-state keys were found").arg(english.size())));
+
+        const QString dump = qEnvironmentVariable("PHY104_STATE_KEYS_DUMP");
+        if (!dump.isEmpty()) {
+            QString error;
+            const bool written = ExperimentStateKeys::write(dump, english, &error);
+            QVERIFY2(written, qPrintable(error));
+            QSKIP(qPrintable(QStringLiteral("inventory written to %1").arg(dump)));
+        }
+
+        const QString path = QStringLiteral(SOURCE_DIR) + QStringLiteral("/tests/experiment_state_keys.txt");
+        QString error;
+        const QVector<ExperimentStateKeys::Entry> listed = ExperimentStateKeys::read(path, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QSet<QString> live, file;
+        for (const auto& entry : english) live.insert(entry.line());
+        for (const auto& entry : listed) file.insert(entry.line());
+        QStringList added, removed;
+        for (const QString& line : live) if (!file.contains(line)) added << line;
+        for (const QString& line : file) if (!live.contains(line)) removed << line;
+        added.sort();
+        removed.sort();
+        QVERIFY2(added.isEmpty() && removed.isEmpty(), qPrintable(QStringLiteral(
+                     "tests/experiment_state_keys.txt is not what the pages persist: %1 key(s) added, %2 removed.\n"
+                     "  added:   %3\n  removed: %4\n"
+                     "Regenerate the file with PHY104_STATE_KEYS_DUMP=tests/experiment_state_keys.txt")
+                     .arg(added.size()).arg(removed.size())
+                     .arg(added.join(QStringLiteral("\n           ")), removed.join(QStringLiteral("\n           ")))));
+        QCOMPARE(listed.size(), english.size());
+        for (int i = 0; i < listed.size(); ++i)
+            QVERIFY2(listed[i] == english[i], qPrintable(QStringLiteral(
+                         "tests/experiment_state_keys.txt line %1 is not in the canonical order (pages in sidebar order, keys sorted); regenerate the file")
+                         .arg(i + 1)));
+
+        // The keys never depend on the interface language: not for the running window, and not for
+        // a window that is created while Arabic is active.
+        chooseLanguage(UiLanguage::Arabic);
+        QApplication::processEvents();
+        QVERIFY(LanguageManager::instance().isArabic());
+        const QVector<ExperimentStateKeys::Entry> arabic = collect();
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+        QVERIFY2(arabic == english, "a page's persisted keys changed when the interface switched to Arabic");
+
+        m_app.reset();
+        m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+        win().resize(1280, 800);
+        win().show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        const QVector<ExperimentStateKeys::Entry> rebuilt = collect();
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+        QVERIFY2(rebuilt == english, "a page's persisted keys changed when the window was created in Arabic");
+
+        // What the pages really write: closing the window saves every experiment page, and the
+        // preferences table then holds exactly the inventory under ui/experimentState.
+        win().close();
+        QApplication::processEvents();
+        QSet<QString> stored;
+        {
+            const QString connectionName = QStringLiteral("state-keys-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+            bool readable = false;
+            {
+                QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+                database.setDatabaseName(databaseFile());
+                if (database.open()) {
+                    QSqlQuery query(database);
+                    readable = query.exec(QStringLiteral("SELECT key FROM preferences WHERE key LIKE 'ui/experimentState/%'"));
+                    while (readable && query.next()) stored.insert(query.value(0).toString());
+                }
+                database.close();
+            }
+            QSqlDatabase::removeDatabase(connectionName);
+            QVERIFY2(readable, "the preferences of the test database cannot be read");
+        }
+        QSet<QString> expected;
+        for (const auto& entry : english) expected.insert(entry.fullKey());
+        QStringList missing, unexpected;
+        for (const QString& key : expected) if (!stored.contains(key)) missing << key;
+        for (const QString& key : stored) if (!expected.contains(key)) unexpected << key;
+        missing.sort();
+        unexpected.sort();
+        QVERIFY2(missing.isEmpty() && unexpected.isEmpty(), qPrintable(QStringLiteral(
+                     "the pages do not write exactly the inventory: %1 key(s) missing, %2 unexpected.\n"
+                     "  missing:    %3\n  unexpected: %4")
+                     .arg(missing.size()).arg(unexpected.size())
+                     .arg(missing.join(QStringLiteral("\n              ")), unexpected.join(QStringLiteral("\n              ")))));
     }
 
     void positionalExperimentStateIsNotRestored() {
