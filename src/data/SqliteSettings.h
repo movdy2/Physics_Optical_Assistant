@@ -1,18 +1,22 @@
 #pragma once
 
+#include "Preferences.h"
+
 #include <QString>
 #include <QStringList>
 #include <QVariant>
+#include <memory>
 
 namespace phy104 {
 
-/// Small QSettings-compatible adapter for the primitive preference keys used by the UI.
+/// The IPreferences implementation of the application: a QSettings-compatible adapter over the
+/// `preferences` table of the user database, for the primitive keys the UI keeps.
 /// Existing QSettings values are imported once and retained as a recovery source.
 ///
 /// All instances share one process-wide SQLite connection that stays open between calls. A
 /// setValue() outside a Transaction scope commits on its own; inside a scope the writes of the
 /// whole scope are committed together.
-class SqliteSettings {
+class SqliteSettings : public IPreferences {
 public:
     SqliteSettings() = default;
 
@@ -34,10 +38,11 @@ public:
     static Statistics statistics();
     static void resetStatistics();
 
-    QVariant value(const QString& key, const QVariant& defaultValue = {}) const;
-    void setValue(const QString& key, const QVariant& value) const;
-    void beginGroup(const QString& group);
-    void endGroup();
+    QVariant value(const QString& key, const QVariant& defaultValue = {}) const override;
+    void setValue(const QString& key, const QVariant& value) const override;
+    void beginGroup(const QString& group) override;
+    void endGroup() override;
+    std::unique_ptr<IPreferences::Transaction> transaction() const override;
 
     /// One transaction for a block of writes. setValue() inside the scope does not commit, and
     /// the scope commits once when it ends. If any write of the scope failed, or the scope is
@@ -46,7 +51,7 @@ public:
     /// Scopes nest: an inner scope is a SAVEPOINT, so a failed inner scope is discarded on its
     /// own and the outer scope still commits the rest. value() inside a scope sees the writes
     /// made so far in that scope.
-    class Transaction {
+    class Transaction : public IPreferences::Transaction {
     public:
         explicit Transaction(const SqliteSettings& settings);
         ~Transaction();
@@ -54,9 +59,9 @@ public:
         Transaction& operator=(const Transaction&) = delete;
 
         /// Ends the scope now and reports whether its writes were committed.
-        bool commit();
+        bool commit() override;
         /// Ends the scope now and discards its writes.
-        void rollback();
+        void rollback() override;
 
     private:
         bool finish(bool forceRollback);
