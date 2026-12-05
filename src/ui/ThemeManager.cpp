@@ -15,7 +15,7 @@
 #include <QPair>
 #include <QPalette>
 #include <QRegularExpression>
-#include "SqliteSettings.h"
+#include "data/Preferences.h"
 #include <QStringList>
 #include <QWidget>
 #include <QStyleFactory>
@@ -178,11 +178,6 @@ void ThemeManager::loadFonts() {
 }
 
 namespace {
-SqliteSettings* settingsScope() {
-    static SqliteSettings settings;
-    return &settings;
-}
-
 QString scaleStyleSheet(QString qss, qreal scale) {
     if (qFuzzyCompare(scale, 1.0)) return qss;
     static const QRegularExpression pixels(R"((\d+(?:\.\d+)?)px\b)");
@@ -207,23 +202,23 @@ bool isDarkThemeId(const QString& id) {
 }
 
 QString ThemeManager::themeId() {
-    const QString saved = settingsScope()->value("ui/theme").toString().toLower();
+    const QString saved = preferences().value("ui/theme").toString().toLower();
     for (const ThemeDefinition& definition : availableThemes())
         if (definition.id == saved) return saved;
-    return settingsScope()->value("ui/dark", true).toBool() ? QStringLiteral("gruvbox-dark")
+    return preferences().value("ui/dark", true).toBool() ? QStringLiteral("gruvbox-dark")
                                                               : QStringLiteral("gruvbox-light");
 }
 
 bool ThemeManager::storedDarkTheme() { return isDarkThemeId(themeId()); }
 
 QString ThemeManager::uiScaleMode() {
-    const QString mode = settingsScope()->value("ui/scale", QStringLiteral("auto")).toString().toLower();
+    const QString mode = preferences().value("ui/scale", QStringLiteral("auto")).toString().toLower();
     return QStringList{"auto", "100", "125", "150"}.contains(mode) ? mode : QStringLiteral("auto");
 }
 
 void ThemeManager::setUiScaleMode(const QString& mode) {
     const QString normalized = mode.toLower();
-    settingsScope()->setValue("ui/scale", QStringList{"auto", "100", "125", "150"}.contains(normalized)
+    preferences().setValue("ui/scale", QStringList{"auto", "100", "125", "150"}.contains(normalized)
         ? normalized : QStringLiteral("auto"));
 }
 
@@ -277,10 +272,11 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
         m_theme = loadThemeData(id);
     }
     {
-        const SqliteSettings::Transaction transaction(*settingsScope());   // the theme and its dark flag are written together
-        settingsScope()->setValue("ui/theme", id);
+        IPreferences& settings = preferences();
+        const auto transaction = settings.transaction();   // the theme and its dark flag are written together
+        settings.setValue("ui/theme", id);
         const bool dark = m_theme.dark;
-        settingsScope()->setValue("ui/dark", dark);
+        settings.setValue("ui/dark", dark);
     }
     const Theme& t = m_theme;
 
