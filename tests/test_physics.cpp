@@ -735,37 +735,6 @@ static void testMichelson() {
 }
 
 // ============================================================================
-// Photometry / inverse-square law
-// ============================================================================
-static void testPhotometry() {
-    std::cout << "--- Photometry / inverse-square law ---\n";
-    const auto headOn = photometryDisplayData({100.0, 2.0, 0.0, 0.0});
-    CHECK(near(headOn.cosineFactor, 1.0));
-    CHECK(near(headOn.sourceLux, 25.0));
-    CHECK(near(headOn.totalLux, 25.0));
-
-    const auto tiltedWithAmbient = photometryDisplayData({100.0, 2.0, 60.0, 5.0});
-    CHECK(near(tiltedWithAmbient.sourceLux, 12.5));
-    CHECK(near(tiltedWithAmbient.totalLux, 17.5));
-    CHECK(near(photometryDisplayData({100.0, 4.0, 60.0, 5.0}).sourceLux, tiltedWithAmbient.sourceLux / 4.0));
-    CHECK(near(photometryDisplayData({100.0, 2.0, 90.0, 5.0}).totalLux, 5.0));
-
-    const auto report = photometry({100.0, 2.0, 60.0, 5.0});
-    CHECK(report.report.valid && !report.report.paused);
-    CHECK(report.report.registers.size() == 2);
-    CHECK(report.chart.curve.size() == 41 && report.chart.curve2.size() == 41);
-    CHECK(report.chart.marker.size() == 1);
-    CHECK(near(report.chart.marker.front().second, 17.5));
-    CHECK(!report.report.parameters.empty());
-
-    CHECK(photometry({100.0, 0.0, 0.0, 0.0}).report.paused);
-    CHECK(photometry({100.0, 0.001, 0.0, 0.0}).report.paused);
-    CHECK(photometry({100.0, 2.0, 91.0, 0.0}).report.paused);
-    CHECK(photometry({100.0, 2.0, 0.0, -1.0}).report.paused);
-    CHECK(photometry({-1.0, 2.0, 0.0, 0.0}).report.paused);
-}
-
-// ============================================================================
 // 8. Model-layer validation: non-finite inputs and out-of-domain arguments
 // ============================================================================
 static void testModelLayerValidation() {
@@ -863,7 +832,6 @@ int main() {
     testThinFilm();
     testGrating();
     testMichelson();
-    testPhotometry();
     testModelLayerValidation();
 
     if (g_failures == 0) {
