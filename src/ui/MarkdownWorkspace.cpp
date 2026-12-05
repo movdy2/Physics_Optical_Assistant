@@ -302,7 +302,9 @@ QWidget* MarkdownWorkspace::buildToolbar() {
     // row 2: functions, structure, formulas, template
     auto* r2 = new QHBoxLayout;
     r2->setSpacing(2);
-    for (const char* fn : {"sin", "arcsin", "cos", "tan"}) button(r2, fn, QString("insert %1(…)").arg(fn), [this, t = QString(fn) + "(%1)"] { snippet(t); });
+    for (const char* fn : {"sin", "arcsin", "cos", "tan"}) {
+        LanguageManager::setVerbatimText(button(r2, fn, QString("insert %1(…)").arg(fn), [this, t = QString(fn) + "(%1)"] { snippet(t); }));
+    }   // the key shows the function name that is typed: an identifier, not a word to translate
     separator(r2);
     button(r2, "$ $", "inline formula  $ … $  (wraps the selection)", [this] { snippet("$%1$"); });
     button(r2, "H1", "Title (yellow, 18 pt)", [this] { m_editor->setHeadingLevel(1); });
