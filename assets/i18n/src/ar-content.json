@@ -245,5 +245,7 @@
   "TIR & Prisms (%1)": "الانعكاس التام والموشورات (%1)",
   "Spherical Mirrors & Thin Lenses (%1)": "المرايا الكروية والعدسات الرقيقة (%1)",
   "Thin-Film Interference (%1)": "تداخل الأغشية الرقيقة (%1)",
-  "Diffraction (%1)": "الحيود (%1)"
+  "Diffraction (%1)": "الحيود (%1)",
+  "Fringe visibility": "تباين الأهداب",
+  "Fringe visibility of an interference pattern (0 to 1)": "تباين الأهداب في نمط التداخل (من 0 إلى 1)"
 }

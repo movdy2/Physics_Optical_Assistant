@@ -1,5 +1,6 @@
 #include "ScientificKeyboard.h"
 #include "Components.h"
+#include "LanguageManager.h"
 #include "LatexRenderer.h"
 #include "ThemeManager.h"
 
@@ -75,6 +76,7 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
     ll->setContentsMargins(8, 4, 8, 4);
     m_display = new QLabel;
     m_display->setObjectName("lcdKeyDisplay");
+    LanguageManager::setVerbatim(m_display);                 // the keys pressed so far, not a sentence
     m_caption = new QLabel;
     m_caption->setObjectName("lcdCaption");
     ll->addWidget(m_display, 1);
@@ -116,6 +118,9 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
                 } else {
                     b->setText(QString::fromStdString(key.legend));
                 }
+                // A legend is a symbol or a function name (α, sin, floor, lambda): it is typed
+                // into the source as it stands, so the language walk must leave it alone.
+                LanguageManager::setVerbatim(b);
                 connect(b, &QPushButton::clicked, this, [this, b] {
                     const QString shiftLatex = b->property("shiftLatex").toString();
                     const QString latex = m_shift && !shiftLatex.isEmpty()
