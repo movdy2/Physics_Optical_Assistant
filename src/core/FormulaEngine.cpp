@@ -20,7 +20,6 @@ FormulaEngine::FormulaEngine(std::unique_ptr<IFormulaRepository> formulaRepo,
     for (auto& formula : m_formulas) {
         if (auto problem = validate(formula)) m_warnings.push_back(*problem);
 
-        const auto eq = formula.equation.find('=');
         for (const auto& id : ExpressionEvaluator::identifiers(formula.equation)) {
             Variable var;
             const auto d = dictionary.find(id);
@@ -39,7 +38,6 @@ FormulaEngine::FormulaEngine(std::unique_ptr<IFormulaRepository> formulaRepo,
             }
             formula.variables.push_back(std::move(var));
         }
-        (void)eq;
     }
 }
 
