@@ -28,7 +28,7 @@ struct StatefulControl { QWidget* widget; QString key; StatefulKind kind; };
 // gave it that key (labeled(), compactLabeled() and the pages themselves set it). Object names,
 // accessible names and the order of the controls are not stable: they change with the layout,
 // with the interface language and whenever a control is added, so they are never used as keys.
-QList<StatefulControl> statefulControls(QWidget* root) {
+QList<StatefulControl> statefulControls(const QWidget* root) {
     QList<StatefulControl> controls;
     QSet<QString> used;
     for (QWidget* widget : root->findChildren<QWidget*>()) {
@@ -82,7 +82,7 @@ void ExperimentBase::saveState(SqliteSettings& settings) const {
         const double v = b.field->value(&ok);
         if (ok) settings.setValue(b.id, v);
     }
-    for (const StatefulControl& control : statefulControls(const_cast<ExperimentBase*>(this))) {
+    for (const StatefulControl& control : statefulControls(this)) {
         switch (control.kind) {
         case StatefulKind::Mode:
             settings.setValue(control.key, qobject_cast<ModeTabs*>(control.widget)->current());
@@ -99,6 +99,13 @@ void ExperimentBase::saveState(SqliteSettings& settings) const {
         }
     }
     settings.endGroup();
+}
+
+QStringList ExperimentBase::stateKeys() const {
+    QStringList keys{QStringLiteral("stateVersion")};
+    for (const Binding& b : m_bindings) keys << b.id;
+    for (const StatefulControl& control : statefulControls(this)) keys << control.key;
+    return keys;
 }
 
 void ExperimentBase::restoreState(SqliteSettings& settings) {

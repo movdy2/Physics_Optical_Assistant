@@ -27,7 +27,7 @@ if(TARGET phy104_data)
     add_executable(test_data test_data.cpp)
     target_link_libraries(test_data PRIVATE phy104_data phy104_core)
     phy104_enable_warnings(test_data)
-    target_compile_definitions(test_data PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+    target_compile_definitions(test_data PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME data_tests COMMAND test_data)
 endif()
 
