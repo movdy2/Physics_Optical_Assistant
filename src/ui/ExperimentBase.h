@@ -3,6 +3,7 @@
 #include "ExperimentReports.h"
 
 #include "SqliteSettings.h"
+#include <QStringList>
 #include <vector>
 
 class QLabel;
@@ -45,6 +46,12 @@ public:
     void restoreState(SqliteSettings& settings);
     /// True once restoreState() has been applied for this instance.
     bool stateRestored() const { return m_stateRestored; }
+    /// The preference keys saveState() writes for this page, relative to its
+    /// `ui/experimentState/<experiment>` group: `stateVersion`, the id of every bound input field
+    /// and one `control/<type>/<key>` per keyed control. The tests compare this list with
+    /// tests/experiment_state_keys.txt and with the keys the pages really write, so a key can
+    /// never be added, renamed or dropped unnoticed.
+    QStringList stateKeys() const;
 
     /// Layout version of the per-page state written by saveState(). Bump it whenever a key
     /// changes meaning: controls are only read back from state written with the current version.
