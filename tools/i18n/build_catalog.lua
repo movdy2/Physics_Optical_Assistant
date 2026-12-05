@@ -12,6 +12,9 @@
 -- A key belongs to exactly one source file. The generator refuses to merge two sources that
 -- define the same key, so a translation can never silently depend on load order again.
 --
+-- The Arabic wording follows the shared glossary, docs/ARABIC_GLOSSARY.md; the separate
+-- tools/i18n/check_glossary.lua holds the sources to it.
+--
 -- Usage:
 --     lua tools/i18n/build_catalog.lua           (re)write assets/i18n/ar.json
 --     lua tools/i18n/build_catalog.lua --check   fail when the catalog is stale, a key is defined twice,
