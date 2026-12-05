@@ -3852,6 +3852,37 @@ private:
             QApplication::processEvents();
             language.apply(&win());
             QApplication::processEvents();
+            // The gallery shows one diagram at a time: visit every diagram and every view of it.
+            if (idx(m_app->diagrams) == i) {
+                auto* list = m_app->diagrams->findChild<QListWidget*>(QStringLiteral("diagramList"));
+                auto* variants = m_app->diagrams->findChild<QComboBox*>(QStringLiteral("diagramVariantSelector"));
+                for (int row = 0; list && row < list->count(); ++row) {
+                    list->setCurrentRow(row);
+                    QApplication::processEvents();
+                    for (int v = 0; variants && v < variants->count(); ++v) {
+                        variants->setCurrentIndex(v);
+                        QApplication::processEvents();
+                        language.apply(m_app->diagrams);
+                        QApplication::processEvents();
+                    }
+                }
+            }
+            // A combo box can change the labels around it: try every item, then put it back.
+            for (QComboBox* combo : win().page(i)->findChildren<QComboBox*>()) {
+                if (!combo->isVisibleTo(&win()) || combo->count() < 2) continue;
+                const int current = combo->currentIndex();
+                for (int item = 0; item < combo->count(); ++item) {
+                    if (item == current) continue;
+                    combo->setCurrentIndex(item);
+                    QApplication::processEvents();
+                    language.apply(win().page(i));
+                    QApplication::processEvents();
+                }
+                combo->setCurrentIndex(current);
+                QApplication::processEvents();
+            }
+            language.apply(&win());
+            QApplication::processEvents();
         }
         for (QMenu* menu : win().findChildren<QMenu*>()) language.apply(menu);
         language.setLookupObserver(nullptr);
