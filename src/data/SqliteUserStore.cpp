@@ -16,6 +16,11 @@
 #include <utility>
 
 namespace phy104 {
+
+int userDatabaseSchemaVersion() {
+    return kCurrentUserDatabaseSchemaVersion;
+}
+
 namespace {
 
 QString sqlError(const QSqlQuery& query) {

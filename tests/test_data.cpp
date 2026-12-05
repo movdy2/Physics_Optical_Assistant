@@ -5,6 +5,7 @@
 #include "FormulaManager.h"
 #include "JsonRepositories.h"
 #include "SqliteUserStore.h"
+#include "Preferences.h"
 #include "SqliteSettings.h"
 #include "ExperimentStateKeys.h"
 #include "SolverEngine.h"
@@ -1020,6 +1021,17 @@ int main(int argc, char* argv[]) {
                 }
                 expect(reopenedScopeCommitted && probe.value(QStringLiteral("test/reopened-scope")).toInt() == 11,
                        "a scope that opens the shared connection commits its writes");
+
+                // The store the UI reaches through IPreferences is this one: a transaction started
+                // through the interface is a scope on the same connection.
+                bool interfaceScopeCommitted = false;
+                {
+                    const std::unique_ptr<IPreferences::Transaction> scope = phy104::preferences().transaction();
+                    phy104::preferences().setValue(QStringLiteral("test/interface-scope"), 7);
+                    interfaceScopeCommitted = scope->commit();
+                }
+                expect(interfaceScopeCommitted && probe.value(QStringLiteral("test/interface-scope")).toInt() == 7,
+                       "a transaction started through IPreferences commits its writes");
             }
             {
                 const QString connection = QStringLiteral("malformed-preference-test-") +
