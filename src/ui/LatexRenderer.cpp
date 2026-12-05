@@ -6,6 +6,7 @@
 #include <QRegularExpression>
 #include <QPainterPath>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <QtMath>
 #include <map>
@@ -23,6 +24,12 @@ struct Box {
 
 enum class Kind { Ord, Bin, Rel, Open, Close, Func };
 struct Item { Box box; Kind kind = Kind::Ord; };
+
+/// A child box shared with the box that draws it. A composite used to copy its children into its
+/// paint closure, so every level of nesting copied the whole subtree below it and the cost grew
+/// with the square of the depth; a copy of a Box now copies one pointer per child.
+using BoxRef = std::shared_ptr<const Box>;
+BoxRef share(const Box& box) { return std::make_shared<const Box>(box); }
 
 QFont makeFont(const QFont& base, qreal pixelSize, bool italic) {
     QFont f = base;
@@ -45,11 +52,12 @@ Box makeText(const QString& s, const QFont& base, qreal size, bool italic) {
     return b;
 }
 
-Box hcat(const std::vector<Box>& boxes) {
+Box hcat(std::vector<Box> boxes) {
     Box r;
     for (const auto& b : boxes) { r.w += b.w; r.a = qMax(r.a, b.a); r.d = qMax(r.d, b.d); }
-    r.paint = [boxes](QPainter& p, qreal x, qreal base) {
-        for (const auto& b : boxes) { if (b.paint) b.paint(p, x, base); x += b.w; }
+    const auto shared = std::make_shared<const std::vector<Box>>(std::move(boxes));
+    r.paint = [shared](QPainter& p, qreal x, qreal base) {
+        for (const auto& b : *shared) { if (b.paint) b.paint(p, x, base); x += b.w; }
     };
     return r;
 }
@@ -61,12 +69,11 @@ Box makeScripts(const Box& base, const Box* sub, const Box* sup, qreal size) {
     r.w = base.w + qMax(sup ? sup->w : 0, sub ? sub->w : 0) + 0.04 * size;
     r.a = qMax(base.a, sup ? supUp + sup->a : 0);
     r.d = qMax(base.d, sub ? subDown + sub->d : 0);
-    Box b = base; Box su = sup ? *sup : Box(); Box sb = sub ? *sub : Box();
-    const bool hasSup = sup != nullptr, hasSub = sub != nullptr;
+    const BoxRef b = share(base), su = sup ? share(*sup) : BoxRef(), sb = sub ? share(*sub) : BoxRef();
     r.paint = [=](QPainter& p, qreal x, qreal base0) {
-        b.paint(p, x, base0);
-        if (hasSup) su.paint(p, x + b.w + 0.02 * size, base0 - supUp);
-        if (hasSub) sb.paint(p, x + b.w + 0.02 * size, base0 + subDown);
+        b->paint(p, x, base0);
+        if (su) su->paint(p, x + b->w + 0.02 * size, base0 - supUp);
+        if (sb) sb->paint(p, x + b->w + 0.02 * size, base0 + subDown);
     };
     return r;
 }
@@ -77,10 +84,11 @@ Box makeFrac(const Box& num, const Box& den, qreal size) {
     r.w = qMax(num.w, den.w) + 0.3 * size;
     r.a = bar + gap + num.d + num.a;
     r.d = qMax<qreal>(0, -bar + gap + den.a + den.d);
+    const BoxRef n = share(num), d = share(den);
     r.paint = [=](QPainter& p, qreal x, qreal base) {
-        const qreal w = qMax(num.w, den.w) + 0.3 * size;
-        num.paint(p, x + (w - num.w) / 2, base - bar - gap - num.d);
-        den.paint(p, x + (w - den.w) / 2, base - bar + gap + den.a);
+        const qreal w = qMax(n->w, d->w) + 0.3 * size;
+        n->paint(p, x + (w - n->w) / 2, base - bar - gap - n->d);
+        d->paint(p, x + (w - d->w) / 2, base - bar + gap + d->a);
         p.save();
         QPen pen = p.pen(); pen.setWidthF(0.06 * size); pen.setCapStyle(Qt::FlatCap); p.setPen(pen);
         p.drawLine(QPointF(x + 0.1 * size, base - bar), QPointF(x + w - 0.1 * size, base - bar));
@@ -95,20 +103,21 @@ Box makeSqrt(const Box& c, qreal size) {
     r.w = rw + c.w + 0.12 * size;
     r.a = c.a + top + 0.08 * size;
     r.d = c.d;
+    const BoxRef child = share(c);
     r.paint = [=](QPainter& p, qreal x, qreal base) {
-        const qreal barY = base - c.a - top;
+        const qreal barY = base - child->a - top;
         QPainterPath path;
         path.moveTo(x + 0.02 * size, base - 0.30 * size);
         path.lineTo(x + 0.14 * size, base - 0.36 * size);
-        path.lineTo(x + 0.32 * size, base + c.d);
+        path.lineTo(x + 0.32 * size, base + child->d);
         path.lineTo(x + rw, barY);
-        path.lineTo(x + rw + c.w + 0.12 * size, barY);
+        path.lineTo(x + rw + child->w + 0.12 * size, barY);
         p.save();
         QPen pen = p.pen(); pen.setWidthF(0.06 * size); pen.setJoinStyle(Qt::MiterJoin); p.setPen(pen);
         p.setBrush(Qt::NoBrush);
         p.drawPath(path);
         p.restore();
-        c.paint(p, x + rw, base);
+        child->paint(p, x + rw, base);
     };
     return r;
 }
@@ -139,11 +148,12 @@ Box makeDelimiter(QChar kind, qreal top, qreal bottom, qreal size) {
 }
 
 Box makeVec(const Box& c, qreal size) {
-    Box r = c;
-    r.a = c.a + 0.2 * size;
+    Box r;
+    r.w = c.w; r.a = c.a + 0.2 * size; r.d = c.d;
+    const BoxRef child = share(c);
     r.paint = [=](QPainter& p, qreal x, qreal base) {
-        c.paint(p, x, base);
-        const qreal y = base - c.a - 0.08 * size, x0 = x + 0.1 * size, x1 = x + c.w;
+        child->paint(p, x, base);
+        const qreal y = base - child->a - 0.08 * size, x0 = x + 0.1 * size, x1 = x + child->w;
         p.save();
         QPen pen = p.pen(); pen.setWidthF(0.05 * size); p.setPen(pen);
         p.drawLine(QPointF(x0, y), QPointF(x1, y));
@@ -156,18 +166,19 @@ Box makeVec(const Box& c, qreal size) {
 }
 
 Box makeHat(const Box& c, qreal size) {
-    Box r = c;
+    Box r;
     const qreal height = 0.22 * size;
-    r.a = c.a + height;
+    r.w = c.w; r.a = c.a + height; r.d = c.d;
+    const BoxRef child = share(c);
     r.paint = [=](QPainter& p, qreal x, qreal base) {
-        c.paint(p, x, base);
-        if (c.w <= 0) return;
-        const qreal margin = qMin(0.13 * size, 0.18 * c.w);
-        const qreal y = base - c.a - 0.04 * size;
+        child->paint(p, x, base);
+        if (child->w <= 0) return;
+        const qreal margin = qMin(0.13 * size, 0.18 * child->w);
+        const qreal y = base - child->a - 0.04 * size;
         QPainterPath hat;
         hat.moveTo(x + margin, y);
-        hat.lineTo(x + c.w / 2, y - 0.16 * size);
-        hat.lineTo(x + c.w - margin, y);
+        hat.lineTo(x + child->w / 2, y - 0.16 * size);
+        hat.lineTo(x + child->w - margin, y);
         p.save();
         QPen pen = p.pen(); pen.setWidthF(0.055 * size); pen.setJoinStyle(Qt::MiterJoin); p.setPen(pen);
         p.setBrush(Qt::NoBrush);
@@ -250,7 +261,7 @@ private:
             }
             items.push_back(std::move(item));
         }
-        return combine(items);
+        return combine(std::move(items));
     }
 
     Box primeBox() {                            // the prime is drawn as a short slanted stroke (fonts draw it tiny)
@@ -285,7 +296,7 @@ private:
     }
 
     // Puts spacing around relations and binary operators.
-    Box combine(const std::vector<Item>& items) {
+    Box combine(std::vector<Item> items) {
         std::vector<Box> out;
         for (std::size_t k = 0; k < items.size(); ++k) {
             const Kind kind = items[k].kind;
@@ -301,10 +312,10 @@ private:
                 if (prev == Kind::Ord || prev == Kind::Close) before = 0.12 * m_size;
             }
             if (before > 0) out.push_back(makeSpace(before));
-            out.push_back(items[k].box);
+            out.push_back(std::move(items[k].box));
             if (after > 0) out.push_back(makeSpace(after));
         }
-        return hcat(out);
+        return hcat(std::move(out));
     }
 
     Item parseAtom(bool singleChar) {
@@ -313,7 +324,7 @@ private:
             ++m_i;
             Box b = parseRow(true, false);
             if (peek() == '}') ++m_i; else fail("Missing '}'");
-            return {b, Kind::Ord};
+            return {std::move(b), Kind::Ord};
         }
         if (c == '\\') { ++m_i; return parseCommand(); }
         if (c.isDigit() || c == '.') {
