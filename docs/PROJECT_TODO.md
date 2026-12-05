@@ -44,7 +44,7 @@ A practical roadmap for improving the application. Work through the priorities i
 
 ## 5. Improve and extend the experiments
 
-**Added for v4.0.0:** Photometry & the inverse-square law now has an interactive counterpart to the existing Study Hub chapter, including incidence-angle and ambient-light controls.
+**Removed 2026-12-05:** the Photometry & Inverse-Square Law experiment page was deleted at the maintainer's request; the Study Hub chapter on photometry stays.
 
 - [ ] Compare the current experiment set with the PHY104 syllabus and collect student/instructor feedback to identify the most useful missing topics.
 - [ ] For each proposed experiment, document its learning objective, equations, assumptions, input ranges, units, and expected outputs before implementation.

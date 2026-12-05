@@ -19,7 +19,6 @@
   "Diffraction Grating curve": "src/ui/ModelExperimentPages.cpp names the published data series after the experiment and \" curve\"",
   "Single-Slit Diffraction curve": "src/ui/ModelExperimentPages.cpp names the published data series after the experiment and \" curve\"",
   "Polarization (Malus & Brewster) curve": "src/ui/ModelExperimentPages.cpp names the published data series after the experiment and \" curve\"",
-  "Photometry & Inverse-Square Law curve": "src/ui/ModelExperimentPages.cpp names the published data series after the experiment and \" curve\"",
   "CAUCHY / crown glass": "src/core/ExperimentReports.cpp joins \"CAUCHY / \" and the glass name",
   "CAUCHY / flint glass": "src/core/ExperimentReports.cpp joins \"CAUCHY / \" and the glass name",
   "CAUCHY / heavy flint": "src/core/ExperimentReports.cpp joins \"CAUCHY / \" and the glass name",
