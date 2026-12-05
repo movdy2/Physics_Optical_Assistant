@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please search existing issues first. For privacy, do not attach a `.phy` session or diagnostic report until you have reviewed it for personal information.
+        Please search existing issues first. For privacy, do not attach your `user_data.sqlite3` database, a legacy `.phy` session or a diagnostic report until you have reviewed it for personal information.
   - type: textarea
     id: summary
     attributes:
