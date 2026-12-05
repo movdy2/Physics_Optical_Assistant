@@ -226,6 +226,16 @@ void SqliteSettings::setLegacySettingsPath(const QString& path) {
     shared().legacySettingsPath = path;
 }
 
+QString SqliteSettings::configuredDatabasePath() {
+    std::lock_guard lock(shared().mutex);
+    return shared().configuredPath;
+}
+
+QString SqliteSettings::configuredLegacySettingsPath() {
+    std::lock_guard lock(shared().mutex);
+    return shared().legacySettingsPath;
+}
+
 bool SqliteSettings::initialize(QString* error) {
     std::lock_guard lock(shared().mutex);
     Shared& s = shared();

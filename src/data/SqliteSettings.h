@@ -25,6 +25,12 @@ public:
     /// preferences to `path`, an INI file; an empty path restores the real store. The tests use
     /// it so that they never read or write the user's own preferences (the registry on Windows).
     static void setLegacySettingsPath(const QString& path);
+    /// The paths the process-wide store is configured with, as the last setDatabasePath() and
+    /// setLegacySettingsPath() left them: an empty database path is the default file in the
+    /// per-user data directory, an empty legacy path is the real QSettings store. The tests read
+    /// them to check that a block gives the store back as it found it.
+    static QString configuredDatabasePath();
+    static QString configuredLegacySettingsPath();
     static bool initialize(QString* error = nullptr);
     /// Closes the shared connection; the next value() or setValue() opens it again. A Transaction
     /// scope that is still open is rolled back.
