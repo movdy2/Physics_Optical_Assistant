@@ -1,6 +1,6 @@
 #include "SqliteUserStore.h"
 
-#include "JsonRepositories.h"
+#include "LegacyJson.h"
 
 #include <QDir>
 #include <QFile>
@@ -356,16 +356,9 @@ bool SqliteUserStore::importLegacySession() {
     if (!QFileInfo::exists(m_legacySessionPath)) return true;
 
     SessionLog legacy;
-    // Decode from memory: an older schema is migrated in the parsed copy, never in the user's file.
-    QFile source(m_legacySessionPath);
-    if (!source.open(QIODevice::ReadOnly)) {
-        m_error = source.errorString();
-        return false;
-    }
-    const QByteArray bytes = source.readAll();
-    source.close();
+    // The file is only read: an older schema is migrated in the parsed copy, never in the user's file.
     QString decodeError;
-    if (!decodeSession(bytes, legacy, decodeError)) {
+    if (!readLegacySessionFile(m_legacySessionPath, legacy, nullptr, &decodeError)) {
         m_error = QStringLiteral("The legacy session could not be validated; its source was retained.");
         return false;
     }
@@ -383,7 +376,7 @@ bool SqliteUserStore::importLegacyStudyHubNotes() {
     QMap<QString, StudyHubNote> legacyNotes;
     if (!m_legacyNotesPath.isEmpty() && QFileInfo::exists(m_legacyNotesPath)) {
         QString error;
-        if (!loadStudyHubNotes(m_legacyNotesPath, legacyNotes, &error)) {
+        if (!readLegacyStudyHubNotes(m_legacyNotesPath, legacyNotes, &error)) {
             m_error = QStringLiteral("Could not import personal Study Hub notes: ") + error;
             return false;
         }

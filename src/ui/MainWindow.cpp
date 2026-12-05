@@ -5,7 +5,7 @@
 #include "Icons.h"
 #include "LanguageManager.h"
 #include "ThemeManager.h"
-#include "JsonRepositories.h"
+#include "data/LegacyJson.h"
 #include "StudyHubPage.h"
 #include "data/Preferences.h"
 #include "data/UserDataBackup.h"

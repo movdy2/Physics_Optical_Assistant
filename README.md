@@ -151,7 +151,7 @@ Every repository tool is Lua and uses the standard library alone. `tools/annotat
 
 - `src/ui/` — Qt application, pages, diagrams, plots, themes, and language handling
 - `src/core/` — physics, calculations, reports, and export logic
-- `src/data/` — bundled JSON repositories, legacy session codec, and SQLite user-state persistence
+- `src/data/` — bundled JSON repositories, the read-only importers of the legacy JSON files, and SQLite user-state persistence
 - `data/` — built-in study and experiment data
 - `assets/` — translations, diagrams, bundled fonts, and icons
 - `packaging/` — Windows installer, Nix, Arch PKGBUILD, and Flatpak definitions
