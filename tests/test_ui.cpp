@@ -74,6 +74,14 @@ int main(int argc, char** argv) {
     const QPixmap pix = LatexRenderer::render("\\sqrt{\\frac{a}{b}}", font, Qt::white, 2.0);
     check(!pix.isNull() && pix.width() > 10 && pix.height() > 10, "LaTeX renders to a pixmap");
     check(LatexRenderer::measure("\\frac{a}{b}", font).height() > LatexRenderer::measure("a", font).height(), "fraction is taller than a letter");
+    // A composite box shares its children with its paint closure instead of copying them, so the
+    // boxes a deep layout is made of are still alive when it is painted.
+    QString deep = "x";
+    for (int i = 0; i < 200; ++i) deep = "\\frac{" + deep + "}{1}";
+    QString deepError;
+    check(LatexRenderer::validate(deep, &deepError), "200 nested fractions are accepted: " + deepError);
+    const QPixmap deepPix = LatexRenderer::render(deep, font, Qt::white, 1.0);
+    check(!deepPix.isNull() && deepPix.width() > 10 && deepPix.height() > 10, "200 nested fractions render to a pixmap");
 
     // ---- theme colours: classic Gruvbox dark & light ----
     const Theme dark = Theme::gruvboxDark();

@@ -1,5 +1,6 @@
 #pragma once
 #include "ExperimentReports.h"
+#include <deque>
 #include <map>
 #include <string>
 #include <utility>
@@ -42,11 +43,12 @@ struct ExportRecord {
 /// of every experiment. Persistence is done by the data layer.
 class SessionLog {
 public:
-    /// Appends a run; ids continue after the highest existing id.
+    /// Appends a run; ids continue after the highest existing id. The reference stays valid while
+    /// further runs are added; removeRun() and restoreRuns() end its lifetime.
     RunRecord& addRun(const std::string& experiment, const std::string& description,
                       const std::string& result, bool valid);
 
-    const std::vector<RunRecord>& runs() const { return m_runs; }
+    const std::deque<RunRecord>& runs() const { return m_runs; }
     int savedCalculations() const { return static_cast<int>(m_runs.size()); }
     /// Newest first, at most `count` entries.
     std::vector<RunRecord> recent(std::size_t count) const;
@@ -82,7 +84,7 @@ public:
     static std::string runLabel(int id);
 
 private:
-    std::vector<RunRecord> m_runs;
+    std::deque<RunRecord> m_runs;      // a deque: a reference to a run survives the next addRun()
     std::map<std::string, Snapshot> m_snapshots;
     std::string m_notes;
     std::vector<std::string> m_equations;
