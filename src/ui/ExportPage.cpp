@@ -247,7 +247,8 @@ void ExportPage::refreshPreview() {
     m_descColumns->setText(QString("\n") + columns.join(" · "));
 
     // ---- every row, full width
-    m_previewTitle->setText(QString(" ") + QString::fromStdString(s.id));
+    m_previewTitle->setText(QString(" ") + QString::fromStdString(s.id));   // the series id, an identifier
+    LanguageManager::setVerbatim(m_previewTitle);
     m_previewMeta->setText(QString("%1 ROWS × %2 COLUMNS").arg(s.rows.size()).arg(s.headers.size()));
     const int rows = static_cast<int>(s.rows.size());
     const int cols = static_cast<int>(s.headers.size());

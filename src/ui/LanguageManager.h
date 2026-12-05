@@ -53,6 +53,13 @@ public:
     static void setUserContent(QComboBox* combo, int index);
     static void setUserContent(QTreeWidgetItem* item, int column);
 
+    /// Marks a widget whose text is an identifier rather than a sentence: a function name on a key
+    /// (asin, sinh), a unit (lines/cm, integer), a series id. The language walk leaves it as it is.
+    static void setVerbatim(QWidget* widget);
+    /// Marks the text of a widget as an identifier while its tooltip stays translatable: a toolbar
+    /// key that types "arcsin" says so in its help.
+    static void setVerbatimText(QWidget* widget);
+
     /// Shows an application-authored string in a label, translated now. The language walk keeps
     /// translating the label on a language change, from the source string remembered here.
     void setTranslatedText(QLabel* label, const QString& source);
