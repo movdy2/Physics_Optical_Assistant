@@ -1,6 +1,7 @@
 #pragma once
 // Repository interfaces (Dependency Inversion). The business layer only knows
-// these; the data layer provides JSON implementations; tests provide fakes.
+// these; the data layer provides the implementations (bundled content from JSON, user state
+// from SQLite); tests provide fakes.
 #include "Models.h"
 #include "StudyHub.h"
 #include "SessionLog.h"
