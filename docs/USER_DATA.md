@@ -81,6 +81,21 @@ that single value under the key name the registry held, and the other field star
 default. The database compares key names case-sensitively, so the two are kept apart from then
 on.
 
+### What the import copies
+
+Everything the old stores held is in the database after the first start:
+
+| Old store | In the database |
+| --- | --- |
+| `optics_lab.phy` | Every saved calculation with its sweep, every experiment snapshot with its registers, the session Notes Markdown, the Equation Lab equations, the last export record and the session number. |
+| `study_hub_notes.json` | Every personal Study Hub note, text and summary. |
+| Platform settings store | Every preference: theme, dark flag, interface scale, language, last page, and the field values and control states of the experiment pages, each with the type it had. |
+
+The import does not change the old files and does not delete them. `tests/test_data.cpp` compares
+the contents before and after the import: the session field for field, the notes, every preference
+with its type, and the number of rows in each table. If a first start was interrupted, the next
+start imports what is missing and keeps what is already there.
+
 ## Privacy
 
 The database, and every backup of it, contains the user's notes and experiment inputs. A backup
