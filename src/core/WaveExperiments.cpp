@@ -28,6 +28,10 @@ std::string sub(int i) {
     result += ')';
     return result;
 }
+/// The angle symbol of an order: "θ₊₁", "θ₋₂", "θ₀" — the sign keeps the two first orders apart.
+std::string orderSymbol(int k) { return std::string("θ") + (k > 0 ? "₊" : k < 0 ? "₋" : "") + sub(std::abs(k)); }
+/// A number inside a formula, with a typographic minus: "-30" -> "−30" (results keep the plain "-").
+std::string term(double v) { std::string text = num(v); if (!text.empty() && text[0] == '-') text.replace(0, 1, "−"); return text; }
 /// Order with an explicit sign: "+1", "-1", "0".
 std::string signedOrder(int k) { return (k > 0 ? "+" : "") + std::to_string(k); }
 /// Angle with an explicit sign, except for 0.00 itself: "+17.46", "-53.13", "0.00".
@@ -548,6 +552,12 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     const double firstThicknessNm = oneReversal ? quarterWaveNm : 2.0 * quarterWaveNm;
     // cosθₜ = 0 means the ray never enters the film, so no finite thickness satisfies the condition.
     const std::string firstThickness = std::isfinite(firstThicknessNm) ? fx(firstThicknessNm) + " nm" : std::string("—");
+    // The thickness charts start at t = 0, where the film has no thickness. thinFilmReflectance() answers 0.0
+    // for a non-positive thickness ("no film"), which is the t → 0 limit only with one net reversal (sin² 0 = 0);
+    // with two the limit is cos² 0 = 1, so the helper alone would draw a one-sample spike at the left edge.
+    const auto reflectanceAt = [&](double t) {
+        return t > 0.0 ? thinFilmReflectance(t, 1.0, in.n, in.n2, in.lambdaNm, in.thetaDeg) : (oneReversal ? 0.0 : 1.0);
+    };
 
     const bool colours = in.colours;
     if (colours) {
@@ -632,7 +642,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
             const double t = c.xMax * k / 400.0;
             // The axis is thickness at the chosen λ, and the curve is the transmitted intensity 1 − R,
             // so it passes through the marker. (It used to plot R itself under the I_t label.)
-            c.curve.push_back({t, 1.0 - thinFilmReflectance(t, 1.0, in.n, in.n2, in.lambdaNm, in.thetaDeg)});
+            c.curve.push_back({t, 1.0 - reflectanceAt(t)});
         }
         c.marker = {{in.thicknessNm, trans}};
         c.legend = std::string("I_t = ") + tFormula + std::string("   ● t = ") + num(in.thicknessNm) + " nm";
@@ -666,7 +676,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     c.curve.reserve(401);
     for (int k = 0; k <= 400; ++k) {
         const double t = c.xMax * k / 400.0;
-        c.curve.push_back({t, thinFilmReflectance(t, 1.0, in.n, in.n2, in.lambdaNm, in.thetaDeg)});
+        c.curve.push_back({t, reflectanceAt(t)});
     }
     c.marker = {{in.thicknessNm, refl}};
     c.legend = std::string("I_r = ") + (oneReversal ? "sin²(2πnt·cosθₜ/λ)" : "cos²(2πnt·cosθₜ/λ)") + std::string("   ● t = ") + num(in.thicknessNm) + " nm";
@@ -800,11 +810,18 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     }
     LcdRegister a;
     a.title = "DENSITY + SPACING / SI";
+    // The working line has to lead to the result: it carries the sign of m and, at oblique incidence, the
+    // −sin θᵢ term of d(sin θₘ + sin θᵢ) = mλ. (It used to show |m|λ/d alone, which is not the sine of the angle.)
+    const auto sineLine = [&](const std::string& symbol, double lambdaNm) {
+        const std::string order = (m < 0 ? "−" : "") + num(std::fabs(m) * lambdaNm) + " nm / " + num(d * 1e9) + " nm";
+        const std::string incidence = in.incidenceDeg == 0 ? std::string() : " − sin " + term(in.incidenceDeg) + "°";
+        return symbol + " = " + order + incidence + " = " + num(m * lambdaNm * 1e-9 / d - sinIncidence);
+    };
     a.lines = {"d = 0.01 / N", std::string(" = 0.01 / ") + num(in.linesPerCm) + " m", std::string(" = ") + NF::scientific(d, 4) + " m",
                in.incidenceDeg == 0 ? "d sin θₘ = mλ" : "d (sin θₘ + sin θᵢ) = mλ",
-               std::string("sin θ") + sub(std::abs(m)) + std::string(" = ") + num(std::fabs(m) * in.lambdaNm) + std::string(" nm / ") + num(d * 1e9) + " nm"};
+               sineLine("sin " + orderSymbol(m), in.lambdaNm)};
     if (in.lambda2Nm > 0.0)
-        a.lines.push_back(std::string("λ₂ = ") + num(in.lambda2Nm) + std::string(" nm · sin θ₂ = ") + num(std::fabs(m) * in.lambda2Nm) + std::string(" nm / ") + num(d * 1e9) + " nm");
+        a.lines.push_back(std::string("λ₂ = ") + num(in.lambda2Nm) + " nm · " + sineLine("sin θ₂", in.lambda2Nm));
     a.resultLabel = std::string("ORDER ") + (m > 0 ? "+" : "") + std::to_string(m) + " ANGLE";
     a.resultValue = (m == 0 ? fx(0.0) : NF::signedFixed(angle)) + "°";
     LcdRegister b;
@@ -829,7 +846,7 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     for (std::size_t i = 0; i < orderTexts.size(); ++i) angles += (i ? ", " : "") + orderTexts[i];
     const std::string limits = orders.empty() ? std::string() : std::string("; no real angle for m < ") + signedOrder(orders.front()) + " or m > " + signedOrder(orders.back());
     rep.notices = {interpretation(std::string("The zero order is undeviated. Order angles: ") + angles + limits + "."), guard(guardText)};
-    rep.headline = std::string("θ") + std::string(m > 0 ? "₊" : "") + sub(std::abs(m)) + std::string(" = ") + a.resultValue;
+    rep.headline = orderSymbol(m) + " = " + a.resultValue;
     rep.retained = retained({std::string("N = ") + num(in.linesPerCm) + std::string(" lines/cm · λ = ") + NF::fixed(in.lambdaNm, 1) + " nm", std::string("m = ") + std::to_string(m) + std::string(" · M = ") + num(in.slits)}, "RETAINED ORDER ANGLE", a.resultValue);
     rep.parameters = {{"N", num(in.linesPerCm) + " lines/cm"}, {"λ", num(in.lambdaNm) + " nm"}, {"m", std::to_string(m)}, {"M", num(in.slits)},
                       {"θᵢ", num(in.incidenceDeg) + " °"}, {"mode", "transmission"}};
