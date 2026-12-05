@@ -756,7 +756,10 @@ int main(int argc, char* argv[]) {
             SqliteUserStore rejected(directory.filePath("rejected.sqlite3"), brokenLegacy);
             QFile brokenCheck(brokenLegacy);
             const bool brokenStillExists = brokenCheck.open(QIODevice::ReadOnly) && brokenCheck.readAll() == QByteArray("not-json");
-            expect(!rejected.isReady() && brokenStillExists, "malformed legacy session blocks migration without altering its source");
+            expect(!rejected.isReady() && brokenStillExists &&
+                   rejected.errorString().contains(QStringLiteral("legacy session could not be validated")) &&
+                   rejected.errorString().contains(QStringLiteral("retained")),
+                   "malformed legacy session blocks migration without altering its source, and the message says so");
 
             const QString brokenNotesPath = directory.filePath("broken-notes.json");
             QFile brokenNotes(brokenNotesPath);
@@ -768,8 +771,280 @@ int main(int argc, char* argv[]) {
             QFile brokenNotesCheck(brokenNotesPath);
             const bool brokenNotesStillExists = brokenNotesCheck.open(QIODevice::ReadOnly) &&
                 brokenNotesCheck.readAll() == QByteArray("not-json");
-            expect(!rejectedNotes.isReady() && brokenNotesStillExists,
-                   "malformed Study Hub notes block migration without altering their source");
+            expect(!rejectedNotes.isReady() && brokenNotesStillExists &&
+                   rejectedNotes.errorString().contains(QStringLiteral("Could not import personal Study Hub notes")),
+                   "malformed Study Hub notes block migration without altering their source, and the message says so");
+        }
+
+        // ---- before and after the one-time migration: the same contents through both stores ----
+        {
+            QTemporaryDir directory;
+            const QString legacyPath = directory.filePath("optics_lab.phy");
+            const QString legacyNotesPath = directory.filePath("study_hub_notes.json");
+            const QString legacySettingsPath = directory.filePath("legacy-preferences.ini");
+            const QString databasePath = directory.filePath("user_data.sqlite3");
+
+            // A session as a user would have it: runs with and without a sweep, two snapshots (one
+            // with registers), notes, equations and the last export.
+            SessionLog original;
+            original.setSessionNumber(23);
+            original.setNotes("## Lab notes\n\n- θ₂ = 48.5904° — انكسار\n- `n₁ sin θ₁ = n₂ sin θ₂`\n");
+            original.setEquations({"n_1 \\sin \\theta_1 = n_2 \\sin \\theta_2", "d \\sin \\theta = m \\lambda"});
+            DataSeries sweep;
+            sweep.id = "refraction";
+            sweep.name = "Refraction sweep";
+            sweep.description = "Glass → air · n₁ = 1.5000 · n₂ = 1.0000";
+            sweep.note = "sin θ is dimensionless";
+            sweep.headers = {"incident", "refracted"};
+            sweep.rows = {{0.0, 0.0}, {30.0, kNaN}, {1.0 / 3.0, 1.2345678901234567e-300}};
+            sweep.analysis = {{"fit", "linear"}, {"slope", "0.9998"}};
+            original.addRun("Refraction & TIR", "Glass → air / 30°", "θ₂ = 48.5904°", true).series = sweep;
+            original.addRun("Diffraction Grating", "λ = 600 nm", "θ = 17.46°", true);
+            original.addRun("Lenses & Mirrors", "f = 10 cm", "no real image", false);
+            Snapshot snapshot;
+            snapshot.experiment = "Refraction & TIR";
+            snapshot.parameters = {{"n1", "1.5"}, {"n2", "1.0"}, {"theta1", "30°"}};
+            snapshot.headline = "θ₂ = 48.5904°";
+            snapshot.series = sweep;
+            LcdRegister calculation;
+            calculation.mode = "REFRACTION";
+            calculation.lines = {"n₁ sin θ₁", "n₂ sin θ₂"};
+            calculation.resultLabel = "θ₂";
+            calculation.resultValue = "48.5904°";
+            calculation.extraLines = {"critical angle 41.81°"};
+            snapshot.registers = {calculation};
+            original.setSnapshot(snapshot);
+            Snapshot gratingSnapshot;
+            gratingSnapshot.experiment = "Diffraction Grating";
+            gratingSnapshot.parameters = {{"lambda", "600 nm"}, {"N", "5000 lines/cm"}};
+            gratingSnapshot.headline = "θ = 17.46°";
+            original.setSnapshot(gratingSnapshot);
+            ExportRecord lastExport;
+            lastExport.path = "/home/user/exports/refraction sweep.csv";
+            lastExport.format = "CSV (.csv)";
+            lastExport.series = "refraction";
+            lastExport.when = "13 Nov 2026 · 01:42";
+            lastExport.rows = 3;
+            lastExport.columns = 2;
+            original.setLastExport(lastExport);
+
+            QMap<QString, StudyHubNote> originalNotes;
+            originalNotes.insert("refraction", StudyHubNote{"ملاحظة شخصية", "ملخص قصير"});
+            originalNotes.insert("grating", StudyHubNote{"Personal note", ""});
+            originalNotes.insert("lenses", StudyHubNote{"", "Only a summary"});
+
+            const QList<QPair<QString, QVariant>> originalPreferences{
+                {QStringLiteral("ui/theme"), QStringLiteral("gruvbox-dark")},
+                {QStringLiteral("ui/dark"), true},
+                {QStringLiteral("ui/scale"), QStringLiteral("125")},
+                {QStringLiteral("ui/language"), QStringLiteral("ar")},
+                {QStringLiteral("ui/lastPage"), 7},
+                {QStringLiteral("ui/lastPageSchema"), 1},
+                {QStringLiteral("ui/experimentState/Refraction & TIR/n1"), 1.5},
+                {QStringLiteral("ui/experimentState/Refraction & TIR/theta1"), 30.25},
+                {QStringLiteral("ui/experimentState/Refraction & TIR/stateVersion"), 2},
+                {QStringLiteral("ui/experimentState/Refraction & TIR/control/combo/Incident medium"), 2},
+                {QStringLiteral("ui/experimentState/Refraction & TIR/control/check/Show labels"), false}};
+
+            const bool fixturesWritten = JsonSessionStore(legacyPath).save(original) &&
+                saveStudyHubNotes(legacyNotesPath, originalNotes);
+            {
+                QSettings legacy(legacySettingsPath, QSettings::IniFormat);
+                for (const auto& [key, value] : originalPreferences) legacy.setValue(key, value);
+                legacy.sync();
+            }
+            expect(fixturesWritten, "before/after fixture: the legacy session, notes and preferences are written");
+            const auto readAll = [](const QString& path) {
+                QFile file(path);
+                return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+            };
+            const QByteArray legacyBytes = readAll(legacyPath);
+            const QByteArray legacyNotesBytes = readAll(legacyNotesPath);
+            const QByteArray legacySettingsBytes = readAll(legacySettingsPath);
+
+            // Before: what the old stores return.
+            SessionLog before;
+            QMap<QString, StudyHubNote> notesBefore;
+            QMap<QString, QVariant> preferencesBefore;
+            bool beforeLoaded = JsonSessionStore(legacyPath).load(before) && loadStudyHubNotes(legacyNotesPath, notesBefore);
+            {
+                QSettings legacy(legacySettingsPath, QSettings::IniFormat);
+                for (const QString& key : legacy.allKeys()) preferencesBefore.insert(key, legacy.value(key));
+            }
+            beforeLoaded = beforeLoaded && preferencesBefore.size() == originalPreferences.size();
+            expect(beforeLoaded && !legacyBytes.isEmpty() && !legacyNotesBytes.isEmpty() && !legacySettingsBytes.isEmpty(),
+                   "before the migration the legacy session, notes and preferences are readable");
+
+            // After: the one-time import into the database.
+            SqliteSettings::setDatabasePath(databasePath);
+            SqliteSettings::setLegacySettingsPath(legacySettingsPath);
+            QString settingsError;
+            const bool settingsReady = SqliteSettings::initialize(&settingsError);
+            {
+                SqliteUserStore store(databasePath, legacyPath, legacyNotesPath);
+                SessionLog after;
+                std::map<std::string, StudyHubNote> notesAfter;
+                std::string notesError;
+                SqliteSettings preferences;
+                const bool afterLoaded = settingsReady && store.isReady() && store.load(after) &&
+                    store.load(notesAfter, notesError);
+                expect(afterLoaded, "after the import the database holds the session and the Study Hub notes: " +
+                       store.errorString().toStdString());
+
+                // The session: every field, compared as the canonical document. The session in the
+                // database written back as a .phy file is what the legacy store writes.
+                expect(sessionDocument(before) == sessionDocument(after) &&
+                       sessionDocumentBytes(after) == sessionDocumentBytes(before),
+                       "the imported session equals the legacy session field for field and re-exports to the same .phy bytes");
+
+                // The personal Study Hub notes.
+                std::map<std::string, StudyHubNote> expectedNotes;
+                for (auto it = notesBefore.cbegin(); it != notesBefore.cend(); ++it)
+                    expectedNotes.insert({it.key().toStdString(), it.value()});
+                expect(notesAfter == expectedNotes, "the imported Study Hub notes equal the legacy notes");
+
+                // The preferences: the same keys with the same type and value.
+                int wrongPreferences = 0;
+                QString firstWrongPreference;
+                for (auto it = preferencesBefore.cbegin(); it != preferencesBefore.cend(); ++it) {
+                    const QVariant stored = preferences.value(it.key());
+                    if (!stored.isValid() || stored.metaType().id() != it.value().metaType().id() || stored != it.value()) {
+                        if (wrongPreferences++ == 0) firstWrongPreference = it.key();
+                    }
+                }
+                expect(wrongPreferences == 0,
+                       "the imported preferences equal the legacy preferences with their type" +
+                           (wrongPreferences ? ": " + std::to_string(wrongPreferences) + " wrong, first " +
+                               firstWrongPreference.toStdString() : std::string()));
+
+                // The tables hold exactly those contents.
+                const QString connection = QStringLiteral("parity-counts-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+                QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
+                database.setDatabaseName(databasePath);
+                const auto scalar = [&](const QString& sql) {
+                    int value = -1;
+                    if (database.open()) {
+                        QSqlQuery query(database);
+                        if (query.exec(sql) && query.next()) value = query.value(0).toInt();
+                    }
+                    database.close();
+                    return value;
+                };
+                const int runRows = scalar(QStringLiteral("SELECT COUNT(*) FROM session_runs"));
+                const int snapshotRows = scalar(QStringLiteral("SELECT COUNT(*) FROM session_snapshots"));
+                const int equationRows = scalar(QStringLiteral("SELECT COUNT(*) FROM session_equations"));
+                const int noteRows = scalar(QStringLiteral("SELECT COUNT(*) FROM study_hub_notes"));
+                const int preferenceRows = scalar(QStringLiteral("SELECT COUNT(*) FROM preferences"));
+                const int sessionNumber = scalar(QStringLiteral("SELECT session_number FROM session_metadata WHERE id=1"));
+                const int markerRows = scalar(QStringLiteral("SELECT COUNT(*) FROM source_imports WHERE source_key IN "
+                                                            "('normalized-session-v3','study-hub-notes','qsettings')"));
+                database = QSqlDatabase();
+                QSqlDatabase::removeDatabase(connection);
+                expect(runRows == static_cast<int>(after.runs().size()) &&
+                       snapshotRows == static_cast<int>(after.snapshots().size()) &&
+                       equationRows == static_cast<int>(after.equations().size()) &&
+                       noteRows == static_cast<int>(notesAfter.size()) &&
+                       preferenceRows == static_cast<int>(preferencesBefore.size()) &&
+                       sessionNumber == after.sessionNumber() && markerRows == 3,
+                       "the database holds one row per run, snapshot, equation, note and preference, the session number, and a marker for every import");
+
+                // The sources are untouched.
+                expect(readAll(legacyPath) == legacyBytes && readAll(legacyNotesPath) == legacyNotesBytes &&
+                       readAll(legacySettingsPath) == legacySettingsBytes,
+                       "the import leaves the legacy session, notes and preferences byte-for-byte unchanged");
+            }
+
+            // After the migration the database is the only store that changes.
+            {
+                SqliteUserStore store(databasePath, legacyPath, legacyNotesPath);
+                SessionLog edited;
+                std::map<std::string, StudyHubNote> editedNotes;
+                std::string notesError;
+                bool loaded = store.isReady() && store.load(edited) && store.load(editedNotes, notesError);
+                edited.addRun("Photometry & Inverse-Square Law", "r = 2 m", "E = 25 lx", true);
+                edited.setNotes("Edited after the migration");
+                editedNotes["photometry"] = StudyHubNote{"New note", "New summary"};
+                SqliteSettings preferences;
+                preferences.setValue(QStringLiteral("ui/lastPage"), 12);
+                loaded = loaded && store.save(edited) && store.save(editedNotes, notesError);
+                expect(loaded && readAll(legacyPath) == legacyBytes && readAll(legacyNotesPath) == legacyNotesBytes &&
+                       readAll(legacySettingsPath) == legacySettingsBytes,
+                       "writes after the migration reach the database only; the legacy files keep the content they had at the import");
+            }
+            {
+                SqliteUserStore reopened(databasePath, legacyPath, legacyNotesPath);
+                SessionLog session;
+                std::map<std::string, StudyHubNote> notes;
+                std::string notesError;
+                SqliteSettings preferences;
+                const bool reopenedLoaded = reopened.isReady() && reopened.load(session) && reopened.load(notes, notesError);
+                expect(reopenedLoaded && session.notes() == "Edited after the migration" && session.runs().size() == 4 &&
+                       notes.size() == static_cast<std::size_t>(originalNotes.size()) + 1 &&
+                       notes.at("photometry") == StudyHubNote{"New note", "New summary"} &&
+                       preferences.value(QStringLiteral("ui/lastPage")).toInt() == 12 &&
+                       preferences.value(QStringLiteral("ui/theme")).toString() == QStringLiteral("gruvbox-dark"),
+                       "a later start reads the edited session, notes and preferences from the database without importing again");
+            }
+
+            // A first start that was interrupted after the session: the next start imports what is
+            // missing and never imports the session a second time.
+            const QString partialDatabasePath = directory.filePath("partial.sqlite3");
+            const QString partialLegacyPath = directory.filePath("partial-optics_lab.phy");
+            const QString partialNotesPath = directory.filePath("partial-study_hub_notes.json");
+            const bool partialCopied = QFile::copy(legacyPath, partialLegacyPath) && QFile::copy(legacyNotesPath, partialNotesPath);
+            {
+                SqliteUserStore firstStart(partialDatabasePath, partialLegacyPath, partialNotesPath);
+                SessionLog session;
+                bool ready = firstStart.isReady() && firstStart.load(session);
+                session.addRun("Wave Interference (Double-Slit)", "d = 0.2 mm", "Δy = 3.0 mm", true);
+                ready = ready && firstStart.save(session);
+                expect(partialCopied && ready, "interrupted-start fixture: the session is imported and then edited");
+            }
+            const auto executeOnPartial = [&](const QString& sql, const QString& name) {
+                QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+                database.setDatabaseName(partialDatabasePath);
+                bool ok = false;
+                if (database.open()) {
+                    QSqlQuery query(database);
+                    ok = query.exec(sql);
+                }
+                database.close();
+                database = QSqlDatabase();
+                QSqlDatabase::removeDatabase(name);
+                return ok;
+            };
+            {
+                SqliteUserStore secondStart(partialDatabasePath, partialLegacyPath, partialNotesPath);
+                SessionLog session;
+                std::map<std::string, StudyHubNote> notes;
+                std::string notesError;
+                const bool completed = secondStart.isReady() && secondStart.load(session) && secondStart.load(notes, notesError);
+                expect(completed && session.runs().size() == 4 && notes.size() == static_cast<std::size_t>(originalNotes.size()) &&
+                       notes.at("refraction") == StudyHubNote{"ملاحظة شخصية", "ملخص قصير"} &&
+                       readAll(partialLegacyPath) == legacyBytes && readAll(partialNotesPath) == legacyNotesBytes,
+                       "a start that follows an interrupted one imports the missing notes and keeps the session it already had");
+            }
+            SqliteSettings::setDatabasePath(partialDatabasePath);
+            const bool partialPreferencesReady = SqliteSettings::initialize(&settingsError);
+            const bool partialPreferencesUndone = executeOnPartial(
+                QStringLiteral("DELETE FROM preferences"), QStringLiteral("partial-preferences-rows")) &&
+                executeOnPartial(QStringLiteral("DELETE FROM source_imports WHERE source_key='qsettings'"),
+                                 QStringLiteral("partial-preferences-marker"));
+            SqliteSettings::close();
+            const bool partialPreferencesRetried = SqliteSettings::initialize(&settingsError);
+            {
+                SqliteSettings preferences;
+                expect(partialPreferencesReady && partialPreferencesUndone && partialPreferencesRetried &&
+                       preferences.value(QStringLiteral("ui/theme")).toString() == QStringLiteral("gruvbox-dark") &&
+                       preferences.value(QStringLiteral("ui/dark")).toBool() &&
+                       preferences.value(QStringLiteral("ui/experimentState/Refraction & TIR/theta1")).toDouble() == 30.25,
+                       "an interrupted preferences import runs again on the next start");
+            }
+            SqliteSettings::close();
+            SqliteSettings::setDatabasePath(QString());
+            SqliteSettings::setLegacySettingsPath(QString());
+            expect(!QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
+                   "the shared preference connection is closed after the before/after comparison");
         }
 
         // ---- in-memory session codec: the same bytes and values as the .phy file store ----
