@@ -1,5 +1,5 @@
 #pragma once
-// The inventory of the preference keys the twelve experiment pages persist
+// The inventory of the preference keys the eleven experiment pages persist
 // (tests/experiment_state_keys.txt). The interaction test checks it against the live pages and
 // against the keys written to SQLite; the data test imports every key from legacy QSettings and
 // round-trips it through the SQLite store.
@@ -27,7 +27,7 @@ struct Entry {
 /// The comment block every inventory file starts with.
 inline QString header() {
     return QStringLiteral(
-        "# Inventory of the preference keys the twelve experiment pages persist (ExperimentBase::saveState).\n"
+        "# Inventory of the preference keys the eleven experiment pages persist (ExperimentBase::saveState).\n"
         "#\n"
         "# One key per line: <experiment> TAB <key> TAB <type>. The key is relative to the page's\n"
         "# `ui/experimentState/<experiment>` group; the type is what saveState() writes (double for a\n"
