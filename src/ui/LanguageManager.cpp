@@ -240,6 +240,25 @@ constexpr int kI18nTipLastRole = Qt::UserRole + 0x5A3;
 /// Set on a combo, list, table or tree item whose text the student wrote: the language walk skips it.
 constexpr int kI18nSkipRole = Qt::UserRole + 0x5A4;
 
+/// True when the string holds an Arabic letter. A page that translated a string itself
+/// (setText(text(...)), setToolTip(text(...)), a canvas label assembled from translated parts)
+/// hands the language walk the Arabic result, and no remembered source goes with it. Translating
+/// that a second time would run the word-level fallback over Arabic text and report the mixed
+/// result as a label without a translation, so text() leaves such a value exactly as it is.
+/// Catalog keys are English, so nothing is lost. Arabic-Indic digits are not letters: a number
+/// the student typed is still looked up.
+bool containsArabicScript(const QString& text) {
+    for (const QChar ch : text) {
+        if (!ch.isLetter()) continue;
+        const char16_t code = ch.unicode();
+        if ((code >= 0x0600 && code <= 0x06FF) || (code >= 0x0750 && code <= 0x077F) ||
+            (code >= 0x08A0 && code <= 0x08FF) || (code >= 0xFB50 && code <= 0xFDFF) ||
+            (code >= 0xFE70 && code <= 0xFEFF))
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 LanguageManager& LanguageManager::instance() {
@@ -289,6 +308,14 @@ void LanguageManager::setUserContent(QComboBox* combo, int index) {
 
 void LanguageManager::setUserContent(QTreeWidgetItem* item, int column) {
     if (item) item->setData(column, kI18nSkipRole, true);
+}
+
+void LanguageManager::setVerbatim(QWidget* widget) {
+    setUserContent(widget);
+}
+
+void LanguageManager::setVerbatimText(QWidget* widget) {
+    if (widget) widget->setProperty("i18nVerbatimText", true);
 }
 
 void LanguageManager::setTranslatedText(QLabel* label, const QString& source) {
@@ -390,6 +417,10 @@ QString LanguageManager::translateCatalog(const QString& source, bool* resolved)
 
 QString LanguageManager::text(const QString& source) const {
     if (source.isEmpty()) return source;
+    // Already translated: a page that called text() itself, or a delegate that paints the text of
+    // an item the walk translated, hands the Arabic back. Looking it up again would split it on
+    // " · " and run the word-level fallback over Arabic words, so it is returned unchanged.
+    if (isArabic() && containsArabicScript(source)) return source;
 
     bool resolved = false;
     const QString translated = translateCatalog(source, &resolved);
@@ -427,7 +458,7 @@ void LanguageManager::translateValue(QObject* owner, const char* field, const QS
         return; // paint events are frequent; an unchanged, already translated field needs no regex work
     const QString source = previousTarget.isValid() && value == previousTarget.toString()
         ? owner->property(sourceProperty.constData()).toString() : value;
-    const QString translated = text(source);
+    const QString translated = text(source);   // text() returns a string that is already Arabic unchanged
     owner->setProperty(sourceProperty.constData(), source);
     owner->setProperty(lastProperty.constData(), translated);
     owner->setProperty(languageProperty.constData(), currentLanguage);
@@ -449,15 +480,17 @@ void LanguageManager::translateWidget(QWidget* widget) {
     auto updateItem = [this](const QString& value, const QVariant& sourceValue, const QVariant& targetValue,
                              const auto& setter, const auto& store) {
         const QString source = targetValue.isValid() && value == targetValue.toString() ? sourceValue.toString() : value;
-        const QString translated = text(source);
+        const QString translated = text(source);   // text() returns a string that is already Arabic unchanged
         store(source, translated);
         if (translated != value) setter(translated);
     };
 
+    // A key that types a function name keeps the name as its text; its tooltip is still translated.
+    const bool verbatimText = widget->property("i18nVerbatimText").toBool();
     if (auto* label = qobject_cast<QLabel*>(widget))
-        update(label, "text", label->text(), [label](const QString& v) { label->setText(v); });
+        if (!verbatimText) update(label, "text", label->text(), [label](const QString& v) { label->setText(v); });
     if (auto* button = qobject_cast<QAbstractButton*>(widget)) {
-        update(button, "text", button->text(), [button](const QString& v) { button->setText(v); });
+        if (!verbatimText) update(button, "text", button->text(), [button](const QString& v) { button->setText(v); });
         update(button, "toolTip", button->toolTip(), [button](const QString& v) { button->setToolTip(v); });
         update(button, "accessibleName", button->accessibleName(), [button](const QString& v) { button->setAccessibleName(v); });
     }
@@ -465,9 +498,20 @@ void LanguageManager::translateWidget(QWidget* widget) {
         update(group, "title", group->title(), [group](const QString& v) { group->setTitle(v); });
     update(widget, "windowTitle", widget->windowTitle(), [widget](const QString& v) { widget->setWindowTitle(v); });
     update(widget, "toolTip", widget->toolTip(), [widget](const QString& v) { widget->setToolTip(v); });
-    update(widget, "accessibleName", widget->accessibleName(), [widget](const QString& v) { widget->setAccessibleName(v); });
-    const QString accessibleSource = widget->property("accessibleNameSourceKey").toString();
-    if (!accessibleSource.isEmpty()) widget->setAccessibleName(text(accessibleSource));
+    // A segmented control names itself after its tabs ("Reflected / Dark rings"). Each label is a
+    // catalog key of its own, so they are translated one by one; the joined name is not a string
+    // any source writes, and looking it up as one left it in English.
+    const QStringList accessibleParts = widget->property("accessibleNameParts").toStringList();
+    if (!accessibleParts.isEmpty()) {
+        QStringList translated;
+        translated.reserve(accessibleParts.size());
+        for (const QString& part : accessibleParts) translated << text(part);
+        widget->setAccessibleName(translated.join(QStringLiteral(" / ")));
+    } else {
+        update(widget, "accessibleName", widget->accessibleName(), [widget](const QString& v) { widget->setAccessibleName(v); });
+        const QString accessibleSource = widget->property("accessibleNameSourceKey").toString();
+        if (!accessibleSource.isEmpty()) widget->setAccessibleName(text(accessibleSource));
+    }
 
     if (auto* edit = qobject_cast<QLineEdit*>(widget))
         update(edit, "placeholder", edit->placeholderText(), [edit](const QString& v) { edit->setPlaceholderText(v); });
