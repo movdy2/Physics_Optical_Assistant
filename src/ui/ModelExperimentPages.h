@@ -172,18 +172,4 @@ private:
     class PolarizationCanvas* m_canvas;
 };
 
-class PhotometryPage : public ModelPage {
-    Q_OBJECT
-public:
-    explicit PhotometryPage(AppContext* ctx, QWidget* parent = nullptr);
-protected:
-    ModelReport compute(const ReportContext& ctx) override;
-    void updateCanvas() override;
-    void resetFields() override;
-    QString runDescription() const override;
-private:
-    UnitField *m_intensity, *m_distance, *m_angle, *m_ambient;
-    class PhotometryCanvas* m_canvas;
-};
-
 } // namespace phy104
