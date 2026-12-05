@@ -61,6 +61,24 @@ same file. An experiment page shows its saved field values the first time it is 
 `backupUserDataWritesARestorableSnapshot` in `tests/test_interaction.cpp` takes a backup, follows
 the steps above in an empty directory and starts the application from the restored file.
 
+## If the application does not start
+
+The application refuses to start when the user database or one of the old files cannot be read,
+instead of starting with an empty store and overwriting what is there. It shows the reason, says
+that nothing was changed, and names the user-data folder. The messages and what to do about them:
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| `The user-data database was created by a newer application version.` | The database was written by a newer version than the one installed. | Start the newer version, or restore a backup this version made. |
+| `SQLite quick_check reported database corruption.` or another SQLite message (`database is locked`, `disk I/O error`, …) | The database file is damaged or cannot be opened. | Check permissions and free space. If it stays, rename `user_data.sqlite3`, delete `user_data.sqlite3-wal` and `user_data.sqlite3-shm`, and start again: the old files are imported into a new database. Otherwise copy a backup into its place. |
+| `A stored preference is malformed: <key>` | One stored preference cannot be decoded. | As above. |
+| `The normalized session and compatibility shadow do not match.`, `Normalized session metadata is missing.`, `A stored run data series is invalid.` | The session tables of the database are damaged. | As above. |
+| `The legacy session could not be validated; its source was retained.` | `optics_lab.phy` is not a valid session file. | Rename `optics_lab.phy` to start with an empty session, or put a good copy in its place. The file is not modified. |
+| `Could not import personal Study Hub notes: …` | `study_hub_notes.json` is malformed or of an unsupported version. | Rename the file to start without the old notes, or put a good copy in its place. |
+| `Could not create the user-data directory…` | The per-user data folder cannot be created or written. | Check permissions and free space on the folder. |
+
+A renamed file stays in the folder until you delete it, so nothing is lost by starting again.
+
 ## Retained legacy files
 
 The versions before the database kept the session in `optics_lab.phy`, the personal Study Hub notes
@@ -80,6 +98,21 @@ the Diffraction Grating page the order `m` and the illuminated slit count `M`. T
 that single value under the key name the registry held, and the other field starts from its
 default. The database compares key names case-sensitively, so the two are kept apart from then
 on.
+
+### What the import copies
+
+Everything the old stores held is in the database after the first start:
+
+| Old store | In the database |
+| --- | --- |
+| `optics_lab.phy` | Every saved calculation with its sweep, every experiment snapshot with its registers, the session Notes Markdown, the Equation Lab equations, the last export record and the session number. |
+| `study_hub_notes.json` | Every personal Study Hub note, text and summary. |
+| Platform settings store | Every preference: theme, dark flag, interface scale, language, last page, and the field values and control states of the experiment pages, each with the type it had. |
+
+The import does not change the old files and does not delete them. `tests/test_data.cpp` compares
+the contents before and after the import: the session field for field, the notes, every preference
+with its type, and the number of rows in each table. If a first start was interrupted, the next
+start imports what is missing and keeps what is already there.
 
 ## Privacy
 
