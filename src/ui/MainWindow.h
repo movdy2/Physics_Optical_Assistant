@@ -19,7 +19,7 @@ namespace phy104 {
 
 class AppContext;
 class ExperimentBase;
-class SqliteSettings;
+class IPreferences;
 
 /// Figma shell: single-page navigation sidebar | active page | status bar.
 class MainWindow : public QMainWindow {
@@ -56,7 +56,7 @@ public:
 
 public slots:
     void setCurrentPage(int index);
-    /// Restore the last-used page index from SQLite preferences. Call once, after all pages
+    /// Restore the last-used page index from the preferences. Call once, after all pages
     /// have been added to the stack (from App.cpp).
     void restoreLastPage();
     /// Ctrl+Enter: the main action of the page that is showing ("Calculate & Simulate", "Solve", ...).
@@ -72,7 +72,7 @@ private:
     void refreshStatus();
     void saveDiagnosticReport();
     void chooseBackupDestination();
-    void saveExperimentState(SqliteSettings& settings) const;
+    void saveExperimentState(IPreferences& settings) const;
     void showMessage(const QString& text, bool userText = false);
     void addActivity(const QString& action, const QString& detail = QString(), bool detailIsUserText = false);
     void refreshActivityLog();

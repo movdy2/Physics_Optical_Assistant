@@ -28,6 +28,7 @@
 #include "ui/ThemeManager.h"
 #include "ui/LanguageManager.h"
 #include "ui/VirtualKeyboard.h"
+#include "Preferences.h"
 #include "SqliteSettings.h"
 #include "ExperimentStateKeys.h"
 
@@ -41,8 +42,11 @@
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QImage>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMetaType>
+#include <QStringList>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -503,6 +507,83 @@ private slots:
         QCOMPARE(saved.value(group + QStringLiteral("control/mode/View")).toInt(), 0);
         QCOMPARE(saved.value(group + QStringLiteral("control/check/Show diffraction envelope")).toBool(), false);
         QCOMPARE(saved.value(group + QStringLiteral("control/combo/Source preset")).toInt(), 0);
+    }
+
+    void experimentPagesSaveAndRestoreThroughAnyPreferencesStore() {
+        // A store that is not the SQLite one. The pages know IPreferences only, so this shows
+        // that they do not depend on the store that keeps the preferences.
+        class MemoryPreferences : public IPreferences {
+        public:
+            QVariant value(const QString& key, const QVariant& defaultValue = {}) const override {
+                const auto it = m_values.constFind(fullKey(key));
+                return it == m_values.constEnd() ? defaultValue : it.value();
+            }
+            void setValue(const QString& key, const QVariant& value) const override { m_values.insert(fullKey(key), value); }
+            void beginGroup(const QString& group) override { m_groups.push_back(group); }
+            void endGroup() override { if (!m_groups.isEmpty()) m_groups.removeLast(); }
+            std::unique_ptr<Transaction> transaction() const override {
+                ++scopesStarted;
+                return std::make_unique<Scope>(&scopesOpen);
+            }
+            bool contains(const QString& fullKey) const { return m_values.contains(fullKey); }
+            mutable int scopesStarted = 0;
+            mutable int scopesOpen = 0;
+
+        private:
+            class Scope : public IPreferences::Transaction {
+            public:
+                explicit Scope(int* open) : m_open(open) { ++*m_open; }
+                ~Scope() override { --*m_open; }
+                bool commit() override { return true; }
+                void rollback() override {}
+            private:
+                int* m_open;
+            };
+            QString fullKey(const QString& key) const {
+                QStringList parts = m_groups;
+                if (!key.isEmpty()) parts.push_back(key);
+                return parts.join(QLatin1Char('/'));
+            }
+            QStringList m_groups;
+            mutable QHash<QString, QVariant> m_values;
+        };
+
+        ExperimentBase* page = m_app->refraction;
+        QVERIFY(!page->stateRestored());                     // the page was not opened in this test
+        UnitField* n1 = nullptr;
+        for (UnitField* field : page->findChildren<UnitField*>())
+            if (field->property("accessibleNameSourceKey").toString() == QStringLiteral("Refractive index · n₁")) n1 = field;
+        ModeTabs* mode = page->findChild<ModeTabs*>();
+        QVERIFY(n1 && mode);
+        n1->setValue(1.7, n1->decimals());
+        mode->setCurrent(1);
+
+        MemoryPreferences memory;
+        page->saveState(memory);
+        QCOMPARE(memory.scopesStarted, 1);                   // the page's writes are one transaction
+        QCOMPARE(memory.scopesOpen, 0);                      // that ended with saveState()
+        const QString group = QStringLiteral("ui/experimentState/Refraction & TIR/");
+        for (const QString& key : page->stateKeys())
+            QVERIFY2(memory.contains(group + key), qPrintable(key));
+        QCOMPARE(memory.value(group + QStringLiteral("stateVersion")).toInt(), ExperimentBase::kStateVersion);
+        const QVariant storedN1 = memory.value(group + QStringLiteral("n1"));
+        QVERIFY(storedN1.isValid() && storedN1.metaType().id() == QMetaType::Double);
+        QCOMPARE(storedN1.toDouble(), 1.7);
+        const QVariant storedMode = memory.value(group + QStringLiteral("control/mode/Mode"));
+        QVERIFY(storedMode.isValid() && storedMode.metaType().id() == QMetaType::Int);
+        QCOMPARE(storedMode.toInt(), 1);
+        const QVariant storedCombo = memory.value(group + QStringLiteral("control/combo/Incident medium"));
+        QVERIFY(storedCombo.isValid() && storedCombo.metaType().id() == QMetaType::Int);
+        SqliteSettings applicationStore;
+        QVERIFY(!applicationStore.value(group + QStringLiteral("stateVersion")).isValid());   // nothing went to the application
+
+        n1->setValue(1.1, n1->decimals());
+        mode->setCurrent(0);
+        page->restoreState(memory);
+        QVERIFY(page->stateRestored());
+        QCOMPARE(n1->value(), 1.7);
+        QCOMPARE(mode->current(), 1);
+        QVERIFY(!applicationStore.value(group + QStringLiteral("stateVersion")).isValid());
     }
 
     void resultHierarchyLeadsWithAnswerAndCollapsesSupportingDetails() {

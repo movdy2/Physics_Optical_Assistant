@@ -37,6 +37,7 @@ source_imports(source_key TEXT PRIMARY KEY, imported_at_utc TEXT NOT NULL)
 ```
 
 Session row writes, note replacement/import, and QSettings import each use transactions. `source_imports` records completed QSettings/Study Hub imports; a session row is the idempotency marker for `.phy`. The settings adapter records a QVariant type name alongside its JSON-compatible primitive value.
+The UI and the business layer reach the preferences through the `IPreferences` interface (`src/data/Preferences.h`: grouped key/value access and nested transaction scopes). `SqliteSettings` implements it; no file under `src/ui` or `src/core` names a SQLite type.
 
 ## Normalized session schema (version 3)
 
@@ -54,7 +55,7 @@ The live session uses stable run IDs plus ordinals, separate metadata/equation/s
 
 ## Progress and remaining work
 
-1. **Done:** Add a SQLite session store behind `ISessionStore` and a notes repository behind `IStudyHubNotesStore`; keep bundled JSON repositories read-only. Session state and personal Study Hub notes now use `user_data.sqlite3` in the per-user app-data directory. `.phy` and `study_hub_notes.json` are retained unchanged as point-in-time migration inputs (not ongoing backups).
+1. **Done:** Add a SQLite session store behind `ISessionStore` and a notes repository behind `IStudyHubNotesStore`; keep bundled JSON repositories read-only. **Done:** the preferences are reached through `IPreferences` (`src/data/Preferences.h`), so no UI or core file names the SQLite settings class. Session state and personal Study Hub notes now use `user_data.sqlite3` in the per-user app-data directory. `.phy` and `study_hub_notes.json` are retained unchanged as point-in-time migration inputs (not ongoing backups).
 2. **Done:** Add an initial database schema/version ledger, transactional session and notes writes, startup imports, strict failure behavior, and regression tests for parity and byte-for-byte backup retention.
 3. **Done in this increment:** Move Study Hub personal notes to the SQLite `study_hub_notes` repository; transactionally import legacy notes schema versions 1–2 using a per-source marker; leave the JSON source untouched.
 4. **Done in this increment:** Migrate theme, UI scale, language, last-page and experiment-field preferences from QSettings to SQLite, preserving primitive QVariant types and leaving the QSettings source untouched.
