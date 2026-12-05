@@ -308,9 +308,9 @@ void SqliteSettings::endGroup() {
 SqliteSettings::Transaction::Transaction(const SqliteSettings& settings) {
     std::lock_guard lock(shared().mutex);
     Shared& s = shared();
-    m_generation = s.generation;
-    m_failuresAtStart = s.failedWrites;
     if (!settings.initialize()) return;
+    m_generation = s.generation;   // the connection this scope runs on: initialize() may have just opened it
+    m_failuresAtStart = s.failedWrites;
     if (s.depth == 0) m_active = s.db.transaction();
     else m_active = execute(QStringLiteral("SAVEPOINT ") + savepointName(s.depth));
     if (m_active) ++s.depth;
