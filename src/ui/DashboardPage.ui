@@ -72,8 +72,8 @@
      <item><spacer name="browseLeadingSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
      <item>
       <widget class="QToolButton" name="browseExperiments">
-       <property name="toolTip"><string>Open any of the 12 experiment screens</string></property>
-       <property name="text"><string>Browse all 12</string></property>
+       <property name="toolTip"><string>Open any of the 11 experiment screens</string></property>
+       <property name="text"><string>Browse all 11</string></property>
        <property name="popupMode"><enum>QToolButton::InstantPopup</enum></property>
       </widget>
      </item>
