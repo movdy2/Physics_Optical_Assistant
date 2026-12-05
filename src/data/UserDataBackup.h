@@ -13,4 +13,8 @@ public:
     virtual bool backupTo(const QString& destinationPath, QString* error = nullptr) const = 0;
 };
 
+/// The schema version of the user database this build writes. A database or a snapshot from a
+/// newer version is refused; the diagnostic report names the version.
+int userDatabaseSchemaVersion();
+
 } // namespace phy104

@@ -3,6 +3,7 @@
 #include "AppContext.h"
 #include "Components.h"
 #include "LanguageManager.h"
+#include "data/Preferences.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -70,11 +71,11 @@ ExperimentBase::Binding* ExperimentBase::find(const QString& id) {
     return nullptr;
 }
 
-void ExperimentBase::saveState(SqliteSettings& settings) const {
+void ExperimentBase::saveState(IPreferences& settings) const {
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
     // The version, every bound field and every control are one transaction: one commit for the
     // page instead of one per key, and a page is never left half-saved.
-    const SqliteSettings::Transaction transaction(settings);
+    const auto transaction = settings.transaction();
     settings.beginGroup(group);
     settings.setValue(QStringLiteral("stateVersion"), kStateVersion);
     for (const Binding& b : m_bindings) {
@@ -108,7 +109,7 @@ QStringList ExperimentBase::stateKeys() const {
     return keys;
 }
 
-void ExperimentBase::restoreState(SqliteSettings& settings) {
+void ExperimentBase::restoreState(IPreferences& settings) {
     if (m_stateRestored) return;
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
     settings.beginGroup(group);
@@ -321,8 +322,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     connect(m_calc, &QPushButton::clicked, this, [this] { apply(true); });
     connect(m_reset, &QPushButton::clicked, this, [this] {
         reset();                                 // defaults for this module
-        SqliteSettings settings;
-        saveState(settings);                     // remember the reset state
+        saveState(preferences());                // remember the reset state
     });
     connect(m_restore, &QPushButton::clicked, this, [this] {
         for (Binding& b : m_bindings)

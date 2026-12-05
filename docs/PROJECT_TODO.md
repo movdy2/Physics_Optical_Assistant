@@ -4,11 +4,11 @@ A practical roadmap for improving the application. Work through the priorities i
 
 ## 1. Migrate application persistence from JSON to SQLite — highest priority
 
-**In progress:** session persistence, personal Study Hub notes, and preferences now use a versioned SQLite store; their `.phy`, JSON and QSettings sources are retained unchanged. Further normalization of sweep/snapshot subdocuments, full recovery tooling, migration parity validation and runtime CI remain; the full roadmap item is still open. See [`SQLITE_MIGRATION_PLAN.md`](SQLITE_MIGRATION_PLAN.md).
+**In progress:** session persistence, personal Study Hub notes, and preferences now use a versioned SQLite store behind `ISessionStore`, `IStudyHubNotesStore` and `IPreferences`; their `.phy`, JSON and QSettings sources are retained unchanged. Further normalization of sweep/snapshot subdocuments, full recovery tooling, migration parity validation and runtime CI remain; the full roadmap item is still open. See [`SQLITE_MIGRATION_PLAN.md`](SQLITE_MIGRATION_PLAN.md).
 
 - [x] Audit the existing JSON-backed persistence: session data, notes, settings, and any other user-generated records. Separate these from bundled learning content and configuration that may appropriately remain JSON.
 - [x] Define the initial SQLite schema, data ownership, transaction boundaries, and schema-versioning/migration strategy; continue revising it as notes and preferences move.
-- [ ] Implement SQLite repositories behind clear interfaces so UI and physics code do not depend on storage details.
+- [x] Implement SQLite repositories behind clear interfaces so UI and physics code do not depend on storage details. The session store (`ISessionStore`), the personal Study Hub notes (`IStudyHubNotesStore`), the user-data backup (`IUserDataBackup`) and the preferences (`IPreferences`, `src/data/Preferences.h`) are interfaces; no file under `src/ui` or `src/core` names a SQLite type, and a test drives an experiment page through an in-memory `IPreferences`.
 - [ ] Provide a safe, one-time migration from existing user JSON data to SQLite. Preserve the source files as a backup until migration is verified; do not overwrite or discard user data on failure.
 - [ ] Handle missing, malformed, partially migrated, and older-version data with useful recovery messages and tests.
 - [x] Add tests for CRUD operations, migrations, rollback/error cases, and compatibility with existing user data. Covered as described in `SQLITE_MIGRATION_PLAN.md` item 6; the dynamic experiment-state keys are inventoried in `tests/experiment_state_keys.txt`.

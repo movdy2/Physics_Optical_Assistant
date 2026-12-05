@@ -1,8 +1,8 @@
 #pragma once
 #include "BasePage.h"
 #include "ExperimentReports.h"
+#include "data/Preferences.h"
 
-#include "SqliteSettings.h"
 #include <QStringList>
 #include <vector>
 
@@ -26,7 +26,7 @@ class UnitField;
 ///   * bound input fields with the paused / last-valid pattern
 ///   * the right-side Results Panel and its two formatted result cards
 ///   * shared logic: send-to-notes, result-card updates, apply-issues
-///   * per-module field persistence via SQLite preferences (saveState / restoreState)
+///   * per-module field persistence via the preferences store (saveState / restoreState)
 ///
 /// Concrete modules (Refraction, Lenses, Prisms, Wave, Newton's Rings, Michelson,
 /// Thin-Film, Grating, Single-Slit, Polarization, Thick Lens, Photometry) inherit from it —
@@ -39,11 +39,11 @@ public:
 
     /// Persist every bound input field's current value under
     /// `ui/experimentState/<experiment>/<fieldId>`.
-    void saveState(SqliteSettings& settings) const;
-    /// Restore every bound input field from SQLite preferences. Only takes effect the first
+    void saveState(IPreferences& settings) const;
+    /// Restore every bound input field from the preferences. Only takes effect the first
     /// time it is called for a given page instance (in-session edits are never
     /// clobbered by a later restore).
-    void restoreState(SqliteSettings& settings);
+    void restoreState(IPreferences& settings);
     /// True once restoreState() has been applied for this instance.
     bool stateRestored() const { return m_stateRestored; }
     /// The preference keys saveState() writes for this page, relative to its
