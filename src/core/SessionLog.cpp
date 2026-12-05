@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
 
 namespace phy104 {
 
@@ -25,7 +26,9 @@ std::vector<RunRecord> SessionLog::recent(std::size_t count) const {
     return out;
 }
 
-void SessionLog::restoreRuns(std::vector<RunRecord> runs) { m_runs = std::move(runs); }
+void SessionLog::restoreRuns(std::vector<RunRecord> runs) {
+    m_runs.assign(std::make_move_iterator(runs.begin()), std::make_move_iterator(runs.end()));
+}
 
 bool SessionLog::removeRun(int id) {
     const auto it = std::find_if(m_runs.begin(), m_runs.end(), [id](const RunRecord& r) { return r.id == id; });

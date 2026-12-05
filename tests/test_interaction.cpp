@@ -717,7 +717,7 @@ private slots:
                 if (row->property("runId").toInt() == runId) return row;
             return nullptr;
         };
-        for (const auto [runId, valid, color] : {
+        for (const auto& [runId, valid, color] : {
                  std::tuple<int, bool, QColor>{validId, true, QColor("#b8bb26")},
                  std::tuple<int, bool, QColor>{invalidId, false, QColor("#ff7a66")}}) {
             auto* row = findRow(runId);
@@ -1592,7 +1592,7 @@ private slots:
             const int upperBottom = upper->mapTo(controls, QPoint(0, upper->height())).y();
             return lowerTop - upperBottom;
         };
-        for (const auto [upper, lower] : {std::pair<QWidget*, QWidget*>{title, category}, {category, formula},
+        for (const auto& [upper, lower] : {std::pair<QWidget*, QWidget*>{title, category}, {category, formula},
                                           {formula, hint}}) {
             QTRY_VERIFY_WITH_TIMEOUT(gap(upper, lower) >= 12 && gap(upper, lower) <= 16, 1500);
         }

@@ -255,7 +255,7 @@ ReportOptions ReportPage::options(int imageWidth) const {
 ReportContent ReportPage::collect(QMap<QString, QImage>& images) const {
     ReportContent content;
     content.notes = m_ctx->log.notes(); // Student-authored Markdown is intentionally never passed through i18n.
-    content.runs = m_ctx->log.runs();
+    content.runs.assign(m_ctx->log.runs().begin(), m_ctx->log.runs().end());
     for (RunRecord& run : content.runs) {
         run.experiment = localized(run.experiment);
         run.description = localized(run.description);
