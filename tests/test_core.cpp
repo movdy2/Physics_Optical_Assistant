@@ -746,7 +746,7 @@ int main() {
         // --- diffraction grating: N = 5000 lines/cm, λ = 600 nm, m = +1, M = 20
         auto g = WE::grating({});
         CHECK(has(g.report.registers[0], "d = 0.01 / N") && has(g.report.registers[0], " = 0.01 / 5000 m") && has(g.report.registers[0], " = 2.0000 × 10⁻⁶ m"));
-        CHECK(has(g.report.registers[0], "sin θ₁ = 600 nm / 2000 nm") && g.report.registers[0].resultLabel == "ORDER +1 ANGLE" && g.report.registers[0].resultValue == "+17.4576°");
+        CHECK(has(g.report.registers[0], "sin θ₊₁ = 600 nm / 2000 nm = 0.3") && g.report.registers[0].resultLabel == "ORDER +1 ANGLE" && g.report.registers[0].resultValue == "+17.4576°");
         CHECK(has(g.report.registers[1], "|m| ≤ floor(d/λ) = 3") && has(g.report.registers[1], "m = -3, -2, -1, 0, 1, 2, 3") && g.report.registers[1].resultValue == "7 orders");
         CHECK(g.report.notices[0].body.find("-2 at -36.87°") != std::string::npos && g.report.notices[0].body.find("+3 at +64.16°") != std::string::npos);
         CHECK(g.report.notices[0].body.find("0 at 0.00°") != std::string::npos && g.report.notices[0].body.find("no real angle for m < -3 or m > +3") != std::string::npos);
@@ -757,12 +757,23 @@ int main() {
         CHECK(ge.report.paused && ge.report.issues[0].field == "m" && ge.report.issues[0].message == "No real angle: |mλ/d| > 1.");
         GratingInput g0; g0.order = 0;
         CHECK(WE::grating(g0).report.registers[0].resultValue == "0.0000°");
+        // the working line carries the sign of m, so it leads to the signed angle the register prints
+        CHECK(has(WE::grating(g0).report.registers[0], "sin θ₀ = 0 nm / 2000 nm = 0"));
+        GratingInput gneg; gneg.order = -1;
+        const ModelReport gnegr = WE::grating(gneg);
+        CHECK(has(gnegr.report.registers[0], "sin θ₋₁ = −600 nm / 2000 nm = -0.3") && gnegr.report.registers[0].resultLabel == "ORDER -1 ANGLE" && gnegr.report.registers[0].resultValue == "-17.4576°");
+        CHECK(gnegr.report.headline == "θ₋₁ = -17.4576°" && WE::grating({}).report.headline == "θ₊₁ = +17.4576°");
         // --- non-normal incidence: N = 5200, λ = 600, m = 1, θᵢ = 30° → θₘ = -10.83°
         GratingInput gni; gni.linesPerCm = 5200; gni.lambdaNm = 600; gni.order = 1; gni.incidenceDeg = 30;
         auto gnir = WE::grating(gni);
         CHECK(!gnir.report.paused);
         CHECK(near(std::stod(gnir.report.registers[0].resultValue), -10.83, 0.05));
         CHECK(has(gnir.report.registers[0], "d (sin θₘ + sin θᵢ) = mλ"));
+        CHECK(has(gnir.report.registers[0], "sin θ₊₁ = 600 nm / 1923.08 nm − sin 30° = -0.188"));   // −0.188 → −10.83°, the printed angle
+        GratingInput gni0; gni0.linesPerCm = 5200; gni0.lambdaNm = 600; gni0.order = 0; gni0.incidenceDeg = 30;
+        CHECK(has(WE::grating(gni0).report.registers[0], "sin θ₀ = 0 nm / 1923.08 nm − sin 30° = -0.5"));   // the zero order is undeviated
+        GratingInput gniNeg; gniNeg.linesPerCm = 5200; gniNeg.lambdaNm = 600; gniNeg.order = -1; gniNeg.incidenceDeg = -30;
+        CHECK(has(WE::grating(gniNeg).report.registers[0], "sin θ₋₁ = −600 nm / 1923.08 nm − sin −30° = 0.188"));   // asin(0.188) = +10.83°
         // --- order table at oblique incidence: every order gets its own angle (N = 5000, λ = 600, θᵢ = 30°)
         GratingInput go; go.orderList = true; go.incidenceDeg = 30;
         auto gor = WE::grating(go);
@@ -816,6 +827,9 @@ int main() {
         CHECK(!g2r.report.paused);
         CHECK(!g2r.chart.curve2.empty());
         CHECK(g2r.chart.legend2.find("400 nm") != std::string::npos);
+        CHECK(has(g2r.report.registers[0], "λ₂ = 400 nm · sin θ₂ = 400 nm / 2000 nm = 0.2"));
+        GratingInput g2o = g2; g2o.incidenceDeg = 30;
+        CHECK(has(WE::grating(g2o).report.registers[0], "λ₂ = 400 nm · sin θ₂ = 400 nm / 2000 nm − sin 30° = -0.3"));
         // --- λ₂ order does not propagate: N = 5200, λ₁ = 600, λ₂ = 400, m = 4
         GratingInput g2b; g2b.linesPerCm = 5200; g2b.lambdaNm = 600; g2b.lambda2Nm = 400; g2b.order = 4;
         auto g2br = WE::grating(g2b);
@@ -983,6 +997,19 @@ int main() {
         const ChartData t2c = WE::thinFilm(tTwo).chart;
         CHECK(near(t2c.curve[200].second, 0.0, 1e-9) && near(t2c.marker[0].second, 0.0, 1e-9));            // was 1.0 on the curve against a 0.0 marker
         CHECK(t2c.legend.find("sin²(2πnt·cosθₜ/λ)") != std::string::npos);
+        // t → 0: the limit of the formula, not the helper's "no film" 0.0. With two reversals the reflection curve
+        // starts bright and the transmission curve starts dark; the helper alone drew a one-sample spike there.
+        ThinFilmInput t2ref; t2ref.n2 = 2.0;
+        const ChartData t2rc = WE::thinFilm(t2ref).chart;
+        CHECK(near(t2rc.curve[0].first, 0.0, 1e-12) && near(t2rc.curve[0].second, 1.0, 1e-12) && near(t2rc.curve[1].second, 1.0, 1e-3));
+        CHECK(near(t2c.curve[0].first, 0.0, 1e-12) && near(t2c.curve[0].second, 0.0, 1e-12) && near(t2c.curve[1].second, 0.0, 1e-3));
+        CHECK(near(tc.curve[0].second, 1.0, 1e-12) && near(WE::thinFilm({}).chart.curve[0].second, 0.0, 1e-12));   // one reversal: T(0) = 1, R(0) = 0
+        // both branches against the closed form, not against the helper the curve is built from
+        const double pi = std::acos(-1.0);
+        bool oneReversalCurveIsFormula = true, twoReversalCurveIsFormula = true;
+        for (const auto& pt : tc.curve) oneReversalCurveIsFormula = oneReversalCurveIsFormula && near(pt.second, std::pow(std::cos(pi * 2.0 * 1.5 * pt.first / 600.0), 2), 1e-12);
+        for (const auto& pt : t2c.curve) twoReversalCurveIsFormula = twoReversalCurveIsFormula && near(pt.second, std::pow(std::sin(pi * 2.0 * 1.5 * pt.first / 600.0), 2), 1e-12);
+        CHECK(oneReversalCurveIsFormula && twoReversalCurveIsFormula);
         ThinFilmInput tthi; tthi.transmission = true; tthi.n2 = 1.52;                                       // two reversals on transmission
         CHECK(WE::thinFilm(tthi).report.registers[1].resultValue == "200.0000 nm");                         // first dark = λ/(2n), not λ/(4n)
         ThinFilmInput tto; tto.transmission = true; tto.thetaDeg = 60.0;
