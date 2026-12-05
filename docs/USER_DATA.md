@@ -89,7 +89,8 @@ store (`HKEY_CURRENT_USER\Software\PHY104\PHY104OpticalAssistant` on Windows,
 The first start after the upgrade imported each of them once, after checking that they parse, and
 left the originals untouched. Since then the application reads and writes only the database. The
 old files are a record of the moment of the import: they are not updated when the database changes,
-so they are not backups. The application never deletes or rewrites them; keep them until you have a
+so they are not backups. The application contains no code that writes them: it opens them read-only
+for the import and never deletes or rewrites them; keep them until you have a
 backup you trust, then remove them if you wish.
 
 Windows only: the old preference store was the registry, whose key names are case-insensitive.
@@ -116,5 +117,31 @@ start imports what is missing and keeps what is already there.
 
 ## Privacy
 
-The database, and every backup of it, contains the user's notes and experiment inputs. A backup
-carries the same information as the database; treat it accordingly.
+Everything the application keeps for a user stays on that user's computer. The application makes
+no network connections: the database is a file in the user's own data directory, written by SQLite
+through Qt's SQLite driver, and nothing is uploaded or shared.
+
+What the file contains is what the user typed and what the application computed for them:
+
+| In the database | What it is |
+| --- | --- |
+| Lab session | The saved calculations with their sweeps, the experiment snapshots with their registers, the Notes Markdown, the Equation Lab equations, and the path, format and time of the last export. |
+| Personal Study Hub notes | The note text and the summary of every chapter the user wrote in. |
+| Preferences | The theme, the display scale, the interface language, the last page opened, and the field values and control states of the experiment pages. |
+
+- **The file is not encrypted.** Anyone who can read it can read the notes in it: another account
+  on the same computer, a backup service that copies the folder, a shared machine.
+- **A backup is a complete copy.** Settings ▸ **Back up user data…** writes the whole database.
+  Treat the backup like the database, and do not attach either to a bug report.
+- **The old stores still hold the same data.** `optics_lab.phy`, `study_hub_notes.json` and the
+  platform settings store (the registry key on Windows, the configuration file on Linux) keep what
+  they held at the moment of the import. The application no longer writes them, and it does not
+  delete them either; remove them yourself once you have a backup you trust.
+- **The diagnostic report is the exception.** **Save diagnostics…** on the Export page writes the
+  application and Qt versions, the build, the operating system and CPU, the locale, the interface
+  language and theme, the current page, the two schema versions and the number of saved
+  calculations. It excludes notes, experiment inputs and filesystem paths, so it is safe to attach
+  to a bug report.
+- **The write-ahead log holds the newest writes.** While the application runs,
+  `user_data.sqlite3-wal` and `user_data.sqlite3-shm` sit beside the database; they are removed
+  after a clean close.
