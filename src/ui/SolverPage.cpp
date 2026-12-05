@@ -30,6 +30,15 @@ QString formulaLabelWithTheme(QString html, const Theme& theme) {
 }
 } // namespace
 
+namespace {
+/// The name of a formula variable and what it is, as one tooltip. The two parts are catalog keys
+/// of their own and the language walk translates them one by one across the " · " separator.
+QString variableToolTip(const Variable& var) {
+    if (var.description.empty()) return QString::fromStdString(var.name);
+    return QString::fromStdString(var.name) + QStringLiteral(" · ") + QString::fromStdString(var.description);
+}
+} // namespace
+
 SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<FormulaManager> manager,
                        std::shared_ptr<SolverEngine> solver, AppContext* context, QWidget* parent)
     : BasePage("Formula Solver", "Search equations and solve for one unknown.", context, parent),
@@ -381,7 +390,7 @@ void SolverPage::showFormula(const Formula& formula) {
         const auto ov = formula.unitOverrides.find(var.id);
         const std::string unit = ov != formula.unitOverrides.end() ? ov->second : var.unit;
         edit->setPlaceholderText(unit.empty() ? "number" : QString::fromStdString(unit));
-        edit->setToolTip(QString::fromStdString(var.name + (var.description.empty() ? "" : std::string(" ") + var.description)));
+        edit->setToolTip(variableToolTip(var));
         edit->setMinimumWidth(220);
         connect(edit, &QLineEdit::returnPressed, this, &SolverPage::onSolve);
         m_edits[var.id] = edit;
@@ -409,7 +418,7 @@ void SolverPage::showFormula(const Formula& formula) {
         auto* label = new QLabel(formulaLabelWithTheme(labelTemplate, ThemeManager::instance().theme()));
         label->setProperty("formulaLabelTemplate", labelTemplate);
         label->setTextFormat(Qt::RichText);
-        label->setToolTip(QString::fromStdString(var.name + (var.description.empty() ? "" : std::string(" ") + var.description)));
+        label->setToolTip(variableToolTip(var));
         m_form->addRow(label, edit);
     }
     setStatus("", "");

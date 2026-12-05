@@ -38,8 +38,11 @@ QFont monoFont(int px, bool bold = false) {
 }
 
 /// Text anchored at `pos`: Qt::AlignLeft / AlignRight / AlignHCenter, vertically centred.
-void text(QPainter& p, QPointF pos, const QString& s, const QColor& c, int px = 10, Qt::Alignment a = Qt::AlignLeft, bool bold = false) {
-    const QString display = LanguageManager::instance().text(s);
+/// A caller that assembled the string from parts it translated itself passes translated = true,
+/// so that the joined text is not looked up a second time.
+void text(QPainter& p, QPointF pos, const QString& s, const QColor& c, int px = 10, Qt::Alignment a = Qt::AlignLeft,
+          bool bold = false, bool translated = false) {
+    const QString display = translated ? s : LanguageManager::instance().text(s);
     const QFont f = monoFont(px, bold);
     const QFontMetricsF fm(f);
     const double w = fm.horizontalAdvance(display);
@@ -347,8 +350,11 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double R = 2 * af * sc;
     const double cx = concave ? vx - R : vx + R;                      // centre of curvature
 
-    text(p, QPointF(14, a.top() + 16), QString(concave ? "CONCAVE" : "CONVEX") + " / " +
-         (m_detailed ? "PARAXIAL PRINCIPAL RAYS" : (img.atInfinity ? "NO IMAGE" : (img.real ? "REAL IMAGE" : "VIRTUAL IMAGE"))), t.amber, 10);
+    // Each half is a catalog key of its own; the joined label is not a string any source writes.
+    const QString mirrorKind = LanguageManager::instance().text(concave ? "CONCAVE" : "CONVEX");
+    const QString imageKind = LanguageManager::instance().text(
+        m_detailed ? "PARAXIAL PRINCIPAL RAYS" : (img.atInfinity ? "NO IMAGE" : (img.real ? "REAL IMAGE" : "VIRTUAL IMAGE")));
+    text(p, QPointF(14, a.top() + 16), mirrorKind + " / " + imageKind, t.amber, 10, Qt::AlignLeft, false, true);
     if (m_detailed) {
         text(p, QPointF(18, a.top() + 42), "In front · real space", t.muted, 10);
         text(p, QPointF(a.right() - 16, a.top() + 42), "Behind · virtual space", t.muted, 10, Qt::AlignRight);
@@ -1048,9 +1054,13 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double s1 = std::min(1.0, lam / aa), theta = std::asin(s1);
     const double geometryTheta = m_in.exactGeometry ? theta : s1;
     text(p, QPointF(14, a.top() + 24), QString(" ") + num(m_in.widthMm, 4) + " mm", t.amber, 10);
-    if (m_in.envelope)
-        text(p, QPointF(14, a.top() + 40), QString("d = ") + num(m_in.separationMm, 4) + " mm" +
-             (m_in.envelopeOnly ? " · envelope only" : " · two-slit fringes"), t.muted, 9);
+    if (m_in.envelope) {
+        // Each half is a catalog key of its own; the joined label carries the measured distance.
+        const QString pattern = LanguageManager::instance().text(m_in.envelopeOnly ? "envelope only" : "two-slit fringes");
+        text(p, QPointF(14, a.top() + 40),
+             QString("d = ") + num(m_in.separationMm, 4) + " mm" + QStringLiteral(" · ") + pattern,
+             t.muted, 9, Qt::AlignLeft, false, true);
+    }
     const QPointF g(a.left() + a.width() * 0.26, a.top() + a.height() * 0.50);
     const double sx = a.right() - 110, gap = 18;
     for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 20, g.y() + k * 14), QPointF(g.x() - 8, g.y() + k * 14), t.sage, 1.3, -1);

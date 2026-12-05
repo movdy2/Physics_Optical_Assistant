@@ -146,6 +146,7 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     m_edit->setMinimumWidth(100);
     m_unit = form.unitLabel;
     m_unit->setObjectName("unit");
+    LanguageManager::setVerbatim(m_unit);   // a unit is a symbol (nm, lines/cm, integer), never a sentence
     m_unit->setVisible(!unit.isEmpty());
     m_arrows = form.spinnerControls;
     m_pasteBtn = form.pasteButton;
@@ -291,7 +292,7 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
         setObjectName(QStringLiteral("modeTabs_%1").arg(stateId));
     }
     setAccessibleName(labels.join(QStringLiteral(" / ")));
-    setProperty("accessibleNameSourceKey", accessibleName());
+    setProperty("accessibleNameParts", labels);   // the language walk translates the tabs one by one
     Ui::ModeTabs form;
     form.setupUi(this);
     auto* l = form.tabsLayout;
@@ -579,6 +580,7 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
             b->setObjectName(k.kind);
             b->setMaximumHeight(36);
             b->setCursor(Qt::PointingHandCursor);
+            LanguageManager::setVerbatim(b);   // digits, symbols and function names are typed as they are
             const QString label = k.label, text = k.insert;
             connect(b, &QPushButton::clicked, this, [this, label, text] {
                 if (label == "DEL") emit backspace();
