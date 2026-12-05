@@ -212,6 +212,16 @@ int main(int argc, char* argv[]) {
 
         // ---- chapters + FormulaManager on the real data ----
         auto expect = [&](bool ok, const std::string& what) { if (!ok) { ++failures; std::cerr << "FAIL: " << what << "\n"; } };
+        // The preference store is process-wide: a block that configures it has to close it and give
+        // the default paths back, or the blocks that follow open a database in a temporary
+        // directory that is gone, or import from a file that no longer exists. Every block that
+        // configures the store checks that it gave it back, and so does the end of the suite.
+        auto expectStoreHandedBack = [&](const std::string& where) {
+            expect(SqliteSettings::configuredDatabasePath().isEmpty() &&
+                       SqliteSettings::configuredLegacySettingsPath().isEmpty() &&
+                       !QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
+                   "the process-wide preference store is closed and on its default paths " + where);
+        };
         JsonChapterRepository chapterRepo(dir + "/chapters.json");
         FormulaManager manager(engine, chapterRepo.loadAll());
         const std::vector<std::string> expectedTitles = {
@@ -1055,8 +1065,7 @@ int main(int argc, char* argv[]) {
             SqliteSettings::close();
             SqliteSettings::setDatabasePath(QString());
             SqliteSettings::setLegacySettingsPath(QString());
-            expect(!QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
-                   "the shared preference connection is closed after the before/after comparison");
+            expectStoreHandedBack("after the before/after comparison");
         }
 
         // ---- in-memory session codec: the same bytes and values as the .phy file ----
@@ -1341,8 +1350,7 @@ int main(int argc, char* argv[]) {
             SqliteSettings::close();
             SqliteSettings::setDatabasePath(QString());
             SqliteSettings::setLegacySettingsPath(QString());
-            expect(!QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
-                       "the shared preference connection is closed when the test ends");
+            expectStoreHandedBack("when the preference test ends");
         }
 
         // ---- every dynamic experiment-state key: the legacy import and the SQLite round trip ----
@@ -1470,6 +1478,7 @@ int main(int argc, char* argv[]) {
             SqliteSettings::close();
             SqliteSettings::setDatabasePath(QString());
             SqliteSettings::setLegacySettingsPath(QString());
+            expectStoreHandedBack("after the dynamic experiment-state keys");
         }
 
         for (unsigned seed = 1; seed <= 25; ++seed) {   // 25 different random data sets
@@ -1525,6 +1534,7 @@ int main(int argc, char* argv[]) {
         }
         std::cout << "round trips ok: " << solved << ", formulas skipped (random values invalid): "
                   << skipped << ", failures: " << failures << "\n";
+        expectStoreHandedBack("when the suite ends");
     } catch (const std::exception& e) {
         std::cerr << "ERROR: " << e.what() << "\n";
         return 1;
