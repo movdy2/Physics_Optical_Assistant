@@ -756,7 +756,10 @@ int main(int argc, char* argv[]) {
             SqliteUserStore rejected(directory.filePath("rejected.sqlite3"), brokenLegacy);
             QFile brokenCheck(brokenLegacy);
             const bool brokenStillExists = brokenCheck.open(QIODevice::ReadOnly) && brokenCheck.readAll() == QByteArray("not-json");
-            expect(!rejected.isReady() && brokenStillExists, "malformed legacy session blocks migration without altering its source");
+            expect(!rejected.isReady() && brokenStillExists &&
+                   rejected.errorString().contains(QStringLiteral("legacy session could not be validated")) &&
+                   rejected.errorString().contains(QStringLiteral("retained")),
+                   "malformed legacy session blocks migration without altering its source, and the message says so");
 
             const QString brokenNotesPath = directory.filePath("broken-notes.json");
             QFile brokenNotes(brokenNotesPath);
@@ -768,8 +771,9 @@ int main(int argc, char* argv[]) {
             QFile brokenNotesCheck(brokenNotesPath);
             const bool brokenNotesStillExists = brokenNotesCheck.open(QIODevice::ReadOnly) &&
                 brokenNotesCheck.readAll() == QByteArray("not-json");
-            expect(!rejectedNotes.isReady() && brokenNotesStillExists,
-                   "malformed Study Hub notes block migration without altering their source");
+            expect(!rejectedNotes.isReady() && brokenNotesStillExists &&
+                   rejectedNotes.errorString().contains(QStringLiteral("Could not import personal Study Hub notes")),
+                   "malformed Study Hub notes block migration without altering their source, and the message says so");
         }
 
         // ---- before and after the one-time migration: the same contents through both stores ----
