@@ -1,8 +1,10 @@
 #include "XlsWriter.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <set>
 
 namespace phy104 {
 namespace {
@@ -13,20 +15,46 @@ std::string number(double value) {
     return buffer;
 }
 
+bool isBlank(char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f' || ch == '\v'; }
+
+/// The name Excel accepts for one sheet: no : \ / ? * [ ], no leading or trailing apostrophe or
+/// white space, at most 31 characters, and never empty.
 std::string safeSheetName(const std::string& requested) {
-    std::string name = requested.empty() ? "Sheet" : requested;
+    std::string name = requested;
     for (char& ch : name)
         if (ch == ':' || ch == '\\' || ch == '/' || ch == '?' || ch == '*' || ch == '[' || ch == ']') ch = '_';
+    const auto atEdge = [](char ch) { return isBlank(ch) || ch == '\''; };
+    std::size_t first = 0, last = name.size();
+    while (first < last && atEdge(name[first])) ++first;
+    while (last > first && atEdge(name[last - 1])) --last;
+    name = name.substr(first, last - first);
     if (name.size() > 31) name.resize(31);
-    return name;
+    while (!name.empty() && atEdge(name.back())) name.pop_back();   // the cut can leave one behind
+    return name.empty() ? "Sheet" : name;
 }
 
-std::string sheetXml(const SpreadsheetSheet& sheet) {
+/// A sheet name that no other sheet of the workbook uses. Excel compares names case-insensitively
+/// and refuses to open a workbook that has two sheets with the same name.
+std::string uniqueSheetName(const std::string& requested, std::set<std::string>& used) {
+    const auto key = [](std::string name) {
+        for (char& ch : name) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return name;
+    };
+    const std::string base = safeSheetName(requested);
+    if (used.insert(key(base)).second) return base;
+    for (int n = 2;; ++n) {
+        const std::string suffix = " (" + std::to_string(n) + ")";
+        const std::string name = base.substr(0, 31 - suffix.size()) + suffix;
+        if (used.insert(key(name)).second) return name;
+    }
+}
+
+std::string sheetXml(const SpreadsheetSheet& sheet, const std::string& name) {
     std::size_t columns = 0;
     for (const auto& row : sheet.rows) columns = std::max(columns, row.size());
     columns = std::max<std::size_t>(columns, 1);
 
-    std::string xml = std::string("<Worksheet ss:Name=\"") + XlsWriter::xmlEscape(safeSheetName(sheet.name)) + "\"><Table ss:ExpandedColumnCount=\"" +
+    std::string xml = std::string("<Worksheet ss:Name=\"") + XlsWriter::xmlEscape(name) + "\"><Table ss:ExpandedColumnCount=\"" +
                       std::to_string(columns) + std::string("\" ss:ExpandedRowCount=\"") + std::to_string(sheet.rows.size()) + "\" x:FullColumns=\"1\" x:FullRows=\"1\">";
     for (const auto& row : sheet.rows) {
         xml += "<Row>";
@@ -90,7 +118,8 @@ std::vector<std::uint8_t> XlsWriter::build(const std::vector<SpreadsheetSheet>& 
 
     const std::vector<SpreadsheetSheet> fallback{{"Empty", {{SpreadsheetCell("Nothing selected")}}}};
     const auto& outputSheets = sheets.empty() ? fallback : sheets;
-    for (const SpreadsheetSheet& sheet : outputSheets) xml += sheetXml(sheet);
+    std::set<std::string> used;
+    for (const SpreadsheetSheet& sheet : outputSheets) xml += sheetXml(sheet, uniqueSheetName(sheet.name, used));
     xml += "</Workbook>";
 
     return {xml.begin(), xml.end()};

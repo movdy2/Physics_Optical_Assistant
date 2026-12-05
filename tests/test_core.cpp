@@ -586,6 +586,10 @@ int main() {
         CHECK(log.runs().size() == 3 && log.removeRun(2));
         CHECK(log.runs().size() == 2 && log.runs()[0].id == 1 && log.runs()[1].id == 3);
         CHECK(!log.removeRun(2) && !log.removeRun(9999) && log.runs().size() == 2);   // unknown ids are refused
+        // the reference addRun() hands out survives every run that follows
+        RunRecord& kept = log.addRun("Prisms", "kept", "n = 1.5", true);
+        for (int i = 0; i < 200; ++i) log.addRun("Prisms", "more", "n = 1.5", true);
+        CHECK(&log.runs()[2] == &kept && kept.id == 4 && log.runs().size() == 203);
     }
     // --- notes travel with the snapshots
     {
@@ -644,8 +648,37 @@ int main() {
         CHECK(xml.find("<Worksheet ss:Name=\"Measurements\">") != std::string::npos);
         CHECK(xml.find("ss:Type=\"Number\">") != std::string::npos);
         CHECK(xml.find("θ₁ (°)") != std::string::npos && xml.find("ss:StyleID=\"Header\"") != std::string::npos);
-        CHECK(DataExport::describeWorkbook(log, series, {}).rfind("5 sheets · 8 measurements · ", 0) == 0);
+        const std::string described = DataExport::describeWorkbook(log, series, {});
+        CHECK(described.rfind("5 sheets · 8 measurements · ", 0) == 0);
+        char expectedSize[32];
+        std::snprintf(expectedSize, sizeof expectedSize, "%.1f KB", static_cast<double>(bytes.size()) / 1024.0);
+        CHECK(described.find(std::string(expectedSize) + " estimated") != std::string::npos);   // the estimate is the size of the workbook
         CHECK(DataExport::suggestedFileName(series, ".xls") == "PHY104_refraction.xls");
+
+        // a snapshot whose experiment is not one of the app's twelve is exported as well
+        log.setSnapshot({"Custom Experiment", {{"Index", "2.0"}}, {}, "result", {}, ""});
+        const auto withCustom = DataExport::workbookSheets(log, series, {});
+        CHECK(withCustom[0].rows.size() == 14 && withCustom[1].rows.size() == 13);
+        CHECK(std::get<std::string>(withCustom[0].rows.back()[0].value) == "Custom Experiment");
+
+        // a header cell with a carriage return is quoted: on its own it would end the record
+        DataSeries withReturn = series;
+        withReturn.headers[0] = "a\rb";
+        CHECK(DataExport::toCsv(withReturn).find("\"a\rb\",") != std::string::npos);
+
+        // sheet names: trimmed, never empty, at most 31 characters, and unique (Excel compares
+        // them case-insensitively and refuses to open a workbook with two of the same name)
+        const std::vector<SpreadsheetSheet> named{{"  Measurements  ", {}}, {"Measurements", {}}, {"measurements", {}},
+                                                  {"", {}}, {"'quoted'", {}}, {"a/b:c?d*e[f]g", {}}, {std::string(40, 'x'), {}}};
+        const auto namedBytes = XlsWriter::build(named);
+        const std::string namedXml(namedBytes.begin(), namedBytes.end());
+        CHECK(namedXml.find("<Worksheet ss:Name=\"Measurements\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"Measurements (2)\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"measurements (3)\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"Sheet\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"quoted\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"a_b_c_d_e_f_g\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"" + std::string(31, 'x') + "\">") != std::string::npos);
         if (FILE* f = std::fopen("/tmp/phy104_test.xls", "wb")) { std::fwrite(bytes.data(), 1, bytes.size(), f); std::fclose(f); }
     }
 
