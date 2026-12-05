@@ -628,17 +628,20 @@ void MainWindow::refreshIcons() {
 void MainWindow::restoreLastPage() {
     IPreferences& settings = preferences();
     int last = settings.value(QStringLiteral("ui/lastPage"), 0).toInt();
-    // Photometry was inserted after the original 11 experiment pages. Preserve the old
-    // last-page destination for users whose saved index referred to Notes or a later tool.
-    constexpr int kFirstShiftedPage = 12;
+    // Photometry sat at index 12, between the 11 experiment pages and Notes, for a few releases
+    // and has since been removed. An index saved for that layout (schema 1) moves back by one when
+    // it pointed at Notes or a later tool, and the removed page itself opens the dashboard. An
+    // index saved before it (schema 0) or after it (schema 2) already fits the current layout.
+    constexpr int kRemovedPage = 12;
     const int pageIndexSchema = settings.value(QStringLiteral("ui/lastPageSchema"), 0).toInt();
-    if (pageIndexSchema < 1) {
+    if (pageIndexSchema < 2) {
         const auto transaction = settings.transaction();   // the index and its schema marker move together
-        if (last >= kFirstShiftedPage) {
-            ++last;
+        if (pageIndexSchema == 1) {
+            if (last > kRemovedPage) --last;
+            else if (last == kRemovedPage) last = 0;
             settings.setValue(QStringLiteral("ui/lastPage"), last);
         }
-        settings.setValue(QStringLiteral("ui/lastPageSchema"), 1);
+        settings.setValue(QStringLiteral("ui/lastPageSchema"), 2);
     }
     if (last >= 0 && last < m_stack->count()) setCurrentPage(last);
 }

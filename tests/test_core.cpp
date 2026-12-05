@@ -624,7 +624,7 @@ int main() {
         const char* experiments[] = {"Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference",
                                       "Polarization (Malus & Brewster)", "Single-Slit Diffraction", "Diffraction Grating",
                                       "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings",
-                                      "Thick Lens & Aberration", "Photometry & Inverse-Square Law"};
+                                      "Thick Lens & Aberration"};
         for (const char* name : experiments) {
             LcdRegister step;
             step.title = "CALCULATION";
@@ -634,10 +634,10 @@ int main() {
         auto sheets = DataExport::workbookSheets(log, series, {});
         CHECK(sheets.size() == 5 && sheets[0].name == "Parameters" && sheets[2].name == "Measurements" &&
               sheets[3].name == "Analysis" && sheets[4].name == "Notes");
-        CHECK(sheets[0].rows.size() == 13);                                      // header + all 12 experiment snapshots
-        CHECK(sheets[1].rows.size() == 13);                                      // header + one result step per experiment
-        CHECK(std::get<std::string>(sheets[0].rows.back()[0].value) == "Photometry & Inverse-Square Law");
-        CHECK(std::get<std::string>(sheets[1].rows.back()[0].value) == "Photometry & Inverse-Square Law");
+        CHECK(sheets[0].rows.size() == 12);                                      // header + all 11 experiment snapshots
+        CHECK(sheets[1].rows.size() == 12);                                      // header + one result step per experiment
+        CHECK(std::get<std::string>(sheets[0].rows.back()[0].value) == "Thick Lens & Aberration");
+        CHECK(std::get<std::string>(sheets[1].rows.back()[0].value) == "Thick Lens & Aberration");
         ExportOptions only; only.parameters = only.steps = only.notes = false;
         CHECK(DataExport::workbookSheets(log, series, only).size() == 2);
 
@@ -655,10 +655,10 @@ int main() {
         CHECK(described.find(std::string(expectedSize) + " estimated") != std::string::npos);   // the estimate is the size of the workbook
         CHECK(DataExport::suggestedFileName(series, ".xls") == "PHY104_refraction.xls");
 
-        // a snapshot whose experiment is not one of the app's twelve is exported as well
+        // a snapshot whose experiment is not one of the app's eleven is exported as well
         log.setSnapshot({"Custom Experiment", {{"Index", "2.0"}}, {}, "result", {}, ""});
         const auto withCustom = DataExport::workbookSheets(log, series, {});
-        CHECK(withCustom[0].rows.size() == 14 && withCustom[1].rows.size() == 13);
+        CHECK(withCustom[0].rows.size() == 13 && withCustom[1].rows.size() == 12);
         CHECK(std::get<std::string>(withCustom[0].rows.back()[0].value) == "Custom Experiment");
 
         // a header cell with a carriage return is quoted: on its own it would end the record
@@ -1679,12 +1679,9 @@ int main() {
             in = {}; in.lambdaNm = bad;           CHECK(WE::singleSlit(in).report.paused);
             in = {}; in.screenM = bad;            CHECK(WE::singleSlit(in).report.paused);
             in = {}; in.separationMm = bad;       CHECK(WE::doubleSlitEnvelope(in).report.paused);
-            PhotometryInput p; p.intensityCd = bad; CHECK(WE::photometry(p).report.paused && allFinite(WE::photometry(p)));
-            p = {}; p.distanceM = bad;              CHECK(WE::photometry(p).report.paused);
         }
         CHECK(!WE::singleSlit({}).report.paused && allFinite(WE::singleSlit({})));
         CHECK(!WE::doubleSlitEnvelope({}).report.paused && allFinite(WE::doubleSlitEnvelope({})));
-        CHECK(!WE::photometry({}).report.paused && allFinite(WE::photometry({})));
     }
 
     if (g_failures == 0) std::cout << "All core tests passed\n";

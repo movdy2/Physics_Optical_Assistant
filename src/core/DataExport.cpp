@@ -27,14 +27,14 @@ std::string seriesPrefix(const DataSeries& s) {
     return base.empty() ? "series" : base;
 }
 
-/// The snapshots of the session in the order the workbook lists them: the twelve experiments of the
+/// The snapshots of the session in the order the workbook lists them: the eleven experiments of the
 /// app first, in the order of their pages, then every other snapshot the session holds. A name that
 /// is not in the list (an experiment added to the app later, say) is exported as well.
 std::vector<const Snapshot*> orderedSnapshots(const SessionLog& log) {
-    static constexpr std::array<const char*, 12> appExperiments{
+    static constexpr std::array<const char*, 11> appExperiments{
         "Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference", "Polarization (Malus & Brewster)",
         "Single-Slit Diffraction", "Diffraction Grating", "Thin-Film Interference", "Michelson Interferometry",
-        "Newton's Rings", "Thick Lens & Aberration", "Photometry & Inverse-Square Law"
+        "Newton's Rings", "Thick Lens & Aberration"
     };
     std::vector<const Snapshot*> out;
     for (const char* name : appExperiments)

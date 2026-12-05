@@ -150,7 +150,7 @@ int main(int argc, char** argv) {
           "rendered equation size follows the selected interface scale");
     ThemeManager::setUiScaleMode(previousScale);
     const QStringList diagramFiles = QDir(":/diagrams").entryList({"*.svg"}, QDir::Files);
-    check(diagramFiles.size() == 14, "all setup-diagram SVG resources are embedded");
+    check(diagramFiles.size() == 13, "all setup-diagram SVG resources are embedded");
     for (const QString& file : diagramFiles) {
         SvgDiagramView view;
         check(view.load(":/diagrams/" + file), "setup SVG renders: " + file);
@@ -348,7 +348,6 @@ int main(int argc, char** argv) {
             "CSV (.csv)",
             "Catppuccin",
             "Dracula",
-            "E = I cos(θ) / r² + Eₐ",
             "Excel (.xls)",
             "Excel + CSV",
             "FSR = λ / m",
@@ -363,7 +362,6 @@ int main(int argc, char** argv) {
             "Solarized",
             "Tokyo Night",
             "a sin θ₁ = λ",
-            "cos(θ) = %1",
             "d",
             "n = sin[(A+δmin)/2] / sin(A/2)",
             "sin θ₁ = %1",
