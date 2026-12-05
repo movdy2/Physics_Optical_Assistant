@@ -74,6 +74,13 @@ old files are a record of the moment of the import: they are not updated when th
 so they are not backups. The application never deletes or rewrites them; keep them until you have a
 backup you trust, then remove them if you wish.
 
+Windows only: the old preference store was the registry, whose key names are case-insensitive.
+Two experiment fields whose ids differ only by case therefore shared one stored value there: on
+the Diffraction Grating page the order `m` and the illuminated slit count `M`. The import copies
+that single value under the key name the registry held, and the other field starts from its
+default. The database compares key names case-sensitively, so the two are kept apart from then
+on.
+
 ## Privacy
 
 The database, and every backup of it, contains the user's notes and experiment inputs. A backup
