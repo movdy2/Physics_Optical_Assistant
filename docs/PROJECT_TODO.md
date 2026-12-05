@@ -11,7 +11,7 @@ A practical roadmap for improving the application. Work through the priorities i
 - [ ] Implement SQLite repositories behind clear interfaces so UI and physics code do not depend on storage details.
 - [ ] Provide a safe, one-time migration from existing user JSON data to SQLite. Preserve the source files as a backup until migration is verified; do not overwrite or discard user data on failure.
 - [ ] Handle missing, malformed, partially migrated, and older-version data with useful recovery messages and tests.
-- [ ] Add tests for CRUD operations, migrations, rollback/error cases, and compatibility with existing user data.
+- [x] Add tests for CRUD operations, migrations, rollback/error cases, and compatibility with existing user data. Covered as described in `SQLITE_MIGRATION_PLAN.md` item 6; the dynamic experiment-state keys are inventoried in `tests/experiment_state_keys.txt`.
 - [ ] Compare behavior and data contents before and after migration; document where the new database is stored and how users can back it up.
 - [ ] After the SQLite path is stable and migration coverage passes, archive the legacy JSON persistence implementation and its obsolete JSON-specific C++ repository code. Keep any JSON import/export functionality that is still useful and explicitly supported.
 - [ ] Update build configuration, packaging, documentation, and privacy notes for the SQLite dependency and database file.
