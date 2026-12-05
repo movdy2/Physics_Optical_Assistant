@@ -89,7 +89,8 @@ store (`HKEY_CURRENT_USER\Software\PHY104\PHY104OpticalAssistant` on Windows,
 The first start after the upgrade imported each of them once, after checking that they parse, and
 left the originals untouched. Since then the application reads and writes only the database. The
 old files are a record of the moment of the import: they are not updated when the database changes,
-so they are not backups. The application never deletes or rewrites them; keep them until you have a
+so they are not backups. The application contains no code that writes them: it opens them read-only
+for the import and never deletes or rewrites them; keep them until you have a
 backup you trust, then remove them if you wish.
 
 Windows only: the old preference store was the registry, whose key names are case-insensitive.
