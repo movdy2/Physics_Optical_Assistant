@@ -112,6 +112,17 @@ void showVerbatim(QMessageBox& box) {
     for (auto* label : box.findChildren<QLabel*>()) phy104::LanguageManager::setUserContent(label);
 }
 
+/// What to do after a start-up failure. Every failure is fail-closed: nothing was written, so the
+/// way forward is to move the unreadable file aside and start again, or to put a backup in its place.
+QString recoveryAdvice() {
+    return QStringLiteral("\n\nNothing was changed. To continue, close the application and open the user-data folder "
+                          "(%1). Rename the file the message is about — user_data.sqlite3 together with its -wal "
+                          "and -shm sidecars, or the old file — and start again with an empty store, or copy a "
+                          "backup into its place. docs/USER_DATA.md lists every message under "
+                          "\"If the application does not start\".")
+        .arg(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+}
+
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QCoreApplication::setApplicationVersion(QStringLiteral(PHY104_VERSION_STRING));
@@ -119,7 +130,10 @@ int main(int argc, char* argv[]) {
     phy104::SqliteSettings::setDatabasePath(userDatabasePath);
     QString settingsError;
     if (!phy104::SqliteSettings::initialize(&settingsError)) {
-        QMessageBox::critical(nullptr, "PHY104 Optical Assistant", "Could not load preferences: " + settingsError);
+        QMessageBox box(QMessageBox::Critical, "PHY104 Optical Assistant",
+                        "Could not load preferences: " + settingsError + recoveryAdvice());
+        showVerbatim(box);                                      // the text names files and data keys
+        box.exec();
         return 1;
     }
     phy104::LanguageManager::instance().install(app);
@@ -151,7 +165,8 @@ int main(int argc, char* argv[]) {
         application.context().saveSession();                    // autosave on exit
         return code;
     } catch (const std::exception& e) {
-        QMessageBox box(QMessageBox::Critical, "PHY104 Optical Assistant", e.what());
+        QMessageBox box(QMessageBox::Critical, "PHY104 Optical Assistant",
+                        QString::fromUtf8(e.what()) + recoveryAdvice());
         showVerbatim(box);                                      // the text names files and data keys
         box.exec();
         return 1;

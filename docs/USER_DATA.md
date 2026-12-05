@@ -61,6 +61,24 @@ same file. An experiment page shows its saved field values the first time it is 
 `backupUserDataWritesARestorableSnapshot` in `tests/test_interaction.cpp` takes a backup, follows
 the steps above in an empty directory and starts the application from the restored file.
 
+## If the application does not start
+
+The application refuses to start when the user database or one of the old files cannot be read,
+instead of starting with an empty store and overwriting what is there. It shows the reason, says
+that nothing was changed, and names the user-data folder. The messages and what to do about them:
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| `The user-data database was created by a newer application version.` | The database was written by a newer version than the one installed. | Start the newer version, or restore a backup this version made. |
+| `SQLite quick_check reported database corruption.` or another SQLite message (`database is locked`, `disk I/O error`, …) | The database file is damaged or cannot be opened. | Check permissions and free space. If it stays, rename `user_data.sqlite3`, delete `user_data.sqlite3-wal` and `user_data.sqlite3-shm`, and start again: the old files are imported into a new database. Otherwise copy a backup into its place. |
+| `A stored preference is malformed: <key>` | One stored preference cannot be decoded. | As above. |
+| `The normalized session and compatibility shadow do not match.`, `Normalized session metadata is missing.`, `A stored run data series is invalid.` | The session tables of the database are damaged. | As above. |
+| `The legacy session could not be validated; its source was retained.` | `optics_lab.phy` is not a valid session file. | Rename `optics_lab.phy` to start with an empty session, or put a good copy in its place. The file is not modified. |
+| `Could not import personal Study Hub notes: …` | `study_hub_notes.json` is malformed or of an unsupported version. | Rename the file to start without the old notes, or put a good copy in its place. |
+| `Could not create the user-data directory…` | The per-user data folder cannot be created or written. | Check permissions and free space on the folder. |
+
+A renamed file stays in the folder until you delete it, so nothing is lost by starting again.
+
 ## Retained legacy files
 
 The versions before the database kept the session in `optics_lab.phy`, the personal Study Hub notes
