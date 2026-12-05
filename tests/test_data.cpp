@@ -961,7 +961,7 @@ int main(int argc, char* argv[]) {
                 std::map<std::string, StudyHubNote> editedNotes;
                 std::string notesError;
                 bool loaded = store.isReady() && store.load(edited) && store.load(editedNotes, notesError);
-                edited.addRun("Photometry & Inverse-Square Law", "r = 2 m", "E = 25 lx", true);
+                edited.addRun("Thick Lens & Aberration", "f = 10 cm", "dᵢ = +15.6 cm", true);
                 edited.setNotes("Edited after the migration");
                 editedNotes["photometry"] = StudyHubNote{"New note", "New summary"};
                 SqliteSettings preferences;
@@ -1338,7 +1338,7 @@ int main(int argc, char* argv[]) {
 
         // ---- every dynamic experiment-state key: the legacy import and the SQLite round trip ----
         {
-            // The keys the twelve experiment pages persist (tests/experiment_state_keys.txt). The
+            // The keys the eleven experiment pages persist (tests/experiment_state_keys.txt). The
             // one-time QSettings import and the SQLite store must keep every one of them with its
             // type: a field stays a double, a control index an int, a check box a bool.
             QString inventoryError;

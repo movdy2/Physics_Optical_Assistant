@@ -6,7 +6,6 @@
 -- The directory must hold the SVG files the generator writes. Each file has to be well-formed XML
 -- with the accessible metadata the application relies on, and it has to be byte-for-byte the file
 -- that is tracked, so that a change to the generator is always committed together with its output.
--- photometry.svg is drawn by the application itself and is not part of the generator.
 --
 -- Only the Lua standard library is used (Lua 5.3 or newer).
 
@@ -166,7 +165,7 @@ local function parse_xml(text)
 end
 
 local SVG_NAMESPACE = "http://www.w3.org/2000/svg"
-local GENERATED_COUNT = 13   -- every tracked diagram except photometry.svg
+local GENERATED_COUNT = 13   -- every tracked diagram is generated
 
 local generated = arg and arg[1]
 if not generated then
@@ -177,9 +176,7 @@ end
 local assets = script_directory() .. "/../assets/diagrams"
 local outputs = svg_files(generated)
 local managed = {}
-for _, name in ipairs(svg_files(assets)) do
-    if name ~= "photometry.svg" then managed[#managed + 1] = name end
-end
+for _, name in ipairs(svg_files(assets)) do managed[#managed + 1] = name end
 
 local same_names = #outputs == #managed
 for i = 1, math.min(#outputs, #managed) do
