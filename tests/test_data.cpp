@@ -19,6 +19,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QMetaType>
+#include <QHash>
 #include <QVector>
 #include <QFile>
 #include <QFileInfo>
@@ -1084,27 +1085,73 @@ int main(int argc, char* argv[]) {
             }
             QString importError;
             const bool initialized = SqliteSettings::initialize(&importError);
+
+            // The legacy store is the registry on Windows, whose key names are case-insensitive,
+            // and Qt's INI backend follows the registry there. Two keys that differ only by case
+            // are then a single entry: the name of the first write with the value of the last.
+            // Diffraction Grating has one such pair, the order `m` and the illuminated slit count
+            // `M`, which shared one value under 4.0.0 on Windows. The SQLite store compares key
+            // names case-sensitively everywhere, so the import keeps every entry the legacy store
+            // can hold and nothing else.
+            bool legacyFoldsCase = false;
+            {
+                const QString probeFile = directory.filePath(QStringLiteral("case-probe.ini"));
+                {
+                    QSettings probe(probeFile, QSettings::IniFormat);
+                    probe.setValue(QStringLiteral("Group/Key"), 1);
+                    probe.setValue(QStringLiteral("Group/key"), 2);
+                    probe.sync();
+                }
+                QSettings probe(probeFile, QSettings::IniFormat);
+                legacyFoldsCase = probe.allKeys().size() == 1;
+            }
+            // For every inventory key: which entry carries its name (the first write of its
+            // case-folded key) and which entry carries its value (the last write).
+            QVector<int> nameOf(inventory.size());
+            QVector<int> valueOf(inventory.size());
+            {
+                QHash<QString, int> firstByFolded;
+                for (int i = 0; i < inventory.size(); ++i) {
+                    const QString folded = legacyFoldsCase ? inventory[i].fullKey().toLower() : inventory[i].fullKey();
+                    const auto it = firstByFolded.constFind(folded);
+                    if (it == firstByFolded.constEnd()) {
+                        firstByFolded.insert(folded, i);
+                        nameOf[i] = i;
+                        valueOf[i] = i;
+                    } else {
+                        nameOf[i] = it.value();
+                        valueOf[it.value()] = i;
+                    }
+                }
+            }
+            int foldedKeys = 0;
+            for (int i = 0; i < inventory.size(); ++i) if (nameOf[i] != i) ++foldedKeys;
+
             SqliteSettings preferences;
             int wrong = 0;
             QString firstWrong;
             for (int i = 0; i < inventory.size(); ++i) {
                 const QVariant stored = preferences.value(inventory[i].fullKey());
-                const QVariant expected = sentinel(inventory[i].type, i);
-                if (!same(stored, expected)) {
+                const bool inLegacyStore = nameOf[i] == i;
+                const QVariant expected = inLegacyStore ? sentinel(inventory[i].type, valueOf[i]) : QVariant();
+                const bool ok = inLegacyStore ? same(stored, expected) : !stored.isValid();
+                if (!ok) {
                     if (wrong++ == 0)
                         firstWrong = QStringLiteral("%1: stored %2, expected %3")
                                          .arg(inventory[i].fullKey(),
                                               QString::fromLatin1(stored.isValid() && stored.typeName() ? stored.typeName() : "nothing"),
-                                              QString::fromLatin1(expected.typeName()));
+                                              inLegacyStore ? QString::fromLatin1(expected.typeName())
+                                                            : QStringLiteral("nothing, the legacy store folds it into %1").arg(inventory[nameOf[i]].fullKey()));
                 }
             }
             expect(initialized && wrong == 0,
-                   "the one-time QSettings import keeps all " + std::to_string(inventory.size()) +
+                   "the one-time QSettings import keeps all " + std::to_string(inventory.size() - foldedKeys) +
                        " dynamic experiment-state keys with their type" +
                        (initialized ? (wrong ? ": " + std::to_string(wrong) + " wrong, first " + firstWrong.toStdString() : std::string())
                                     : ": " + importError.toStdString()));
 
             // The store keeps them as well: write every key again, drop the connection, read back.
+            // Every key round-trips there, `m` and `M` included: the database is case-sensitive.
             SqliteSettings::close();
             {
                 const SqliteSettings::Transaction transaction(preferences);
