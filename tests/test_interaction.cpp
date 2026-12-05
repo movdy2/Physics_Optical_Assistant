@@ -325,8 +325,8 @@ private slots:
         // persistentStateKey: the persisted key is control/<type>/<key>, never a name or a position.
         const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
             m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-            m_app->newton, m_app->thickLens, m_app->photometry};
-        QCOMPARE(pages.size(), 12);
+            m_app->newton, m_app->thickLens};
+        QCOMPARE(pages.size(), 11);
         int keyed = 0;
         for (ExperimentBase* page : pages) {
             QSet<QString> keys;
@@ -366,8 +366,8 @@ private slots:
             QVector<ExperimentStateKeys::Entry> entries;
             const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
                 m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-                m_app->newton, m_app->thickLens, m_app->photometry};
-            if (pages.size() != 12) problems << QStringLiteral("the app has %1 experiment pages, not 12").arg(pages.size());
+                m_app->newton, m_app->thickLens};
+            if (pages.size() != 11) problems << QStringLiteral("the app has %1 experiment pages, not 11").arg(pages.size());
             for (ExperimentBase* page : pages) {
                 const QStringList keys = page->stateKeys();
                 QSet<QString> seen;
@@ -658,6 +658,31 @@ private slots:
         QVERIFY(settings.value(QStringLiteral("ui/experimentState/Refraction & TIR/stateVersion")).isValid());
     }
 
+    /// A last-page index saved while Photometry was page 12 is moved to the page it meant: Notes and
+    /// the later tools keep their destination, and the removed page itself opens the dashboard.
+    void lastPageIndexSurvivesTheRemovedPhotometryPage() {
+        const auto restartWith = [this](int lastPage, int schema) {
+            m_app.reset();
+            {
+                SqliteSettings settings;
+                settings.setValue(QStringLiteral("ui/lastPage"), lastPage);
+                settings.setValue(QStringLiteral("ui/lastPageSchema"), schema);
+            }
+            m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+            win().resize(1280, 800);
+            win().show();
+            QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        };
+        restartWith(14, 1);                                   // Equation Lab in the layout with Photometry
+        QCOMPARE(win().currentPage(), idx(m_app->equationLab));
+        restartWith(12, 1);                                   // the removed page itself
+        QCOMPARE(win().currentPage(), idx(m_app->dashboard));
+        restartWith(12, 0);                                   // Notes in the layout before Photometry
+        QCOMPARE(win().currentPage(), idx(m_app->notes));
+        restartWith(13, 2);                                   // Equation Lab in the current layout
+        QCOMPARE(win().currentPage(), idx(m_app->equationLab));
+    }
+
     // ------------------------------------------------------------------ navigation
     void experimentInputFieldsHideClipboardPasteButtons() {
         const auto pages = win().findChildren<ExperimentBase*>();
@@ -867,41 +892,19 @@ private slots:
         QVERIFY(exportModes);
         QCOMPARE(exportModes->current(), 0);
     }
-    void dashboardBrowseListsAllTwelveExperiments() {
+    void dashboardBrowseListsAllElevenExperiments() {
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
         const auto actions = browse->menu()->actions();
-        QCOMPARE(actions.size(), 12);
-        QVERIFY(actions.back()->text().contains("Photometry & Inverse-Square Law"));
+        QCOMPARE(actions.size(), 11);
+        QVERIFY(actions.back()->text().contains("Thick Lens & Aberration"));
         auto* count = m_app->dashboard->findChild<QLabel*>("experimentCount");
         QVERIFY(count);
-        QCOMPARE(count->text(), QString("12"));
+        QCOMPARE(count->text(), QString("11"));
         QVERIFY(allLabelTexts(m_app->dashboard).contains("EXPERIMENTS"));
         actions.back()->trigger();
-        QCOMPARE(win().currentPage(), idx(m_app->photometry));
-    }
-    void photometryIncludesCosineIncidenceAndAdditiveAmbientLight() {
-        goTo(m_app->photometry);
-        QCOMPARE(bigValue(m_app->photometry), QString("25 lx"));
-        UnitField* angle = nullptr;
-        UnitField* ambient = nullptr;
-        UnitField* distance = nullptr;
-        for (UnitField* field : m_app->photometry->findChildren<UnitField*>()) {
-            const QString id = field->property("fieldId").toString();
-            if (id == QStringLiteral("photometry.angle")) angle = field;
-            else if (id == QStringLiteral("photometry.ambient")) ambient = field;
-            else if (id == QStringLiteral("photometry.distance")) distance = field;
-        }
-        QVERIFY(angle && ambient && distance);
-        typeInto(angle, "60");
-        typeInto(ambient, "5");
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->photometry), QString("17.5 lx"), 1500);
-        typeInto(distance, "0");
-        QTRY_VERIFY_WITH_TIMEOUT(m_app->photometry->isPaused(), 1500);
-        click(findControl(m_app->photometry, "restoreInput"));
-        QTRY_VERIFY_WITH_TIMEOUT(!m_app->photometry->isPaused(), 1500);
-        QCOMPARE(bigValue(m_app->photometry), QString("17.5 lx"));
+        QCOMPARE(win().currentPage(), idx(m_app->thickLens));
     }
 
     void dashboardActivityRowsShowFullTextAndStatusColours() {
@@ -2568,15 +2571,14 @@ private slots:
         QCOMPARE(workspace()->markdown(), notes);                                  // the notes page reloaded the appended text
     }
 
-    void allTwelveExperimentsShareLayoutAndSendToNotes() {
+    void allElevenExperimentsShareLayoutAndSendToNotes() {
         const std::vector<std::pair<QWidget*, QString>> experiments{
             {m_app->refraction, "Refraction & TIR"}, {m_app->lenses, "Lenses & Mirrors"},
             {m_app->prisms, "Prisms"}, {m_app->wave, "Wave Interference"},
             {m_app->polarization, "Polarization (Malus & Brewster)"},
             {m_app->singleSlit, "Single-Slit Diffraction"}, {m_app->grating, "Diffraction Grating"},
             {m_app->thinFilm, "Thin-Film Interference"}, {m_app->michelson, "Michelson Interferometry"},
-            {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"},
-            {m_app->photometry, "Photometry & Inverse-Square Law"}
+            {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"}
         };
         AppContext& context = m_app->context();
         const QString previousNotes = QString::fromStdString(context.log.notes());
@@ -3028,16 +3030,14 @@ private slots:
         m_app->studyHub->selectSection(2);
         auto* diagrams = m_app->diagrams->findChild<QListWidget*>("diagramList");
         QVERIFY2(diagrams, "the Optical Setups gallery is missing from Study Hub");
-        QCOMPARE(diagrams->count(), 12);
+        QCOMPARE(diagrams->count(), 11);
         const QStringList expectedSetups = {
             "Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference (Double-Slit)",
             "Polarization (Malus & Brewster)", "Single-Slit Diffraction", "Diffraction Grating",
-            "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings", "Thick Lens & Aberration",
-            "Photometry & Inverse-Square Law"
+            "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings", "Thick Lens & Aberration"
         };
         for (int i = 0; i < expectedSetups.size(); ++i)
             QCOMPARE(diagrams->item(i)->text(), expectedSetups[i]);
-        QVERIFY(QFile::exists(QStringLiteral(":/diagrams/photometry.svg")));
         auto* variants = m_app->diagrams->findChild<QComboBox*>("diagramVariantSelector");
         QVERIFY(variants);
         diagrams->setCurrentRow(0);
@@ -3166,10 +3166,10 @@ private slots:
             "الانكسار والانعكاس الكلي الداخلي", "العدسات والمرايا", "الموشورات",
             "تداخل الموجات (الشق المزدوج)", "الاستقطاب (مالوس وبروستر)", "حيود الشق الواحد",
             "محزوز الحيود", "تداخل الأغشية الرقيقة", "تداخل ميكلسون", "حلقات نيوتن",
-            "العدسة السميكة والزيغ", "قياس الضوء وقانون التربيع العكسي"};
+            "العدسة السميكة والزيغ"};
         const QList<QWidget*> experimentPages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
             m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-            m_app->newton, m_app->thickLens, m_app->photometry};
+            m_app->newton, m_app->thickLens};
         const auto navigation = win().navButtons();
         QVERIFY(navigation.size() >= arabicExperimentTitles.size() + 1);
         for (int i = 0; i < arabicExperimentTitles.size(); ++i) {
@@ -3183,16 +3183,11 @@ private slots:
                      qPrintable(QStringLiteral("Arabic page title %1: %2")
                                     .arg(i).arg(title->text())));
         }
-        UnitField* photometryIntensity = nullptr;
-        for (UnitField* field : m_app->photometry->findChildren<UnitField*>())
-            if (field->property("fieldId").toString() == QStringLiteral("photometry.intensity")) photometryIntensity = field;
-        QVERIFY(photometryIntensity);
-        QCOMPARE(photometryIntensity->accessibleName(), QStringLiteral("شدة الإضاءة · I"));
 
         auto* experimentMenu = m_app->dashboard->findChild<QMenu*>("allExperimentsMenu");
         QVERIFY(experimentMenu);
         const auto actions = experimentMenu->actions();
-        QCOMPARE(actions.size(), 12);
+        QCOMPARE(actions.size(), 11);
         const auto hasArabicText = [](const QString& text) {
             for (const QChar ch : text)
                 if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;

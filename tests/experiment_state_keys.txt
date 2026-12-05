@@ -1,4 +1,4 @@
-# Inventory of the preference keys the twelve experiment pages persist (ExperimentBase::saveState).
+# Inventory of the preference keys the eleven experiment pages persist (ExperimentBase::saveState).
 #
 # One key per line: <experiment> TAB <key> TAB <type>. The key is relative to the page's
 # `ui/experimentState/<experiment>` group; the type is what saveState() writes (double for a
@@ -135,8 +135,3 @@ Thick Lens & Aberration	r1	double
 Thick Lens & Aberration	r2	double
 Thick Lens & Aberration	stateVersion	int
 Thick Lens & Aberration	t	double
-Photometry & Inverse-Square Law	photometry.ambient	double
-Photometry & Inverse-Square Law	photometry.angle	double
-Photometry & Inverse-Square Law	photometry.distance	double
-Photometry & Inverse-Square Law	photometry.intensity	double
-Photometry & Inverse-Square Law	stateVersion	int
