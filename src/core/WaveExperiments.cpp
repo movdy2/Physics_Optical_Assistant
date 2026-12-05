@@ -292,6 +292,11 @@ MichelsonDisplayData michelsonDisplayData(const MichelsonInput& in, int fieldRes
     return display;
 }
 
+namespace {
+/// What the wavelength tab solves for (MichelsonInput::solveFor 0, 1, 2), as the report names it.
+const char* const kSolveForNames[] = {"wavelength", "fringe count", "mirror shift"};
+} // namespace
+
 ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
     if (in.wavelengthMode) {
         std::vector<FieldIssue> issues;
@@ -333,6 +338,8 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
         ModelReport out;
         Report& report = out.report;
         LcdRegister primary;
+        // The register title and the result caption follow the unknown the tab solves for; each of
+        // the six strings is a catalog key of its own.
         primary.title = in.solveFor == 0 ? "LASER WAVELENGTH" : in.solveFor == 1 ? "CENTRAL FRINGE COUNT" : "M1 MIRROR DISPLACEMENT";
         primary.mode = in.solveFor == 0 ? "nm" : in.solveFor == 1 ? "fringes" : "µm";
         primary.lines = {"λ = 2d/N", std::string("d = ") + fx(state.displacementUm) + " µm",
@@ -362,7 +369,7 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
         report.retained = retained({"λ = 2d/N", std::string("d = ") + fx(state.displacementUm) + " µm · N = " + fx(state.fringeCount)}, primary.resultLabel, output);
         report.parameters = {{"d", fx(state.displacementUm) + " µm"}, {"N", fx(state.fringeCount)},
                              {"λ", fx(state.wavelengthNm) + " nm"}, {"Δ", fx(state.pathDifferenceNm) + " nm"},
-                             {"θ", fx(in.viewAngleDeg) + "°"}, {"solveFor", std::to_string(in.solveFor)},
+                             {"θ", fx(in.viewAngleDeg) + "°"}, {"solveFor", kSolveForNames[in.solveFor]},
                              {"mode", "wavelength"}};
 
         ChartData& chart = out.chart;

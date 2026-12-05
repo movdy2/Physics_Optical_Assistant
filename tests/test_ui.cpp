@@ -345,6 +345,7 @@ int main(int argc, char** argv) {
             "Excel + CSV",
             "FSR = λ / m",
             "Gruvbox",
+            "I / Imax",
             "I = I₀ cos²θ",
             "I/Imax = %1",
             "I_r / I_r,max",
@@ -363,6 +364,7 @@ int main(int argc, char** argv) {
             "|m| ≤ floor(d/λ) = %1",
             "θB = atan(%1)",
             "θ_env = %1",
+            "θc = asin(n₂ / n₁)",
             "θ₁ = asin(%1)",
             "−1 ≤ mλ/d − sin θᵢ ≤ 1"};
         // Translations that leave a placeholder out on purpose: Arabic forms the plural by itself.
