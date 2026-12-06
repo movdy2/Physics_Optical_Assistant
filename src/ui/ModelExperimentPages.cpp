@@ -2,6 +2,7 @@
 #include "AppContext.h"
 #include "FieldIds.h"
 #include "Components.h"
+#include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "ThemeManager.h"
 
@@ -360,8 +361,12 @@ void NewtonRingsPage::updateCanvas() {
 }
 void NewtonRingsPage::resetFields() { m_lambda->setValue(600, 2); m_radius->setValue(1.0, 4); m_order->setValue(4, 0); m_sigmaLambda->setValue(0.0, 4); m_sigmaRadius->setValue(0.0, 4); m_sigmaN->setValue(0.0, 4); m_medium->setCurrentIndex(0); m_viewing->setCurrentIndex(0); m_tabs->setCurrent(0); }
 QString NewtonRingsPage::runDescription() const {
+    // The last word of every description below is translated here: the record is read back in the
+    // language it was written in, and a bare English word would reach the word fallback inside a
+    // sentence it cannot rebuild ("order 2 · ... · resolution" stayed English).
+    const auto& language = LanguageManager::instance();
     return QString("m = %1 · λ %2 nm · R %3 m · %4").arg(m_order->text(), m_lambda->text(), m_radius->text(),
-                                                         m_viewing->currentData().toDouble() > 0.5 ? "transmitted" : "reflected");
+                                                         language.text(m_viewing->currentData().toDouble() > 0.5 ? "transmitted" : "reflected"));
 }
 
 // ============================================================================ Michelson
@@ -723,9 +728,12 @@ void MichelsonPage::resetFields() {
     m_plateIndex->setValue(1.5, 4);
 }
 QString MichelsonPage::runDescription() const {
+    const auto& language = LanguageManager::instance();
     if (m_tabs->current() == 2)
-        return QString("M1 d %1 µm · N %2 · solve %3").arg(m_dx->text(), m_fringeCount->text(), m_solveFor->currentText());
-    return QString("M2 Δx %1 µm · λ %2 nm · %3").arg(m_dx->text(), m_lambda->text(), m_tabs->current() == 1 ? "fringes" : "displacement");
+        return QString("M1 d %1 µm · N %2 · %3 %4").arg(m_dx->text(), m_fringeCount->text(),
+                                                       language.text("solve"), m_solveFor->currentText());
+    return QString("M2 Δx %1 µm · λ %2 nm · %3").arg(m_dx->text(), m_lambda->text(),
+                                                     language.text(m_tabs->current() == 1 ? "fringes" : "displacement"));
 }
 
 // ============================================================================ thin film
@@ -837,7 +845,8 @@ void ThinFilmPage::updateCanvas() {
 void ThinFilmPage::resetFields() { m_lambda->setValue(600, 2); m_n->setValue(1.5, 4); m_n2->setValue(1.5, 4); m_t->setValue(100, 2); m_theta->setValue(0.0, 2); m_tabs->setCurrent(0); }
 // (the Colours tab keeps the same three inputs: λ marks a point, n and t decide the swatch)
 QString ThinFilmPage::runDescription() const {
-    return QString("t %1 nm · n %2 · n₂ %3 · θ %4° · %5").arg(m_t->text(), m_n->text(), m_n2->text(), m_theta->text(), m_tabs->current() == 1 ? "transmission" : "reflection");
+    return QString("t %1 nm · n %2 · n₂ %3 · θ %4° · %5").arg(m_t->text(), m_n->text(), m_n2->text(), m_theta->text(),
+                                                               LanguageManager::instance().text(m_tabs->current() == 1 ? "transmission" : "reflection"));
 }
 
 // ============================================================================ diffraction grating
@@ -924,9 +933,9 @@ void GratingPage::updateCanvas() {
 void GratingPage::resetFields() { m_density->setValue(5000, 0); m_lambda->setValue(600, 2); m_lambda2->setValue(0.0, 2); m_order->setValue(1, 0); m_slits->setValue(20, 0); m_incidence->setCurrentIndex(0); m_tabs->setCurrent(0); }
 QString GratingPage::runDescription() const {
     const int tab = m_tabs->current();
-    return QString("order %1 · N %2 /cm · λ₁ %3 nm · λ₂ %4 nm · %5").arg(m_order->text(), m_density->text(),
-                                                   m_lambda->text(), m_lambda2->text(),
-                                                   tab == 2 ? "resolution" : tab == 1 ? "orders" : "transmission");
+    return QString("%1 %2 · N %3 /cm · λ₁ %4 nm · λ₂ %5 nm · %6").arg(LanguageManager::instance().text("order"),
+                                                   m_order->text(), m_density->text(), m_lambda->text(), m_lambda2->text(),
+                                                   LanguageManager::instance().text(tab == 2 ? "resolution" : tab == 1 ? "orders" : "transmission"));
 }
 
 // ============================================================================ single slit
@@ -1066,14 +1075,18 @@ void SingleSlitPage::resetFields() {
     m_exactGeom->setEnabled(true);
 }
 QString SingleSlitPage::runDescription() const {
+    // The record is read back in the language it was written in, so the words that describe the tab
+    // and the geometry are translated here instead of being stored in English: "small-angle
+    // geometry" would otherwise reach the word fallback and come back as "small-الزاوية geometry".
     const int tab = m_tabs->current();
+    const auto& language = LanguageManager::instance();
     QString description = QString("a %1 mm · λ %2 nm · L %3 m · %4")
         .arg(m_width->text(), m_lambda->text(), m_screen->text(),
-             tab == 2 ? "envelope" : tab == 1 ? "geometry" : "intensity");
+             language.text(tab == 2 ? "envelope" : tab == 1 ? "geometry" : "intensity"));
     if (tab == 2)
         description += QString(" · d %1 mm · %2").arg(m_separation->text(),
-            m_showEnvelopeOnly->isChecked() ? "sinc² only" : "double-slit fringes");
-    description += QString(" · %1 geometry").arg(m_exactGeom->currentData().toInt() == 1 ? "exact" : "small-angle");
+            language.text(m_showEnvelopeOnly->isChecked() ? "sinc² only" : "double-slit fringes"));
+    description += QString(" · ") + language.text(m_exactGeom->currentData().toInt() == 1 ? "exact geometry" : "small-angle geometry");
     return description;
 }
 
@@ -1155,7 +1168,8 @@ void PolarizationPage::updateCanvas() {
 }
 void PolarizationPage::resetFields() { m_beam->setCurrentIndex(0); m_intensity->setValue(100, 2); m_angle->setValue(60, 2); m_n1->setValue(1.0, 4); m_n2->setValue(1.5, 4); m_tabs->setCurrent(0); }
 QString PolarizationPage::runDescription() const {
-    return QString("θ %1° · Iᵢₙ %2 W/m² · %3").arg(m_angle->text(), m_intensity->text(), m_tabs->current() == 1 ? "brewster" : "malus");
+    return QString("θ %1° · Iᵢₙ %2 W/m² · %3").arg(m_angle->text(), m_intensity->text(),
+                                                   LanguageManager::instance().text(m_tabs->current() == 1 ? "Brewster" : "Malus"));
 }
 
 } // namespace phy104
