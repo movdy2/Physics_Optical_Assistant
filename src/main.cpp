@@ -104,6 +104,28 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
         if (page == application.equationLab) application.equationLab->findChild<QToolButton*>("fmtAccent")->click();
         grab(name);
     }
+    // The Arabic review needs more than the dashboard and one experiment: the text a page assembles
+    // itself (registers, legend, footnote, hint, status) and the pages whose labels are longest are
+    // the ones most likely to clip or to stay in English. A mode is selected while the interface is
+    // still in English, because click() matches the visible label and the labels are translated.
+    window.setCurrentPage(2);
+    click(application.lenses, "Mirror");
+    setScreenshotLanguage(UiLanguage::Arabic);
+    grab("state_mirror_arabic");
+    setScreenshotLanguage(UiLanguage::English);
+    window.setCurrentPage(2);
+    click(application.lenses, "Thin lens");
+    setScreenshotLanguage(UiLanguage::Arabic);
+    for (auto [name, page] : {std::pair<const char*, QWidget*>{"new_thick_lens_arabic", application.thickLens},
+                              {"new_michelson_arabic", application.michelson},
+                              {"new_grating_arabic", application.grating}}) {
+        window.setCurrentPage(window.indexOf(page));
+        grab(name);
+    }
+    window.setCurrentPage(window.indexOf(application.notes));
+    grab("state_notes_arabic");
+    window.setCurrentPage(window.indexOf(application.diagrams));
+    grab("state_diagrams_arabic");
     setScreenshotLanguage(originalLanguage);
 }
 
