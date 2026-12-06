@@ -59,7 +59,17 @@ QList<StatefulControl> statefulControls(const QWidget* root) {
 // ============================================================================ ExperimentBase (shared)
 ExperimentBase::ExperimentBase(const QString& title, const QString& subtitle, const QString& experiment,
                                AppContext* ctx, QWidget* parent)
-    : BasePage(title, subtitle, ctx, parent), m_experiment(experiment) {}
+    : BasePage(title, subtitle, ctx, parent), m_experiment(experiment) {
+    // A page the student has opened keeps text that apply() assembles from several pieces (register
+    // lines, chart legends side by side with their numbers). The generic language walk cannot rebuild
+    // those, so such a page recalculates itself after a language change. A page that was never shown
+    // holds only the constructor text, which the walk translates; recalculating it would publish
+    // default values as if a run had produced them. record = false, so the saved runs do not grow,
+    // and an invalid field keeps the last valid diagram, exactly as an ordinary recalculation does.
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
+        if (m_stateRestored) apply(false);
+    });
+}
 
 void ExperimentBase::bind(const QString& id, UnitField* field) {
     field->setPasteButtonVisible(false);
@@ -194,7 +204,7 @@ bool ExperimentBase::readFields() {
         const bool canRestore = firstInvalid && firstInvalid->hasValid;
         m_reset->setVisible(false);
         m_restore->setVisible(canRestore);
-        if (canRestore) m_restore->setText("Restore last valid value");
+        if (canRestore) m_restore->setText(LanguageManager::instance().text("Restore last valid value"));
         const QString noticeTitle = LanguageManager::instance().text("Invalid input");
         const QString noticeBody = LanguageManager::instance().text(
             "Enter a number or expression, such as 1.5 or 0.5*mm. The last valid diagram and result remain visible until corrected.");
@@ -255,7 +265,7 @@ void ExperimentBase::refreshMetas(bool paused) {
 
 void ExperimentBase::setNormalHint(const QString& text) {
     m_hintText = text;
-    if (!m_restore->isVisible()) m_hint->setText(text);
+    if (!m_restore->isVisible()) m_hint->setText(LanguageManager::instance().text(text));
 }
 
 QWidget* ExperimentBase::diagramCanvas() const {
@@ -332,14 +342,18 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
 }
 
 void ExperimentBase::applyIssues(const Report& r) {
+    auto& language = LanguageManager::instance();
+    const auto translate = [&language](const std::string& source) {
+        return source.empty() ? QString() : language.text(QString::fromStdString(source));
+    };
     for (Binding& b : m_bindings) b.field->setError(false);
     const bool paused = r.paused;
     Binding* firstWithValue = nullptr;
-    QString restoreLabel;
+    QString restoreSource;
     for (const FieldIssue& issue : r.issues)
         if (Binding* b = find(q(issue.field))) {
-            b->field->setError(true, q(issue.message));
-            if (!firstWithValue && b->hasValid) { firstWithValue = b; restoreLabel = q(issue.label); }
+            b->field->setError(true, translate(issue.message));
+            if (!firstWithValue && b->hasValid) { firstWithValue = b; restoreSource = translate(issue.label); }
         }
     m_calc->setEnabled(!paused);
     m_reset->setVisible(!paused);
@@ -352,9 +366,9 @@ void ExperimentBase::applyIssues(const Report& r) {
             (firstWithValue->field->showsPlus() && v > 0 ? QString("+") : QString()) +
             QString::number(v, 'f', firstWithValue->field->decimals()) +
             (unit.isEmpty() ? QString() : QString(" ") + unit) + QChar(0x2069);
-        m_restore->setText(restoreLabel + QString(" ") + value);
+        m_restore->setText(restoreSource + QString(" ") + value);
     }
-    m_hint->setText(LanguageManager::instance().text(paused
+    m_hint->setText(language.text(paused
         ? (firstWithValue ? "Restore the last-valid value, then calculate again." : "Edit the highlighted field to continue.")
         : m_hintText));
 
@@ -363,27 +377,36 @@ void ExperimentBase::applyIssues(const Report& r) {
         const QString text = q(r.statusText);
         QString tail = text.section(" · ", 1);
         if (!tail.isEmpty()) tail[0] = tail[0].toUpper();
-        info = {LanguageManager::instance().text("Paused"),
-                LanguageManager::instance().text(text.section(" · ", 0, 0)),
-                LanguageManager::instance().text(tail), true};
+        info = {language.text("Paused"),
+                language.text(text.section(" · ", 0, 0)),
+                language.text(tail), true};
     } else if (!r.statusText.empty()) {
-        info.mid = q(r.statusText);
+        // "Valid outcome: TIR" and "Virtual image · negative distances are valid" are authored
+        // sentences: the paused branch splits them, and so does the valid one.
+        const QString text = q(r.statusText);
+        const QString head = text.section(" · ", 0, 0);
+        const QString tail = text.section(" · ", 1);
+        info.mid = tail.isEmpty() ? language.text(head) : language.text(head) + QStringLiteral(" · ") + language.text(tail);
     }
     setStatusInfo(info, paused);
     refreshMetas(paused);
 }
 
 void ExperimentBase::sendToNotes() {
-    if (!m_haveLast) { emit m_ctx->message("Nothing to send yet: calculate first"); return; }
-    QString md = QString("### ") + m_experiment + "\n\n" + q(m_last.headline) + "\n";
+    auto& language = LanguageManager::instance();
+    if (!m_haveLast) { emit m_ctx->message(language.text("Nothing to send yet: calculate first")); return; }
+    // The note is written in the language of the moment: the student reads it, and text that was
+    // translated at display time only would otherwise go into the notes in English.
+    const auto translated = [&language](const std::string& source) { return language.text(q(source)); };
+    QString md = QString("### ") + language.text(m_experiment) + "\n\n" + translated(m_last.headline) + "\n";
     for (const auto& [name, value] : m_last.parameters)
-        md += QString("- ") + q(name) + " = " + q(value) + "\n";
+        md += QString("- ") + translated(name) + " = " + q(value) + "\n";
     for (const LcdRegister& r : m_last.registers) {
-        md += QString("- **") + q(r.title) + "**: ";
+        md += QString("- **") + translated(r.title) + "**: ";
         QStringList parts;
-        for (const auto& l : r.lines) parts << q(l).trimmed();
+        for (const auto& l : r.lines) parts << translated(l).trimmed();
         md += parts.join("; ");
-        if (!r.resultValue.empty()) md += QString(" ") + q(r.resultLabel) + QString(" ") + q(r.resultValue);
+        if (!r.resultValue.empty()) md += QString(" ") + translated(r.resultLabel) + QString(" ") + q(r.resultValue);
         md += "\n";
     }
     m_ctx->appendNotes(md);
