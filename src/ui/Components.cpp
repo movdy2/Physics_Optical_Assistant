@@ -602,14 +602,14 @@ namespace {
 QString translatedHtml(const QString& html) {
     auto& language = LanguageManager::instance();
     QString out;
-    int pos = 0;
+    qsizetype pos = 0;
     while (pos < html.size()) {
-        const int tag = html.indexOf(QLatin1Char('<'), pos);
-        const int textEnd = tag < 0 ? html.size() : tag;
+        const qsizetype tag = html.indexOf(QLatin1Char('<'), pos);
+        const qsizetype textEnd = tag < 0 ? html.size() : tag;
         const QString run = html.mid(pos, textEnd - pos);
         out += run.trimmed().isEmpty() ? run : language.text(run);
         if (tag < 0) break;
-        const int end = html.indexOf(QLatin1Char('>'), tag);
+        const qsizetype end = html.indexOf(QLatin1Char('>'), tag);
         if (end < 0) { out += html.mid(tag); break; }
         out += html.mid(tag, end - tag + 1);
         pos = end + 1;
