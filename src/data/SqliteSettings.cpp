@@ -81,10 +81,23 @@ void closeLocked() {
     s.openPath.clear();
 }
 
+/// Binary values — a saved window geometry is one — cannot go through QJsonValue::fromVariant(): it
+/// has no case for them and falls back to toString(), which drops everything a QString cannot hold
+/// and leaves bytes that no longer match the magic number saveGeometry() writes. They are kept as
+/// base64 in "blob" instead of "value", so every stored row stays JSON and every other type is
+/// unchanged.
+bool isBinary(const QVariant& value) {
+    return value.metaType().id() == QMetaType::QByteArray;
+}
+
 QByteArray encode(const QVariant& value) {
     const char* typeName = value.typeName();
-    const QJsonObject encoded{{"type", QString::fromLatin1(typeName ? typeName : "QString")},
-                              {"value", QJsonValue::fromVariant(value)}};
+    QJsonObject encoded{{"type", QString::fromLatin1(typeName ? typeName : "QString")}};
+    if (isBinary(value)) {
+        encoded.insert(QStringLiteral("blob"), QString::fromLatin1(value.toByteArray().toBase64()));
+    } else {
+        encoded.insert(QStringLiteral("value"), QJsonValue::fromVariant(value));
+    }
     return QJsonDocument(encoded).toJson(QJsonDocument::Compact);
 }
 
@@ -92,11 +105,15 @@ QVariant decode(const QString& json) {
     const QJsonDocument document = QJsonDocument::fromJson(json.toUtf8());
     if (!document.isObject()) return {};
     const QJsonObject object = document.object();
-    QVariant value = object.value("value").toVariant();
     const QByteArray typeName = object.value("type").toString().toLatin1();
     const QMetaType type = QMetaType::fromName(typeName);
-    if (type.isValid() && value.metaType() != type && !value.convert(type)) return {};
     if (!type.isValid()) return {};
+    const QJsonValue blob = object.value(QStringLiteral("blob"));
+    if (blob.isString()) {
+        return QVariant::fromValue(QByteArray::fromBase64(blob.toString().toLatin1()));
+    }
+    QVariant value = object.value(QStringLiteral("value")).toVariant();
+    if (value.metaType() != type && !value.convert(type)) return {};
     return value;
 }
 
