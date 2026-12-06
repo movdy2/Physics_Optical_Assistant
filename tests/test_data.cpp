@@ -20,6 +20,7 @@
 #include <QSqlQuery>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QByteArray>
 #include <QMetaType>
 #include <QHash>
 #include <QVector>
@@ -1219,6 +1220,19 @@ int main(int argc, char* argv[]) {
             experiment.endGroup();
             expect(experiment.value("ui/experimentState/Lenses & Mirrors/f").toDouble() == 14.0,
                    "group state resets correctly after each experiment page");
+
+            // A saved window geometry is a QByteArray of arbitrary bytes: the store has to give it
+            // back byte for byte, not as whatever survives a QString.
+            {
+                QByteArray binary;
+                for (int byte = 0; byte < 256; ++byte) binary.append(static_cast<char>(byte));
+                binary.append(QByteArray::fromHex("00ff00"));   // and the NUL run a geometry really ends with
+                SqliteSettings blobs;
+                blobs.setValue(QStringLiteral("ui/windowGeometry"), binary);
+                const QVariant restored = SqliteSettings{}.value(QStringLiteral("ui/windowGeometry"));
+                expect(restored.metaType().id() == QMetaType::QByteArray && restored.toByteArray() == binary,
+                       "SQLite stores and returns a binary preference byte for byte");
+            }
 
             // ---- one connection, and a scope that commits its writes together ----
             {
