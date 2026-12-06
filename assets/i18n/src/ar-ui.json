@@ -955,8 +955,12 @@
   "Polarization (Malus &amp; Brewster)": "الاستقطاب (مالوس وبروستر)",
   "Thick Lens &amp; Aberration": "العدسة السميكة والزيغ",
   " film index; ": " معامل انكسار الغشاء؛ ",
-  "I_in:": "I_in:",
-  " · I₂/I₁ = %1": " · I₂/I₁ = %1",
-  " · d = %1 mm": " · d = %1 mm",
-  "Refraction &amp; TIR": "الانكسار والانعكاس الكلي الداخلي"
+  " · I₂/I₁ = %1": " · I₂/I₁ = %1 (نسبة الشدة)",
+  " · d = %1 mm": " · d = %1 mm (المسافة بين الشقين)",
+  "Refraction &amp; TIR": "الانكسار والانعكاس الكلي الداخلي",
+  "P: pole · F: %1 cm · C: %2 cm": "P: القطب · F: %1 cm · C: %2 cm",
+  "H₁: front principal plane · H₂: rear · BFL %1 cm · f/# %2": "H₁: المستوى الرئيسي الأمامي · H₂: الخلفي · البعد البؤري الخلفي %1 cm · f/# %2",
+  "n = sin[(A) = %1°)": "n = sin[(A) = %1°)",
+  "Converging element · NEGLIGIBLE": "عنصر مجمّع · زيغ مهمل",
+  "last valid result retained": "بقيت آخر نتيجة صحيحة"
 }
