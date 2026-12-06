@@ -968,5 +968,14 @@
   "solve": "حلّ",
   "fringes": "الأهداب",
   "displacement": "الإزاحة",
-  "order": "الرتبة"
+  "order": "الرتبة",
+  "Shift": "الإزاحة",
+  "All experiments": "كل التجارب",
+  "Acrylic": "أكريليك",
+  "Medium": "وسط",
+  "Weighted": "مُرجَّح",
+  "OLS": "المربعات الصغرى",
+  "Error": "خطأ",
+  "Warn": "تحذير",
+  "RAD": "راديان"
 }
