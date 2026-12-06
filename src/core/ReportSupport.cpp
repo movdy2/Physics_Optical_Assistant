@@ -51,8 +51,11 @@ Report pausedReport(const std::string& errorCode, std::vector<FieldIssue> issues
     notice.body = replaceAll(std::move(notice.body), "%RUN%",
                              context.runLabel.empty() ? "the last valid result" : run);
     report.notices.push_back(std::move(notice));
+    // The tail is a sentence of its own, so the interface can translate it whole: the code before
+    // it is an identifier, not a word, and stays as it is.
     report.statusText = errorCode + " · " +
-                        (haveLast ? std::string("last valid ") + (context.runLabel.empty() ? std::string("result") : run) + " retained"
+                        (haveLast ? std::string("last valid result retained")
+                                        + (context.runLabel.empty() ? std::string() : std::string(" / ") + run)
                                   : "nothing to retain");
     return report;
 }
