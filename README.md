@@ -2,7 +2,6 @@
 
 **A free, open-source, offline optics lab and study companion for PHY104.** Built with C++20 and Qt 6 for Windows and Linux, with a full Arabic interface.
 
-[النسخة العربية](#بالعربية) · [Download](#download-v400) · [Features](#features) · [Build from source](#build-from-source)
 
 <a id="بالعربية"></a>
 ## عن المشروع
