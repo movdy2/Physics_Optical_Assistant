@@ -184,7 +184,17 @@ int main(int argc, char* argv[]) {
             return 0;
         }
 
-        window.showMaximized();                                 // fills the screen; F11 switches to true full screen
+        // The state written on the last close decides how the window opens: at the size the student
+        // left it, maximized if that is how they left it. A first run has nothing saved and opens
+        // maximized as it always has. showNormal() first, because a window state restored while the
+        // window is being shown maximized is ignored on Windows.
+        window.showNormal();
+        if (window.restoreSavedWindowState()) {                 // false: nothing saved yet
+            if (window.isMaximized()) window.showMaximized();
+            if (window.isMinimized()) window.showNormal();      // a window saved minimized opens normally
+        } else {
+            window.showMaximized();
+        }
         const int code = app.exec();
         application.context().saveSession();                    // autosave on exit
         return code;
