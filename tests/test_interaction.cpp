@@ -683,25 +683,28 @@ private slots:
         QCOMPARE(win().currentPage(), idx(m_app->equationLab));
     }
 
-    /// The window remembers its own size: a size chosen on one run is where the next run opens, and
-    /// a maximized window opens maximized. A taller-then-shorter display is not simulated here, but
-    /// the key is written on close and read back on the next start, which is what the complaint was.
+    /// The window remembers its own size: closing writes ui/windowGeometry with the rest of the
+    /// state, and the next window restores it before it is shown. The fixture sizes every window
+    /// after construction, so the restore is checked on a window made here and given no size.
     void windowGeometrySurvivesARestart() {
         win().resize(1180, 760);
         QApplication::processEvents();
-        win().close();                                       // closeEvent writes ui/windowGeometry
+        win().close();                                       // closeEvent writes the geometry
         QApplication::processEvents();
         QVERIFY(!win().isMaximized());
         m_app.reset();
+        QByteArray stored;
         {
             SqliteSettings settings;
-            QVERIFY(!settings.value(QStringLiteral("ui/windowGeometry")).toByteArray().isEmpty());
+            stored = settings.value(QStringLiteral("ui/windowGeometry")).toByteArray();
         }
+        QVERIFY2(!stored.isEmpty(), "closing the window did not store ui/windowGeometry");
         m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
         QApplication::processEvents();
         QVERIFY2(qAbs(win().width() - 1180) <= 2 && qAbs(win().height() - 760) <= 2,
                  qPrintable(QStringLiteral("the window reopened at %1x%2 instead of 1180x760")
                                 .arg(win().width()).arg(win().height())));
+        // Leave the fixture a window like the one every other test starts from.
         win().resize(1280, 800);
         win().show();
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
