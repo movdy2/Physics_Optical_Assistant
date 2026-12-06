@@ -18,6 +18,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
 #include <algorithm>
@@ -325,6 +326,21 @@ int main(int argc, char** argv) {
         }
         check(merged == generated,
               "assets/i18n/ar.json is the merge of the four sources (run lua tools/i18n/build_catalog.lua)");
+        // An untranslated key still answers: the lookup finds it, marks the string as resolved and
+        // returns the English, so the word-level fallback never runs on it. A sentence that is the
+        // same in both languages is therefore only allowed for symbols, formulas and names.
+        const QRegularExpression longWord(QStringLiteral("[A-Za-z]{3,}"));
+        const QSet<QString> names{QStringLiteral("CSV (.csv)"), QStringLiteral("Excel (.xls)"),
+                                  QStringLiteral("Excel + CSV"), QStringLiteral("Tokyo Night")};
+        for (auto it = generated.constBegin(); it != generated.constEnd(); ++it) {
+            if (it.key() != it.value().toString() || names.contains(it.key())) continue;
+            // A formula or a symbol keeps its letters (sin, cos, mλ); a sentence does not.
+            int words = 0;
+            for (const QString& word : it.key().split(QLatin1Char(' ')))
+                if (word.contains(longWord)) ++words;
+            if (it.key().contains(QLatin1Char('[')) || it.key().contains(QStringLiteral(" = "))) continue;
+            check(words < 2, "the key \"" + it.key() + "\" is written in English in both languages");
+        }
         for (auto it = dynamic.constBegin(); it != dynamic.constEnd(); ++it)
             check(generated.contains(it.key()), "dynamic key \"" + it.key() + "\" is in the catalog");
 
@@ -363,6 +379,9 @@ int main(int argc, char** argv) {
             "Tokyo Night",
             "a sin θ₁ = λ",
             "d",
+            "Δ = 2d cos θ + λ/2",
+            "Δ = 2d cos θ + λ/2 = mλ",
+            "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ",
             "n = sin[(A+δmin)/2] / sin(A/2)",
             "sin θ₁ = %1",
             "tan θB = n₂ / n₁ = %1",
