@@ -327,6 +327,20 @@ jobs:
               ForEach-Object { Write-Host "::error title=CTest execution detail::$($_)" }
           }
 
+      # An annotation is capped at ten lines, which is not enough to carry a whole QtTest failure.
+      # The log itself is uploaded so the assertion can be read in full.
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-test-logs
+          path: |
+            ctest.log
+            interaction-replay.txt
+            build/Testing/**/LastTest.log
+          if-no-files-found: ignore
+          retention-days: 14
+
   # ------------------------------------------------------------------ the business layer alone, no Qt needed
   core-only:
     name: Core · g++ · no Qt
