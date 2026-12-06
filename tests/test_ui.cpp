@@ -333,7 +333,7 @@ int main(int argc, char** argv) {
         const QSet<QString> names{QStringLiteral("CSV (.csv)"), QStringLiteral("Excel (.xls)"),
                                   QStringLiteral("Excel + CSV"), QStringLiteral("Tokyo Night")};
         for (auto it = generated.constBegin(); it != generated.constEnd(); ++it) {
-            if (it.key() != it.value() || names.contains(it.key())) continue;
+            if (it.key() != it.value().toString() || names.contains(it.key())) continue;
             // A formula or a symbol keeps its letters (sin, cos, mλ); a sentence does not.
             int words = 0;
             for (const QString& word : it.key().split(QLatin1Char(' ')))
