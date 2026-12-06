@@ -313,7 +313,7 @@ void SolverPage::refreshList(bool resetPage) {
         : QString());
     m_pageLabel->setText(page.total == 0
         ? QString("No formulas found")
-        : QString("Page %1 / %2  ·  %3 formulas").arg(page.pageIndex + 1).arg(page.pageCount).arg(page.total));
+        : QString("Page %1 / %2 · %3 formulas").arg(page.pageIndex + 1).arg(page.pageCount).arg(page.total));
     m_prev->setEnabled(page.pageIndex > 0);
     m_next->setEnabled(page.pageIndex + 1 < page.pageCount);
 }
