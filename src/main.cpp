@@ -1,6 +1,7 @@
 // Composition root: the only place that knows the concrete classes of every layer.
 #include "App.h"
 #include "ui/AppContext.h"
+#include "ui/DiagramsPage.h"
 #include "ui/EquationLabPage.h"
 #include "ui/ExperimentPages.h"
 #include "ui/ModelExperimentPages.h"
