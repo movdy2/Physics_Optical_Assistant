@@ -962,5 +962,11 @@
   "H₁: front principal plane · H₂: rear · BFL %1 cm · f/# %2": "H₁: المستوى الرئيسي الأمامي · H₂: الخلفي · البعد البؤري الخلفي %1 cm · f/# %2",
   "n = sin[(A) = %1°)": "n = sin[(A) = %1°)",
   "Converging element · NEGLIGIBLE": "عنصر مجمّع · زيغ مهمل",
-  "last valid result retained": "بقيت آخر نتيجة صحيحة"
+  "last valid result retained": "بقيت آخر نتيجة صحيحة",
+  "exact geometry": "هندسة دقيقة",
+  "small-angle geometry": "هندسة الزاوية الصغيرة",
+  "solve": "حلّ",
+  "fringes": "الأهداب",
+  "displacement": "الإزاحة",
+  "order": "الرتبة"
 }
