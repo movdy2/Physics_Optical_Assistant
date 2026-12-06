@@ -699,6 +699,10 @@ private slots:
             stored = settings.value(QStringLiteral("ui/windowGeometry")).toByteArray();
         }
         QVERIFY2(!stored.isEmpty(), "closing the window did not store ui/windowGeometry");
+        // The store has to hand these bytes back unchanged: saveGeometry() is binary, and a value
+        // that only survives as text no longer opens with restoreGeometry().
+        QVERIFY2(stored.startsWith(QByteArray::fromHex("01d9d0cb")),
+                 "ui/windowGeometry did not survive the preferences store byte for byte");
         m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
         QApplication::processEvents();
         QVERIFY2(qAbs(win().width() - 1180) <= 2 && qAbs(win().height() - 760) <= 2,
