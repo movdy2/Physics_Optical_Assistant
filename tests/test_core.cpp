@@ -552,7 +552,7 @@ int main() {
         CHECK(e.issues.size() == 1 && e.issues[0].field == "d" && e.issues[0].message == "Enter d > 0 mm." && e.issues[0].label == "d");
         CHECK(e.notices[0].error && e.notices[0].title == "Calculation paused / d must be > 0");
         CHECK(e.notices[0].body.find("run 021, not the current inputs") != std::string::npos);
-        CHECK(e.statusText == "E_INPUT_RANGE · last valid run 021 retained" && e.headline == "β = 3.1920 mm");
+        CHECK(e.statusText == "E_INPUT_RANGE · last valid result retained / run 021" && e.headline == "β = 3.1920 mm");
         SlitInput badRatio; badRatio.intensityRatio = -0.25;
         const auto ratioError = ER::doubleSlit(badRatio);
         CHECK(ratioError.paused && ratioError.issues[0].field == FieldIds::intensityRatio);

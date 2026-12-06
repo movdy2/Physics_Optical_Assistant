@@ -381,12 +381,18 @@ void ExperimentBase::applyIssues(const Report& r) {
                 language.text(text.section(" · ", 0, 0)),
                 language.text(tail), true};
     } else if (!r.statusText.empty()) {
-        // "Valid outcome: TIR" and "Virtual image · negative distances are valid" are authored
-        // sentences: the paused branch splits them, and so does the valid one.
+        // "Real image · positive distances" and "Converging element · UNDER-CORRECTED" are authored
+        // sentences with a key of their own, so the whole line is looked up first. Only a line
+        // without one is split, and then each half is looked up by itself.
         const QString text = q(r.statusText);
-        const QString head = text.section(" · ", 0, 0);
-        const QString tail = text.section(" · ", 1);
-        info.mid = tail.isEmpty() ? language.text(head) : language.text(head) + QStringLiteral(" · ") + language.text(tail);
+        const QString whole = language.text(text);
+        if (whole != text) {
+            info.mid = whole;
+        } else {
+            const QString head = text.section(" · ", 0, 0);
+            const QString tail = text.section(" · ", 1);
+            info.mid = tail.isEmpty() ? whole : language.text(head) + QStringLiteral(" · ") + language.text(tail);
+        }
     }
     setStatusInfo(info, paused);
     refreshMetas(paused);

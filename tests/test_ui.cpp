@@ -382,6 +382,7 @@ int main(int argc, char** argv) {
             "Δ = 2d cos θ + λ/2",
             "Δ = 2d cos θ + λ/2 = mλ",
             "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ",
+            "n = sin[(A) = %1°)",
             "n = sin[(A+δmin)/2] / sin(A/2)",
             "sin θ₁ = %1",
             "tan θB = n₂ / n₁ = %1",
