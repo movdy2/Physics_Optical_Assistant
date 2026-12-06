@@ -76,6 +76,13 @@ jobs:
           test -s build/screenshots/dashboard_updated_header.png
           test -s build/screenshots/dashboard_arabic.png
           test -s build/screenshots/state_tir_arabic.png
+          # The Arabic review looks at the pages that assemble their own text and at the longest labels.
+          test -s build/screenshots/state_mirror_arabic.png
+          test -s build/screenshots/new_thick_lens_arabic.png
+          test -s build/screenshots/new_michelson_arabic.png
+          test -s build/screenshots/new_grating_arabic.png
+          test -s build/screenshots/state_notes_arabic.png
+          test -s build/screenshots/state_diagrams_arabic.png
 
       - name: Upload UI screenshots
         if: always() && steps.capture_screenshots.outcome == 'success'
