@@ -117,12 +117,12 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     window.setCurrentPage(2);
     click(application.lenses, "Thin lens");
     setScreenshotLanguage(UiLanguage::Arabic);
-    for (auto [name, page] : {std::pair<const char*, QWidget*>{"new_thick_lens_arabic", application.thickLens},
-                              {"new_michelson_arabic", application.michelson},
-                              {"new_grating_arabic", application.grating}}) {
-        window.setCurrentPage(window.indexOf(page));
-        grab(name);
-    }
+    window.setCurrentPage(window.indexOf(application.thickLens));
+    grab("new_thick_lens_arabic");
+    window.setCurrentPage(window.indexOf(application.michelson));
+    grab("new_michelson_arabic");
+    window.setCurrentPage(window.indexOf(application.grating));
+    grab("new_grating_arabic");
     window.setCurrentPage(window.indexOf(application.notes));
     grab("state_notes_arabic");
     window.setCurrentPage(window.indexOf(application.diagrams));
