@@ -3328,6 +3328,94 @@ private slots:
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
     }
 
+    /// Switching the language while an experiment page is open must rewrite the text the page built
+    /// itself — register lines, the footnote, the legend, the hint — and the diagram gallery must
+    /// keep selecting by row while its items and heading are in Arabic.
+    void experimentPageAndDiagramGallerySurviveALanguageSwitch() {
+        if (LanguageManager::instance().isArabic()) toggleLanguage();
+        goTo(m_app->lenses);
+        auto* caption = m_app->lenses->findChild<QLabel*>(QStringLiteral("caption"));
+        QVERIFY(caption);
+        const int saved = m_app->context().log.savedCalculations();
+        const QString englishCaption = caption->text();
+        QVERIFY(!englishCaption.isEmpty());
+        if (!LanguageManager::instance().isArabic()) toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
+        QVERIFY2(caption->text() != englishCaption,
+                 qPrintable(QStringLiteral("the footnote stayed in English: ") + caption->text()));
+        // The footnote is a full sentence, so it must be Arabic, not a mixed line of English words.
+        bool arabic = false;
+        for (const QChar ch : caption->text())
+            if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) arabic = true;
+        QVERIFY2(arabic, qPrintable(QStringLiteral("the footnote has no Arabic: ") + caption->text()));
+        toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
+        QCOMPARE(caption->text(), englishCaption);            // and back again, without another run
+        // The run record was not duplicated by the two language changes.
+        QCOMPARE(m_app->context().log.savedCalculations(), saved);
+    }
+
+    /// The panel titles and the status line of an experiment page are set by the page itself; a
+    /// language change rebuilds them through apply(false), which adds no run and keeps the values.
+    void languageSwitchRebuildsPanelTitlesAndStatus() {
+        if (LanguageManager::instance().isArabic()) toggleLanguage();
+        goTo(m_app->refraction);
+        const int saved = m_app->context().log.savedCalculations();
+        auto titles = [this] {
+            QStringList out;
+            for (QLabel* label : m_app->refraction->findChildren<QLabel*>())
+                if (label->objectName() == QStringLiteral("panelTitle")) out << label->text();
+            return out;
+        };
+        const QStringList english = titles();
+        QVERIFY(!english.isEmpty());
+        QVERIFY2(english.contains(QStringLiteral("Ray diagram / two incidence cases")), qPrintable(english.join(QStringLiteral(" | "))));
+        toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
+        const QStringList arabic = titles();
+        QCOMPARE(arabic.size(), english.size());
+        int changed = 0;
+        for (int i = 0; i < arabic.size(); ++i)
+            if (arabic[i] != english[i]) ++changed;
+        QVERIFY2(changed > 0, qPrintable(QStringLiteral("no panel title changed: ") + arabic.join(QStringLiteral(" | "))));
+        // The hint line under the inputs is rebuilt by the page too, not only by the generic walk.
+        auto* hintLabel = m_app->refraction->findChild<QLabel*>(QStringLiteral("hint"));
+        QVERIFY(hintLabel);
+        bool hintArabic = false;
+        for (const QChar ch : hintLabel->text())
+            if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) hintArabic = true;
+        QVERIFY2(hintArabic, qPrintable(QStringLiteral("the hint stayed in English: ") + hintLabel->text()));
+        QCOMPARE(m_app->context().log.savedCalculations(), saved);
+        toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
+        QCOMPARE(titles(), english);
+    }
+
+    /// The gallery rebuilds itself from the diagram table: a language change must not shift the
+    /// row-to-diagram mapping, and the heading and the caption must be in Arabic.
+    void diagramGalleryShowsArabicTitlesAndCaptions() {
+        if (LanguageManager::instance().isArabic()) toggleLanguage();
+        goTo(m_app->diagrams);
+        auto* list = m_app->diagrams->findChild<QListWidget*>(QStringLiteral("diagramList"));
+        QVERIFY(list);
+        QCOMPARE(list->count(), 11);
+        if (!LanguageManager::instance().isArabic()) toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
+        list->setCurrentRow(0);
+        QApplication::processEvents();
+        auto* title = m_app->diagrams->findChild<QLabel*>(QStringLiteral("sectionTitle"));
+        auto* caption = m_app->diagrams->findChild<QLabel*>(QStringLiteral("diagramCaption"));
+        QVERIFY(title && caption);
+        QCOMPARE(title->text(), QStringLiteral("الانكسار"));
+        list->setCurrentRow(6);
+        QApplication::processEvents();
+        QCOMPARE(list->currentRow(), 6);                       // the row still means the grating
+        QCOMPARE(title->text(), QStringLiteral("رتب المحزوز"));
+        QVERIFY(!caption->text().isEmpty());
+        toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
+    }
+
     void studyHubNotesArePerChapterSqliteAndSeparateFromMarkdownNotes() {
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);

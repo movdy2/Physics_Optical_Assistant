@@ -2,6 +2,7 @@
 #include "FieldIds.h"
 #include "AppContext.h"
 #include "Components.h"
+#include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "ThemeManager.h"
 #include "PhysicsCalculator.h"
@@ -680,7 +681,7 @@ void LensesPage::apply(bool record) {
     const Report r = ER::imaging(in, reportContext());
     showRegisters(m_reg1, m_reg2, r);
     m_notice->setNotice(r.notices[0]);
-    m_caption->setText(q(r.footnote));
+    m_caption->setText(q(r.footnote).isEmpty() ? QString() : LanguageManager::instance().text(q(r.footnote)));
     m_caption->setVisible(!r.footnote.empty());
     applyIssues(r);
     if (r.paused) return;
@@ -882,7 +883,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
             "<p><b>i₁:</b> angle of incidence on the first face from the normal, in degrees.</p>"
             "<p><b>λ:</b> wavelength in nm (for dispersion calculations).</p>"
             "<p><b>Diagram options:</b> use the Experiment controls checkboxes to show or hide surface normals and bend-angle labels.</p>"
-            "<p><b>Minimum deviation:</b> click \"Set i → i_min\" to find the angle of minimum deviation, where the ray passes symmetrically through the prism.</p>"
+            "<p><b>Minimum deviation:</b> press the Set i → i_min button to find the angle of minimum deviation, where the ray passes symmetrically through the prism.</p>"
             "<p><b>Dispersion mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
             "<p>Presets include equilateral crown (60°), minimum deviation finder, thin prism (10°), and high-index flint.</p>");
     });
