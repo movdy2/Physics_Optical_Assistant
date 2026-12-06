@@ -67,6 +67,7 @@
 #include <QSizePolicy>
 #include <QSlider>
 #include <QListWidget>
+#include <QMainWindow>
 #include <QMenu>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -703,11 +704,19 @@ private slots:
         // that only survives as text no longer opens with restoreGeometry().
         QVERIFY2(stored.startsWith(QByteArray::fromHex("01d9d0cb")),
                  "ui/windowGeometry did not survive the preferences store byte for byte");
+        // What Qt itself makes of those bytes on this screen is the yardstick. Comparing against
+        // 1180x760 directly would also be testing restoreGeometry()'s clamping: a window larger
+        // than its screen is shrunk on the way back in, and the offscreen platform's screen is
+        // smaller than the window the fixture asks for.
+        QMainWindow oracle;
+        QVERIFY2(oracle.restoreGeometry(stored), "the stored bytes do not open with restoreGeometry()");
+        const QSize expected = oracle.size();
         m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
         QApplication::processEvents();
-        QVERIFY2(qAbs(win().width() - 1180) <= 2 && qAbs(win().height() - 760) <= 2,
-                 qPrintable(QStringLiteral("the window reopened at %1x%2 instead of 1180x760")
-                                .arg(win().width()).arg(win().height())));
+        QVERIFY2(win().size() == expected,
+                 qPrintable(QStringLiteral("the window reopened at %1x%2; the stored geometry is %3x%4")
+                                .arg(win().width()).arg(win().height())
+                                .arg(expected.width()).arg(expected.height())));
         // Leave the fixture a window like the one every other test starts from.
         win().resize(1280, 800);
         win().show();
