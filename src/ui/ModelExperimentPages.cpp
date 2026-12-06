@@ -627,11 +627,12 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     connect(michelsonHelpBtn, &QToolButton::clicked, this, [this] {
         phy104::showHelpDialog(this, "How to use — Michelson Interferometer",
             "<h3>Michelson Interferometer — laser wavelength</h3>"
-            "<p>Coherent light from <bdi dir=\"ltr\">S</bdi> is divided at <bdi dir=\"ltr\">BS</bdi>. Compensating plate <bdi dir=\"ltr\">CP</bdi> matches the glass path through <bdi dir=\"ltr\">BS</bdi>. The reflected arms form virtual images <bdi dir=\"ltr\">M1′</bdi> and <bdi dir=\"ltr\">M2</bdi> separated by <bdi dir=\"ltr\">d</bdi>, and virtual sources <bdi dir=\"ltr\">S1</bdi> and <bdi dir=\"ltr\">S2</bdi> separated by <bdi dir=\"ltr\">2d</bdi>.</p>"
-            "<p><b>Move M1:</b> drag the amber mirror vertically or change <bdi dir=\"ltr\">d</bdi> with the slider. Increasing <bdi dir=\"ltr\">d</bdi> expands the circular fringe pattern; decreasing <bdi dir=\"ltr\">d</bdi> contracts them. At <bdi dir=\"ltr\">d = 0</bdi> the center is dark.</p>"
-            "<p><b>Wavelength:</b> count <bdi dir=\"ltr\">N</bdi> central fringes while <bdi dir=\"ltr\">M1</bdi> moves by <bdi dir=\"ltr\">d</bdi>, then solve <bdi dir=\"ltr\">λ = 2d/N</bdi>. The mode also solves <bdi dir=\"ltr\">N</bdi> or <bdi dir=\"ltr\">d</bdi> when <bdi dir=\"ltr\">λ</bdi> is known.</p>"
-            "<p><b>Total path difference:</b> <bdi dir=\"ltr\">Δ = 2d cos θ + λ/2</bdi>. Bright (constructive) fringes satisfy <bdi dir=\"ltr\">Δ = 2d cos θ + λ/2 = mλ</bdi>; dark (destructive) fringes satisfy <bdi dir=\"ltr\">Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ</bdi>, for <bdi dir=\"ltr\">m = 0, 1, 2, …</bdi>.</p>"
-            "<p>Moving <bdi dir=\"ltr\">M1</bdi> by <bdi dir=\"ltr\">λ/4</bdi> changes the round-trip path difference by <bdi dir=\"ltr\">λ/2</bdi>.</p>"
+            "<p>Coherent light from S is divided at the beam splitter BS. The compensating plate CP matches the glass path through BS.</p>"
+            "<p>The reflected arms form the virtual images M1′ and M2, separated by d, and the virtual sources S1 and S2, separated by 2d.</p>"
+            "<p><b>Move M1:</b> drag the amber mirror vertically or change d with the slider. Increasing d expands the circular fringe pattern, and decreasing d contracts it. At d = 0 the center is dark.</p>"
+            "<p><b>Wavelength:</b> count N central fringes while M1 moves by d, then solve λ = 2d/N. The mode also solves N or d when λ is known.</p>"
+            "<p><b>Total path difference:</b> Δ = 2d cos θ + λ/2. Bright (constructive) fringes satisfy Δ = 2d cos θ + λ/2 = mλ, and dark (destructive) fringes satisfy Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ, for m = 0, 1, 2, …</p>"
+            "<p>Moving M1 by λ/4 changes the round-trip path difference by λ/2.</p>"
             "<p>The Displacement and Fringes tabs retain the existing medium, visibility, coherence and actuator demonstrations.</p>");
     });
     m_diagram->addHeaderWidget(michelsonHelpBtn);

@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "Components.h"
+#include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "Plots.h"
 #include "ThemeManager.h"
@@ -271,7 +272,7 @@ void ThickLensPage::apply(bool record) {
     const Report r = ER::thickLens(in, reportContext());
     showRegisters(m_reg1, m_reg2, r);
     if (!r.notices.empty()) m_notice->setNotice(r.notices[0]);
-    m_caption->setText(q(r.footnote));
+    m_caption->setText(q(r.footnote).isEmpty() ? QString() : LanguageManager::instance().text(q(r.footnote)));
     m_caption->setVisible(!r.footnote.empty());
     applyIssues(r);
     if (r.paused) return;

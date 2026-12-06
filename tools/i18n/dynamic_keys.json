@@ -23,5 +23,6 @@
   "CAUCHY / flint glass": "src/core/ExperimentReports.cpp joins \"CAUCHY / \" and the glass name",
   "CAUCHY / heavy flint": "src/core/ExperimentReports.cpp joins \"CAUCHY / \" and the glass name",
   "Converging element · UNDER-CORRECTED": "src/core/ExperimentReports.cpp joins \"Converging element · \" and the aberration class",
-  "Converging element · OVER-CORRECTED": "src/core/ExperimentReports.cpp joins \"Converging element · \" and the aberration class"
+  "Converging element · OVER-CORRECTED": "src/core/ExperimentReports.cpp joins \"Converging element · \" and the aberration class",
+  "Diagram, chart and retained results show the last valid result, not the current inputs.": "src/core/ReportSupport.cpp replaces %RUN% with \"the last valid result\" when no run has been recorded yet"
 }
