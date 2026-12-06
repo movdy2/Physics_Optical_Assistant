@@ -3334,11 +3334,14 @@ private slots:
     void experimentPageAndDiagramGallerySurviveALanguageSwitch() {
         if (LanguageManager::instance().isArabic()) toggleLanguage();
         goTo(m_app->lenses);
+        // The mirror mode is the one that carries a footnote (P, F and C); the lens mode has none,
+        // so the caption is empty there and shows nothing to translate.
+        click(modeTab(m_app->lenses, "Mirror"));
         auto* caption = m_app->lenses->findChild<QLabel*>(QStringLiteral("caption"));
         QVERIFY(caption);
         const int saved = m_app->context().log.savedCalculations();
         const QString englishCaption = caption->text();
-        QVERIFY(!englishCaption.isEmpty());
+        QVERIFY2(!englishCaption.isEmpty(), qPrintable(QStringLiteral("the mirror footnote is empty")));
         if (!LanguageManager::instance().isArabic()) toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
         QVERIFY2(caption->text() != englishCaption,
