@@ -343,7 +343,20 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         m_settingsButton->setIcon(Icons::get("settings", theme.text, theme.amber, 18));
     });
     auto* fullScreen = new QShortcut(QKeySequence(Qt::Key_F11), this);            // F11: toggle full screen
-    connect(fullScreen, &QShortcut::activated, this, [this] { isFullScreen() ? showMaximized() : showFullScreen(); });
+    // Leaving full screen has to restore the window the student had, not a maximized one: a window
+    // dragged to a chosen size on a large display would otherwise come back maximized and lose that
+    // size. The state is remembered on the way in, so entering and leaving is one round trip.
+    connect(fullScreen, &QShortcut::activated, this, [this] {
+        if (!isFullScreen()) {
+            m_windowedState = saveState();                                      // before the switch
+            showFullScreen();
+            return;
+        }
+        // showNormal() first: on Windows a window can refuse the stored geometry while it is still
+        // full screen, and Qt then keeps the full-screen frame.
+        showNormal();
+        if (!m_windowedState.isEmpty()) restoreState(m_windowedState);
+    });
     installShortcuts();
 }
 
@@ -625,8 +638,26 @@ void MainWindow::refreshIcons() {
     for (const NavEntry& e : m_nav) e.button->update();
 }
 
+void MainWindow::applySavedGeometry(IPreferences& settings) {
+    // A geometry is a rectangle on a particular screen: after the window was last closed the
+    // display may be smaller, or gone. restoreGeometry() puts the frame back on a visible screen
+    // when the stored one no longer fits, and leaves the platform default when it cannot. The
+    // window state (maximized or not) is restored by the caller once it has decided whether the
+    // window is shown normally; restoring it here would be undone by a later showMaximized().
+    const QByteArray geometry = settings.value(QStringLiteral("ui/windowGeometry")).toByteArray();
+    if (!geometry.isEmpty()) restoreGeometry(geometry);
+}
+
+bool MainWindow::restoreSavedWindowState() {
+    const QByteArray state = preferences().value(QStringLiteral("ui/windowState")).toByteArray();
+    if (state.isEmpty()) return false;
+    restoreState(state);
+    return true;
+}
+
 void MainWindow::restoreLastPage() {
     IPreferences& settings = preferences();
+    applySavedGeometry(settings);                       // the frame, before the page it was showing
     int last = settings.value(QStringLiteral("ui/lastPage"), 0).toInt();
     // Photometry sat at index 12, between the 11 experiment pages and Notes, for a few releases
     // and has since been removed. An index saved for that layout (schema 1) moves back by one when
@@ -652,6 +683,15 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     // once on close. Each page's saveState() is a savepoint inside it.
     const auto transaction = settings.transaction();
     settings.setValue(QStringLiteral("ui/lastPage"), m_stack->currentIndex());
+    // The window's own geometry and state: which screen it was on, how large, maximized or not.
+    // Closing while full screen stores the windowed state it came from — saveGeometry() would store
+    // the full-screen rectangle, which is not a frame anyone chose and would reopen full screen.
+    if (isFullScreen() && !m_windowedState.isEmpty()) {
+        settings.setValue(QStringLiteral("ui/windowState"), m_windowedState);
+    } else {
+        settings.setValue(QStringLiteral("ui/windowGeometry"), saveGeometry());
+        settings.setValue(QStringLiteral("ui/windowState"), saveState());
+    }
     // Persist every experiment page's bound field values so they survive a restart.
     saveExperimentState(settings);
     QMainWindow::closeEvent(event);
