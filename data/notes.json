@@ -26,9 +26,9 @@
       "title": "Total Internal Reflection & Fiber Optics",
       "content": [
         "Total Internal Reflection (TIR) occurs exclusively when light propagates from an optically denser medium to a less dense medium (n_a > n_b).",
-        "At the critical angle (θ_crit), the refracted ray emerges at 90° along the boundary surface: sin(θ_crit) = n_b / n_a.",
-        "If the angle of incidence exceeds θ_crit, no light refracts into the second medium and 100% of the wave energy is reflected back.",
-        "Porro Prisms (45°-45°-90°) utilize TIR at 45° (since glass-air θ_crit ≈ 41.1°) to invert image rays in binoculars without reflection losses.",
+        "At the critical angle (θc), the refracted ray emerges at 90° along the boundary surface: sin(θc) = n_b / n_a.",
+        "If the angle of incidence exceeds θc, no light refracts into the second medium and 100% of the wave energy is reflected back.",
+        "Porro Prisms (45°-45°-90°) utilize TIR at 45° (since glass-air θc ≈ 41.1°) to invert image rays in binoculars without reflection losses.",
         "Optical Fibers transmit signals via core TIR. The Numerical Aperture (NA = sin θ_i = √(n_core² - n_clad²)) defines the acceptance cone angle for internal guiding."
       ],
       "equations": [
