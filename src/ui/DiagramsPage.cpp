@@ -108,6 +108,7 @@ DiagramsPage::DiagramsPage(QWidget* parent) : QWidget(parent) {
     m_view = new SvgDiagramView(this);
     form.diagramViewLayout->addWidget(m_view);
 
+    // The items keep the English title; the language walk translates them and remembers the source.
     for (const auto& d : diagrams()) m_list->addItem(d.title);
     connect(form.exportDiagramButton, &QPushButton::clicked, this, &DiagramsPage::exportPng);
 
@@ -122,6 +123,8 @@ void DiagramsPage::showDiagram(int row) {
     const DiagramInfo& d = diagrams()[row];
     const QSignalBlocker blocker(m_viewSelector);
     m_viewSelector->clear();
+    // The items keep the English title: the language walk translates them and remembers the source,
+    // so the index that currentIndexChanged reports stays the index into d.views.
     for (const auto& view : d.views) m_viewSelector->addItem(view.title);
     m_viewSelector->setVisible(d.views.size() > 1);
     showDiagramView(0);
@@ -133,8 +136,11 @@ void DiagramsPage::showDiagramView(int index) {
     if (index < 0 || index >= d.views.size()) return;
     const DiagramViewInfo& view = d.views[index];
     m_view->load(view.resource);
-    m_title->setText(view.title);
-    m_caption->setText(view.caption);
+    // The heading and the caption are plain labels that are rewritten whenever the gallery moves,
+    // so each is looked up at the point of display instead of being stored translated.
+    auto& language = LanguageManager::instance();
+    m_title->setText(language.text(view.title));
+    m_caption->setText(language.text(view.caption));
 
     auto* layout = qobject_cast<QHBoxLayout*>(m_equations->layout());
     while (QLayoutItem* item = layout->takeAt(0)) {

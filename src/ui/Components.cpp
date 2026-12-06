@@ -391,8 +391,9 @@ void RegisterView::setRegister(const LcdRegister& reg) {
         label->setTextFormat(Qt::PlainText);
     };
 
+    auto& language = LanguageManager::instance();
     auto* top = new QHBoxLayout;
-    auto* title = new QLabel(displayResultTitle(reg.title));
+    auto* title = new QLabel(language.text(displayResultTitle(reg.title)));
     title->setObjectName("regTitle");
     title->setWordWrap(true);
     title->setMinimumWidth(0);
@@ -410,7 +411,7 @@ void RegisterView::setRegister(const LcdRegister& reg) {
     // Lead with the answer: the calculation trail stays available, but no longer competes
     // visually with the result when the Results panel first opens.
     if (!reg.resultLabel.empty()) {
-        auto* caption = new QLabel(QString::fromStdString(reg.resultLabel));
+        auto* caption = new QLabel(language.text(QString::fromStdString(reg.resultLabel)));
         caption->setObjectName("regCaption");
         prepareText(caption);
         m_layout->addWidget(caption);
@@ -430,20 +431,20 @@ void RegisterView::setRegister(const LcdRegister& reg) {
     detailLayout->setContentsMargins(0, 2, 0, 0);
     detailLayout->setSpacing(2);
     for (const std::string& line : reg.lines) {
-        auto* label = new QLabel(QString::fromStdString(line));
+        auto* label = new QLabel(language.text(QString::fromStdString(line)));
         label->setObjectName("regLine");
         prepareText(label);
         detailLayout->addWidget(label);
     }
     for (const std::string& line : reg.extraLines) {
-        auto* label = new QLabel(QString::fromStdString(line));
+        auto* label = new QLabel(language.text(QString::fromStdString(line)));
         label->setObjectName("regExtra");
         prepareText(label);
         detailLayout->addWidget(label);
     }
     constexpr auto defaultFooter = "MEM: 01        PREC: 4 DP";
     if (!reg.footer.empty() && reg.footer != defaultFooter) {
-        auto* footer = new QLabel(QString::fromStdString(reg.footer));
+        auto* footer = new QLabel(language.text(QString::fromStdString(reg.footer)));
         footer->setObjectName("regFoot");
         prepareText(footer);
         detailLayout->addWidget(footer);
@@ -501,16 +502,17 @@ ResultCard::ResultCard(QWidget* parent) : QFrame(parent) {
 }
 
 void ResultCard::setRegister(const LcdRegister& result) {
-    m_title->setText(displayResultTitle(result.title));
-    m_caption->setText(QString::fromStdString(result.resultLabel));
+    auto& language = LanguageManager::instance();
+    m_title->setText(language.text(displayResultTitle(result.title)));
+    m_caption->setText(language.text(QString::fromStdString(result.resultLabel)));
     m_value->setText(QString::fromStdString(result.resultValue));
     m_value->setVisible(!result.resultValue.empty());
     QStringList details;
-    for (const auto& line : result.lines) details << QString::fromStdString(line);
-    for (const auto& line : result.extraLines) details << QString::fromStdString(line);
+    for (const auto& line : result.lines) details << language.text(QString::fromStdString(line));
+    for (const auto& line : result.extraLines) details << language.text(QString::fromStdString(line));
     constexpr auto defaultFooter = "MEM: 01        PREC: 4 DP";
     if (!result.footer.empty() && result.footer != defaultFooter)
-        details << QString::fromStdString(result.footer);
+        details << language.text(QString::fromStdString(result.footer));
     m_details->setText(details.join(QLatin1Char('\n')));
     m_caption->setVisible(!result.resultLabel.empty());
     const bool hasDetails = !details.isEmpty();
@@ -592,16 +594,41 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
     }
 }
 
+namespace {
+/// The help body is HTML, which the language walk never visits, so it is translated here. Only the
+/// text between two tags is looked up — never a tag or an attribute value — so the markup stays as
+/// written and the word-level fallback never sees a tag name. "<b>d:</b> slit separation…" splits
+/// into the label "d:" and the sentence after the tag, and each is a catalog key of its own.
+QString translatedHtml(const QString& html) {
+    auto& language = LanguageManager::instance();
+    QString out;
+    int pos = 0;
+    while (pos < html.size()) {
+        const int tag = html.indexOf(QLatin1Char('<'), pos);
+        const int textEnd = tag < 0 ? html.size() : tag;
+        const QString run = html.mid(pos, textEnd - pos);
+        out += run.trimmed().isEmpty() ? run : language.text(run);
+        if (tag < 0) break;
+        const int end = html.indexOf(QLatin1Char('>'), tag);
+        if (end < 0) { out += html.mid(tag); break; }
+        out += html.mid(tag, end - tag + 1);
+        pos = end + 1;
+    }
+    return out;
+}
+} // namespace
+
 void showHelpDialog(QWidget* parent, const QString& title, const QString& html) {
+    auto& language = LanguageManager::instance();
     auto* dlg = new QDialog(parent);
-    dlg->setWindowTitle(title);
+    dlg->setWindowTitle(language.text(title));
     dlg->setMinimumSize(520, 400);
     auto* lay = new QVBoxLayout(dlg);
     auto* browser = new QTextBrowser;
     browser->setOpenExternalLinks(false);
-    browser->setHtml(html);
+    browser->setHtml(translatedHtml(html));
     lay->addWidget(browser, 1);
-    auto* btn = new QPushButton("Got it");
+    auto* btn = new QPushButton(language.text("Got it"));
     btn->setObjectName("primary");
     btn->setDefault(true);
     QObject::connect(btn, &QPushButton::clicked, dlg, &QDialog::accept);
