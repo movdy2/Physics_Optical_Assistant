@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QList>
 #include <QMainWindow>
 #include <QStringList>
@@ -63,6 +64,10 @@ public slots:
     void triggerPrimaryAction();
     /// Ctrl+P: open the PDF report mode on the unified Export page.
     void openReportPage();
+    /// Maximized-or-not, restored after the window is shown normally. The composition root decides
+    /// whether to open maximized, so it calls this between showNormal() and showMaximized().
+    /// Returns false when nothing has been saved yet, which is a first run.
+    bool restoreSavedWindowState();
 
 private:
     void addNavButton(const QString& title, const QString& icon, int pageIndex);
@@ -71,6 +76,11 @@ private:
     void closeEvent(QCloseEvent* event) override;
     void refreshStatus();
     void saveDiagnosticReport();
+    /// The window geometry stored when the window last closed. A file that predates the key, or one
+    /// written for another display, leaves the window as the platform opened it.
+    void applySavedGeometry(IPreferences& settings);
+    /// The state the window had before F11, so leaving full screen restores it exactly.
+    QByteArray m_windowedState;
     void chooseBackupDestination();
     void saveExperimentState(IPreferences& settings) const;
     void showMessage(const QString& text, bool userText = false);
