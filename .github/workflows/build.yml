@@ -413,7 +413,9 @@ jobs:
       - name: Write the baseline and push it
         run: |
           lua5.4 tools/compare_screenshots.lua --update build/screenshots
-          if git diff --quiet -- tests/screenshots/baseline; then
+          # porcelain, not `git diff`: a baseline written for the first time is untracked, and
+          # `git diff` reports no change for untracked files — which silently skipped the push.
+          if [ -z "$(git status --porcelain -- tests/screenshots/baseline)" ]; then
             echo "::notice title=baseline::the baseline already matches this render; nothing to push"
             exit 0
           fi
