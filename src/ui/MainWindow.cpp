@@ -426,6 +426,8 @@ void MainWindow::openReportPage() {
 
 QString MainWindow::statusLeftText() const { return m_statusLeft ? m_statusLeft->text() : QString(); }
 
+void MainWindow::clearTransientMessage() { showMessage(QString(), false); }
+
 bool MainWindow::writeDiagnosticReport(const QString& path) const {
     QStringList lines{
         QStringLiteral("PHY104 Optical Assistant diagnostic report"),

@@ -39,7 +39,7 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     // every capture a function of the page rather than of how long the run happened to take, which
     // is what lets two runs be compared pixel for pixel.
     auto stabilise = [&] {
-        window.showMessage(QString(), false);
+        window.clearTransientMessage();
         app.processEvents();
     };
     auto grab = [&](const QString& name) { stabilise(); window.grab().save(folder + "/" + name + ".png"); };
