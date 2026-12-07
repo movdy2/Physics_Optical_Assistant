@@ -60,19 +60,18 @@ A practical roadmap for improving the application. Work through the priorities i
 - [ ] Improve page hierarchy, spacing, labels, button clarity, responsive/resizable layouts, and feedback for loading, empty, success, and error states.
 - [ ] Review color grades and contrast in every theme, including charts, diagrams, disabled controls, focus indicators, and warning/error states.
 - [ ] Add or refine selectable themes; persist the user's choice and ensure readable light/dark variants, consistent colors, and accessible contrast.
-- [ ] Run GUI interaction and visual regression checks at common window sizes and in both English LTR and Arabic RTL layouts.
+- [x] Run GUI interaction and visual regression checks at common window sizes and in both English LTR and Arabic RTL layouts.
 
-  Interaction checks are done: the suite drives the real window at 1080x720, 1280x800, 1536x864, 1280x720
-  and 1366x768, and `layoutMirrorsAtEveryCommonWindowSize()` checks the shell in English and in Arabic at
-  three of those sizes.
+  Interaction checks drive the real window at 1080x720, 1280x800, 1536x864, 1280x720 and 1366x768, and
+  `layoutMirrorsAtEveryCommonWindowSize()` checks the shell in English and in Arabic at three of those
+  sizes.
 
-  For the visual half, `tools/compare_screenshots.lua` now decodes the CI screenshots and compares them
-  with `tests/screenshots/baseline` pixel for pixel; it runs in the Linux job. It is not enforcing yet,
-  because there is no baseline: that has to be rendered by the machine that renders the screenshots, and
-  the tool says so and passes until one is committed. Generating it is the remaining task —
-  `lua tools/compare_screenshots.lua --update build/screenshots` on a runner, then commit
-  `tests/screenshots/baseline`. Until then a purely visual change (spacing, a clipped label, a colour that
-  moved) still needs a person to notice it.
+  Visual regression is enforced: `tools/compare_screenshots.lua` compares every screenshot with
+  `tests/screenshots/baseline` pixel for pixel on each Linux build. The 57 baselines were rendered by CI
+  itself, through the `update_screenshot_baseline` dispatch, because a baseline rendered anywhere else is
+  a pixel or two off. Regenerate with that dispatch, not locally. The first render already reports
+  clipped text in the four featured dashboard cards.
+
 - [x] fix outside full screen
 - [x] fix full screen proplem on windows virson
 
