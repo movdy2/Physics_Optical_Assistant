@@ -45,6 +45,9 @@ public:
     QToolButton* settingsButton() const { return m_settingsButton; }
     QListWidget* activityLog() const { return m_activityLog; }
     QString statusLeftText() const;
+    /// Drop the status bar's transient message now instead of when its timer fires. The screenshot
+    /// helper calls it so a capture depends on the page and not on how long the run has taken.
+    void clearTransientMessage();
     /// Writes a privacy-conscious support report without user notes, inputs, or filesystem paths.
     bool writeDiagnosticReport(const QString& path) const;
     /// Settings ▸ "Back up user data…": flushes what is still on screen (Equation Lab text waiting
