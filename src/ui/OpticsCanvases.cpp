@@ -1227,45 +1227,55 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 }
 
 // ============================================================================ dashboard previews
-PreviewIcon::PreviewIcon(Kind kind, QWidget* parent) : QWidget(parent), m_kind(kind) { setFixedSize(130, 132); }
+PreviewIcon::PreviewIcon(Kind kind, QWidget* parent) : QWidget(parent), m_kind(kind) {
+    // Preferred size is the artwork's own; it is allowed to shrink so the card's text keeps
+    // its width. Setting a fixed size here is what squeezed the cards into clipping.
+    setMinimumSize(60, 61);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+}
 
 void PreviewIcon::paintEvent(QPaintEvent*) {
     const Theme& t = th();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     p.fillRect(rect(), t.canvas);
+    // The geometry below is authored on the 130x132 canvas; draw it at whatever size the
+    // card gives us instead of letting the drawing overflow a shrunken widget.
+    p.scale(width() / qreal(ArtWidth), height() / qreal(ArtHeight));
     p.setPen(QPen(t.amber, 1.4));
     p.setBrush(Qt::NoBrush);
-    const QPointF c(width() / 2.0, height() / 2.0);
+    const qreal aw = ArtWidth;
+    const qreal ah = ArtHeight;
+    const QPointF c(aw / 2.0, ah / 2.0);
     switch (m_kind) {
     case Refraction:
-        p.drawLine(QPointF(8, c.y()), QPointF(width() - 8, c.y()));
+        p.drawLine(QPointF(8, c.y()), QPointF(aw - 8, c.y()));
         p.drawLine(QPointF(c.x() - 40, c.y() - 55), QPointF(c.x() + 40, c.y() + 55));
         p.drawLine(QPointF(c.x() + 40, c.y() - 55), QPointF(c.x() - 10, c.y()));
-        p.drawLine(QPointF(c.x(), 14), QPointF(c.x(), height() - 14));
+        p.drawLine(QPointF(c.x(), 14), QPointF(c.x(), ah - 14));
         p.drawLine(QPointF(c.x() - 25, c.y() - 55), QPointF(c.x() + 38, c.y() + 25));
         break;
     case Lens: {
         QPainterPath lens;
-        lens.moveTo(c.x() + 18, 12); lens.quadTo(c.x() + 36, c.y(), c.x() + 18, height() - 12);
+        lens.moveTo(c.x() + 18, 12); lens.quadTo(c.x() + 36, c.y(), c.x() + 18, ah - 12);
         lens.quadTo(c.x(), c.y(), c.x() + 18, 12);
         p.drawPath(lens);
         p.drawRect(QRectF(12, c.y() - 28, 80, 26));
-        p.drawLine(QPointF(12, c.y() - 28), QPointF(width() - 12, c.y() + 40));
-        p.drawLine(QPointF(12, c.y() - 2), QPointF(width() - 12, c.y() + 40));
+        p.drawLine(QPointF(12, c.y() - 28), QPointF(aw - 12, c.y() + 40));
+        p.drawLine(QPointF(12, c.y() - 2), QPointF(aw - 12, c.y() + 40));
         break;
     }
     case Prism:
-        p.drawPolygon(QPolygonF({QPointF(c.x(), 22), QPointF(c.x() - 40, height() - 22), QPointF(c.x() + 40, height() - 22)}));
+        p.drawPolygon(QPolygonF({QPointF(c.x(), 22), QPointF(c.x() - 40, ah - 22), QPointF(c.x() + 40, ah - 22)}));
         p.drawLine(QPointF(c.x() - 22, c.y() + 8), QPointF(c.x() + 22, c.y() + 8));
         break;
     case Waves:
         for (int k = 0; k < 2; ++k) {
-            QPainterPath w;
+            QPainterPath wave;
             const double y = c.y() + (k ? 14 : -14);
-            w.moveTo(10, y); w.quadTo(c.x(), y + (k ? 42 : -42), width() - 10, y);
-            w.quadTo(c.x(), y + (k ? -42 : 42), 10, y);
-            p.drawPath(w);
+            wave.moveTo(10, y); wave.quadTo(c.x(), y + (k ? 42 : -42), aw - 10, y);
+            wave.quadTo(c.x(), y + (k ? -42 : 42), 10, y);
+            p.drawPath(wave);
         }
         break;
     }
