@@ -453,7 +453,9 @@ if not mode then
 end
 source = source or (repository .. "/build/screenshots")
 
-os.execute((is_windows and "mkdir " or "mkdir -p ") .. shell_quote(baseline_directory) .. " >nul 2>&1")
+-- `mkdir` is silent enough on its own; redirecting to "nul" here would create a file called nul on
+-- the platforms where that is just a name.
+os.execute((is_windows and "mkdir " or "mkdir -p ") .. shell_quote(baseline_directory) .. " 2>/dev/null")
 
 if mode == "update" then
     local names = list_pngs(source)
