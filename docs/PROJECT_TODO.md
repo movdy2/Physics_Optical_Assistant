@@ -61,8 +61,15 @@ A practical roadmap for improving the application. Work through the priorities i
 - [ ] Review color grades and contrast in every theme, including charts, diagrams, disabled controls, focus indicators, and warning/error states.
 - [ ] Add or refine selectable themes; persist the user's choice and ensure readable light/dark variants, consistent colors, and accessible contrast.
 - [ ] Run GUI interaction and visual regression checks at common window sizes and in both English LTR and Arabic RTL layouts.
-- [ ] fix outside full screen
-- [ ] fix full screen proplem on windows virson
+- [x] fix outside full screen
+- [x] fix full screen proplem on windows virson
+
+  Both were the same missing piece: the window never stored its own geometry, so leaving full screen
+  could only guess, and F11 always came back maximized. `MainWindow` now saves `ui/windowGeometry`
+  and `ui/windowState` in the close transaction and restores them before the first `show()`, and the
+  F11 toggle round-trips through the windowed state captured on the way in. Closing while full
+  screen stores the frame the window came from, not the fullscreen rectangle. A first run with
+  nothing stored still opens maximized. Covered by `windowGeometrySurvivesARestart()`.
 
 ## 7. Re-architect and clarify the design
 
