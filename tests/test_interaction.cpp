@@ -2485,6 +2485,52 @@ private slots:
         QCOMPARE(dashboardTitle->text(), QString("لوحة التحكم"));
     }
 
+    /// Section 6 asks for the layout to be checked at the common window sizes in both directions.
+    /// The mirror is a property of the layout rather than of one size, so it is checked at every
+    /// size the application is expected to be usable at, in each language.
+    void layoutMirrorsAtEveryCommonWindowSize() {
+        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("sidebar"));
+        auto* content = win().findChild<QStackedWidget*>(QStringLiteral("pageStack"));
+        QVERIFY(sidebar && content);
+        const auto boundsInWindow = [this](QWidget* widget) {
+            return QRect(widget->mapTo(&win(), QPoint(0, 0)), widget->size());
+        };
+        // 1280x800 is the window the fixture uses, 1536x864 the laptop default it was designed
+        // against, and 1080x720 the smallest frame the window itself allows.
+        const QList<QSize> sizes{QSize(1080, 720), QSize(1280, 800), QSize(1536, 864)};
+        for (const UiLanguage language : {UiLanguage::English, UiLanguage::Arabic}) {
+            chooseLanguage(language);
+            QTRY_VERIFY_WITH_TIMEOUT(LanguageManager::instance().language() == language, 2000);
+            const bool mirrored = language == UiLanguage::Arabic;
+            QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(),
+                                      mirrored ? Qt::RightToLeft : Qt::LeftToRight, 2000);
+            for (const QSize& size : sizes) {
+                win().resize(size);
+                QApplication::processEvents();
+                const QRect side = boundsInWindow(sidebar);
+                const QRect page = boundsInWindow(content);
+                const QString where = QStringLiteral("%1x%2 in %3")
+                                          .arg(size.width()).arg(size.height())
+                                          .arg(mirrored ? QStringLiteral("Arabic") : QStringLiteral("English"));
+                QVERIFY2(side.width() > 0 && page.width() > 0, qPrintable(QStringLiteral("a column collapsed at ") + where));
+                QVERIFY2(side.top() < page.bottom() && page.top() < side.bottom(),
+                         qPrintable(QStringLiteral("the sidebar and the page stopped sharing rows at ") + where));
+                if (mirrored)
+                    QVERIFY2(page.right() < side.left(),
+                             qPrintable(QStringLiteral("the page was not mirrored to the left of the sidebar at ") + where));
+                else
+                    QVERIFY2(side.right() < page.left(),
+                             qPrintable(QStringLiteral("the sidebar was not left of the page at ") + where));
+                QVERIFY2(side.left() >= -1 && side.right() <= win().width(),
+                         qPrintable(QStringLiteral("the sidebar left the window at ") + where));
+            }
+        }
+        chooseLanguage(UiLanguage::English);
+        QTRY_VERIFY_WITH_TIMEOUT(LanguageManager::instance().language() == UiLanguage::English, 2000);
+        win().resize(1280, 800);
+        QApplication::processEvents();
+    }
+
     void languageSwitchTranslatesTheShellAndUsesRtl() {
         go(0);
         QMenu* languageMenu = win().settingsButton()->menu()->findChild<QMenu*>(QStringLiteral("settingsLanguageMenu"));
