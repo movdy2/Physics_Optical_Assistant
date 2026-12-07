@@ -226,14 +226,21 @@ private:
 };
 
 /// Small amber line drawing for the dashboard cards.
+///
+/// The artwork is drawn on a fixed 130x132 canvas and scaled to fit the widget, so the
+/// card decides how much room the preview gets. The featured cards are narrow enough at
+/// 1280x800 that a fixed 130px preview left the text column about 40px and Qt painted the
+/// title on top of the drawing; the preview has to be able to give width back.
 class PreviewIcon : public QWidget {
     Q_OBJECT
 public:
     enum Kind { Refraction, Lens, Prism, Waves };
+    static constexpr int ArtWidth = 130;
+    static constexpr int ArtHeight = 132;
     explicit PreviewIcon(Kind kind, QWidget* parent = nullptr);
 protected:
     void paintEvent(QPaintEvent*) override;
-    QSize sizeHint() const override { return QSize(130, 132); }
+    QSize sizeHint() const override { return QSize(ArtWidth, ArtHeight); }
 private:
     Kind m_kind;
 };
