@@ -61,6 +61,12 @@ A practical roadmap for improving the application. Work through the priorities i
 - [ ] Review color grades and contrast in every theme, including charts, diagrams, disabled controls, focus indicators, and warning/error states.
 - [ ] Add or refine selectable themes; persist the user's choice and ensure readable light/dark variants, consistent colors, and accessible contrast.
 - [ ] Run GUI interaction and visual regression checks at common window sizes and in both English LTR and Arabic RTL layouts.
+
+  Interaction checks are done: the suite drives the real window at 1080x720, 1280x800, 1536x864, 1280x720
+  and 1366x768, and `layoutMirrorsAtEveryCommonWindowSize()` checks the shell in English and in Arabic at
+  three of those sizes. What is still missing is the *visual regression* half — CI captures screenshots of
+  every page in both languages and uploads them, but nothing compares them against a baseline, so a
+  purely visual change (spacing, a clipped label, a colour that moved) still needs a person to notice it.
 - [x] fix outside full screen
 - [x] fix full screen proplem on windows virson
 
