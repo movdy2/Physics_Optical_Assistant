@@ -5,6 +5,11 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      update_screenshot_baseline:
+        description: "Render tests/screenshots/baseline from this run and push it to the screenshot-baseline branch"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,7 +21,8 @@ jobs:
     name: Linux · Qt 6 · ctest
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      # Write only for the one dispatch that pushes a rendered baseline to its side branch.
+      contents: ${{ github.event_name == 'workflow_dispatch' && inputs.update_screenshot_baseline && 'write' || 'read' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -140,6 +146,28 @@ jobs:
             ctest.log
             build/Testing/**/LastTest.log
           if-no-files-found: ignore
+
+      # The screenshot baseline can only be rendered by the machine that renders the screenshots:
+      # generated anywhere else it would be a pixel or two off and fail on arrival. The artifact
+      # upload is not reachable from every environment, so the baseline is delivered as a commit on
+      # a side branch — run this workflow by hand with `update_screenshot_baseline` set, then open
+      # the pull request from that branch.
+      - name: Commit the screenshot baseline
+        if: github.event_name == 'workflow_dispatch' && inputs.update_screenshot_baseline
+        run: |
+          if [ ! -d build/screenshots ]; then echo "::error::no screenshots were captured"; exit 1; fi
+          lua5.4 tools/compare_screenshots.lua --update build/screenshots
+          if git diff --quiet -- tests/screenshots/baseline; then
+            echo "the baseline already matches this run; nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b screenshot-baseline
+          git add tests/screenshots/baseline
+          git commit -m "Render the screenshot baseline on the runner"
+          git push --force origin screenshot-baseline
+          echo "::notice title=baseline::pushed to the screenshot-baseline branch — open a pull request from it"
 
   # ------------------------------------------------------------------ Linux: AddressSanitizer + UndefinedBehaviorSanitizer
   sanitizers:
