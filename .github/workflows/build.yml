@@ -21,8 +21,7 @@ jobs:
     name: Linux · Qt 6 · ctest
     runs-on: ubuntu-24.04
     permissions:
-      # Write only for the one dispatch that pushes a rendered baseline to its side branch.
-      contents: ${{ github.event_name == 'workflow_dispatch' && inputs.update_screenshot_baseline && 'write' || 'read' }}
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -147,27 +146,6 @@ jobs:
             build/Testing/**/LastTest.log
           if-no-files-found: ignore
 
-      # The screenshot baseline can only be rendered by the machine that renders the screenshots:
-      # generated anywhere else it would be a pixel or two off and fail on arrival. The artifact
-      # upload is not reachable from every environment, so the baseline is delivered as a commit on
-      # a side branch — run this workflow by hand with `update_screenshot_baseline` set, then open
-      # the pull request from that branch.
-      - name: Commit the screenshot baseline
-        if: github.event_name == 'workflow_dispatch' && inputs.update_screenshot_baseline
-        run: |
-          if [ ! -d build/screenshots ]; then echo "::error::no screenshots were captured"; exit 1; fi
-          lua5.4 tools/compare_screenshots.lua --update build/screenshots
-          if git diff --quiet -- tests/screenshots/baseline; then
-            echo "the baseline already matches this run; nothing to commit"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b screenshot-baseline
-          git add tests/screenshots/baseline
-          git commit -m "Render the screenshot baseline on the runner"
-          git push --force origin screenshot-baseline
-          echo "::notice title=baseline::pushed to the screenshot-baseline branch — open a pull request from it"
 
   # ------------------------------------------------------------------ Linux: AddressSanitizer + UndefinedBehaviorSanitizer
   sanitizers:
@@ -399,3 +377,50 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build-core --output-on-failure
+
+  # ------------------------------------------------------------------ screenshot baseline
+  # The baseline can only be rendered by the machine that renders the screenshots: generated
+  # anywhere else it would be a pixel or two off and fail the moment it landed. This job exists
+  # only for the manual dispatch that asks for one, so every ordinary run keeps contents: read.
+  baseline:
+    name: Render the screenshot baseline
+    if: github.event_name == 'workflow_dispatch' && inputs.update_screenshot_baseline
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Qt 6 and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite \
+            libgl1-mesa-dev libegl1-mesa-dev
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+
+      - name: Render every screen
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ./build/src/PHY104OpticalAssistant --screenshots build/screenshots
+          test -s build/screenshots/dashboard_updated_header.png
+
+      - name: Write the baseline and push it
+        run: |
+          lua5.4 tools/compare_screenshots.lua --update build/screenshots
+          if git diff --quiet -- tests/screenshots/baseline; then
+            echo "::notice title=baseline::the baseline already matches this render; nothing to push"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --force-create screenshot-baseline
+          git add tests/screenshots/baseline
+          git commit -m "Render the screenshot baseline on the runner"
+          git push --force origin screenshot-baseline
+          echo "::notice title=baseline::pushed to the screenshot-baseline branch — open a pull request from it"
