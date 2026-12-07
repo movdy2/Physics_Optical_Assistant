@@ -64,9 +64,15 @@ A practical roadmap for improving the application. Work through the priorities i
 
   Interaction checks are done: the suite drives the real window at 1080x720, 1280x800, 1536x864, 1280x720
   and 1366x768, and `layoutMirrorsAtEveryCommonWindowSize()` checks the shell in English and in Arabic at
-  three of those sizes. What is still missing is the *visual regression* half — CI captures screenshots of
-  every page in both languages and uploads them, but nothing compares them against a baseline, so a
-  purely visual change (spacing, a clipped label, a colour that moved) still needs a person to notice it.
+  three of those sizes.
+
+  For the visual half, `tools/compare_screenshots.lua` now decodes the CI screenshots and compares them
+  with `tests/screenshots/baseline` pixel for pixel; it runs in the Linux job. It is not enforcing yet,
+  because there is no baseline: that has to be rendered by the machine that renders the screenshots, and
+  the tool says so and passes until one is committed. Generating it is the remaining task —
+  `lua tools/compare_screenshots.lua --update build/screenshots` on a runner, then commit
+  `tests/screenshots/baseline`. Until then a purely visual change (spacing, a clipped label, a colour that
+  moved) still needs a person to notice it.
 - [x] fix outside full screen
 - [x] fix full screen proplem on windows virson
 
