@@ -704,11 +704,11 @@ private slots:
         // that only survives as text no longer opens with restoreGeometry().
         QVERIFY2(stored.startsWith(QByteArray::fromHex("01d9d0cb")),
                  "ui/windowGeometry did not survive the preferences store byte for byte");
-        // What Qt itself makes of those bytes on this screen is the yardstick. Comparing against
-        // 1180x760 directly would also be testing restoreGeometry()'s clamping: a window larger
-        // than its screen is shrunk on the way back in, and the offscreen platform's screen is
-        // smaller than the window the fixture asks for.
+        // What Qt itself makes of those bytes on this screen is the yardstick, measured on this
+        // window's own minimum size: restoreGeometry() shrinks a window that does not fit its
+        // screen, and never goes below the minimum the window itself declares.
         QMainWindow oracle;
+        oracle.setMinimumSize(win().minimumSize());
         QVERIFY2(oracle.restoreGeometry(stored), "the stored bytes do not open with restoreGeometry()");
         const QSize expected = oracle.size();
         m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
