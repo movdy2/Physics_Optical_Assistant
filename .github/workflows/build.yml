@@ -267,7 +267,9 @@ jobs:
       - name: Replay failing Windows interaction tests
         if: failure()
         shell: pwsh
-        timeout-minutes: 4
+        # The suite takes longer than this on Windows, so the replay is here for its output, not
+        # for a verdict: whatever it managed to write is what gets read.
+        timeout-minutes: 8
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
@@ -301,30 +303,26 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
+          # One annotation, like the Linux job: a step may post ten, and the ctest summary alone
+          # fills most of them. The assertion and the lines after it are what matter, so they go
+          # first and the whole thing travels as a single annotation.
           $log = "ctest.log"
-          if (Test-Path $log) {
-            # The assertion first: filtering everything in one pass with -First 8 let the five
-            # "Test #N" progress lines and the summary fill every slot, so the one line that names
-            # the failing test was always dropped.
-            $assertions = @(Select-String -Path $log -Pattern "FAIL!|QFATAL|Segmentation fault|Aborted" -Context 0, 3 |
-              Select-Object -First 12)
-            foreach ($assertion in $assertions) {
-              Write-Host "::error title=CTest assertion::$($assertion.Line)"
-              foreach ($contextLine in $assertion.Context.PostContext) {
-                if ($contextLine.Trim()) { Write-Host "::error title=CTest assertion context::$contextLine" }
-              }
-            }
-            $diagnosticLines = @(Select-String -Path $log -Pattern "Test #[0-9]+:|[0-9]+ - .*\((Failed|Timeout|Not Run)\)|The following tests FAILED|Errors while running CTest|Total Test time|tests failed" | Select-Object -First 8)
-            if ($diagnosticLines.Count -gt 0) {
-              $diagnosticLines | ForEach-Object { Write-Host "::error title=CTest diagnostic::$($_.Line)" }
-            }
-            Get-Content $log -Tail 10 | Where-Object { $_.Trim() } |
-              ForEach-Object { Write-Host "::error title=CTest output::$($_)" }
+          if (-not (Test-Path $log)) { exit 0 }
+          $assertions = @(Select-String -Path $log -Pattern "FAIL!|QFATAL|Segmentation fault|Aborted|Test #[0-9]+: .*\*\*\*" -Context 0, 3)
+          if (Test-Path "interaction-replay.txt") {
+            $assertions += @(Select-String -Path "interaction-replay.txt" -Pattern "FAIL!|QFATAL|Totals:" -Context 0, 3)
           }
-          $lastTestLog = "build/Testing/Temporary/LastTest.log"
-          if (Test-Path $lastTestLog) {
-            Get-Content $lastTestLog -Tail 80 | Where-Object { $_.Trim() } |
-              ForEach-Object { Write-Host "::error title=CTest execution detail::$($_)" }
+          if ($assertions.Count -gt 0) {
+            $lines = @($assertions | ForEach-Object {
+              $_.Line.Trim()
+              $_.Context.PostContext | Where-Object { $_.Trim() } | ForEach-Object { "  " + $_.Trim() }
+            } | Select-Object -First 40 | Select-Object -Unique)
+            $message = [string]::Join(" | ", $lines).Replace("%", "%25").Replace("`r", "").Replace("`n", "%0A")
+            Write-Host "::error title=failing test::$message"
+          } else {
+            Get-Content $log -Tail 12 | Where-Object { $_.Trim() } | ForEach-Object {
+              Write-Host "::error title=CTest output::$($_.Replace('%', '%25'))"
+            }
           }
 
       # An annotation is capped at ten lines, which is not enough to carry a whole QtTest failure.
