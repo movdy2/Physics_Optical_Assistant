@@ -95,8 +95,22 @@ jobs:
       - name: Compare UI screenshots with the baseline
         if: always() && steps.capture_screenshots.outcome == 'success'
         run: |
-          lua5.4 tools/compare_screenshots.lua --check build/screenshots 2>&1 | tee screenshot-diff.log
-          test "${PIPESTATUS[0]}" -eq 0
+          lua5.4 tools/compare_screenshots.lua --check build/screenshots >screenshot-diff.log 2>&1
+          status=$?
+          cat screenshot-diff.log
+          exit $status
+
+      - name: Annotate screenshot changes
+        if: failure() && steps.capture_screenshots.outcome == 'success'
+        run: |
+          log=screenshot-diff.log
+          [ -s "$log" ] || exit 0
+          # One annotation, not one per screen: the summary line and every screen that differs,
+          # each with the pixel count and the bounds of the area that moved.
+          head -40 "$log" | awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }' > screenshot-changes.txt
+          if [ -s screenshot-changes.txt ]; then
+            echo "::error title=screenshots differ from the baseline::$(cat screenshot-changes.txt)"
+          fi
 
       - name: Upload UI screenshots
         if: always() && steps.capture_screenshots.outcome == 'success'
@@ -143,6 +157,7 @@ jobs:
           name: linux-test-logs
           path: |
             ctest.log
+            screenshot-diff.log
             build/Testing/**/LastTest.log
           if-no-files-found: ignore
 
