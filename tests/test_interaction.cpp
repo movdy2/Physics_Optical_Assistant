@@ -693,6 +693,7 @@ private slots:
         win().close();                                       // closeEvent writes the geometry
         QApplication::processEvents();
         QVERIFY(!win().isMaximized());
+        const QSize minimumSize = win().minimumSize();
         m_app.reset();
         QByteArray stored;
         {
@@ -706,9 +707,10 @@ private slots:
                  "ui/windowGeometry did not survive the preferences store byte for byte");
         // What Qt itself makes of those bytes on this screen is the yardstick, measured on this
         // window's own minimum size: restoreGeometry() shrinks a window that does not fit its
-        // screen, and never goes below the minimum the window itself declares.
+        // screen, and never goes below the minimum the window itself declares. (win() is m_app's
+        // window, so the minimum is read before m_app is replaced below.)
         QMainWindow oracle;
-        oracle.setMinimumSize(win().minimumSize());
+        oracle.setMinimumSize(minimumSize);
         QVERIFY2(oracle.restoreGeometry(stored), "the stored bytes do not open with restoreGeometry()");
         const QSize expected = oracle.size();
         m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
