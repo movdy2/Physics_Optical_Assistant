@@ -355,14 +355,9 @@ local function decode_png(path)
             line[i] = value
         end
         offset = offset + stride
-        local row = {}
-        for x = 0, width - 1 do
-            local at = x * channels
-            if channels == 4 then row[x + 1] = {line[at], line[at + 1], line[at + 2], line[at + 3]}
-            elseif channels == 3 then row[x + 1] = {line[at], line[at + 1], line[at + 2], 255}
-            else row[x + 1] = {line[at], line[at], line[at], 255} end
-        end
-        rows[y] = row
+        -- Keep the row packed rather than as one table per pixel: a 1280x800 screenshot is a
+        -- million pixels, and the per-pixel table was two thirds of the decode time.
+        rows[y] = {packed = line, channels = channels}
         previous = line
     end
     return {width = width, height = height, rows = rows}
@@ -383,14 +378,27 @@ local function compare(actual, expected)
     end
     local differing = 0
     local first
+    local channels = actual.rows[1].channels
     for y = 1, actual.height do
-        local row, baseline_row = actual.rows[y], expected.rows[y]
-        for x = 1, actual.width do
-            local a, b = row[x], baseline_row[x]
-            if math.abs(a[1] - b[1]) > channel_tolerance or math.abs(a[2] - b[2]) > channel_tolerance or
-               math.abs(a[3] - b[3]) > channel_tolerance or math.abs(a[4] - b[4]) > channel_tolerance then
+        local line, baseline_line = actual.rows[y].packed, expected.rows[y].packed
+        for x = 0, actual.width - 1 do
+            local at = x * channels
+            local differs
+            if channels == 1 then
+                differs = math.abs(line[at] - baseline_line[at]) > channel_tolerance
+            elseif channels == 3 then
+                differs = math.abs(line[at] - baseline_line[at]) > channel_tolerance or
+                          math.abs(line[at + 1] - baseline_line[at + 1]) > channel_tolerance or
+                          math.abs(line[at + 2] - baseline_line[at + 2]) > channel_tolerance
+            else
+                differs = math.abs(line[at] - baseline_line[at]) > channel_tolerance or
+                          math.abs(line[at + 1] - baseline_line[at + 1]) > channel_tolerance or
+                          math.abs(line[at + 2] - baseline_line[at + 2]) > channel_tolerance or
+                          math.abs(line[at + 3] - baseline_line[at + 3]) > channel_tolerance
+            end
+            if differs then
                 differing = differing + 1
-                if not first then first = {x = x - 1, y = y - 1} end
+                if not first then first = {x = x, y = y - 1} end
             end
         end
     end
