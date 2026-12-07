@@ -147,7 +147,14 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     //   left (fixed): activity log sidebar
     //   center (flex): featured experiments + browse all
     //   right (fixed): lab notebook + recent export
-    auto cols = addThreeColumns(300, 290);
+    //
+    // The centre column carries the featured cards, and at 1280x800 a 300/290 pair left it 427px:
+    // two 201px cards and a 12px gutter. Against the bundled fonts that gave the card 39px of text
+    // beside a 130px preview, so titles were painted over the previews and results were elided
+    // mid-number. The side panels give up the difference rather than the cards clip; the longest
+    // string that cannot wrap is the right panel's "Runs overlaid ..." at 158px and the notebook
+    // blurb wraps, so both still fit. The experiment pages already run narrower than this.
+    auto cols = addThreeColumns(272, 250);
 
     // ===================================================================== left: Designer-defined activity panel with data-driven log rows
     auto* logPanel = new QFrame;
