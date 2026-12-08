@@ -4,6 +4,10 @@
  <widget class="QFrame" name="field">
   <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
   <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
+  <layout class="QVBoxLayout" name="fieldColumn" stretch="0,0">
+   <property name="spacing"><number>2</number></property>
+   <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+   <item>
   <layout class="QHBoxLayout" name="fieldLayout" stretch="1,0">
    <property name="spacing"><number>6</number></property>
    <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
@@ -59,6 +63,18 @@
      <property name="enabled"><bool>false</bool></property>
      <property name="toolTip"><string>Paste from clipboard</string></property>
      <property name="text"><string>📋</string></property>
+    </widget>
+   </item>
+  </layout>
+   </item>
+   <item>
+    <widget class="QSlider" name="unitSlider">
+     <property name="visible"><bool>false</bool></property>
+     <property name="orientation"><enum>Qt::Horizontal</enum></property>
+     <property name="tickPosition"><enum>QSlider::NoTicks</enum></property>
+     <property name="focusPolicy"><enum>Qt::StrongFocus</enum></property>
+     <property name="minimumSize"><size><width>0</width><height>12</height></size></property>
+     <property name="maximumSize"><size><width>16777215</width><height>12</height></size></property>
     </widget>
    </item>
   </layout>

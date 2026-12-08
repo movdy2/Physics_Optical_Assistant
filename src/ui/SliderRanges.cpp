@@ -1,0 +1,134 @@
+#include "SliderRanges.h"
+
+#include "FieldIds.h"
+
+namespace phy104 {
+namespace FI = FieldIds;
+
+namespace {
+// Each entry says what the quantity is, because the number alone stops being obvious a month
+// later: 380..780 is the visible band in nm, and 0..0.001 is a mirror movement in mm.
+constexpr SliderSpec refractiveIndex{1.0, 2.5, 0.001, 3};       // air to flint glass
+constexpr SliderSpec sigmaIndex{0.0, 0.2, 0.001, 3};            // a fraction of n
+constexpr SliderSpec angleUnder90{0.0, 89.0, 0.1, 1};           // grazing is 90, and formulas divide by cos
+constexpr SliderSpec angleTo90{0.0, 90.0, 0.1, 1};              // Malus: any relative axis angle
+constexpr SliderSpec sigmaAngle{0.0, 5.0, 0.01, 2};             // degrees
+constexpr SliderSpec focalLength{-200.0, 200.0, 0.1, 1};        // a concave lens has f < 0
+constexpr SliderSpec imageDistance{-100.0, 100.0, 0.1, 1};      // virtual images are negative
+constexpr SliderSpec positiveLength{0.0, 100.0, 0.1, 1};        // a thickness or a diameter cannot be negative
+constexpr SliderSpec objectHeight{-10.0, 10.0, 0.1, 1};         // upright or inverted
+constexpr SliderSpec sigmaLength{0.0, 0.2, 0.001, 3};           // cm
+constexpr SliderSpec radiusOfCurvature{0.01, 10.0, 0.001, 3};   // m
+constexpr SliderSpec wavelength{380.0, 780.0, 1.0, 0};          // the visible band, in nm
+constexpr SliderSpec optionalWavelength{0.0, 780.0, 1.0, 0};    // 0 means "off", so 0 has to be reachable
+constexpr SliderSpec sigmaWavelength{0.0, 2.0, 0.001, 3};       // nm
+constexpr SliderSpec slitSeparation{0.01, 5.0, 0.001, 3};       // mm
+constexpr SliderSpec screenDistance{0.05, 10.0, 0.01, 2};       // m
+constexpr SliderSpec sigmaScreen{0.0, 2.0, 0.001, 3};           // mm or m, both are small
+constexpr SliderSpec order{-20.0, 20.0, 1.0, 0};                // signed, integer
+constexpr SliderSpec positiveOrder{0.0, 50.0, 1.0, 0};          // Newton's rings count upwards
+constexpr SliderSpec slitWidth{0.0, 0.5, 0.001, 3};             // mm
+constexpr SliderSpec gratingDensity{100.0, 6000.0, 10.0, 0};    // lines per cm
+constexpr SliderSpec illuminatedSlits{1.0, 200.0, 1.0, 0};      // slits
+constexpr SliderSpec ratio{0.0, 1.0, 0.01, 2};                  // 0..1
+constexpr SliderSpec filmThickness{0.0, 2000.0, 1.0, 0};        // nm
+constexpr SliderSpec intensity{0.1, 1000.0, 0.1, 1};            // W/m²
+constexpr SliderSpec mirrorTravel{0.0, 2000.0, 1.0, 0};         // µm
+constexpr SliderSpec tilt{0.0, 50.0, 0.01, 2};                  // mrad
+constexpr SliderSpec viewingAngle{0.0, 89.0, 0.1, 1};           // degrees from the axis
+
+struct Entry { const char* id; SliderSpec spec; };
+
+constexpr Entry kTable[] = {
+    // refraction & TIR
+    {FI::refractiveIndex1, refractiveIndex},
+    {FI::refractiveIndex2, refractiveIndex},
+    {FI::incidentAngle, angleUnder90},
+    {FI::sigmaRefractiveIndex1, sigmaIndex},
+    {FI::sigmaRefractiveIndex2, sigmaIndex},
+    {FI::sigmaIncidentAngle, sigmaAngle},
+
+    // lenses & mirrors
+    {FI::focalLength, focalLength},
+    {FI::radiusOfCurvature, radiusOfCurvature},
+    {FI::objectDistance, imageDistance},
+    {FI::objectHeight, objectHeight},
+    {FI::sigmaFocalLength, sigmaLength},
+    {FI::sigmaObjectDistance, sigmaLength},
+    {FI::sigmaObjectHeight, sigmaLength},
+
+    // prisms
+    {FI::prismIndex, refractiveIndex},
+    {FI::surroundingIndex, refractiveIndex},
+    {FI::prismApex, angleUnder90},
+    {FI::incidenceAngle, angleUnder90},
+    {FI::wavelength, wavelength},
+    {FI::sigmaPrismIndex, sigmaIndex},
+    {FI::sigmaMediumIndex, sigmaIndex},
+    {FI::sigmaPrismApex, sigmaAngle},
+    {FI::sigmaPrismIncidence, sigmaAngle},
+    {FI::sigmaWavelength, sigmaWavelength},
+
+    // waves: double slit and grating
+    {FI::slitSeparation, slitSeparation},
+    {FI::screenDistance, screenDistance},
+    {FI::order, order},
+    {FI::slitWidth, slitWidth},
+    {FI::gratingDensity, gratingDensity},
+    {FI::gratingLambda2, optionalWavelength},     // 0 leaves the second wavelength switched off
+    {FI::illuminatedSlits, illuminatedSlits},
+    {FI::intensityRatio, ratio},
+    {FI::sigmaSlitSeparation, sigmaScreen},
+    {FI::sigmaScreenDistance, sigmaScreen},
+
+    // thin film
+    {FI::filmSubstrateIndex, refractiveIndex},
+    {FI::thickness, filmThickness},
+    {FI::filmIncidenceAngle, angleUnder90},
+    {FI::sigmaFilmSubstrate, sigmaIndex},
+    {FI::sigmaFilmIncidence, sigmaAngle},
+
+    // Newton's rings
+    {FI::sigmaNewtonLambda, sigmaWavelength},
+    {FI::sigmaNewtonRadius, sigmaLength},
+    {FI::sigmaNewtonIndex, sigmaIndex},
+
+    // polarization
+    {FI::incidentIntensity, intensity},
+    {FI::relativeAngle, angleTo90},
+
+    // thick-lens page: it predates FieldIds and binds under plain names, so it needs its own
+    // spellings for the same quantities. Renaming them would move its saved state.
+    {"n", refractiveIndex},
+    {"nMedium", refractiveIndex},
+    {"r1", focalLength},        // cm, and the sign matters: the two surfaces curve opposite ways
+    {"r2", focalLength},
+    {"t", positiveLength},      // thickness
+    {"D", positiveLength},      // diameter
+    {"do", positiveLength},     // object distance, measured forward from the first surface
+
+    // Michelson
+    {FI::michelsonFringeCount, positiveOrder},      // central fringes counted while the mirror moves
+    // mirrorDisplacement and refractiveIndex on the Michelson page keep the page's own sliders:
+    // their range switches with the mode and they are wired to the canvas, so a field slider
+    // underneath would be a second control for the same value.
+    {FI::michelsonViewAngle, viewingAngle},
+    {FI::michelsonCoherenceLength, mirrorTravel},
+    {FI::michelsonPlateThickness, mirrorTravel},
+    {FI::michelsonPlateIndex, refractiveIndex},
+    {FI::michelsonTiltMrad, tilt},
+};
+} // namespace
+
+SliderSpec sliderSpecFor(const QString& fieldId, bool* found) {
+    for (const Entry& entry : kTable) {
+        if (fieldId == QLatin1String(entry.id)) {
+            if (found) *found = true;
+            return entry.spec;
+        }
+    }
+    if (found) *found = false;
+    return SliderSpec{};
+}
+
+} // namespace phy104
