@@ -2,11 +2,10 @@
 
 This is the shared glossary for the Arabic interface: the one place where the project decides how
 a physics term, a unit or a recurring interface word is written in Arabic. The translations live in
-`assets/i18n/src/ar-ui.json`, `ar-content.json`, `ar-lessons.json` and `ar-core.json`; the generated
-catalog is `assets/i18n/ar.json` (`lua tools/i18n/build_catalog.lua`).
+the `translations` table of `data/content.sqlite3` (the `owner` column records which domain each
+entry came from: `ui`, `content`, `lessons` or `core`).
 
-`lua tools/i18n/check_glossary.lua` holds the four sources to the tables below, and the CTest
-`i18n_glossary_terms` runs it:
+`tests/test_data.cpp` (CTest `data_tests`) holds the catalog to the tables below:
 
 - a form in the **Avoid** column must not appear in any translation, and
 - a term in the **Arabic** column must still be used by at least one translation.
@@ -243,7 +242,12 @@ is for translators; it is not machine-checked, because the interface does not sp
 ## Changing a term
 
 1. Change the row in this file (the Arabic term, and every other form in the Avoid column).
-2. Change the translations in `assets/i18n/src/ar-*.json`.
-3. Rebuild the catalog: `lua tools/i18n/build_catalog.lua`.
-4. Run `lua tools/i18n/check_glossary.lua`; it fails while a banned form is left or a listed
-   term is no longer used.
+2. Change the translations in the `translations` table of `data/content.sqlite3`:
+
+   ```sh
+   sqlite3 -readonly data/content.sqlite3 "SELECT key FROM translations WHERE translation LIKE '%الموشور%';"
+   sqlite3 data/content.sqlite3 "UPDATE translations SET translation = '…' WHERE key = '…';"
+   ```
+
+3. Run the test suite; `data_tests` fails while a banned form is left or a listed term is no
+   longer used.
