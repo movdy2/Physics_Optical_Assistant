@@ -437,30 +437,32 @@ int main(int argc, char** argv) {
         before.setValue(532.0, 1);
         before.setSlider(380.0, 780.0, 1.0, 0);          // value first, then the slider
         check(before.hasSlider(), "a field given a range reports a slider");
-        check(before.slider() && before.slider()->value() == 152,
+        check(before.slider() && before.slider()->value() == 532,   // 532 nm is tick 532 of 1 nm
               "the handle adopts a value set before the range: " +
                   QString::number(before.slider() ? before.slider()->value() : -1));
 
         UnitField after(QStringLiteral("nm"));
         after.setSlider(380.0, 780.0, 1.0, 0);           // slider first, then the value
         after.setValue(600.0, 1);
-        check(after.slider() && after.slider()->value() == 220,
+        check(after.slider() && after.slider()->value() == 600,    // 600 nm
               "the handle follows a value set after the range: " +
                   QString::number(after.slider() ? after.slider()->value() : -1));
 
         // Dragging writes the box and reports through edited(), which a page connects once.
         int emissions = 0;
         QObject::connect(&after, &UnitField::edited, [&emissions] { ++emissions; });
+        // The field keeps the precision its page gave it (one decimal here), and a slider step
+        // never costs it a digit: the box reads like any other value on that page.
         after.slider()->setValue(500);
-        check(after.text() == QStringLiteral("500"), "dragging fills the box: " + after.text());
+        check(after.text() == QStringLiteral("500.0"), "dragging fills the box: " + after.text());
         check(emissions == 1, "a single move reports once, at once: " + QString::number(emissions));
 
         // A burst of moves is coalesced, but the last value is never dropped: wait for the window.
-        for (int v = 501; v <= 560; v += 10) after.slider()->setValue(v);
+        for (int tick = 501; tick <= 560; ++tick) after.slider()->setValue(tick);
         QEventLoop loop;
         QTimer::singleShot(50, &loop, &QEventLoop::quit);
         loop.exec();
-        check(after.text() == QStringLiteral("560"), "the last value of a burst survives: " + after.text());
+        check(after.text() == QStringLiteral("560.0"), "the last value of a burst survives: " + after.text());
         check(emissions >= 2 && emissions <= 4, "a burst is coalesced: " + QString::number(emissions));
 
         // A step that does not divide the range must not make an end unreachable.
