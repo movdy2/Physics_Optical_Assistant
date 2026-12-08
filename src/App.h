@@ -40,7 +40,10 @@ public:
         QString sessionFile;          // legacy .phy import path; the user database is created beside it
     };
 
-    /// Throws std::runtime_error when a data file is missing or invalid.
+    /// Throws std::runtime_error when a data file is missing or invalid. Constructing one applies
+    /// the saved theme, so a QApplication must already exist: the theme is resolved only against the
+    /// bundled catalog this constructor registers, and the pages below read those colours as they
+    /// are built. That ordering is what keeps the window from coming up unstyled.
     explicit App(const Paths& paths);
     ~App();
 
