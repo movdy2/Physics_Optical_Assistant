@@ -21,8 +21,10 @@
 #include "ui/ReportPage.h"
 #include "ui/SolverPage.h"
 #include "ui/StudyHubPage.h"
+#include "ui/ThemeManager.h"
 #include "ui/ThickLensPage.h"
 
+#include <QApplication>
 #include <QFileInfo>
 #include <stdexcept>
 
@@ -42,6 +44,14 @@ App::App(const Paths& paths) {
     if (!content.isReady())
         throw std::runtime_error((QStringLiteral("Could not open the content database %1: %2").arg(d, content.errorString())).toStdString());
     registerBundledContent(content.handle());   // copies the themes and the Arabic catalog out; throws when a row is invalid
+
+    // The theme has to be applied here and nowhere earlier: apply() resolves the requested id
+    // against the catalog that line above just filled, and the pages below read the resolved
+    // colours while they are constructed. Applying it before this point matches nothing, so
+    // ThemeManager cannot even load its Gruvbox fallback: the style sheet keeps its @tokens@, Qt
+    // drops the whole sheet, and the window comes up colourless and unstyled.
+    ThemeManager::loadFonts();                  // the registered families are what the style sheet names
+    ThemeManager::instance().apply(*qApp, ThemeManager::storedDarkTheme());
     SqliteVariableRepository variablesRepo(content);
     SqliteConstantsRepository constantsRepo(content);
     SqliteChapterRepository chapterRepo(content);
