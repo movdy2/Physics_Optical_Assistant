@@ -49,6 +49,18 @@ public:
     QString unit() const;
     void setSpinner(bool enabled, double step = 1.0);   // ▲▼ arrows
     void setPasteButtonVisible(bool visible);
+    /// Give the field a slider under the box, sharing its value.
+    ///
+    /// The slider moves in whole steps of `step` across [minimum, maximum], in the field's own
+    /// unit. Typing in the box moves the handle, dragging the handle fills the box, and both emit
+    /// edited(), so a page only has to connect that one signal. Either call order works: a value
+    /// set before the range is adopted, and setValue() afterwards keeps the handle in step.
+    void setSlider(double minimum, double maximum, double step, int decimals);
+    bool hasSlider() const { return m_sliderReady; }
+    /// Re-copy the field's accessible name and tool tip onto its slider. Pages set the caption
+    /// after construct(), so the slider would otherwise stay unnamed.
+    void nameSliderFromField();
+    class QSlider* slider() const { return m_slider; }
     void setShowPlus(bool on) { m_plus = on; }
     bool showsPlus() const { return m_plus; }          // "+30.00" for signed quantities
     void setError(bool on, const QString& message = QString());
@@ -66,6 +78,8 @@ protected:
 private:
     void repolish();
     void step(int direction);
+    void syncSliderFromValue();
+    void applySliderValue(int ticks);
 
     QLineEdit* m_edit;
     QFrame* m_shell;
@@ -73,7 +87,12 @@ private:
     QWidget* m_arrows;
     QPushButton* m_pasteBtn;
     class QTimer* m_liveTimer;
-    bool m_spinnerOn = false;
+    class QSlider* m_slider = nullptr;
+    bool m_sliderReady = false;      // set by setSlider(): true once a range is in force
+    double m_sliderStep = 0.01;
+    int m_sliderDecimals = 2;
+    class QTimer* m_sliderEmitTimer = nullptr;   // coalesces the edits a drag produces
+    bool m_sliderEmitPending = false;            // a value arrived inside the open window
     bool m_plus = false;
     bool m_error = false;
     double m_step = 1.0;

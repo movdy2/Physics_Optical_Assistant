@@ -2,10 +2,12 @@
 //   * every LaTeX string in the JSON files is understood by our renderer
 //   * every SVG diagram has only known colour tokens and renders with Qt in both themes
 //   * Gruvbox dark/light palettes and application fonts are valid
+#include "Components.h"
 #include "Icons.h"
 #include "MarkdownHighlighter.h"
 #include "JsonRepositories.h"
 #include "LatexRenderer.h"
+#include "SliderRanges.h"
 #include "SvgDiagramView.h"
 #include "ThemeManager.h"
 
@@ -18,7 +20,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QEventLoop>
 #include <QRegularExpression>
+#include <QSlider>
+#include <QTimer>
 #include <QSet>
 #include <QStringList>
 #include <algorithm>
@@ -422,6 +427,65 @@ int main(int argc, char** argv) {
         for (const QString& key : placeholderExceptions)
             check(generated.contains(key) && placeholders(key) != placeholders(generated.value(key).toString()),
                   "the placeholder exception for \"" + key + "\" still applies");
+    }
+
+    // ---- numeric field sliders ----
+    // The page may call setValue() before or after setSlider(); both orders the codebase uses must
+    // leave the handle at the field's real value rather than snapping it to the middle.
+    {
+        UnitField before(QStringLiteral("nm"));
+        before.setValue(532.0, 1);
+        before.setSlider(380.0, 780.0, 1.0, 0);          // value first, then the slider
+        check(before.hasSlider(), "a field given a range reports a slider");
+        check(before.slider() && before.slider()->value() == 152,
+              "the handle adopts a value set before the range: " +
+                  QString::number(before.slider() ? before.slider()->value() : -1));
+
+        UnitField after(QStringLiteral("nm"));
+        after.setSlider(380.0, 780.0, 1.0, 0);           // slider first, then the value
+        after.setValue(600.0, 1);
+        check(after.slider() && after.slider()->value() == 220,
+              "the handle follows a value set after the range: " +
+                  QString::number(after.slider() ? after.slider()->value() : -1));
+
+        // Dragging writes the box and reports through edited(), which a page connects once.
+        int emissions = 0;
+        QObject::connect(&after, &UnitField::edited, [&emissions] { ++emissions; });
+        after.slider()->setValue(500);
+        check(after.text() == QStringLiteral("500"), "dragging fills the box: " + after.text());
+        check(emissions == 1, "a single move reports once, at once: " + QString::number(emissions));
+
+        // A burst of moves is coalesced, but the last value is never dropped: wait for the window.
+        for (int v = 501; v <= 560; v += 10) after.slider()->setValue(v);
+        QEventLoop loop;
+        QTimer::singleShot(50, &loop, &QEventLoop::quit);
+        loop.exec();
+        check(after.text() == QStringLiteral("560"), "the last value of a burst survives: " + after.text());
+        check(emissions >= 2 && emissions <= 4, "a burst is coalesced: " + QString::number(emissions));
+
+        // A step that does not divide the range must not make an end unreachable.
+        UnitField odd;
+        odd.setSlider(0.0, 1.0, 0.3, 1);
+        odd.setValue(0.9, 1);
+        check(odd.slider() && odd.slider()->value() == 3, "the top of a stepped range is reachable");
+
+        // A field with no range keeps its box and shows no slider.
+        UnitField plain;
+        plain.setValue(4.0, 0);
+        check(!plain.hasSlider(), "a field without a range shows no slider");
+        QSlider* hidden = plain.findChild<QSlider*>(QStringLiteral("unitSlider"));
+        check(hidden && hidden->isHidden(), "the unused slider stays hidden");
+    }
+
+    // ---- the range table ----
+    {
+        bool known = false;
+        const SliderSpec nm = sliderSpecFor(QStringLiteral("lambda"), &known);
+        check(known && nm.minimum == 380.0 && nm.maximum == 780.0, "a wavelength is bounded to the visible band");
+        sliderSpecFor(QStringLiteral("notAField"), &known);
+        check(!known, "an unlisted field is reported as having no range");
+        const SliderSpec neg = sliderSpecFor(QStringLiteral("f"), &known);
+        check(known && neg.minimum < 0.0 && neg.maximum > 0.0, "focal length can go negative");
     }
 
     std::cout << "UI checks: " << (g_failures == 0 ? "passed" : "failed") << "\n";
