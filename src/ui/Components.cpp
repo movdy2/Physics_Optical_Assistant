@@ -11,6 +11,8 @@
 #include "ui_ResultCard.h"
 #include "ui_UnitField.h"
 
+#include <algorithm>
+
 #include <QButtonGroup>
 #include <QDialog>
 #include <QEvent>
@@ -19,6 +21,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QSlider>
 #include <QLocale>
 #include <QTextBrowser>
 #include <QTimer>
@@ -155,6 +158,9 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     m_edit->installEventFilter(this);
     installEventFilter(this);
     m_arrows->hide();
+    // uic does not reliably apply a "visible" property to a child, so hide it here; setSlider()
+    // shows it for the fields that have a range.
+    if (QSlider* slider = findChild<QSlider*>(QStringLiteral("unitSlider"))) slider->hide();
     m_pasteBtn->setCursor(Qt::PointingHandCursor);
     m_pasteBtn->setEnabled(false);
 
@@ -220,6 +226,7 @@ void UnitField::setValue(double v, int decimals) {
     QString text = QString::number(v, 'f', decimals);
     if (m_plus && v > 0) text.prepend('+');
     m_edit->setText(text);
+    syncSliderFromValue();
 }
 QString UnitField::text() const { return m_edit->text(); }
 void UnitField::setText(const QString& t) { m_edit->setText(t); }
@@ -237,6 +244,76 @@ void UnitField::setSpinner(bool on, double stepSize) {
 
 void UnitField::setPasteButtonVisible(bool visible) {
     m_pasteBtn->setVisible(visible);
+}
+
+void UnitField::setSlider(double minimum, double maximum, double stepSize, int decimals) {
+    if (m_slider || !(stepSize > 0.0) || !(maximum > minimum)) return;   // once, and only for a real range
+    m_slider = findChild<QSlider*>(QStringLiteral("unitSlider"));
+    if (!m_slider) return;
+    m_sliderStep = stepSize;
+    m_sliderDecimals = decimals;
+    m_decimals = std::max(m_decimals, decimals);   // the slider's step is a floor on the precision
+    // A whole number of steps must cover the range, or the ends would be unreachable.
+    const int low = static_cast<int>(std::lround(minimum / stepSize));
+    const int high = static_cast<int>(std::lround(maximum / stepSize));
+    m_slider->setRange(low, std::max(low, high));
+    m_slider->setSingleStep(1);
+    m_slider->setPageStep(std::max(1, (high - low) / 20));
+    nameSliderFromField();
+    m_slider->setVisible(true);
+    m_sliderReady = true;
+    // The value may already be set: setValue() ran before setSlider(), which is the other order
+    // pages tend to use. Adopt it rather than letting the handle snap to the middle of the range.
+    bool ok = false;
+    const double current = value(&ok);
+    if (ok) syncSliderFromValue();
+    else m_slider->setValue(0);
+
+    m_sliderEmitTimer = new QTimer(this);
+    m_sliderEmitTimer->setSingleShot(true);
+    m_sliderEmitTimer->setInterval(16);
+    // Trailing edge: only report if a value arrived while the window was open, so a single move
+    // does not produce a second, identical edit 16 ms later.
+    connect(m_sliderEmitTimer, &QTimer::timeout, this, [this] {
+        if (!m_sliderEmitPending) return;
+        m_sliderEmitPending = false;
+        emit edited();
+    });
+
+    connect(m_slider, &QSlider::valueChanged, this, [this](int ticks) { applySliderValue(ticks); });
+}
+
+void UnitField::nameSliderFromField() {
+    // bind() usually runs before the page sets a caption, so this is called again from setAccessibleName()
+    // and setToolTip(): an unnamed slider is announced as just "slider" by a screen reader.
+    if (!m_slider) return;
+    const QString name = accessibleName();
+    const QString hint = toolTip();
+    m_slider->setAccessibleName(name.isEmpty() ? QStringLiteral("Value") : name);
+    m_slider->setToolTip(hint);
+}
+
+void UnitField::syncSliderFromValue() {
+    if (!m_slider || !m_sliderReady) return;
+    bool ok = false;
+    const double current = value(&ok);
+    if (!ok) return;                       // half-typed text: leave the handle where it is
+    const int ticks = static_cast<int>(std::lround(current / m_sliderStep));
+    if (m_slider->value() == ticks) return;
+    const QSignalBlocker blocker(m_slider);
+    m_slider->setValue(std::clamp(ticks, m_slider->minimum(), m_slider->maximum()));
+}
+
+void UnitField::applySliderValue(int ticks) {
+    // Dragging the handle is the same edit as typing: write the box, then tell the page. A drag
+    // produces a tick per pixel and pages recompute on edited(), so the signal is coalesced: the
+    // field reports immediately, then at most once per 16 ms, and a trailing timer delivers the
+    // final value so letting go of the handle is never lost.
+    const double v = ticks * m_sliderStep;
+    setValue(v, std::max(m_decimals, m_sliderDecimals));
+    if (m_sliderEmitTimer->isActive()) { m_sliderEmitPending = true; return; }
+    emit edited();
+    m_sliderEmitTimer->start();
 }
 
 void UnitField::step(int direction) {
