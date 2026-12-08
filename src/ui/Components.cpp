@@ -21,6 +21,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QShowEvent>
 #include <QSlider>
 #include <QLocale>
 #include <QTextBrowser>
@@ -251,7 +252,7 @@ void UnitField::setSlider(double minimum, double maximum, double stepSize, int d
     m_slider = findChild<QSlider*>(QStringLiteral("unitSlider"));
     if (!m_slider) return;
     m_sliderStep = stepSize;
-    m_sliderDecimals = decimals;
+    m_decimals = std::max(m_decimals, decimals);   // the step is a floor on the precision shown
     // The handle's number is the value divided by the step, so the slider's own range already
     // carries the offset: a 380..780 nm field remembers the handle at 380, not at 0. A whole
     // number of steps has to cover the range, or an end would be unreachable.
@@ -260,7 +261,7 @@ void UnitField::setSlider(double minimum, double maximum, double stepSize, int d
     m_slider->setRange(low, std::max(low, high));
     m_slider->setSingleStep(1);
     m_slider->setPageStep(std::max(1, (high - low) / 20));
-    nameSliderFromField();
+    nameSlider();
     m_slider->setVisible(true);
     m_sliderReady = true;
     // The value may already be set: setValue() ran before setSlider(), which is the other order
@@ -284,14 +285,18 @@ void UnitField::setSlider(double minimum, double maximum, double stepSize, int d
     connect(m_slider, &QSlider::valueChanged, this, [this](int ticks) { applySliderValue(ticks); });
 }
 
-void UnitField::nameSliderFromField() {
-    // bind() usually runs before the page sets a caption, so this is called again from setAccessibleName()
-    // and setToolTip(): an unnamed slider is announced as just "slider" by a screen reader.
+void UnitField::showEvent(QShowEvent* event) {
+    QFrame::showEvent(event);
+    // bind() runs before the page sets a caption, so this is the last point at which the slider
+    // can be told what it controls before it is on screen.
+    nameSlider();
+}
+
+void UnitField::nameSlider() {
     if (!m_slider) return;
     const QString name = accessibleName();
-    const QString hint = toolTip();
     m_slider->setAccessibleName(name.isEmpty() ? QStringLiteral("Value") : name);
-    m_slider->setToolTip(hint);
+    m_slider->setToolTip(toolTip());
 }
 
 void UnitField::syncSliderFromValue() {
@@ -311,7 +316,7 @@ void UnitField::applySliderValue(int ticks) {
     // field reports immediately, then at most once per 16 ms, and a trailing timer delivers the
     // final value so letting go of the handle is never lost.
     const double v = ticks * m_sliderStep;
-    setValue(v, std::max(m_decimals, m_sliderDecimals));   // never lose a digit the step can produce
+    setValue(v, m_decimals);
     if (m_sliderEmitTimer->isActive()) { m_sliderEmitPending = true; return; }
     emit edited();
     m_sliderEmitTimer->start();
