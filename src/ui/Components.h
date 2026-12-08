@@ -7,6 +7,8 @@
 
 class QButtonGroup;
 class QEvent;
+class QSlider;
+class QTimer;
 class QHBoxLayout;
 class QLabel;
 class QLineEdit;
@@ -60,7 +62,7 @@ public:
     /// Re-copy the field's accessible name and tool tip onto its slider. Pages set the caption
     /// after construct(), so the slider would otherwise stay unnamed.
     void nameSliderFromField();
-    class QSlider* slider() const { return m_slider; }
+    QSlider* slider() const { return m_slider; }
     void setShowPlus(bool on) { m_plus = on; }
     bool showsPlus() const { return m_plus; }          // "+30.00" for signed quantities
     void setError(bool on, const QString& message = QString());
@@ -86,13 +88,14 @@ private:
     QLabel* m_unit;
     QWidget* m_arrows;
     QPushButton* m_pasteBtn;
-    class QTimer* m_liveTimer;
-    class QSlider* m_slider = nullptr;
+    QTimer* m_liveTimer;
+    QSlider* m_slider = nullptr;
     bool m_sliderReady = false;      // set by setSlider(): true once a range is in force
     double m_sliderStep = 0.01;
     int m_sliderDecimals = 2;
-    class QTimer* m_sliderEmitTimer = nullptr;   // coalesces the edits a drag produces
-    bool m_sliderEmitPending = false;            // a value arrived inside the open window
+    QTimer* m_sliderEmitTimer = nullptr;     // coalesces the edits a drag produces
+    bool m_sliderEmitPending = false;        // a value arrived inside the open window
+    bool m_spinnerOn = false;
     bool m_plus = false;
     bool m_error = false;
     double m_step = 1.0;
