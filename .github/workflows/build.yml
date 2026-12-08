@@ -59,7 +59,7 @@ jobs:
           prefix="$RUNNER_TEMP/phy104-install"
           cmake --install build --prefix "$prefix"
           test -x "$prefix/bin/PHY104OpticalAssistant"
-          test -s "$prefix/bin/data/formulas.json"
+          test -s "$prefix/bin/data/content.sqlite3"
           test -s "$prefix/share/applications/io.github.movdy2.PhysicsOpticalAssistant.desktop"
           test -s "$prefix/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg"
 

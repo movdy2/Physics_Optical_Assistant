@@ -183,11 +183,11 @@ int main(int argc, char* argv[]) {
     // Numeric inputs and formula widgets keep forced LTR via C++ (Components.cpp, MathSolverPage.cpp, SolverPage.cpp).
 
     try {
-        phy104::App application({QCoreApplication::applicationDirPath() + "/data",
+        phy104::App application({QCoreApplication::applicationDirPath() + "/data/content.sqlite3",
                                   QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/optics_lab.phy"});
         if (!application.dataWarnings.isEmpty()) {              // show data mistakes instead of hiding them
             QMessageBox box(QMessageBox::Warning, "PHY104 Optical Assistant",
-                            "Problems found in the data files:\n- " + application.dataWarnings.join("\n-"));
+                            "Problems found in the course content:\n- " + application.dataWarnings.join("\n-"));
             showVerbatim(box);                                  // file paths and parser text: no word replacement
             box.exec();
         }

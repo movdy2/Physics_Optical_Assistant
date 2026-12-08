@@ -2,7 +2,7 @@
 
 #include "FormulaEngine.h"
 #include "FormulaManager.h"
-#include "JsonRepositories.h"
+#include "SqliteContent.h"
 #include "data/SqliteSettings.h"
 #include "data/SqliteUserStore.h"
 #include "SolverEngine.h"
@@ -35,20 +35,23 @@ App::App(const Paths& paths) {
     QString settingsError;
     if (!SqliteSettings::initialize(&settingsError))
         throw std::runtime_error((QStringLiteral("Could not migrate preferences: ") + settingsError).toStdString());
-    const QString d = paths.dataDir;
+    const QString d = paths.contentDatabaseFile;
 
-    // ---- data layer
-    JsonVariableRepository variablesRepo(d + "/variables.json");
-    JsonConstantsRepository constantsRepo(d + "/constant.json");
-    JsonChapterRepository chapterRepo(d + "/chapters.json");
-    JsonKeyboardRepository keyboardRepo(d + "/keyboard.json");
-    JsonPresetsRepository presetsRepo(d + "/optics_presets.json");
-    JsonReferenceRepository referenceRepo(d + "/reference.json");
-    JsonStudyHubRepository studyHubRepo(d + "/study_hub.json");
-    JsonStudyNotesRepository studyNotesRepo(d + "/notes.json");
+    // ---- data layer: the bundled course content, shipped as one read-only SQLite database
+    SqliteContentDatabase content(d);
+    if (!content.isReady())
+        throw std::runtime_error((QStringLiteral("Could not open the content database %1: %2").arg(d, content.errorString())).toStdString());
+    SqliteVariableRepository variablesRepo(content);
+    SqliteConstantsRepository constantsRepo(content);
+    SqliteChapterRepository chapterRepo(content);
+    SqliteKeyboardRepository keyboardRepo(content);
+    SqlitePresetsRepository presetsRepo(content);
+    SqliteReferenceRepository referenceRepo(content);
+    SqliteStudyHubRepository studyHubRepo(content);
+    SqliteStudyNotesRepository studyNotesRepo(content);
 
     // ---- business layer
-    m_engine = std::make_shared<FormulaEngine>(std::make_unique<JsonFormulaRepository>(d + "/formulas.json"),
+    m_engine = std::make_shared<FormulaEngine>(std::make_unique<SqliteFormulaRepository>(content),
                                                variablesRepo, constantsRepo);
     m_manager = std::make_shared<FormulaManager>(*m_engine, chapterRepo.loadAll());
     m_solver = std::make_shared<SolverEngine>(constantsRepo.loadAll());
