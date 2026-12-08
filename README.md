@@ -94,7 +94,7 @@ More captures are in [`docs/screenshots/`](docs/screenshots/)
 
 ## Build from source
 
-The release version lives in `version.json`. CMake reads it and refuses to configure when `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO` or `docs/releases/<version>.md` declare a different one, so bump them together.
+The release metadata lives in `data/content.sqlite3` (its `meta` table); CMake reads the version from it and refuses to configure when `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO`, `packaging/nix/version.nix` or `docs/releases/<version>.md` declare a different one, so bump them together.
 
 ### Requirements
 
@@ -141,12 +141,12 @@ lua5.4 tools/make_diagrams.lua /tmp/diagrams
 lua5.4 tools/check_diagrams.lua /tmp/diagrams   # the files must be the ones in assets/diagrams
 ```
 
-The Arabic catalog is generated as well: edit `assets/i18n/src/ar-*.json`, never `assets/i18n/ar.json`, and run
+The Arabic catalog ships in the same database: the `translations` table of `data/content.sqlite3`. Edit the rows with `sqlite3` (the `owner` column says which domain each entry came from: `ui`, `content`, `lessons` or `core`); `data_tests` checks that every entry is English-keyed, Arabic-valued, placeholder-preserving, marker-free and in the glossary of `docs/ARABIC_GLOSSARY.md`.
 
 ```sh
-lua5.4 tools/i18n/build_catalog.lua           # rewrite assets/i18n/ar.json
-lua5.4 tools/i18n/build_catalog.lua --check   # what the i18n_catalog_drift test runs
-lua5.4 tools/i18n/build_catalog.lua --report  # strings that only the word-level fallback translates
+sqlite3 -readonly data/content.sqlite3 ".tables"
+sqlite3 -readonly data/content.sqlite3 "SELECT count(*) FROM translations;"
+sqlite3 -readonly data/content.sqlite3 "SELECT key, translation FROM translations WHERE owner = 'ui' LIMIT 5;"
 ```
 
 Every repository tool is Lua and uses the standard library alone. `tools/annotate_warnings.lua <build.log>` turns compiler warnings into a CI annotation. Python remains only as the host of `aqtinstall`, which installs Qt on the Windows CI runners.
@@ -156,8 +156,8 @@ Every repository tool is Lua and uses the standard library alone. `tools/annotat
 - `src/ui/` — Qt application, pages, diagrams, plots, themes, and language handling
 - `src/core/` — physics, calculations, reports, and export logic
 - `src/data/` — the SQLite stores for the bundled course content and the user data, and the read-only importers of the legacy JSON files
-- `data/` — `content.sqlite3`: the built-in study and experiment course content (read-only)
-- `assets/` — translations, diagrams, bundled fonts, and icons
+- `data/` — `content.sqlite3`: the built-in study and experiment course content, the bundled themes, the Arabic catalog and the release metadata (read-only)
+- `assets/` — diagrams, bundled fonts, and icons
 - `packaging/` — Windows installer, Nix, Arch PKGBUILD, and Flatpak definitions
 - `tests/` — core, data, UI, and interaction tests
 

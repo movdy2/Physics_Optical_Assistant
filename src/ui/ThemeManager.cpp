@@ -5,16 +5,13 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QLineEdit>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonParseError>
-#include <QDir>
 #include <QSet>
 #include <algorithm>
 #include <QList>
 #include <QPair>
 #include <QPalette>
 #include <QRegularExpression>
+#include "data/BundledContent.h"
 #include "data/Preferences.h"
 #include <QStringList>
 #include <QWidget>
@@ -33,55 +30,43 @@ const QStringList& themeColorKeys() {
     return keys;
 }
 
-bool readThemeJson(const QString& id, QJsonObject* object, QString* error = nullptr) {
-    QFile file(QStringLiteral(":/themes/%1.json").arg(id));
-    if (!file.open(QIODevice::ReadOnly)) {
-        if (error) *error = QStringLiteral("Could not open theme resource %1").arg(file.fileName());
+/// The catalog copy of one theme, or nullptr when the id is not bundled.
+const BundledTheme* lookupTheme(const QString& id) {
+    const QList<BundledTheme>& themes = themeCatalog().themes();
+    for (const BundledTheme& theme : themes)
+        if (theme.id == id) return &theme;
+    return nullptr;
+}
+
+/// The catalog rows are copied and checked at start-up (registerBundledContent); these are the
+/// same checks the resources used to run, kept so a hand-built catalog cannot slip through.
+bool validateTheme(const BundledTheme& theme, QString* error = nullptr) {
+    if (theme.family.isEmpty() || theme.label.isEmpty()) {
+        if (error) *error = QStringLiteral("Theme %1 has invalid metadata").arg(theme.id);
         return false;
     }
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        if (error) *error = QStringLiteral("Invalid JSON in %1: %2").arg(file.fileName(), parseError.errorString());
-        return false;
-    }
-    *object = document.object();
-    if (object->value(QStringLiteral("id")).toString() != id ||
-        !object->value(QStringLiteral("family")).isString() || object->value(QStringLiteral("family")).toString().isEmpty() ||
-        !object->value(QStringLiteral("label")).isString() || object->value(QStringLiteral("label")).toString().isEmpty() ||
-        !object->value(QStringLiteral("order")).isDouble() || !object->value(QStringLiteral("dark")).isBool() ||
-        object->value(QStringLiteral("mode")).toString() != QStringLiteral("full")) {
-        if (error) *error = QStringLiteral("Theme %1 has invalid metadata").arg(id);
-        return false;
-    }
-    const QJsonValue colorsValue = object->value(QStringLiteral("colors"));
-    if (!colorsValue.isObject()) {
-        if (error) *error = QStringLiteral("Theme %1 has no colors object").arg(id);
-        return false;
-    }
-    const QJsonObject colors = colorsValue.toObject();
     for (const QString& key : themeColorKeys()) {
-        const QJsonValue value = colors.value(key);
-        const QColor color(value.toString());
-        if (!value.isString() || !color.isValid()) {
-            if (error) *error = QStringLiteral("Theme %1 has missing or invalid color '%2'").arg(id, key);
+        const QString value = theme.colors.value(key);
+        const QColor color(value);
+        if (value.isEmpty() || !color.isValid()) {
+            if (error) *error = QStringLiteral("Theme %1 has missing or invalid color '%2'").arg(theme.id, key);
             return false;
         }
     }
-    if (colors.size() != themeColorKeys().size()) {
-        if (error) *error = QStringLiteral("Theme %1 contains unknown color fields").arg(id);
+    if (theme.colors.size() != themeColorKeys().size()) {
+        if (error) *error = QStringLiteral("Theme %1 contains unknown color fields").arg(theme.id);
         return false;
     }
     return true;
 }
 
 Theme loadThemeData(const QString& id, QString* error = nullptr) {
-    QJsonObject object;
-    if (!readThemeJson(id, &object, error)) return Theme{};
-    const QJsonObject c = object.value(QStringLiteral("colors")).toObject();
-    auto color = [&c](const char* name) { return QColor(c.value(QLatin1String(name)).toString()); };
+    const BundledTheme* theme = lookupTheme(id);
+    if (!theme || !validateTheme(*theme, error)) return Theme{};
+    const QHash<QString, QString>& c = theme->colors;
+    auto color = [&c](const char* name) { return QColor(c.value(QString::fromLatin1(name))); };
     Theme t;
-    t.dark = object.value(QStringLiteral("dark")).toBool();
+    t.dark = theme->dark;
     t.bg = color("bg"); t.bgPage = color("bgPage"); t.sidebar = color("sidebar"); t.titleBar = color("titleBar");
     t.card = color("card"); t.cardHover = color("cardHover"); t.input = color("input"); t.canvas = color("canvas");
     t.grid = color("grid"); t.border = color("border"); t.borderCard = color("borderCard"); t.surface = color("surface");
@@ -126,15 +111,9 @@ ThemeManager& ThemeManager::instance() {
 
 QList<ThemeDefinition> ThemeManager::availableThemes() {
     QList<ThemeDefinition> definitions;
-    const QDir directory(QStringLiteral(":/themes"));
-    for (const QString& fileName : directory.entryList({QStringLiteral("*.json")}, QDir::Files)) {
-        const QString id = fileName.left(fileName.size() - 5);
-        QJsonObject object;
-        if (!readThemeJson(id, &object)) continue;
-        definitions.push_back({id, object.value(QStringLiteral("family")).toString(),
-                               object.value(QStringLiteral("label")).toString(),
-                               object.value(QStringLiteral("order")).toInt(),
-                               object.value(QStringLiteral("dark")).toBool()});
+    for (const BundledTheme& theme : themeCatalog().themes()) {
+        if (!validateTheme(theme)) continue;
+        definitions.push_back({theme.id, theme.family, theme.label, theme.order, theme.dark});
     }
     std::sort(definitions.begin(), definitions.end(), [](const ThemeDefinition& left, const ThemeDefinition& right) {
         return left.order < right.order;
@@ -143,29 +122,25 @@ QList<ThemeDefinition> ThemeManager::availableThemes() {
 }
 
 bool ThemeManager::validateThemeData(QString* error) {
-    const QDir directory(QStringLiteral(":/themes"));
-    const QStringList files = directory.entryList({QStringLiteral("*.json")}, QDir::Files);
-    if (files.isEmpty()) {
+    const QList<BundledTheme>& bundled = themeCatalog().themes();
+    if (bundled.isEmpty()) {
         if (error) *error = QStringLiteral("No bundled theme data found");
         return false;
     }
     QSet<QString> ids;
     QSet<int> orders;
-    for (const QString& fileName : files) {
-        const QString id = fileName.left(fileName.size() - 5);
-        QJsonObject object;
+    for (const BundledTheme& theme : bundled) {
         QString reason;
-        if (!readThemeJson(id, &object, &reason)) {
+        if (!validateTheme(theme, &reason)) {
             if (error) *error = reason;
             return false;
         }
-        const int order = object.value(QStringLiteral("order")).toInt(-1);
-        if (ids.contains(id) || orders.contains(order)) {
-            if (error) *error = QStringLiteral("Duplicate theme ID or order in %1").arg(fileName);
+        if (ids.contains(theme.id) || orders.contains(theme.order)) {
+            if (error) *error = QStringLiteral("Duplicate theme ID or order at theme %1").arg(theme.id);
             return false;
         }
-        ids.insert(id);
-        orders.insert(order);
+        ids.insert(theme.id);
+        orders.insert(theme.order);
     }
     return true;
 }
@@ -196,8 +171,8 @@ QString scaleStyleSheet(QString qss, qreal scale) {
 }
 
 bool isDarkThemeId(const QString& id) {
-    QJsonObject object;
-    return readThemeJson(id, &object) && object.value(QStringLiteral("dark")).toBool();
+    const BundledTheme* theme = lookupTheme(id);
+    return theme && theme->dark;
 }
 }
 

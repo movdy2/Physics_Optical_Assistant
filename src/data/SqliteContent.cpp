@@ -16,13 +16,14 @@ namespace {
 
 /// The connection must not accept writes, whatever the permissions of the file are.
 constexpr int kContentApplicationId = 0x50485943;   // "PHYC"
-constexpr int kContentUserVersion = 1;
+constexpr int kContentUserVersion = 2;
 const char* const kContentTables[] = {
     "chapters", "variables", "formulas", "formula_unit_overrides", "constants",
     "optics_media", "light_sources", "reference_topics", "reference_equations", "unit_discipline",
     "study_topics", "study_rules", "study_topic_constants",
     "study_notes", "study_note_content", "study_note_equations",
     "keyboard_groups", "keyboard_group_keys", "scientific_pages", "scientific_keys",
+    "meta", "themes", "theme_colors", "translations",
 };
 
 bool execute(QSqlDatabase& db, const QString& sql, QString* error) {
