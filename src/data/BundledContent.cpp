@@ -13,26 +13,27 @@ namespace phy104 {
 
 namespace {
 
-/// The snapshot the catalogs serve. registerBundledContent() fills it before any UI is created;
-/// the catalog accessors afterwards only read it, so no locking is needed.
-struct Snapshot {
+/// The copy the catalogs serve. registerBundledContent() fills it before any UI is created;
+/// the catalog accessors afterwards only read it, so no locking is needed. (Named distinctly
+/// from the session's Snapshot, which is a different datatype.)
+struct BundledSnapshot {
     QList<BundledTheme> themes;                  // sorted by order
     QHash<QString, QString> translations;
 };
 
-Snapshot& snapshot() {
-    static Snapshot current;
+BundledSnapshot& bundledSnapshot() {
+    static BundledSnapshot current;
     return current;
 }
 
 class MemoryThemeCatalog : public IThemeCatalog {
 public:
-    const QList<BundledTheme>& themes() const override { return snapshot().themes; }
+    const QList<BundledTheme>& themes() const override { return bundledSnapshot().themes; }
 };
 
 class MemoryTranslationCatalog : public ITranslationCatalog {
 public:
-    const QHash<QString, QString>& arabic() const override { return snapshot().translations; }
+    const QHash<QString, QString>& arabic() const override { return bundledSnapshot().translations; }
 };
 
 [[noreturn]] void fail(const QString& message) {
@@ -65,7 +66,7 @@ void registerBundledContent(const QSqlDatabase& database) {
     static const QRegularExpression colorFormat(QStringLiteral("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"));
     static const int kThemeColorCount = 41;
 
-    Snapshot fresh;
+    BundledSnapshot fresh;
     {
         QSqlQuery query = prepare(database, QStringLiteral(
             "SELECT id, family, label, sort_order, dark FROM themes ORDER BY sort_order"));
@@ -122,7 +123,7 @@ void registerBundledContent(const QSqlDatabase& database) {
     if (fresh.translations.isEmpty())
         fail(QStringLiteral("The content database has no translations."));
 
-    snapshot() = std::move(fresh);   // replace any previous registration (tests re-register freely)
+    bundledSnapshot() = std::move(fresh);   // replace any previous registration (tests re-register freely)
 }
 
 } // namespace phy104
