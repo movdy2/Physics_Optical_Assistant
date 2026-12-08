@@ -160,7 +160,7 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     m_arrows->hide();
     // uic does not reliably apply a "visible" property to a child, so hide it here; setSlider()
     // shows it for the fields that have a range.
-    if (QSlider* slider = findChild<QSlider*>(QStringLiteral("unitSlider"))) slider->hide();
+    if (QSlider* track = findChild<QSlider*>(QStringLiteral("unitSlider"))) track->hide();
     m_pasteBtn->setCursor(Qt::PointingHandCursor);
     m_pasteBtn->setEnabled(false);
 
