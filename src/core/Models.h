@@ -25,7 +25,7 @@ struct Formula {
     std::string name;
     std::string equation;      // "na*sin(thetaa)=nb*sin(thetab)"
     std::string latex;
-    std::string chapter;       // chapter id, see Chapter / chapters.json
+    std::string chapter;       // chapter id, see Chapter / the content database
     std::string noSolutionHint;// shown when no solution exists (e.g. total internal reflection)
     std::map<std::string, std::string> unitOverrides;  // e.g. {"phi","deg"} for Malus' law
     std::vector<Variable> variables;

@@ -35,7 +35,7 @@ qsizetype ScientificKeyboard::caretOffset(const QString& latex) {
 
 ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidget* parent)
     : QFrame(parent), m_pages(std::move(pages)) {
-    // Keep the keypad focused on PHY104 essentials; the Variables tab is curated in keyboard.json.
+    // Keep the keypad focused on PHY104 essentials; the Variables tab is curated in the content database.
     // Equation Lab's extracted variable list remains separate and equation-specific.
     const QStringList categories{"Greek symbols", "Math operators", "Functions", "Variables"};
     std::vector<ScientificPage> calculatorPages;

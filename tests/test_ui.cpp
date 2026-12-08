@@ -5,7 +5,7 @@
 #include "Components.h"
 #include "Icons.h"
 #include "MarkdownHighlighter.h"
-#include "JsonRepositories.h"
+#include "SqliteContent.h"
 #include "LatexRenderer.h"
 #include "SliderRanges.h"
 #include "SvgDiagramView.h"
@@ -41,22 +41,24 @@ static void check(bool ok, const QString& what) {
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     const QString data = DATA_DIR;
+    SqliteContentDatabase content(data + "/content.sqlite3");
+    if (!content.isReady()) { std::cerr << "content database did not open: " << content.errorString().toStdString() << "\n"; return 1; }
 
     // ---- LaTeX ----
     int latexCount = 0;
     try {
-        for (const auto& f : JsonFormulaRepository(data + "/formulas.json").loadAll()) {
+        for (const auto& f : SqliteFormulaRepository(content).loadAll()) {
             QString err;
             check(LatexRenderer::validate(QString::fromStdString(f.latex), &err), "LaTeX of formula " + QString::fromStdString(f.id) + ": " + err);
             ++latexCount;
         }
-        for (const auto& v : JsonVariableRepository(data + "/variables.json").loadAll()) {
+        for (const auto& v : SqliteVariableRepository(content).loadAll()) {
             QString err;
             check(!v.latex.empty(), "variable has LaTeX: " + QString::fromStdString(v.id));
             check(LatexRenderer::validate(QString::fromStdString(v.latex), &err), "LaTeX of variable " + QString::fromStdString(v.id) + ": " + err);
             ++latexCount;
         }
-        for (const auto& note : JsonStudyNotesRepository(data + "/notes.json").loadAll()) {
+        for (const auto& note : SqliteStudyNotesRepository(content).loadAll()) {
             check(!note.id.empty() && !note.chapter.empty() && !note.type.empty() && !note.title.empty(),
                   "study note has all metadata: " + QString::fromStdString(note.id));
             for (const std::string& equation : note.equations) {

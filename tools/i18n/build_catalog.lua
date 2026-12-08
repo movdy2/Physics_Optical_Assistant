@@ -5,7 +5,7 @@
 -- catalog is generated, never edited by hand; the hand-maintained sources are
 --
 --     assets/i18n/src/ar-ui.json       interface labels, tooltips, buttons, menus, page titles
---     assets/i18n/src/ar-content.json  strings that come from data/*.json (presets, formulas, constants)
+--     assets/i18n/src/ar-content.json  strings that come from the bundled content database (data/content.sqlite3): presets, formulas, constants
 --     assets/i18n/src/ar-lessons.json  study notes and Study Hub material
 --     assets/i18n/src/ar-core.json     messages, notices, diagram labels and report lines from src/core, src/data
 --

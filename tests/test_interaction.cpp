@@ -24,7 +24,7 @@
 #include "ui/SolverPage.h"
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
-#include "JsonRepositories.h"
+#include "SqliteContent.h"
 #include "ui/ThemeManager.h"
 #include "ui/LanguageManager.h"
 #include "ui/VirtualKeyboard.h"
@@ -277,7 +277,7 @@ private slots:
         LanguageManager::instance().setLanguage(UiLanguage::English);
         ThemeManager::setUiScaleMode(QStringLiteral("auto"));
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
-        m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         win().resize(1280, 800);
         win().show();
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
@@ -307,7 +307,7 @@ private slots:
 
         goTo(m_app->refraction); // leaving saves the current experiment state
         m_app.reset();
-        m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         win().resize(1280, 800);
         win().show();
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
@@ -435,7 +435,7 @@ private slots:
         QVERIFY2(arabic == english, "a page's persisted keys changed when the interface switched to Arabic");
 
         m_app.reset();
-        m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         win().resize(1280, 800);
         win().show();
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
@@ -669,7 +669,7 @@ private slots:
                 settings.setValue(QStringLiteral("ui/lastPage"), lastPage);
                 settings.setValue(QStringLiteral("ui/lastPageSchema"), schema);
             }
-            m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+            m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
             win().resize(1280, 800);
             win().show();
             QVERIFY(QTest::qWaitForWindowExposed(&win()));
@@ -713,7 +713,7 @@ private slots:
         oracle.setMinimumSize(minimumSize);
         QVERIFY2(oracle.restoreGeometry(stored), "the stored bytes do not open with restoreGeometry()");
         const QSize expected = oracle.size();
-        m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         QApplication::processEvents();
         QVERIFY2(win().size() == expected,
                  qPrintable(QStringLiteral("the window reopened at %1x%2; the stored geometry is %3x%4")
@@ -1345,7 +1345,7 @@ private slots:
         m_app->context().log.setNotes("toolbar-save-marker");
         click(findButton(m_app->refraction, "Save"));
         QVERIFY(QFile::exists(databaseFile()));
-        App reopened(App::Paths{DATA_DIR, sessionFile()});
+        App reopened(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         QCOMPARE(QString::fromStdString(reopened.context().log.notes()), QStringLiteral("toolbar-save-marker"));
     }
 
@@ -2141,7 +2141,7 @@ private slots:
         click(findButton(m_app->notes, "Save"));                                   // the button of the page that is showing
         QVERIFY(QFile::exists(databaseFile()));
 
-        App second(App::Paths{DATA_DIR, sessionFile()});                           // a fresh start reading the same SQLite database
+        App second(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});                           // a fresh start reading the same SQLite database
         auto* w2 = second.notes->findChild<MarkdownWorkspace*>();
         QCOMPARE(w2->markdown(), QString("### Snell's law\n- $n₁ sin θ₁ = n₂ sin θ₂$"));
         const Snapshot* snap = second.context().log.snapshot("Refraction & TIR");
@@ -2790,7 +2790,7 @@ private slots:
         lab->source()->setPlainText(second + "\n" + first);                     // a later edit is debounced again
         QVERIFY(m_app->context().equationsSavePending());
         QTRY_VERIFY_WITH_TIMEOUT(!m_app->context().equationsSavePending(), 10000);
-        App restarted(App::Paths{DATA_DIR, sessionFile()});                     // nothing else saved the session in between
+        App restarted(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});                     // nothing else saved the session in between
         const std::vector<std::string> stored = restarted.context().log.equations();
         QCOMPARE(stored.size(), std::size_t{2});
         QCOMPARE(QString::fromStdString(stored[0]), second);
@@ -2841,7 +2841,7 @@ private slots:
         QVERIFY(QDir().mkpath(restoreDir));
         QVERIFY(QFile::copy(backupPath, restoreDir + "/user_data.sqlite3"));
         {
-            App restored(App::Paths{DATA_DIR, restoreDir + "/optics_lab.phy"});
+            App restored(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", restoreDir + "/optics_lab.phy"});
             QCOMPARE(restored.equationLab->source()->toPlainText(), equation);
             restored.studyHub->selectSection(1);
             QCOMPARE(restored.studyHub->notesEditor()->toPlainText(), note);
@@ -3152,7 +3152,9 @@ private slots:
         QVERIFY(noteViews && materialList && search && chapterFilter && detailBody && noteTitle && noteMeta);
         if (noteViews->currentIndex() != 0) click(modeTab(m_app->studyHub, "Study material"));
 
-        const auto catalog = JsonStudyNotesRepository(QString::fromUtf8(DATA_DIR) + "/notes.json").loadAll();
+        SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
+        QVERIFY(interactionContent.isReady());
+        const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
         QCOMPARE(static_cast<int>(catalog.size()), 20);
         QCOMPARE(materialList->count(), 20);
         QCOMPARE(chapterFilter->count(), 6);             // all chapters plus the five supplied chapter labels
@@ -3240,7 +3242,9 @@ private slots:
             QVERIFY2(!it.key().contains(QStringLiteral("[cite:")), qPrintable(it.key()));
             QVERIFY2(!it.value().toString().contains(QStringLiteral("[cite:")), qPrintable(it.value().toString()));
         }
-        const auto catalog = JsonStudyNotesRepository(QString::fromUtf8(DATA_DIR) + "/notes.json").loadAll();
+        SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
+        QVERIFY(interactionContent.isReady());
+        const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
         QCOMPARE(static_cast<int>(catalog.size()), 20);
         for (const StudyNote& note : catalog)
             for (const std::string& line : note.content)
@@ -3338,7 +3342,9 @@ private slots:
         const auto translated = [&arabicCatalog](const QString& source) {
             return arabicCatalog.value(source).toString();
         };
-        const auto catalog = JsonStudyNotesRepository(QString::fromUtf8(DATA_DIR) + "/notes.json").loadAll();
+        SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
+        QVERIFY(interactionContent.isReady());
+        const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
         QCOMPARE(static_cast<int>(catalog.size()), 20);
 
         goTo(m_app->studyHub);
@@ -3822,7 +3828,7 @@ private slots:
         QVERIFY(m_app->context().log.hasExport());
         const QString path = QString::fromStdString(m_app->context().log.lastExport().path);
         QVERIFY(QFile::exists(path));
-        App second(App::Paths{DATA_DIR, sessionFile()});
+        App second(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         QVERIFY(second.context().log.hasExport());
         QCOMPARE(QString::fromStdString(second.context().log.lastExport().path), path);
         QStringList texts;

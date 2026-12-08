@@ -16,7 +16,7 @@ struct StudyConstant {
     std::string value;
 };
 
-/// One chapter of the Study Hub, as it is written in data/study_hub.json (a JSON array: the order is the course order).
+/// One chapter of the Study Hub, in course order (the content database keeps the course order in its sort_order column).
 struct StudyTopic {
     std::string id;
     std::string title;
@@ -26,7 +26,7 @@ struct StudyTopic {
     std::vector<StudyConstant> constants;
 };
 
-/// One read-only study note from data/notes.json, with its chapter, category, key points and equations.
+/// One read-only study note from the content database, with its chapter, category, key points and equations.
 struct StudyNote {
     std::string id;
     std::string chapter;

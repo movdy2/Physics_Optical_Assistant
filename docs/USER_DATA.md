@@ -4,7 +4,7 @@ Everything the application keeps for one user is in one SQLite database, `user_d
 lab session (saved calculations and their sweeps, the current snapshots, the Notes Markdown, the
 Equation Lab equations, the last export), the personal Study Hub notes, and the preferences (theme,
 display scale, interface language, last page, experiment field values and control states). The
-bundled content in `data/` is read-only and is not part of it.
+The bundled course content in the read-only `data/content.sqlite3` (see [`CONTENT.md`](CONTENT.md)) is not part of it.
 
 ## Where it lives
 

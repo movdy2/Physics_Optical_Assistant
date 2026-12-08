@@ -1,7 +1,7 @@
 #pragma once
 // Repository interfaces (Dependency Inversion). The business layer only knows
-// these; the data layer provides the implementations (bundled content from JSON, user state
-// from SQLite); tests provide fakes.
+// these; the data layer provides the implementations (bundled content from the content database, user state
+// from the user-data database); tests provide fakes.
 #include "Models.h"
 #include "StudyHub.h"
 #include "SessionLog.h"
@@ -54,7 +54,7 @@ public:
     virtual std::vector<StudyTopic> loadAll() const = 0;
 };
 
-/// Read-only structured study-note catalog from data/notes.json.
+/// Read-only structured study-note catalog from the content database.
 class IStudyNotesRepository {
 public:
     virtual ~IStudyNotesRepository() = default;

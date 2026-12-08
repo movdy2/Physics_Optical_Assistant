@@ -1874,7 +1874,7 @@
   "Valid run": "تشغيل صالح",
   "Value": "القيمة",
   "Value / method": "القيمة / الطريقة",
-  "Variable '%1' (formula %2) is missing from variables.json": "المتغير '%1' (في المعادلة %2) غير موجود في variables.json.",
+  "Variable '%1' (formula %2) is missing from the content database": "المتغير '%1' (في المعادلة %2) غير موجود في قاعدة بيانات المحتوى.",
   "Variables": "المتغيرات",
   "Viewing angle from the optical axis in Δ = 2d cos θ + λ/2.": "زاوية الرؤية من المحور البصري في Δ = 2d cos θ + λ/2.",
   "Viewing angle · θ": "زاوية الرؤية · θ",
