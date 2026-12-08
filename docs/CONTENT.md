@@ -1,0 +1,84 @@
+# Bundled course content: `data/content.sqlite3`
+
+All learning content the application ships — formulas, variables, physical constants, chapters,
+keyboard definitions, optics presets, reference topics, Study Hub chapters and the study-note
+catalog — lives in one SQLite database, `data/content.sqlite3`, next to the executable (the
+installer ships the `data/` folder). It is the **only** source of truth for that content: the
+JSON files that used to hold it are gone.
+
+This is a different database from `user_data.sqlite3`:
+
+| | `content.sqlite3` | `user_data.sqlite3` |
+| --- | --- | --- |
+| Holds | The course: 45 formulas, 59 variables, constants, chapters, … | The user: session, notes, preferences |
+| Written by the app | Never — opened read-only | Yes (saves) |
+| Touched by app updates | Yes, replaced wholesale | Never |
+| Edited by | Course maintainers, with `sqlite3` | The application UI |
+
+## How the application opens it
+
+`SqliteContentDatabase` (`src/data/SqliteContent.cpp`) opens the file read-only and validates it
+before any repository reads a row; a missing, unreadable or foreign file fails closed at startup
+with a readable error instead of starting with empty content:
+
+- `PRAGMA quick_check` must report `ok`;
+- `PRAGMA application_id` must be `1346918723` (`0x50485943`, "PHYC") — this is what prevents
+  accidentally pointing the app at `user_data.sqlite3` or at a database from another application;
+- `PRAGMA user_version` must be `1` (a higher value means the database was created by a newer
+  application version);
+- every table the repositories need must exist (`sqlite_master`), and `PRAGMA foreign_key_check`
+  must return no rows;
+- the connection itself is forced read-only (`PRAGMA query_only = ON`, plus a best-effort
+  `QSQLITE_OPEN_READONLY` open option), so the app cannot write through it.
+
+The repositories in `src/data/SqliteContent.{h,cpp}` implement the same read-only repository
+interfaces (`src/core/Repositories.h`) the JSON implementations used, so the rest of the
+application does not know the content is SQLite.
+
+## Editing the content
+
+Edit the database directly with the `sqlite3` tool and commit the binary with your change:
+
+```sh
+sqlite3 data/content.sqlite3
+.tables
+.schema formulas
+SELECT id, name FROM formulas ORDER BY sort_order;
+```
+
+Rules that keep the application healthy:
+
+- Keep the `sort_order` column of each parent table dense and unique (0, 1, 2, …): it defines the
+  course order and the order formulas are shown in. `ORDER BY sort_order` is what every
+  repository reads.
+- Add a row with the next free `sort_order`, or renumber deliberately in one transaction.
+- `formula_unit_overrides`, `study_rules`, `study_topic_constants`, `study_note_content`,
+  `study_note_equations`, `reference_equations` and `keyboard_group_keys` are keyed by their
+  parent and a `sort_order`/`column_index`; keep those unique too.
+- Recreate the file from scratch only deliberately, and finish a rebuild with the identity pragma:
+
+  ```sh
+  sqlite3 data/content.sqlite3 "PRAGMA application_id = 1346918723; PRAGMA user_version = 1;"
+  ```
+- After editing, run the test suite. `tests/test_data.cpp` re-reads the shipped database and
+  checks the counts (7 chapters / 45 formulas / 59 variables / 20 study notes / 10 Study Hub
+  topics / 6 reference topics / 4 scientific keyboard pages), every foreign key, `quick_check`,
+  the application id and the schema version, that every formula parses, and that it can be
+  solved back from its variables. `tests/test_interaction.cpp` drives the running application
+  against the same file.
+
+The database is a release artifact: ship the updated `data/content.sqlite3` with the next
+release. Do not edit it on a user's machine; the next update would replace it anyway.
+
+## What ships in the file today
+
+`chapters` (7) · `variables` (59) · `formulas` (45) · `formula_unit_overrides` (6, e.g. Malus' law
+`phi` in degrees) · `constants` (6) · `optics_media` (6) · `light_sources` (6) ·
+`reference_topics` (6) + `reference_equations` (11) · `unit_discipline` (1) · `study_topics` (10) +
+`study_rules` (30) + `study_topic_constants` (27) · `study_notes` (20) + `study_note_content` (98) +
+`study_note_equations` (57) · `keyboard_groups` (5) + `keyboard_group_keys` (47) ·
+`scientific_pages` (4) + `scientific_keys` (94)
+
+`variables.default_value` (always `''` today) exists for completeness: constants pre-fill the
+calculator through a different path, but a hand-edited variable can carry a pre-filled value and
+the loader already reads it.

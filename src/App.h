@@ -36,8 +36,8 @@ class WavePage;
 class App {
 public:
     struct Paths {
-        QString dataDir;          // folder with the JSON files
-        QString sessionFile;      // legacy .phy import path; the database is created beside it
+        QString contentDatabaseFile;  // data/content.sqlite3 shipped with the application; opened read-only
+        QString sessionFile;          // legacy .phy import path; the user database is created beside it
     };
 
     /// Throws std::runtime_error when a data file is missing or invalid.
