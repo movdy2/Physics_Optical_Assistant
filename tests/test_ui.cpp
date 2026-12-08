@@ -280,8 +280,8 @@ int main(int argc, char** argv) {
         // Dragging writes the box and reports through edited(), which a page connects once.
         int emissions = 0;
         QObject::connect(&after, &UnitField::edited, [&emissions] { ++emissions; });
-        // The field keeps the precision its page gave it (one decimal here), and a slider step
-        // never costs it a digit: the box reads like any other value on that page.
+        // The field keeps the precision it was given (one decimal here), and the slider's step
+        // only ever raises it: a step must not be able to produce a digit the box cannot show.
         after.slider()->setValue(500);
         check(after.text() == QStringLiteral("500.0"), "dragging fills the box: " + after.text());
         check(emissions == 1, "a single move reports once, at once: " + QString::number(emissions));
@@ -293,6 +293,13 @@ int main(int argc, char** argv) {
         loop.exec();
         check(after.text() == QStringLiteral("560.0"), "the last value of a burst survives: " + after.text());
         check(emissions >= 2 && emissions <= 4, "a burst is coalesced: " + QString::number(emissions));
+
+        // A step finer than the field's own precision raises it, so no step value is rounded away.
+        UnitField fine(QStringLiteral("nm"));
+        fine.setValue(600.0, 0);
+        fine.setSlider(380.0, 780.0, 0.5, 1);
+        fine.slider()->setValue(1201);                               // 600.5 -> a digit at 0 decimals
+        check(fine.text() == QStringLiteral("600.5"), "a fine step raises the precision shown: " + fine.text());
 
         // A step that does not divide the range must not make an end unreachable.
         UnitField odd;
@@ -310,13 +317,11 @@ int main(int argc, char** argv) {
 
     // ---- the range table ----
     {
-        bool known = false;
-        const SliderSpec nm = sliderSpecFor(QStringLiteral("lambda"), &known);
-        check(known && nm.minimum == 380.0 && nm.maximum == 780.0, "a wavelength is bounded to the visible band");
-        sliderSpecFor(QStringLiteral("notAField"), &known);
-        check(!known, "an unlisted field is reported as having no range");
-        const SliderSpec neg = sliderSpecFor(QStringLiteral("f"), &known);
-        check(known && neg.minimum < 0.0 && neg.maximum > 0.0, "focal length can go negative");
+        const auto nm = sliderSpecFor(QStringLiteral("lambda"));
+        check(nm && nm->minimum == 380.0 && nm->maximum == 780.0, "a wavelength is bounded to the visible band");
+        check(!sliderSpecFor(QStringLiteral("notAField")), "an unlisted field has no range");
+        const auto focal = sliderSpecFor(QStringLiteral("f"));
+        check(focal && focal->minimum < 0.0 && focal->maximum > 0.0, "focal length can go negative");
     }
 
     std::cout << "UI checks: " << (g_failures == 0 ? "passed" : "failed") << "\n";

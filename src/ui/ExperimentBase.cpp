@@ -74,15 +74,11 @@ ExperimentBase::ExperimentBase(const QString& title, const QString& subtitle, co
 
 void ExperimentBase::bind(const QString& id, UnitField* field) {
     field->setPasteButtonVisible(false);
-    // One place decides whether a numeric input gets a slider, so every page behaves the same and a
-    // new field only has to be bound. The table returns "no slider" for a quantity with no
-    // meaningful range, and for ids the Michelson page drives from its own sliders.
-    bool known = false;
-    const SliderSpec spec = sliderSpecFor(id, &known);
-    if (known) {
-        field->setSlider(spec.minimum, spec.maximum, spec.step, spec.decimals);
-        field->nameSliderFromField();
-    }
+    // One place decides whether a numeric input gets a slider, so a new field only has to be bound.
+    // No entry means no slider: that covers a quantity with no meaningful range and the ids the
+    // Michelson page drives from its own sliders.
+    if (const auto spec = sliderSpecFor(id))
+        field->setSlider(spec->minimum, spec->maximum, spec->step, spec->decimals);
     m_bindings.push_back({id, field, 0, false});
 }
 
