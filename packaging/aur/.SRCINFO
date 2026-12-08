@@ -16,6 +16,7 @@ pkgbase = phy104-optical-assistant
 	depends = libxkbcommon
 	makedepends = cmake
 	makedepends = ninja
+	makedepends = sqlite
 	source = phy104-optical-assistant::git+https://github.com/movdy2/Physics_Optical_Assistant.git#tag=v4.0.0
 	sha256sums = SKIP
 
