@@ -15,11 +15,16 @@
 namespace phy104 {
 
 /// Opens data/content.sqlite3 read-only and validates it before any repository reads a row:
-/// SQLite quick_check, the "PHYC" application id, schema version 1 and the presence of every
+/// SQLite quick_check, the "PHYC" application id, schema version 2 and the presence of every
 /// table the repositories need. A missing, unreadable or foreign file fails closed with a
 /// readable error instead of starting with empty content. The connection is forced
 /// query-only, so the content is never written through this path. The database must outlive
 /// the repositories constructed on it.
+///
+/// Schema version 2 is version 1 (the course content) plus the bundled assets the UI used to
+/// load from Qt resources: the selectable themes (`themes` + `theme_colors`), the one Arabic
+/// catalog (`translations`, with the source file each entry came from in `owner`) and the
+/// release metadata (`meta`, which CMake reads at configure time; see docs/CONTENT.md).
 class SqliteContentDatabase {
 public:
     explicit SqliteContentDatabase(QString path);
@@ -116,5 +121,12 @@ public:
 private:
     const SqliteContentDatabase& m_database;
 };
+
+/// Copies the themes and the Arabic catalog out of a validated content database into the
+/// process-wide catalogs of BundledContent.h. Called once at start-up, before any UI is created
+/// (ui/App.cpp); a row that does not validate throws std::runtime_error, so the application fails
+/// closed the same way it does for a damaged content database. Safe to call again: the new copy
+/// replaces the old.
+void registerBundledContent(const QSqlDatabase& database);
 
 } // namespace phy104

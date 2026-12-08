@@ -41,6 +41,7 @@ App::App(const Paths& paths) {
     SqliteContentDatabase content(d);
     if (!content.isReady())
         throw std::runtime_error((QStringLiteral("Could not open the content database %1: %2").arg(d, content.errorString())).toStdString());
+    registerBundledContent(content.handle());   // copies the themes and the Arabic catalog out; throws when a row is invalid
     SqliteVariableRepository variablesRepo(content);
     SqliteConstantsRepository constantsRepo(content);
     SqliteChapterRepository chapterRepo(content);
