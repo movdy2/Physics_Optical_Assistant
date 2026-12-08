@@ -83,16 +83,15 @@ local SOURCES = { "ar-ui.json", "ar-content.json", "ar-lessons.json", "ar-core.j
 -- Files whose text can reach the user interface. assets/i18n is excluded on purpose: it is the catalog.
 local SOURCE_GLOBS = {
     { directory = "src", recursive = true },
-    { directory = "data", name = "*.json" },
     { directory = "assets/diagrams", name = "*.svg" },
     { directory = "assets/themes", name = "*.json" },
     { directory = "assets/styles" },
 }
+
 local LITERAL_GLOBS = {
     { directory = "src", recursive = true, name = "*.cpp" },
     { directory = "src", recursive = true, name = "*.h" },
     { directory = "src", recursive = true, name = "*.ui" },
-    { directory = "data", name = "*.json" },
     { directory = "assets/diagrams", name = "*.svg" },
 }
 
@@ -103,6 +102,30 @@ end
 local function shell_quote(value)
     if is_windows then return '"' .. value:gsub('"', '""') .. '"' end
     return "'" .. value:gsub("'", "'\\''") .. "'"
+end
+
+-- The bundled course content moved from data/*.json to data/content.sqlite3. The plain-Lua
+-- reader cannot parse SQLite, so dump_content_strings.py (a python3 one-shot over the standard
+-- library alone) prints every text value of the database, NUL-separated. This is what carries
+-- the formula names, chapter titles and study-note lines, which the Arabic catalog translates.
+local CONTENT_DB = ROOT .. "/data/content.sqlite3"
+local CONTENT_DUMP = ROOT .. "/tools/i18n/dump_content_strings.py"
+local function content_text()
+    local command
+    if is_windows then
+        command = 'python3 "' .. CONTENT_DUMP .. '" "' .. CONTENT_DB .. '"'
+    else
+        command = "python3 " .. shell_quote(CONTENT_DUMP) .. " " .. shell_quote(CONTENT_DB)
+    end
+    local pipe = io.popen(command, "r")
+    if not pipe then fail("cannot run python3; it is required to dump data/content.sqlite3 for the catalog check") end
+    local out = pipe:read("a") or ""
+    local ok, _, code = pipe:close()
+    if not ok then
+        fail("tools/i18n/dump_content_strings.py failed (exit " .. tostring(code) .. "); is data/content.sqlite3 readable?")
+    end
+    if out == "" then fail("data/content.sqlite3 yielded no text; the content database is missing or damaged") end
+    return out
 end
 
 -- The files of a directory of the repository, relative to its root and sorted by path.
@@ -584,6 +607,7 @@ local function source_text()
             end
         end
     end
+    parts[#parts + 1] = content_text()
     return normalize(table.concat(parts, "\n"))
 end
 
