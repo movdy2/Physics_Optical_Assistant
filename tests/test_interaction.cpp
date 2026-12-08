@@ -336,7 +336,13 @@ private slots:
                 if (qobject_cast<ModeTabs*>(widget)) type = QStringLiteral("mode");
                 else if (qobject_cast<QComboBox*>(widget)) type = QStringLiteral("combo");
                 else if (qobject_cast<QCheckBox*>(widget)) type = QStringLiteral("check");
-                else if (qobject_cast<QSlider*>(widget)) type = QStringLiteral("slider");
+                else if (qobject_cast<QSlider*>(widget)) {
+                    // A slider inside a UnitField is that field's second way of setting the value,
+                    // not a control of its own: the field is persisted under its binding id, and the
+                    // handle simply follows it. Only a page-level slider needs a key of its own.
+                    if (qobject_cast<UnitField*>(widget->parentWidget())) continue;
+                    type = QStringLiteral("slider");
+                }
                 else continue;
                 const QString id = widget->property("persistentStateKey").toString().trimmed();
                 QVERIFY2(!id.isEmpty(), qPrintable(QStringLiteral("%1: a %2 control has no persistentStateKey")
