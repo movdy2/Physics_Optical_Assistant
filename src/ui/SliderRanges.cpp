@@ -11,6 +11,7 @@ namespace {
 constexpr SliderSpec refractiveIndex{1.0, 2.5, 0.001, 3};       // air to flint glass
 constexpr SliderSpec sigmaIndex{0.0, 0.2, 0.001, 3};            // a fraction of n
 constexpr SliderSpec angleUnder90{0.0, 89.0, 0.1, 1};           // grazing is 90, and formulas divide by cos
+constexpr SliderSpec incidenceAngle{0.0, 89.9, 0.01, 2};       // refraction remains valid below grazing incidence
 constexpr SliderSpec angleTo90{0.0, 90.0, 0.1, 1};              // Malus: any relative axis angle
 constexpr SliderSpec sigmaAngle{0.0, 5.0, 0.01, 2};             // degrees
 constexpr SliderSpec focalLength{-200.0, 200.0, 0.1, 1};        // a concave lens has f < 0
@@ -43,7 +44,7 @@ constexpr Entry kTable[] = {
     // refraction & TIR
     {FI::refractiveIndex1, refractiveIndex},
     {FI::refractiveIndex2, refractiveIndex},
-    {FI::incidentAngle, angleUnder90},
+    {FI::incidentAngle, incidenceAngle},
     {FI::sigmaRefractiveIndex1, sigmaIndex},
     {FI::sigmaRefractiveIndex2, sigmaIndex},
     {FI::sigmaIncidentAngle, sigmaAngle},
