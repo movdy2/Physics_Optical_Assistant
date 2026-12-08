@@ -458,7 +458,7 @@ int main(int argc, char* argv[]) {
                     int line = 0;
                     QString english;
                     QString arabic;
-                    QList<QStringList> bannedWords;   // banned phrases, pre-tokenized
+                    QList<QList<QStringList>> bannedWords;   // banned phrases, pre-tokenized
                     QStringList bannedRaw;            // for messages
                     QList<QStringList> words;         // pre-tokenized glossary term
                 };
@@ -499,7 +499,7 @@ int main(int argc, char* argv[]) {
                         const QList<QStringList> words = arabicWords(form);
                         if (words.isEmpty()) continue;
                         term.bannedRaw << form;
-                        term.bannedWords << words;
+                        term.bannedWords.append(words);
                     }
                     terms.append(std::move(term));
                 }
