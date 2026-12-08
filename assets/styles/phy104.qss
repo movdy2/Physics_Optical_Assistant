@@ -1105,6 +1105,14 @@ QSlider#unitSlider::sub-page:horizontal {
     border-radius: 1px;
 }
 
+/* The unfilled part of the track, stated explicitly: the general slider rule above leaves
+   add-page unthemed, and an unthemed part takes the handle colour, which drew a bright bar across
+   the track behind the groove. */
+QSlider#unitSlider::add-page:horizontal {
+    background: transparent;
+    border: none;
+}
+
 QSlider#unitSlider::handle:horizontal {
     width: 10px;
     height: 10px;
@@ -1112,4 +1120,9 @@ QSlider#unitSlider::handle:horizontal {
     border-radius: 5px;
     border: none;
     background: @accentPrimary@;
+}
+
+QSlider#unitSlider:focus::handle:horizontal {
+    border: none;
+    background: @accentPrimaryHover@;
 }
