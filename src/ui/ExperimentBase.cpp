@@ -81,10 +81,6 @@ void ExperimentBase::bind(const QString& id, UnitField* field) {
     const SliderSpec spec = sliderSpecFor(id, &known);
     if (known) {
         field->setSlider(spec.minimum, spec.maximum, spec.step, spec.decimals);
-        // A slider already proves the value can be negative, so a field that can go below zero
-        // should say so in the box: "d₁ = -7.5000" reads wrong without the sign kept in view.
-        // Only raise the flag; showPlus(false) stays as the page's own choice.
-        if (spec.minimum < 0.0) field->setShowPlus(true);
         field->nameSliderFromField();
     }
     m_bindings.push_back({id, field, 0, false});

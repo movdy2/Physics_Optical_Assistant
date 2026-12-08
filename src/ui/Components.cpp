@@ -253,7 +253,9 @@ void UnitField::setSlider(double minimum, double maximum, double stepSize, int d
     m_sliderStep = stepSize;
     m_sliderDecimals = decimals;
     m_decimals = std::max(m_decimals, decimals);   // the slider's step is a floor on the precision
-    // A whole number of steps must cover the range, or the ends would be unreachable.
+    // The handle's number is the value divided by the step, so the slider's own range already
+    // carries the offset: a 380..780 nm field remembers the handle at 380, not at 0. A whole
+    // number of steps has to cover the range, or an end would be unreachable.
     const int low = static_cast<int>(std::lround(minimum / stepSize));
     const int high = static_cast<int>(std::lround(maximum / stepSize));
     m_slider->setRange(low, std::max(low, high));
