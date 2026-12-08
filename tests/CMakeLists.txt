@@ -62,7 +62,12 @@ if(TARGET phy104_ui)
     if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
         set(interaction_test_timeout 1800)
     endif()
+    # Qt gives every test function its own 300 s watchdog, and one function that crosses it aborts
+    # the whole binary — so a runner that is merely slow fails the suite without naming an assertion.
+    # That has happened twice on this suite (arabicInterfaceHasNoUnlistedUntranslatedLabels and
+    # chapterFilterIsLocalized, each at 301 s on a run where the same binary finished in 258 s).
+    # The CTest timeout above is the budget that matters; let a single slow function spend it.
     set_tests_properties(interaction_tests PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_test_timeout}000"
         TIMEOUT ${interaction_test_timeout})
 endif()
