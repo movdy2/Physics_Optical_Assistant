@@ -4,6 +4,7 @@
 
 #include <QHash>
 
+#include <iterator>
 
 namespace phy104 {
 namespace FI = FieldIds;
