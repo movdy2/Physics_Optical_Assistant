@@ -451,8 +451,10 @@ int main(int argc, char** argv) {
         // Dragging writes the box and reports through edited(), which a page connects once.
         int emissions = 0;
         QObject::connect(&after, &UnitField::edited, [&emissions] { ++emissions; });
-        after.slider()->setValue(500);                             // 500 nm, and the field shows 0 decimals
-        check(after.text() == QStringLiteral("500"), "dragging fills the box: " + after.text());
+        // The field keeps the precision its page gave it (one decimal here), and a slider step
+        // never costs it a digit: the box reads like any other value on that page.
+        after.slider()->setValue(500);
+        check(after.text() == QStringLiteral("500.0"), "dragging fills the box: " + after.text());
         check(emissions == 1, "a single move reports once, at once: " + QString::number(emissions));
 
         // A burst of moves is coalesced, but the last value is never dropped: wait for the window.
@@ -460,7 +462,7 @@ int main(int argc, char** argv) {
         QEventLoop loop;
         QTimer::singleShot(50, &loop, &QEventLoop::quit);
         loop.exec();
-        check(after.text() == QStringLiteral("560"), "the last value of a burst survives: " + after.text());
+        check(after.text() == QStringLiteral("560.0"), "the last value of a burst survives: " + after.text());
         check(emissions >= 2 && emissions <= 4, "a burst is coalesced: " + QString::number(emissions));
 
         // A step that does not divide the range must not make an end unreachable.

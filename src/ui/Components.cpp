@@ -252,7 +252,6 @@ void UnitField::setSlider(double minimum, double maximum, double stepSize, int d
     if (!m_slider) return;
     m_sliderStep = stepSize;
     m_sliderDecimals = decimals;
-    m_decimals = std::max(m_decimals, decimals);   // the slider's step is a floor on the precision
     // The handle's number is the value divided by the step, so the slider's own range already
     // carries the offset: a 380..780 nm field remembers the handle at 380, not at 0. A whole
     // number of steps has to cover the range, or an end would be unreachable.
@@ -312,7 +311,7 @@ void UnitField::applySliderValue(int ticks) {
     // field reports immediately, then at most once per 16 ms, and a trailing timer delivers the
     // final value so letting go of the handle is never lost.
     const double v = ticks * m_sliderStep;
-    setValue(v, std::max(m_decimals, m_sliderDecimals));
+    setValue(v, std::max(m_decimals, m_sliderDecimals));   // never lose a digit the step can produce
     if (m_sliderEmitTimer->isActive()) { m_sliderEmitPending = true; return; }
     emit edited();
     m_sliderEmitTimer->start();
