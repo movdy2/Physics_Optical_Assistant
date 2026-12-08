@@ -101,7 +101,9 @@
 #include <QTextStream>
 #include <QToolButton>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <numbers>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -2174,6 +2176,69 @@ private slots:
         goTo(m_app->newton);
         QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton, 1), QString("3.0984 mm"), 1500);
     }
+    void refractionRayDragKeepsArabicRtlControlsInSync() {
+        chooseLanguage(UiLanguage::Arabic);
+        goTo(m_app->refraction);
+        auto* page = m_app->refraction;
+        click(findControl(page, "resetParameters"));
+
+        auto thetaControls = [page]() {
+            UnitField* field = nullptr;
+            QSlider* slider = nullptr;
+            for (UnitField* candidate : page->findChildren<UnitField*>()) {
+                QSlider* candidateSlider = candidate->slider();
+                if (candidateSlider && candidateSlider->maximum() == 8990) {
+                    field = candidate;
+                    slider = candidateSlider;
+                    break;
+                }
+            }
+            return std::pair{field, slider};
+        };
+        const auto dragIncidentRay = [](QWidget* canvas, QPointF pivot, double rayLength, double startAngle, double targetAngle) {
+            const auto pointAt = [pivot, rayLength](double angleDegrees) {
+                const double radians = angleDegrees * std::numbers::pi / 180.0;
+                return (pivot + QPointF(-std::sin(radians), -std::cos(radians)) * rayLength).toPoint();
+            };
+            const QPoint press = pointAt(startAngle);
+            const QPoint target = pointAt(targetAngle);
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
+            QTest::mouseMove(canvas, target);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, target);
+            QApplication::processEvents();
+        };
+
+        auto* refractionCanvas = page->findChild<RefractionCanvas*>();
+        QVERIFY(refractionCanvas);
+        QCOMPARE(refractionCanvas->layoutDirection(), Qt::RightToLeft);
+        const auto [thetaField, thetaSlider] = thetaControls();
+        QVERIFY(thetaField && thetaSlider);
+        QCOMPARE(thetaField->value(), 30.0);
+        const QPointF refractionPivot(refractionCanvas->width() / 2.0 + 10.0,
+                                      refractionCanvas->height() * 0.47 * 0.52);
+        const double refractionLength = std::min(82.0, refractionCanvas->height() * 0.47 * 0.46);
+        dragIncidentRay(refractionCanvas, refractionPivot, refractionLength * 0.85, 30.0, 40.0);
+        QVERIFY2(std::fabs(thetaField->value() - 40.0) < 1.0,
+                 qPrintable(QStringLiteral("Arabic Refraction drag did not update θ₁: ") + thetaField->text()));
+        QCOMPARE(thetaSlider->value(), qRound(thetaField->value() * 100.0));
+
+        auto* modes = page->findChild<ModeTabs*>();
+        QVERIFY(modes);
+        modes->setCurrent(1, true);
+        QApplication::processEvents();
+        auto* tirCanvas = page->findChild<TirCanvas*>();
+        QVERIFY(tirCanvas);
+        QCOMPARE(tirCanvas->layoutDirection(), Qt::RightToLeft);
+        QTRY_COMPARE_WITH_TIMEOUT(thetaField->value(), 50.0, 1000);
+        const QPointF tirPivot(tirCanvas->width() / 2.0 - 6.0, tirCanvas->height() * 0.58);
+        const double tirLength = std::min(tirCanvas->height() * 0.50, tirCanvas->width() * 0.34);
+        dragIncidentRay(tirCanvas, tirPivot, tirLength * 0.85, 50.0, 35.0);
+        QVERIFY2(std::fabs(thetaField->value() - 35.0) < 1.0,
+                 qPrintable(QStringLiteral("Arabic TIR drag did not update θ₁: ") + thetaField->text()));
+        QCOMPARE(thetaSlider->value(), qRound(thetaField->value() * 100.0));
+        chooseLanguage(UiLanguage::English);
+    }
+
     void secondTabsAndDropdownsDriveTheDiagram() {
         const auto waitForBigValue = [](QWidget* page, const QString& expected, int timeoutMs = 1500) {
             QElapsedTimer timer;
