@@ -120,12 +120,19 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     // still in English, because click() matches the visible label and the labels are translated.
     window.setCurrentPage(2);
     click(application.lenses, "Mirror");
+    // setScreenshotLanguage returns to the dashboard, so the page is restored afterwards. The mode
+    // is re-selected too: it was clicked while the labels were still English, and the toggle's
+    // label is translated by the time the shot is taken.
     setScreenshotLanguage(UiLanguage::Arabic);
+    window.setCurrentPage(2);
+    click(application.lenses, "Mirror");
     grab("state_mirror_arabic");
     setScreenshotLanguage(UiLanguage::English);
     window.setCurrentPage(2);
     click(application.lenses, "Thin lens");
     setScreenshotLanguage(UiLanguage::Arabic);
+    window.setCurrentPage(2);
+    click(application.lenses, "Thin lens");
     window.setCurrentPage(window.indexOf(application.thickLens));
     grab("new_thick_lens_arabic");
     window.setCurrentPage(window.indexOf(application.michelson));
