@@ -251,6 +251,8 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     connect(m_n1, &UnitField::edited, this, [this] { onIndexEdited(m_med1, m_n1); });
     connect(m_n2, &UnitField::edited, this, [this] { onIndexEdited(m_med2, m_n2); });
     connect(m_theta, &UnitField::edited, this, [this] { apply(false); });
+    connect(m_canvas, &RefractionCanvas::incidenceAngleChanged, this, &RefractionPage::setIncidenceAngleFromDiagram);
+    connect(m_tirCanvas, &TirCanvas::incidenceAngleChanged, this, &RefractionPage::setIncidenceAngleFromDiagram);
     for (auto* field : {m_sigmaN1, m_sigmaN2, m_sigmaTheta}) connect(field, &UnitField::edited, this, [this] { apply(false); });
     connect(m_mode, &ModeTabs::currentChanged, this, [this] {
         const bool tir = m_mode->current() == 1;
@@ -288,6 +290,12 @@ void RefractionPage::onIndexEdited(QComboBox* combo, UnitField* field) {
     const double v = field->value(&ok);
     const auto* m = m_ctx->presets.findMedium(combo->currentData().toString().toStdString());
     if (ok && (!m || std::fabs(m->n - v) > 1e-9)) combo->setCurrentIndex(combo->count() - 1);    // "Custom"
+    apply(false);
+}
+
+void RefractionPage::setIncidenceAngleFromDiagram(double angleDegrees) {
+    // Keep diagram edits on the exact UnitField -> apply path used by numeric and slider edits.
+    m_theta->setValue(std::clamp(angleDegrees, 0.0, 89.9), 2);
     apply(false);
 }
 
