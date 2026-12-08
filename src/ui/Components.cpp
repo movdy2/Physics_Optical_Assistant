@@ -265,7 +265,7 @@ void UnitField::setSlider(double minimum, double maximum, double stepSize, int d
     // The value may already be set: setValue() ran before setSlider(), which is the other order
     // pages tend to use. Adopt it rather than letting the handle snap to the middle of the range.
     bool ok = false;
-    const double current = value(&ok);
+    value(&ok);
     if (ok) syncSliderFromValue();
     else m_slider->setValue(0);
 
