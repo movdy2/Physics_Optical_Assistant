@@ -4,6 +4,7 @@
 
 #include <QHash>
 
+
 namespace phy104 {
 namespace FI = FieldIds;
 
@@ -126,7 +127,7 @@ constexpr Entry kTable[] = {
 std::optional<SliderSpec> sliderSpecFor(const QString& fieldId) {
     static const QHash<QString, SliderSpec> table = [] {
         QHash<QString, SliderSpec> map;
-        map.reserve(std::size(kTable));
+        map.reserve(static_cast<qsizetype>(std::size(kTable)));
         for (const Entry& entry : kTable) map.insert(QLatin1String(entry.id), entry.spec);
         return map;
     }();
