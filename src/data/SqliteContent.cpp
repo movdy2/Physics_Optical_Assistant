@@ -58,67 +58,66 @@ SqliteContentDatabase::SqliteContentDatabase(QString path)
         if (m_database.isValid()) m_database.close();
         m_database = QSqlDatabase();
         QSqlDatabase::removeDatabase(m_connectionName);
-        return false;
     };
 
     if (!QFileInfo::exists(m_path))
-        return void(fail(QStringLiteral("Content database is missing: %1").arg(m_path)));
+        { fail(QStringLiteral("Content database is missing: %1").arg(m_path)); return; }
 
     m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), m_connectionName);
     m_database.setDatabaseName(m_path);
     m_database.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));   // best effort; query_only below enforces it either way
     if (!m_database.open())
-        return void(fail(m_database.lastError().text()));
+        { fail(m_database.lastError().text()); return; }
 
     QString error;
     if (!execute(m_database, QStringLiteral("PRAGMA query_only = ON"), &error))
-        return void(fail(QStringLiteral("Could not make the content database read-only: %1").arg(error)));
+        { fail(QStringLiteral("Could not make the content database read-only: %1").arg(error)); return; }
     {
         QSqlQuery integrity(m_database);
         if (!integrity.exec(QStringLiteral("PRAGMA quick_check")) || !integrity.next() ||
             integrity.value(0).toString() != QStringLiteral("ok")) {
             const QString detail = integrity.lastError().isValid()
                 ? integrity.lastError().text() : QStringLiteral("SQLite quick_check reported database corruption.");
-            return void(fail(detail));
+            { fail(detail); return; }
         }
     }
     {
         QSqlQuery id(m_database);
         if (!id.exec(QStringLiteral("PRAGMA application_id")) || !id.next())
-            return void(fail(QStringLiteral("Could not read the content database identity.")));
+            { fail(QStringLiteral("Could not read the content database identity.")); return; }
         if (id.value(0).toInt() != kContentApplicationId)
-            return void(fail(QStringLiteral("%1 is not a PHY104 content database. "
-                                            "The file may be user_data.sqlite3 or a database of another application.").arg(m_path)));
+            { fail(QStringLiteral("%1 is not a PHY104 content database. "
+                                            "The file may be user_data.sqlite3 or a database of another application.").arg(m_path)); return; }
     }
     {
         QSqlQuery version(m_database);
         if (!version.exec(QStringLiteral("PRAGMA user_version")) || !version.next())
-            return void(fail(QStringLiteral("Could not read the content database version.")));
+            { fail(QStringLiteral("Could not read the content database version.")); return; }
         const int userVersion = version.value(0).toInt();
         if (userVersion > kContentUserVersion)
-            return void(fail(QStringLiteral("The content database was created by a newer application version.")));
+            { fail(QStringLiteral("The content database was created by a newer application version.")); return; }
         if (userVersion != kContentUserVersion)
-            return void(fail(QStringLiteral("The content database has no schema version; it is damaged or was not created by PHY104.")));
+            { fail(QStringLiteral("The content database has no schema version; it is damaged or was not created by PHY104.")); return; }
     }
     {
         std::set<std::string> tables;
         QSqlQuery master(m_database);
         if (!master.exec(QStringLiteral("SELECT name FROM sqlite_master WHERE type = 'table'")))
-            return void(fail(master.lastError().text()));
+            { fail(master.lastError().text()); return; }
         while (master.next()) tables.insert(master.value(0).toString().toStdString());
         std::ostringstream missing;
         for (const char* table : kContentTables)
             if (tables.find(table) == tables.end()) missing << (missing.tellp() == 0 ? "" : ", ") << table;
         const std::string absent = missing.str();
         if (!absent.empty())
-            return void(fail(QStringLiteral("The content database is damaged: missing table(s) %1.").arg(QString::fromStdString(absent))));
+            { fail(QStringLiteral("The content database is damaged: missing table(s) %1.").arg(QString::fromStdString(absent))); return; }
     }
     {
         QSqlQuery foreignKeys(m_database);
         if (!foreignKeys.exec(QStringLiteral("PRAGMA foreign_key_check")))
-            return void(fail(foreignKeys.lastError().text()));
+            { fail(foreignKeys.lastError().text()); return; }
         if (foreignKeys.next())
-            return void(fail(QStringLiteral("The content database failed the SQLite foreign-key check; a table references missing rows.")));
+            { fail(QStringLiteral("The content database failed the SQLite foreign-key check; a table references missing rows.")); return; }
     }
     m_ready = true;
 }
