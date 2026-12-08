@@ -358,7 +358,7 @@
   "No solution found": "لم يُعثر على حل",
   "Formula '%1' must contain exactly one '='.": "يجب أن تحتوي المعادلة '%1' على علامة '=' واحدة بالضبط.",
   "Formula '%1': equation must contain exactly one '='": "المعادلة '%1': يجب أن تحتوي على علامة '=' واحدة بالضبط.",
-  "Variable '%1' (formula %2) is missing from variables.json": "المتغير '%1' (في المعادلة %2) غير موجود في variables.json.",
+  "Variable '%1' (formula %2) is missing from the content database": "المتغير '%1' (في المعادلة %2) غير موجود في قاعدة بيانات المحتوى.",
   "Missing ')'": "قوس الإغلاق ')' مفقود.",
   "Division by zero": "قسمة على صفر.",
   "Unexpected end of expression": "نهاية غير متوقعة للتعبير.",

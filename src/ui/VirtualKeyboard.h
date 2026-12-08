@@ -9,7 +9,7 @@ class QLineEdit;
 
 namespace phy104 {
 
-/// Keyboard built from keyboard.json (groups of keys). Buttons never take focus, so the
+/// Keyboard built from the content database (groups of keys). Buttons never take focus, so the
 /// QLineEdit the user was typing in keeps the cursor. The widget remembers the last
 /// focused QLineEdit (QApplication::focusChanged) and inserts text there.
 class VirtualKeyboard : public QWidget {

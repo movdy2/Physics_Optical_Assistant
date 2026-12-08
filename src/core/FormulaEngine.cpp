@@ -28,7 +28,7 @@ FormulaEngine::FormulaEngine(std::unique_ptr<IFormulaRepository> formulaRepo,
             } else {
                 var.id = var.display = var.name = id;
                 m_warnings.push_back(std::string("Variable '") + id + std::string("' (formula ") + formula.id +
-                                     ") is missing from variables.json");
+                                     ") is missing from the content database");
             }
             const auto c = constants.find(id);                 // c, epsilon0, mu0 -> pre-filled
             if (c != constants.end()) {
