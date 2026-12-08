@@ -9,10 +9,13 @@
 #include "data/BundledContent.h"
 #include "LatexRenderer.h"
 #include "SliderRanges.h"
+#include "SqliteSettings.h"
 #include "SvgDiagramView.h"
 #include "ThemeManager.h"
 
 #include <QApplication>
+#include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QColor>
 #include <QDir>
 #include <QFile>
@@ -38,6 +41,18 @@ static void check(bool ok, const QString& what) {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    // A theme reads and writes the preference store, so point it at this run's own directory
+    // instead of the user's real one (the interaction suite does the same).
+    QStandardPaths::setTestModeEnabled(true);
+    QTemporaryDir preferences;
+    if (!preferences.isValid()) { std::cerr << "could not create a preferences directory\n"; return 1; }
+    SqliteSettings::setDatabasePath(preferences.filePath(QStringLiteral("preferences.sqlite3")));
+    SqliteSettings::setLegacySettingsPath(preferences.filePath(QStringLiteral("legacy.ini")));
+    QString preferencesError;
+    if (!SqliteSettings::initialize(&preferencesError)) {
+        std::cerr << "could not open preferences: " << preferencesError.toStdString() << "\n";
+        return 1;
+    }
     const QString data = DATA_DIR;
     SqliteContentDatabase content(data + "/content.sqlite3");
     if (!content.isReady()) { std::cerr << "content database did not open: " << content.errorString().toStdString() << "\n"; return 1; }
@@ -127,6 +142,22 @@ int main(int argc, char** argv) {
     check(nordDark.text.isValid() && nordDark.accentPrimary.isValid() && nordLight.text.isValid() &&
               nordLight.accentPrimary.isValid() && nordDark.okDot.isValid() && nordLight.badDot.isValid(),
           "Nord palettes define text, accents and semantic status colors");
+    // ---- the theme is applied in an order the application can rely on ----
+    // A theme resolves only against the bundled catalog, which App fills from the content database.
+    // main() used to apply the theme before that, so nothing matched: ThemeManager fell back to a
+    // theme it could not load either, persisted that guess, and built a style sheet whose @tokens@
+    // never resolved. Qt drops such a sheet, so the window came up colourless. App now applies the
+    // theme itself, immediately after registerBundledContent(); this checks that order directly.
+    {
+        ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
+        const Theme resolved = ThemeManager::instance().theme();
+        check(resolved.bg.isValid() && resolved.text.isValid() && resolved.accentPrimary.isValid(),
+              "a theme resolves once the bundled catalog has been registered");
+        const QString sheet = app.styleSheet();
+        check(!sheet.isEmpty() && !sheet.contains(QLatin1Char('@')),
+              "the style sheet the window receives has every theme token filled in");
+    }
+
     QString themeDataError;
     check(ThemeManager::validateThemeData(&themeDataError),
           QString("all bundled theme data validates: ") + themeDataError);
