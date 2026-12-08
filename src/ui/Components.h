@@ -59,9 +59,6 @@ public:
     /// set before the range is adopted, and setValue() afterwards keeps the handle in step.
     void setSlider(double minimum, double maximum, double step, int decimals);
     bool hasSlider() const { return m_sliderReady; }
-    /// Re-copy the field's accessible name and tool tip onto its slider. Pages set the caption
-    /// after construct(), so the slider would otherwise stay unnamed.
-    void nameSliderFromField();
     QSlider* slider() const { return m_slider; }
     void setShowPlus(bool on) { m_plus = on; }
     bool showsPlus() const { return m_plus; }          // "+30.00" for signed quantities
@@ -76,12 +73,14 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void showEvent(QShowEvent* event) override;     // gives the slider its accessible name last
 
 private:
     void repolish();
     void step(int direction);
     void syncSliderFromValue();
     void applySliderValue(int ticks);
+    void nameSlider();
 
     QLineEdit* m_edit;
     QFrame* m_shell;
@@ -92,7 +91,6 @@ private:
     QSlider* m_slider = nullptr;
     bool m_sliderReady = false;      // set by setSlider(): true once a range is in force
     double m_sliderStep = 0.01;
-    int m_sliderDecimals = 2;
     QTimer* m_sliderEmitTimer = nullptr;     // coalesces the edits a drag produces
     bool m_sliderEmitPending = false;        // a value arrived inside the open window
     bool m_spinnerOn = false;
