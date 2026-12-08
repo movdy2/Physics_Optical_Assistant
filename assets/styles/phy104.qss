@@ -1090,4 +1090,3 @@ QCheckBox:focus::indicator {
 QSlider:focus::handle:horizontal {
     border: 2px solid @accentPrimaryHover@;
 }
-
