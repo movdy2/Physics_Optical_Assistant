@@ -275,7 +275,8 @@ private slots:
         SqliteSettings::setLegacySettingsPath(m_tmp->filePath(QStringLiteral("legacy-preferences.ini")));
         LanguageManager::instance().setLanguage(UiLanguage::English);
         ThemeManager::setUiScaleMode(QStringLiteral("auto"));
-        ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
+        // No theme call here: App applies it once it has registered the bundled catalog, which is
+        // the only point where the id can resolve. Applying one earlier is a silent no-op.
         m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         win().resize(1280, 800);
         win().show();

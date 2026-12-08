@@ -246,6 +246,16 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
         id = QStringLiteral("gruvbox-dark");
         m_theme = loadThemeData(id);
     }
+    // The catalog is empty until App has copied the bundled themes out of the content database, and
+    // then nothing resolves -- not even the Gruvbox fallback above. Two things go wrong if that is
+    // ignored: the style sheet keeps its @tokens@ and Qt drops the whole sheet, leaving a colourless
+    // window, and writing the fallback id would overwrite the user's choice with a guess. So keep
+    // the current appearance and remember nothing.
+    if (!m_theme.bg.isValid()) {
+        qWarning("ThemeManager: no theme is available yet; keeping the current appearance");
+        return;
+    }
+    // Persist only a theme that actually resolved: this is where the user's choice is remembered.
     {
         IPreferences& settings = preferences();
         const auto transaction = settings.transaction();   // the theme and its dark flag are written together
