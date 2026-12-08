@@ -2,30 +2,32 @@
 
 #include "FieldIds.h"
 
+#include <QHash>
+
+
 namespace phy104 {
 namespace FI = FieldIds;
 
 namespace {
-// Each entry says what the quantity is, because the number alone stops being obvious a month
-// later: 380..780 is the visible band in nm, and 0..0.001 is a mirror movement in mm.
+// Each entry says what the quantity is and, where it is not obvious, the unit the page measures
+// it in: the same "0.2" means 0.2 cm for a focal length and 0.2 for a refractive index.
 constexpr SliderSpec refractiveIndex{1.0, 2.5, 0.001, 3};       // air to flint glass
 constexpr SliderSpec sigmaIndex{0.0, 0.2, 0.001, 3};            // a fraction of n
-constexpr SliderSpec angleUnder90{0.0, 89.0, 0.1, 1};           // grazing is 90, and formulas divide by cos
-constexpr SliderSpec incidenceAngle{0.0, 89.9, 0.01, 2};       // refraction remains valid below grazing incidence
 constexpr SliderSpec angleTo90{0.0, 90.0, 0.1, 1};              // Malus: any relative axis angle
 constexpr SliderSpec sigmaAngle{0.0, 5.0, 0.01, 2};             // degrees
 constexpr SliderSpec focalLength{-200.0, 200.0, 0.1, 1};        // a concave lens has f < 0
 constexpr SliderSpec imageDistance{-100.0, 100.0, 0.1, 1};      // virtual images are negative
-constexpr SliderSpec positiveLength{0.0, 100.0, 0.1, 1};        // a thickness or a diameter cannot be negative
+constexpr SliderSpec positiveLength{0.0, 100.0, 0.1, 1};        // a thickness is never negative
 constexpr SliderSpec objectHeight{-10.0, 10.0, 0.1, 1};         // upright or inverted
 constexpr SliderSpec sigmaLength{0.0, 0.2, 0.001, 3};           // cm
 constexpr SliderSpec radiusOfCurvature{0.01, 10.0, 0.001, 3};   // m
 constexpr SliderSpec wavelength{380.0, 780.0, 1.0, 0};          // the visible band, in nm
-constexpr SliderSpec optionalWavelength{0.0, 780.0, 1.0, 0};    // 0 means "off", so 0 has to be reachable
+constexpr SliderSpec optionalWavelength{0.0, 780.0, 1.0, 0};    // 0 means off, so 0 must stay reachable
 constexpr SliderSpec sigmaWavelength{0.0, 2.0, 0.001, 3};       // nm
 constexpr SliderSpec slitSeparation{0.01, 5.0, 0.001, 3};       // mm
 constexpr SliderSpec screenDistance{0.05, 10.0, 0.01, 2};       // m
-constexpr SliderSpec sigmaScreen{0.0, 2.0, 0.001, 3};           // mm or m, both are small
+constexpr SliderSpec sigmaSlitGap{0.0, 0.5, 0.001, 3};          // mm, one fringe spacing
+constexpr SliderSpec sigmaDistance{0.0, 0.5, 0.001, 3};         // m, the screen distance
 constexpr SliderSpec order{-20.0, 20.0, 1.0, 0};                // signed, integer
 constexpr SliderSpec positiveOrder{0.0, 50.0, 1.0, 0};          // Newton's rings count upwards
 constexpr SliderSpec slitWidth{0.0, 0.5, 0.001, 3};             // mm
@@ -79,8 +81,8 @@ constexpr Entry kTable[] = {
     {FI::gratingLambda2, optionalWavelength},     // 0 leaves the second wavelength switched off
     {FI::illuminatedSlits, illuminatedSlits},
     {FI::intensityRatio, ratio},
-    {FI::sigmaSlitSeparation, sigmaScreen},
-    {FI::sigmaScreenDistance, sigmaScreen},
+    {FI::sigmaSlitSeparation, sigmaSlitGap},
+    {FI::sigmaScreenDistance, sigmaDistance},
 
     // thin film
     {FI::filmSubstrateIndex, refractiveIndex},
@@ -121,15 +123,15 @@ constexpr Entry kTable[] = {
 };
 } // namespace
 
-SliderSpec sliderSpecFor(const QString& fieldId, bool* found) {
-    for (const Entry& entry : kTable) {
-        if (fieldId == QLatin1String(entry.id)) {
-            if (found) *found = true;
-            return entry.spec;
-        }
-    }
-    if (found) *found = false;
-    return SliderSpec{};
+std::optional<SliderSpec> sliderSpecFor(const QString& fieldId) {
+    static const QHash<QString, SliderSpec> table = [] {
+        QHash<QString, SliderSpec> map;
+        map.reserve(static_cast<qsizetype>(std::size(kTable)));
+        for (const Entry& entry : kTable) map.insert(QLatin1String(entry.id), entry.spec);
+        return map;
+    }();
+    const auto it = table.constFind(fieldId);
+    return it == table.constEnd() ? std::nullopt : std::optional<SliderSpec>(*it);
 }
 
 } // namespace phy104
