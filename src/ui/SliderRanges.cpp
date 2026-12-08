@@ -2,6 +2,8 @@
 
 #include "FieldIds.h"
 
+#include <QHash>
+
 namespace phy104 {
 namespace FI = FieldIds;
 
