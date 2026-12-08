@@ -116,7 +116,7 @@ int main(int argc, char* argv[]) {
                 expectContent(id.exec(QStringLiteral("PRAGMA application_id")) && id.next() && id.value(0).toInt() == 0x50485943,
                               "content database carries the PHYC application id");
                 QSqlQuery version(check);
-                expectContent(version.exec(QStringLiteral("PRAGMA user_version")) && version.next() && version.value(0).toInt() == 1,
+                expectContent(version.exec(QStringLiteral("PRAGMA user_version")) && version.next() && version.value(0).toInt() == 2,
                               "content database is schema version 2");
                 QSqlQuery foreignKeys(check);
                 expectContent(foreignKeys.exec(QStringLiteral("PRAGMA foreign_key_check")) && !foreignKeys.next(),
