@@ -3,7 +3,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
-add_subdirectory(data)          # defines the phy104_data library (JSON repositories)
+add_subdirectory(data)          # defines the phy104_data library (SQLite stores: bundled content + user state)
 
 set(PHY104_UI_SOURCES
     ui/BasePage.ui ui/CalculatorKeypad.ui ui/ConstantsPage.ui ui/DashboardActivity.ui ui/DashboardPage.ui ui/DashboardTools.ui ui/DiagramsPage.ui ui/ExportPage.ui ui/MainWindow.ui ui/MathSolverPage.ui ui/ModeTabs.ui ui/NotesPage.ui ui/NoticeCard.ui ui/Panel.ui ui/RegisterView.ui ui/ReportPage.ui ui/ResultCard.ui ui/StudyHubPage.ui ui/UnitField.ui
@@ -24,7 +24,7 @@ add_executable(PHY104OpticalAssistant main.cpp ../assets/assets.qrc)
 target_link_libraries(PHY104OpticalAssistant PRIVATE phy104_ui)      # version.h comes from phy104_core's include path
 phy104_enable_warnings(PHY104OpticalAssistant STRICT)
 
-# Install the app beside its built-in data: main.cpp resolves data/ from the executable directory.
+# Install the app beside its built-in content: main.cpp resolves data/content.sqlite3 from the executable directory.
 install(TARGETS PHY104OpticalAssistant RUNTIME DESTINATION bin)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/data DESTINATION bin)
 install(FILES ${CMAKE_SOURCE_DIR}/packaging/linux/phy104-optical-assistant.desktop
@@ -32,7 +32,7 @@ install(FILES ${CMAKE_SOURCE_DIR}/packaging/linux/phy104-optical-assistant.deskt
 install(FILES ${CMAKE_SOURCE_DIR}/assets/icons/aperture.svg
         DESTINATION share/icons/hicolor/scalable/apps RENAME phy104-optical-assistant.svg)
 
-# Copy the JSON database next to the executable
+# Copy the content database next to the executable
 add_custom_command(TARGET PHY104OpticalAssistant POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_SOURCE_DIR}/data $<TARGET_FILE_DIR:PHY104OpticalAssistant>/data)
