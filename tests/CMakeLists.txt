@@ -1,18 +1,5 @@
-# Translation catalog drift: assets/i18n/ar.json must be what tools/i18n/build_catalog.lua generates
-# from assets/i18n/src/*.json, and no catalog key may be left without a reference in the sources.
-# Lua 5.3 or newer is needed for this check only; the application build never runs the generator.
-# The script uses the standard library alone, so a plain interpreter is enough.
-find_program(PHY104_LUA_EXECUTABLE NAMES lua5.4 lua54 lua5.3 lua53 lua)
-if(PHY104_LUA_EXECUTABLE)
-    add_test(NAME i18n_catalog_drift
-             COMMAND ${PHY104_LUA_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/i18n/build_catalog.lua --check)
-    # Arabic terminology: the catalog sources must use the terms of docs/ARABIC_GLOSSARY.md and none
-    # of the forms its "Avoid" column lists.
-    add_test(NAME i18n_glossary_terms
-             COMMAND ${PHY104_LUA_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/i18n/check_glossary.lua)
-else()
-    message(STATUS "Lua not found: the i18n_catalog_drift and i18n_glossary_terms tests are not registered")
-endif()
+# The Arabic catalog ships in data/content.sqlite3 (translations table); data_tests holds every
+# catalog, glossary and theme invariant. There is no generator to run anymore.
 
 add_executable(test_core test_core.cpp)
 target_link_libraries(test_core PRIVATE phy104_core)
@@ -43,7 +30,7 @@ if(TARGET phy104_ui)
     target_link_libraries(test_ui PRIVATE phy104_ui)
     phy104_enable_warnings(test_ui)
     target_compile_definitions(test_ui PRIVATE
-        DATA_DIR="${CMAKE_SOURCE_DIR}/data" ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+        DATA_DIR="${CMAKE_SOURCE_DIR}/data" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME ui_tests COMMAND test_ui)
     set_tests_properties(ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

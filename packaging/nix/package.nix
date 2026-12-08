@@ -7,7 +7,8 @@
   copyDesktopItems,
   makeDesktopItem,
 }: let
-  metaData = builtins.fromJSON (builtins.readFile ../../version.json);
+  # version/name/description live in data/content.sqlite3 (meta table); this file is the copy Nix can import.
+  metaData = import ./version.nix;
 in
   stdenv.mkDerivation (finalAttrs: {
     pname = "physics-optical-assistant";
@@ -18,6 +19,7 @@ in
     nativeBuildInputs = [
       cmake
       ninja
+      sqlite # CMake reads the release metadata from data/content.sqlite3 at configure time
       qt6.wrapQtAppsHook
       copyDesktopItems
     ];

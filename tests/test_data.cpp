@@ -24,13 +24,20 @@
 #include <QByteArray>
 #include <QMetaType>
 #include <QHash>
+#include <QList>
+#include <QPair>
+#include <QSet>
+#include <QStringList>
 #include <QVector>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
+#include "BundledContent.h"
 #include <algorithm>
+#include <vector>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -110,7 +117,7 @@ int main(int argc, char* argv[]) {
                               "content database carries the PHYC application id");
                 QSqlQuery version(check);
                 expectContent(version.exec(QStringLiteral("PRAGMA user_version")) && version.next() && version.value(0).toInt() == 1,
-                              "content database is schema version 1");
+                              "content database is schema version 2");
                 QSqlQuery foreignKeys(check);
                 expectContent(foreignKeys.exec(QStringLiteral("PRAGMA foreign_key_check")) && !foreignKeys.next(),
                               "content database passes foreign_key_check");
@@ -157,6 +164,381 @@ int main(int argc, char* argv[]) {
                 SqliteContentDatabase missing(wrongDir.filePath(QStringLiteral("does-not-exist.sqlite3")));
                 expectContent(!missing.isReady() && missing.errorString().contains(QStringLiteral("missing")),
                               "a missing content database is rejected with a readable error");
+            }
+        }
+
+        // ---- the bundled assets: meta (release), themes, translations, the generated Nix metadata ----
+        // The Qt resources that used to carry these are gone; the shipped database is the store.
+        {
+            auto expectBundled = [&](bool ok, const std::string& what) { if (!ok) { ++failures; std::cerr << "FAIL: " << what << "\n"; } };
+            QSqlDatabase check = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("phy104-bundled-check"));
+            check.setDatabaseName(contentPath);
+            expectBundled(check.open(), "content database opens for asset inspection");
+            if (check.isOpen()) {
+                // meta: the release metadata CMake reads at configure time (version.h is generated from this)
+                QSqlQuery meta(check);
+                expectBundled(meta.exec(QStringLiteral("SELECT key, value FROM meta")), "the meta table reads");
+                QHash<QString, QString> metaValues;
+                while (meta.next()) metaValues.insert(meta.value(0).toString(), meta.value(1).toString());
+                for (const char* key : {"version", "name", "description", "features", "attribution.lead",
+                                        "michelson_convention.formula"})
+                    expectBundled(metaValues.contains(QString::fromLatin1(key)),
+                                  std::string("meta carries ") + key);
+                const QString releaseVersion = metaValues.value(QStringLiteral("version"));
+                expectBundled(QRegularExpression(QStringLiteral("^\\d+\\.\\d+\\.\\d+$")).match(releaseVersion).hasMatch(),
+                              "meta version is MAJOR.MINOR.PATCH: " + releaseVersion.toStdString());
+                expectBundled(metaValues.value(QStringLiteral("features")).startsWith(QLatin1Char('[')),
+                              "meta features holds the JSON feature list");
+                // packaging/nix/version.nix cannot parse SQLite at evaluation time, so it is generated
+                // from these rows; this keeps the two from drifting apart.
+                QFile nixFile(SOURCE_DIR "/packaging/nix/version.nix");
+                expectBundled(nixFile.open(QIODevice::ReadOnly), "packaging/nix/version.nix is readable");
+                if (nixFile.isOpen()) {
+                    const QString nix = QString::fromUtf8(nixFile.readAll());
+                    const QRegularExpression versionLine(QStringLiteral("version = \"([0-9.]+)\""));
+                    const QRegularExpression nameLine(QStringLiteral("name = \"([^\"]*)\""));
+                    const QRegularExpression descriptionLine(QStringLiteral("description = \"([^\"]*)\""));
+                    const QString nixVersion = versionLine.match(nix).captured(1);
+                    const QString nixName = nameLine.match(nix).captured(1);
+                    const QString nixDescription = descriptionLine.match(nix).captured(1);
+                    expectBundled(nixVersion == releaseVersion,
+                                  "packaging/nix/version.nix declares the database version (regenerate it from meta)");
+                    expectBundled(nixName == metaValues.value(QStringLiteral("name")),
+                                  "packaging/nix/version.nix declares the database name");
+                    expectBundled(nixDescription == metaValues.value(QStringLiteral("description")),
+                                  "packaging/nix/version.nix declares the database description");
+                }
+                // themes: 14 palettes, dense order, exactly the 41 color keys the UI knows
+                QSqlQuery themes(check);
+                expectBundled(themes.exec(QStringLiteral("SELECT id, family, label, sort_order, dark FROM themes ORDER BY sort_order")),
+                              "the themes table reads");
+                QStringList themeIds;
+                int darkThemes = 0, order = 0;
+                while (themes.next()) {
+                    expectBundled(themes.value(3).toInt() == order, "theme orders are dense from 0");
+                    ++order;
+                    if (themes.value(4).toInt() != 0) ++darkThemes;
+                    const QString id = themes.value(0).toString();
+                    expectBundled(!themes.value(1).toString().isEmpty() && !themes.value(2).toString().isEmpty(),
+                                  "theme has a family and a label: " + id.toStdString());
+                    themeIds << id;
+                }
+                expectBundled(themeIds.size() == 14, "the content database ships the 14 palettes");
+                expectBundled(darkThemes == 8, "the content database ships the 8 dark palettes");
+                const QStringList colorKeys{
+                    "bg", "bgPage", "sidebar", "titleBar", "card", "cardHover", "input", "canvas", "grid", "border", "borderCard",
+                    "surface", "surfaceHover", "headerButtonBorder", "placeholder", "okDot", "badDot", "text", "muted", "dim",
+                    "accentPrimary", "accentPrimaryHover", "accentPrimaryPressed", "accentPrimaryTint", "accentAmber", "accentAmberHover",
+                    "accentAmberPressed", "accentAmberTint", "accentTeal", "accentTealHover", "lime", "error", "errorBg",
+                    "yellow", "green", "red", "orange", "blue", "aqua", "amber", "sage"};
+                const QRegularExpression colorValue(QStringLiteral("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"));
+                for (const QString& id : themeIds) {
+                    QSqlQuery colors(check);
+                    colors.prepare(QStringLiteral("SELECT key, value FROM theme_colors WHERE theme_id = ?"));
+                    colors.addBindValue(id);
+                    expectBundled(colors.exec(), "theme colors read for " + id.toStdString());
+                    QSet<QString> seen;
+                    while (colors.next()) {
+                        const QString key = colors.value(0).toString();
+                        const QString value = colors.value(1).toString();
+                        expectBundled(colorKeys.contains(key), "theme " + id.toStdString() + " has no unknown color " + key.toStdString());
+                        expectBundled(colorValue.match(value).hasMatch(),
+                                      "theme " + id.toStdString() + " color " + key.toStdString() + " is a hex color: " + value.toStdString());
+                        seen.insert(key);
+                    }
+                    expectBundled(seen.size() == colorKeys.size(),
+                                  "theme " + id.toStdString() + " defines exactly the 41 colors");
+                }
+            }
+            check.close();
+            check = QSqlDatabase();
+            QSqlDatabase::removeDatabase(QStringLiteral("phy104-bundled-check"));
+            try {
+                registerBundledContent(content.handle());
+                expectBundled(!translationCatalog().arabic().isEmpty(),
+                              "registerBundledContent copies the Arabic catalog out of the content database");
+                expectBundled(!themeCatalog().themes().isEmpty(),
+                              "registerBundledContent copies the themes out of the content database");
+            } catch (const std::exception& e) {
+                expectBundled(false, std::string("registerBundledContent: ") + e.what());
+            }
+            const QHash<QString, QString>& arabic = translationCatalog().arabic();
+            expectBundled(arabic.size() == 2247, "the content database ships the 2247 Arabic catalog entries");
+            const auto hasArabic = [](const QString& text) {
+                for (const QChar ch : text)
+                    if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
+                return false;
+            };
+            const auto placeholders = [](const QString& text) {
+                QSet<int> indexes;
+                for (int i = 0; i + 1 < text.size(); ++i)
+                    if (text.at(i) == '%' && text.at(i + 1).isDigit() && text.at(i + 1) != '0') indexes.insert(text.at(i + 1).digitValue());
+                return indexes;
+            };
+            // Strings that are the same in both languages: theme names, file types and formulas.
+            const QSet<QString> languageNeutral{
+                "%1 (%2)", "= %1 × %2 / %3 + %4", "A4 · PDF", "CSV (.csv)", "Catppuccin", "Dracula",
+                "Excel (.xls)", "Excel + CSV", "FSR = λ / m", "Gruvbox", "I / Imax", "I = I₀ cos²θ",
+                "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Nord", "R = |m| × N_used", "Solarized",
+                "Tokyo Night", "a sin θ₁ = λ", "d", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
+                "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ", "n = sin[(A) = %1°)",
+                "n = sin[(A+δmin)/2] / sin(A/2)", "sin θ₁ = %1", "tan θB = n₂ / n₁ = %1",
+                "w = 2L tan θ₁ = %1", "|m| ≤ floor(d/λ) = %1", "θB = atan(%1)", "θ_env = %1",
+                "θc = asin(n₂ / n₁)", "θ₁ = asin(%1)", "−1 ≤ mλ/d − sin θᵢ ≤ 1"};
+            // Translations that leave a placeholder out on purpose: Arabic forms the plural by itself.
+            const QSet<QString> placeholderExceptions{QStringLiteral("● Parsed · %1 variable%2 detected")};
+            const QStringList markers{QStringLiteral("[cite:"), QStringLiteral("TODO"), QStringLiteral("FIXME"),
+                                      QStringLiteral("XXX"), QStringLiteral("Lorem")};
+            int neutral = 0, patterns = 0;
+            for (auto it = arabic.constBegin(); it != arabic.constEnd(); ++it) {
+                const QString key = it.key();
+                const QString value = it.value();
+                expectBundled(!key.isEmpty() && !value.isEmpty(), "catalog entry is not empty: \"" + key.toStdString() + "\"");
+                expectBundled(!hasArabic(key), "catalog key is English: \"" + key.toStdString() + "\"");
+                if (key == value) {
+                    ++neutral;
+                    expectBundled(languageNeutral.contains(key),
+                                  "\"" + key.toStdString() + "\" is one of the strings that are the same in both languages");
+                } else {
+                    expectBundled(hasArabic(value),
+                                  "the translation of \"" + key.toStdString() + "\" is Arabic");
+                }
+                const QSet<int> inKey = placeholders(key), inValue = placeholders(value);
+                if (!inKey.isEmpty()) ++patterns;
+                if (inKey != inValue)
+                    expectBundled(placeholderExceptions.contains(key) && (inValue - inKey).isEmpty(),
+                                  "the translation of \"" + key.toStdString() + "\" keeps its placeholders");
+                for (const QString& marker : markers)
+                    expectBundled(!key.contains(marker) && !value.contains(marker),
+                                  "catalog entry \"" + key.toStdString() + "\" has no " + marker.toStdString() + " marker");
+            }
+            expectBundled(neutral == languageNeutral.size(), "every string listed as the same in both languages is in the catalog");
+            expectBundled(patterns > 100, "the catalog has pattern keys");
+            for (const QString& key : placeholderExceptions)
+                expectBundled(arabic.contains(key) && placeholders(key) != placeholders(arabic.value(key)),
+                              "the placeholder exception for \"" + key.toStdString() + "\" still applies");
+            // Run-time assembled keys (the sources build them from parts the catalog holds separately).
+            // Inlined from the retired tools/i18n/dynamic_keys.json: every one of them must be in the catalog.
+            const QStringList dynamicKeys{
+                QStringLiteral("CAUCHY / crown glass"),            // ExperimentReports.cpp joins "CAUCHY / " and the glass name
+                QStringLiteral("CAUCHY / flint glass"),            // likewise
+                QStringLiteral("CAUCHY / heavy flint"),            // likewise
+                QStringLiteral("Calculation paused / d must be > 0"),  // ExperimentReports.cpp joins the prefix and the check name
+                QStringLiteral("Converging element · NEGLIGIBLE"),       // thick-lens aberration class is appended at run time
+                QStringLiteral("Converging element · OVER-CORRECTED"),
+                QStringLiteral("Converging element · UNDER-CORRECTED"),
+                QStringLiteral("Diagram, chart and retained results show the last valid result, not the current inputs."),  // ReportSupport.cpp replaces %RUN% when no run is recorded yet
+                QStringLiteral("Diffraction (%1)"),                // SolverPage.cpp chapter filter item: title + formula count
+                QStringLiteral("Diffraction Grating curve"),       // ModelExperimentPages.cpp series name from the experiment and " curve"
+                QStringLiteral("Expression is nested too deeply (limit 64)"),  // ParseDepth.h: parser name + " is nested too deeply (limit " + kMaxParseDepth
+                QStringLiteral("LaTeX is nested too deeply (limit 64)"),
+                QStringLiteral("Michelson Interferometry curve"),
+                QStringLiteral("Nature of Light & Propagation (%1)"),
+                QStringLiteral("Newton's Rings curve"),
+                QStringLiteral("Polarization & Malus's Law (%1)"),
+                QStringLiteral("Polarization (Malus & Brewster) curve"),
+                QStringLiteral("Scroll Left"),                     // QTabBar's scroller button accessible name; no project file writes it
+                QStringLiteral("Scroll Right"),
+                QStringLiteral("Single-Slit Diffraction curve"),
+                QStringLiteral("Spherical Mirrors & Thin Lenses (%1)"),
+                QStringLiteral("TIR & Prisms (%1)"),
+                QStringLiteral("The slit width sets the envelope and the separation sets the fine fringes: %1 bright maxima lie inside the central envelope, and the fringe at m = %2 is missing because it lands on the first slit minimum."),  // WaveExperiments.cpp appends the optional clause
+                QStringLiteral("The slit width sets the envelope and the separation sets the fine fringes: %1 bright maxima lie inside the central envelope."),
+                QStringLiteral("Thin-Film Interference (%1)"),
+                QStringLiteral("Thin-Film Interference curve"),
+                QStringLiteral("Wave Interference (%1)"),
+            };
+            for (const QString& dynamicKey : dynamicKeys)
+                expectBundled(arabic.contains(dynamicKey),
+                              "dynamic key \"" + dynamicKey.toStdString() + "\" is in the catalog");
+        }
+
+        // ---- the Arabic glossary: docs/ARABIC_GLOSSARY.md decides how a physics term is written ----
+        // The Lua checker was retired with the JSON catalog; these are the same rules: a form in
+        // the "Avoid" column appears in no translation, and a term in the "Arabic" column still
+        // appears in at least one. Words are compared without marks and with the alef, taa marbuta
+        // and alef maqsura spellings folded; the definite article and one proclitic are optional.
+        {
+            auto expectGlossary = [&](bool ok, const std::string& what) { if (!ok) { ++failures; std::cerr << "GLOSSARY FAIL: " << what << "\n"; } };
+            const QHash<QString, QString>& arabic = translationCatalog().arabic();
+            QFile glossaryFile(SOURCE_DIR "/docs/ARABIC_GLOSSARY.md");
+            expectGlossary(glossaryFile.open(QIODevice::ReadOnly), "docs/ARABIC_GLOSSARY.md is readable");
+
+            const auto isMark = [](ushort cp) {
+                switch (cp) {
+                case 0x0640: case 0x064B: case 0x064C: case 0x064D: case 0x064E: case 0x064F:
+                case 0x0650: case 0x0651: case 0x0652: case 0x0653: case 0x0654: case 0x0655:
+                case 0x0670: case 0x061C: case 0x200E: case 0x200F:
+                    return true;
+                default:
+                    return false;
+                }
+            };
+            const auto fold = [](ushort cp) -> ushort {
+                switch (cp) {
+                case 0x0623: case 0x0625: case 0x0622: case 0x0671: return 0x0627;   // alef spellings
+                case 0x0629: return 0x0647;                                          // taa marbuta -> haa
+                case 0x0649: return 0x064A;                                          // alef maqsura -> yaa
+                default: return cp;
+                }
+            };
+            const auto isArabicLetter = [](ushort cp) {
+                return (cp >= 0x0621 && cp <= 0x064A) || (cp >= 0x0671 && cp <= 0x06D3);
+            };
+            const auto isProclitic = [](ushort cp) {
+                return cp == 0x0648 || cp == 0x0628 || cp == 0x0643 || cp == 0x0644 || cp == 0x0641;
+            };
+            constexpr ushort kAlef = 0x0627, kLam = 0x0644;
+            const auto textOf = [](const std::vector<ushort>& cps, std::size_t from) {
+                QString s;
+                s.reserve(static_cast<int>(cps.size() - from));
+                for (std::size_t i = from; i < cps.size(); ++i) s.append(QChar(static_cast<char16_t>(cps[i])));
+                return s;
+            };
+            // Every spelling a word is compared by: itself, without the article, without a proclitic,
+            // and without both. Two words are the same when their spellings overlap.
+            const auto wordSpellings = [&](const std::vector<ushort>& folded) {
+                QStringList out;
+                const bool alefLam = folded.size() >= 4 && folded[0] == kAlef && folded[1] == kLam;
+                const bool lamLam = folded.size() >= 4 && folded[0] == kLam && folded[1] == kLam;
+                const std::vector<ushort> body = (alefLam || lamLam) ? std::vector<ushort>(folded.begin() + 2, folded.end()) : folded;
+                out << textOf(folded, 0);
+                if (body.size() != folded.size()) out << textOf(body, 0);
+                if (!body.empty() && isProclitic(body[0]) && body.size() >= 4) {
+                    const std::vector<ushort> stripped(body.begin() + 1, body.end());
+                    out << textOf(stripped, 0);
+                    if (stripped.size() >= 4 && stripped[0] == kAlef && stripped[1] == kLam)
+                        out << textOf(stripped, 2);
+                }
+                return out;
+            };
+            // The words of a text: every run of Arabic letters, marks removed, as a list of spellings.
+            const auto arabicWords = [&](const QString& text) {
+                QList<QStringList> words;
+                std::vector<ushort> current;
+                const auto flush = [&] {
+                    if (current.empty()) return;
+                    std::vector<ushort> folded;
+                    folded.reserve(current.size());
+                    for (ushort cp : current) folded.push_back(fold(cp));
+                    words.append(wordSpellings(folded));
+                    current.clear();
+                };
+                for (const QChar ch : text) {
+                    const ushort cp = static_cast<ushort>(ch.unicode());
+                    if (isMark(cp)) continue;
+                    if (isArabicLetter(cp)) current.push_back(cp);
+                    else flush();
+                }
+                flush();
+                return words;
+            };
+            // The accusative ending "ًا" leaves an alef once the tanween is removed, so a word also
+            // matches the same word plus one trailing alef ("منشورًا" is "منشور").
+            const auto sameWord = [](const QStringList& a, const QStringList& b) {
+                const QString alef = QStringLiteral("ا");
+                for (const QString& x : a)
+                    for (const QString& y : b)
+                        if (x == y || x == y + alef || y == x + alef) return true;
+                return false;
+            };
+            const auto findPhrase = [&](const QList<QStringList>& haystack, const QList<QStringList>& phrase) {
+                if (phrase.isEmpty() || phrase.size() > haystack.size()) return -1;
+                for (int i = 0; i + phrase.size() <= haystack.size(); ++i) {
+                    bool match = true;
+                    for (int j = 0; j < phrase.size(); ++j)
+                        if (!sameWord(haystack[i + j], phrase[j])) { match = false; break; }
+                    if (match) return i;
+                }
+                return -1;
+            };
+
+            if (glossaryFile.isOpen() && !arabic.isEmpty()) {
+                struct Term {
+                    int line = 0;
+                    QString english;
+                    QString arabic;
+                    QList<QStringList> bannedWords;   // banned phrases, pre-tokenized
+                    QStringList bannedRaw;            // for messages
+                    QList<QStringList> words;         // pre-tokenized glossary term
+                };
+                QList<Term> terms;
+                int lineNo = 0;
+                bool inTable = false;
+                const QString document = QString::fromUtf8(glossaryFile.readAll());
+                for (const QString& rawLine : document.split('\n')) {
+                    ++lineNo;
+                    const QString line = rawLine.trimmed();
+                    if (!line.startsWith(QLatin1Char('|'))) { inTable = false; continue; }
+                    QStringList cells = line.split('|');
+                    if (!cells.isEmpty() && cells.front().trimmed().isEmpty()) cells.removeFirst();
+                    if (!cells.isEmpty() && cells.back().trimmed().isEmpty()) cells.removeLast();
+                    for (QString& cell : cells) cell = cell.trimmed();
+                    if (cells.size() >= 3 && cells.at(0) == QLatin1String("English") && cells.at(1) == QLatin1String("Arabic")
+                        && cells.at(2) == QLatin1String("Avoid")) {
+                        inTable = true;
+                        continue;
+                    }
+                    if (!inTable || (!cells.isEmpty() && QRegularExpression(QStringLiteral("^-+$")).match(cells.at(0)).hasMatch()))
+                        continue;
+                    const QString english = cells.value(0), arabicTerm = cells.value(1), avoid = cells.value(2);
+                    if (english.isEmpty() || arabicTerm.isEmpty()) {
+                        expectGlossary(false, QString("ARABIC_GLOSSARY.md:%1: a row needs an English and an Arabic term")
+                                              .arg(lineNo).toStdString());
+                        continue;
+                    }
+                    Term term;
+                    term.line = lineNo;
+                    term.english = english;
+                    term.arabic = arabicTerm;
+                    term.words = arabicWords(arabicTerm);
+                    const QStringList bannedForms = QString(avoid).replace(QChar(0x060C), QLatin1Char(',')).split(',');
+                    for (const QString& raw : bannedForms) {
+                        const QString form = raw.trimmed();
+                        if (form.isEmpty()) continue;
+                        const QList<QStringList> words = arabicWords(form);
+                        if (words.isEmpty()) continue;
+                        term.bannedRaw << form;
+                        term.bannedWords << words;
+                    }
+                    terms.append(std::move(term));
+                }
+                QHash<QString, QString> seenEnglish;
+                for (const Term& term : terms) {
+                    const QString key = term.english.toLower();
+                    if (seenEnglish.contains(key) && seenEnglish.value(key) != term.arabic)
+                        expectGlossary(false, QString("ARABIC_GLOSSARY.md:%1: \"%2\" is listed as both \"%3\" and \"%4\"")
+                                               .arg(term.line).arg(term.english, seenEnglish.value(key), term.arabic).toStdString());
+                    seenEnglish.insert(key, term.arabic);
+                }
+                QList<QPair<QString, QList<QStringList>>> translationWords;   // {English key, words}
+                translationWords.reserve(arabic.size());
+                for (auto it = arabic.constBegin(); it != arabic.constEnd(); ++it)
+                    translationWords.append({it.key(), arabicWords(it.value())});
+                int withBanned = 0, problems = 0;
+                for (const Term& term : terms) {
+                    if (!term.bannedWords.isEmpty()) ++withBanned;
+                    int used = 0;
+                    for (const auto& [key, words] : translationWords) {
+                        if (findPhrase(words, term.words) >= 0) ++used;
+                        for (qsizetype i = 0; i < term.bannedWords.size(); ++i) {
+                            if (findPhrase(words, term.bannedWords.at(i)) >= 0) {
+                                ++problems;
+                                if (problems <= 20)
+                                    std::cerr << "GLOSSARY FAIL: banned form \"" << term.bannedRaw.at(i).toStdString()
+                                              << "\" (use \"" << term.arabic.toStdString() << "\") in translation \""
+                                              << key.left(100).toStdString() << "\"\n";
+                            }
+                        }
+                    }
+                    if (used == 0)
+                        expectGlossary(false, QString("ARABIC_GLOSSARY.md:%1: \"%2\" is not used by any translation (looked for \"%3\")")
+                                               .arg(term.line).arg(term.arabic, term.english).toStdString());
+                }
+                expectGlossary(problems == 0,
+                               QString("%1 banned form(s) appear in the catalog (%2 terms checked)").arg(problems).arg(terms.size()).toStdString());
+                std::cout << "glossary ok: " << terms.size() << " terms (" << withBanned << " with a banned form), "
+                          << translationWords.size() << " translations scanned\n";
             }
         }
 

@@ -1,11 +1,12 @@
 // UI-level checks that need Qt Widgets/Svg but no visible window (run with the offscreen platform):
-//   * every LaTeX string in the JSON files is understood by our renderer
+//   * every LaTeX string in the content database is understood by our renderer
 //   * every SVG diagram has only known colour tokens and renders with Qt in both themes
 //   * Gruvbox dark/light palettes and application fonts are valid
 #include "Components.h"
 #include "Icons.h"
 #include "MarkdownHighlighter.h"
 #include "SqliteContent.h"
+#include "data/BundledContent.h"
 #include "LatexRenderer.h"
 #include "SliderRanges.h"
 #include "SvgDiagramView.h"
@@ -17,9 +18,6 @@
 #include <QFile>
 #include <QFontDatabase>
 #include <QHash>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonParseError>
 #include <QEventLoop>
 #include <QRegularExpression>
 #include <QSlider>
@@ -43,6 +41,8 @@ int main(int argc, char** argv) {
     const QString data = DATA_DIR;
     SqliteContentDatabase content(data + "/content.sqlite3");
     if (!content.isReady()) { std::cerr << "content database did not open: " << content.errorString().toStdString() << "\n"; return 1; }
+    try { registerBundledContent(content.handle()); }
+    catch (const std::exception& e) { std::cerr << "registerBundledContent failed: " << e.what() << "\n"; return 1; }
 
     // ---- LaTeX ----
     int latexCount = 0;
@@ -249,186 +249,13 @@ int main(int argc, char** argv) {
                           .arg(foreground.name(), background.name()));
     }
 
-    // ---- translation catalog: its sources, its placeholders and its scripts ----
-    // assets/i18n/ar.json is generated from assets/i18n/src/*.json by tools/i18n/build_catalog.lua;
-    // the CTest i18n_catalog_drift runs that generator when a Lua interpreter is found, which is
-    // not the case on every machine. The interaction tests compare what the interface shows with
-    // the catalog, so they cannot notice a catalog that is wrong in itself; these checks hold it
-    // to expectations that do not come from it.
+    // ---- translation catalog ----
+    // The catalog ships inside data/content.sqlite3 and is copied out at start-up; data_tests holds
+    // it to the glossary, the placeholder and the marker rules. Here the UI needs only the proof
+    // that the application sees it.
     {
-        const QString assets = ASSETS_DIR;
-        const QString root = SOURCE_DIR;
-        const auto readObject = [](const QString& path, QJsonObject& out, QString& error) {
-            QFile file(path);
-            if (!file.open(QIODevice::ReadOnly)) { error = QStringLiteral("cannot open the file"); return false; }
-            QJsonParseError parse{};
-            const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parse);
-            if (parse.error != QJsonParseError::NoError || !document.isObject()) {
-                error = parse.error == QJsonParseError::NoError ? QStringLiteral("not a JSON object") : parse.errorString();
-                return false;
-            }
-            out = document.object();
-            return true;
-        };
-        // The number of keys a JSON object is written with. Qt's parser keeps the last of two equal
-        // keys, so a source that listed one twice would otherwise go unnoticed here.
-        const auto writtenKeyCount = [](const QString& text) {
-            int count = 0, depth = 0;
-            for (int i = 0; i < text.size(); ++i) {
-                const QChar ch = text.at(i);
-                if (ch == '"') {
-                    int end = i + 1;
-                    for (; end < text.size() && text.at(end) != '"'; ++end)
-                        if (text.at(end) == '\\') ++end;
-                    if (end >= text.size()) break;
-                    int next = end + 1;
-                    while (next < text.size() && text.at(next).isSpace()) ++next;
-                    if (depth == 1 && next < text.size() && text.at(next) == ':') ++count;
-                    i = end;
-                } else if (ch == '{' || ch == '[') {
-                    ++depth;
-                } else if (ch == '}' || ch == ']') {
-                    --depth;
-                }
-            }
-            return count;
-        };
-
-        QJsonObject embedded, generated, dynamic;
-        QString error;
-        // The message is built after the read: the order in which the two arguments of check() are
-        // evaluated is not specified.
-        bool readable = readObject(QStringLiteral(":/i18n/ar.json"), embedded, error);
-        check(readable, "the embedded catalog :/i18n/ar.json is a JSON object: " + error);
-        readable = readObject(assets + "/i18n/ar.json", generated, error);
-        check(readable, "assets/i18n/ar.json is a JSON object: " + error);
-        readable = readObject(root + "/tools/i18n/dynamic_keys.json", dynamic, error);
-        check(readable, "tools/i18n/dynamic_keys.json is a JSON object: " + error);
-        check(!generated.isEmpty() && embedded == generated,
-              "the embedded catalog is the checked-in assets/i18n/ar.json (rebuild after regenerating it)");
-
-        // One owner per key: the generator refuses to merge two sources that define the same key.
-        const QStringList sourceNames{"ar-ui.json", "ar-content.json", "ar-lessons.json", "ar-core.json"};
-        QJsonObject merged;
-        QHash<QString, QString> owner;
-        for (const QString& name : sourceNames) {
-            const QString path = assets + "/i18n/src/" + name;
-            QFile file(path);
-            check(file.open(QIODevice::ReadOnly), "source " + name + " is readable");
-            const QByteArray bytes = file.readAll();
-            QJsonParseError parse{};
-            const QJsonDocument document = QJsonDocument::fromJson(bytes, &parse);
-            check(parse.error == QJsonParseError::NoError && document.isObject(),
-                  "source " + name + " is a JSON object: " + parse.errorString());
-            const QJsonObject source = document.object();
-            check(writtenKeyCount(QString::fromUtf8(bytes)) == source.size(),
-                  "source " + name + " lists every key once");
-            for (auto it = source.constBegin(); it != source.constEnd(); ++it) {
-                if (owner.contains(it.key()) && owner.value(it.key()) != name)
-                    check(false, "key \"" + it.key() + "\" is defined in both " + owner.value(it.key()) + " and " + name);
-                owner.insert(it.key(), name);
-                check(it.value().isString(), "source " + name + ": \"" + it.key() + "\" maps to a string");
-                merged.insert(it.key(), it.value());
-            }
-        }
-        check(merged == generated,
-              "assets/i18n/ar.json is the merge of the four sources (run lua tools/i18n/build_catalog.lua)");
-        // An untranslated key still answers: the lookup finds it, marks the string as resolved and
-        // returns the English, so the word-level fallback never runs on it. A sentence that is the
-        // same in both languages is therefore only allowed for symbols, formulas and names.
-        const QRegularExpression longWord(QStringLiteral("[A-Za-z]{3,}"));
-        const QSet<QString> names{QStringLiteral("CSV (.csv)"), QStringLiteral("Excel (.xls)"),
-                                  QStringLiteral("Excel + CSV"), QStringLiteral("Tokyo Night")};
-        for (auto it = generated.constBegin(); it != generated.constEnd(); ++it) {
-            if (it.key() != it.value().toString() || names.contains(it.key())) continue;
-            // A formula or a symbol keeps its letters (sin, cos, mλ); a sentence does not.
-            int words = 0;
-            for (const QString& word : it.key().split(QLatin1Char(' ')))
-                if (word.contains(longWord)) ++words;
-            if (it.key().contains(QLatin1Char('[')) || it.key().contains(QStringLiteral(" = "))) continue;
-            check(words < 2, "the key \"" + it.key() + "\" is written in English in both languages");
-        }
-        for (auto it = dynamic.constBegin(); it != dynamic.constEnd(); ++it)
-            check(generated.contains(it.key()), "dynamic key \"" + it.key() + "\" is in the catalog");
-
-        // Every entry: an English key, an Arabic translation that keeps the placeholders, no markers.
-        const auto hasArabic = [](const QString& text) {
-            for (const QChar ch : text)
-                if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
-            return false;
-        };
-        const auto placeholders = [](const QString& text) {
-            QSet<int> indexes;
-            for (int i = 0; i + 1 < text.size(); ++i)
-                if (text.at(i) == '%' && text.at(i + 1).isDigit() && text.at(i + 1) != '0') indexes.insert(text.at(i + 1).digitValue());
-            return indexes;
-        };
-        // Strings that are the same in both languages: theme names, file types and formulas.
-        const QSet<QString> languageNeutral{
-            "%1 (%2)",
-            "= %1 × %2 / %3 + %4",
-            "A4 · PDF",
-            "CSV (.csv)",
-            "Catppuccin",
-            "Dracula",
-            "Excel (.xls)",
-            "Excel + CSV",
-            "FSR = λ / m",
-            "Gruvbox",
-            "I / Imax",
-            "I = I₀ cos²θ",
-            "I/Imax = %1",
-            "I_r / I_r,max",
-            "I_t / I_t,max",
-            "Nord",
-            "R = |m| × N_used",
-            "Solarized",
-            "Tokyo Night",
-            "a sin θ₁ = λ",
-            "d",
-            "Δ = 2d cos θ + λ/2",
-            "Δ = 2d cos θ + λ/2 = mλ",
-            "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ",
-            "n = sin[(A) = %1°)",
-            "n = sin[(A+δmin)/2] / sin(A/2)",
-            "sin θ₁ = %1",
-            "tan θB = n₂ / n₁ = %1",
-            "w = 2L tan θ₁ = %1",
-            "|m| ≤ floor(d/λ) = %1",
-            "θB = atan(%1)",
-            "θ_env = %1",
-            "θc = asin(n₂ / n₁)",
-            "θ₁ = asin(%1)",
-            "−1 ≤ mλ/d − sin θᵢ ≤ 1"};
-        // Translations that leave a placeholder out on purpose: Arabic forms the plural by itself.
-        const QSet<QString> placeholderExceptions{"● Parsed · %1 variable%2 detected"};
-        const QStringList markers{"[cite:", "TODO", "FIXME", "XXX", "Lorem"};
-        int neutral = 0, patterns = 0;
-        for (auto it = generated.constBegin(); it != generated.constEnd(); ++it) {
-            const QString key = it.key();
-            const QString value = it.value().toString();
-            check(!key.isEmpty() && !value.isEmpty(), "catalog entry is not empty: \"" + key + "\"");
-            check(!hasArabic(key), "catalog key is English: \"" + key + "\"");
-            if (key == value) {
-                ++neutral;
-                check(languageNeutral.contains(key), "\"" + key + "\" is one of the strings that are the same in both languages");
-            } else {
-                check(hasArabic(value), "the translation of \"" + key + "\" is Arabic: \"" + value + "\"");
-            }
-            const QSet<int> inKey = placeholders(key), inValue = placeholders(value);
-            if (!inKey.isEmpty()) ++patterns;
-            if (inKey != inValue)
-                check(placeholderExceptions.contains(key) && (inValue - inKey).isEmpty(),
-                      "the translation of \"" + key + "\" keeps its placeholders: \"" + value + "\"");
-            for (const QString& marker : markers)
-                check(!key.contains(marker) && !value.contains(marker),
-                      "catalog entry \"" + key + "\" has no " + marker + " marker");
-        }
-        check(neutral == languageNeutral.size(), "every string listed as the same in both languages is in the catalog");
-        check(patterns > 100, "the catalog has pattern keys");
-        for (const QString& key : placeholderExceptions)
-            check(generated.contains(key) && placeholders(key) != placeholders(generated.value(key).toString()),
-                  "the placeholder exception for \"" + key + "\" still applies");
+        const QHash<QString, QString>& arabic = translationCatalog().arabic();
+        check(!arabic.isEmpty(), "the Arabic catalog is copied out of the content database at start-up");
     }
 
     // ---- numeric field sliders ----

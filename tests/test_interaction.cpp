@@ -25,6 +25,7 @@
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
 #include "SqliteContent.h"
+#include "data/BundledContent.h"
 #include "ui/ThemeManager.h"
 #include "ui/LanguageManager.h"
 #include "ui/VirtualKeyboard.h"
@@ -43,8 +44,6 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QHash>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QMetaType>
 #include <QStringList>
 #include <QDir>
@@ -3239,14 +3238,12 @@ private slots:
         search->clear();
         QCOMPARE(materialList->count(), 20);
 
-        // neither the English catalog nor the Arabic lessons file keeps a marker
-        QFile catalogFile(":/i18n/ar.json");
-        QVERIFY(catalogFile.open(QIODevice::ReadOnly));
-        const QJsonObject arabicCatalog = QJsonDocument::fromJson(catalogFile.readAll()).object();
+        // neither the English catalog nor the Arabic one keeps a marker
+        const QHash<QString, QString>& arabicCatalog = translationCatalog().arabic();
         QVERIFY(!arabicCatalog.isEmpty());
         for (auto it = arabicCatalog.constBegin(); it != arabicCatalog.constEnd(); ++it) {
             QVERIFY2(!it.key().contains(QStringLiteral("[cite:")), qPrintable(it.key()));
-            QVERIFY2(!it.value().toString().contains(QStringLiteral("[cite:")), qPrintable(it.value().toString()));
+            QVERIFY2(!it.value().contains(QStringLiteral("[cite:")), qPrintable(it.value()));
         }
         SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
         QVERIFY(interactionContent.isReady());
@@ -3342,11 +3339,10 @@ private slots:
         formulaMenuButton->menu()->actions().first()->trigger();
         QVERIFY(localizedWorkspace.markdown().contains("### قانون سنيل"));
 
-        QFile catalogFile(":/i18n/ar.json");
-        QVERIFY(catalogFile.open(QIODevice::ReadOnly));
-        const QJsonObject arabicCatalog = QJsonDocument::fromJson(catalogFile.readAll()).object();
+        const QHash<QString, QString>& arabicCatalog = translationCatalog().arabic();
+        QVERIFY(!arabicCatalog.isEmpty());
         const auto translated = [&arabicCatalog](const QString& source) {
-            return arabicCatalog.value(source).toString();
+            return arabicCatalog.value(source);
         };
         SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
         QVERIFY(interactionContent.isReady());
@@ -3990,8 +3986,8 @@ private slots:
                 << added.size() << "new," << removed.size() << "translated since the list was written";
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
                      "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
-                     "tests/arabic_gaps.txt. Add the translation to assets/i18n/src/*.json and run "
-                     "lua tools/i18n/build_catalog.lua, or list the string:\n  %2")
+                     "tests/arabic_gaps.txt. Add the translation to the translations table of "
+                     "data/content.sqlite3, or list the string:\n  %2")
                      .arg(added.size()).arg(added.join("\n  "))));
         QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
                      "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
@@ -4002,9 +3998,7 @@ private slots:
     /// Every catalog key with a placeholder must keep its arguments verbatim: a variable name or a
     /// path that happens to be a catalog word ("light", "Notes") must never be rewritten.
     void catalogPatternsKeepTheirArgumentsVerbatim() {
-        QFile catalogFile(":/i18n/ar.json");
-        QVERIFY(catalogFile.open(QIODevice::ReadOnly));
-        const QJsonObject arabicCatalog = QJsonDocument::fromJson(catalogFile.readAll()).object();
+        const QHash<QString, QString>& arabicCatalog = translationCatalog().arabic();
         QVERIFY(!arabicCatalog.isEmpty());
         auto& language = LanguageManager::instance();
         if (!language.isArabic()) toggleLanguage();
@@ -4021,7 +4015,7 @@ private slots:
         int checked = 0, skipped = 0;
         for (auto it = arabicCatalog.constBegin(); it != arabicCatalog.constEnd(); ++it) {
             const QString key = it.key();
-            const QString value = it.value().toString();
+            const QString value = it.value();
             if (!key.contains(placeholder)) continue;
             QString sample;                                        // the string the sources produce
             QHash<int, QString> arguments;
