@@ -7,6 +7,7 @@
 #include <QList>
 #include <QString>
 
+class QEvent;
 class QMouseEvent;
 
 namespace phy104 {
@@ -17,11 +18,26 @@ class RefractionCanvas : public GridCanvas {
 public:
     explicit RefractionCanvas(QWidget* parent = nullptr);
     void setInput(const RefractionInput& in, const QString& medium1, const QString& medium2);
+
+signals:
+    void incidenceAngleChanged(double angleDegrees);
+
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
+
 private:
+    QPointF pivot() const;
+    double incidentRayLength() const;
+    bool isNearIncidentRay(const QPointF& point) const;
+    void updateCursor(const QPointF& point);
+
     RefractionInput m_in;
     QString m_m1 = "Glass", m_m2 = "Air";
+    bool m_draggingIncidentRay = false;
 };
 
 /// The single-case screen of the TIR mode: one large ray diagram with all annotations.
@@ -30,10 +46,25 @@ class TirCanvas : public GridCanvas {
 public:
     explicit TirCanvas(QWidget* parent = nullptr);
     void setInput(const RefractionInput& in) { m_in = in; update(); }
+
+signals:
+    void incidenceAngleChanged(double angleDegrees);
+
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
+
 private:
+    QPointF pivot() const;
+    double incidentRayLength() const;
+    bool isNearIncidentRay(const QPointF& point) const;
+    void updateCursor(const QPointF& point);
+
     RefractionInput m_in;
+    bool m_draggingIncidentRay = false;
 };
 
 /// Thin lens with the three principal rays.

@@ -45,6 +45,7 @@ protected:
 private:
     void onMediumChosen(QComboBox* combo, UnitField* field);
     void onIndexEdited(QComboBox* combo, UnitField* field);
+    void setIncidenceAngleFromDiagram(double angleDegrees);
     QString mediumName(QComboBox* combo) const;
     void updateModeTexts();
 
