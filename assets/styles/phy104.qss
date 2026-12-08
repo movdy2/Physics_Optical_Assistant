@@ -1091,38 +1091,3 @@ QSlider:focus::handle:horizontal {
     border: 2px solid @accentPrimaryHover@;
 }
 
-/* ---------- the slider that sits under a numeric input ---------- */
-/* It shares the row's width but not its height: a 3px groove and a 10px handle keep the control
-   short enough that a field with a slider is only a little taller than one without. */
-QSlider#unitSlider::groove:horizontal {
-    height: 3px;
-    background: @borderCard@;
-    border-radius: 1px;
-}
-
-QSlider#unitSlider::sub-page:horizontal {
-    background: @accentPrimary@;
-    border-radius: 1px;
-}
-
-/* The unfilled part of the track, stated explicitly: the general slider rule above leaves
-   add-page unthemed, and an unthemed part takes the handle colour, which drew a bright bar across
-   the track behind the groove. */
-QSlider#unitSlider::add-page:horizontal {
-    background: transparent;
-    border: none;
-}
-
-QSlider#unitSlider::handle:horizontal {
-    width: 10px;
-    height: 10px;
-    margin: -3px 0;
-    border-radius: 5px;
-    border: none;
-    background: @accentPrimary@;
-}
-
-QSlider#unitSlider:focus::handle:horizontal {
-    border: none;
-    background: @accentPrimaryHover@;
-}
