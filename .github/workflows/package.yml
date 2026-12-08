@@ -121,7 +121,7 @@ jobs:
           Terminal=false
           EOF
           desktop-file-validate AppDir/usr/share/applications/phy104-optical-assistant.desktop
-          test -s AppDir/usr/bin/data/formulas.json
+          test -s AppDir/usr/bin/data/content.sqlite3
 
       - name: Download pinned linuxdeploy tools
         run: |
@@ -248,7 +248,7 @@ jobs:
             find "$package_root" -maxdepth 5 -type f -print
             exit 1
           fi
-          test -s "$package_root/usr/bin/data/formulas.json"
+          test -s "$package_root/usr/bin/data/content.sqlite3"
           ldd "$app" | tee /tmp/phy104-ldd.txt
           if grep -q 'not found' /tmp/phy104-ldd.txt; then
             echo "::error title=Arch package::The packaged application has unresolved shared libraries."
@@ -399,7 +399,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path (Join-Path $stage "Qt6Widgets.dll"))) { throw "Qt runtime was not deployed" }
           if (!(Test-Path (Join-Path $stage "platforms\qwindows.dll"))) { throw "Windows Qt platform plugin was not deployed" }
-          if (!(Test-Path (Join-Path $stage "data\formulas.json"))) { throw "Application data was not staged" }
+          if (!(Test-Path (Join-Path $stage "data\content.sqlite3"))) { throw "Application data was not staged" }
 
       - name: Create Windows installer and portable ZIP
         shell: pwsh

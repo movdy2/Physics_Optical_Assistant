@@ -1,9 +1,10 @@
-// Loads the REAL JSON files and checks them:
-//  1. every formula parses and every variable is in variables.json
+// Loads the REAL content database (data/content.sqlite3) and checks it:
+//  1. every formula parses and every variable is in the content database
 //  2. round trip: for every formula and every variable, solve it back from the others
+//  3. the content database itself: identity, schema version, tables, keys, read-only
 #include "FormulaEngine.h"
 #include "FormulaManager.h"
-#include "JsonRepositories.h"
+#include "SqliteContent.h"
 #include "LegacyJson.h"
 #include "SqliteUserStore.h"
 #include "Preferences.h"
@@ -68,18 +69,21 @@ int main(int argc, char* argv[]) {
     // preference and session databases included) goes to the test directory instead.
     QStandardPaths::setTestModeEnabled(true);
     const QString dir = DATA_DIR;
+    const QString contentPath = dir + "/content.sqlite3";
+    SqliteContentDatabase content(contentPath);
     int failures = 0, solved = 0, skipped = 0;
     try {
-        JsonVariableRepository vars(dir + "/variables.json");
-        JsonConstantsRepository consts(dir + "/constant.json");
-        JsonKeyboardRepository keyboard(dir + "/keyboard.json");
-        JsonPresetsRepository presetsRepo(dir + "/optics_presets.json");
-        JsonReferenceRepository referenceRepo(dir + "/reference.json");
-        JsonStudyHubRepository studyHub(dir + "/study_hub.json");
-        JsonStudyNotesRepository studyNotesRepo(dir + "/notes.json");
+        if (!content.isReady()) { std::cerr << "content database did not open: " << content.errorString().toStdString() << "\n"; return 1; }
+        SqliteVariableRepository vars(content);
+        SqliteConstantsRepository consts(content);
+        SqliteKeyboardRepository keyboard(content);
+        SqlitePresetsRepository presetsRepo(content);
+        SqliteReferenceRepository referenceRepo(content);
+        SqliteStudyHubRepository studyHub(content);
+        SqliteStudyNotesRepository studyNotesRepo(content);
         const auto studyMaterials = studyNotesRepo.loadAll();
 
-        FormulaEngine engine(std::make_unique<JsonFormulaRepository>(dir + "/formulas.json"), vars, consts);
+        FormulaEngine engine(std::make_unique<SqliteFormulaRepository>(content), vars, consts);
         SolverEngine solver(consts.loadAll());
 
         std::cout << engine.formulas().size() << " formulas, " << vars.loadAll().size() << " variables, "
@@ -89,13 +93,80 @@ int main(int argc, char* argv[]) {
 
         for (const auto& w : engine.warnings()) { std::cerr << "DATA WARNING: " << w << "\n"; ++failures; }
 
-        // ---- the Study Hub: a JSON ARRAY of chapters, in course order, every rule with its explanation ----
+        // ---- the content database itself: identity, schema, integrity and read-only behaviour ----
+        {
+            auto expectContent = [&](bool ok, const std::string& what) { if (!ok) { ++failures; std::cerr << "FAIL: " << what << "\n"; } };
+            expectContent(QFileInfo::exists(contentPath), "content database file exists: " + contentPath.toStdString());
+            QSqlDatabase check = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("phy104-content-check"));
+            check.setDatabaseName(contentPath);
+            expectContent(check.open(), "content database opens for inspection");
+            if (check.isOpen()) {
+                QSqlQuery integrity(check);
+                expectContent(integrity.exec(QStringLiteral("PRAGMA quick_check")) && integrity.next() &&
+                                  integrity.value(0).toString() == QStringLiteral("ok"),
+                              "content database passes quick_check");
+                QSqlQuery id(check);
+                expectContent(id.exec(QStringLiteral("PRAGMA application_id")) && id.next() && id.value(0).toInt() == 0x50485943,
+                              "content database carries the PHYC application id");
+                QSqlQuery version(check);
+                expectContent(version.exec(QStringLiteral("PRAGMA user_version")) && version.next() && version.value(0).toInt() == 1,
+                              "content database is schema version 1");
+                QSqlQuery foreignKeys(check);
+                expectContent(foreignKeys.exec(QStringLiteral("PRAGMA foreign_key_check")) && !foreignKeys.next(),
+                              "content database passes foreign_key_check");
+                QSqlQuery formulae(check);
+                expectContent(formulae.exec(QStringLiteral("SELECT COUNT(*) FROM formulas")) && formulae.next() &&
+                                  formulae.value(0).toInt() == 45,
+                              "content database holds the 45 shipped formulas");
+            }
+            check.close();
+            check = QSqlDatabase();
+            QSqlDatabase::removeDatabase(QStringLiteral("phy104-content-check"));
+            // the application's connection must refuse writes whatever the file permissions are;
+            // a temporary copy is used so a regression can never dirty the shipped file
+            {
+                QTemporaryDir copyDir;
+                const QString copyPath = copyDir.filePath(QStringLiteral("content-copy.sqlite3"));
+                expectContent(QFile::copy(contentPath, copyPath), "a copy of the content database can be made");
+                SqliteContentDatabase copy(copyPath);
+                expectContent(copy.isReady(), "the copy opens and passes validation");
+                if (copy.isReady()) {
+                    QSqlQuery write(copy.handle());
+                    expectContent(!write.exec(QStringLiteral("INSERT INTO formulas(id, sort_order, name, equation, chapter) "
+                                                             "VALUES('phy104-must-not-write', 100000, 'x', 'x=1', 'nature_of_light')")),
+                                  "the content database connection refuses writes");
+                }
+            }
+            // a plain SQLite file that is not the PHY104 content database fails closed with a readable error
+            {
+                QTemporaryDir wrongDir;
+                const QString wrongPath = wrongDir.filePath(QStringLiteral("not-content.sqlite3"));
+                QSqlDatabase plain = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), QStringLiteral("phy104-wrong-content"));
+                plain.setDatabaseName(wrongPath);
+                if (plain.open()) {
+                    QSqlQuery make(plain);
+                    make.exec(QStringLiteral("CREATE TABLE something(id INTEGER PRIMARY KEY)"));
+                    make.finish();
+                }
+                plain.close();
+                plain = QSqlDatabase();
+                QSqlDatabase::removeDatabase(QStringLiteral("phy104-wrong-content"));
+                SqliteContentDatabase wrong(wrongPath);
+                expectContent(!wrong.isReady() && !wrong.errorString().isEmpty(),
+                              "a foreign SQLite file is rejected with a readable error: " + wrong.errorString().toStdString());
+                SqliteContentDatabase missing(wrongDir.filePath(QStringLiteral("does-not-exist.sqlite3")));
+                expectContent(!missing.isReady() && missing.errorString().contains(QStringLiteral("missing")),
+                              "a missing content database is rejected with a readable error");
+            }
+        }
+
+        // ---- the Study Hub: the chapters of the content database, in course order, every rule with its explanation ----
         {
             auto expectData = [&](bool ok, const std::string& what) { if (!ok) { ++failures; std::cerr << "FAIL: " << what << "\n"; } };
             const auto topics = studyHub.loadAll();
             expectData(topics.size() >= 8, "study hub has at least 8 chapters");
             expectData(topics.front().id == "refraction" && topics.front().title.find("Refraction") != std::string::npos,
-                       "the study hub keeps the order of the JSON array (first chapter)");
+                       "the study hub keeps the course order of the content database (first chapter)");
             for (const auto& t : topics) {
                 expectData(!t.id.empty() && !t.title.empty() && !t.chapter.empty(), "study chapter has id/title/chapter: " + t.title);
                 expectData(!t.summary.empty(), "study chapter has a summary: " + t.title);
@@ -223,7 +294,7 @@ int main(int argc, char* argv[]) {
                        !QSqlDatabase::connectionNames().contains(QStringLiteral("phy104-settings")),
                    "the process-wide preference store is closed and on its default paths " + where);
         };
-        JsonChapterRepository chapterRepo(dir + "/chapters.json");
+        SqliteChapterRepository chapterRepo(content);
         FormulaManager manager(engine, chapterRepo.loadAll());
         const std::vector<std::string> expectedTitles = {
             "Nature of Light & Propagation", "Polarization & Malus's Law", "TIR & Prisms",
