@@ -6,6 +6,7 @@
 #include "LanguageManager.h"
 #include "ThemeManager.h"
 
+#include <QEvent>
 #include <QFontMetricsF>
 #include <QImage>
 #include <functional>
@@ -92,6 +93,15 @@ void ray(QPainter& p, QPointF a, QPointF b, const QColor& c, double w = 1.6, dou
 
 double angleOf(QPointF d) { return std::atan2(-d.y(), d.x()) / kDeg; }
 
+double distanceToSegment(QPointF point, QPointF start, QPointF end) {
+    const QPointF segment = end - start;
+    const double lengthSquared = QPointF::dotProduct(segment, segment);
+    if (lengthSquared <= 1e-9) return std::hypot(point.x() - start.x(), point.y() - start.y());
+    const double t = std::clamp(QPointF::dotProduct(point - start, segment) / lengthSquared, 0.0, 1.0);
+    const QPointF nearest = start + segment * t;
+    return std::hypot(point.x() - nearest.x(), point.y() - nearest.y());
+}
+
 /// Arc around `center` from direction u to direction v (screen coordinates).
 void arcDirs(QPainter& p, QPointF center, QPointF u, QPointF v, double r, const QColor& c, double w = 1.3) {
     double a0 = angleOf(u), span = angleOf(v) - a0;
@@ -133,11 +143,80 @@ QString num(double v, int dp = 4) { return QString::number(v, 'f', dp); }
 } // namespace
 
 // ============================================================================ Refraction & TIR
-RefractionCanvas::RefractionCanvas(QWidget* parent) : GridCanvas(parent) { setMinimumSize(220, 230); }
+RefractionCanvas::RefractionCanvas(QWidget* parent) : GridCanvas(parent) {
+    setMinimumSize(220, 230);
+    setMouseTracking(true);
+    setCursor(Qt::ArrowCursor);
+}
 
 void RefractionCanvas::setInput(const RefractionInput& in, const QString& m1, const QString& m2) {
     m_in = in; m_m1 = m1; m_m2 = m2;
     update();
+}
+
+QPointF RefractionCanvas::pivot() const {
+    const QRectF area(rect());
+    const QRectF firstCase(area.left(), area.top(), area.width(), area.height() * 0.47);
+    return QPointF(area.center().x() + 10, firstCase.top() + firstCase.height() * 0.52);
+}
+
+double RefractionCanvas::incidentRayLength() const {
+    const double firstCaseHeight = height() * 0.47;
+    return std::min(82.0, firstCaseHeight * 0.46);
+}
+
+bool RefractionCanvas::isNearIncidentRay(const QPointF& point) const {
+    const QPointF o = pivot();
+    const double theta = (m_in.tirMode ? 30.0 : m_in.theta1) * kDeg;
+    const QPointF direction(-std::sin(theta), -std::cos(theta));
+    return distanceToSegment(point, o + direction * incidentRayLength(), o) <= 12.0;
+}
+
+void RefractionCanvas::updateCursor(const QPointF& point) {
+    setCursor(m_draggingIncidentRay ? Qt::ClosedHandCursor
+                                    : (isNearIncidentRay(point) ? Qt::OpenHandCursor : Qt::ArrowCursor));
+}
+
+void RefractionCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && !m_in.tirMode && isNearIncidentRay(event->position())) {
+        m_draggingIncidentRay = true;
+        grabMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mousePressEvent(event);
+}
+
+void RefractionCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_draggingIncidentRay) {
+        const QPointF delta = event->position() - pivot();
+        const double angle = std::clamp(std::atan2(std::fabs(delta.x()), -delta.y()) / kDeg, 0.0, 89.9);
+        emit incidenceAngleChanged(angle);
+        event->accept();
+        return;
+    }
+    updateCursor(event->position());
+    GridCanvas::mouseMoveEvent(event);
+}
+
+void RefractionCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_draggingIncidentRay) {
+        m_draggingIncidentRay = false;
+        releaseMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseReleaseEvent(event);
+}
+
+bool RefractionCanvas::event(QEvent* event) {
+    if (event->type() == QEvent::UngrabMouse && m_draggingIncidentRay) {
+        m_draggingIncidentRay = false;
+        setCursor(Qt::ArrowCursor);
+    }
+    return GridCanvas::event(event);
 }
 
 void RefractionCanvas::paintDiagram(QPainter& p, const QRectF& a) {
@@ -161,6 +240,12 @@ void RefractionCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 
         const QPointF inc(-std::sin(t1), -std::cos(t1)), refl(std::sin(t1), -std::cos(t1));
         ray(p, O + inc * L, O, t.amber, 1.8);
+        if (labelRefracted) {
+            const QPointF handle = O + inc * (L * 0.64);
+            p.setPen(QPen(t.amber, 1.2));
+            p.setBrush(t.canvas);
+            p.drawEllipse(handle, 3.5, 3.5);
+        }
         ray(p, O, O + refl * L, t.text, 1.5);
         arcDirs(p, O, QPointF(0, -1), inc, 26, t.text);
         text(p, O + unit(QPointF(0, -1) + inc) * 40, QString::number(theta, 'g', 4) + "°", t.text, 9, Qt::AlignHCenter);
@@ -187,7 +272,73 @@ void RefractionCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 }
 
 // ============================================================================ TIR (single case)
-TirCanvas::TirCanvas(QWidget* parent) : GridCanvas(parent) { setMinimumSize(220, 230); }
+TirCanvas::TirCanvas(QWidget* parent) : GridCanvas(parent) {
+    setMinimumSize(220, 230);
+    setMouseTracking(true);
+    setCursor(Qt::ArrowCursor);
+}
+
+QPointF TirCanvas::pivot() const {
+    return QPointF(rect().center().x() - 6, rect().top() + rect().height() * 0.58);
+}
+
+double TirCanvas::incidentRayLength() const {
+    return std::min(height() * 0.50, width() * 0.34);
+}
+
+bool TirCanvas::isNearIncidentRay(const QPointF& point) const {
+    const QPointF o = pivot();
+    const double theta = m_in.theta1 * kDeg;
+    const QPointF direction(-std::sin(theta), -std::cos(theta));
+    return distanceToSegment(point, o + direction * incidentRayLength(), o) <= 14.0;
+}
+
+void TirCanvas::updateCursor(const QPointF& point) {
+    setCursor(m_draggingIncidentRay ? Qt::ClosedHandCursor
+                                    : (isNearIncidentRay(point) ? Qt::OpenHandCursor : Qt::ArrowCursor));
+}
+
+void TirCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && isNearIncidentRay(event->position())) {
+        m_draggingIncidentRay = true;
+        grabMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mousePressEvent(event);
+}
+
+void TirCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_draggingIncidentRay) {
+        const QPointF delta = event->position() - pivot();
+        const double angle = std::clamp(std::atan2(std::fabs(delta.x()), -delta.y()) / kDeg, 0.0, 89.9);
+        emit incidenceAngleChanged(angle);
+        event->accept();
+        return;
+    }
+    updateCursor(event->position());
+    GridCanvas::mouseMoveEvent(event);
+}
+
+void TirCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_draggingIncidentRay) {
+        m_draggingIncidentRay = false;
+        releaseMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseReleaseEvent(event);
+}
+
+bool TirCanvas::event(QEvent* event) {
+    if (event->type() == QEvent::UngrabMouse && m_draggingIncidentRay) {
+        m_draggingIncidentRay = false;
+        setCursor(Qt::ArrowCursor);
+    }
+    return GridCanvas::event(event);
+}
 
 void TirCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
@@ -210,6 +361,10 @@ void TirCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 
     const QPointF inc(-std::sin(t1), -std::cos(t1)), refl(std::sin(t1), -std::cos(t1));
     ray(p, O + inc * L, O, t.amber, 2.0);
+    const QPointF dragHandle = O + inc * (L * 0.64);
+    p.setPen(QPen(t.amber, 1.3));
+    p.setBrush(t.canvas);
+    p.drawEllipse(dragHandle, 4.0, 4.0);
     ray(p, O, O + refl * L, t.text, 1.8);
     text(p, O + inc * L * 0.62 + QPointF(-70, 22), "Incident ray", t.amber, 10);
     text(p, O + refl * L * 0.62 + QPointF(26, 6), "Reflected ray", t.text, 10);
