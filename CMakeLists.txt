@@ -1,10 +1,69 @@
 cmake_minimum_required(VERSION 3.21)
 
-# version.json is the single source of truth for the release version (the Nix package reads it too).
-file(READ "${CMAKE_CURRENT_LIST_DIR}/version.json" PHY104_VERSION_JSON)
-string(JSON PHY104_RELEASE_VERSION GET "${PHY104_VERSION_JSON}" version)
+# data/content.sqlite3 is the single source of truth for the release metadata (the `meta` table);
+# CMake reads the version from it at configure time. The Nix package cannot parse SQLite at
+# evaluation time, so packaging/nix/version.nix carries a copy of the same three values, and this
+# configure step refuses to continue while the copy has drifted from the database.
+set(PHY104_CONTENT_DB "${CMAKE_CURRENT_LIST_DIR}/data/content.sqlite3")
+find_program(PHY104_SQLITE3_CLI NAMES sqlite3)
+find_program(PHY104_PYTHON3 NAMES python3 python)
+if(NOT PHY104_SQLITE3_CLI AND NOT PHY104_PYTHON3)
+    # Windows runners ship CPython via setup-python without a python3 alias; locate it through CMake.
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        set(PHY104_PYTHON3 "${Python3_EXECUTABLE}")
+    endif()
+endif()
+
+# Reads one value from the content database meta table: phy104_content_meta(<output> <key>).
+function(phy104_content_meta output key)
+    if(PHY104_SQLITE3_CLI)
+        execute_process(
+            COMMAND "${PHY104_SQLITE3_CLI}" -readonly -noheader -list "${PHY104_CONTENT_DB}"
+                    "SELECT value FROM meta WHERE key = '${key}';"
+            RESULT_VARIABLE result OUTPUT_VARIABLE value ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
+    elseif(PHY104_PYTHON3)
+        execute_process(
+            COMMAND "${PHY104_PYTHON3}" -c
+                    "import sqlite3, sys; row = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True).execute('SELECT value FROM meta WHERE key = ?', (sys.argv[2],)).fetchone(); print(row[0] if row else '')"
+                    "${PHY104_CONTENT_DB}" "${key}"
+            RESULT_VARIABLE result OUTPUT_VARIABLE value ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
+    else()
+        message(FATAL_ERROR "data/content.sqlite3 holds the release metadata; install the sqlite3 CLI or python3 so CMake can read it at configure time.")
+    endif()
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "Could not read '${key}' from data/content.sqlite3 (is the file a valid content database?).")
+    endif()
+    string(STRIP "${value}" value)
+    set(${output} "${value}" PARENT_SCOPE)
+endfunction()
+
+phy104_content_meta(PHY104_RELEASE_VERSION "version")
 if(NOT "${PHY104_RELEASE_VERSION}" MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
-    message(FATAL_ERROR "version.json: \"version\" must be MAJOR.MINOR.PATCH, got \"${PHY104_RELEASE_VERSION}\"")
+    message(FATAL_ERROR "content.sqlite3 meta: \"version\" must be MAJOR.MINOR.PATCH, got \"${PHY104_RELEASE_VERSION}\"")
+endif()
+phy104_content_meta(PHY104_META_NAME "name")
+phy104_content_meta(PHY104_META_DESCRIPTION "description")
+
+# The Nix package cannot read SQLite at evaluation time, so packaging/nix/version.nix carries a
+# copy of the three values it needs; refuse to configure while the copy has drifted.
+file(READ "${CMAKE_CURRENT_LIST_DIR}/packaging/nix/version.nix" PHY104_NIX_METADATA)
+string(REGEX MATCH "version = \"([0-9]+\\.[0-9]+\\.[0-9]+)\"" PHY104_NIX_VERSION_MATCH "${PHY104_NIX_METADATA}")
+set(PHY104_NIX_VERSION "${CMAKE_MATCH_1}")
+string(REGEX MATCH "name = \"([^\"]*)\"" PHY104_NIX_NAME_MATCH "${PHY104_NIX_METADATA}")
+set(PHY104_NIX_NAME "${CMAKE_MATCH_1}")
+string(REGEX MATCH "description = \"([^\"]*)\"" PHY104_NIX_DESCRIPTION_MATCH "${PHY104_NIX_METADATA}")
+set(PHY104_NIX_DESCRIPTION "${CMAKE_MATCH_1}")
+if(NOT "${PHY104_NIX_VERSION}" STREQUAL "${PHY104_RELEASE_VERSION}" OR
+   NOT "${PHY104_NIX_NAME}" STREQUAL "${PHY104_META_NAME}" OR
+   NOT "${PHY104_NIX_DESCRIPTION}" STREQUAL "${PHY104_META_DESCRIPTION}")
+    message(FATAL_ERROR "packaging/nix/version.nix has drifted from data/content.sqlite3 (meta). Rewrite it to exactly:
+{
+  version = "${PHY104_RELEASE_VERSION}";
+  name = "${PHY104_META_NAME}";
+  description = "${PHY104_META_DESCRIPTION}";
+}
+(or update the meta rows of the database instead)")
 endif()
 
 project(PHY104OpticalAssistant VERSION ${PHY104_RELEASE_VERSION} LANGUAGES CXX)
@@ -62,7 +121,7 @@ message(STATUS "PHY104 Optical Assistant ${PROJECT_VERSION} (commit ${PHY104_GIT
 
 # ------------------------------------------------------------------
 # Version consistency: the packaging recipe and the release notes repeat the version, so refuse to
-# configure when one of those copies has drifted from version.json.
+# configure when one of those copies has drifted from the database.
 # ------------------------------------------------------------------
 function(phy104_require_version relative_path regex what)
     set(path "${CMAKE_SOURCE_DIR}/${relative_path}")
@@ -74,7 +133,7 @@ function(phy104_require_version relative_path regex what)
         message(FATAL_ERROR "Version consistency: ${relative_path} has no ${what} line.")
     endif()
     if(NOT "${CMAKE_MATCH_1}" STREQUAL "${PROJECT_VERSION}")
-        message(FATAL_ERROR "Version consistency: ${relative_path} declares ${what} ${CMAKE_MATCH_1}, version.json declares ${PROJECT_VERSION}.")
+        message(FATAL_ERROR "Version consistency: ${relative_path} declares ${what} ${CMAKE_MATCH_1}, content.sqlite3 (meta) declares ${PROJECT_VERSION}.")
     endif()
 endfunction()
 

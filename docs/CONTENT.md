@@ -1,8 +1,9 @@
 # Bundled course content: `data/content.sqlite3`
 
 All learning content the application ships — formulas, variables, physical constants, chapters,
-keyboard definitions, optics presets, reference topics, Study Hub chapters and the study-note
-catalog — lives in one SQLite database, `data/content.sqlite3`, next to the executable (the
+keyboard definitions, optics presets, reference topics, Study Hub chapters, the study-note
+catalog — together with the bundled UI themes, the Arabic translation catalog and the release
+metadata — lives in one SQLite database, `data/content.sqlite3`, next to the executable (the
 installer ships the `data/` folder). It is the **only** source of truth for that content: the
 JSON files that used to hold it are gone.
 
@@ -24,10 +25,12 @@ with a readable error instead of starting with empty content:
 - `PRAGMA quick_check` must report `ok`;
 - `PRAGMA application_id` must be `1346918723` (`0x50485943`, "PHYC") — this is what prevents
   accidentally pointing the app at `user_data.sqlite3` or at a database from another application;
-- `PRAGMA user_version` must be `1` (a higher value means the database was created by a newer
+- `PRAGMA user_version` must be `2` (schema version 2 added `themes`, `theme_colors`,
+  `translations` and `meta`; a higher value means the database was created by a newer
   application version);
 - every table the repositories need must exist (`sqlite_master`), and `PRAGMA foreign_key_check`
-  must return no rows;
+  must return no rows. `tests/test_data.cpp` additionally parses `packaging/nix/version.nix` and
+  refuses to pass when it and `meta` disagree;
 - the connection itself is forced read-only (`PRAGMA query_only = ON`, plus a best-effort
   `QSQLITE_OPEN_READONLY` open option), so the app cannot write through it.
 
@@ -48,6 +51,17 @@ SELECT id, name FROM formulas ORDER BY sort_order;
 
 Rules that keep the application healthy:
 
+- `meta` holds the release metadata (`version`, `name`, `description`, `build.*`, `features`,
+  `attribution.*`, `michelson_convention.*`). CMake reads it at configure time and refuses to
+  configure when `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO`, `packaging/nix/version.nix`
+  or `docs/releases/<version>.md` declare a different version, so bump them together.
+  `packaging/nix/version.nix` is the Nix entry for the same strings; keep it in sync.
+- `themes` and `theme_colors` hold the bundled palettes: 14 themes (`sort_order` dense, `dark`
+  1 for the 8 dark themes) × 41 colour keys; `theme_colors.hex` must be `#rrggbb`.
+- `translations` holds the Arabic catalog (`key`, `translation`, `owner` ∈ `ui`/`content`/`lessons`/`core`).
+  Edit rows with `sqlite3`; `data_tests` checks that keys are unique, values are Arabic,
+  `%1`…`%9` placeholders match their key, no `[cite:`/`TODO`/`FIXME` markers survive, and every
+  term of `docs/ARABIC_GLOSSARY.md` appears (with its "Avoid" forms banned).
 - Keep the `sort_order` column of each parent table dense and unique (0, 1, 2, …): it defines the
   course order and the order formulas are shown in. `ORDER BY sort_order` is what every
   repository reads.
@@ -58,7 +72,7 @@ Rules that keep the application healthy:
 - Recreate the file from scratch only deliberately, and finish a rebuild with the identity pragma:
 
   ```sh
-  sqlite3 data/content.sqlite3 "PRAGMA application_id = 1346918723; PRAGMA user_version = 1;"
+  sqlite3 data/content.sqlite3 "PRAGMA application_id = 1346918723; PRAGMA user_version = 2;"
   ```
 - After editing, run the test suite. `tests/test_data.cpp` re-reads the shipped database and
   checks the counts (7 chapters / 45 formulas / 59 variables / 20 study notes / 10 Study Hub
@@ -77,7 +91,8 @@ release. Do not edit it on a user's machine; the next update would replace it an
 `reference_topics` (6) + `reference_equations` (11) · `unit_discipline` (1) · `study_topics` (10) +
 `study_rules` (30) + `study_topic_constants` (27) · `study_notes` (20) + `study_note_content` (98) +
 `study_note_equations` (57) · `keyboard_groups` (5) + `keyboard_group_keys` (47) ·
-`scientific_pages` (4) + `scientific_keys` (94)
+`scientific_pages` (4) + `scientific_keys` (94) · `meta` (14) · `themes` (14) + `theme_colors`
+(574) · `translations` (2247)
 
 `variables.default_value` (always `''` today) exists for completeness: constants pre-fill the
 calculator through a different path, but a hand-edited variable can carry a pre-filled value and
