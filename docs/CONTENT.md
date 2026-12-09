@@ -11,7 +11,7 @@ This is a different database from `user_data.sqlite3`:
 
 | | `content.sqlite3` | `user_data.sqlite3` |
 | --- | --- | --- |
-| Holds | The course: 45 formulas, 59 variables, constants, chapters, … | The user: session, notes, preferences |
+| Holds | The course: 45 formulas, 62 variables, constants, chapters, … | The user: session, notes, preferences |
 | Written by the app | Never — opened read-only | Yes (saves) |
 | Touched by app updates | Yes, replaced wholesale | Never |
 | Edited by | Course maintainers, with `sqlite3` | The application UI |
@@ -75,7 +75,7 @@ Rules that keep the application healthy:
   sqlite3 data/content.sqlite3 "PRAGMA application_id = 1346918723; PRAGMA user_version = 2;"
   ```
 - After editing, run the test suite. `tests/test_data.cpp` re-reads the shipped database and
-  checks the counts (7 chapters / 45 formulas / 59 variables / 20 study notes / 10 Study Hub
+  checks the counts (7 chapters / 45 formulas / 62 variables / 20 study notes / 10 Study Hub
   topics / 6 reference topics / 4 scientific keyboard pages), every foreign key, `quick_check`,
   the application id and the schema version, that every formula parses, and that it can be
   solved back from its variables. `tests/test_interaction.cpp` drives the running application
@@ -86,13 +86,13 @@ release. Do not edit it on a user's machine; the next update would replace it an
 
 ## What ships in the file today
 
-`chapters` (7) · `variables` (59) · `formulas` (45) · `formula_unit_overrides` (6, e.g. Malus' law
+`chapters` (7) · `variables` (62) · `formulas` (45) · `formula_unit_overrides` (6, e.g. Malus' law
 `phi` in degrees) · `constants` (6) · `optics_media` (6) · `light_sources` (6) ·
 `reference_topics` (6) + `reference_equations` (11) · `unit_discipline` (1) · `study_topics` (10) +
 `study_rules` (30) + `study_topic_constants` (27) · `study_notes` (20) + `study_note_content` (98) +
 `study_note_equations` (57) · `keyboard_groups` (5) + `keyboard_group_keys` (47) ·
 `scientific_pages` (4) + `scientific_keys` (94) · `meta` (14) · `themes` (14) + `theme_colors`
-(574) · `translations` (2247)
+(574) · `translations` (2253)
 
 `variables.default_value` (always `''` today) exists for completeness: constants pre-fill the
 calculator through a different path, but a hand-edited variable can carry a pre-filled value and
