@@ -43,6 +43,12 @@ public:
     /// string it does not hold falls back to a word-level replacement, which is why student-authored
     /// text must never be passed here. Mark the widget or item that shows it with setUserContent().
     QString text(const QString& source) const;
+
+    /// Rewrites asin(...) and acos(...) as sin⁻¹(...) and cos⁻¹(...), the way the course writes the
+    /// inverse functions. Apply it to display text only, never to a source string: the catalog is
+    /// keyed on the source, so rewriting one there would silently drop its translation.
+    static QString inverseNotation(QString text);
+
     void apply(QWidget* root);
 
     /// Marks a widget or item as showing student-authored text (variable names, expressions, file

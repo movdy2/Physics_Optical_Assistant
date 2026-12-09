@@ -46,7 +46,9 @@ namespace phy104 {
 namespace {
 
 QString localized(const QString& source) {
-    return LanguageManager::instance().text(source);
+    // The notation rewrite happens after the lookup, on the way to the screen: the source string is
+    // the catalog key, so rewriting it first would drop the Arabic translation.
+    return LanguageManager::inverseNotation(LanguageManager::instance().text(source));
 }
 
 std::string localized(const std::string& source) {

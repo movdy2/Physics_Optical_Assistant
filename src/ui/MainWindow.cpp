@@ -22,6 +22,7 @@
 #include <QButtonGroup>
 #include <QDateTime>
 #include <QDir>
+#include <QHash>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
@@ -39,8 +40,13 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QTime>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QGridLayout>
+#include <QHBoxLayout>
 #include <QTimer>
 #include <QToolButton>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <functional>
@@ -270,12 +276,19 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         connect(action, &QAction::triggered, this, [id = option.id] { ThemeManager::instance().apply(*qApp, id); });
     }
     settingsMenu->addSeparator();
+    // The manual page for the keyboard: every shortcut and what it does, generated from the same
+    // registrations that install them. Ctrl+/ is the usual shortcut for a cheat sheet.
+    QAction* shortcutsAction = settingsMenu->addAction(LanguageManager::instance().text("Keyboard shortcuts"));
+    shortcutsAction->setObjectName(QStringLiteral("settingsShortcutsAction"));
+    shortcutsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Slash));
+    connect(shortcutsAction, &QAction::triggered, this, &MainWindow::showKeyboardShortcuts);
     QAction* backupAction = settingsMenu->addAction(LanguageManager::instance().text("Back up user data…"));
     backupAction->setObjectName(QStringLiteral("settingsBackupAction"));
     connect(backupAction, &QAction::triggered, this, &MainWindow::chooseBackupDestination);
     m_settingsButton->setMenu(settingsMenu);
     const auto refreshSettingsMenu = [this, languageMenu, englishAction, arabicAction, scaleMenu, scaleActions,
-                                      scaleOptions, themeMenu, themeFamilies, themeActions, backupAction] {
+                                      scaleOptions, themeMenu, themeFamilies, themeActions, shortcutsAction,
+                                      backupAction] {
         const bool arabic = LanguageManager::instance().isArabic();
         languageMenu->setTitle(LanguageManager::instance().text("Interface language"));
         englishAction->setText(LanguageManager::instance().text("English"));
@@ -296,6 +309,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
             action->setText(LanguageManager::instance().text(action->property("sourceLabel").toString()));
             action->setChecked(action->data().toString() == ThemeManager::themeId());
         }
+        shortcutsAction->setText(LanguageManager::instance().text("Keyboard shortcuts"));
         backupAction->setText(LanguageManager::instance().text("Back up user data…"));
         m_settingsButton->setText(LanguageManager::instance().text("Settings"));
         m_settingsButton->setAccessibleName(LanguageManager::instance().text("Settings"));
@@ -342,41 +356,88 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         const Theme& theme = ThemeManager::instance().theme();
         m_settingsButton->setIcon(Icons::get("settings", theme.text, theme.amber, 18));
     });
-    auto* fullScreen = new QShortcut(QKeySequence(Qt::Key_F11), this);            // F11: toggle full screen
-    // Leaving full screen has to restore the window the student had, not a maximized one: a window
-    // dragged to a chosen size on a large display would otherwise come back maximized and lose that
-    // size. The state is remembered on the way in, so entering and leaving is one round trip.
-    connect(fullScreen, &QShortcut::activated, this, [this] {
-        if (!isFullScreen()) {
-            m_windowedState = saveState();                                      // before the switch
-            showFullScreen();
-            return;
-        }
-        // showNormal() first: on Windows a window can refuse the stored geometry while it is still
-        // full screen, and Qt then keeps the full-screen frame.
-        showNormal();
-        if (!m_windowedState.isEmpty()) restoreState(m_windowedState);
-    });
     installShortcuts();
 }
 
 void MainWindow::installShortcuts() {
-    const auto add = [this](const QKeySequence& key, auto slot) {
+    // The description is the catalog key for the reference dialog; it is stored beside the key so
+    // showKeyboardShortcuts() can list exactly what was registered here.
+    const auto add = [this](const QKeySequence& key, const char* action, auto slot) {
         auto* shortcut = new QShortcut(key, this);
         connect(shortcut, &QShortcut::activated, this, slot);
         m_shortcutKeys << key.toString(QKeySequence::NativeText);
+        m_shortcutActions << QString::fromLatin1(action);
     };
-    add(QKeySequence(QKeySequence::Save), [this] {                                           // Ctrl+S: write the SQLite session
+    add(QKeySequence(QKeySequence::Save), "Save the session", [this] {                       // Ctrl+S
         if (m_ctx->saveSession()) showMessage(QString(" ") + m_ctx->sessionFile, true);
     });
-    add(QKeySequence(QKeySequence::Print), [this] { openReportPage(); });                     // Ctrl+P: the PDF report mode on Export
-    add(QKeySequence(Qt::CTRL | Qt::Key_Return), [this] { triggerPrimaryAction(); });
-    add(QKeySequence(Qt::CTRL | Qt::Key_Enter), [this] { triggerPrimaryAction(); });    // numeric keypad
-    for (int i = 1; i <= 9; ++i)                                              // Ctrl+1..9: the first nine pages
-        add(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(Qt::Key_0 + i)), [this, i] { setCurrentPage(i - 1); });
-    add(QKeySequence(Qt::CTRL | Qt::Key_Tab), [this] {                        // Ctrl+Tab: next page
-        setCurrentPage((currentPage() + 1) % pageCount());
+    add(QKeySequence(QKeySequence::Print), "Open the printable report", [this] { openReportPage(); });   // Ctrl+P
+    add(QKeySequence(Qt::CTRL | Qt::Key_Return), "Run the current experiment's main action",
+        [this] { triggerPrimaryAction(); });
+    add(QKeySequence(Qt::CTRL | Qt::Key_Enter), "Run the current experiment's main action",
+        [this] { triggerPrimaryAction(); });                                                // numeric keypad
+    for (int i = 1; i <= 9; ++i)                                                            // Ctrl+1..9
+        add(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(Qt::Key_0 + i)),
+            "Open the experiment in that sidebar position", [this, i] { setCurrentPage(i - 1); });
+    add(QKeySequence(Qt::CTRL | Qt::Key_Tab), "Go to the next page",
+        [this] { setCurrentPage((currentPage() + 1) % pageCount()); });                     // Ctrl+Tab
+    // F11. Leaving full screen has to restore the window the student had, not a maximized one: a
+    // window dragged to a chosen size on a large display would otherwise come back maximized and
+    // lose that size. The state is remembered on the way in, so entering and leaving is one round
+    // trip. showNormal() comes first because on Windows a window can refuse the stored geometry
+    // while it is still full screen, and Qt then keeps the full-screen frame.
+    add(QKeySequence(Qt::Key_F11), "Toggle full screen", [this] {
+        if (!isFullScreen()) {
+            m_windowedState = saveState();
+            showFullScreen();
+            return;
+        }
+        showNormal();
+        if (!m_windowedState.isEmpty()) restoreState(m_windowedState);
     });
+}
+
+void MainWindow::showKeyboardShortcuts() {
+    // Built from m_shortcutKeys/m_shortcutActions, the two lists installShortcuts() fills, so a
+    // shortcut added there appears here without a second edit and the two cannot drift apart.
+    auto& language = LanguageManager::instance();
+
+    // Group by what the shortcut does: Ctrl+Enter and Ctrl+Return trigger the same action, and two
+    // rows saying "Run the current experiment's main action" would read like a mistake.
+    QStringList actions;                 // first-seen order
+    QHash<QString, QStringList> keysFor;
+    for (int i = 0; i < m_shortcutKeys.size(); ++i) {
+        const QString action = m_shortcutActions.value(i);
+        if (!keysFor.contains(action)) actions << action;
+        keysFor[action] << m_shortcutKeys[i];
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(language.text("Keyboard shortcuts"));
+    dialog.setObjectName("keyboardShortcutsDialog");
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* grid = new QGridLayout;
+    grid->setColumnMinimumWidth(0, ThemeManager::scaled(150));
+    grid->setColumnStretch(1, 1);
+    grid->setHorizontalSpacing(18);
+    grid->setVerticalSpacing(8);
+    for (int row = 0; row < actions.size(); ++row) {
+        auto* keyLabel = new QLabel(keysFor[actions[row]].join(QStringLiteral("  ·  ")));
+        keyLabel->setObjectName("shortcutKey");
+        keyLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        auto* actionLabel = new QLabel(language.text(actions[row]));
+        actionLabel->setWordWrap(true);
+        grid->addWidget(keyLabel, row, 0, Qt::AlignTop | Qt::AlignLeft);
+        grid->addWidget(actionLabel, row, 1);
+    }
+    layout->addLayout(grid, 1);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    buttons->button(QDialogButtonBox::Close)->setText(language.text("Close"));
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.setMinimumWidth(ThemeManager::scaled(460));
+    dialog.exec();
 }
 
 MainWindow::~MainWindow() {
