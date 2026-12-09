@@ -19,11 +19,25 @@ A practical roadmap for improving the application. Work through the priorities i
 - [x] **Bundled content — move the course content from JSON to SQLite.** **Done (2026-12-08):** `data/*.json` (chapters, constants, formulas, keyboard, notes, optics presets, reference, Study Hub, variables) are converted to `data/content.sqlite3`, a read-only, release-artifact database that ships beside the executable and is never written by the application. `SqliteContent.{h,cpp}` opens it read-only (`PRAGMA query_only = ON` and a best-effort `QSQLITE_OPEN_READONLY` open option) and validates it before any repository reads: `quick_check`, the "PHYC" (`0x50485943`) application id, schema version 1, the presence of all 20 tables and `foreign_key_check`; anything else fails closed with a readable error. The repositories implement the existing read-only repository interfaces, so the UI and the business layer are unchanged. The JSON round-trip was verified field for field before deletion (order, formula unit overrides, keyboard rows, study rules and constants, note content and equations). `tests/test_data.cpp` re-reads the shipped database and checks its identity, schema version, integrity, per-table counts (45 formulas / 59 variables / 20 notes …) and that its connection refuses writes; `docs/CONTENT.md` documents the tables, the `sqlite3` editing workflow and the release story; `.gitignore` does not exclude it and Packaging keeps its `cp -r data` rules (the folder now carries `content.sqlite3` only). The remaining JSON in the tree is deliberate: the user-data layers still keep their JSON compatibility shadow and the legacy `.phy`/`study_hub_notes.json` import formats on purpose. **Follow-up (2026-12-08):** `assets/i18n/*` and `assets/themes/*.json` are gone too — the themes, the Arabic catalog and the release metadata moved into `data/content.sqlite3` (schema version 2: `themes`, `theme_colors`, `translations`, `meta`), the catalog ships DB-only, `assets/assets.qrc` no longer carries `/i18n` or `/themes`, and `version.json` and `tools/i18n/dynamic_keys.json` are gone (the test inlines the run-time-assembled key list).
 - [x] **Bundled UI assets and release metadata — move the last JSON into SQLite.** **Done (2026-12-08):** the schema is now version 2 (24 tables): `themes` + `theme_colors` (14 themes × 41 colour keys, `sort_order` dense, `dark` for the 8 dark themes, all `#rrggbb`), `translations` (2247 Arabic catalog entries, one owner per row) and `meta` (14 release-metadata rows: `version`, `name`, `description`, `build.*`, `features`, `attribution.*`, `michelson_convention.*`). The catalog ships **DB-only** — `assets/i18n/*` and the `/i18n` and `/themes` blocks of `assets/assets.qrc` are deleted, and `LanguageManager`/`ThemeManager` read the bundled content database. CMake reads the release metadata from `meta` at configure time (sqlite3 CLI, else python3 via `find_package(Python3)`), refuses to configure when `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO`, `docs/releases/<version>.md` or `packaging/nix/version.nix` declare a different version/name/description — `version.json` is deleted. `packaging/nix/package.nix` imports `packaging/nix/version.nix`; the AUR and Arch build install `sqlite` and the CI workflows install `sqlite3`. `tests/test_data.cpp` re-checks the database (identity, schema version 2, integrity, per-table counts, registration, nix drift) and ports `tools/i18n/check_glossary.lua` to C++ (whole-word matching, mark/accent folding, definite article and proclitic stripping, the "Avoid" column banned). `tests/test_ui.cpp` checks the catalog-only path (no `:/i18n/ar.json` resource exists any more). The release version stayed v4.0.0.
 
-**Known failure on master (2026-12-08, not this branch's work):** `data_tests` fails with
-`FAIL: content database is schema version 2`. The check reads `PRAGMA user_version` and compares it with
-`1`, while the shipped `data/content.sqlite3` is at `2` after the content migration, so the assertion and
-its own message disagree. The fix belongs with the content-database work; nothing outside `tests/test_data.cpp`
-and the database is involved, and every other suite passes.
+**Resolved (2026-12-08):** `data_tests` used to fail with `FAIL: content database is schema version 2`
+because the check compared `PRAGMA user_version` with `1` while the shipped database was at `2` after the
+content migration. The content-database work brought `tests/test_data.cpp` to expect `2`, so the assertion
+now agrees with its own message. Run 48191597972 (`a569db1`) is fully green — all four jobs pass.
+
+**Fixed (2026-12-08, reported by the user):** the application opened as an almost empty black window
+titled `PHY104OpticalAssistant`. One cause, two symptoms. `main()` applied the theme *before*
+`phy104::App` ran `registerBundledContent()`, so the theme catalog was still empty: nothing matched, and
+`ThemeManager` could not load its own `gruvbox-dark` fallback either. The style sheet it built kept its
+`@token@` placeholders, and Qt answers a malformed sheet by dropping all of it — hence no colours, no
+spacing, no rules. The same call persisted that unresolvable guess over the user's stored choice. The
+theme is now applied by `App`, immediately after `registerBundledContent()` and before the pages are
+built (pages read the resolved colours while they are constructed), and `apply()` refuses to install a
+sheet it could not build from a real theme and persists nothing in that case. `ui_tests` gained the
+assertion it was missing — the sheet handed to the window has every token filled in — because it
+registered the catalog first and so never saw the bug. The title was a separate slip: the window
+deliberately has no title (an earlier commit emptied it so the session path could not reach the title
+bar, and three interaction tests pin that), but nobody had set Qt's *display name*, so the window
+manager showed the executable's file name; it is now `PHY104 Optical Assistant`.
 
 ## 2. Improve Arabic localization and scientific language
 
