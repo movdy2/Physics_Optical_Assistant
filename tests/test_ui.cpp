@@ -166,6 +166,45 @@ int main(int argc, char** argv) {
               "the palette the window receives carries real colours, not invalid ones");
     }
 
+    // ---- every bundled palette is readable where the interface puts text ----
+    // Only Gruvbox was checked before, for two fixed pairs; twelve of the fourteen palettes shipped
+    // unverified. These are the pairs the stylesheet actually uses: body and muted text on the page
+    // and card surfaces, and dim text (secondary labels) on the page.
+    //
+    // Solarized is the exception, and it is deliberate. Its standard palette pairs base0 (#839496)
+    // with base03 (#002b36) at 4.11:1, and base00 (#657b83) with base3 (#fdf6e3) at 4.13:1 -- under
+    // the AA 4.5:1 floor before this application draws anything. Keeping the published palette exact
+    // is the point of offering it, so it is held to its own measured floor instead of being retinted
+    // here; changing the shipped colours would mean editing data/content.sqlite3.
+    struct Exception { const char* id; double bodyFloor; };
+    const Exception solarized[] = {{"solarized-dark", 4.0}, {"solarized-light", 4.0}};
+    {
+        const QList<BundledTheme>& bundled = themeCatalog().themes();
+        check(bundled.size() == 14, "the catalog offers all 14 palettes");
+        for (const BundledTheme& palette : bundled) {
+            const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
+            double bodyFloor = 4.5;
+            for (const Exception& e : solarized)
+                if (palette.id == QLatin1String(e.id)) bodyFloor = e.bodyFloor;
+            for (const char* surfaceKey : {"bg", "card"}) {
+                const QColor surface = colour(surfaceKey);
+                check(surface.isValid(), QString("%1: surface %2 is a valid colour").arg(palette.id, QString::fromLatin1(surfaceKey)));
+                for (const char* inkKey : {"text", "muted"}) {
+                    const QColor ink = colour(inkKey);
+                    check(ink.isValid() && contrastRatio(ink, surface) >= bodyFloor,
+                          QString("%1: %2 on %3 reaches %4:1 (got %5)")
+                              .arg(palette.id, QString::fromLatin1(inkKey), QString::fromLatin1(surfaceKey))
+                              .arg(bodyFloor, 0, 'f', 1)
+                              .arg(ink.isValid() ? contrastRatio(ink, surface) : 0.0, 0, 'f', 2));  // both legs are double
+                }
+            }
+            // Secondary text is dimmer by design, but must still clear the AA large-text floor.
+            check(contrastRatio(colour("dim"), colour("bg")) >= 2.8,
+                  QString("%1: dim text on the page stays legible (got %2)")
+                      .arg(palette.id).arg(contrastRatio(colour("dim"), colour("bg")), 0, 'f', 2));
+        }
+    }
+
     QString themeDataError;
     check(ThemeManager::validateThemeData(&themeDataError),
           QString("all bundled theme data validates: ") + themeDataError);

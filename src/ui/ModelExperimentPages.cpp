@@ -196,7 +196,6 @@ void ModelPage::useNativeResultCards() {
 }
 
 void ModelPage::retitle(const QString& diagramTitle, const QString& chartTitle) {
-    m_diagramTitle = diagramTitle;
     if (m_diagram) m_diagram->setTitle(diagramTitle);
     if (m_chartPanel) m_chartPanel->setTitle(chartTitle);
 }
