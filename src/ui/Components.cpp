@@ -667,6 +667,10 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
             b->setObjectName(k.kind);
             b->setMaximumHeight(36);
             b->setCursor(Qt::PointingHandCursor);
+            // The label comes from this table, not from the Designer file. The .ui is hand-kept and
+            // only exists so the grid geometry can be edited visually; letting it own the text let
+            // the two drift, and the keypad kept reading asin/acos after the notation changed here.
+            b->setText(k.label);
             LanguageManager::setVerbatim(b);   // digits, symbols and function names are typed as they are
             const QString label = k.label, text = k.insert;
             connect(b, &QPushButton::clicked, this, [this, label, text] {
