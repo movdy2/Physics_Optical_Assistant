@@ -10,4 +10,3 @@
 # Only strings without a digit and with a Latin word of four letters or more are listed: numbers,
 # measured values and formulas change from run to run. One string per line, sorted; a line break
 # inside a string is written as \n and a backslash as \\.
-Keyboard shortcuts

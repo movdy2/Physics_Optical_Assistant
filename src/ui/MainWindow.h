@@ -57,9 +57,6 @@ public:
 
     /// "Ctrl+S", "Ctrl+P", "Ctrl+Return", "Ctrl+1".."Ctrl+9", "Ctrl+Tab": what the window listens to.
     QStringList shortcutKeys() const { return m_shortcutKeys; }
-    /// Opens the reference dialog that lists every keyboard shortcut with what it does. The list is
-    /// generated from the real registrations in installShortcuts(), so it cannot drift from them.
-    void showKeyboardShortcuts();
 
 public slots:
     void setCurrentPage(int index);
@@ -112,9 +109,6 @@ private:
     QPushButton* m_diagnosticsButton;
     QToolButton* m_settingsButton = nullptr;
     QStringList m_shortcutKeys;
-    /// What each shortcut does, in the order installShortcuts() registered it. Shown beside the key
-    /// in the reference dialog and translated when the dialog opens, never stored translated.
-    QStringList m_shortcutActions;
 };
 
 } // namespace phy104
