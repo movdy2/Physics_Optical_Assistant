@@ -3712,6 +3712,24 @@ private slots:
         for (QPushButton* key : keypad->findChildren<QPushButton*>())
             QVERIFY2(key->maximumHeight() <= 36, qPrintable("calculator key is still oversized: " + key->text()));
 
+        // The inverse-function keys read sin⁻¹ / cos⁻¹, the notation the course uses, while still
+        // typing asin( / acos( for the parser. They come from the keypad's own label table: the
+        // Designer file used to carry the text as well, the two drifted, and the keys kept showing
+        // asin / acos long after the table had been changed.
+        QVERIFY2(findButton(m_app->calculator, "sin⁻¹") && findButton(m_app->calculator, "cos⁻¹"),
+                 "the inverse-function keys do not show sin⁻¹ / cos⁻¹");
+        QVERIFY2(!findButton(m_app->calculator, "asin") && !findButton(m_app->calculator, "acos"),
+                 "the inverse-function keys still show plain asin / acos");
+        input->clear();
+        click(findButton(m_app->calculator, "sin⁻¹"));
+        QVERIFY2(input->text() == QString("asin("),
+                 qPrintable("the sin⁻¹ key must type asin( for the parser, got: " + input->text()));
+        input->clear();
+        click(findButton(m_app->calculator, "cos⁻¹"));
+        QVERIFY2(input->text() == QString("acos("),
+                 qPrintable("the cos⁻¹ key must type acos( for the parser, got: " + input->text()));
+        input->clear();
+
         auto* history = m_app->calculator->findChild<QListWidget*>("calcHistory");
         auto* historyEmpty = m_app->calculator->findChild<QLabel*>("calcHistoryEmpty");
         QVERIFY(history && historyEmpty && historyEmpty->isVisibleTo(&win()));
