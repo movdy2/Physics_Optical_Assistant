@@ -65,7 +65,7 @@
      <property name="maximumSize"><size><width>16777215</width><height>36</height></size></property>
      <property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
      <property name="focusPolicy"><enum>Qt::NoFocus</enum></property>
-     <property name="text"><string>asin</string></property>
+     <property name="text"><string>sin⁻¹</string></property>
     </widget>
    </item>
    <item row="0" column="7" rowspan="1" colspan="1">
@@ -74,7 +74,7 @@
      <property name="maximumSize"><size><width>16777215</width><height>36</height></size></property>
      <property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
      <property name="focusPolicy"><enum>Qt::NoFocus</enum></property>
-     <property name="text"><string>acos</string></property>
+     <property name="text"><string>cos⁻¹</string></property>
     </widget>
    </item>
    <item row="1" column="0" rowspan="1" colspan="1">
