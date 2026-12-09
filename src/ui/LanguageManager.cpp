@@ -318,7 +318,7 @@ void LanguageManager::setTranslatedText(QLabel* label, const QString& source) {
 void LanguageManager::setTranslatedText(QComboBox* combo, int index, const QString& source) {
     if (!combo || index < 0 || index >= combo->count()) return;
     combo->setItemData(index, false, kI18nSkipRole);
-    const QString translated = inverseNotation(text(source));
+    const QString translated = text(source);
     combo->setItemData(index, source, kI18nSourceRole);
     combo->setItemData(index, translated, kI18nLastRole);
     combo->setItemText(index, translated);
@@ -400,14 +400,6 @@ QString LanguageManager::translateCatalog(const QString& source, bool* resolved)
     return translateSeparatedParts(source);
 }
 
-QString LanguageManager::inverseNotation(QString text) {
-    // U+207B SUPERSCRIPT MINUS, not a hyphen: it is the character the interface already uses for
-    // negative exponents (m⁻¹ in the optical-power lesson), so the two read consistently.
-    text.replace(QStringLiteral("asin("), QStringLiteral("sin⁻¹("));
-    text.replace(QStringLiteral("acos("), QStringLiteral("cos⁻¹("));
-    return text;
-}
-
 QString LanguageManager::text(const QString& source) const {
     if (source.isEmpty()) return source;
     // Already translated: a page that called text() itself, or a delegate that paints the text of
@@ -451,9 +443,7 @@ void LanguageManager::translateValue(QObject* owner, const char* field, const QS
         return; // paint events are frequent; an unchanged, already translated field needs no regex work
     const QString source = previousTarget.isValid() && value == previousTarget.toString()
         ? owner->property(sourceProperty.constData()).toString() : value;
-    // text() returns a string that is already Arabic unchanged; the notation rewrite is applied to
-    // the display copy only, so `source` stays the catalog key it was looked up with.
-    const QString translated = inverseNotation(text(source));
+    const QString translated = text(source);   // text() returns a string that is already Arabic unchanged
     owner->setProperty(sourceProperty.constData(), source);
     owner->setProperty(lastProperty.constData(), translated);
     owner->setProperty(languageProperty.constData(), currentLanguage);
