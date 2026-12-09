@@ -475,7 +475,11 @@ void LanguageManager::translateWidget(QWidget* widget) {
     auto updateItem = [this](const QString& value, const QVariant& sourceValue, const QVariant& targetValue,
                              const auto& setter, const auto& store) {
         const QString source = targetValue.isValid() && value == targetValue.toString() ? sourceValue.toString() : value;
-        const QString translated = text(source);   // text() returns a string that is already Arabic unchanged
+        // inverseNotation here too: this walk is the path every widget label, tooltip and button
+        // text takes, so without it a tooltip kept reading asin( while the report lines beneath it
+        // read sin⁻¹(. The catalog stores the source spelling, so the rewrite has to happen after
+        // the lookup, on the same copy.
+        const QString translated = inverseNotation(text(source));
         store(source, translated);
         if (translated != value) setter(translated);
     };
