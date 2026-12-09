@@ -52,7 +52,6 @@ private:
     ResultCard *m_resultCard1, *m_resultCard2;
     NoticeCard *m_interpretation, *m_guard;
     bool m_useNativeResultCards = false;
-    QString m_diagramTitle;
     QList<QWidget*> m_pending;                 // controls added before build()
     QTimer* m_debounceTimer = nullptr;         // 16 ms slider debounce
 };
