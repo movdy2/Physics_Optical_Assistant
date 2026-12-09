@@ -165,9 +165,9 @@ QString recoveryAdvice() {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
-    // Without these Qt uses the executable's file name: the window title read
-    // "PHY104OpticalAssistant" and the same string headed every message box.
-    QCoreApplication::setApplicationName(QStringLiteral("PHY104OpticalAssistant"));   // settings and data paths
+    // The window deliberately carries no title of its own: MainWindow.ui declares an empty one, so
+    // the session file path never reaches the title bar and the window manager shows Qt's display
+    // name instead. Unset, that fell back to the executable's file name -- "PHY104OpticalAssistant".
     QGuiApplication::setApplicationDisplayName(QStringLiteral("PHY104 Optical Assistant"));
     QCoreApplication::setApplicationVersion(QStringLiteral(PHY104_VERSION_STRING));
     const QString userDatabasePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/user_data.sqlite3";

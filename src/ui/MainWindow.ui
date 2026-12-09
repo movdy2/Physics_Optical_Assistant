@@ -8,7 +8,7 @@
   <property name="minimumSize">
    <size><width>1080</width><height>700</height></size>
   </property>
-  <property name="windowTitle"><string>PHY104 Optical Assistant</string></property>
+  <property name="windowTitle"><string/></property>
   <widget class="QWidget" name="central">
    <layout class="QHBoxLayout" name="rootLayout" stretch="0,1">
     <property name="spacing"><number>0</number></property>
