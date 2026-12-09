@@ -516,13 +516,12 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
         ++presetIndex;
-        return b;
     };
-    m_presetBeyond2f = makePreset("dₒ > 2f", 10.0, 30.0, 3.0);
-    m_presetAt2f = makePreset("dₒ = 2f", 10.0, 20.0, 3.0);
-    m_presetBetweenF2f = makePreset("f < dₒ < 2f", 10.0, 15.0, 3.0);
-    m_presetAtF = makePreset("dₒ = f (no image)", 10.0, 10.0, 3.0);
-    m_presetInsideF = makePreset("dₒ < f", 10.0, 5.0, 3.0);
+    makePreset("dₒ > 2f", 10.0, 30.0, 3.0);          // makePreset adds each button to the grid itself
+    makePreset("dₒ = 2f", 10.0, 20.0, 3.0);
+    makePreset("f < dₒ < 2f", 10.0, 15.0, 3.0);
+    makePreset("dₒ = f (no image)", 10.0, 10.0, 3.0);
+    makePreset("dₒ < f", 10.0, 5.0, 3.0);
     addFoldout(f, "Presets", presetGrid);
     buildButtons(f, "Real-is-positive. Distances measured from the optical element.");
 

@@ -2,7 +2,6 @@
 #include "Models.h"
 #include <QPointer>
 #include <QWidget>
-#include <functional>
 #include <vector>
 
 class QLineEdit;
@@ -17,10 +16,6 @@ class VirtualKeyboard : public QWidget {
 public:
     explicit VirtualKeyboard(const std::vector<KeyboardGroup>& groups, QWidget* parent = nullptr);
 
-    /// Used when no field was focused yet (or the focused one is on another page):
-    /// returns the field of the current page that should receive the text.
-    void setFallbackProvider(std::function<QLineEdit*()> provider) { m_fallback = std::move(provider); }
-
 signals:
     void symbolInserted(const QString& text);
 
@@ -33,7 +28,6 @@ private:
     QLineEdit* effectiveTarget() const;
 
     QPointer<QLineEdit> m_target;
-    std::function<QLineEdit*()> m_fallback;
 };
 
 } // namespace phy104
