@@ -64,7 +64,7 @@ struct ThemeDefinition {
 class ThemeManager : public QObject {
     Q_OBJECT
 public:
-    /// Palette metadata loaded from the same bundled JSON files as the colors.
+    /// Palette metadata, from the same bundled catalog as the colours (data/content.sqlite3).
     static QList<ThemeDefinition> availableThemes();
     /// Validate every bundled palette and report a useful error on malformed data.
     static bool validateThemeData(QString* error = nullptr);
