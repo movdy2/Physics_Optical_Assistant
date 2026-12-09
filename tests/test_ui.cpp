@@ -17,6 +17,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QColor>
+#include <QPalette>
 #include <QDir>
 #include <QFile>
 #include <QFontDatabase>
@@ -156,6 +157,13 @@ int main(int argc, char** argv) {
         const QString sheet = app.styleSheet();
         check(!sheet.isEmpty() && !sheet.contains(QLatin1Char('@')),
               "the style sheet the window receives has every theme token filled in");
+        // An unresolved theme also left the palette full of invalid QColors, which Qt paints black:
+        // the window was live and laid out, just black on black. Every role must carry a real colour.
+        const QPalette palette = app.palette();
+        check(palette.color(QPalette::Window).isValid() && palette.color(QPalette::WindowText).isValid() &&
+                  palette.color(QPalette::Base).isValid() && palette.color(QPalette::Text).isValid() &&
+                  palette.color(QPalette::Highlight).isValid(),
+              "the palette the window receives carries real colours, not invalid ones");
     }
 
     QString themeDataError;
