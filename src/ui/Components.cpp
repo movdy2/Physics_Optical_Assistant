@@ -636,7 +636,9 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
     const Key rows[7][8] = {
         {{"sin", "sin(", "calcScientific"}, {"cos", "cos(", "calcScientific"}, {"tan", "tan(", "calcScientific"},
          {"sec", "sec(", "calcScientific"}, {"csc", "csc(", "calcScientific"}, {"cot", "cot(", "calcScientific"},
-         {"asin", "asin(", "calcScientific"}, {"acos", "acos(", "calcScientific"}},
+         // The key reads sin⁻¹ / cos⁻¹ (the notation the course uses); it still types asin( / acos(,
+         // which is what the expression parser accepts.
+         {"sin⁻¹", "asin(", "calcScientific"}, {"cos⁻¹", "acos(", "calcScientific"}},
         {{"atan", "atan(", "calcScientific"}, {"√", "sqrt(", "calcScientific"}, {"abs", "abs(", "calcScientific"},
          {"ln", "ln(", "calcScientific"}, {"log", "log(", "calcScientific"}, {"sinh", "sinh(", "calcScientific"},
          {"cosh", "cosh(", "calcScientific"}, {"tanh", "tanh(", "calcScientific"}},
@@ -690,7 +692,9 @@ QString translatedHtml(const QString& html) {
         const qsizetype tag = html.indexOf(QLatin1Char('<'), pos);
         const qsizetype textEnd = tag < 0 ? html.size() : tag;
         const QString run = html.mid(pos, textEnd - pos);
-        out += run.trimmed().isEmpty() ? run : language.text(run);
+        // Only the text between tags is rewritten: a tag or an attribute may legitimately spell
+        // asin( too, and rewriting it there would corrupt the markup.
+        out += run.trimmed().isEmpty() ? run : LanguageManager::inverseNotation(language.text(run));
         if (tag < 0) break;
         const qsizetype end = html.indexOf(QLatin1Char('>'), tag);
         if (end < 0) { out += html.mid(tag); break; }
