@@ -115,7 +115,7 @@ manager showed the executable's file name; it is now `PHY104 Optical Assistant`.
 - [ ] Write down the product's design principles, target users, core learning workflows, and visual direction before a broad redesign.
 - [ ] Map the current application architecture and identify coupling, duplicated logic, and boundaries between UI, physics/domain logic, persistence, and packaging.
 - [ ] Propose incremental architecture changes with a short design note and acceptance criteria; avoid a risky all-at-once rewrite.
-- [ ] Keep domain logic testable without the GUI and keep UI components independent of database implementation details.
+- [ ] Keep domain logic testable without the GUI and keep UI components independent of database implementation details. **Half done (2026-12-08):** the second half holds and is now enforced by the build. No file under `src/ui/` or `src/core/` includes a SQLite header, names a Qt Sql type (`QSqlDatabase`, `QSqlQuery`, …) or contains SQL; the UI reaches the stores only through the interfaces in `src/data`. `phy104_ui` no longer links `Qt6::Sql` directly — it inherits it from `phy104_data`, so a stray `#include <QSqlQuery>` in the UI would fail to link rather than quietly work. The domain logic is already testable without a GUI: `core_tests` and `physics_tests` need no `QApplication`, and only `ui_tests` and `interaction_tests` build widgets.
 - [ ] Document key design decisions and update diagrams when architecture changes.
 
 ## 8. Organize and verify operating-system packaging
