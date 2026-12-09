@@ -4,7 +4,6 @@
 #include "LatexFormatter.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <iomanip>
 #include <numbers>
