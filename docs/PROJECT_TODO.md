@@ -27,9 +27,12 @@ now agrees with its own message. Run 48191597972 (`a569db1`) is fully green — 
 **Fixed (2026-12-08, reported by the user):** the application opened as an almost empty black window
 titled `PHY104OpticalAssistant`. One cause, two symptoms. `main()` applied the theme *before*
 `phy104::App` ran `registerBundledContent()`, so the theme catalog was still empty: nothing matched, and
-`ThemeManager` could not load its own `gruvbox-dark` fallback either. The style sheet it built kept its
-`@token@` placeholders, and Qt answers a malformed sheet by dropping all of it — hence no colours, no
-spacing, no rules. The same call persisted that unresolvable guess over the user's stored choice. The
+`ThemeManager` could not load its own `gruvbox-dark` fallback either. That broke the window twice over:
+the style sheet it built kept its `@token@` placeholders, and Qt answers a malformed sheet by dropping
+all of it; and `app.setPalette()` had just been filled with invalid `QColor`s, which Qt paints as black.
+The widgets were laid out and present, but drawn black on black — the screenshot shows the checkmarks
+and two input frames, nothing else. The same call persisted that unresolvable guess over the user's
+stored choice. The
 theme is now applied by `App`, immediately after `registerBundledContent()` and before the pages are
 built (pages read the resolved colours while they are constructed), and `apply()` refuses to install a
 sheet it could not build from a real theme and persists nothing in that case. `ui_tests` gained the
