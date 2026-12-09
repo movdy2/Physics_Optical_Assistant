@@ -520,11 +520,12 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     makePreset("dₒ > 2f", 10.0, 30.0, 3.0);          // makePreset adds each button to the grid itself
     makePreset("dₒ = 2f", 10.0, 20.0, 3.0);
     makePreset("f < dₒ < 2f", 10.0, 15.0, 3.0);
+    makePreset("dₒ = f (no image)", 10.0, 10.0, 3.0);
     makePreset("dₒ < f", 10.0, 5.0, 3.0);
     addFoldout(f, "Presets", presetGrid);
     buildButtons(f, "Real-is-positive. Distances measured from the optical element.");
 
-    // centre: lens mode = the lens, mirror mode = one detailed mirror + chart
+    // centre: lens mode = lens + mirror comparison, mirror mode = one detailed mirror + chart
     m_centerStack = new QStackedWidget;
     auto* lensPage = new QWidget;
     auto* lp = new QVBoxLayout(lensPage);
@@ -547,9 +548,6 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
             "<p><b>hₒ:</b> object height in cm.</p>"
             "<p><b>Diagram options:</b> use the checkboxes in Experiment controls to show or hide the principal rays. The available rays follow the selected lens or mirror mode.</p>"
             "<p><b>Mirror mode:</b> shows a detailed concave mirror with R = 2f and image distance chart.</p>"
-            // This sentence is a catalog key: it must stay exactly as the translation was written
-            // against it (data/content.sqlite3). It names the dₒ = f preset that this page no longer
-            // offers; correcting the text needs the translation edited in the same change.
             "<p>Presets cover dₒ &gt; 2f, dₒ = 2f, f &lt; dₒ &lt; 2f, dₒ = f, and dₒ &lt; f cases.</p>");
     });
     m_lensPanel->addHeaderWidget(lensHelpBtn);
@@ -563,10 +561,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_mirrorSmallPanel->body()->setSpacing(6);
     m_mirrorSmallPanel->body()->addWidget(m_mirrorSmall, 1);
     lp->addWidget(m_lensPanel, 1);
-    // Lens mode shows the lens alone. The stacked page already swaps lens for mirror, so the small
-    // mirror canvas this page used to carry alongside it put a mirror on screen while the mode tabs
-    // said "Thin lens". It stays in the tree -- update() still feeds it -- but is never laid out.
-    m_mirrorSmallPanel->setVisible(false);
+    lp->addWidget(m_mirrorSmallPanel, 1);
 
     auto* mirrorPage = new QWidget;
     auto* mp = new QVBoxLayout(mirrorPage);
@@ -721,35 +716,14 @@ void LensesPage::apply(bool record) {
         ChartSeries branch;
         branch.line = true;
         double lo = 1e9, hi = -1e9;
-        // The sweep covers the range the student is actually interested in: out to twice the far
-        // side of the focal point, or 60 cm when f is small, so the interesting curvature is never
-        // squeezed into the left edge of a fixed axis. The old fixed 0..60 cm stretched a 5 cm lens
-        // 12x flatter than a 60 cm one and left a short-focus curve unreadable.
-        // Fixed from f alone, not from dₒ: an axis that rescaled while the student dragged the
-        // object distance would slide the curve under the cursor.
-        const double sweepMax = std::max(60.0, 4.0 * af);
-        const double step = sweepMax / 240.0;      // 240 samples whatever the range: same point density
-        for (int si = 1; si * step <= sweepMax; ++si) {
-            const double so = si * step;
+        for (int si = 2; si * 0.25 <= 60.0; ++si) {
+            const double so = si * 0.25;
             const auto img = PC::imageFormation(so, in.f);
-            // At dₒ = f the image is at infinity and the curve has a vertical asymptote there. Cut
-            // the branch where |dᵢ| leaves the plotted window instead of using a fixed 0.3 cm band
-            // around f, which drew a stub of curve right up to the axis limit and hid the shape of
-            // the approach on both sides.
-            if (img.atInfinity || std::fabs(img.imageDistance) > 4 * af) {
+            if (img.atInfinity || std::fabs(so - in.f) < 0.3 || std::fabs(img.imageDistance) > 4 * af + 1e-9 * 0) {
                 if (!branch.points.isEmpty()) { series << branch; branch = ChartSeries(); branch.line = true; }
                 continue;
             }
-            const QPointF point(so, img.imageDistance);
-            // Crossing dₒ = f means crossing the asymptote: the image swaps between +∞ and −∞ there,
-            // so the two samples either side belong to different branches. Without this the series
-            // drew a near-vertical line through the whole plot at the focal point.
-            if (!branch.points.isEmpty() && (branch.points.back().x() < af) != (so < af)) {
-                series << branch;
-                branch = ChartSeries();
-                branch.line = true;
-            }
-            branch.points << point;
+            branch.points << QPointF(so, img.imageDistance);
             lo = std::min(lo, img.imageDistance);
             hi = std::max(hi, img.imageDistance);
         }
@@ -760,7 +734,7 @@ void LensesPage::apply(bool record) {
         double y0, y1;
         niceRange(std::min(lo, 0.0), std::max(hi, 0.0), 2, y0, y1);
         const Theme& t = ThemeManager::instance().theme();
-        m_chart->setAxes(0, sweepMax, 4, 0, "dₒ (cm)", y0, y1, 2, 0, "dᵢ / cm");
+        m_chart->setAxes(0, 60, 4, 0, "dₒ (cm)", y0, y1, 2, 0, "dᵢ / cm");
         m_chart->setSeries(series);
         const auto imageError = propagateUncertainty({in.f, in.s}, {in.sigmaF, in.sigmaS}, [](const std::vector<double>& v) {
             const double denominator = 1.0 / v[0] - 1.0 / v[1];
