@@ -57,7 +57,7 @@ void VirtualKeyboard::onFocusChanged(QWidget*, QWidget* now) {
 
 QLineEdit* VirtualKeyboard::effectiveTarget() const {
     if (m_target && m_target->isVisibleTo(window()) && m_target->isEnabled() && !m_target->isReadOnly()) return m_target;
-    return m_fallback ? m_fallback() : nullptr;
+    return nullptr;
 }
 
 void VirtualKeyboard::insertText(const QString& text) {
