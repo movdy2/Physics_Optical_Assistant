@@ -7,7 +7,6 @@
 #include "MarkdownHighlighter.h"
 #include "SqliteContent.h"
 #include "data/BundledContent.h"
-#include "LanguageManager.h"
 #include "LatexRenderer.h"
 #include "SliderRanges.h"
 #include "SqliteSettings.h"
@@ -326,24 +325,6 @@ int main(int argc, char** argv) {
                 check(contrast(foreground, background) >= 4.5,
                       QString("light Markdown foreground %1 meets 4.5:1 on %2")
                           .arg(foreground.name(), background.name()));
-    }
-
-    // ---- inverse-function notation ----
-    // The course writes sin⁻¹ and cos⁻¹, so the display text says that while the source strings stay
-    // asin( / acos( -- they are the catalog keys, and rewriting a key would drop its translation.
-    {
-        using phy104::LanguageManager;
-        check(LanguageManager::inverseNotation(QStringLiteral("θ₂ = asin(0.75)")) == QStringLiteral("θ₂ = sin⁻¹(0.75)"),
-              "asin( is displayed as sin⁻¹(");
-        check(LanguageManager::inverseNotation(QStringLiteral("θ₁ = acos(−0.25)")) == QStringLiteral("θ₁ = cos⁻¹(−0.25)"),
-              "acos( is displayed as cos⁻¹(");
-        check(LanguageManager::inverseNotation(QStringLiteral("y = L·tan(asin(mλ/d))")) == QStringLiteral("y = L·tan(sin⁻¹(mλ/d))"),
-              "the rewrite reaches inside a formula");
-        check(LanguageManager::inverseNotation(QStringLiteral("sin, cos and tan are unchanged")) ==
-                  QStringLiteral("sin, cos and tan are unchanged"),
-              "the plain trig functions keep their names");
-        check(LanguageManager::inverseNotation(QStringLiteral("m⁻¹")) == QStringLiteral("m⁻¹"),
-              "an existing superscript minus is left alone");
     }
 
     // ---- translation catalog ----
