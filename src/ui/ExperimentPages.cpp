@@ -546,11 +546,13 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
             "<p><b>dₒ:</b> object distance from the optical element in cm.</p>"
             "<p><b>hₒ:</b> object height in cm.</p>"
             "<p><b>Diagram options:</b> use the checkboxes in Experiment controls to show or hide the principal rays. The available rays follow the selected lens or mirror mode.</p>"
-            "<p><b>Mirror mode:</b> shows a detailed concave mirror with R = 2f and image distance chart.</p>"
-            // This sentence is a catalog key: it must stay exactly as the translation was written
-            // against it (data/content.sqlite3). It names the dₒ = f preset that this page no longer
-            // offers; correcting the text needs the translation edited in the same change.
-            "<p>Presets cover dₒ &gt; 2f, dₒ = 2f, f &lt; dₒ &lt; 2f, dₒ = f, and dₒ &lt; f cases.</p>");
+            "<p><b>Mirror mode:</b> shows a detailed concave mirror with R = 2f and image distance chart.</p>");
+        // No sentence listing the presets, on purpose. The one that used to sit here was a catalog
+        // key naming a dₒ = f preset this page no longer offers, and its text is boilerplate plus
+        // four symbols -- the symbols are not translated, so rewriting the prose would need a new
+        // catalog entry. It also said nothing the page does not: the presets are labelled on the
+        // buttons, and choosing dₒ = f by hand already reports "Object in the focal plane: move dₒ
+        // away from f", which is translated.
     });
     m_lensPanel->addHeaderWidget(lensHelpBtn);
     connect(m_rayParallel, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowParallelRay(on); });
