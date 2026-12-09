@@ -3,7 +3,6 @@
 #include "ParseDepth.h"
 
 #include <cctype>
-#include <map>
 #include <set>
 #include <stdexcept>
 #include <utility>
