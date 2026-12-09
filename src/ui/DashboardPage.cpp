@@ -121,7 +121,6 @@ public:
         m_result->setToolTip(text);
     }
     void setValid(bool valid) {
-        m_valid = valid;
         m_status->setProperty("valid", valid);
         m_status->style()->unpolish(m_status);
         m_status->style()->polish(m_status);
@@ -136,7 +135,6 @@ private:
     QLabel* m_result = nullptr;
     QLabel* m_status = nullptr;
     QString m_runId;
-    bool m_valid = true;
 };
 } // namespace
 

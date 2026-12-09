@@ -130,7 +130,6 @@ public:
     void setShowNormals(bool on) { m_showNormals = on; update(); }
     bool showNormals() const { return m_showNormals; }
     void setShowBends(bool on) { m_showBends = on; update(); }
-    bool showBends() const { return m_showBends; }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
 private:
@@ -147,7 +146,6 @@ public:
     explicit WaveCanvas(QWidget* parent = nullptr);
     void setInput(const SlitInput& in, bool wavefronts);
     const SlitInput& input() const { return m_in; }
-    bool showsWavefronts() const { return m_wavefronts; }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
 private:
