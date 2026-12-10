@@ -89,12 +89,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     auto* presetRow = new QHBoxLayout;
     presetRow->setSpacing(4);
     auto makePreset = [&](const QString& label, int typeIdx, double n, double n0, double r1, double r2, double t, double D, double do_) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, typeIdx, n, n0, r1, r2, t, D, do_] {
             m_type->setCurrentIndex(typeIdx);
             m_n->setValue(n, 4);
