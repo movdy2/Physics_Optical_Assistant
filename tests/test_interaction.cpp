@@ -2351,7 +2351,41 @@ private slots:
         QVERIFY(allLabelTexts(m_app->newton).contains("Lens on plate / transmitted rings"));
         chooseItem(comboWith(m_app->newton, "Reflected light"), 0);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->newton) == QString("1.5492 mm"), 1500);
-    }
+
+        // --- the ring pattern is drawn in the selected wavelength, and follows the field
+        {
+            auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+            QVERIFY(canvas);
+            // The fringe disc is drawn in the lower right. Only that corner is sampled: the rest of the canvas
+            // carries the amber radius circle and labels, and amber is red-heavy, so including it would let the
+            // test pass whatever colour the rings were. A green line has green as its strongest channel; a red one
+            // has red, so comparing the two renders proves the wavelength reaches the paint code.
+            const auto strongestChannel = [canvas](int channel) {
+                QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+                shot.fill(Qt::transparent);
+                canvas->render(&shot);
+                int best = -1;
+                for (int y = shot.height() * 3 / 4; y < shot.height(); ++y)
+                    for (int x = shot.width() * 3 / 4; x < shot.width(); ++x) {
+                        const QColor c = shot.pixelColor(x, y);
+                        const int value = channel == 0 ? c.red() : channel == 1 ? c.green() : c.blue();
+                        if (value > best) best = value;
+                    }
+                return best;
+            };
+            UnitField* lambda = nullptr;
+            for (UnitField* field : m_app->newton->findChildren<UnitField*>())
+                if (field->text().trimmed() == QStringLiteral("600")) { lambda = field; break; }
+            QVERIFY(lambda);
+            typeInto(lambda, "550");
+            QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(1) > strongestChannel(0), 1500);   // green
+            typeInto(lambda, "650");
+            QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(0) > strongestChannel(1), 1500);   // red
+            // 750 nm is the case the raw observer fit gets wrong: it collapses to green there. The canvas must
+            // keep the hue red all the way to the end of the slider.
+            typeInto(lambda, "750");
+            QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(0) > strongestChannel(1), 1500);
+        }
     // ------------------------------------------------------------------ v2.8 experiment extras
     void thickLensScreenShowsThePrincipalPlanesAndTheAberration() {
         goTo(m_app->thickLens);
