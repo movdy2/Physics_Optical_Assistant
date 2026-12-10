@@ -102,6 +102,18 @@ QToolButton* helpButton(QWidget* owner, const QString& title, const QString& htm
     return button;
 }
 
+QPushButton* presetButton(const QString& label, const QString& tooltip, int minHeight,
+                         QSizePolicy::Policy verticalPolicy, int minWidth) {
+    auto* b = new QPushButton(label);
+    b->setObjectName("presetBtn");                  // the interaction tests find presets by this
+    b->setToolTip(tooltip);
+    b->setCursor(Qt::PointingHandCursor);
+    b->setMinimumHeight(minHeight);
+    if (minWidth >= 0) b->setMinimumWidth(minWidth);
+    b->setSizePolicy(QSizePolicy::Expanding, verticalPolicy);
+    return b;
+}
+
 void makePanelScrollable(Panel* panel, const QString& objectName) {
     QWidget* body = panel->body()->parentWidget();
     auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
