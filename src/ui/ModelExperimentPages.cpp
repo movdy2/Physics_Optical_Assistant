@@ -47,25 +47,6 @@ QWidget* compactLabeled(const QString& text, QWidget* field) {
     return row;
 }
 
-QWidget* addFoldout(QVBoxLayout* parent, const QString& title, QLayout* contents) {
-    auto* toggle = new QToolButton;
-    toggle->setObjectName("experimentFoldout");
-    toggle->setText(title);
-    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    toggle->setArrowType(Qt::RightArrow);
-    toggle->setCheckable(true);
-    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* body = new QWidget;
-    body->setLayout(contents);
-    body->hide();
-    parent->addWidget(toggle);
-    parent->addWidget(body);
-    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
-        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-        body->setVisible(expanded);
-    });
-    return body;
-}
 }
 
 // ============================================================================ ModelPage
@@ -98,15 +79,20 @@ void ModelPage::debounceApply() {
     apply(false);
 }
 
-UnitField* ModelPage::addField(const QString& id, const QString& label, const QString& unit, double value, int decimals, bool signedValue, bool spinner, double step) {
+UnitField* ModelPage::makeField(const QString& id, const QString& unit, double value, int decimals, bool signedValue) {
     auto* f = new UnitField(unit);
     f->setProperty("fieldId", id);
     f->setShowPlus(signedValue);
-    if (spinner) f->setSpinner(true, step);
     f->setValue(value, decimals);
     bind(id, f);
-    m_fieldLayout->addWidget(compactLabeled(label, f));
     connect(f, &UnitField::edited, this, [this] { apply(false); });
+    return f;
+}
+
+UnitField* ModelPage::addField(const QString& id, const QString& label, const QString& unit, double value, int decimals, bool signedValue, bool spinner, double step) {
+    UnitField* f = makeField(id, unit, value, decimals, signedValue);
+    if (spinner) f->setSpinner(true, step);
+    m_fieldLayout->addWidget(compactLabeled(label, f));
     return f;
 }
 
@@ -282,16 +268,16 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_radius->setToolTip("Radius of curvature of the lens surface in m. Larger R = smaller rings.");
     m_order = addField(QString::fromLatin1(FieldIds::order), "Selected dark-ring order · m", "integer", 4, 0, false, true, 1);
     m_order->setToolTip("Dark ring order m. Central spot is m=0 (dark in reflected, bright in transmitted).");
-    m_sigmaLambda = addField(QString::fromLatin1(FieldIds::sigmaNewtonLambda), "σ(λ) uncertainty", "nm", 0.0, 4);
-    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
-    m_sigmaRadius = addField(QString::fromLatin1(FieldIds::sigmaNewtonRadius), "σ(R) uncertainty", "m", 0.0, 4);
-    m_sigmaRadius->setToolTip("Standard uncertainty (1σ) on radius of curvature. Enter 0 to treat as exact.");
-    m_sigmaN = addField(QString::fromLatin1(FieldIds::sigmaNewtonIndex), "σ(n) uncertainty", "", 0.0, 4);
-    m_sigmaN->setToolTip("Standard uncertainty (1σ) on film index. Enter 0 to treat as exact.");
+    m_sigmaLambda = makeField(QString::fromLatin1(FieldIds::sigmaNewtonLambda), "nm", 0.0, 4);
+    m_sigmaRadius = makeField(QString::fromLatin1(FieldIds::sigmaNewtonRadius), "m", 0.0, 4);
+    m_sigmaN = makeField(QString::fromLatin1(FieldIds::sigmaNewtonIndex), "", 0.0, 4);
     m_medium = addCombo("Film medium", {"Air · n = 1.0000", "Water · n = 1.3330", "Oil · n = 1.4000"}, {1.0, 1.333, 1.4});
     m_medium->setToolTip("Film medium between lens and plate (affects effective wavelength).");
     m_viewing = addCombo("Viewing mode", {"Reflected light", "Transmitted light"}, {0, 1});
     m_viewing->setToolTip("Reflected: dark contact center. Transmitted: bright contact center, dark rings at half orders.");
+    // Same foldout the Refraction / Lenses / Prisms / Wave pages use, so the σ inputs sit in one
+    // predictable place instead of as three extra rows in the scroll list.
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(R)", m_sigmaRadius}, {"σ(n)", m_sigmaN}}));
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
@@ -324,7 +310,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_presetWater = makePreset("Water · m=4", 600.0, 1.0, 4, 1, 0);
     m_presetOil = makePreset("Oil · m=4", 600.0, 1.0, 4, 2, 0);
     m_presetTransmitted = makePreset("Transmitted · m=4", 600.0, 1.0, 4, 0, 1);
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new NewtonCanvas;
     build("Lens on plate / concentric reflected rings", m_canvas, "Dark-ring radius squared vs order",
           "Reflected: m = 0 is the dark contact center. Transmitted: it is bright and the dark rings sit at half orders. t ≈ r²/(2R).",
@@ -441,7 +427,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     auto* advancedFields = new QVBoxLayout;
     advancedFields->setContentsMargins(2, 2, 2, 2);
     advancedFields->setSpacing(4);
-    addFoldout(primaryFields, "Advanced settings", advancedFields);
+    foldout(primaryFields, "Advanced settings", advancedFields, QStringLiteral("experimentFoldout"));
     m_fieldLayout = advancedFields;
 
     // Item 13: coherence length / source linewidth
@@ -508,7 +494,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         m_tabs->setCurrent(2);
         apply(false);
     });
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new MichelsonCanvas;
     m_canvas->setObjectName("michelsonCanvas");
     connect(m_dxSlider, &QSlider::valueChanged, this, [this](int value) {
@@ -781,7 +767,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_presetSoap = makePreset("Soap · n=1.333", 600.0, 1.333, 1.333, 100.0, 0);
     m_presetOil = makePreset("Oil · n=1.500", 600.0, 1.500, 1.500, 100.0, 0);
     m_presetTransmission = makePreset("Transmission", 600.0, 1.500, 1.500, 100.0, 1);
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_swatch = new QLabel;
     m_swatch->setObjectName("colourSwatch");
     m_swatch->setFixedHeight(34);
@@ -895,7 +881,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_presetStandard = makePreset("5000 /cm · m=1", 5000.0, 600.0, 1, 20, 0);
     m_presetHighDensity = makePreset("600 /mm · m=2", 6000.0, 532.0, 2, 20, 0);
     m_presetResolution = makePreset("Resolution tab", 5000.0, 600.0, 1, 20, 2);
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new GratingCanvas;
     build("Grating / angular observation screen", m_canvas, "Diffracted intensity vs angle", "N is line density, not slit count. Transmission: intensity fan. Orders: every peak with its angle. Resolution: R = m·M — raise M to split closer lines.");
     auto* gratingHelpBtn = new QToolButton;
@@ -983,7 +969,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_presetStandard = makePreset("a = 0.1 mm", 0.1, 500.0, 1.0, 0);
     m_presetGeometry = makePreset("Geometry", 0.1, 500.0, 1.0, 1);
     m_presetEnvelope = makePreset("Envelope", 0.1, 500.0, 1.0, 2);
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     // Item 11: real-time updates are built into addField() (edited → apply(false))
     m_wave = addCombo("Incident wave", {"Plane · coherent"}, {0});
     m_wave->setToolTip("Incident wave type. Plane coherent wave illuminates the slit(s).");
@@ -1134,7 +1120,7 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     };
     m_presetMalus = makePreset("Malus · θ=60°", 100.0, 60.0, 1.0, 1.5, true, 0);
     m_presetBrewster = makePreset("Brewster · air→glass", 100.0, 0.0, 1.0, 1.5, true, 1);
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new PolarizationCanvas;
     build("Two polarizers / independent Brewster reference", m_canvas, "Intensity vs relative angle", "Malus: θ range 0–90°, the first polarizer transmits half of unpolarized light. Brewster: tan θB = n₂/n₁, R_p = 0 at θB.");
     auto* polHelpBtn = new QToolButton;

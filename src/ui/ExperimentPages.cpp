@@ -59,25 +59,6 @@ void niceRange(double lo, double hi, int intervals, double& outLo, double& outHi
     while (outHi < hi - 1e-9) { outHi += step; outLo = outHi - step * intervals; }
 }
 
-QWidget* addFoldout(QVBoxLayout* parent, const QString& title, QLayout* contents) {
-    auto* toggle = new QToolButton;
-    toggle->setObjectName("experimentFoldout");
-    toggle->setText(title);
-    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    toggle->setArrowType(Qt::RightArrow);
-    toggle->setCheckable(true);
-    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* body = new QWidget;
-    body->setLayout(contents);
-    body->hide();
-    parent->addWidget(toggle);
-    parent->addWidget(body);
-    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
-        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-        body->setVisible(expanded);
-    });
-    return body;
-}
 
 void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
     QWidget* body = panel->body()->parentWidget();
@@ -94,40 +75,6 @@ void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
     panelLayout->addWidget(scroll, 1);
 }
 
-QWidget* uncertaintyInputs(const std::vector<std::pair<QString, UnitField*>>& inputs) {
-    auto* root = new QWidget;
-    auto* layout = new QVBoxLayout(root);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(5);
-    auto* toggle = new QToolButton;
-    toggle->setObjectName("uncertaintyToggle");
-    toggle->setText("Measurement uncertainties · 1σ");
-    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    toggle->setArrowType(Qt::RightArrow);
-    toggle->setToolTip("Expand to enter independent 1σ measurement uncertainties. Leave at 0 to treat inputs as exact.");
-    toggle->setCheckable(true);
-    auto* editor = new QWidget;
-    editor->setObjectName("uncertaintyInputs");
-    auto* fields = new QVBoxLayout(editor);
-    fields->setContentsMargins(12, 2, 0, 0);
-    fields->setSpacing(6);
-    auto* hint = new QLabel("Independent standard uncertainties; enter 0 when a value is treated as exact.");
-    hint->setObjectName("hint");
-    hint->setWordWrap(true);
-    fields->addWidget(hint);
-    for (const auto& [label, field] : inputs) {
-        field->setToolTip("Standard uncertainty (1σ). Enter 0 to treat this quantity as exact.");
-        fields->addWidget(labeled(label, field));
-    }
-    editor->hide();
-    layout->addWidget(toggle);
-    layout->addWidget(editor);
-    QObject::connect(toggle, &QToolButton::toggled, editor, [toggle, editor](bool open) {
-        toggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
-        editor->setVisible(open);
-    });
-    return root;
-}
 
 } // namespace
 
@@ -203,7 +150,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Glass→Air · 30°", 1.5, 1.0, 30.0, false);
     (void)makePreset("TIR · 50°", 1.5, 1.0, 50.0, true);
     (void)makePreset("Water→Air · 45°", 1.333, 1.0, 45.0, false);
-    addFoldout(f, "Presets", presetGrid);
+    foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
 
     m_canvasStack = new QStackedWidget;
     m_canvas = new RefractionCanvas;
@@ -521,7 +468,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     makePreset("dₒ = 2f", 10.0, 20.0, 3.0);
     makePreset("f < dₒ < 2f", 10.0, 15.0, 3.0);
     makePreset("dₒ < f", 10.0, 5.0, 3.0);
-    addFoldout(f, "Presets", presetGrid);
+    foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     buildButtons(f, "Real-is-positive. Distances measured from the optical element.");
 
     // centre: lens mode = the lens, mirror mode = one detailed mirror + chart
@@ -893,7 +840,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_presetMinDev = makePreset("Min dev finder · 60°", 60.0, 30.0, "crown", "air");
     m_presetThin = makePreset("Thin prism · A=10°", 10.0, 5.0, "crown", "air");
     m_presetHighIndex = makePreset("High index · flint", 60.0, 45.0, "flint", "air");
-    addFoldout(f, "Presets", presetGrid);
+    foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     // ---- Minimum-deviation finder (Item 17) ----
     m_btnMinDev = new QPushButton("Set i → i_min");
     m_btnMinDev->setObjectName("secondary");
@@ -1199,7 +1146,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Red laser", "650 nm · d = 0.25 mm · L = 1.5 m", 650.0, 0.25, 1.5, 0.0);
     (void)makePreset("Green laser", "532 nm · d = 0.1 mm · L = 2.0 m", 532.0, 0.1, 2.0, 0.0);
     (void)makePreset("Envelope", "532 nm · d = 0.2 mm · L = 1.5 m · a = 0.05 mm", 532.0, 0.2, 1.5, 0.05);
-    addFoldout(f, "Presets", presetGrid);
+    foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
 
     m_canvas = new WaveCanvas;
     m_diagram = new Panel("Wavefronts and interference pattern", "SCHEMATIC · NOT TO SCALE");
