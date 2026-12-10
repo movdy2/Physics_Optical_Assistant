@@ -112,6 +112,13 @@ private:
     bool m_showCenterRay   = true;
 };
 
+/// The colour of one wavelength on the current theme's canvas: red at 700 nm, green at 550 nm, violet at 400 nm.
+/// Dark themes use the observer fit almost as-is; light themes pull it down so a yellow line stays visible on
+/// white. Outside 380..780 nm there is no colour, and the theme's lime is returned instead. `darken` is how far a
+/// light theme moves toward black - a thin ray needs more than a wide fill. Every diagram that draws light should
+/// take its colour from here rather than from a fixed palette.
+QColor spectralInk(double wavelengthNm, double darken = 0.62);
+
 /// One wavelength through the prism; one path per visible spectral colour is drawn in dispersion mode.
 struct PrismPath {
     QColor color;
