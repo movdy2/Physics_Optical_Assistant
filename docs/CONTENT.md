@@ -56,8 +56,8 @@ Rules that keep the application healthy:
   configure when `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO`, `packaging/nix/version.nix`
   or `docs/releases/<version>.md` declare a different version, so bump them together.
   `packaging/nix/version.nix` is the Nix entry for the same strings; keep it in sync.
-- `themes` and `theme_colors` hold the bundled palettes: 14 themes (`sort_order` dense, `dark`
-  1 for the 8 dark themes) × 41 colour keys; `theme_colors.hex` must be `#rrggbb`.
+- `themes` and `theme_colors` hold the bundled palettes: 15 themes (`sort_order` dense, `dark`
+  1 for the 9 dark themes) × 41 colour keys; `theme_colors.hex` must be `#rrggbb`.
 - `translations` holds the Arabic catalog (`key`, `translation`, `owner` ∈ `ui`/`content`/`lessons`/`core`).
   Edit rows with `sqlite3`; `data_tests` checks that keys are unique, values are Arabic,
   `%1`…`%9` placeholders match their key, no `[cite:`/`TODO`/`FIXME` markers survive, and every
@@ -91,8 +91,8 @@ release. Do not edit it on a user's machine; the next update would replace it an
 `reference_topics` (6) + `reference_equations` (11) · `unit_discipline` (1) · `study_topics` (10) +
 `study_rules` (30) + `study_topic_constants` (27) · `study_notes` (20) + `study_note_content` (98) +
 `study_note_equations` (57) · `keyboard_groups` (5) + `keyboard_group_keys` (47) ·
-`scientific_pages` (4) + `scientific_keys` (94) · `meta` (14) · `themes` (14) + `theme_colors`
-(574) · `translations` (2253)
+`scientific_pages` (4) + `scientific_keys` (94) · `meta` (14) · `themes` (15) + `theme_colors`
+(615) · `translations` (2254)
 
 `variables.default_value` (always `''` today) exists for completeness: constants pre-fill the
 calculator through a different path, but a hand-edited variable can carry a pre-filled value and
