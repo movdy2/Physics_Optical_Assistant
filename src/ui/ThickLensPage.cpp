@@ -287,12 +287,13 @@ void ThickLensPage::apply(bool record) {
     const Theme& t = ThemeManager::instance().theme();
     m_chart->clearAnnotations();
     if (in.spectrum) {
-        // three markers: the focal length in the red, green and blue line (same Cauchy pairs as the report)
+        // Three markers: the focal length in the red, green and blue line (same Cauchy pairs as the report). The
+        // swatches come from the observer fit, so the 486 nm marker is the blue the eye actually sees at 486 nm.
         struct Line { const char* name; double nm; QColor colour; };
         const Line lines[] = {
-            {"Red 656 nm", 656.3, t.dark ? QColor("#fb4934") : QColor("#9d0006")},
-            {"Green 588 nm", 587.6, t.dark ? QColor("#b8bb26") : QColor("#79740e")},
-            {"Blue 486 nm", 486.1, t.dark ? QColor("#8ec07c") : QColor("#076678")}
+            {"Red 656 nm", 656.3, spectralInk(656.3)},
+            {"Green 588 nm", 587.6, spectralInk(587.6)},
+            {"Blue 486 nm", 486.1, spectralInk(486.1)}
         };
         const auto cauchy = [&] {
             if (in.n < 1.45) return std::pair<double, double>{1.4750, 0.0140};
