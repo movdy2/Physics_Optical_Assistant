@@ -1695,6 +1695,7 @@ private slots:
             {m_app->refraction, "refractionControlsScroll", "sigmaTheta1"},
             {m_app->lenses, "lensesControlsScroll", "sigmaH"},
             {m_app->newton, "controlsScroll", "sigmaNewtonIndex"},
+            {m_app->thinFilm, "controlsScroll", "sigmaThetaFilm"},
         };
         for (const Case& test : cases) {
             goTo(test.page);
