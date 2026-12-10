@@ -103,11 +103,11 @@ QToolButton* helpButton(QWidget* owner, const QString& title, const QString& htm
 }
 
 QPushButton* presetButton(const QString& label, const QString& tooltip, int minHeight,
-                         QSizePolicy::Policy verticalPolicy, int minWidth) {
+                         QSizePolicy::Policy verticalPolicy, int minWidth, bool handCursor) {
     auto* b = new QPushButton(label);
     b->setObjectName("presetBtn");                  // the interaction tests find presets by this
     b->setToolTip(tooltip);
-    b->setCursor(Qt::PointingHandCursor);
+    if (handCursor) b->setCursor(Qt::PointingHandCursor);
     b->setMinimumHeight(minHeight);
     if (minWidth >= 0) b->setMinimumWidth(minWidth);
     b->setSizePolicy(QSizePolicy::Expanding, verticalPolicy);
