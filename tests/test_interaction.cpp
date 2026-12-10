@@ -2373,9 +2373,9 @@ private slots:
                     }
                 return best;
             };
-            UnitField* lambda = nullptr;
+            UnitField* lambda = nullptr;                       // the page's first field is the wavelength
             for (UnitField* field : m_app->newton->findChildren<UnitField*>())
-                if (field->text().trimmed() == QStringLiteral("600")) { lambda = field; break; }
+                if (field->text().toDouble() == 600.0) { lambda = field; break; }
             QVERIFY(lambda);
             typeInto(lambda, "550");
             QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(1) > strongestChannel(0), 1500);   // green
