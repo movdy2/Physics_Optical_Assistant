@@ -232,7 +232,7 @@ void LineChart::paintEvent(QPaintEvent*) {
     for (int i = 0; i <= xDivisions; ++i) {                               // thin tick labels to prevent overlap
         if (i % xStride != 0 && i != xDivisions) continue;
         const double value = m_xMin + (m_xMax - m_xMin) * i / xDivisions;
-        p.setPen(t.dim);
+        p.setPen(t.canvasTick);                                          // dim, adjusted for canvas contrast
         const QString label = QString::number(value, 'f', m_xDec);
         drawIsolatedText(p, QPointF(X(value) - fm.horizontalAdvance(label) / 2.0, plot.bottom() + 14), label);
     }
@@ -242,7 +242,7 @@ void LineChart::paintEvent(QPaintEvent*) {
     for (int i = 0; i <= yDivisions; ++i) {                               // thin tick labels to prevent overlap
         if (i % yStride != 0 && i != yDivisions) continue;
         const double value = m_yMin + (m_yMax - m_yMin) * i / yDivisions;
-        p.setPen(t.dim);
+        p.setPen(t.canvasTick);
         const QString label = QString::number(value, 'f', m_yDec);
         drawIsolatedText(p, QPointF(plot.left() - 6 - fm.horizontalAdvance(label), Y(value) + 3), label);
     }
