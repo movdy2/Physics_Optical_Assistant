@@ -121,8 +121,22 @@ in `ExperimentPages.cpp` and `ThickLensPage.cpp`, and is now `makePanelScrollabl
 **Problem (as measured).** 11 copies of a preset-button grid lambda (228 lines), 11 copies
 of a help button (55 lines), 2 copies of `makePanelBodyScrollable` (18 lines of code).
 
-Help button and `makePanelBodyScrollable` are now done (`e7beb05`, `93c3c08`). The preset
-grid is the remaining 228 lines.
+All three parts are done: help button `e7beb05`, `makePanelScrollable` `93c3c08`, preset
+grid `fd02aa5`.
+
+**What the preset grid actually saved, and why it is less than 228.** The plan counted the
+whole `makePreset` lambda. Only the chrome was common — `new QPushButton`, object name,
+cursor, tooltip, height, size policy, grid placement. The `connect()` body differs on every
+page and had to stay, and so did the grid setup. Measured saving: **31 lines**, plus one
+declaration instead of eleven. The 228 figure was the size of the duplicated code, not the
+size of what could be removed.
+
+**The near-miss worth remembering.** A first pass concluded that two ExperimentPage sites
+set no vertical size policy and passed `Qt::Fixed` for them. They actually set
+`Qt::Preferred`, and the check that caught it was re-reading the policy out of `HEAD` per
+site rather than trusting a scan window that stopped at the inner `};` of the `connect()`
+lambda. Any property that a refactor claims to preserve should be re-read from the old file
+per site, not inferred from a sample.
 
 **Proposal.** Three helpers in `Components.cpp`, next to the existing `foldout()` and
 `diagramOptions()`:
@@ -150,6 +164,15 @@ quickly. The preset grid is the harder one (the lambdas capture different field 
 should land after B has reduced the number of call sites.
 
 **Acceptance criteria.**
+
+Preset grid (`fd02aa5`):
+
+- [x] Presets still set every field they set today — the per-preset `connect()` bodies were
+      not touched at all; only the button chrome moved. All 38 captions and all 15/19/4
+      invocations are unchanged, and each call site's height, vertical policy, tooltip and
+      minimum width are byte-identical to `5993b23`.
+- [x] No widget property changed: the `presetBtn` object name the interaction tests look up
+      is set in one place now.
 
 Help button (`e7beb05`):
 
@@ -227,15 +250,18 @@ Do them in this order; each line is one PR unless noted.
 | 2 | C (help button only) | Provably safe; shrinks the files B will touch | done, `e7beb05` (PR #204) |
 | 2b | C (`makePanelScrollable`) | Byte-identical duplication; no widget moves | done, `93c3c08` |
 | 3 | B per page, Wave first | The largest structural win; the criteria catch regressions | **blocked — needs a decision, see B above** |
-| 4 | C (preset grid) | Now blocked too: the lambdas are half the family-A constructor, so the grid and B touch the same lines | |
+| 4 | C (preset grid) | Independent of B; every page keeps its own preset behaviour | done, `fd02aa5` |
 | 5 | E | Small, and it locks in the convention before new pages are written | done, `330e406` |
 | 6 | A3 opaque handle | Widest blast radius; do when touching `App.cpp` anyway | |
 | 7 | D | Only when a canvas needs a real change | |
 
 The old row 3 said B's criteria would catch regressions. They will — they just cannot
 also pass, because B changes four screens. Decide whether that is acceptable before
-starting, and do the preset grid either before or with B rather than after, since both
-rewrite the same constructors.
+starting.
+
+C is now complete, so the preset grid no longer blocks B: what B rewrites in those four
+constructors is the layout and the results panel, not the preset buttons, which are already
+one call each.
 
 ## Explicitly not proposed
 

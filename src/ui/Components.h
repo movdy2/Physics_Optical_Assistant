@@ -5,6 +5,7 @@
 #include <QFrame>
 #include <QList>
 #include <QPair>
+#include <QSizePolicy>
 #include <QString>
 
 class QButtonGroup;
@@ -190,6 +191,21 @@ QToolButton* helpButton(QWidget* owner, const QString& title, const QString& htm
 /// Every experiment that propagates uncertainty builds it through here, so the control looks and
 /// behaves identically from page to page.
 QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs);
+
+/// One button in a page's "Presets" foldout. All eleven pages built it by hand with the same
+/// object name, cursor and size policy, differing only in the caption, the tooltip, the height
+/// and what the click sets — so this builds the button and the caller connects the rest.
+/// `tooltip` is usually the caption; the pages that need a longer explanation pass one.
+///
+/// `minHeight`, `verticalPolicy` and `minWidth` stay arguments because the pages genuinely
+/// differ: the four ExperimentPage screens use a 30/32 px height, Qt::Preferred and a zero
+/// minimum width, while the six model screens and ThickLens use Qt::Fixed and no minimum
+/// width. Those differences are load-bearing, not incidental — collapsing them would resize
+/// buttons in two of the three families — so each call site states its own values and this
+/// helper only does what they all had in common.
+/// `minWidth` is -1 for "leave the default", 0 where the page pins the minimum width to 0.
+QPushButton* presetButton(const QString& label, const QString& tooltip, int minHeight,
+                          QSizePolicy::Policy verticalPolicy, int minWidth = -1);
 
 /// Wraps a Panel's body in a scrolling area so a tall controls column never pushes the
 /// footer buttons out of view. `objectName` names the QScrollArea, which the interaction
