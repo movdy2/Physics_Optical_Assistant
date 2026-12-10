@@ -13,6 +13,14 @@ target_link_libraries(test_physics PRIVATE phy104_core)
 phy104_enable_warnings(test_physics)
 add_test(NAME physics_tests COMMAND test_physics)
 
+# Layering guard: no Qt, no widgets. Reads the tracked sources and fails when src/ui names a
+# SQL type or src/core reaches for Qt or another layer. The build only implies these
+# boundaries (see docs/ARCHITECTURE.md, "What is genuinely enforced"), so this test is what
+# actually enforces them — and it names the offending file and line.
+add_executable(test_layering test_layering.cpp)
+phy104_enable_warnings(test_layering)
+add_test(NAME layering_tests COMMAND test_layering "${CMAKE_SOURCE_DIR}")
+
 # Real JSON files + round-trip test of every formula (needs the Qt data layer)
 if(TARGET phy104_data)
     add_executable(test_data test_data.cpp)

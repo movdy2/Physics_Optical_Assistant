@@ -1,0 +1,194 @@
+# Architecture plan
+
+Incremental changes that follow from `docs/ARCHITECTURE.md`. One section per finding, in
+the same order. Each proposal is sized to land as **one pull request** that can be
+reviewed, reverted and tested on its own — no proposal requires the others to have landed
+first.
+
+The rule applied throughout: *a change is worth making when a later change gets cheaper
+because of it.* Nothing here is a rewrite, and nothing here changes what the user sees
+except where stated.
+
+## A. Enforce the database boundary the build only implies
+
+**Problem.** `docs/PROJECT_TODO.md` claims a stray `#include <QSqlQuery>` in the UI "would
+fail to link". It would not: `phy104_data` links `Qt6::Sql` as `PUBLIC`, so both the
+include path and the linker line reach `phy104_ui`. The isolation holds because nobody has
+broken it, not because the build prevents it. Two public headers also hand out the raw
+`QSqlDatabase` (`SqliteContent.h:39`, `SqliteUserStore.h`).
+
+**Proposal, in three steps that each ship alone.**
+
+1. **Add a source-level guard test** (`tests/test_layering.cpp`, registered as
+   `layering_tests`; it needs no Qt, so it runs in the GUI-off job). **Implemented
+   2026-12-10.** It reads the tracked sources and fails when:
+   - any file under `src/ui/` matches `QSql(Database|Query|Error)` or `sqlite3_(open|exec)`;
+   - any file under `src/core/` includes a Qt header;
+   - any file under `src/core/` includes from `data/` or `ui/`.
+
+   This is the part that actually enforces item 7's claim, and it costs about 60 lines.
+   A test is better than a link trick here because it names the offending file instead of
+   producing an undefined-symbol error three minutes into a build.
+
+2. **Correct the TODO entry.** The sentence about linking is wrong; replace it with what
+   the guard test does. Leaving a false claim in the tracker is how the boundary quietly
+   rots. `docs/ARCHITECTURE.md` already states the accurate version.
+
+3. **Hide `QSqlDatabase` from the public headers.** `handle()` has a single caller
+   (`App.cpp:46`, feeding `registerBundledContent`), so this is smaller than it looks:
+   replace it with a method that takes the callback, or have `SqliteContentDatabase`
+   perform the registration itself. `SqliteUserStore.h`'s member is already private; only
+   the header's `<QSqlDatabase>` include needs to go. Land it separately because it
+   touches the startup path.
+
+**Acceptance criteria.**
+
+- [x] The guard test fails when I add `#include <QSqlQuery>` to a scratch UI file, and
+      passes when I remove it. *Verified by injecting the include into
+      `src/ui/AppContext.cpp` and into `src/core/NumberFormat.cpp` (`<QString>`) and
+      `src/core/Spectrum.cpp` (`"data/Preferences.h"`); each was caught and each was
+      cleared on restore.*
+- [x] The guard test names the offending file and line in its failure message.
+      *`FAIL: ./src/ui/AppContext.cpp:1  the UI names a SQL type or call; …`*
+- [x] `PHY104_BUILD_GUI=OFF` still builds and runs the test (no Qt needed).
+- [x] Step 2: the TODO entry no longer claims a link failure that does not happen.
+- [ ] Step 3: no public header under `src/data/` names a `QSql*` type. *Still open —
+      `SqliteContent.h` returns `QSqlDatabase` from `handle()`.*
+
+## B. Collapse the two experiment-page families
+
+**Problem.** `ExperimentPage` (4 pages) and `ModelPage` (6 pages) do the same job. A
+family-B page is half the size of a family-A page for equivalent work, and every
+cross-cutting feature lands twice.
+
+**Proposal.** Make `ModelPage` the only base, renamed to `ExperimentPage`, and port the
+four family-A pages one at a time. Do **not** do all four in one PR — each page is an
+independent, verifiable change, and the interaction tests plus the screenshot baseline
+catch a bad port.
+
+Per page the port is mechanical:
+
+- replace the hand-built `Panel`/`addThreeColumns`/`makePanelBodyScrollable` block with
+  `build(...)`;
+- replace hand-placed `UnitField`s with `addField()`/`makeField()`;
+- replace the local `makePreset` lambda with a shared helper (see C);
+- keep the page's `compute()` and `updateCanvas()` — these are the parts that genuinely
+  differ, and they do not change.
+
+Order the ports **Wave → Refraction → Prisms → Lenses**. Wave is smallest and already
+hand-rolls the footer that `build()` provides, so it validates the seam with the least
+noise. Lenses is largest and has the most mode-specific behaviour.
+
+**Acceptance criteria** (checked per page, not per batch):
+
+- [ ] `tests/experiment_state_keys.txt` is unchanged by the port. A port that renames a
+      persisted key has changed behaviour for existing users and must bump `stateVersion`
+      instead — see `ExperimentBase::saveState`.
+- [ ] The page's screenshot in `tests/screenshots/baseline/` is unchanged. This is the
+      strongest available evidence that the visible result did not move.
+- [ ] The existing interaction tests for that page pass unmodified. If a test has to be
+      edited to accommodate the port, the port changed behaviour.
+- [ ] The page's constructor shrinks; record the before/after in the PR.
+- [ ] `ExperimentPage` (the old base) is deleted in the final PR, not left as a stub.
+
+**Risk.** A port that changes a widget's `objectName` or `persistentStateKey` silently
+breaks saved user state and the tests that find widgets by id. Both are audited by
+existing tests, which is why the criteria above are stated in terms of them.
+
+## C. Extract the duplicated page boilerplate
+
+**Problem.** 11 copies of a preset-button grid lambda (228 lines), 11 copies of a help
+button (55 lines), 2 copies of `makePanelBodyScrollable` (24 lines).
+
+**Proposal.** Three helpers in `Components.cpp`, next to the existing `foldout()` and
+`diagramOptions()`:
+
+```cpp
+/// Grid of preset buttons. Each preset is a label plus a callback that sets the page's fields.
+QWidget* presetGrid(const QList<Preset>& presets, QGridLayout*& into);
+
+/// The "?" button that opens the page's help dialog, already wired to the panel header.
+QToolButton* helpButton(QWidget* owner, Panel* panel, const QString& title, const QString& html);
+```
+
+`makePanelBodyScrollable` moves to `Components.cpp` as `makePanelScrollable`; both existing
+copies are deleted.
+
+Start with the **help button** — it is byte-identical in all eleven places except the
+title and body string, so the change is provably behaviour-preserving and can be reviewed
+quickly. The preset grid is the harder one (the lambdas capture different field sets), and
+should land after B has reduced the number of call sites.
+
+**Acceptance criteria.**
+
+- [ ] Screenshot baseline unchanged after the help-button change.
+- [ ] The `?` button still appears in each page's diagram header, with the same tooltip.
+- [ ] No `setMinimumSize(24, 24)` remains in the page files.
+- [ ] Presets still set every field they set today — verified by clicking each preset in
+      `interaction_tests` and comparing the result register, not just the field values.
+
+## D. Split `OpticsCanvases.cpp`
+
+**Problem.** 1,569 lines holding ten unrelated canvases.
+
+**Proposal.** One file per canvas under `src/ui/canvases/`, keeping the shared helpers
+(`monoFont`, `text`, `mathText`, `ray`, `head`, `unit`, `onCanvas`) in a
+`CanvasPrimitives.{h,cpp}`. This is a pure move: no logic changes, no rename of classes.
+
+Land it as **one PR with no behavioural change**, verified by an unchanged screenshot
+baseline and an unchanged test suite. Do it only when a change is actually needed in one
+of those canvases — a split with no driver is churn.
+
+**Acceptance criteria.**
+
+- [ ] Every canvas's screenshot is unchanged.
+- [ ] `git diff` shows moves only: no renamed public classes, no changed signatures.
+- [ ] `OpticsCanvases.cpp` no longer exists; no file under `src/ui/canvases/` exceeds
+      ~400 lines.
+
+## E. Name the headline decision in the core, not the page
+
+**Problem.** Which register is *the* answer (λ vs N vs d in Michelson; which condition in
+Thin-Film) is decided in the page's `compute()` on some pages and in the core report on
+others. A new page has to rediscover the convention.
+
+**Proposal.** Write the convention down and pin it with a test, because the code already
+follows it: no `compute()` override in `src/ui/` assigns `report.headline` (verified —
+the only `headline` references in the UI are reads, in `DashboardPage` and `ReportPage`).
+The core report function owns the answer; a page may relabel charts and canvases only.
+
+So this reduces to (a) a comment on `Report::headline` saying it is the core's to set,
+and (b) a test that every experiment's report has a non-empty headline for a known-good
+input **and** for a paused input, so a future page cannot ship without one.
+
+**Acceptance criteria.**
+
+- [ ] `Report::headline` carries a comment naming the owner.
+- [ ] A test covers every entry in the experiment list, valid and paused.
+- [ ] No `compute()` override in `src/ui/` assigns to `report.headline` (a guard test
+      would catch a future violation; see A1 for where such guards live).
+
+## Suggested order
+
+Do them in this order; each line is one PR unless noted.
+
+| # | Change | Why first |
+|---|---|---|
+| 1 | A1 guard test + A2 TODO correction | Cheapest, and it makes the tracker honest |
+| 2 | C (help button only) | Provably safe; shrinks the files B will touch |
+| 3 | B per page, Wave first | The largest structural win; the criteria catch regressions |
+| 4 | C (preset grid), after B | Fewer call sites to convert |
+| 5 | E | Small, and it locks in the convention before new pages are written |
+| 6 | A3 opaque handle | Widest blast radius; do when touching `App.cpp` anyway |
+| 7 | D | Only when a canvas needs a real change |
+
+## Explicitly not proposed
+
+- **A plugin system for experiments.** Six pages share one base after B; a registry would
+  add indirection with no second consumer.
+- **Splitting `src/core` further.** It is 6,800 lines with no Qt and no I/O; its size is
+  not currently causing defects.
+- **Moving the theme system out of the UI.** It is a UI concern and its palette data is
+  already content, not code.
+- **A general-purpose undo stack / state manager.** `ExperimentBase::saveState` covers the
+  requirement with far less machinery.
