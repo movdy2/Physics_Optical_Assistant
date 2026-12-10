@@ -63,7 +63,11 @@ struct MichelsonDisplayData {
 /// `colours` is the third tab: every wavelength at once - the perceived colour of the film.
 /// `n2` is the substrate index; phase reversal depends on n₀ < n vs n vs n₂ relations.
 /// `thetaDeg` is the angle of incidence from normal; OPD becomes 2nt·cos(θₜ) via Snell's law.
-struct ThinFilmInput  { double lambdaNm = 600, n = 1.5, thicknessNm = 100, n2 = 1.5, thetaDeg = 0.0; bool transmission = false; bool colours = false; };
+struct ThinFilmInput  {
+    double lambdaNm = 600, n = 1.5, thicknessNm = 100, n2 = 1.5, thetaDeg = 0.0;
+    double sigmaLambdaNm = 0.0, sigmaN = 0.0, sigmaThicknessNm = 0.0, sigmaN2 = 0.0, sigmaThetaDeg = 0.0;
+    bool transmission = false, colours = false;
+};
 
 /// One entry of the colour tab's readout: a spectral line, its local reflectance and its swatch.
 struct FilmColourSample {
