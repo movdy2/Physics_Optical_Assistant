@@ -136,21 +136,14 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_canvas = new ThickLensCanvas;
     m_diagram = new Panel("Thick element / principal planes", "SCALE: cm");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
-    auto* thickLensHelpBtn = new QToolButton;
-    thickLensHelpBtn->setText("?");
-    thickLensHelpBtn->setMinimumSize(24, 24);
-    thickLensHelpBtn->setToolTip("How to use — Thick Lens & Aberration");
-    thickLensHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(thickLensHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Thick Lens & Aberration",
-            "<h3>Thick Lens &amp; Aberration</h3>"
-            "<p><b>R₁ / R₂:</b> radii in cm. Positive = convex towards the incoming light (signed radii).</p>"
-            "<p><b>n / n₀:</b> lens and surrounding indices. Power scales with (n − n₀).</p>"
-            "<p><b>t:</b> centre thickness in cm; shifts the principal planes H₁, H₂.</p>"
-            "<p><b>D:</b> clear aperture in cm; limits accepted beam / marginal rays.</p>"
-            "<p><b>dₒ:</b> object distance from V₁. Chart shows image distance vs object distance.</p>"
-            "<p>Presets for biconvex / biconcave / plano-convex and a magnifier setup.</p>");
-    });
+    auto* thickLensHelpBtn = helpButton(this, "How to use — Thick Lens & Aberration",
+        "<h3>Thick Lens &amp; Aberration</h3>"
+        "<p><b>R₁ / R₂:</b> radii in cm. Positive = convex towards the incoming light (signed radii).</p>"
+        "<p><b>n / n₀:</b> lens and surrounding indices. Power scales with (n − n₀).</p>"
+        "<p><b>t:</b> centre thickness in cm; shifts the principal planes H₁, H₂.</p>"
+        "<p><b>D:</b> clear aperture in cm; limits accepted beam / marginal rays.</p>"
+        "<p><b>dₒ:</b> object distance from V₁. Chart shows image distance vs object distance.</p>"
+        "<p>Presets for biconvex / biconcave / plano-convex and a magnifier setup.</p>");
     auto* thickLensHelpBar = new QHBoxLayout;
     thickLensHelpBar->setContentsMargins(0, 0, 0, 0);
     thickLensHelpBar->addStretch(1);
