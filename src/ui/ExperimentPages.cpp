@@ -1035,21 +1035,14 @@ void PrismsPage::apply(bool record) {
     captureValid();
     QList<PrismPath> extra;
     if (in.dispersion) {
-        struct SpectrumSample { double wavelengthNm; const char* color; };
-        static constexpr SpectrumSample spectrum[] = {
-            {700.0, "#e53935"}, // red
-            {620.0, "#fb8c00"}, // orange
-            {580.0, "#fdd835"}, // yellow
-            {540.0, "#43a047"}, // green
-            {490.0, "#1e88e5"}, // blue
-            {450.0, "#3f51b5"}, // indigo
-            {400.0, "#8e24aa"}  // violet
-        };
-        extra.reserve(7);
-        for (const SpectrumSample& sample : spectrum) {
-            extra.append({QColor(sample.color), sample.wavelengthNm,
-                          indexOf(m_material, sample.wavelengthNm),
-                          indexOf(m_surround, sample.wavelengthNm)});
+        // The fan's seven lines are the actual visible spectrum, coloured by the same observer fit the other
+        // diagrams use (450 nm indigo, 580 nm yellow, 700 nm red), so the prism matches a real white-light fan.
+        static constexpr double spectrum[] = {700.0, 620.0, 580.0, 540.0, 490.0, 450.0, 400.0};
+        extra.reserve(qsizetype(std::size(spectrum)));
+        for (const double wavelengthNm : spectrum) {
+            extra.append({spectralInk(wavelengthNm), wavelengthNm,
+                          indexOf(m_material, wavelengthNm),
+                          indexOf(m_surround, wavelengthNm)});
         }
     }
     m_canvas->setInput(in, extra);
