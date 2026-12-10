@@ -287,12 +287,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double lambda, double radius, int order, int mediumIdx, int viewingIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, radius, order, mediumIdx, viewingIdx] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
@@ -451,12 +446,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double lambda, double dxUm, double nIdx, bool fringes) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(32));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(32), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, dxUm, nIdx, fringes] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
@@ -746,12 +736,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double lambda, double n, double n2, double tNm, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, n, n2, tNm, tabIdx] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
@@ -858,12 +843,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double density, double lambda, int order, int slits, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, density, lambda, order, slits, tabIdx] {
             m_syncing = true;
             m_density->setValue(density, 0);
@@ -936,12 +916,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double width, double lambda, double screen, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(32));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(32), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, width, lambda, screen, tabIdx] {
             m_syncing = true;
             m_width->setValue(width, 4);
@@ -1083,12 +1058,7 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double intensity, double angle, double n1, double n2, bool unpolarized, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, intensity, angle, n1, n2, unpolarized, tabIdx] {
             m_syncing = true;
             m_intensity->setValue(intensity, 2);
