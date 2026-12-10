@@ -84,6 +84,23 @@ QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, c
     return body;
 }
 
+QToolButton* helpButton(QWidget* owner, const QString& title, const QString& html) {
+    auto* button = new QToolButton;
+    button->setText("?");
+    // Literal 24, matching the eleven call sites this replaced. Sizing it with
+    // ThemeManager::scaled(24) would be the modern convention (44 other uses), but that is a
+    // visible change at 125 %/150 % and belongs in its own commit, not inside a de-duplication
+    // that is meant to be provably behaviour-preserving.
+    button->setMinimumSize(24, 24);
+    button->setToolTip(title);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setAccessibleName(title);
+    QObject::connect(button, &QToolButton::clicked, owner, [owner, title, html] {
+        showHelpDialog(owner, title, html);
+    });
+    return button;
+}
+
 QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs) {
     auto* root = new QWidget;
     auto* layout = new QVBoxLayout(root);
