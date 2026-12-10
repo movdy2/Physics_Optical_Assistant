@@ -111,11 +111,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double n1Val, double n2Val, double thetaVal, bool tir) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Preferred, 0);
         connect(b, &QPushButton::clicked, this, [this, n1Val, n2Val, thetaVal, tir] {
             m_mode->setCurrent(tir ? 1 : 0);
             m_n1->setValue(n1Val, 2);
@@ -123,8 +119,6 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
             m_theta->setValue(thetaVal, 2);
             apply(false);
         });
-        b->setMinimumWidth(0);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
         ++presetIndex;
         return b;
@@ -422,11 +416,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double fVal, double sVal, double hVal) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Preferred, 0);
         connect(b, &QPushButton::clicked, this, [this, fVal, sVal, hVal] {
             m_syncing = true;
             m_f->setValue(fVal, 2);
@@ -435,8 +425,6 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
             m_syncing = false;
             apply(false);
         });
-        b->setMinimumWidth(0);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
         ++presetIndex;
     };
@@ -788,19 +776,13 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double apex, double incidence, const QString& material, const QString& surround) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Preferred, 0);
         connect(b, &QPushButton::clicked, this, [this, apex, incidence, material, surround] {
             m_syncing = true;
             applyPreset(apex, incidence, material, surround);
             m_syncing = false;
             apply(false);
         });
-        b->setMinimumWidth(0);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
         ++presetIndex;
         return b;
@@ -1086,13 +1068,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, const QString& detail, double lambda, double d, double L, double slitWidth) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setCursor(Qt::PointingHandCursor);
-        b->setToolTip(detail);
-        b->setMinimumWidth(0);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        b->setMinimumHeight(ThemeManager::scaled(32));
+        auto* b = presetButton(label, detail, ThemeManager::scaled(32), QSizePolicy::Preferred, 0);
         connect(b, &QPushButton::clicked, this, [this, lambda, d, L, slitWidth] {
             m_lambda->setValue(lambda, 1);
             m_d->setValue(d, 3);
