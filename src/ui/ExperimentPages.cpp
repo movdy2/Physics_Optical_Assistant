@@ -9,7 +9,6 @@
 #include "ThemeManager.h"
 #include "Uncertainty.h"
 
-#include <QBoxLayout>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
@@ -60,22 +59,6 @@ void niceRange(double lo, double hi, int intervals, double& outLo, double& outHi
 }
 
 
-void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
-    QWidget* body = panel->body()->parentWidget();
-    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
-    Q_ASSERT(body && panelLayout);
-    panelLayout->removeWidget(body);
-
-    auto* scroll = new QScrollArea(panel);
-    scroll->setObjectName(objectName);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidget(body);
-    panelLayout->addWidget(scroll, 1);
-}
-
-
 } // namespace
 
 // ============================================================================ Refraction & TIR
@@ -84,7 +67,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
-    makePanelBodyScrollable(controls, "refractionControlsScroll");
+    makePanelScrollable(controls, "refractionControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Refraction", "TIR"});
@@ -352,7 +335,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
-    makePanelBodyScrollable(controls, "lensesControlsScroll");
+    makePanelScrollable(controls, "lensesControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Thin lens", "Mirror"});
@@ -725,7 +708,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     controls->body()->setSpacing(10);
 
     // Keep the panel header fixed while the long control list remains reachable at short heights.
-    makePanelBodyScrollable(controls, "prismControlsScroll");
+    makePanelScrollable(controls, "prismControlsScroll");
 
     cols.left->addWidget(controls, 1);
 

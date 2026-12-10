@@ -23,6 +23,7 @@
 #include <QLineEdit>
 #include <QShowEvent>
 #include <QSlider>
+#include <QScrollArea>
 #include <QLocale>
 #include <QTextBrowser>
 #include <QTimer>
@@ -99,6 +100,21 @@ QToolButton* helpButton(QWidget* owner, const QString& title, const QString& htm
         showHelpDialog(owner, title, html);
     });
     return button;
+}
+
+void makePanelScrollable(Panel* panel, const QString& objectName) {
+    QWidget* body = panel->body()->parentWidget();
+    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
+    Q_ASSERT(body && panelLayout);
+    panelLayout->removeWidget(body);
+
+    auto* scroll = new QScrollArea(panel);
+    scroll->setObjectName(objectName);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(body);
+    panelLayout->addWidget(scroll, 1);
 }
 
 QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs) {
