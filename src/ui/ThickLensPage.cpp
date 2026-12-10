@@ -44,24 +44,6 @@ void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
     panelLayout->addWidget(scroll, 1);
 }
 
-void addFoldout(QVBoxLayout* parent, const QString& title, QLayout* contents) {
-    auto* toggle = new QToolButton;
-    toggle->setObjectName("experimentFoldout");
-    toggle->setText(title);
-    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    toggle->setArrowType(Qt::RightArrow);
-    toggle->setCheckable(true);
-    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* body = new QWidget;
-    body->setLayout(contents);
-    body->hide();
-    parent->addWidget(toggle);
-    parent->addWidget(body);
-    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
-        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-        body->setVisible(expanded);
-    });
-}
 }
 
 ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
@@ -149,7 +131,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Plano-convex", 2, 1.5, 1.0, +10.0, 0.0, 2.0, 5.0, 30.0);
     (void)makePreset("Magnifier · f≈5 cm", 0, 1.5, 1.0, +5.0, -5.0, 2.0, 5.0, 6.0);
     presetRow->addStretch(1);
-    addFoldout(f, "Presets", presetRow);
+    foldout(f, "Presets", presetRow, QStringLiteral("experimentFoldout"));
 
     m_canvas = new ThickLensCanvas;
     m_diagram = new Panel("Thick element / principal planes", "SCALE: cm");
