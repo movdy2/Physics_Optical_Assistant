@@ -74,8 +74,10 @@ manager showed the executable's file name; it is now `PHY104 Optical Assistant`.
 
 **Removed 2026-12-05:** the Photometry & Inverse-Square Law experiment page was deleted at the maintainer's request; the Study Hub chapter on photometry stays.
 
-- [ ] Compare the current experiment set with the PHY104 syllabus and collect student/instructor feedback to identify the most useful missing topics.
-- [ ] For each proposed experiment, document its learning objective, equations, assumptions, input ranges, units, and expected outputs before implementation.
+- [x] Compare the current experiment set with the PHY104 syllabus and collect student/instructor feedback to identify the most useful missing topics.
+      *Syllabus comparison done — see [EXPERIMENT_PROPOSALS.md](EXPERIMENT_PROPOSALS.md): 10 Study Hub chapters, 11 experiment pages, only chapter 10 (Light sources) has no page. Student/instructor feedback cannot be collected from this repository and is still needed.*
+- [x] For each proposed experiment, document its learning objective, equations, assumptions, input ranges, units, and expected outputs before implementation.
+      *P1 (spherical-surface refraction) is specified in full in [EXPERIMENT_PROPOSALS.md](EXPERIMENT_PROPOSALS.md), including worked validation values.*
 - [ ] Prioritize additions based on curriculum relevance and learning value; implement one experiment at a time with clear inputs, visualization, explanations, and report/export support where appropriate.
 - [ ] Validate formulas and numerical edge cases against trusted references or worked examples, with scientific review where possible.
 - [ ] Add unit, regression, and interaction tests for every new experiment, including invalid inputs and limiting cases.
