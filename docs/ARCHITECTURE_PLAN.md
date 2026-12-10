@@ -199,12 +199,23 @@ So this reduces to (a) a comment on `Report::headline` saying it is the core's t
 and (b) a test that every experiment's report has a non-empty headline for a known-good
 input **and** for a paused input, so a future page cannot ship without one.
 
-**Acceptance criteria.**
+**Acceptance criteria** — all done in `330e406`:
 
-- [ ] `Report::headline` carries a comment naming the owner.
-- [ ] A test covers every entry in the experiment list, valid and paused.
-- [ ] No `compute()` override in `src/ui/` assigns to `report.headline` (a guard test
-      would catch a future violation; see A1 for where such guards live).
+- [x] `Report::headline` carries a comment naming the owner.
+- [x] A test covers every entry in the experiment list, valid and paused:
+      `test_physics`' "headline owned by the core" walks all eleven experiments.
+      Verified by sabotage — clearing `grating`'s headline fails both the valid and the
+      paused case.
+- [x] No `compute()` override in `src/ui/` assigns to `report.headline`. This became a
+      real guard in `test_layering` rather than a one-off audit, so a future page cannot
+      start writing it. Verified by injection; it reports file and line, ignores comments,
+      and exempts the `ReportSection` DTO that legitimately copies a snapshot's headline.
+
+**Note on the claim above.** "No `compute()` override assigns `report.headline`" was
+verified as stated, but the stronger statement is what the guard now enforces: *no page at
+all* writes it. The two apparent writes in `src/ui` are a local `QString` in DashboardPage
+and `section.headline =` on a `ReportSection` in ReportPage, neither of which touches
+`Report`.
 
 ## Suggested order
 
@@ -217,7 +228,7 @@ Do them in this order; each line is one PR unless noted.
 | 2b | C (`makePanelScrollable`) | Byte-identical duplication; no widget moves | done, `93c3c08` |
 | 3 | B per page, Wave first | The largest structural win; the criteria catch regressions | **blocked — needs a decision, see B above** |
 | 4 | C (preset grid) | Now blocked too: the lambdas are half the family-A constructor, so the grid and B touch the same lines | |
-| 5 | E | Small, and it locks in the convention before new pages are written | |
+| 5 | E | Small, and it locks in the convention before new pages are written | done, `330e406` |
 | 6 | A3 opaque handle | Widest blast radius; do when touching `App.cpp` anyway | |
 | 7 | D | Only when a canvas needs a real change | |
 
