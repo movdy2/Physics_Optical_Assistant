@@ -39,6 +39,19 @@ QFont monoFont(int px, bool bold = false) {
     return f;
 }
 
+/// Diagrams and charts draw on `canvas`, not on a page or a card, so a palette whose `muted`, `dim`, `amber`
+/// or `sage` falls short of the WCAG floor there gets the adjusted variant instead. Only the four colours
+/// with a derived counterpart are touched; every other line and fill keeps exactly what the palette author
+/// chose, and no palette's stored values are modified.
+QColor onCanvas(const QColor& c) {
+    const Theme& t = th();
+    if (c == t.muted) return t.canvasText;
+    if (c == t.dim) return t.canvasTick;
+    if (c == t.amber) return t.canvasAmber;
+    if (c == t.sage) return t.canvasSage;
+    return c;
+}
+
 /// Text anchored at `pos`: Qt::AlignLeft / AlignRight / AlignHCenter, vertically centred.
 /// A caller that assembled the string from parts it translated itself passes translated = true,
 /// so that the joined text is not looked up a second time.
@@ -51,7 +64,7 @@ void text(QPainter& p, QPointF pos, const QString& s, const QColor& c, int px = 
     double x = pos.x();
     if (a & Qt::AlignRight) x -= w; else if (a & Qt::AlignHCenter) x -= w / 2;
     p.setFont(f);
-    p.setPen(c);
+    p.setPen(onCanvas(c));
     p.drawText(QPointF(x, pos.y() + fm.ascent() / 2 - 1), display);
 }
 
@@ -65,7 +78,7 @@ void mathText(QPainter& p, QPointF pos, const QString& value, const QColor& colo
     if (align & Qt::AlignRight) x -= width;
     else if (align & Qt::AlignHCenter) x -= width / 2.0;
     p.setFont(f);
-    p.setPen(color);
+    p.setPen(onCanvas(color));
     const QRectF bounds(x, pos.y() - fm.height() / 2.0, width + 2.0, fm.height() + 2.0);
     p.drawText(bounds, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextForceLeftToRight, value);
 }
@@ -87,9 +100,9 @@ void head(QPainter& p, QPointF tip, QPointF dir, const QColor& c, double size = 
 
 /// Line a->b with a small arrow head in the middle (rays) when `arrowAt` >= 0.
 void ray(QPainter& p, QPointF a, QPointF b, const QColor& c, double w = 1.6, double arrowAt = 0.5, Qt::PenStyle style = Qt::SolidLine) {
-    p.setPen(QPen(c, w, style, Qt::RoundCap));
+    p.setPen(QPen(onCanvas(c), w, style, Qt::RoundCap));
     p.drawLine(a, b);
-    if (arrowAt >= 0 && style == Qt::SolidLine) head(p, a + (b - a) * arrowAt + unit(b - a) * 4, b - a, c, 7);
+    if (arrowAt >= 0 && style == Qt::SolidLine) head(p, a + (b - a) * arrowAt + unit(b - a) * 4, b - a, onCanvas(c), 7);
 }
 
 double angleOf(QPointF d) { return std::atan2(-d.y(), d.x()) / kDeg; }
