@@ -132,7 +132,8 @@ Help button (`e7beb05`):
       All eleven tooltips and all eleven title/body pairs verified byte-identical to `dcf74fc`.
 - [x] No `setMinimumSize(24, 24)` remains in the page files — one use left, inside
       `helpButton()` itself.
-- [ ] Screenshot baseline unchanged after the help-button change. (Checked by CI on the PR.)
+- [x] Screenshot baseline unchanged after the help-button change. Confirmed by
+      `Linux · Qt 6 · ctest` on PR #204, which compares against the committed baselines.
 
 Still open, for the preset grid:
 
