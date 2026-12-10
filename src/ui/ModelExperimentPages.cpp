@@ -736,6 +736,22 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_t->setToolTip("Physical film thickness in nm. Optical path difference = 2nt.");
     m_theta = addField(QString::fromLatin1(FieldIds::filmIncidenceAngle), "Incidence angle · θ", "°", 0.0, 2, false, true, 1);
     m_theta->setToolTip("Angle of incidence in degrees. 0° = normal incidence.");
+    // Same foldout the Refraction / Lenses / Prisms / Wave / Newton pages use, so the σ inputs sit in
+    // one predictable place instead of as five extra rows in the scroll list.
+    m_sigmaLambda = makeField(QString::fromLatin1(FieldIds::sigmaWavelength), "nm", 0.0, 4);
+    m_sigmaN = makeField(QString::fromLatin1(FieldIds::sigmaFilmIndex), "", 0.0, 4);
+    m_sigmaN2 = makeField(QString::fromLatin1(FieldIds::sigmaFilmSubstrate), "", 0.0, 4);
+    m_sigmaT = makeField(QString::fromLatin1(FieldIds::sigmaFilmThickness), "nm", 0.0, 4);
+    m_sigmaTheta = makeField(QString::fromLatin1(FieldIds::sigmaFilmIncidence), "°", 0.0, 4);
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(n)", m_sigmaN}, {"σ(n₂)", m_sigmaN2},
+                                                {"σ(t)", m_sigmaT}, {"σ(θ)", m_sigmaTheta}}));
+    // After the call: uncertaintyInputs() puts a generic tooltip on every field, so a specific one has to
+    // be written over it (the Refraction / Lenses / Prisms / Wave pages do the same).
+    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
+    m_sigmaN->setToolTip("Standard uncertainty (1σ) on the film index. Enter 0 to treat as exact.");
+    m_sigmaN2->setToolTip("Standard uncertainty (1σ) on the substrate index. Enter 0 to treat as exact.");
+    m_sigmaT->setToolTip("Standard uncertainty (1σ) on film thickness. Enter 0 to treat as exact.");
+    m_sigmaTheta->setToolTip("Standard uncertainty (1σ) on the incidence angle, in degrees. Enter 0 to treat as exact.");
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
@@ -798,6 +814,8 @@ ModelReport ThinFilmPage::compute(const ReportContext& ctx) {
     ThinFilmInput in;
     in.lambdaNm = m_lambda->value(); in.n = m_n->value(); in.n2 = m_n2->value();
     in.thicknessNm = m_t->value(); in.thetaDeg = m_theta->value();
+    in.sigmaLambdaNm = m_sigmaLambda->value(); in.sigmaN = m_sigmaN->value(); in.sigmaN2 = m_sigmaN2->value();
+    in.sigmaThicknessNm = m_sigmaT->value(); in.sigmaThetaDeg = m_sigmaTheta->value();
     in.transmission = m_tabs->current() == 1;
     in.colours = m_tabs->current() == 2;
     return WE::thinFilm(in, ctx);
@@ -828,7 +846,9 @@ void ThinFilmPage::updateCanvas() {
         }
     }
 }
-void ThinFilmPage::resetFields() { m_lambda->setValue(600, 2); m_n->setValue(1.5, 4); m_n2->setValue(1.5, 4); m_t->setValue(100, 2); m_theta->setValue(0.0, 2); m_tabs->setCurrent(0); }
+void ThinFilmPage::resetFields() { m_lambda->setValue(600, 2); m_n->setValue(1.5, 4); m_n2->setValue(1.5, 4); m_t->setValue(100, 2); m_theta->setValue(0.0, 2);
+    m_sigmaLambda->setValue(0.0, 4); m_sigmaN->setValue(0.0, 4); m_sigmaN2->setValue(0.0, 4); m_sigmaT->setValue(0.0, 4); m_sigmaTheta->setValue(0.0, 4);
+    m_tabs->setCurrent(0); }
 // (the Colours tab keeps the same three inputs: λ marks a point, n and t decide the swatch)
 QString ThinFilmPage::runDescription() const {
     return QString("t %1 nm · n %2 · n₂ %3 · θ %4° · %5").arg(m_t->text(), m_n->text(), m_n2->text(), m_theta->text(),
