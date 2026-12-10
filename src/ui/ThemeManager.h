@@ -23,7 +23,7 @@ struct Theme {
     // text
     QColor text, muted, dim;
     /// `muted` adjusted until it is readable as small text on `canvas`, which is where charts and
-    /// diagrams draw their labels. Equal to `muted` for thirteen of the fourteen palettes; Solarized
+    /// diagrams draw their labels. Equal to `muted` for fourteen of the fifteen palettes; Solarized
     /// light is 0.11 short of 4.5:1 and needs a 5 % deepening. The stored palette is not modified.
     QColor canvasText;
     /// The same adjustment for chart tick labels, which use `dim`. Five palettes put `dim` under 4.5:1
@@ -75,7 +75,7 @@ struct Theme {
 
     /// The palette with this id, adjusted for contrast exactly as the UI receives it. Falls back to
     /// gruvbox-dark for an unknown id, like loadThemeData() does. Tests use this to check every bundled
-    /// palette without listing the fourteen factories again.
+    /// palette without listing the fifteen factories again.
     static Theme forId(const QString& id);
 };
 
