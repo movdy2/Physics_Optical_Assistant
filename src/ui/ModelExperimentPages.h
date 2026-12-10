@@ -114,6 +114,7 @@ protected:
     QString runDescription() const override;
 private:
     UnitField *m_lambda, *m_n, *m_n2, *m_t, *m_theta;
+    UnitField *m_sigmaLambda, *m_sigmaN, *m_sigmaN2, *m_sigmaT, *m_sigmaTheta;
     QPushButton *m_presetSoap, *m_presetOil, *m_presetTransmission;
     bool m_syncing = false;
     QLabel* m_swatch = nullptr;
