@@ -1292,9 +1292,10 @@ private slots:
         QAction* tokyoDark = actionWithData(themeMenu, QStringLiteral("tokyo-night-dark"));
         QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
         QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
+        QAction* neonCyber = actionWithData(themeMenu, QStringLiteral("neon-cyber-dark"));
         QVERIFY(arabic && english && scale125 && nordDark && nordLight && catppuccinLatte &&
-                catppuccinMocha && draculaDark && tokyoDark && solarizedDark && solarizedLight);
-        QCOMPARE(themeMenu->actions().size(), 6);
+                catppuccinMocha && draculaDark && tokyoDark && solarizedDark && solarizedLight && neonCyber);
+        QCOMPARE(themeMenu->actions().size(), 7);
         QSet<QString> menuThemeIds;
         QList<QMenu*> pendingMenus{themeMenu};
         while (!pendingMenus.isEmpty()) {
@@ -1308,7 +1309,7 @@ private slots:
         for (const ThemeDefinition& definition : ThemeManager::availableThemes())
             definitionIds.insert(definition.id);
         QVERIFY(menuThemeIds == definitionIds);
-        QCOMPARE(menuThemeIds.size(), 14);
+        QCOMPARE(menuThemeIds.size(), 15);
 
         nordDark->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nord-dark"));
@@ -1338,6 +1339,12 @@ private slots:
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("dracula-dark"));
         tokyoDark->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("tokyo-night-dark"));
+
+        neonCyber->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("neon-cyber-dark"));
+        QVERIFY(ThemeManager::storedDarkTheme());
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#071423")));
+        QCOMPARE(ThemeManager::instance().theme().accentPrimary, QColor(QStringLiteral("#00e5ff")));
 
         english->trigger();
         QVERIFY(!LanguageManager::instance().isArabic());
