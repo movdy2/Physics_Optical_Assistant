@@ -2386,6 +2386,7 @@ private slots:
             typeInto(lambda, "750");
             QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(0) > strongestChannel(1), 1500);
         }
+    }
     // ------------------------------------------------------------------ v2.8 experiment extras
     void thickLensScreenShowsThePrincipalPlanesAndTheAberration() {
         goTo(m_app->thickLens);
