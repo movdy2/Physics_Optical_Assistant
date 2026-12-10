@@ -28,10 +28,10 @@ have the apparatus in front of them: the app predicts what they should see, and 
    (`LcdRegister.lines` carry the derivation, not just the value) and by a 1σ statement
    when the user supplied uncertainties. A bare number would be untrustworthy in a lab
    report.
-4. **The visual language is a fixed palette, shipped.** Fifteen themes: the published
-   palettes (Gruvbox, Nord, Catppuccin, Dracula, Tokyo Night, Solarized) and Neon Cyber,
-   a dark palette derived from a user-supplied design. The app adapts each palette for
-   contrast rather than inventing colours — see
+4. **The visual language is a fixed palette, shipped.** Sixteen themes: the published
+   palettes (Gruvbox, Nord, Catppuccin, Dracula, Tokyo Night, Solarized) and the two
+   Neon Cyber dark palettes derived from user-supplied designs (cyan, magenta). The app
+   adapts each palette for contrast rather than inventing colours — see
    `Theme::errorText` / `canvasText` / `canvasTick` / `pageDim` in `ThemeManager.h`.
 5. **Arabic and English are both first-class.** Not a translation layer bolted on: the
    layout mirrors, formulas stay LTR, and the translation table is content, not code.
