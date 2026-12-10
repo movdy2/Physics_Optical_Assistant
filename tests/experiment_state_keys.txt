@@ -95,6 +95,11 @@ Thin-Film Interference	control/mode/Mode	int
 Thin-Film Interference	lambda	double
 Thin-Film Interference	n	double
 Thin-Film Interference	n2film	double
+Thin-Film Interference	sigmaLambda	double
+Thin-Film Interference	sigmaN2film	double
+Thin-Film Interference	sigmaNFilm	double
+Thin-Film Interference	sigmaTFilm	double
+Thin-Film Interference	sigmaThetaFilm	double
 Thin-Film Interference	stateVersion	int
 Thin-Film Interference	t	double
 Thin-Film Interference	thetaFilm	double
