@@ -191,6 +191,11 @@ QToolButton* helpButton(QWidget* owner, const QString& title, const QString& htm
 /// behaves identically from page to page.
 QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs);
 
+/// Wraps a Panel's body in a scrolling area so a tall controls column never pushes the
+/// footer buttons out of view. `objectName` names the QScrollArea, which the interaction
+/// tests look up, so it stays a per-page argument.
+void makePanelScrollable(Panel* panel, const QString& objectName);
+
 /// Removes and deletes every child item of a layout.
 void clearLayout(QLayout* layout);
 

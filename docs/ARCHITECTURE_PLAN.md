@@ -95,10 +95,34 @@ noise. Lenses is largest and has the most mode-specific behaviour.
 breaks saved user state and the tests that find widgets by id. Both are audited by
 existing tests, which is why the criteria above are stated in terms of them.
 
+**Status: blocked on a decision — see `docs/B_PORT_INVESTIGATION.md`.** Two claims above
+did not survive contact with the code.
+
+*There are not two families.* `ModelPage` already derives from `ExperimentPage`
+(`ModelExperimentPages.h:14`), so "make `ModelPage` the only base, renamed to
+`ExperimentPage`" is a name collision, not a merge. The real content of B is moving the
+four family-A pages onto `build()`.
+
+*The port is not behaviour-preserving.* `build()` titles the results panel
+`"Results · <experiment>"` and fills it with `ResultCard`s and two notices, where the four
+pages title theirs `"Fringe calculation"` / `"Refraction calculation"` / … and fill them
+with `RegisterView`s and one notice. `apply()` changes shape too: `ModelPage` routes
+through `compute()` and publishes a sweep, the family-A overrides call `showRegisters()`
+directly. So two of the criteria above cannot hold: every page has a committed screenshot
+and the tests find panels by title. B is a **design change to four screens**, worth about
+430 lines, and should be accepted as such with a deliberate baseline update.
+
+The safe half shipped independently in `93c3c08`: `makePanelBodyScrollable` was duplicated
+in `ExperimentPages.cpp` and `ThickLensPage.cpp`, and is now `makePanelScrollable` in
+`Components.cpp`.
+
 ## C. Extract the duplicated page boilerplate
 
-**Problem.** 11 copies of a preset-button grid lambda (228 lines), 11 copies of a help
-button (55 lines), 2 copies of `makePanelBodyScrollable` (24 lines).
+**Problem (as measured).** 11 copies of a preset-button grid lambda (228 lines), 11 copies
+of a help button (55 lines), 2 copies of `makePanelBodyScrollable` (18 lines of code).
+
+Help button and `makePanelBodyScrollable` are now done (`e7beb05`, `93c3c08`). The preset
+grid is the remaining 228 lines.
 
 **Proposal.** Three helpers in `Components.cpp`, next to the existing `foldout()` and
 `diagramOptions()`:
@@ -116,8 +140,9 @@ to `Panel::addHeaderWidget`, but `ThickLensPage` builds its own help bar, so att
 would have needed a special case. Callers keep their existing attachment line, which also
 keeps the diff to the five lines that were actually duplicated.
 
-`makePanelBodyScrollable` moves to `Components.cpp` as `makePanelScrollable`; both existing
-copies are deleted.
+`makePanelBodyScrollable` moved to `Components.cpp` as `makePanelScrollable`, and both
+existing copies are deleted — done in `93c3c08`, ahead of the rest of C because it is the
+only part of C that changes no widget.
 
 Start with the **help button** — it is byte-identical in all eleven places except the
 title and body string, so the change is provably behaviour-preserving and can be reviewed
@@ -185,15 +210,21 @@ input **and** for a paused input, so a future page cannot ship without one.
 
 Do them in this order; each line is one PR unless noted.
 
-| # | Change | Why first |
-|---|---|---|
-| 1 | A1 guard test + A2 TODO correction | Cheapest, and it makes the tracker honest |
-| 2 | C (help button only) | Provably safe; shrinks the files B will touch |
-| 3 | B per page, Wave first | The largest structural win; the criteria catch regressions |
-| 4 | C (preset grid), after B | Fewer call sites to convert |
-| 5 | E | Small, and it locks in the convention before new pages are written |
-| 6 | A3 opaque handle | Widest blast radius; do when touching `App.cpp` anyway |
-| 7 | D | Only when a canvas needs a real change |
+| # | Change | Why first | Status |
+|---|---|---|---|
+| 1 | A1 guard test + A2 TODO correction | Cheapest, and it makes the tracker honest | done, `6194d50` |
+| 2 | C (help button only) | Provably safe; shrinks the files B will touch | done, `e7beb05` (PR #204) |
+| 2b | C (`makePanelScrollable`) | Byte-identical duplication; no widget moves | done, `93c3c08` |
+| 3 | B per page, Wave first | The largest structural win; the criteria catch regressions | **blocked — needs a decision, see B above** |
+| 4 | C (preset grid) | Now blocked too: the lambdas are half the family-A constructor, so the grid and B touch the same lines | |
+| 5 | E | Small, and it locks in the convention before new pages are written | |
+| 6 | A3 opaque handle | Widest blast radius; do when touching `App.cpp` anyway | |
+| 7 | D | Only when a canvas needs a real change | |
+
+The old row 3 said B's criteria would catch regressions. They will — they just cannot
+also pass, because B changes four screens. Decide whether that is acceptable before
+starting, and do the preset grid either before or with B rather than after, since both
+rewrite the same constructors.
 
 ## Explicitly not proposed
 
