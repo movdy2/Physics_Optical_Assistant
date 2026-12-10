@@ -22,6 +22,14 @@ struct Theme {
 
     // text
     QColor text, muted, dim;
+    /// `muted` adjusted until it is readable as small text on `canvas`, which is where charts and
+    /// diagrams draw their labels. Equal to `muted` for thirteen of the fourteen palettes; Solarized
+    /// light is 0.11 short of 4.5:1 and needs a 5 % deepening. The stored palette is not modified.
+    QColor canvasText;
+    /// The same adjustment for chart tick labels, which use `dim`. Five palettes put `dim` under 4.5:1
+    /// against their own canvas (Solarized both ways, Tokyo Night both ways, Catppuccin Latte), which made
+    /// axis numbers hard to read. Equal to `dim` where it already passes.
+    QColor canvasTick;
 
     // accent (primary action, titles, active navigation)
     QColor accentPrimary, accentPrimaryHover, accentPrimaryPressed, accentPrimaryTint;
@@ -31,9 +39,24 @@ struct Theme {
     // semantic
     QColor lime;        // valid / success
     QColor error, errorBg;
+    /// `error` adjusted until it is readable as *small text* on every surface the stylesheet paints it on:
+    /// `QLabel#fieldError` is 10 px and can land on a card or directly on the page, and `QLabel#statusError`
+    /// sits on the 8 % `errorBg` tint over a card. Equal to `error` for the five palettes that already
+    /// clear 4.5:1 on all three (Catppuccin Mocha, Dracula light, Gruvbox light, Nord light, Tokyo Night
+    /// dark); the other nine are lifted toward white or deepened toward black. The stored palette is never
+    /// modified, so the published colours stay what their authors published.
+    QColor errorText;
 
     // older names still used by the SVG diagrams, LaTeX, Plots and OpticsCanvases
     QColor yellow, green, red, orange, blue, aqua, amber, sage;
+    /// `amber` and `sage` adjusted until a 1 px stroke of them clears 3:1 against `canvas` (the non-text
+    /// floor). Catppuccin Latte's amber reaches only 2.15:1 and Solarized light's two reach 2.6:1, so
+    /// diagram lines there were faint. Equal to the stored colour wherever it already passes.
+    QColor canvasAmber, canvasSage;
+    /// `dim` adjusted until it clears 3:1 against the page `bg`, the floor for text that conveys state
+    /// (disabled controls). Solarized light is 2.93:1 there; every other palette already passes and is
+    /// left exactly as stored.
+    QColor pageDim;
 
     static Theme gruvboxDark();
     static Theme gruvboxLight();
@@ -49,6 +72,11 @@ struct Theme {
     static Theme tokyoNightLight();
     static Theme solarizedDark();
     static Theme solarizedLight();
+
+    /// The palette with this id, adjusted for contrast exactly as the UI receives it. Falls back to
+    /// gruvbox-dark for an unknown id, like loadThemeData() does. Tests use this to check every bundled
+    /// palette without listing the fourteen factories again.
+    static Theme forId(const QString& id);
 };
 
 /// Descriptive metadata bundled beside each palette's semantic colors.

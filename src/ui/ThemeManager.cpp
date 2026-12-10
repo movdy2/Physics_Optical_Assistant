@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QSet>
 #include <algorithm>
+#include <cmath>
 #include <QList>
 #include <QPair>
 #include <QPalette>
@@ -60,6 +61,43 @@ bool validateTheme(const BundledTheme& theme, QString* error = nullptr) {
     return true;
 }
 
+namespace {
+double srgbLuminance(const QColor& c) {
+    const auto channel = [](int value) {
+        const double v = value / 255.0;
+        return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(c.red()) + 0.7152 * channel(c.green()) + 0.0722 * channel(c.blue());
+}
+double contrastRatio(const QColor& a, const QColor& b) {
+    const double la = srgbLuminance(a), lb = srgbLuminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+/// `colour` moved along a ladder toward white, then toward black, until it clears `floor` against *every*
+/// backdrop. The stylesheet paints small text in the error colour (a 10 px field hint, and the status bar
+/// on its 8 % tint), and which surface a field hint lands on depends on the page, so the tightest constraint
+/// has to hold for all of them. Dark palettes are lifted and light ones deepened; a palette that already
+/// passes is returned unchanged.
+QColor readableOn(const QColor& colour, const QList<QColor>& backdrops, double floor) {
+    const auto clears = [&](const QColor& candidate) {
+        for (const QColor& backdrop : backdrops)
+            if (contrastRatio(candidate, backdrop) < floor) return false;
+        return true;
+    };
+    if (clears(colour)) return colour;
+    for (const double target : {1.0, 0.0}) {                      // toward white first, then toward black
+        for (int step = 1; step <= 20; ++step) {
+            const double amount = step * 0.05;
+            const QColor candidate = QColor::fromRgbF(colour.redF() + (target - colour.redF()) * amount,
+                                                      colour.greenF() + (target - colour.greenF()) * amount,
+                                                      colour.blueF() + (target - colour.blueF()) * amount);
+            if (clears(candidate)) return candidate;
+        }
+    }
+    return colour;
+}
+} // namespace
+
 Theme loadThemeData(const QString& id, QString* error = nullptr) {
     const BundledTheme* theme = lookupTheme(id);
     if (!theme || !validateTheme(*theme, error)) return Theme{};
@@ -81,6 +119,22 @@ Theme loadThemeData(const QString& id, QString* error = nullptr) {
     t.lime = color("lime"); t.error = color("error"); t.errorBg = color("errorBg");
     t.yellow = color("yellow"); t.green = color("green"); t.red = color("red"); t.orange = color("orange");
     t.blue = color("blue"); t.aqua = color("aqua"); t.amber = color("amber"); t.sage = color("sage");
+
+    // Every source colour is assigned before this point. The status bar draws error text on errorBg
+    // composited over a card and a field error can land on the bare page, so errorText has to clear the
+    // tightest of the three surfaces; the rest each have a single fixed backdrop.
+    const QColor tintOnCard = [&] {
+        const double a = t.errorBg.alphaF();
+        const auto blend = [a](int top, int bottom) { return int(std::lround(top * a + bottom * (1.0 - a))); };
+        return QColor(blend(t.errorBg.red(), t.card.red()), blend(t.errorBg.green(), t.card.green()),
+                      blend(t.errorBg.blue(), t.card.blue()));
+    }();
+    t.errorText = readableOn(t.error, {tintOnCard, t.card, t.bg}, 4.5);
+    t.canvasText = readableOn(t.muted, {t.canvas}, 4.5);
+    t.canvasTick = readableOn(t.dim, {t.canvas}, 4.5);
+    t.canvasAmber = readableOn(t.amber, {t.canvas}, 3.0);
+    t.canvasSage = readableOn(t.sage, {t.canvas}, 3.0);
+    t.pageDim = readableOn(t.dim, {t.bg}, 3.0);
     return t;
 }
 }
@@ -99,6 +153,8 @@ Theme Theme::tokyoNightDark() { return loadThemeData(QStringLiteral("tokyo-night
 Theme Theme::tokyoNightLight() { return loadThemeData(QStringLiteral("tokyo-night-light")); }
 Theme Theme::solarizedDark() { return loadThemeData(QStringLiteral("solarized-dark")); }
 Theme Theme::solarizedLight() { return loadThemeData(QStringLiteral("solarized-light")); }
+
+Theme Theme::forId(const QString& id) { return loadThemeData(id); }
 
 // ============================================================================
 // ThemeManager
@@ -286,8 +342,8 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     p.setColor(QPalette::ToolTipText, t.text);
     p.setColor(QPalette::PlaceholderText, t.placeholder);
     p.setColor(QPalette::Link, t.accentPrimary);
-    p.setColor(QPalette::Disabled, QPalette::Text, t.dim);
-    p.setColor(QPalette::Disabled, QPalette::ButtonText, t.dim);
+    p.setColor(QPalette::Disabled, QPalette::Text, t.pageDim);
+    p.setColor(QPalette::Disabled, QPalette::ButtonText, t.pageDim);
     app.setPalette(p);
 
     QString qss = scaleStyleSheet(loadQssFromResource(), scale);
@@ -298,13 +354,14 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
         {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
         {"@border@", t.border}, {"@borderCard@", t.borderCard}, {"@headerButtonBorder@", t.headerButtonBorder},
         {"@text@", t.text}, {"@muted@", t.muted},
+        {"@dimText@", t.pageDim},                        // must precede @dim@: it is a superstring of it
         {"@dim@", t.dim},
         {"@accentPrimary@", t.accentPrimary}, {"@accentPrimaryHover@", t.accentPrimaryHover},
         {"@accentPrimaryPressed@", t.accentPrimaryPressed},
         {"@accentAmber@", t.accentAmber}, {"@accentAmberHover@", t.accentAmberHover},
         {"@accentAmberPressed@", t.accentAmberPressed},
         {"@accentTeal@", t.accentTeal}, {"@accentTealHover@", t.accentTealHover},
-        {"@lime@", t.lime}, {"@error@", t.error},
+        {"@lime@", t.lime}, {"@error@", t.errorText},   // text and borders only; see Theme::errorText
         {"@canvas@", t.canvas},
         {"@calcDim@", t.dark ? QColor(Qt::white) : t.text}};
     for (const auto& [token, color] : tokens) qss.replace(token, color.name());
