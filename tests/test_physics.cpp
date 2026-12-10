@@ -823,6 +823,139 @@ static void testModelLayerValidation() {
 }
 
 // ============================================================================
+// 8. The headline belongs to the core, not the page (proposal E)
+// ============================================================================
+//
+// Every experiment has one line that is "the answer" — θ₂, δmin, ΔN, r_m — and it
+// lives in Report::headline. The convention, written down here so a new page can
+// find it: the core report function sets it; a page may relabel charts and canvases
+// but must not decide what the answer is.
+//
+// A page that forgot to set it used to be invisible: the register still filled, the
+// canvas still drew, and only the dashboard and the report came out blank. So this
+// checks every experiment in both states — a known-good input, and a paused one.
+//
+// The complementary half — that no compute() override in src/ui/ assigns headline —
+// is checked by the layering guard, which is the only test that looks at the UI.
+static void testEveryExperimentHasAHeadline() {
+    std::cout << "--- headline owned by the core (every experiment) ---\n";
+
+    auto valid = [](const char* name, const Report& r) {
+        if (r.headline.empty()) {
+            ++g_failures;
+            std::cerr << "FAIL: " << name << " produced no headline for a valid input\n";
+        }
+    };
+    // A paused report falls back to the previous valid one (ReportSupport.cpp), so a paused
+    // run after a good one must still carry a headline. An empty one here means the page
+    // would show a blank answer the moment a student mistyped a value.
+    auto paused = [](const Report& good) {
+        ReportContext ctx;
+        ctx.lastValid = &good;
+        return ctx;
+    };
+
+    // ---- ExperimentReports entries -------------------------------------------------
+    const RefractionInput refr;
+    const Report refrGood = ExperimentReports::refraction(refr);
+    valid("refraction", refrGood);
+    {
+        RefractionInput bad = refr; bad.n1 = kNaN;
+        valid("refraction (paused)", ExperimentReports::refraction(bad, paused(refrGood)));
+    }
+
+    const ImagingInput img;
+    const Report imgGood = ExperimentReports::imaging(img);
+    valid("imaging", imgGood);
+    {
+        ImagingInput bad = img; bad.f = kNaN;
+        valid("imaging (paused)", ExperimentReports::imaging(bad, paused(imgGood)));
+    }
+
+    const PrismInput prism;
+    const Report prismGood = ExperimentReports::prism(prism);
+    valid("prism", prismGood);
+    {
+        PrismInput bad = prism; bad.apex = kNaN;
+        valid("prism (paused)", ExperimentReports::prism(bad, paused(prismGood)));
+    }
+
+    const SlitInput slit;
+    const Report slitGood = ExperimentReports::doubleSlit(slit);
+    valid("doubleSlit", slitGood);
+    {
+        SlitInput bad = slit; bad.wavelengthNm = -1.0;
+        valid("doubleSlit (paused)", ExperimentReports::doubleSlit(bad, paused(slitGood)));
+    }
+
+    const ThickLensInput thick;
+    const Report thickGood = ExperimentReports::thickLens(thick);
+    valid("thickLens", thickGood);
+    {
+        ThickLensInput bad = thick; bad.n = kNaN;
+        valid("thickLens (paused)", ExperimentReports::thickLens(bad, paused(thickGood)));
+    }
+
+    // ---- WaveExperiments entries ---------------------------------------------------
+    // Each returns a ModelReport; the headline is on the inner Report.
+    const NewtonInput newton;
+    const ModelReport newtonGood = WaveExperiments::newtonRings(newton);
+    valid("newtonRings", newtonGood.report);
+    {
+        NewtonInput bad = newton; bad.lambdaNm = kNaN;
+        valid("newtonRings (paused)",
+              WaveExperiments::newtonRings(bad, paused(newtonGood.report)).report);
+    }
+
+    const MichelsonInput michelson;
+    const ModelReport michelsonGood = WaveExperiments::michelson(michelson);
+    valid("michelson", michelsonGood.report);
+    {
+        MichelsonInput bad = michelson; bad.lambdaNm = kNaN;
+        valid("michelson (paused)",
+              WaveExperiments::michelson(bad, paused(michelsonGood.report)).report);
+    }
+
+    const ThinFilmInput film;
+    const ModelReport filmGood = WaveExperiments::thinFilm(film);
+    valid("thinFilm", filmGood.report);
+    {
+        ThinFilmInput bad = film; bad.thicknessNm = -5.0;
+        valid("thinFilm (paused)",
+              WaveExperiments::thinFilm(bad, paused(filmGood.report)).report);
+    }
+
+    const GratingInput grating;
+    const ModelReport gratingGood = WaveExperiments::grating(grating);
+    valid("grating", gratingGood.report);
+    {
+        GratingInput bad = grating; bad.linesPerCm = 0.0;
+        valid("grating (paused)",
+              WaveExperiments::grating(bad, paused(gratingGood.report)).report);
+    }
+
+    const SingleSlitInput singleSlit;
+    const ModelReport singleSlitGood = WaveExperiments::singleSlit(singleSlit);
+    valid("singleSlit", singleSlitGood.report);
+    {
+        SingleSlitInput bad = singleSlit; bad.widthMm = 0.0;
+        valid("singleSlit (paused)",
+              WaveExperiments::singleSlit(bad, paused(singleSlitGood.report)).report);
+    }
+
+    const PolarizationInput pol;
+    const ModelReport polGood = WaveExperiments::polarization(pol);
+    valid("polarization", polGood.report);
+    {
+        PolarizationInput bad = pol; bad.incidentIntensity = kNaN;
+        valid("polarization (paused)",
+              WaveExperiments::polarization(bad, paused(polGood.report)).report);
+    }
+
+    std::cout << "  every experiment reports a headline, valid and paused\n";
+}
+
+// ============================================================================
 // main
 // ============================================================================
 int main() {
@@ -833,6 +966,7 @@ int main() {
     testGrating();
     testMichelson();
     testModelLayerValidation();
+    testEveryExperimentHasAHeadline();
 
     if (g_failures == 0) {
         std::cout << "\nAll physics tests PASSED.\n";
