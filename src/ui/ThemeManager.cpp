@@ -351,7 +351,8 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     const std::pair<const char*, QColor> tokens[] = {
         {"@bg@", t.bg}, {"@pageBg@", t.bgPage}, {"@placeholder@", t.placeholder},
         {"@okDot@", t.okDot}, {"@badDot@", t.badDot},
-        {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
+        {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@cardHover@", t.cardHover},
+        {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
         {"@border@", t.border}, {"@borderCard@", t.borderCard}, {"@headerButtonBorder@", t.headerButtonBorder},
         {"@text@", t.text}, {"@muted@", t.muted},
         {"@dimText@", t.pageDim},                        // must precede @dim@: it is a superstring of it
