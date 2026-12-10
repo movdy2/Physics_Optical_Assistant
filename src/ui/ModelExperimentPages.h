@@ -17,6 +17,8 @@ protected:
     ModelPage(const QString& title, const QString& subtitle, const QString& experiment, AppContext* context, QWidget* parent);
 
     UnitField* addField(const QString& id, const QString& label, const QString& unit, double value, int decimals, bool signedValue = false, bool spinner = false, double step = 1);
+    /// Creates and binds a field but does not place it, for pages that put it inside a foldout.
+    UnitField* makeField(const QString& id, const QString& unit, double value, int decimals, bool signedValue = false);
     /// Dropdown whose items carry a number (item data).
     QComboBox* addCombo(const QString& label, const QStringList& items, const QList<double>& values);
     ModeTabs* addTabs(const QStringList& tabs);

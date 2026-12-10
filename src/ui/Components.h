@@ -4,12 +4,15 @@
 
 #include <QFrame>
 #include <QList>
+#include <QPair>
+#include <QString>
 
 class QButtonGroup;
 class QEvent;
 class QSlider;
 class QTimer;
 class QHBoxLayout;
+class QLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -172,6 +175,16 @@ QWidget* labeled(const QString& label, QWidget* field);
 
 /// Consistent sidebar group for controls that change what a diagram displays.
 QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent = nullptr);
+
+/// A collapsible section of the controls column: a full-width chevron button that reveals `contents`.
+/// Returns the body widget (hidden until the user expands it). Used for Presets, Advanced settings and
+/// Measurement uncertainties so all three read as the same control.
+QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, const QString& objectName);
+
+/// The "Measurement uncertainties · 1σ" foldout: one UnitField per input, all defaulting to 0 ("exact").
+/// Every experiment that propagates uncertainty builds it through here, so the control looks and
+/// behaves identically from page to page.
+QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs);
 
 /// Removes and deletes every child item of a layout.
 void clearLayout(QLayout* layout);
