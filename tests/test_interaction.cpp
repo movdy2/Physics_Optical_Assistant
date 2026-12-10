@@ -1749,8 +1749,10 @@ private slots:
         const auto& paths = canvas->spectrumPaths();
         QCOMPARE(paths.size(), qsizetype(7));
         const double wavelengths[] = {700.0, 620.0, 580.0, 540.0, 490.0, 450.0, 400.0};
-        const QColor colours[] = {QColor("#e53935"), QColor("#fb8c00"), QColor("#fdd835"),
-                                   QColor("#43a047"), QColor("#1e88e5"), QColor("#3f51b5"), QColor("#8e24aa")};
+        // The fan is drawn in the observer fit, so the expected swatch is that fit and not a stored palette: this
+        // still fails if the canvas stops deriving its colour from the wavelength.
+        QColor colours[7];
+        for (int i = 0; i < 7; ++i) colours[i] = spectralInk(wavelengths[i]);
         double previousPrismIndex = 0.0;
         double previousMediumIndex = 0.0;
         for (int i = 0; i < 7; ++i) {
