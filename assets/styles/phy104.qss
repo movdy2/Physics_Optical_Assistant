@@ -62,7 +62,7 @@ QLabel#brandProduct {
 }
 
 QLabel#brandMeta, QLabel#sidebarMeta {
-    color: @dim@;
+    color: @dimText@;
     font-family: 'JetBrains Mono';
     font-size: 8px;
 }
@@ -138,7 +138,7 @@ QPushButton#navItem:checked {
 QLabel#navSection {
     font-family: 'JetBrains Mono';
     font-size: 9px;
-    color: @dim@;
+    color: @dimText@;
     padding: 8px 12px 2px 12px;
 }
 
@@ -171,7 +171,7 @@ QLabel#muted { color: @muted@; }
 QLabel#caption {
     font-family: 'JetBrains Mono';
     font-size: 9px;
-    color: @dim@;
+    color: @dimText@;
 }
 QLabel#colourSwatch {
     border: 1px solid @border@;
@@ -202,7 +202,7 @@ QLabel#panelTitle {
 QLabel#panelMeta {
     font-family: 'JetBrains Mono';
     font-size: 9px;
-    color: @dim@;
+    color: @dimText@;
 }
 
 QLabel#statusText {
@@ -214,7 +214,7 @@ QLabel#statusText[error="true"] {
     font-weight: 600;
 }
 QLabel#statusSeparator {
-    color: @dim@;
+    color: @dimText@;
     padding: 0 2px;
 }
 QLabel#uiScaleLabel {
@@ -248,7 +248,7 @@ QLabel#fieldLabel {
 
 QLabel#hint {
     font-size: 10px;
-    color: @dim@;
+    color: @dimText@;
 }
 
 QLineEdit {
@@ -318,7 +318,7 @@ QLineEdit#numberEdit:focus {
 QLabel#unit {
     font-family: 'JetBrains Mono';
     font-size: 11px;
-    color: @dim@;
+    color: @dimText@;
     padding: 0 6px;
     background: transparent;
     border: none;
@@ -536,7 +536,7 @@ QListWidget#calcHistory::item:selected {
 
 QLabel#calcHint,
 QLabel#calcHistoryEmpty {
-    color: @dim@;
+    color: @dimText@;
     font-size: 10px;
 }
 
@@ -588,7 +588,7 @@ QPushButton:pressed {
 }
 
 QPushButton:disabled {
-    color: @dim@;
+    color: @dimText@;
     background: @bg@;
     border-color: @bg@;
 }
@@ -759,7 +759,7 @@ QLabel#lcdKeyDisplay {
     font-weight: 700;
 }
 
-QLabel#lcdCaption { color: @dim@; font-family: 'JetBrains Mono'; font-size: 9px; }
+QLabel#lcdCaption { color: @dimText@; font-family: 'JetBrains Mono'; font-size: 9px; }
 
 QPushButton#rkey {
     background: @surfaceHover@;
@@ -872,14 +872,14 @@ QLabel#regCaption {
     font-family: 'JetBrains Mono';
     font-size: 10px;
     font-weight: 600;
-    color: @dim@;
+    color: @dimText@;
 }
 
 QLabel#regFoot {
     background: transparent;
     font-family: 'JetBrains Mono';
     font-size: 10px;
-    color: @dim@;
+    color: @dimText@;
 }
 
 /* Result cards are text groups inside the shared results surface, not separate boxes. */
@@ -909,7 +909,7 @@ QFrame#resultCard QLabel#lcdBig {
 QToolButton#resultDetailsToggle {
     background: transparent;
     border: none;
-    color: @dim@;
+    color: @dimText@;
     font-size: 10px;
     text-align: left;
     padding: 4px 0;
@@ -1010,7 +1010,7 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
 /* ---------- Status Bar ---------- */
 QStatusBar {
     background: @surface@;
-    color: @dim@;
+    color: @dimText@;
     border-top: 1px solid @border@;
     font-size: 11px;
 }
