@@ -107,9 +107,14 @@ button (55 lines), 2 copies of `makePanelBodyScrollable` (24 lines).
 /// Grid of preset buttons. Each preset is a label plus a callback that sets the page's fields.
 QWidget* presetGrid(const QList<Preset>& presets, QGridLayout*& into);
 
-/// The "?" button that opens the page's help dialog, already wired to the panel header.
-QToolButton* helpButton(QWidget* owner, Panel* panel, const QString& title, const QString& html);
+/// The "?" button that opens the page's help dialog.
+QToolButton* helpButton(QWidget* owner, const QString& title, const QString& html);
 ```
+
+The button is returned rather than attached to a panel inside the helper: ten pages pass it
+to `Panel::addHeaderWidget`, but `ThickLensPage` builds its own help bar, so attaching inside
+would have needed a special case. Callers keep their existing attachment line, which also
+keeps the diff to the five lines that were actually duplicated.
 
 `makePanelBodyScrollable` moves to `Components.cpp` as `makePanelScrollable`; both existing
 copies are deleted.
@@ -121,9 +126,17 @@ should land after B has reduced the number of call sites.
 
 **Acceptance criteria.**
 
-- [ ] Screenshot baseline unchanged after the help-button change.
-- [ ] The `?` button still appears in each page's diagram header, with the same tooltip.
-- [ ] No `setMinimumSize(24, 24)` remains in the page files.
+Help button (`e7beb05`):
+
+- [x] The `?` button still appears in each page's diagram header, with the same tooltip.
+      All eleven tooltips and all eleven title/body pairs verified byte-identical to `dcf74fc`.
+- [x] No `setMinimumSize(24, 24)` remains in the page files — one use left, inside
+      `helpButton()` itself.
+- [x] Screenshot baseline unchanged after the help-button change. Confirmed by
+      `Linux · Qt 6 · ctest` on PR #204, which compares against the committed baselines.
+
+Still open, for the preset grid:
+
 - [ ] Presets still set every field they set today — verified by clicking each preset in
       `interaction_tests` and comparing the result register, not just the field values.
 
