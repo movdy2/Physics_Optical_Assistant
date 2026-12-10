@@ -3,6 +3,7 @@
 #include "NumberFormat.h"
 #include "ThickLens.h"
 #include "PhysicsCalculator.h"
+#include "Spectrum.h"
 #include "LanguageManager.h"
 #include "ThemeManager.h"
 
@@ -824,8 +825,8 @@ QColor mix(const QColor& a, const QColor& b, double t) {
     };
     return QColor::fromRgbF(blend(a.redF(), b.redF()), blend(a.greenF(), b.greenF()), blend(a.blueF(), b.blueF()));
 }
-/// A square image whose pixel value is intensity(x, y) in [0,1] blended between the canvas colour and lime.
-QImage fringeImage(int size, const std::function<double(double, double)>& intensity) {
+/// A square image whose pixel value is intensity(x, y) in [0,1] blended between the canvas colour and `fringe`.
+QImage fringeImage(int size, const QColor& fringe, const std::function<double(double, double)>& intensity) {
     const Theme& t = th();
     QImage img(size, size, QImage::Format_ARGB32);
     img.fill(Qt::transparent);
@@ -834,9 +835,22 @@ QImage fringeImage(int size, const std::function<double(double, double)>& intens
         for (int x = 0; x < size; ++x) {
             const double dx = x - r0 + 0.5, dy = y - r0 + 0.5;
             if (dx * dx + dy * dy > r0 * r0) continue;
-            img.setPixelColor(x, y, mix(t.canvas, t.lime, intensity(dx, dy)));
+            img.setPixelColor(x, y, mix(t.canvas, fringe, intensity(dx, dy)));
         }
     return img;
+}
+
+/// The colour of a monochromatic line as it should appear on this theme's canvas. Spectrum::wavelengthToRgb is
+/// peak-normalised for a light source on black; a dark theme can use it almost as-is, while a light theme has to
+/// be pulled down or a yellow line on white is invisible. Outside the visible range the theme's lime is kept, so
+/// the ring pattern never disappears.
+QColor spectralInk(double wavelengthNm) {
+    const Theme& t = th();
+    const Rgb rgb = Spectrum::wavelengthToRgb(wavelengthNm);
+    if (rgb.zero()) return t.lime;
+    QColor ink = QColor::fromRgbF(float(rgb.r), float(rgb.g), float(rgb.b));
+    if (!t.dark) ink = mix(QColor(0, 0, 0), ink, 0.62);       // darker on a light canvas, keeps the hue
+    return ink;
 }
 } // namespace
 
@@ -869,7 +883,9 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // ring pattern: m(r) = (r/r₁)², I = sin²(π m) reflected (dark centre) / cos²(π m) transmitted (bright centre)
     const int size = static_cast<int>(std::min(220.0, a.height() * 0.52));
     const double rs = 0.82 * (size / 2.0) / std::sqrt(std::max(1.0, order));
-    const QImage img = fringeImage(size, [rs, transmitted](double dx, double dy) {
+    // The rings take the colour of the light being used, so changing the wavelength changes both the spacing and
+    // the hue -- a 750 nm laser is red, a 380 nm one violet, as on a real bench.
+    const QImage img = fringeImage(size, spectralInk(m_in.lambdaNm), [rs, transmitted](double dx, double dy) {
         const double mm = (dx * dx + dy * dy) / (rs * rs);
         return transmitted ? std::pow(std::cos(std::numbers::pi * mm), 2) : std::pow(std::sin(std::numbers::pi * mm), 2);
     });
