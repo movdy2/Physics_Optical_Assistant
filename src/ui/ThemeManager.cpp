@@ -85,9 +85,10 @@ QColor readableOn(const QColor& colour, const QList<QColor>& backdrops, double f
         return true;
     };
     if (clears(colour)) return colour;
-    for (const double target : {1.0, 0.0}) {                      // toward white first, then toward black
+    for (const float target : {1.0f, 0.0f}) {                     // toward white first, then toward black
         for (int step = 1; step <= 20; ++step) {
-            const double amount = step * 0.05;
+            // fromRgbF takes floats, so the mix stays in float and cannot narrow on the way in.
+            const float amount = static_cast<float>(step) * 0.05f;
             const QColor candidate = QColor::fromRgbF(colour.redF() + (target - colour.redF()) * amount,
                                                       colour.greenF() + (target - colour.greenF()) * amount,
                                                       colour.blueF() + (target - colour.blueF()) * amount);

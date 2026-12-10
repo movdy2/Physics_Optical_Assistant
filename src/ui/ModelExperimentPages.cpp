@@ -81,6 +81,7 @@ void ModelPage::debounceApply() {
 
 UnitField* ModelPage::makeField(const QString& id, const QString& unit, double value, int decimals, bool signedValue) {
     auto* f = new UnitField(unit);
+    f->setObjectName(id);                    // findChild<UnitField*>(FieldIds::…) in the interaction tests
     f->setProperty("fieldId", id);
     f->setShowPlus(signedValue);
     f->setValue(value, decimals);
