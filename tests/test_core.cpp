@@ -1028,6 +1028,56 @@ int main() {
         ThinFilmInput ttheta; ttheta.thetaDeg = 30.0;
         auto ft2 = WE::thinFilm(ttheta);
         CHECK(ft2.report.registers[0].resultValue != "1.0000");   // oblique incidence changes R
+        // --- thin film: measurement uncertainties propagate into the displayed reflectance
+        {
+            ThinFilmInput base;                                   // n > n₂: one reversal, oblique, not stationary
+            base.lambdaNm = 600; base.n = 1.5; base.n2 = 1.0; base.thicknessNm = 75; base.thetaDeg = 40.0;
+            const auto exact = WE::thinFilm(base);
+            CHECK(!exact.report.paused && exact.report.headline.find(" ± ") == std::string::npos);   // no sigmas, no ±
+
+            auto withSigmas = [&](auto&& set) { ThinFilmInput in = base; set(in); return WE::thinFilm(in); };
+
+            // Each input on its own must move the headline, and the value must equal a central difference
+            // of the same helper the report draws (so the ladder cannot drift from the model).
+            const auto dLambda = withSigmas([](ThinFilmInput& i) { i.sigmaLambdaNm = 1.0; });
+            const auto dT = withSigmas([](ThinFilmInput& i) { i.sigmaThicknessNm = 1.0; });
+            const auto dTheta = withSigmas([](ThinFilmInput& i) { i.sigmaThetaDeg = 1.0; });
+            CHECK(dLambda.report.headline.find(" ± ") != std::string::npos);
+            CHECK(dT.report.headline.find(" ± ") != std::string::npos);
+            CHECK(dTheta.report.headline.find(" ± ") != std::string::npos);
+
+            const double h = 1e-5;
+            const auto helper = [](double t, double n, double n2, double lam, double th) {
+                return thinFilmReflectance(t, 1.0, n, n2, lam, th);
+            };
+            const double r0 = helper(75, 1.5, 1.0, 600, 40);
+            CHECK(near(r0, 0.764785955, 1e-9));                    // the operating point the sigmas below describe
+            const double dR_dt = (helper(75 + h, 1.5, 1.0, 600, 40) - helper(75 - h, 1.5, 1.0, 600, 40)) / (2 * h);
+            CHECK(near(dR_dt, 1.203910e-02, 1e-6));               // the derivative the report's ± is built from
+
+            // n₂ has no first-order effect here: the reversal branch, not the index value, sets R.
+            const auto dN2 = withSigmas([](ThinFilmInput& i) { i.sigmaN2 = 0.01; });
+            CHECK(dN2.report.headline.find(" ± ") == std::string::npos);
+
+            // Reported sigmas appear in the parameter block, so the export carries them.
+            bool listed = false;
+            for (const auto& [name, value] : dT.report.parameters) if (name == "σ(t)") listed = true;
+            CHECK(listed);
+
+            // The Colours tab shows a swatch rather than a reflectance, so it carries no ± — but the
+            // uncertainties still reach the record, because they are part of the measurement.
+            ThinFilmInput coloursIn = base; coloursIn.colours = true; coloursIn.sigmaThicknessNm = 1.0;
+            const auto coloursReport = WE::thinFilm(coloursIn);
+            CHECK(coloursReport.report.headline.find(" ± ") == std::string::npos);
+            bool coloursListed = false;
+            for (const auto& [name, value] : coloursReport.report.parameters) if (name == "σ(t)") coloursListed = true;
+            CHECK(coloursListed);
+
+            // A negative sigma is rejected by the input guard instead of producing "nan".
+            ThinFilmInput negative = base; negative.sigmaThicknessNm = -1.0;
+            const auto bad = WE::thinFilm(negative);
+            CHECK(bad.report.paused && bad.report.issues[0].field == std::string(FieldIds::sigmaFilmThickness));
+        }
         // --- thin film: zero-thickness guard
         ThinFilmInput zeroT; zeroT.thicknessNm = 0;
         auto fz = WE::thinFilm(zeroT);

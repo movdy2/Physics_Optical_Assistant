@@ -3,6 +3,7 @@
 #include "NumberFormat.h"
 #include "ReportSupport.h"
 #include "Spectrum.h"
+#include "Uncertainty.h"
 
 #include <algorithm>
 #include <cmath>
@@ -61,6 +62,16 @@ bool anyUncertainty(std::initializer_list<double> values) {
 void validateSigma(std::vector<FieldIssue>& issues, const char* field, double sigma, const char* label) {
     if (!std::isfinite(sigma) || sigma < 0.0)
         issues.push_back({field, std::string("Enter ") + label + " ≥ 0.", label});
+}
+
+/// The five thin-film uncertainties, listed in the report's parameter block when any of them is non-zero.
+/// Kept beside the report so the export and the on-screen card read the same set of names.
+void appendFilmSigmas(std::vector<std::pair<std::string, std::string>>& parameters, const ThinFilmInput& in) {
+    parameters.emplace_back("σ(λ)", num(in.sigmaLambdaNm) + " nm");
+    parameters.emplace_back("σ(n)", num(in.sigmaN));
+    parameters.emplace_back("σ(n₂)", num(in.sigmaN2));
+    parameters.emplace_back("σ(t)", num(in.sigmaThicknessNm) + " nm");
+    parameters.emplace_back("σ(θ)", num(in.sigmaThetaDeg) + "°");
 }
 
 LcdRegister retained(std::vector<std::string> lines, const std::string& label, const std::string& value) {
@@ -529,6 +540,13 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     if (!std::isfinite(in.n2) || in.n2 <= 0) issues.push_back({FieldIds::filmSubstrateIndex, "Enter n₂ > 0.", "n₂"});
     if (!std::isfinite(in.thicknessNm) || in.thicknessNm <= 0) issues.push_back({FieldIds::thickness, "Enter t > 0 nm.", "t"});
     if (!std::isfinite(in.thetaDeg) || std::fabs(in.thetaDeg) > 89.9) issues.push_back({FieldIds::filmIncidenceAngle, "Keep |θ| < 90°.", "θ"});
+    // Reported in the same order the page lists them, so the first offending field is the one the
+    // reader sees at the top of the foldout.
+    validateSigma(issues, FieldIds::sigmaWavelength, in.sigmaLambdaNm, "σ(λ)");
+    validateSigma(issues, FieldIds::sigmaFilmIndex, in.sigmaN, "σ(n)");
+    validateSigma(issues, FieldIds::sigmaFilmSubstrate, in.sigmaN2, "σ(n₂)");
+    validateSigma(issues, FieldIds::sigmaFilmThickness, in.sigmaThicknessNm, "σ(t)");
+    validateSigma(issues, FieldIds::sigmaFilmIncidence, in.sigmaThetaDeg, "σ(θ)");
     const std::string guardText = "Require λ, n, n₂, t > 0 and |θ| < 90°. Assumes equal-amplitude interface reflections; phase reversal depends on n₀=1.0 vs n vs n₂ relations.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
@@ -558,6 +576,24 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     const auto reflectanceAt = [&](double t) {
         return t > 0.0 ? thinFilmReflectance(t, 1.0, in.n, in.n2, in.lambdaNm, in.thetaDeg) : (oneReversal ? 0.0 : 1.0);
     };
+
+    // First-order propagation of the displayed reflectance through the measured inputs. The derivative is
+    // taken numerically by propagateUncertainty, which matters here: cos θₜ depends on n as well as θ, so
+    // a hand-written ∂R/∂n misses a term (verified against a central difference of the helper).
+    const bool uncertain = anyUncertainty({in.sigmaLambdaNm, in.sigmaN, in.sigmaThicknessNm, in.sigmaN2, in.sigmaThetaDeg});
+    double sigmaRefl = 0.0;
+    if (uncertain) {
+        const auto estimate = propagateUncertainty(
+            {in.lambdaNm, in.n, in.n2, in.thicknessNm, in.thetaDeg},
+            {in.sigmaLambdaNm, in.sigmaN, in.sigmaN2, in.sigmaThicknessNm, in.sigmaThetaDeg},
+            [](const std::vector<double>& v) {
+                return thinFilmReflectance(v[3], 1.0, v[1], v[2], v[0], v[4]);   // λ, n, n₂, t, θ
+            });
+        if (estimate.valid) sigmaRefl = estimate.standardUncertainty;
+    }
+    // Transmission reuses this sigma: T = 1 − R is lossless here, so ∂T/∂x = −∂R/∂x and the magnitudes
+    // are identical. Naming it reflectUncertainty keeps the one place the propagation happens clear.
+    const std::string reflectUncertainty = sigmaRefl > 0.0 ? std::string(" ± ") + fx(sigmaRefl) : std::string();
 
     const bool colours = in.colours;
     if (colours) {
@@ -591,6 +627,9 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
         rep.headline = std::string("film ") + num(in.thicknessNm) + std::string(" nm · ") + (fc.hueNm > 0 ? NF::fixed(fc.hueNm, 0) + " nm" : std::string("grey"));
         rep.retained = retained({std::string("t = ") + NF::fixed(in.thicknessNm, 2) + std::string(" nm · n = ") + fx(in.n) + std::string(" · n₂ = ") + fx(in.n2), "λ range 400–700 nm"}, "RETAINED FILM COLOUR", fc.hex);
         rep.parameters = {{"t", num(in.thicknessNm) + " nm"}, {"n", num(in.n)}, {"n₂", num(in.n2)}, {"swatch", fc.hex}, {"mode", "colours"}};
+        // The swatch is a colour, not a reflectance, so there is no single R to attach a ± to. The
+        // uncertainties still belong in the record: the reader of an export needs to know what was measured.
+        if (uncertain) appendFilmSigmas(rep.parameters, in);
 
         ChartData& c = out.chart;
         c.xLabel = "λ (nm)"; c.yLabel = "R(λ)";
@@ -628,10 +667,11 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
         rep.registers = {a, b};
         rep.notices = {interpretation("Transmission is the complement of reflection: I_t = 1 − I_r. Phase reversal depends on whether n₂ > n (substrate denser) or n₂ < n (substrate rarer)."),
                        guard(guardText)};
-        rep.headline = std::string("I_t/I_t,max = ") + fx(trans);
+        rep.headline = std::string("I_t/I_t,max = ") + fx(trans) + reflectUncertainty;
         rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · n = ") + fx(in.n) + std::string(" · n₂ = ") + fx(in.n2), std::string("t = ") + NF::fixed(in.thicknessNm, 2) + " nm"},
                                 "RETAINED TRANSMISSION", a.resultValue);
         rep.parameters = {{"λ", num(in.lambdaNm) + " nm"}, {"n", num(in.n)}, {"n₂", num(in.n2)}, {"t", num(in.thicknessNm) + " nm"}, {"mode", "transmission"}};
+        if (uncertain) appendFilmSigmas(rep.parameters, in);
 
         ChartData& c = out.chart;
         c.xLabel = "t (nm)"; c.yLabel = "I_t / I_t,max";
@@ -665,9 +705,10 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     rep.registers = {a, b};
     rep.notices = {interpretation(oneReversal ? "One net phase reversal: thickness λ/(4n·cosθₜ) gives the first bright reflection; λ/(2n·cosθₜ) returns to dark."
                                                 : "Two net phase reversals: thickness λ/(4n·cosθₜ) gives the first dark reflection; λ/(2n·cosθₜ) returns to bright."), guard(guardText)};
-    rep.headline = std::string("I_r/I_r,max = ") + fx(refl);
+    rep.headline = std::string("I_r/I_r,max = ") + fx(refl) + reflectUncertainty;
     rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · n = ") + fx(in.n) + std::string(" · n₂ = ") + fx(in.n2), std::string("t = ") + NF::fixed(in.thicknessNm, 2) + " nm"}, "RETAINED REFLECTION", a.resultValue);
     rep.parameters = {{"λ", num(in.lambdaNm) + " nm"}, {"n", num(in.n)}, {"n₂", num(in.n2)}, {"t", num(in.thicknessNm) + " nm"}, {"mode", "reflection"}};
+    if (uncertain) appendFilmSigmas(rep.parameters, in);
 
     ChartData& c = out.chart;
     c.xLabel = "t (nm)"; c.yLabel = "I_r / I_r,max";
