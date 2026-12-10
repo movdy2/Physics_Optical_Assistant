@@ -689,7 +689,8 @@ void PrismCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
 
     if (!spectrumMode) {
-        drawPath(main, t.amber, true, true);
+        // A single ray is still light of one wavelength, so it is drawn in that colour rather than in the UI accent.
+        drawPath(main, spectralInk(m_in.wavelengthNm), true, true);
     } else {
         // White light follows one common incident path, then separates into seven thin, arrow-free rays.
         const double sx = (P1.x() - 22) / std::max(0.05, main.d0.x());
@@ -734,7 +735,7 @@ void PrismCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         }
         text(p, QPointF(66, ly), "Spectrum", t.muted, 10);
     } else {
-        legendItem(p, QPointF(16, ly), "Optical path", t.amber);
+        legendItem(p, QPointF(16, ly), "Optical path", spectralInk(m_in.wavelengthNm));
     }
     legendItem(p, QPointF(16 + 110, ly), "Glass boundary", t.sage);
     legendItem(p, QPointF(16 + 235, ly), "Normals", t.dim, true);
@@ -752,10 +753,12 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
     const double cy = a.top() + a.height() * 0.50, bx = a.left() + 106, sx = a.right() - 76;
     const QPointF S1(bx, cy - 22), S2(bx, cy + 22);
-    QColor wave = t.lime; wave.setAlpha(m_wavefronts ? 200 : 80);
+    // The light on the bench is one wavelength: the incoming beam, the wavefronts and the fringes are all that colour.
+    const QColor light = spectralInk(m_in.wavelengthNm);
+    QColor wave = light; wave.setAlpha(m_wavefronts ? 200 : 80);
 
     text(p, QPointF(14, a.top() + 18), "Plane wave", t.text, 10);
-    for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 14, cy + k * 32), QPointF(bx - 12, cy + k * 32), t.amber, 1.8, -1);
+    for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 14, cy + k * 32), QPointF(bx - 12, cy + k * 32), light, 1.8, -1);
 
     p.save();
     p.setClipRect(QRectF(bx, a.top(), sx - bx, a.height()));
@@ -793,7 +796,7 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
                                                    m_in.screenM, m_in.slitWidthMm * 1e-3);
             }
             if (intensity < 0.015) continue;                              // missing order under the envelope
-            QColor fringe = t.lime;
+            QColor fringe = light;
             fringe.setAlpha(45 + static_cast<int>(std::lround(180 * std::clamp(intensity, 0.0, 1.0))));
             p.setBrush(fringe);
             p.drawRoundedRect(QRectF(sx + 8, cy + k * pitch - 3, 24, 6), 3, 3);
@@ -839,17 +842,25 @@ QImage fringeImage(int size, const QColor& fringe, const std::function<double(do
         }
     return img;
 }
+} // namespace
 
-/// The colour of a monochromatic line as it should appear on this theme's canvas. Spectrum::wavelengthToRgb is
-/// peak-normalised for a light source on black; a dark theme can use it almost as-is, while a light theme has to
-/// be pulled down or a yellow line on white is invisible. Outside the visible range the theme's lime is kept, so
-/// the ring pattern never disappears.
-QColor spectralInk(double wavelengthNm) {
+QColor spectralInk(double wavelengthNm, double darken) {
     const Theme& t = th();
     const Rgb rgb = Spectrum::wavelengthToRgb(wavelengthNm);
     if (rgb.zero()) return t.lime;
     QColor ink = QColor::fromRgbF(float(rgb.r), float(rgb.g), float(rgb.b));
-    if (!t.dark) ink = mix(QColor(0, 0, 0), ink, 0.62);       // darker on a light canvas, keeps the hue
+    if (!t.dark) ink = mix(QColor(0, 0, 0), ink, darken);
+    return ink;
+}
+
+/// The same colour for a filled area: violet and deep blue are barely distinguishable from a dark canvas, so on a
+/// dark theme they are lifted toward white before the alpha is applied. Keeps the hue, raises the lightness.
+/// Nothing outside this file needs it, so it stays internal.
+namespace {
+QColor spectralFill(double wavelengthNm) {
+    const Theme& t = th();
+    QColor ink = spectralInk(wavelengthNm, 0.55);
+    if (t.dark && wavelengthNm < 500.0) ink = mix(ink, QColor(255, 255, 255), 0.35);
     return ink;
 }
 } // namespace
@@ -992,18 +1003,22 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const QPointF source(a.left() + 32.0, splitter.y());
     const QPointF detector(splitter.x(), a.bottom() - 76.0);
     const double dDisplay = std::clamp(dUm, -kMaxInteractiveTravelUm, kMaxInteractiveTravelUm);
+    // One laser, one colour: both arms carry the same wavelength, so both are drawn in it. The returning half of
+    // an arm is drawn lighter, which is what distinguishes the two directions rather than a second hue.
+    const QColor beam = spectralInk(m_display.wavelengthNm);
+    const QColor returnBeam = mix(theme.canvas, beam, 0.55);
 
     text(p, QPointF(a.left() + 12, a.top() + 16),
          m_display.wavelengthMode ? "MICHELSON · LASER WAVELENGTH" : "MICHELSON · INTERFEROMETER",
          theme.amber, 10, Qt::AlignLeft, true);
 
     // Two perpendicular arms recombine at the beam splitter; all optical labels occupy fixed callout zones.
-    ray(p, source + QPointF(8, 0), QPointF(splitter.x() - 14, splitter.y()), theme.amber, 1.8);
-    ray(p, QPointF(splitter.x() - 4, splitter.y() - 14), QPointF(m1.x() - 4, m1.y() + 4), theme.amber, 1.6);
-    ray(p, QPointF(m1.x() + 4, m1.y() + 4), QPointF(splitter.x() + 4, splitter.y() - 14), theme.amber, 1.3);
-    ray(p, QPointF(splitter.x() + 14, splitter.y() - 4), QPointF(m2.x() - 4, splitter.y() - 4), theme.sage, 1.6);
-    ray(p, QPointF(m2.x() - 4, splitter.y() + 4), QPointF(splitter.x() + 14, splitter.y() + 4), theme.sage, 1.3);
-    ray(p, QPointF(splitter.x(), splitter.y() + 14), detector, theme.amber, 1.8);
+    ray(p, source + QPointF(8, 0), QPointF(splitter.x() - 14, splitter.y()), beam, 1.8);
+    ray(p, QPointF(splitter.x() - 4, splitter.y() - 14), QPointF(m1.x() - 4, m1.y() + 4), beam, 1.6);
+    ray(p, QPointF(m1.x() + 4, m1.y() + 4), QPointF(splitter.x() + 4, splitter.y() - 14), returnBeam, 1.3);
+    ray(p, QPointF(splitter.x() + 14, splitter.y() - 4), QPointF(m2.x() - 4, splitter.y() - 4), beam, 1.6);
+    ray(p, QPointF(m2.x() - 4, splitter.y() + 4), QPointF(splitter.x() + 14, splitter.y() + 4), returnBeam, 1.3);
+    ray(p, QPointF(splitter.x(), splitter.y() + 14), detector, beam, 1.8);
 
     p.setPen(QPen(theme.sage, 1.8));
     p.setBrush(theme.card);
@@ -1116,6 +1131,8 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double opd = 2.0 * m_in.n * m_in.thicknessNm * cosThetaT;
 
     const bool oblique = std::fabs(m_in.thetaDeg) > 0.5;
+    // The beam is the chosen wavelength; the film and substrate stay neutral so the light reads as light.
+    const QColor beam = spectralInk(m_in.lambdaNm);
     text(p, QPointF(14, a.top() + 18), QString(oblique ? "OBLIQUE INCIDENCE" : "NORMAL INCIDENCE") +
                                 (transmission ? " · TRANSMITTED BEAM" : " · SINGLE FILM"), t.amber, 10);
     QColor film = t.blue; film.setAlpha(60);
@@ -1130,24 +1147,24 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double x0 = a.center().x() - 20;
     const double dy = oblique ? 24.0 : 0.0;
     const double dx = oblique ? 40.0 : 60.0;
-    ray(p, QPointF(x0 - dx, a.top() + 54 - dy), QPointF(x0, filmTop), t.amber, 1.8);                 // incident ray
+    ray(p, QPointF(x0 - dx, a.top() + 54 - dy), QPointF(x0, filmTop), beam, 1.8);                   // incident ray
     if (oblique) {
         text(p, QPointF(x0 - dx - 40, a.top() + 44), QString(" ") + num(m_in.thetaDeg, 1) + "°", t.muted, 9);
     }
     if (transmission) {
-        ray(p, QPointF(x0, filmTop), QPointF(x0 + 20, filmBot), t.amber, 1.3);                  // T1 through the film
-        ray(p, QPointF(x0 + 20, filmBot), QPointF(x0 + 34, a.bottom() - 80), t.amber, 1.8);     // T2 down through the substrate
-        text(p, QPointF(x0 + 38, a.bottom() - 80), QString(" ") + QString(oneReversal ? "one reversal" : "no net reversal"), t.amber, 10);
+        ray(p, QPointF(x0, filmTop), QPointF(x0 + 20, filmBot), beam, 1.3);                     // T1 through the film
+        ray(p, QPointF(x0 + 20, filmBot), QPointF(x0 + 34, a.bottom() - 80), beam, 1.8);         // T2 down through the substrate
+        text(p, QPointF(x0 + 38, a.bottom() - 80), QString(" ") + QString(oneReversal ? "one reversal" : "no net reversal"), beam, 10);
         ray(p, QPointF(x0 + 20, filmBot), QPointF(x0 + 6, filmTop), t.dim, 1.1, -1, Qt::DashLine);   // weak internal bounce
     } else {
-        ray(p, QPointF(x0, filmTop), QPointF(x0 + dx, a.top() + 54 + dy), t.text, 1.6);              // R1: reflected at top
+        ray(p, QPointF(x0, filmTop), QPointF(x0 + dx, a.top() + 54 + dy), beam, 1.6);                // R1: reflected at top
         text(p, QPointF(a.right() - 12, a.top() + 54 + dy),
-             QString("R1 · ") + (topRev ? "reversal" : "no reversal"), t.text, 10, Qt::AlignRight);
-        ray(p, QPointF(x0, filmTop), QPointF(x0 + 14, filmBot), t.amber, 1.3);
-        ray(p, QPointF(x0 + 14, filmBot), QPointF(x0 + 28, filmTop), t.amber, 1.3);
-        ray(p, QPointF(x0 + 28, filmTop), QPointF(x0 + dx + 28, a.top() + 92 + dy), t.amber, 1.6);        // R2
+             QString("R1 · ") + (topRev ? "reversal" : "no reversal"), beam, 10, Qt::AlignRight);
+        ray(p, QPointF(x0, filmTop), QPointF(x0 + 14, filmBot), beam, 1.3);
+        ray(p, QPointF(x0 + 14, filmBot), QPointF(x0 + 28, filmTop), beam, 1.3);
+        ray(p, QPointF(x0 + 28, filmTop), QPointF(x0 + dx + 28, a.top() + 92 + dy), beam, 1.6);        // R2
         text(p, QPointF(a.right() - 12, a.top() + 92 + dy),
-             QString("R2 · ") + (botRev ? "reversal" : "no reversal"), t.amber, 10, Qt::AlignRight);
+             QString("R2 · ") + (botRev ? "reversal" : "no reversal"), beam, 10, Qt::AlignRight);
     }
     p.setPen(QPen(t.text, 1)); p.drawLine(QPointF(right - 24, filmTop), QPointF(right - 24, filmBot));
     text(p, QPointF(right - 30, filmTop + thick / 2), QString(" ") + num(m_in.thicknessNm) + " nm", t.text, 10, Qt::AlignRight);
@@ -1172,7 +1189,8 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         text(p, QPointF(a.right() - 14, a.top() + 18), QString(" ") + num(d / lam, 4), t.amber, 10, Qt::AlignRight);
     const QPointF g(a.left() + a.width() * 0.30, a.top() + a.height() * 0.40);
     const double sx = a.right() - 60, len = sx - g.x();
-    for (int k = -1; k <= 1; ++k) ray(p, QPointF(a.left() + 24, g.y() + k * 20), QPointF(g.x() - 6, g.y() + k * 20), t.sage, 1.4, -1);
+    const QColor light = spectralInk(m_in.lambdaNm);
+    for (int k = -1; k <= 1; ++k) ray(p, QPointF(a.left() + 24, g.y() + k * 20), QPointF(g.x() - 6, g.y() + k * 20), light, 1.4, -1);
     p.setPen(QPen(t.dim, 5, Qt::DotLine)); p.drawLine(QPointF(g.x(), g.y() - 70), QPointF(g.x(), g.y() + 70));
     p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, g.y() - 100), QPointF(sx, g.y() + 100));
     const auto orders = WaveExperiments::allowedGratingOrders(m_in.linesPerCm, m_in.lambdaNm, m_in.incidenceDeg);
@@ -1185,7 +1203,8 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         const double th2 = std::asin(std::clamp(s, -1.0, 1.0));
         const QPointF end(g.x() + len * std::cos(th2) * 0.92, g.y() - len * std::sin(th2) * 0.92);
         const bool selected = m == mSel || m_in.orderList;
-        p.setPen(QPen(selected ? t.amber : t.sage, selected ? 2.2 : 1.3));
+        // The selected order is the one the register reports, so it is called out in amber; the rest are light.
+        p.setPen(QPen(selected ? t.amber : light, selected ? 2.2 : 1.3));
         p.drawLine(g, end);
         text(p, end + QPointF(6, 0), (m > 0 ? "+" : "") + QString::number(m), selected ? t.amber : t.muted, 10);
     }
@@ -1206,7 +1225,7 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         const double th2 = std::asin(std::clamp(m * lam / d - std::sin(m_in.incidenceDeg * std::numbers::pi / 180), -1.0, 1.0)) * 180 / std::numbers::pi;
         const double x = bx + bw / 2 + th2 / 90.0 * bw / 2;
         const bool selected = m == static_cast<int>(std::lround(m_in.order));
-        p.setBrush(selected || m_in.orderList ? t.amber : t.sage); p.drawRect(QRectF(x - 2, by - 12, 4, 26));
+        p.setBrush(selected || m_in.orderList ? t.amber : light); p.drawRect(QRectF(x - 2, by - 12, 4, 26));
         text(p, QPointF(x, by + 28), QString::number(m), t.muted, 9, Qt::AlignHCenter);
     }
     if (!orders.empty()) {
@@ -1234,14 +1253,15 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
     const QPointF g(a.left() + a.width() * 0.26, a.top() + a.height() * 0.50);
     const double sx = a.right() - 110, gap = 18;
-    for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 20, g.y() + k * 14), QPointF(g.x() - 8, g.y() + k * 14), t.sage, 1.3, -1);
+    const QColor light = spectralInk(m_in.lambdaNm);
+    for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 20, g.y() + k * 14), QPointF(g.x() - 8, g.y() + k * 14), light, 1.3, -1);
     p.setPen(QPen(t.text, 1.5, Qt::DashLine)); p.drawLine(QPointF(g.x(), a.top() + 40), QPointF(g.x(), g.y() - gap / 2)); p.drawLine(QPointF(g.x(), g.y() + gap / 2), QPointF(g.x(), a.bottom() - 40));
     p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, a.top() + 40), QPointF(sx, a.bottom() - 40));
     const double yEdge = std::min((a.height() - 90) / 2.0, (sx - g.x()) * std::tan(geometryTheta));
-    QColor lobe = t.amber; lobe.setAlpha(35);
+    QColor lobe = spectralFill(m_in.lambdaNm); lobe.setAlpha(35);
     p.setPen(Qt::NoPen); p.setBrush(lobe);
     p.drawPolygon(QPolygonF({g, QPointF(sx, g.y() - yEdge), QPointF(sx, g.y() + yEdge)}));
-    p.setPen(QPen(t.amber, 1.4, Qt::DashLine));
+    p.setPen(QPen(light, 1.4, Qt::DashLine));
     p.drawLine(g, QPointF(sx, g.y() - yEdge)); p.drawLine(g, QPointF(sx, g.y() + yEdge));
     const double minimumLabelOffset = std::max(yEdge, 11.0);
     const double minimumLabelTop = std::clamp(g.y() - minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
