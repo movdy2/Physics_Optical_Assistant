@@ -181,6 +181,11 @@ QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& option
 /// Measurement uncertainties so all three read as the same control.
 QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, const QString& objectName);
 
+/// The "?" button every experiment puts in its diagram header, wired to `showHelpDialog`.
+/// `title` is the dialog title ("How to use — …") and `html` its body. Eleven pages built this by hand
+/// with byte-identical geometry, cursor and tooltip, so it lives here instead.
+QToolButton* helpButton(QWidget* owner, const QString& title, const QString& html);
+
 /// The "Measurement uncertainties · 1σ" foldout: one UnitField per input, all defaulting to 0 ("exact").
 /// Every experiment that propagates uncertainty builds it through here, so the control looks and
 /// behaves identically from page to page.
