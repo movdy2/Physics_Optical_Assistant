@@ -173,6 +173,9 @@ Preset grid (`fd02aa5`):
       minimum width are byte-identical to `5993b23`.
 - [x] No widget property changed: the `presetBtn` object name the interaction tests look up
       is set in one place now.
+- [x] The twelfth preset button — Michelson's "Laser · 632.8 nm · 5 fringes", which spans both
+      grid columns and so was not in the eleven — converted too (`a35d8fb`). It never had a
+      pointing-hand cursor, so `presetButton()` takes `handCursor` and that call passes false.
 
 Help button (`e7beb05`):
 
