@@ -919,6 +919,43 @@ QToolButton#resultDetailsToggle:hover {
     color: @accentAmber@;
 }
 
+/* ---------- Foldouts: Presets / Advanced settings / Measurement uncertainties ----------
+   One control for every collapsible section of the controls column. Before this rule both object
+   names fell through to stock Qt rendering, which is why the same button looked different from
+   page to page. */
+QToolButton#experimentFoldout,
+QToolButton#uncertaintyToggle {
+    background: @card@;
+    color: @text@;
+    border: 1px solid @border@;
+    border-radius: 6px;
+    font-weight: 600;
+    padding: 7px 10px;
+    text-align: left;
+}
+
+QToolButton#experimentFoldout:hover,
+QToolButton#uncertaintyToggle:hover {
+    background: @cardHover@;
+    color: @accentAmber@;
+    border-color: @accentPrimaryHover@;
+}
+
+/* Expanded: the button heads the section it opens, so it takes the accent label and a bottom-only
+   border that meets the body. */
+QToolButton#experimentFoldout:checked,
+QToolButton#uncertaintyToggle:checked {
+    color: @accentAmber@;
+    border-color: @accentPrimaryHover@;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+QToolButton#experimentFoldout::menu-indicator,
+QToolButton#uncertaintyToggle::menu-indicator {
+    image: none;
+}
+
 QLabel#regExtra {
     background: transparent;
     font-family: 'JetBrains Mono';

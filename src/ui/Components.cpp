@@ -63,6 +63,51 @@ QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& option
     return group;
 }
 
+QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, const QString& objectName) {
+    auto* toggle = new QToolButton;
+    toggle->setObjectName(objectName);
+    toggle->setText(title);
+    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toggle->setArrowType(Qt::RightArrow);
+    toggle->setCheckable(true);
+    toggle->setCursor(Qt::PointingHandCursor);
+    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* body = new QWidget;
+    body->setLayout(contents);
+    body->hide();
+    parent->addWidget(toggle);
+    parent->addWidget(body);
+    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
+        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        body->setVisible(expanded);
+    });
+    return body;
+}
+
+QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs) {
+    auto* root = new QWidget;
+    auto* layout = new QVBoxLayout(root);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(5);
+
+    auto* fields = new QVBoxLayout;
+    fields->setContentsMargins(12, 2, 0, 0);
+    fields->setSpacing(6);
+    auto* hint = new QLabel("Independent standard uncertainties; enter 0 when a value is treated as exact.");
+    hint->setObjectName("hint");
+    hint->setWordWrap(true);
+    fields->addWidget(hint);
+    for (const auto& [label, field] : inputs) {
+        field->setToolTip("Standard uncertainty (1σ). Enter 0 to treat this quantity as exact.");
+        fields->addWidget(labeled(label, field));
+    }
+    QWidget* editor = foldout(layout, "Measurement uncertainties · 1σ", fields, QStringLiteral("uncertaintyToggle"));
+    editor->setObjectName("uncertaintyInputs");
+    if (auto* toggle = root->findChild<QToolButton*>(QStringLiteral("uncertaintyToggle")))
+        toggle->setToolTip("Expand to enter independent 1σ measurement uncertainties. Leave at 0 to treat inputs as exact.");
+    return root;
+}
+
 QWidget* labeled(const QString& label, QWidget* field) {
     if (auto* unitField = qobject_cast<UnitField*>(field)) unitField->setPasteButtonVisible(false);
     field->setProperty("persistentStateKey", label);
