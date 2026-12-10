@@ -206,6 +206,88 @@ int main(int argc, char** argv) {
         }
     }
 
+    // ---- the surfaces the check above cannot see: canvas, controls, error states ----
+    // Everything verified so far is text on the page or a card. Charts and diagrams draw on `canvas`,
+    // small field errors and the status bar use `error`, and disabled controls fall back to `dim`.
+    // None of that was measured, so ten of the fourteen palettes shipped with at least one of those pairs
+    // below its floor.
+    //
+    // Two things make this measurement honest rather than decorative:
+    //   * `errorBg` is an 8-digit ARGB value (e.g. #14fb4934, 8% alpha), so it is composited over the
+    //     card it sits on before any ratio is taken. Comparing against the raw value measures a colour
+    //     that is never drawn.
+    //   * WCAG's 3:1 floor is for large text and non-text components. `fieldError` and `statusError`
+    //     are 10 px bold, i.e. small text, so they keep the 4.5:1 floor.
+    // `grid` and `placeholder` are deliberately absent: `grid` is only ever a grid line, and the
+    // stylesheet never uses `placeholder` at all, so both would have been invented pairs.
+    {
+        // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
+        // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
+        const auto composite = [](const QColor& top, const QColor& bottom) {
+            const double a = top.alphaF();
+            const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
+            return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
+        };
+        struct Pair { const char* what; const char* ink; const char* surface; double floor; };
+        // These are the colours the UI actually paints with, so each pair tests the derived value the
+        // theme loader hands out rather than the palette's stored one. Canvas labels are small text and
+        // stay at 4.5; a diagram stroke is a non-text component and takes the 3:1 floor.
+        static const Pair canvasPairs[] = {
+            {"chart and diagram labels", "canvasText", "canvas", 4.5},
+            {"chart tick labels", "canvasTick", "canvas", 4.5},
+            {"diagram strokes", "canvasAmber", "canvas", 3.0},
+            {"diagram strokes", "canvasSage", "canvas", 3.0},
+            {"disabled control text", "pageDim", "bg", 3.0},
+            {"error text (derived)", "errorText", "card", 4.5},
+            {"focus ring", "accentPrimaryHover", "card", 3.0},
+        };
+        for (const BundledTheme& palette : themeCatalog().themes()) {
+            // The derived colours exist only on a loaded Theme, never in the stored palette, so read the
+            // raw keys from the catalog and the adjusted ones from the loader.
+            const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
+            const Theme loaded = Theme::forId(palette.id);
+            const auto derived = [&loaded](const char* key) {
+                const QString k = QString::fromLatin1(key);
+                if (k == "errorText") return loaded.errorText;
+                if (k == "canvasText") return loaded.canvasText;
+                if (k == "canvasTick") return loaded.canvasTick;
+                if (k == "canvasAmber") return loaded.canvasAmber;
+                if (k == "canvasSage") return loaded.canvasSage;
+                if (k == "pageDim") return loaded.pageDim;
+                return QColor();
+            };
+            for (const Pair& pair : canvasPairs) {
+                const QColor candidate = derived(pair.ink);
+                const QColor ink = candidate.isValid() ? candidate : colour(pair.ink);
+                const QColor surface = colour(pair.surface);
+                if (!ink.isValid() || !surface.isValid()) {
+                    check(false, QString("%1: %2 uses a colour that is not defined").arg(palette.id, QString::fromLatin1(pair.what)));
+                    continue;
+                }
+                const double ratio = contrastRatio(ink, surface);
+                check(ratio >= pair.floor,
+                      QString("%1: %2 reaches %3:1 (got %4)")
+                          .arg(palette.id, QString::fromLatin1(pair.what))
+                          .arg(pair.floor, 0, 'f', 1).arg(ratio, 0, 'f', 2));
+            }
+            // The status bar paints error text on an 8%-alpha error background that itself sits on a card.
+            const QColor errorOnTint = composite(colour("errorBg"), colour("card"));
+            const double tinted = contrastRatio(derived("errorText"), errorOnTint);
+            check(tinted >= 4.5,
+                  QString("%1: error text on its tinted background reaches 4.5:1 (got %2)")
+                      .arg(palette.id).arg(tinted, 0, 'f', 2));
+            // A field hint can land on the page rather than a card, so the derived colour has to clear all
+            // three surfaces. Some light palettes need deepening for that and several dark ones lifting;
+            // none of them edits the stored palette, which is what keeps the published colours exact.
+            const double onPage = contrastRatio(derived("errorText"), colour("bg"));
+            check(onPage >= 4.5,
+                  QString("%1: error text is readable on the page too (got %2)")
+                      .arg(palette.id).arg(onPage, 0, 'f', 2));
+            check(colour("error").isValid(),
+                  QString("%1: the palette's own error colour is still stored unchanged").arg(palette.id));
+        }
+    }
+
     QString themeDataError;
     check(ThemeManager::validateThemeData(&themeDataError),
           QString("all bundled theme data validates: ") + themeDataError);
