@@ -1160,6 +1160,36 @@ int main() {
         CHECK(cr.report.registers[1].resultValue == cr.report.parameters[3].second);
         CHECK(cr.chart.curve.size() == 401 && near(cr.chart.curve[0].first, 400.0) && near(cr.chart.curve.back().first, 700.0));
 
+        // ---- the observer fit behind every spectral colour in the UI
+        // The chromaticity of a monochromatic line, expressed as the dominant channel. The 1931 observer is a
+        // well-known shape, so this catches an inverted sigma or a lost red tail rather than pinning exact bytes.
+        {
+            const auto dominant = [](double nm) {
+                const Rgb c = Spectrum::wavelengthToRgb(nm);
+                if (c.r >= c.g && c.r >= c.b) return 'R';
+                return c.g >= c.b ? 'G' : 'B';
+            };
+            CHECK(dominant(650.0) == 'R');                       // deep red stays red...
+            CHECK(dominant(750.0) == 'R');                       // ...all the way to the red limit
+            CHECK(dominant(602.0) == 'R');                       // orange-red, the helium-neon line
+            CHECK(dominant(550.0) == 'G');                       // green
+            CHECK(dominant(450.0) == 'B');                       // violet
+            // Past 700 nm all three tristimulus values collapse toward zero and their residuals stop being
+            // reliable: X/Y falls through 1 (green-dominant) and keeps going, which turns a deep-red line green.
+            // The fit therefore holds the 700 nm ratio. X/Y must stay put instead of decaying.
+            double X = 0, Y = 0, Z = 0;
+            Spectrum::cieXyz(700.0, X, Y, Z);
+            const double redLimit = X / Y;
+            CHECK(Y > 0 && redLimit > 1.0);                       // red still leads green at the limit
+            const Rgb deepRed = Spectrum::wavelengthToRgb(760.0);
+            CHECK(deepRed.r > deepRed.g * 1.5 && deepRed.b == 0.0);   // firmly red, no blue
+            // Out of band there is no colour; a caller tints with something else.
+            CHECK(Spectrum::wavelengthToRgb(300.0).zero() && Spectrum::wavelengthToRgb(900.0).zero());
+            // A white sample reflects every wavelength: the film colour path must return near-white, not a hue.
+            const Rgb white = Spectrum::reflectanceToRgb([](double) { return 1.0; }, 81);
+            CHECK(std::min({white.r, white.g, white.b}) > 0.85);
+        }
+
         // ---- single slit + a second slit: envelope, fringes and the missing order
         CHECK(near(WE::doubleSlitEnvelopeIntensity(0.0, 0.1, 0.4, 500.0), 1.0, 1e-9));
         SingleSlitInput env; env.envelope = true;
