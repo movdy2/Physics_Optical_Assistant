@@ -204,8 +204,12 @@ QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs);
 /// buttons in two of the three families — so each call site states its own values and this
 /// helper only does what they all had in common.
 /// `minWidth` is -1 for "leave the default", 0 where the page pins the minimum width to 0.
+/// `handCursor` is false for the one preset that never had a pointing hand (the Michelson
+/// wavelength example); passing false there keeps this a pure de-duplication rather than a
+/// cursor change nobody asked for.
 QPushButton* presetButton(const QString& label, const QString& tooltip, int minHeight,
-                          QSizePolicy::Policy verticalPolicy, int minWidth = -1);
+                          QSizePolicy::Policy verticalPolicy, int minWidth = -1,
+                          bool handCursor = true);
 
 /// Wraps a Panel's body in a scrolling area so a tall controls column never pushes the
 /// footer buttons out of view. `objectName` names the QScrollArea, which the interaction

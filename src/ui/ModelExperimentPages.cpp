@@ -464,11 +464,11 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_presetCrown = makePreset("Crown · Δx 0.75", 632.8, 0.75, 1, false);
     m_presetFlint = makePreset("Flint · Δx 0.75", 632.8, 0.75, 2, false);
     m_presetFringes = makePreset("Fringes tab", 632.8, 0.75, 0, true);
-    auto* wavelengthPreset = new QPushButton("Laser · 632.8 nm · 5 fringes");
-    wavelengthPreset->setObjectName("presetBtn");
-    wavelengthPreset->setToolTip("Load a wavelength-measurement example: d = 1.582 µm, N = 5.");
-    wavelengthPreset->setMinimumHeight(ThemeManager::scaled(32));
-    wavelengthPreset->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    // Spans both grid columns, so it is not part of the makePreset family above; it also never
+    // had a pointing-hand cursor, hence handCursor = false.
+    auto* wavelengthPreset = presetButton("Laser · 632.8 nm · 5 fringes",
+                                          "Load a wavelength-measurement example: d = 1.582 µm, N = 5.",
+                                          ThemeManager::scaled(32), QSizePolicy::Fixed, -1, false);
     presetGrid->addWidget(wavelengthPreset, presetIndex / 2, 0, 1, 2);
     connect(wavelengthPreset, &QPushButton::clicked, this, [this] {
         m_lambda->setValue(632.8, 2);
