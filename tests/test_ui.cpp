@@ -149,6 +149,13 @@ int main(int argc, char** argv) {
               neonCyber.accentPrimary == QColor(QStringLiteral("#00e5ff")) &&
               neonCyber.text == QColor(QStringLiteral("#e6f7ff")),
           "Neon Cyber dark palette is available alongside the other families");
+    const Theme neonMagenta = Theme::forId(QStringLiteral("neon-cyber-magenta"));
+    check(neonMagenta.dark && neonMagenta.bg == QColor(QStringLiteral("#0c0510")) &&
+              neonMagenta.accentPrimary == QColor(QStringLiteral("#ff2dcc")) &&
+              neonMagenta.accentAmber == QColor(QStringLiteral("#2ee6ff")) &&
+              neonMagenta.text == QColor(QStringLiteral("#f7e9ff")) &&
+              neonMagenta.borderCard == QColor(QStringLiteral("#a5388f")),
+          "Neon Cyber magenta palette is available beside the cyan one");
     // ---- the theme is applied in an order the application can rely on ----
     // A theme resolves only against the bundled catalog, which App fills from the content database.
     // main() used to apply the theme before that, so nothing matched: ThemeManager fell back to a
@@ -173,7 +180,7 @@ int main(int argc, char** argv) {
     }
 
     // ---- every bundled palette is readable where the interface puts text ----
-    // Only Gruvbox was checked before, for two fixed pairs; thirteen of the fifteen palettes shipped
+    // Only Gruvbox was checked before, for two fixed pairs; fourteen of the sixteen palettes shipped
     // unverified. These are the pairs the stylesheet actually uses: body and muted text on the page
     // and card surfaces, and dim text (secondary labels) on the page.
     //
@@ -186,7 +193,7 @@ int main(int argc, char** argv) {
     const Exception solarized[] = {{"solarized-dark", 4.0}, {"solarized-light", 4.0}};
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
-        check(bundled.size() == 15, "the catalog offers all 15 palettes");
+        check(bundled.size() == 16, "the catalog offers all 16 palettes");
         for (const BundledTheme& palette : bundled) {
             const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
             double bodyFloor = 4.5;
@@ -214,7 +221,7 @@ int main(int argc, char** argv) {
     // ---- the surfaces the check above cannot see: canvas, controls, error states ----
     // Everything verified so far is text on the page or a card. Charts and diagrams draw on `canvas`,
     // small field errors and the status bar use `error`, and disabled controls fall back to `dim`.
-    // None of that was measured, so ten of the fifteen palettes shipped with at least one of those pairs
+    // None of that was measured, so ten of the sixteen palettes shipped with at least one of those pairs
     // below its floor.
     //
     // Two things make this measurement honest rather than decorative:
@@ -297,7 +304,7 @@ int main(int argc, char** argv) {
     check(ThemeManager::validateThemeData(&themeDataError),
           QString("all bundled theme data validates: ") + themeDataError);
     const QList<ThemeDefinition> themeDefinitions = ThemeManager::availableThemes();
-    check(themeDefinitions.size() == 15, "all 15 palettes are discovered from bundled theme definitions");
+    check(themeDefinitions.size() == 16, "all 16 palettes are discovered from bundled theme definitions");
     const Theme alternatePalettes[]{Theme::catppuccinLatte(), Theme::catppuccinFrappe(), Theme::catppuccinMacchiato(),
                                     Theme::catppuccinMocha(), Theme::draculaDark(), Theme::draculaLight(),
                                     Theme::tokyoNightDark(), Theme::tokyoNightLight(), Theme::solarizedDark(),
