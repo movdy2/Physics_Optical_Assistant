@@ -125,7 +125,9 @@ public:
     static int scaled(int logicalPixels);
 
 signals:
-    void themeChanged();
+    /// \p persisted is false when the new palette is on screen but its theme id and dark flag were
+    /// not written: the user's choice will be gone on the next start, and only the window can say so.
+    void themeChanged(bool persisted);
 
 private:
     ThemeManager() = default;
