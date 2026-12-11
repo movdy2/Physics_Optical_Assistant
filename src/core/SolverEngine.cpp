@@ -1,11 +1,12 @@
 #include "SolverEngine.h"
+
+#include "NumberFormat.h"
 #include "EquationSolver.h"
 #include "ExpressionEvaluator.h"
 #include "LatexFormatter.h"
 
 #include <algorithm>
 #include <cmath>
-#include <iomanip>
 #include <numbers>
 #include <sstream>
 
@@ -46,9 +47,9 @@ SolverEngine::SolverEngine(std::vector<PhysicsConstant> constants) {
 }
 
 std::string SolverEngine::formatNumber(double value) {
-    std::ostringstream out;
-    out << std::setprecision(6) << value;
-    return out.str();
+    // Six significant digits, as the stream had, but not its locale: this output is offered as the
+    // answer to be typed back into the solver, and "3,00000" does not parse.
+    return NumberFormat::general(value, 6);
 }
 
 std::string SolverEngine::substitute(const std::string& text,

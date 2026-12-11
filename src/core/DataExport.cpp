@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
 
 namespace phy104::DataExport {
 namespace {
@@ -135,8 +134,9 @@ std::vector<std::uint8_t> buildWorkbook(const SessionLog& log, const DataSeries&
 std::string describeWorkbook(const SessionLog& log, const DataSeries& series, const ExportOptions& opt) {
     const auto sheets = workbookSheets(log, series, opt);
     const auto bytes = XlsWriter::build(sheets).size();   // once: buildWorkbook() would lay the sheets out a second time
-    char size[32];
-    std::snprintf(size, sizeof size, "%.1f KB", static_cast<double>(bytes) / 1024.0);
+    // "1.5 KB" - a display string, but it is built in src/core, which stays locale-independent so
+    // that one rule covers everything this layer prints.
+    const std::string size = NumberFormat::fixed(static_cast<double>(bytes) / 1024.0, 1) + " KB";
     return std::to_string(sheets.size()) + std::string(" sheets · ") + std::to_string(series.rows.size()) + std::string(" measurements · ") + size + " estimated";
 }
 
