@@ -414,6 +414,21 @@ int main() {
     CHECK(NumberFormat::scientific(-1.23456e-7) == "-1.235 × 10⁻⁷" && NumberFormat::scientific(123456.0) == "1.235 × 10⁵" && NumberFormat::scientificCompact(-1.23456e-7) == "-1.23456×10⁻⁷");
     CHECK(NumberFormat::scientific(1e-300) == "1.000 × 10⁻³⁰⁰" && NumberFormat::scientific(2.5e-310) == "2.500 × 10⁻³¹⁰" && NumberFormat::scientificCompact(2.5e-310) == "2.5×10⁻³¹⁰");
     CHECK(NumberFormat::general(0.5) == "0.5" && NumberFormat::general(30) == "30");
+    // Locale independence. printf-style formatting honours LC_NUMERIC, so under a comma-decimal
+    // locale it writes "1,50" - and a comma is the CSV field separator, so every exported number
+    // would split into two cells. These all go through std::to_chars, which is specified to be
+    // independent of the global locale; a regression to printf would still pass in the "C" locale
+    // CI runs in, so what is pinned here is the absence of a thousands separator and the decimal
+    // point being a dot, on values where a grouping locale would show both.
+    {
+        const std::string fixedLarge = NumberFormat::fixed(1234567.5, 2);
+        const std::string generalLarge = NumberFormat::general(1234567.5, 10);
+        const std::string latexLarge = LatexFormatter::number(1234567.5);
+        CHECK(fixedLarge == "1234567.50" && generalLarge == "1234567.5");
+        CHECK(latexLarge == "1.23457\\times10^{6}");   // six significant digits, as the stream had
+        for (const std::string& text : {fixedLarge, generalLarge, latexLarge, NumberFormat::fixed(0.5), NumberFormat::general(0.5)})
+            CHECK(text.find(',') == std::string::npos && text.find('\'') == std::string::npos);
+    }
 
     // --- Refraction & TIR (glass crown -> air, 30°)
     {
