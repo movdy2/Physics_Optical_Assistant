@@ -51,7 +51,7 @@ App::App(const Paths& paths) {
     // ThemeManager cannot even load its Gruvbox fallback: the style sheet keeps its @tokens@, Qt
     // drops the whole sheet, and the window comes up colourless and unstyled.
     ThemeManager::loadFonts();                  // the registered families are what the style sheet names
-    ThemeManager::instance().apply(*qApp, ThemeManager::storedDarkTheme());
+    ThemeManager::instance().apply(*qApp, ThemeManager::themeId());
     SqliteVariableRepository variablesRepo(content);
     SqliteConstantsRepository constantsRepo(content);
     SqliteChapterRepository chapterRepo(content);

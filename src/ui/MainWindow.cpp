@@ -209,7 +209,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
                 builtinEditors.emplace_back(editor, editor->property("i18nBuiltinSource").toString());
         }
         language.setLanguage(nextLanguage);
-        ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
+        ThemeManager::instance().apply(*qApp, ThemeManager::themeId());
         language.apply(this);
         // Apply the complete starter translation while preserving its canonical source and marker.
         for (const auto& [editor, source] : builtinEditors) {
@@ -247,7 +247,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         scaleActions.push_back(action);
         connect(action, &QAction::triggered, this, [mode] {
             ThemeManager::setUiScaleMode(mode);
-            ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
+            ThemeManager::instance().apply(*qApp, ThemeManager::themeId());
         });
     }
 

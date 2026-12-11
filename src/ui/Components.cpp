@@ -23,6 +23,7 @@
 #include <QLineEdit>
 #include <QShowEvent>
 #include <QSlider>
+#include <QScrollArea>
 #include <QLocale>
 #include <QTextBrowser>
 #include <QTimer>
@@ -82,6 +83,50 @@ QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, c
         body->setVisible(expanded);
     });
     return body;
+}
+
+QToolButton* helpButton(QWidget* owner, const QString& title, const QString& html) {
+    auto* button = new QToolButton;
+    button->setText("?");
+    // Literal 24, matching the eleven call sites this replaced. Sizing it with
+    // ThemeManager::scaled(24) would be the modern convention (44 other uses), but that is a
+    // visible change at 125 %/150 % and belongs in its own commit, not inside a de-duplication
+    // that is meant to be provably behaviour-preserving.
+    button->setMinimumSize(24, 24);
+    button->setToolTip(title);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setAccessibleName(title);
+    QObject::connect(button, &QToolButton::clicked, owner, [owner, title, html] {
+        showHelpDialog(owner, title, html);
+    });
+    return button;
+}
+
+QPushButton* presetButton(const QString& label, const QString& tooltip, int minHeight,
+                         QSizePolicy::Policy verticalPolicy, int minWidth, bool handCursor) {
+    auto* b = new QPushButton(label);
+    b->setObjectName("presetBtn");                  // the interaction tests find presets by this
+    b->setToolTip(tooltip);
+    if (handCursor) b->setCursor(Qt::PointingHandCursor);
+    b->setMinimumHeight(minHeight);
+    if (minWidth >= 0) b->setMinimumWidth(minWidth);
+    b->setSizePolicy(QSizePolicy::Expanding, verticalPolicy);
+    return b;
+}
+
+void makePanelScrollable(Panel* panel, const QString& objectName) {
+    QWidget* body = panel->body()->parentWidget();
+    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
+    Q_ASSERT(body && panelLayout);
+    panelLayout->removeWidget(body);
+
+    auto* scroll = new QScrollArea(panel);
+    scroll->setObjectName(objectName);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(body);
+    panelLayout->addWidget(scroll, 1);
 }
 
 QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs) {

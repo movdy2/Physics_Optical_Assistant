@@ -41,7 +41,14 @@ struct Report {
     std::vector<LcdRegister> registers;
     std::vector<Notice> notices;
     std::vector<FieldIssue> issues;
-    std::string headline;               // "θ₂ = 48.5904°"
+    /// The one-line answer: "θ₂ = 48.5904°", "δmin = 42.13°", "ΔN = +2.37 fringes".
+    /// The core's to set, not the page's. Every report function in this file and in
+    /// WaveExperiments sets it; a page may relabel its chart axes and canvas but must not
+    /// decide what the answer is. ReportSupport copies it onto a paused report, so the
+    /// student still sees the last good answer while the current input is being fixed.
+    /// `test_physics`' "headline owned by the core" section pins this for all eleven
+    /// experiments, in both states.
+    std::string headline;
     std::string footnote;
     std::string statusText;             // status bar: "Valid outcome: TIR"
     LcdRegister retained;               // compact summary used as the "LAST VALID" register later

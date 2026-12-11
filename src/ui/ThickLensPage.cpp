@@ -8,13 +8,11 @@
 #include "ThemeManager.h"
 #include "ThickLens.h"
 
-#include <QBoxLayout>
 #include <QComboBox>
 #include <QFrame>
 #include <QLabel>
 #include <QHBoxLayout>
 #include <QPushButton>
-#include <QScrollArea>
 #include <QSizePolicy>
 #include <QSignalBlocker>
 #include <QStringList>
@@ -30,20 +28,6 @@ namespace TL = ThickLens;
 namespace {
 QString q(const std::string& s) { return QString::fromStdString(s); }
 
-void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
-    QWidget* body = panel->body()->parentWidget();
-    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
-    Q_ASSERT(body && panelLayout);
-    panelLayout->removeWidget(body);
-    auto* scroll = new QScrollArea(panel);
-    scroll->setObjectName(objectName);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidget(body);
-    panelLayout->addWidget(scroll, 1);
-}
-
 }
 
 ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
@@ -52,7 +36,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
-    makePanelBodyScrollable(controls, "thickLensControlsScroll");
+    makePanelScrollable(controls, "thickLensControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_tabs = new ModeTabs({"Thick lens", "Spectrum"});
@@ -105,12 +89,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     auto* presetRow = new QHBoxLayout;
     presetRow->setSpacing(4);
     auto makePreset = [&](const QString& label, int typeIdx, double n, double n0, double r1, double r2, double t, double D, double do_) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, typeIdx, n, n0, r1, r2, t, D, do_] {
             m_type->setCurrentIndex(typeIdx);
             m_n->setValue(n, 4);
@@ -136,21 +115,14 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_canvas = new ThickLensCanvas;
     m_diagram = new Panel("Thick element / principal planes", "SCALE: cm");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
-    auto* thickLensHelpBtn = new QToolButton;
-    thickLensHelpBtn->setText("?");
-    thickLensHelpBtn->setMinimumSize(24, 24);
-    thickLensHelpBtn->setToolTip("How to use — Thick Lens & Aberration");
-    thickLensHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(thickLensHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Thick Lens & Aberration",
-            "<h3>Thick Lens &amp; Aberration</h3>"
-            "<p><b>R₁ / R₂:</b> radii in cm. Positive = convex towards the incoming light (signed radii).</p>"
-            "<p><b>n / n₀:</b> lens and surrounding indices. Power scales with (n − n₀).</p>"
-            "<p><b>t:</b> centre thickness in cm; shifts the principal planes H₁, H₂.</p>"
-            "<p><b>D:</b> clear aperture in cm; limits accepted beam / marginal rays.</p>"
-            "<p><b>dₒ:</b> object distance from V₁. Chart shows image distance vs object distance.</p>"
-            "<p>Presets for biconvex / biconcave / plano-convex and a magnifier setup.</p>");
-    });
+    auto* thickLensHelpBtn = helpButton(this, "How to use — Thick Lens & Aberration",
+        "<h3>Thick Lens &amp; Aberration</h3>"
+        "<p><b>R₁ / R₂:</b> radii in cm. Positive = convex towards the incoming light (signed radii).</p>"
+        "<p><b>n / n₀:</b> lens and surrounding indices. Power scales with (n − n₀).</p>"
+        "<p><b>t:</b> centre thickness in cm; shifts the principal planes H₁, H₂.</p>"
+        "<p><b>D:</b> clear aperture in cm; limits accepted beam / marginal rays.</p>"
+        "<p><b>dₒ:</b> object distance from V₁. Chart shows image distance vs object distance.</p>"
+        "<p>Presets for biconvex / biconcave / plano-convex and a magnifier setup.</p>");
     auto* thickLensHelpBar = new QHBoxLayout;
     thickLensHelpBar->setContentsMargins(0, 0, 0, 0);
     thickLensHelpBar->addStretch(1);

@@ -9,7 +9,6 @@
 #include "ThemeManager.h"
 #include "Uncertainty.h"
 
-#include <QBoxLayout>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFrame>
@@ -60,22 +59,6 @@ void niceRange(double lo, double hi, int intervals, double& outLo, double& outHi
 }
 
 
-void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
-    QWidget* body = panel->body()->parentWidget();
-    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
-    Q_ASSERT(body && panelLayout);
-    panelLayout->removeWidget(body);
-
-    auto* scroll = new QScrollArea(panel);
-    scroll->setObjectName(objectName);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidget(body);
-    panelLayout->addWidget(scroll, 1);
-}
-
-
 } // namespace
 
 // ============================================================================ Refraction & TIR
@@ -84,7 +67,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
-    makePanelBodyScrollable(controls, "refractionControlsScroll");
+    makePanelScrollable(controls, "refractionControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Refraction", "TIR"});
@@ -128,11 +111,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double n1Val, double n2Val, double thetaVal, bool tir) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Preferred, 0);
         connect(b, &QPushButton::clicked, this, [this, n1Val, n2Val, thetaVal, tir] {
             m_mode->setCurrent(tir ? 1 : 0);
             m_n1->setValue(n1Val, 2);
@@ -140,8 +119,6 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
             m_theta->setValue(thetaVal, 2);
             apply(false);
         });
-        b->setMinimumWidth(0);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
         ++presetIndex;
         return b;
@@ -159,20 +136,13 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     m_canvasStack->addWidget(m_tirCanvas);
     m_diagram = new Panel("Ray diagram / two incidence cases", "LIVE · 1:1");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
-    auto* refrHelpBtn = new QToolButton;
-    refrHelpBtn->setText("?");
-    refrHelpBtn->setMinimumSize(24, 24);
-    refrHelpBtn->setToolTip("How to use — Refraction & TIR");
-    refrHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(refrHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Refraction & TIR",
-            "<h3>Refraction &amp; TIR</h3>"
-            "<p><b>n₁ / n₂:</b> refractive indices of the two media. Light bends toward the normal when entering a denser medium (n₂ &gt; n₁), away when entering a rarer medium (n₂ &lt; n₁).</p>"
-            "<p><b>θ₁:</b> angle of incidence measured from the surface normal, in degrees.</p>"
-            "<p><b>TIR mode:</b> total internal reflection occurs only when n₁ &gt; n₂ and θ₁ exceeds the critical angle θc = asin(n₂/n₁). The chart shows θ₂ vs θ₁ up to θc.</p>"
-            "<p><b>Chart:</b> regression of sin θ₂ vs sin θ₁ gives slope n₁/n₂. Error bars show 1σ uncertainty.</p>"
-            "<p>Try setting n₁=1.5, n₂=1.0, θ₁=50° to see total internal reflection.</p>");
-    });
+    auto* refrHelpBtn = helpButton(this, "How to use — Refraction & TIR",
+        "<h3>Refraction &amp; TIR</h3>"
+        "<p><b>n₁ / n₂:</b> refractive indices of the two media. Light bends toward the normal when entering a denser medium (n₂ &gt; n₁), away when entering a rarer medium (n₂ &lt; n₁).</p>"
+        "<p><b>θ₁:</b> angle of incidence measured from the surface normal, in degrees.</p>"
+        "<p><b>TIR mode:</b> total internal reflection occurs only when n₁ &gt; n₂ and θ₁ exceeds the critical angle θc = asin(n₂/n₁). The chart shows θ₂ vs θ₁ up to θc.</p>"
+        "<p><b>Chart:</b> regression of sin θ₂ vs sin θ₁ gives slope n₁/n₂. Error bars show 1σ uncertainty.</p>"
+        "<p>Try setting n₁=1.5, n₂=1.0, θ₁=50° to see total internal reflection.</p>");
     m_diagram->addHeaderWidget(refrHelpBtn);
     m_diagram->body()->addWidget(m_canvasStack);
     m_chart = new LineChart;
@@ -359,7 +329,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
-    makePanelBodyScrollable(controls, "lensesControlsScroll");
+    makePanelScrollable(controls, "lensesControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Thin lens", "Mirror"});
@@ -446,11 +416,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double fVal, double sVal, double hVal) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Preferred, 0);
         connect(b, &QPushButton::clicked, this, [this, fVal, sVal, hVal] {
             m_syncing = true;
             m_f->setValue(fVal, 2);
@@ -459,8 +425,6 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
             m_syncing = false;
             apply(false);
         });
-        b->setMinimumWidth(0);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
         ++presetIndex;
     };
@@ -481,26 +445,19 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_lensPanel = new Panel("Thin lens / principal rays", "SCALE: cm");
     m_lensPanel->body()->setContentsMargins(0, 0, 0, 0);
     m_lensPanel->body()->setSpacing(6);
-    auto* lensHelpBtn = new QToolButton;
-    lensHelpBtn->setText("?");
-    lensHelpBtn->setMinimumSize(24, 24);
-    lensHelpBtn->setToolTip("How to use — Lenses & Mirrors");
-    lensHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(lensHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Lenses & Mirrors",
-            "<h3>Lenses &amp; Mirrors</h3>"
-            "<p><b>f:</b> focal length in cm. Positive = converging lens or concave mirror, negative = diverging.</p>"
-            "<p><b>dₒ:</b> object distance from the optical element in cm.</p>"
-            "<p><b>hₒ:</b> object height in cm.</p>"
-            "<p><b>Diagram options:</b> use the checkboxes in Experiment controls to show or hide the principal rays. The available rays follow the selected lens or mirror mode.</p>"
-            "<p><b>Mirror mode:</b> shows a detailed concave mirror with R = 2f and image distance chart.</p>");
-        // No sentence listing the presets, on purpose. The one that used to sit here was a catalog
-        // key naming a dₒ = f preset this page no longer offers, and its text is boilerplate plus
-        // four symbols -- the symbols are not translated, so rewriting the prose would need a new
-        // catalog entry. It also said nothing the page does not: the presets are labelled on the
-        // buttons, and choosing dₒ = f by hand already reports "Object in the focal plane: move dₒ
-        // away from f", which is translated.
-    });
+    // No sentence listing the presets, on purpose. The one that used to sit here was a catalog
+    // key naming a dₒ = f preset this page no longer offers, and its text is boilerplate plus
+    // four symbols -- the symbols are not translated, so rewriting the prose would need a new
+    // catalog entry. It also said nothing the page does not: the presets are labelled on the
+    // buttons, and choosing dₒ = f by hand already reports "Object in the focal plane: move dₒ
+    // away from f", which is translated.
+    auto* lensHelpBtn = helpButton(this, "How to use — Lenses & Mirrors",
+        "<h3>Lenses &amp; Mirrors</h3>"
+        "<p><b>f:</b> focal length in cm. Positive = converging lens or concave mirror, negative = diverging.</p>"
+        "<p><b>dₒ:</b> object distance from the optical element in cm.</p>"
+        "<p><b>hₒ:</b> object height in cm.</p>"
+        "<p><b>Diagram options:</b> use the checkboxes in Experiment controls to show or hide the principal rays. The available rays follow the selected lens or mirror mode.</p>"
+        "<p><b>Mirror mode:</b> shows a detailed concave mirror with R = 2f and image distance chart.</p>");
     m_lensPanel->addHeaderWidget(lensHelpBtn);
     connect(m_rayParallel, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowParallelRay(on); });
     connect(m_rayFocal, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowFocalRay(on); });
@@ -739,7 +696,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     controls->body()->setSpacing(10);
 
     // Keep the panel header fixed while the long control list remains reachable at short heights.
-    makePanelBodyScrollable(controls, "prismControlsScroll");
+    makePanelScrollable(controls, "prismControlsScroll");
 
     cols.left->addWidget(controls, 1);
 
@@ -819,19 +776,13 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double apex, double incidence, const QString& material, const QString& surround) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Preferred, 0);
         connect(b, &QPushButton::clicked, this, [this, apex, incidence, material, surround] {
             m_syncing = true;
             applyPreset(apex, incidence, material, surround);
             m_syncing = false;
             apply(false);
         });
-        b->setMinimumWidth(0);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
         ++presetIndex;
         return b;
@@ -853,22 +804,15 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_diagram = new Panel("Prism ray path", "SYMMETRIC PASSAGE");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     m_diagram->body()->setSpacing(6);
-    auto* prismHelpBtn = new QToolButton;
-    prismHelpBtn->setText("?");
-    prismHelpBtn->setMinimumSize(24, 24);
-    prismHelpBtn->setToolTip("How to use — Prisms");
-    prismHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(prismHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Prisms",
-            "<h3>Prisms</h3>"
-            "<p><b>A:</b> apex angle of the prism in degrees.</p>"
-            "<p><b>i₁:</b> angle of incidence on the first face from the normal, in degrees.</p>"
-            "<p><b>λ:</b> wavelength in nm (for dispersion calculations).</p>"
-            "<p><b>Diagram options:</b> use the Experiment controls checkboxes to show or hide surface normals and bend-angle labels.</p>"
-            "<p><b>Minimum deviation:</b> press the Set i → i_min button to find the angle of minimum deviation, where the ray passes symmetrically through the prism.</p>"
-            "<p><b>Dispersion mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
-            "<p>Presets include equilateral crown (60°), minimum deviation finder, thin prism (10°), and high-index flint.</p>");
-    });
+    auto* prismHelpBtn = helpButton(this, "How to use — Prisms",
+        "<h3>Prisms</h3>"
+        "<p><b>A:</b> apex angle of the prism in degrees.</p>"
+        "<p><b>i₁:</b> angle of incidence on the first face from the normal, in degrees.</p>"
+        "<p><b>λ:</b> wavelength in nm (for dispersion calculations).</p>"
+        "<p><b>Diagram options:</b> use the Experiment controls checkboxes to show or hide surface normals and bend-angle labels.</p>"
+        "<p><b>Minimum deviation:</b> press the Set i → i_min button to find the angle of minimum deviation, where the ray passes symmetrically through the prism.</p>"
+        "<p><b>Dispersion mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
+        "<p>Presets include equilateral crown (60°), minimum deviation finder, thin prism (10°), and high-index flint.</p>");
     m_diagram->addHeaderWidget(prismHelpBtn);
     m_diagram->body()->addWidget(m_canvas, 1);
     m_chart = new LineChart;
@@ -1124,13 +1068,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, const QString& detail, double lambda, double d, double L, double slitWidth) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setCursor(Qt::PointingHandCursor);
-        b->setToolTip(detail);
-        b->setMinimumWidth(0);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        b->setMinimumHeight(ThemeManager::scaled(32));
+        auto* b = presetButton(label, detail, ThemeManager::scaled(32), QSizePolicy::Preferred, 0);
         connect(b, &QPushButton::clicked, this, [this, lambda, d, L, slitWidth] {
             m_lambda->setValue(lambda, 1);
             m_d->setValue(d, 3);
@@ -1151,22 +1089,15 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_canvas = new WaveCanvas;
     m_diagram = new Panel("Wavefronts and interference pattern", "SCHEMATIC · NOT TO SCALE");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
-    auto* waveHelpBtn = new QToolButton;
-    waveHelpBtn->setText("?");
-    waveHelpBtn->setMinimumSize(24, 24);
-    waveHelpBtn->setToolTip("How to use — Wave Interference");
-    waveHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(waveHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Wave Interference",
-            "<h3>Wave Interference (Double-Slit)</h3>"
-            "<p><b>λ:</b> wavelength of light in nm.</p>"
-            "<p><b>d:</b> slit separation in mm. Fringe spacing on screen ≈ λL/d.</p>"
-            "<p><b>L:</b> screen distance in m.</p>"
-            "<p><b>m:</b> fringe order. Maxima at y = m·λL/d, minima at y = (m+½)·λL/d.</p>"
-            "<p><b>a (slit width):</b> finite width creates a diffraction envelope that modulates the fringes.</p>"
-            "<p><b>I₂/I₁:</b> intensity ratio between slits. Unequal intensities reduce fringe contrast.</p>"
-            "<p><b>Exact formula:</b> use y = L·tan(asin(mλ/d)) for large angles instead of the small-angle approximation.</p>");
-    });
+    auto* waveHelpBtn = helpButton(this, "How to use — Wave Interference",
+        "<h3>Wave Interference (Double-Slit)</h3>"
+        "<p><b>λ:</b> wavelength of light in nm.</p>"
+        "<p><b>d:</b> slit separation in mm. Fringe spacing on screen ≈ λL/d.</p>"
+        "<p><b>L:</b> screen distance in m.</p>"
+        "<p><b>m:</b> fringe order. Maxima at y = m·λL/d, minima at y = (m+½)·λL/d.</p>"
+        "<p><b>a (slit width):</b> finite width creates a diffraction envelope that modulates the fringes.</p>"
+        "<p><b>I₂/I₁:</b> intensity ratio between slits. Unequal intensities reduce fringe contrast.</p>"
+        "<p><b>Exact formula:</b> use y = L·tan(asin(mλ/d)) for large angles instead of the small-angle approximation.</p>");
     m_diagram->addHeaderWidget(waveHelpBtn);
     m_diagram->body()->addWidget(m_canvas);
     m_chart = new LineChart;

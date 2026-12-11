@@ -20,6 +20,7 @@
 #include <QApplication>
 #include <QGuiApplication>
 #include <QDir>
+#include <QFile>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -55,6 +56,14 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     };
     window.setCurrentPage(0);
     applyTheme(true);
+    // Record what the run actually rendered: a review of a palette has to say which palette it is,
+    // and a gallery of PNGs cannot answer that on its own.
+    if (QFile record(folder + "/theme.txt"); record.open(QIODevice::WriteOnly | QIODevice::Text))
+        record.write(QStringLiteral("requested %1\napplied %2\nbg %3\ndark %4\n")
+                         .arg(themeId.isEmpty() ? QStringLiteral("(stored)") : themeId,
+                              ThemeManager::themeId(), ThemeManager::instance().theme().bg.name(),
+                              ThemeManager::instance().isDark() ? QStringLiteral("yes") : QStringLiteral("no"))
+                         .toUtf8());
     const UiLanguage originalLanguage = LanguageManager::instance().language();
     auto setScreenshotLanguage = [&](UiLanguage language) {
         LanguageManager::instance().setLanguage(language);
@@ -208,8 +217,9 @@ int main(int argc, char* argv[]) {
         const qsizetype shot = app.arguments().indexOf("--screenshots");
         if (shot >= 0 && shot + 1 < app.arguments().size()) {
             const qsizetype theme = app.arguments().indexOf("--theme");
-            const QString themeId = theme >= 0 && theme + 1 < app.arguments().size()
+            QString themeId = theme >= 0 && theme + 1 < app.arguments().size()
                 ? app.arguments().at(theme + 1) : QString();
+            if (themeId.isEmpty()) themeId = qEnvironmentVariable("PHY104_SCREENSHOT_THEME");
             takeScreenshots(app, application, app.arguments().at(shot + 1), themeId);
             return 0;
         }

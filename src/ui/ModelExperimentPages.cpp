@@ -287,12 +287,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double lambda, double radius, int order, int mediumIdx, int viewingIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, radius, order, mediumIdx, viewingIdx] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
@@ -316,21 +311,14 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     build("Lens on plate / concentric reflected rings", m_canvas, "Dark-ring radius squared vs order",
           "Reflected: m = 0 is the dark contact center. Transmitted: it is bright and the dark rings sit at half orders. t ≈ r²/(2R).",
           270, 290);
-    auto* newtonHelpBtn = new QToolButton;
-    newtonHelpBtn->setText("?");
-    newtonHelpBtn->setMinimumSize(24, 24);
-    newtonHelpBtn->setToolTip("How to use — Newton's Rings");
-    newtonHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(newtonHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Newton's Rings",
-            "<h3>Newton's Rings</h3>"
-            "<p><b>λ:</b> wavelength of light in nm. Ring radius satisfies r² ≈ m·λ·R/n.</p>"
-            "<p><b>R:</b> radius of curvature of the lens surface in m.</p>"
-            "<p><b>m:</b> dark ring order (m = 0 at the contact center).</p>"
-            "<p><b>Medium:</b> the film between lens and plate changes the effective wavelength.</p>"
-            "<p><b>Viewing:</b> reflected = dark center; transmitted = bright center.</p>"
-            "<p>Presets for air/water/oil media and reflected/transmitted viewing.</p>");
-    });
+    auto* newtonHelpBtn = helpButton(this, "How to use — Newton's Rings",
+        "<h3>Newton's Rings</h3>"
+        "<p><b>λ:</b> wavelength of light in nm. Ring radius satisfies r² ≈ m·λ·R/n.</p>"
+        "<p><b>R:</b> radius of curvature of the lens surface in m.</p>"
+        "<p><b>m:</b> dark ring order (m = 0 at the contact center).</p>"
+        "<p><b>Medium:</b> the film between lens and plate changes the effective wavelength.</p>"
+        "<p><b>Viewing:</b> reflected = dark center; transmitted = bright center.</p>"
+        "<p>Presets for air/water/oil media and reflected/transmitted viewing.</p>");
     m_diagram->addHeaderWidget(newtonHelpBtn);
     reset();
 }
@@ -458,12 +446,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double lambda, double dxUm, double nIdx, bool fringes) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(32));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(32), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, dxUm, nIdx, fringes] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
@@ -481,11 +464,11 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_presetCrown = makePreset("Crown · Δx 0.75", 632.8, 0.75, 1, false);
     m_presetFlint = makePreset("Flint · Δx 0.75", 632.8, 0.75, 2, false);
     m_presetFringes = makePreset("Fringes tab", 632.8, 0.75, 0, true);
-    auto* wavelengthPreset = new QPushButton("Laser · 632.8 nm · 5 fringes");
-    wavelengthPreset->setObjectName("presetBtn");
-    wavelengthPreset->setToolTip("Load a wavelength-measurement example: d = 1.582 µm, N = 5.");
-    wavelengthPreset->setMinimumHeight(ThemeManager::scaled(32));
-    wavelengthPreset->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    // Spans both grid columns, so it is not part of the makePreset family above; it also never
+    // had a pointing-hand cursor, hence handCursor = false.
+    auto* wavelengthPreset = presetButton("Laser · 632.8 nm · 5 fringes",
+                                          "Load a wavelength-measurement example: d = 1.582 µm, N = 5.",
+                                          ThemeManager::scaled(32), QSizePolicy::Fixed, -1, false);
     presetGrid->addWidget(wavelengthPreset, presetIndex / 2, 0, 1, 2);
     connect(wavelengthPreset, &QPushButton::clicked, this, [this] {
         m_lambda->setValue(632.8, 2);
@@ -610,22 +593,15 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
 
     build("Optical bench / detector fringes", m_canvas, "Detector intensity vs mirror displacement", "Drag movable M1 or use its slider. ΔOPD = 2d cos θ; λ = 2d/N.");
     useNativeResultCards();
-    auto* michelsonHelpBtn = new QToolButton;
-    michelsonHelpBtn->setText("?");
-    michelsonHelpBtn->setMinimumSize(24, 24);
-    michelsonHelpBtn->setToolTip("How to use — Michelson Interferometer");
-    michelsonHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(michelsonHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Michelson Interferometer",
-            "<h3>Michelson Interferometer — laser wavelength</h3>"
-            "<p>Coherent light from S is divided at the beam splitter BS. The compensating plate CP matches the glass path through BS.</p>"
-            "<p>The reflected arms form the virtual images M1′ and M2, separated by d, and the virtual sources S1 and S2, separated by 2d.</p>"
-            "<p><b>Move M1:</b> drag the amber mirror vertically or change d with the slider. Increasing d expands the circular fringe pattern, and decreasing d contracts it. At d = 0 the center is dark.</p>"
-            "<p><b>Wavelength:</b> count N central fringes while M1 moves by d, then solve λ = 2d/N. The mode also solves N or d when λ is known.</p>"
-            "<p><b>Total path difference:</b> Δ = 2d cos θ + λ/2. Bright (constructive) fringes satisfy Δ = 2d cos θ + λ/2 = mλ, and dark (destructive) fringes satisfy Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ, for m = 0, 1, 2, …</p>"
-            "<p>Moving M1 by λ/4 changes the round-trip path difference by λ/2.</p>"
-            "<p>The Displacement and Fringes tabs retain the existing medium, visibility, coherence and actuator demonstrations.</p>");
-    });
+    auto* michelsonHelpBtn = helpButton(this, "How to use — Michelson Interferometer",
+        "<h3>Michelson Interferometer — laser wavelength</h3>"
+        "<p>Coherent light from S is divided at the beam splitter BS. The compensating plate CP matches the glass path through BS.</p>"
+        "<p>The reflected arms form the virtual images M1′ and M2, separated by d, and the virtual sources S1 and S2, separated by 2d.</p>"
+        "<p><b>Move M1:</b> drag the amber mirror vertically or change d with the slider. Increasing d expands the circular fringe pattern, and decreasing d contracts it. At d = 0 the center is dark.</p>"
+        "<p><b>Wavelength:</b> count N central fringes while M1 moves by d, then solve λ = 2d/N. The mode also solves N or d when λ is known.</p>"
+        "<p><b>Total path difference:</b> Δ = 2d cos θ + λ/2. Bright (constructive) fringes satisfy Δ = 2d cos θ + λ/2 = mλ, and dark (destructive) fringes satisfy Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ, for m = 0, 1, 2, …</p>"
+        "<p>Moving M1 by λ/4 changes the round-trip path difference by λ/2.</p>"
+        "<p>The Displacement and Fringes tabs retain the existing medium, visibility, coherence and actuator demonstrations.</p>");
     m_diagram->addHeaderWidget(michelsonHelpBtn);
     reset();
 }
@@ -760,12 +736,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double lambda, double n, double n2, double tNm, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, n, n2, tNm, tabIdx] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
@@ -792,21 +763,14 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(m_swatch);
     m_canvas = new ThinFilmCanvas;
     build("Film layers / two reflected rays", m_canvas, "Reflected intensity vs thickness", "Reflection: one phase reversal, bright at 2nt = (q + ½)λ. Transmission: no net reversal, bright at 2nt = qλ. Colours: the whole visible band at once.");
-    auto* thinFilmHelpBtn = new QToolButton;
-    thinFilmHelpBtn->setText("?");
-    thinFilmHelpBtn->setMinimumSize(24, 24);
-    thinFilmHelpBtn->setToolTip("How to use — Thin-Film Interference");
-    thinFilmHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(thinFilmHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Thin-Film Interference",
-            "<h3>Thin-Film Interference</h3>"
-            "<p><b>λ:</b> vacuum wavelength in nm.</p>"
-            "<p><b>n:</b> film index; <b>n₂:</b> substrate index. n > n₂ gives one phase reversal at the top surface only.</p>"
-            "<p><b>t:</b> film thickness. Optical path difference = 2nt.</p>"
-            "<p><b>θ:</b> incidence angle; 0° = normal.</p>"
-            "<p>Reflection: bright at 2nt = (q + ½)λ. Transmission: bright at 2nt = qλ.</p>"
-            "<p>Presets for soap/oil films and transmission view.</p>");
-    });
+    auto* thinFilmHelpBtn = helpButton(this, "How to use — Thin-Film Interference",
+        "<h3>Thin-Film Interference</h3>"
+        "<p><b>λ:</b> vacuum wavelength in nm.</p>"
+        "<p><b>n:</b> film index; <b>n₂:</b> substrate index. n > n₂ gives one phase reversal at the top surface only.</p>"
+        "<p><b>t:</b> film thickness. Optical path difference = 2nt.</p>"
+        "<p><b>θ:</b> incidence angle; 0° = normal.</p>"
+        "<p>Reflection: bright at 2nt = (q + ½)λ. Transmission: bright at 2nt = qλ.</p>"
+        "<p>Presets for soap/oil films and transmission view.</p>");
     m_diagram->addHeaderWidget(thinFilmHelpBtn);
     reset();
 }
@@ -879,12 +843,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double density, double lambda, int order, int slits, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, density, lambda, order, slits, tabIdx] {
             m_syncing = true;
             m_density->setValue(density, 0);
@@ -905,20 +864,13 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new GratingCanvas;
     build("Grating / angular observation screen", m_canvas, "Diffracted intensity vs angle", "N is line density, not slit count. Transmission: intensity fan. Orders: every peak with its angle. Resolution: R = m·M — raise M to split closer lines.");
-    auto* gratingHelpBtn = new QToolButton;
-    gratingHelpBtn->setText("?");
-    gratingHelpBtn->setMinimumSize(24, 24);
-    gratingHelpBtn->setToolTip("How to use — Diffraction Grating");
-    gratingHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(gratingHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Diffraction Grating",
-            "<h3>Diffraction Grating</h3>"
-            "<p><b>N:</b> line density in lines/cm. Grating spacing d = 1/N; maxima at d·sin θ = mλ.</p>"
-            "<p><b>λ₁ / λ₂:</b> wavelength(s) in nm. Two wavelengths show separate order fans.</p>"
-            "<p><b>m:</b> selected diffraction order.</p>"
-            "<p><b>M:</b> illuminated slit count. Resolution R = m·M; peak width ∝ 1/M.</p>"
-            "<p>Presets for standard/high-density gratings and the resolution tab.</p>");
-    });
+    auto* gratingHelpBtn = helpButton(this, "How to use — Diffraction Grating",
+        "<h3>Diffraction Grating</h3>"
+        "<p><b>N:</b> line density in lines/cm. Grating spacing d = 1/N; maxima at d·sin θ = mλ.</p>"
+        "<p><b>λ₁ / λ₂:</b> wavelength(s) in nm. Two wavelengths show separate order fans.</p>"
+        "<p><b>m:</b> selected diffraction order.</p>"
+        "<p><b>M:</b> illuminated slit count. Resolution R = m·M; peak width ∝ 1/M.</p>"
+        "<p>Presets for standard/high-density gratings and the resolution tab.</p>");
     m_diagram->addHeaderWidget(gratingHelpBtn);
     reset();
 }
@@ -964,12 +916,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double width, double lambda, double screen, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(32));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(32), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, width, lambda, screen, tabIdx] {
             m_syncing = true;
             m_width->setValue(width, 4);
@@ -1016,21 +963,14 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     connect(m_showEnvelopeOnly, &QCheckBox::toggled, this, [this](bool) { apply(false); });
     m_canvas = new SingleSlitCanvas;
     build("Slit / screen diffraction pattern", m_canvas, "Single-slit intensity vs angle", "Minima: a sin θ = mλ. Intensity: the envelope. Geometry: where each minimum lands. Envelope: two slits of width a — fringes inside the envelope, missing orders at d/a.");
-    auto* slitHelpBtn = new QToolButton;
-    slitHelpBtn->setText("?");
-    slitHelpBtn->setMinimumSize(24, 24);
-    slitHelpBtn->setToolTip("How to use — Single-Slit Diffraction");
-    slitHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(slitHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Single-Slit Diffraction",
-            "<h3>Single-Slit Diffraction</h3>"
-            "<p><b>a:</b> slit width in mm. First minimum at sin θ = λ/a; central width ∝ λ/a.</p>"
-            "<p><b>λ:</b> wavelength in nm.</p>"
-            "<p><b>L:</b> screen distance in m. Linear spacing ≈ L·λ/a.</p>"
-            "<p><b>d:</b> second slit separation (envelope tab). Missing orders when d/a is integer.</p>"
-            "<p>Tabs: Intensity, Geometry, Envelope (two-slit finite-width). Exact/small-angle selection applies to the first two tabs; the Envelope tab uses the angular model.</p>"
-            "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views.</p>");
-    });
+    auto* slitHelpBtn = helpButton(this, "How to use — Single-Slit Diffraction",
+        "<h3>Single-Slit Diffraction</h3>"
+        "<p><b>a:</b> slit width in mm. First minimum at sin θ = λ/a; central width ∝ λ/a.</p>"
+        "<p><b>λ:</b> wavelength in nm.</p>"
+        "<p><b>L:</b> screen distance in m. Linear spacing ≈ L·λ/a.</p>"
+        "<p><b>d:</b> second slit separation (envelope tab). Missing orders when d/a is integer.</p>"
+        "<p>Tabs: Intensity, Geometry, Envelope (two-slit finite-width). Exact/small-angle selection applies to the first two tabs; the Envelope tab uses the angular model.</p>"
+        "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views.</p>");
     m_diagram->addHeaderWidget(slitHelpBtn);
     reset();
 }
@@ -1118,12 +1058,7 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double intensity, double angle, double n1, double n2, bool unpolarized, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, intensity, angle, n1, n2, unpolarized, tabIdx] {
             m_syncing = true;
             m_intensity->setValue(intensity, 2);
@@ -1144,21 +1079,14 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new PolarizationCanvas;
     build("Two polarizers / independent Brewster reference", m_canvas, "Intensity vs relative angle", "Malus: θ range 0–90°, the first polarizer transmits half of unpolarized light. Brewster: tan θB = n₂/n₁, R_p = 0 at θB.");
-    auto* polHelpBtn = new QToolButton;
-    polHelpBtn->setText("?");
-    polHelpBtn->setMinimumSize(24, 24);
-    polHelpBtn->setToolTip("How to use — Polarization");
-    polHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(polHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Polarization",
-            "<h3>Polarization (Malus &amp; Brewster)</h3>"
-            "<p><b>Beam:</b> unpolarized (half through first polarizer) or polarized.</p>"
-            "<p><b>I_in:</b> incident intensity in W/m² before the first polarizer.</p>"
-            "<p><b>θ:</b> relative axis angle in °. Malus: I = I₀·cos²θ for polarized input.</p>"
-            "<p><b>n₁ / n₂:</b> incident and transmitted indices. Brewster: tan θ_B = n₂/n₁, R_p = 0 at θ_B.</p>"
-            "<p>Tabs: Malus law, Brewster interface.</p>"
-            "<p>Presets for Malus θ=60° and Brewster air→glass.</p>");
-    });
+    auto* polHelpBtn = helpButton(this, "How to use — Polarization",
+        "<h3>Polarization (Malus &amp; Brewster)</h3>"
+        "<p><b>Beam:</b> unpolarized (half through first polarizer) or polarized.</p>"
+        "<p><b>I_in:</b> incident intensity in W/m² before the first polarizer.</p>"
+        "<p><b>θ:</b> relative axis angle in °. Malus: I = I₀·cos²θ for polarized input.</p>"
+        "<p><b>n₁ / n₂:</b> incident and transmitted indices. Brewster: tan θ_B = n₂/n₁, R_p = 0 at θ_B.</p>"
+        "<p>Tabs: Malus law, Brewster interface.</p>"
+        "<p>Presets for Malus θ=60° and Brewster air→glass.</p>");
     m_diagram->addHeaderWidget(polHelpBtn);
     reset();
 }

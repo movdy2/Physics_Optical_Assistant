@@ -93,8 +93,11 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          ./build/src/PHY104OpticalAssistant --screenshots build/shots-magenta --theme neon-cyber-magenta
-          ./build/src/PHY104OpticalAssistant --screenshots build/shots-cyan --theme neon-cyber-dark
+          PHY104_SCREENSHOT_THEME=neon-cyber-magenta ./build/src/PHY104OpticalAssistant --screenshots build/shots-magenta
+          PHY104_SCREENSHOT_THEME=neon-cyber-dark ./build/src/PHY104OpticalAssistant --screenshots build/shots-cyan
+          cat build/shots-magenta/theme.txt build/shots-cyan/theme.txt
+          grep -q "applied neon-cyber-magenta" build/shots-magenta/theme.txt
+          grep -q "applied neon-cyber-dark" build/shots-cyan/theme.txt
 
       - name: Publish the palette screenshots on the branch
         if: always() && steps.capture_screenshots.outcome == 'success'
@@ -105,6 +108,8 @@ jobs:
             cp "build/shots-magenta/$name.png" "theme-review/magenta-$name.png"
             cp "build/shots-cyan/$name.png" "theme-review/cyan-$name.png"
           done
+          cp build/shots-magenta/theme.txt theme-review/magenta-theme.txt
+          cp build/shots-cyan/theme.txt theme-review/cyan-theme.txt
           git config user.name "theme review"
           git config user.email "theme-review@users.noreply.github.com"
           git add theme-review
