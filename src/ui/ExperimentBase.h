@@ -38,8 +38,10 @@ public:
                    AppContext* context, QWidget* parent = nullptr);
 
     /// Persist every bound input field's current value under
-    /// `ui/experimentState/<experiment>/<fieldId>`.
-    void saveState(IPreferences& settings) const;
+    /// `ui/experimentState/<experiment>/<fieldId>`, in one transaction.
+    /// Returns whether that transaction committed: false means the values on screen were not
+    /// written to disk, which is the only moment the user can still be told so.
+    [[nodiscard]] bool saveState(IPreferences& settings) const;
     /// Restore every bound input field from the preferences. Only takes effect the first
     /// time it is called for a given page instance (in-session edits are never
     /// clobbered by a later restore).
