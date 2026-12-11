@@ -15,8 +15,10 @@
 #include <QCloseEvent>
 #include <QActionGroup>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPair>
 
+#include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QButtonGroup>
@@ -36,6 +38,7 @@
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QStackedWidget>
+#include <QString>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyle>
@@ -67,7 +70,11 @@ public:
         setAccessibleName(title);
         setToolTip(QString(title).replace('\n', ' '));
         refreshPixmaps();
-        connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { refreshPixmaps(); update(); });
+        // The result is reported once, by the window's own themeChanged handler: this one only repaints.
+        connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](bool) {
+            refreshPixmaps();
+            update();
+        });
     }
     QString title() const { return m_title; }
     void setTabNavigator(std::function<void(bool)> navigator) { m_tabNavigator = std::move(navigator); }
@@ -350,7 +357,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     connect(ctx, &AppContext::userMessage, this, [this](const QString& text) { showMessage(text, true); });
     connect(m_stack, &QStackedWidget::currentChanged, this, [this] { refreshStatus(); });
     connect(m_diagnosticsButton, &QPushButton::clicked, this, &MainWindow::saveDiagnosticReport);
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this, applyWindowIcon] {
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this, applyWindowIcon](bool persisted) {
+        if (!persisted) reportStateNotSavedInStatus();
         refreshIcons();
         applyWindowIcon();
         const Theme& theme = ThemeManager::instance().theme();
@@ -545,7 +553,10 @@ bool MainWindow::backupUserData(const QString& destinationPath) {
         IPreferences& settings = preferences();
         const auto transaction = settings.transaction();   // the pages commit once together
         settings.setValue(QStringLiteral("ui/lastPage"), m_stack->currentIndex());   // what a close would have written
-        saveExperimentState(settings);
+        // The backup's own validation says whether the snapshot is good, so a lost flush here is
+        // not worth failing it over; the commit below is what must not be dropped.
+        static_cast<void>(saveExperimentState(settings));
+        transaction->commit();
     }
     QString error;
     if (!m_ctx->backupUserData(destinationPath, &error)) {
@@ -558,9 +569,12 @@ bool MainWindow::backupUserData(const QString& destinationPath) {
     return true;
 }
 
-void MainWindow::saveExperimentState(IPreferences& settings) const {
+bool MainWindow::saveExperimentState(IPreferences& settings) const {
+    bool saved = true;
     for (int i = 0; i < m_stack->count(); ++i)
-        if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(i))) page->saveState(settings);
+        if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(i)))
+            saved = page->saveState(settings) && saved;   // every page is tried; one failure is enough
+    return saved;
 }
 
 QString MainWindow::pageName(int index) const {
@@ -681,7 +695,8 @@ void MainWindow::setCurrentPage(int index) {
     const bool changed = index != m_stack->currentIndex();
     if (changed) {
         if (auto* page = qobject_cast<ExperimentBase*>(m_stack->currentWidget())) {
-            page->saveState(preferences());
+            if (!page->saveState(preferences()))
+                reportStateNotSavedInStatus();   // leaving a page is a save too
         }
     }
     m_stack->setCurrentIndex(index);
@@ -736,6 +751,9 @@ void MainWindow::restoreLastPage() {
             settings.setValue(QStringLiteral("ui/lastPage"), last);
         }
         settings.setValue(QStringLiteral("ui/lastPageSchema"), 2);
+        // A failed migration is not fatal: the next start retries it. Report it on the status line,
+        // not in a box — this runs while App is still building the window, before it is on screen.
+        if (!transaction->commit()) reportStateNotSavedInStatus();
     }
     if (last >= 0 && last < m_stack->count()) setCurrentPage(last);
 }
@@ -755,9 +773,33 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         settings.setValue(QStringLiteral("ui/windowGeometry"), saveGeometry());
         settings.setValue(QStringLiteral("ui/windowState"), saveState());
     }
-    // Persist every experiment page's bound field values so they survive a restart.
-    saveExperimentState(settings);
+    // Persist every experiment page's bound field values so they survive a restart. A page's own
+    // scope is a savepoint of the close's transaction, so what matters is the commit below.
+    static_cast<void>(saveExperimentState(settings));
+    // Nothing else reads this scope's result, and by now the window is the only thing left to tell:
+    // if the commit failed, every field value, the last page, the geometry and the theme were not
+    // written, and the user is about to find that out on the next start instead. Say so first.
+    if (!transaction->commit()) reportStateNotSaved();
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::reportStateNotSavedInStatus() {
+    // The leading space is the house convention for status text: text() trims it for the catalog
+    // lookup and the label keeps its padding.
+    showMessage(QString(" ") + kStateNotSavedText);
+}
+
+void MainWindow::reportStateNotSaved() {
+    // A modal box, not the status line: the status line is inside the window being closed. The text
+    // is a catalog key like every other label, so the Arabic build ships the sentence too.
+    auto& language = LanguageManager::instance();
+    QMessageBox box(QMessageBox::Warning, language.text("Save"), QString(), QMessageBox::Ok, this);
+    // setTranslatedText, not a translated literal: it remembers the source, so the label stays
+    // translatable and a later language change does not see Arabic and translate it again.
+    if (auto* label = box.findChild<QLabel*>(QStringLiteral("qt_msgbox_label")))
+        language.setTranslatedText(label, QString::fromUtf8(kStateNotSavedText));
+    if (QAbstractButton* ok = box.button(QMessageBox::Ok)) ok->setText(language.text("OK"));
+    box.exec();
 }
 
 } // namespace phy104
