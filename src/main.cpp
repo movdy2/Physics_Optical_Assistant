@@ -27,9 +27,12 @@
 #include <QToolButton>
 #include <QStandardPaths>
 
-// Developer helper:  PHY104OpticalAssistant --screenshots <folder>
+// Developer helper:  PHY104OpticalAssistant --screenshots <folder> [--theme <id>]
 // Drives the UI (typing, clicks, mode switches) and saves a PNG of every page and state, then exits.
-static void takeScreenshots(QApplication& app, phy104::App& application, const QString& folder) {
+// --theme photographs one bundled palette instead of the stored dark/light pair, which is how a new
+// palette is reviewed before it ships.
+static void takeScreenshots(QApplication& app, phy104::App& application, const QString& folder,
+                            const QString& themeId = QString()) {
     using namespace phy104;
     MainWindow& window = application.window();
     QDir().mkpath(folder);
@@ -44,12 +47,18 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
         app.processEvents();
     };
     auto grab = [&](const QString& name) { stabilise(); window.grab().save(folder + "/" + name + ".png"); };
+    // apply(dark) walks from the family of the theme on screen; with --theme every capture keeps the
+    // palette that was asked for instead, including the ones a family has no light variant of.
+    auto applyTheme = [&](bool dark) {
+        if (themeId.isEmpty()) ThemeManager::instance().apply(app, dark);
+        else ThemeManager::instance().apply(app, themeId);
+    };
     window.setCurrentPage(0);
-    ThemeManager::instance().apply(app, true);
+    applyTheme(true);
     const UiLanguage originalLanguage = LanguageManager::instance().language();
     auto setScreenshotLanguage = [&](UiLanguage language) {
         LanguageManager::instance().setLanguage(language);
-        ThemeManager::instance().apply(app, ThemeManager::instance().isDark());
+        applyTheme(ThemeManager::instance().isDark());
         LanguageManager::instance().apply(&window);
         window.setCurrentPage(0);
         app.processEvents();
@@ -82,10 +91,10 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
                            "**Substitution & Solution:**\n- sin θ₂ = (1.5 × 0.5) / 1.0 = 0.75 → θ₂ = arcsin(0.75) = 48.59°\n\n#### Exam warning\nAngles are measured from the normal, not from the surface.\n");
     }
     for (bool dark : {true, false}) {
-        ThemeManager::instance().apply(app, dark);
+        applyTheme(dark);
         for (int i = 0; i < window.pageCount(); ++i) { window.setCurrentPage(i); grab(QString("%1_%2").arg(i, 2, 10, QChar('0')).arg(dark ? "dark" : "light")); }
     }
-    ThemeManager::instance().apply(app, true);
+    applyTheme(true);
 
     // the new states of the design
     window.setCurrentPage(1);
@@ -198,7 +207,10 @@ int main(int argc, char* argv[]) {
         phy104::MainWindow& window = application.window();
         const qsizetype shot = app.arguments().indexOf("--screenshots");
         if (shot >= 0 && shot + 1 < app.arguments().size()) {
-            takeScreenshots(app, application, app.arguments().at(shot + 1));
+            const qsizetype theme = app.arguments().indexOf("--theme");
+            const QString themeId = theme >= 0 && theme + 1 < app.arguments().size()
+                ? app.arguments().at(theme + 1) : QString();
+            takeScreenshots(app, application, app.arguments().at(shot + 1), themeId);
             return 0;
         }
 
