@@ -149,7 +149,7 @@ sqlite3 -readonly data/content.sqlite3 "SELECT count(*) FROM translations;"
 sqlite3 -readonly data/content.sqlite3 "SELECT key, translation FROM translations WHERE owner = 'ui' LIMIT 5;"
 ```
 
-Every repository tool is Lua and uses the standard library alone. `tools/annotate_warnings.lua <build.log>` turns compiler warnings into a CI annotation. Python remains only as the host of `aqtinstall`, which installs Qt on the Windows CI runners.
+Every tool in `tools/` is Lua and uses the standard library alone. `tools/annotate_warnings.lua <build.log>` turns compiler warnings into a CI annotation, `tools/compare_screenshots.lua --check <dir>` compares captures with the committed baselines, and the two diagram tools regenerate and verify `assets/diagrams/`. Python remains only as the host of `aqtinstall`, which installs Qt on the Windows CI runners; the one shell script, `packaging/aur/build.sh`, is part of the Arch packaging rather than of `tools/`.
 
 ## Project layout
 
@@ -158,8 +158,10 @@ Every repository tool is Lua and uses the standard library alone. `tools/annotat
 - `src/data/` — the SQLite stores for the bundled course content and the user data, and the read-only importers of the legacy JSON files
 - `data/` — `content.sqlite3`: the built-in study and experiment course content, the bundled themes, the Arabic catalog and the release metadata (read-only)
 - `assets/` — diagrams, bundled fonts, and icons
-- `packaging/` — Windows installer, Nix, Arch PKGBUILD, and Flatpak definitions
+- `packaging/` — Windows installer, Nix, Arch PKGBUILD and build script, and Flatpak definitions
+- `tools/` — the repository tools: diagram generation and verification, the screenshot comparison, and the CI warning annotator (all Lua)
 - `tests/` — core, data, UI, and interaction tests, plus `test_layering` which enforces the boundaries above
+- `docs/` — architecture, content, user-data and packaging-reference notes, plus the project to-do list
 
 How the layers depend on each other, which of those boundaries the build actually checks, and the findings behind the incremental plan are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/ARCHITECTURE_PLAN.md`](docs/ARCHITECTURE_PLAN.md).
 

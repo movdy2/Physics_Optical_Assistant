@@ -11,6 +11,14 @@ makepkg -si
 
 The application data is installed beside the executable because the app resolves its built-in database relative to the executable path. The recipe declares `GPL-3.0-only`, the license of the `LICENSE` file in the repository root.
 
+`aur/build.sh` is the other half: it builds and tests the checkout you are in rather than producing a package. Use it when you want a working binary on Arch and not an installed package. It installs the build dependencies with `pacman`, then configures, builds and runs `ctest`, and it works from any directory.
+
+```sh
+packaging/aur/build.sh
+```
+
+Run the app with `./build/src/PHY104OpticalAssistant` afterwards.
+
 ## Flatpak
 
 The manifest at `flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml` builds the checked-out source with the KDE Qt 6.8 runtime. Install the Flathub runtime/SDK first, then build and install locally:
