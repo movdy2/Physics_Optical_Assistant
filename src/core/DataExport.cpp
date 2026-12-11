@@ -1,5 +1,7 @@
 #include "DataExport.h"
 
+#include "NumberFormat.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -8,10 +10,12 @@
 namespace phy104::DataExport {
 namespace {
 
+/// A cell of a CSV or XLS table. It has to be locale-independent: `printf` would write "1,2345"
+/// under a comma-decimal locale, and the comma is the CSV field separator, so the value would
+/// come back as two cells (or as a quoted string) and every round trip would break.
+/// NumberFormat::general is std::to_chars, which is independent of the global locale.
 std::string full(double v) {
-    char buffer[40];
-    std::snprintf(buffer, sizeof buffer, "%.10g", v);
-    return buffer;
+    return NumberFormat::general(v, 10);
 }
 
 std::string csvField(const std::string& s) {
