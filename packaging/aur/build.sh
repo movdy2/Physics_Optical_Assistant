@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
-# Arch Linux build script for PHY104 Optical Assistant
+# Arch Linux build-from-source script for PHY104 Optical Assistant.
 # Installs build dependencies, configures, builds, and tests the project.
+#
+# This is the developer path (build the checkout you are in). For an installable
+# package use the PKGBUILD beside it.
+#
+# Run it from anywhere: it cd's to the repository root itself.
 set -euo pipefail
+
+cd "$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 
 echo "=== PHY104 Optical Assistant — Arch Linux build script ==="
 # The release metadata lives in data/content.sqlite3 (its `meta` table).
