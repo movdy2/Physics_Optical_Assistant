@@ -553,7 +553,9 @@ bool MainWindow::backupUserData(const QString& destinationPath) {
         IPreferences& settings = preferences();
         const auto transaction = settings.transaction();   // the pages commit once together
         settings.setValue(QStringLiteral("ui/lastPage"), m_stack->currentIndex());   // what a close would have written
-        saveExperimentState(settings);                     // a lost write is reported by the backup itself
+        // The backup's own validation says whether the snapshot is good, so a lost flush here is
+        // not worth failing it over; the commit below is what must not be dropped.
+        static_cast<void>(saveExperimentState(settings));
         transaction->commit();
     }
     QString error;
@@ -567,9 +569,12 @@ bool MainWindow::backupUserData(const QString& destinationPath) {
     return true;
 }
 
-void MainWindow::saveExperimentState(IPreferences& settings) const {
+bool MainWindow::saveExperimentState(IPreferences& settings) const {
+    bool saved = true;
     for (int i = 0; i < m_stack->count(); ++i)
-        if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(i))) page->saveState(settings);
+        if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(i)))
+            saved = page->saveState(settings) && saved;   // every page is tried; one failure is enough
+    return saved;
 }
 
 QString MainWindow::pageName(int index) const {
@@ -768,8 +773,9 @@ void MainWindow::closeEvent(QCloseEvent* event) {
         settings.setValue(QStringLiteral("ui/windowGeometry"), saveGeometry());
         settings.setValue(QStringLiteral("ui/windowState"), saveState());
     }
-    // Persist every experiment page's bound field values so they survive a restart.
-    saveExperimentState(settings);
+    // Persist every experiment page's bound field values so they survive a restart. A page's own
+    // scope is a savepoint of the close's transaction, so what matters is the commit below.
+    static_cast<void>(saveExperimentState(settings));
     // Nothing else reads this scope's result, and by now the window is the only thing left to tell:
     // if the commit failed, every field value, the last page, the geometry and the theme were not
     // written, and the user is about to find that out on the next start instead. Say so first.
