@@ -1,9 +1,9 @@
 #include "FormulaEngine.h"
+
+#include "NumberFormat.h"
 #include "ExpressionEvaluator.h"
 
 #include <algorithm>
-#include <iomanip>
-#include <sstream>
 
 namespace phy104 {
 
@@ -32,9 +32,9 @@ FormulaEngine::FormulaEngine(std::unique_ptr<IFormulaRepository> formulaRepo,
             }
             const auto c = constants.find(id);                 // c, epsilon0, mu0 -> pre-filled
             if (c != constants.end()) {
-                std::ostringstream text;
-                text << std::setprecision(12) << c->second.value;
-                var.defaultValue = text.str();
+                // Twelve significant digits. This text pre-fills a field that is parsed back as an
+                // expression (SolverPage), so it must not pick up a comma decimal point.
+                var.defaultValue = NumberFormat::general(c->second.value, 12);
             }
             formula.variables.push_back(std::move(var));
         }

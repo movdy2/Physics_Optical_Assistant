@@ -38,9 +38,8 @@ bool normalize(double value, double& mantissa, int& exponent) {
 /// negative precision. to_chars leaves that case implementation-defined, so it is clamped here.
 std::string toChars(double value, int count, std::chars_format format) {
     if (count < 0) count = 6;                                                  // printf's default precision
-    const double rounded = value == 0.0 ? 0.0 : value;                          // no "-0.0000"
     char buffer[352];
-    const auto result = std::to_chars(buffer, buffer + sizeof buffer, rounded, format, count);
+    const auto result = std::to_chars(buffer, buffer + sizeof buffer, value, format, count);
     if (result.ec != std::errc{}) return std::string();                        // unreachable with this buffer
     return std::string(buffer, result.ptr);
 }
@@ -49,6 +48,8 @@ std::string toChars(double value, int count, std::chars_format format) {
 
 std::string fixed(double value, int decimals) {
     std::string text = toChars(value, decimals, std::chars_format::fixed);
+    // "-0.0000" is not a sign anyone measured: strip it here rather than in toChars, so general()
+    // keeps a real negative zero as "-0" the way a stream did.
     if (text.rfind("-0.", 0) == 0 && text.find_first_not_of("-0.") == std::string::npos) text.erase(0, 1);
     return text;
 }
