@@ -1,8 +1,9 @@
 #include "NumberFormat.h"
 
+#include <charconv>
 #include <cmath>
-#include <cstdio>
 #include <cstdlib>
+#include <system_error>
 
 namespace phy104::NumberFormat {
 namespace {
@@ -24,12 +25,30 @@ bool normalize(double value, double& mantissa, int& exponent) {
     return true;
 }
 
+/// The one conversion both public functions below use. `printf` honours LC_NUMERIC: under a comma-decimal
+/// locale it writes "1,50", which corrupts CSV export and every round trip through parsing.
+/// std::to_chars is specified to be independent of the global locale, so it cannot.
+///
+/// The buffer is sized for the worst case: %f of the largest double is 309 integer digits plus a
+/// sign, a point and up to 17 decimals; %g never exceeds 24 significant digits. `printf` would
+/// silently truncate that worst case into a 64-byte buffer; to_chars reports it instead, so a
+/// stack buffer cannot quietly return a wrong number.
+///
+/// A negative count is treated as omitted, which is what the C standard says `%.*f` does with a
+/// negative precision. to_chars leaves that case implementation-defined, so it is clamped here.
+std::string toChars(double value, int count, std::chars_format format) {
+    if (count < 0) count = 6;                                                  // printf's default precision
+    const double rounded = value == 0.0 ? 0.0 : value;                          // no "-0.0000"
+    char buffer[352];
+    const auto result = std::to_chars(buffer, buffer + sizeof buffer, rounded, format, count);
+    if (result.ec != std::errc{}) return std::string();                        // unreachable with this buffer
+    return std::string(buffer, result.ptr);
+}
+
 } // namespace
 
 std::string fixed(double value, int decimals) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof buffer, "%.*f", decimals, value == 0.0 ? 0.0 : value);   // no "-0.0000"
-    std::string text = buffer;
+    std::string text = toChars(value, decimals, std::chars_format::fixed);
     if (text.rfind("-0.", 0) == 0 && text.find_first_not_of("-0.") == std::string::npos) text.erase(0, 1);
     return text;
 }
@@ -40,9 +59,7 @@ std::string signedFixed(double value, int decimals) {
 }
 
 std::string general(double value, int digits) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof buffer, "%.*g", digits, value == 0.0 ? 0.0 : value);
-    return buffer;
+    return toChars(value, digits, std::chars_format::general);
 }
 
 std::string scientific(double value, int decimals) {

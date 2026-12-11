@@ -1,18 +1,18 @@
 #include "XlsWriter.h"
 
+#include "NumberFormat.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstdio>
 #include <set>
 
 namespace phy104 {
 namespace {
 
+/// The same contract as the CSV cells: a spreadsheet number must not depend on LC_NUMERIC.
 std::string number(double value) {
-    char buffer[40];
-    std::snprintf(buffer, sizeof buffer, "%.15g", value);
-    return buffer;
+    return NumberFormat::general(value, 15);
 }
 
 bool isBlank(char ch) { return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' || ch == '\f' || ch == '\v'; }
