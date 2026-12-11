@@ -92,7 +92,9 @@ private:
     /// The state the window had before F11, so leaving full screen restores it exactly.
     QByteArray m_windowedState;
     void chooseBackupDestination();
-    void saveExperimentState(IPreferences& settings) const;
+    /// Writes every experiment page's state. Returns false if any page failed to commit; the
+    /// caller decides whether that is worth telling the user.
+    bool saveExperimentState(IPreferences& settings) const;
     /// Tells the user that the preferences could not be written. A modal box rather than the status
     /// line: it is also called while the window is closing, when the status line goes away.
     void reportStateNotSaved();
