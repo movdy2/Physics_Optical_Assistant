@@ -1,0 +1,4 @@
+requested neon-cyber-magenta
+applied neon-cyber-magenta
+bg #0c0510
+dark yes
