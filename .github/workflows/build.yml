@@ -21,7 +21,7 @@ jobs:
     name: Linux · Qt 6 · ctest
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -87,44 +87,6 @@ jobs:
           test -s build/screenshots/new_grating_arabic.png
           test -s build/screenshots/state_notes_arabic.png
           test -s build/screenshots/state_diagrams_arabic.png
-
-      - name: Capture the Neon Cyber palettes
-        if: always() && steps.capture_screenshots.outcome == 'success'
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          PHY104_SCREENSHOT_THEME=neon-cyber-magenta ./build/src/PHY104OpticalAssistant --screenshots build/shots-magenta
-          PHY104_SCREENSHOT_THEME=neon-cyber-dark ./build/src/PHY104OpticalAssistant --screenshots build/shots-cyan
-          cat build/shots-magenta/theme.txt build/shots-cyan/theme.txt
-          grep -q "applied neon-cyber-magenta" build/shots-magenta/theme.txt
-          grep -q "applied neon-cyber-dark" build/shots-cyan/theme.txt
-
-      - name: Publish the palette screenshots on the branch
-        if: always() && steps.capture_screenshots.outcome == 'success'
-        run: |
-          set -e
-          mkdir -p theme-review
-          for name in dashboard_updated_header 01_dark 02_dark state_calculator new_polarization state_diagrams_arabic; do
-            cp "build/shots-magenta/$name.png" "theme-review/magenta-$name.png"
-            cp "build/shots-cyan/$name.png" "theme-review/cyan-$name.png"
-          done
-          cp build/shots-magenta/theme.txt theme-review/magenta-theme.txt
-          cp build/shots-cyan/theme.txt theme-review/cyan-theme.txt
-          git config user.name "theme review"
-          git config user.email "theme-review@users.noreply.github.com"
-          git add theme-review
-          git commit -m "Add review screenshots for the Neon Cyber palettes [skip ci]"
-          git push origin HEAD:refs/heads/arena/730e4474-physics-optical-assistant
-
-      - name: Upload palette screenshots
-        if: always() && steps.capture_screenshots.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: neon-palette-shots
-          path: |
-            build/shots-magenta/*.png
-            build/shots-cyan/*.png
-          if-no-files-found: error
 
       # The screenshots are only useful as review material until something compares them. The
       # comparison itself is a Lua script for the same reason the diagram and catalog checks are:

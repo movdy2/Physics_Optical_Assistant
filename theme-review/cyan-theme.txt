@@ -1,4 +1,0 @@
-requested neon-cyber-dark
-applied neon-cyber-dark
-bg #071423
-dark yes
