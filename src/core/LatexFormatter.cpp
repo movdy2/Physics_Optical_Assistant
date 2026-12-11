@@ -1,15 +1,16 @@
 #include "LatexFormatter.h"
 
+#include "NumberFormat.h"
+
 #include <cstdlib>
-#include <iomanip>
-#include <sstream>
 
 namespace phy104::LatexFormatter {
 
 std::string number(double value) {
-    std::ostringstream out;
-    out << std::setprecision(6) << value;
-    const std::string text = out.str();
+    // Six significant digits, as an ostringstream with setprecision(6) gave — but without its
+    // locale. A stream would render 1.5 as "1,5" under a comma-decimal LC_NUMERIC, and that
+    // reaches the page as $1,5$, which TeX sets as two numbers separated by a comma.
+    const std::string text = NumberFormat::general(value, 6);
 
     const auto e = text.find('e');
     if (e == std::string::npos) return text;
