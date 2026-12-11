@@ -313,12 +313,14 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
         return;
     }
     // Persist only a theme that actually resolved: this is where the user's choice is remembered.
+    bool persisted = false;
     {
         IPreferences& settings = preferences();
         const auto transaction = settings.transaction();   // the theme and its dark flag are written together
         settings.setValue("ui/theme", id);
         const bool dark = m_theme.dark;
         settings.setValue("ui/dark", dark);
+        persisted = transaction->commit();
     }
     const Theme& t = m_theme;
 
@@ -391,7 +393,7 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
                                     : ":/icons/chevron-down-light.svg");
 
     app.setStyleSheet(qss);
-    emit themeChanged();
+    emit themeChanged(persisted);   // the window says so when the choice did not reach the disk
 }
 
 } // namespace phy104

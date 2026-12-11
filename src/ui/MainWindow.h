@@ -26,6 +26,10 @@ class IPreferences;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
+    /// The sentence shown when a preference write is lost. It is a catalog key: the Arabic build
+    /// looks it up in data/content.sqlite3 like every other label, so the string lives in one place.
+    static constexpr const char* kStateNotSavedText =
+        "Your settings and experiment values could not be saved. Check that the data folder is writable and that the disk is not full.";
     explicit MainWindow(AppContext* context, QWidget* parent = nullptr);
     ~MainWindow() override;
 
@@ -88,7 +92,14 @@ private:
     /// The state the window had before F11, so leaving full screen restores it exactly.
     QByteArray m_windowedState;
     void chooseBackupDestination();
-    void saveExperimentState(IPreferences& settings) const;
+    /// Writes every experiment page's state. Returns false if any page failed to commit; the
+    /// caller decides whether that is worth telling the user.
+    bool saveExperimentState(IPreferences& settings) const;
+    /// Tells the user that the preferences could not be written. A modal box rather than the status
+    /// line: it is also called while the window is closing, when the status line goes away.
+    void reportStateNotSaved();
+    /// The same message on the status line, for the live failures where the window stays open.
+    void reportStateNotSavedInStatus();
     void showMessage(const QString& text, bool userText = false);
     void addActivity(const QString& action, const QString& detail = QString(), bool detailIsUserText = false);
     void refreshActivityLog();
