@@ -89,6 +89,7 @@ Verified by measurement, not by reading intent:
 | `src/core` uses no Qt | `PHY104_BUILD_GUI=OFF` builds and runs `core_tests` + `physics_tests`; `layering_tests` also greps for it | **Enforced** (twice) |
 | `src/core` does not depend on UI or data | `layering_tests` fails on `#include "data/…"` or `"ui/…"` under `src/core/` | **Enforced** since 2026-12-10 |
 | `src/ui` does not name a SQL type | `layering_tests` fails on any `QSql*` type or `sqlite3_*(` call under `src/ui/` | **Enforced** since 2026-12-10 |
+| `src/data` does not reach into `src/ui` | `layering_tests` fails on any `#include` under `src/data/` whose path names a `ui/` directory (`ui/X.h`, `../ui/X.h`, `data/../ui/X.h`) and on any widget type (`QWidget`, `QDialog`, `QMainWindow`, `QPushButton`, `QComboBox`, `QLabel`) in its code | **Enforced** since 2026-12-11 |
 | `src/ui` cannot *link* SQL | **No** — `phy104_ui` inherits `Qt6::Sql` because `phy104_data` links it `PUBLIC` | **Not enforced by the linker**; the source guard above is what holds the line |
 | `src/data` public headers hold no SQL types | **No** — `SqliteContent.h` and `SqliteUserStore.h` include `<QSqlDatabase>` and return it | **Not enforced** (see finding A, proposal A3) |
 | Domain logic testable without a GUI | `core_tests`/`physics_tests`/`layering_tests` need no `QApplication`; `ui_tests`/`interaction_tests` do (offscreen) | **Enforced** by the test targets |
