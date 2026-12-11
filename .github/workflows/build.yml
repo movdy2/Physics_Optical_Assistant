@@ -21,7 +21,7 @@ jobs:
     name: Linux · Qt 6 · ctest
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -95,6 +95,21 @@ jobs:
         run: |
           ./build/src/PHY104OpticalAssistant --screenshots build/shots-magenta --theme neon-cyber-magenta
           ./build/src/PHY104OpticalAssistant --screenshots build/shots-cyan --theme neon-cyber-dark
+
+      - name: Publish the palette screenshots on the branch
+        if: always() && steps.capture_screenshots.outcome == 'success'
+        run: |
+          set -e
+          mkdir -p theme-review
+          for name in dashboard_updated_header 01_dark 02_dark state_calculator new_polarization state_diagrams_arabic; do
+            cp "build/shots-magenta/$name.png" "theme-review/magenta-$name.png"
+            cp "build/shots-cyan/$name.png" "theme-review/cyan-$name.png"
+          done
+          git config user.name "theme review"
+          git config user.email "theme-review@users.noreply.github.com"
+          git add theme-review
+          git commit -m "Add review screenshots for the Neon Cyber palettes [skip ci]"
+          git push origin HEAD:refs/heads/arena/730e4474-physics-optical-assistant
 
       - name: Upload palette screenshots
         if: always() && steps.capture_screenshots.outcome == 'success'
