@@ -1,11 +1,12 @@
 // Layering guard: the build implies these boundaries, this test enforces them.
 //
-// docs/ARCHITECTURE.md records which boundaries the build actually checks. These three it
+// docs/ARCHITECTURE.md records which boundaries the build actually checks. These four it
 // does not: phy104_ui inherits Qt6::Sql through phy104_data (which links it PUBLIC), so a
 // stray #include <QSqlQuery> in the UI would compile and link; nothing stops src/core from
-// including a Qt or data/ header; and nothing stops a page from deciding what "the answer"
-// is by writing Report::headline itself. The undefined-symbol error the TODO assumed would
-// catch the first does not happen.
+// including a Qt or data/ header; nothing stops src/data from including a ui/ header, which
+// is the one direction that inverts the stack; and nothing stops a page from deciding what
+// "the answer" is by writing Report::headline itself. The undefined-symbol error the TODO
+// assumed would catch the first does not happen.
 //
 // A source-level check is the right tool here because it can name the offending file and
 // line. A link failure cannot: it reports a mangled symbol three minutes into a build.
@@ -96,6 +97,31 @@ int main(int argc, char** argv) {
                 fail(file, line, "src/core must not depend on src/data");
             if (text.find("#include \"ui/") != std::string::npos)
                 fail(file, line, "src/core must not depend on src/ui");
+        });
+    }
+
+    // ---- the stores must not reach back into the UI ----
+    // src/core ← src/data ← src/ui is the documented stack, and phy104_data links phy104_core
+    // but never phy104_ui. So `#include "ui/MainWindow.h"` does fail to compile today — but
+    // `#include "../ui/MainWindow.h"` does not, because a relative path needs no include
+    // directory at all. This is the one direction that inverts the stack, and the linker cannot
+    // see it, so the guard has to.
+    //
+    // A widget type is a second sign of the same inversion: a store that declares one has to
+    // include a Qt6::Widgets header to name it.
+    const std::regex widgetType(R"(\bQ(Widget|Dialog|MainWindow|PushButton|Label|ComboBox)\b)");
+    // Any `#include` whose path reaches a ui/ directory: `ui/X.h`, `../ui/X.h`, `data/../ui/X.h`.
+    // The path may hold no `..` at all and still be wrong, so the directory is what is matched.
+    const std::regex uiHeader(R"(#\s*include\s*[<\"][^\">]*\bui/)");
+    for (const auto& file : sourcesUnder(root / "src" / "data")) {
+        forEachLine(file, [&](int line, const std::string& text) {
+            // Only an include line can invert the stack; a comment naming ui/ is documentation.
+            if (std::regex_search(text, uiHeader))
+                fail(file, line, "src/data includes a src/ui header; the stack is core <- data <- ui");
+            const auto comment = text.find("//");
+            const std::string code = comment == std::string::npos ? text : text.substr(0, comment);
+            if (std::regex_search(code, widgetType))
+                fail(file, line, "src/data names a widget type; widgets belong to src/ui");
         });
     }
 
