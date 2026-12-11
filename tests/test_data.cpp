@@ -208,7 +208,7 @@ int main(int argc, char* argv[]) {
                     expectBundled(nixDescription == metaValues.value(QStringLiteral("description")),
                                   "packaging/nix/version.nix declares the database description");
                 }
-                // themes: 14 palettes, dense order, exactly the 41 color keys the UI knows
+                // themes: 16 palettes, dense order, exactly the 41 color keys the UI knows
                 QSqlQuery themes(check);
                 expectBundled(themes.exec(QStringLiteral("SELECT id, family, label, sort_order, dark FROM themes ORDER BY sort_order")),
                               "the themes table reads");
@@ -223,8 +223,8 @@ int main(int argc, char* argv[]) {
                                   "theme has a family and a label: " + id.toStdString());
                     themeIds << id;
                 }
-                expectBundled(themeIds.size() == 14, "the content database ships the 14 palettes");
-                expectBundled(darkThemes == 8, "the content database ships the 8 dark palettes");
+                expectBundled(themeIds.size() == 16, "the content database ships the 16 palettes");
+                expectBundled(darkThemes == 10, "the content database ships the 10 dark palettes");
                 const QStringList colorKeys{
                     "bg", "bgPage", "sidebar", "titleBar", "card", "cardHover", "input", "canvas", "grid", "border", "borderCard",
                     "surface", "surfaceHover", "headerButtonBorder", "placeholder", "okDot", "badDot", "text", "muted", "dim",
@@ -263,7 +263,7 @@ int main(int argc, char* argv[]) {
                 expectBundled(false, std::string("registerBundledContent: ") + e.what());
             }
             const QHash<QString, QString>& arabic = translationCatalog().arabic();
-            expectBundled(arabic.size() == 2253, "the content database ships the 2253 Arabic catalog entries");
+            expectBundled(arabic.size() == 2255, "the content database ships the 2255 Arabic catalog entries");
             const auto hasArabic = [](const QString& text) {
                 for (const QChar ch : text)
                     if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
@@ -279,7 +279,7 @@ int main(int argc, char* argv[]) {
             const QSet<QString> languageNeutral{
                 "%1 (%2)", "= %1 × %2 / %3 + %4", "A4 · PDF", "CSV (.csv)", "Catppuccin", "Dracula",
                 "Excel (.xls)", "Excel + CSV", "FSR = λ / m", "Gruvbox", "I / Imax", "I = I₀ cos²θ",
-                "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Nord", "R = |m| × N_used", "Solarized",
+                "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Neon Cyber", "Nord", "R = |m| × N_used", "Solarized",
                 "Tokyo Night", "a sin θ₁ = λ", "d", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
                 "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ", "n = sin[(A) = %1°)",
                 "n = sin[(A+δmin)/2] / sin(A/2)", "sin θ₁ = %1", "tan θB = n₂ / n₁ = %1",
