@@ -88,6 +88,24 @@ jobs:
           test -s build/screenshots/state_notes_arabic.png
           test -s build/screenshots/state_diagrams_arabic.png
 
+      - name: Capture the Neon Cyber palettes
+        if: always() && steps.capture_screenshots.outcome == 'success'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ./build/src/PHY104OpticalAssistant --screenshots build/shots-magenta --theme neon-cyber-magenta
+          ./build/src/PHY104OpticalAssistant --screenshots build/shots-cyan --theme neon-cyber-dark
+
+      - name: Upload palette screenshots
+        if: always() && steps.capture_screenshots.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: neon-palette-shots
+          path: |
+            build/shots-magenta/*.png
+            build/shots-cyan/*.png
+          if-no-files-found: error
+
       # The screenshots are only useful as review material until something compares them. The
       # comparison itself is a Lua script for the same reason the diagram and catalog checks are:
       # it runs anywhere the rest of the tooling does, with no image library to install.
