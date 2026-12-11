@@ -568,7 +568,7 @@ private slots:
         mode->setCurrent(1);
 
         MemoryPreferences memory;
-        page->saveState(memory);
+        QVERIFY(page->saveState(memory));                    // the scope committed
         QCOMPARE(memory.scopesStarted, 1);                   // the page's writes are one transaction
         QCOMPARE(memory.scopesOpen, 0);                      // that ended with saveState()
         const QString group = QStringLiteral("ui/experimentState/Refraction & TIR/");
