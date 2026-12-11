@@ -87,7 +87,7 @@ ExperimentBase::Binding* ExperimentBase::find(const QString& id) {
     return nullptr;
 }
 
-void ExperimentBase::saveState(IPreferences& settings) const {
+bool ExperimentBase::saveState(IPreferences& settings) const {
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
     // The version, every bound field and every control are one transaction: one commit for the
     // page instead of one per key, and a page is never left half-saved.
@@ -116,6 +116,7 @@ void ExperimentBase::saveState(IPreferences& settings) const {
         }
     }
     settings.endGroup();
+    return transaction->commit();   // the caller decides whether a lost write is worth reporting
 }
 
 QStringList ExperimentBase::stateKeys() const {
@@ -338,7 +339,10 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     connect(m_calc, &QPushButton::clicked, this, [this] { apply(true); });
     connect(m_reset, &QPushButton::clicked, this, [this] {
         reset();                                 // defaults for this module
-        saveState(preferences());                // remember the reset state
+        if (!saveState(preferences())) {         // remember the reset state
+            emit m_ctx->message(LanguageManager::instance().text(
+                "The reset values could not be saved; they will be back to the previous ones next time."));
+        }
     });
     connect(m_restore, &QPushButton::clicked, this, [this] {
         for (Binding& b : m_bindings)
