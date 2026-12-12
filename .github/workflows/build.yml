@@ -265,6 +265,20 @@ jobs:
           "QT_ROOT_DIR=C:/Qt/6.8.3/msvc2022_64" >> $env:GITHUB_ENV
           "C:/Qt/6.8.3/msvc2022_64/bin" >> $env:GITHUB_PATH
 
+      # The runner image ships no Lua, and every tool in tools/ is a Lua script. Without this the
+      # citation test would be skipped here rather than run - it used to run under Python, which the
+      # image does have, so skipping would be a quiet loss of coverage on this platform.
+      - name: Install Lua
+        shell: pwsh
+        run: |
+          choco install lua --yes --no-progress
+          $luaDir = Get-ChildItem "C:\ProgramData\chocolatey\lib\lua*\tools" -Directory -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($luaDir) { $luaDir.FullName >> $env:GITHUB_PATH }
+          $lua = Get-Command lua -ErrorAction SilentlyContinue
+          if (-not $lua) { Write-Host "::error::Lua is not on PATH; the citation test would be skipped" ; exit 1 }
+          lua -v
+
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
@@ -294,8 +308,16 @@ jobs:
       - name: Test
         env:
           QT_QPA_PLATFORM: offscreen
+        shell: pwsh
         run: |
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath ctest.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A test that is not registered is not a test that passed. The citation guard is skipped by
+          # CMake when it finds no Lua, so prove it is registered before calling the run green.
+          if (-not (Select-String -Path ctest.log -Pattern "citation_tests" -Quiet)) {
+            Write-Host "::error::citation_tests did not run on Windows (no Lua?) - it would be silently skipped"
+            exit 1
+          }
 
       - name: Replay failing Windows interaction tests
         if: failure()
