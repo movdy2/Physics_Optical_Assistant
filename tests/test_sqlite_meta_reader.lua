@@ -10,15 +10,17 @@
 -- version. So the expectations here are a snapshot of the real table - taken with a real SQL parser
 -- - rather than something the reader itself computes.
 --
--- The `data_tests` suite checks the same rows through Qt's SQL driver in the builds that have Qt.
--- This checks the reader itself, in every build, including the Qt-free one.
+-- `data_tests` checks the same rows through Qt's SQL driver in the builds that have Qt. This checks
+-- the reader itself, in every build, including the Qt-free one.
 --
--- Only the Lua standard library is used, and it runs on Lua 5.1 (the Windows runner's Lua).
+-- The reader is loaded into this process rather than run as a subprocess: shelling out would mean
+-- quoting a Windows path into cmd.exe and a POSIX path into sh, and a test that fails over its own
+-- quoting teaches nothing about the reader. Only the Lua standard library is used, and it runs on
+-- Lua 5.1 (the Windows runner's Lua).
 
 assert(os.setlocale("C"), "cannot set a stable C locale")
 
-local failures = 0
-local checks = 0
+local failures, checks = 0, 0
 
 local function check(condition, message)
     checks = checks + 1
@@ -28,105 +30,103 @@ local function check(condition, message)
     end
 end
 
-local function script_root()
+local function script_directory()
     local source = debug.getinfo(1, "S").source
     if source:sub(1, 1) == "@" then source = source:sub(2) end
-    local directory = source:match("^(.*)[/\\][^/\\]*$") or "."
-    return directory .. "/.."
+    return source:match("^(.*)[/\\][^/\\]*$") or "."
 end
 
 local arguments = { ... }
-local root = script_root()
+local root = script_directory() .. "/.."
 for index = 1, #arguments do
-    if arguments[index] == "--root" then root = arguments[index + 1] end
-end
-
-local function shell_quote(value)
-    if package.config:sub(1, 1) == "\\" then return '"' .. value:gsub('"', '""') .. '"' end
-    return "'" .. value:gsub("'", "'\\''") .. "'"
-end
-
-local function read_stream(handle)
-    if setfenv then return handle:read("*a") end
-    return handle:read("a")
-end
-
-local function run(arguments)
-    local parts = {}
-    for _, argument in ipairs(arguments) do parts[#parts + 1] = shell_quote(argument) end
-    local command = table.concat(parts, " ")
-    local pipe = io.popen(command .. " 2>/dev/null")
-    if not pipe then return nil end
-    local output = read_stream(pipe)
-    pipe:close()
-    return output
+    if arguments[index] == "--root" and arguments[index + 1] then root = arguments[index + 1] end
 end
 
 local database = root .. "/data/content.sqlite3"
-local reader = root .. "/tools/read_sqlite_meta.lua"
+local reader_path = root .. "/tools/read_sqlite_meta.lua"
 
--- ------------------------------------------------------------------ the reader answers
+-- ------------------------------------------------------------------ the reader loads
 
--- `arg[-1]` is the interpreter running this file, which is exactly the Lua CMake found. Asking for
--- a bare `lua` instead would depend on the interpreter's name on PATH - on Debian it is `lua5.4`
--- and there is no `lua`.
-local interpreter = arg[-1] or "lua"
-
-local function read_key(key)
-    return run({ interpreter, reader, database, key })
+local chunk, load_error = loadfile(reader_path)
+check(chunk ~= nil, "the reader loads: " .. tostring(load_error))
+if chunk == nil then
+    io.write(failures, " of ", checks, " check(s) failed\n")
+    os.exit(1)
 end
 
-local version = read_key("version")
-check(version ~= nil and version:match("^%d+%.%d+%.%d+\n$") ~= nil,
-      "version reads as MAJOR.MINOR.PATCH, got " .. string.format("%q", tostring(version)))
+-- Called with the marker the reader recognises, it returns its API instead of running as a command.
+local ok, reader = pcall(chunk, "module")
+check(ok and type(reader) == "table" and type(reader.read_meta) == "function",
+      "the reader offers read_meta when loaded: " .. tostring(reader))
+if not (type(reader) == "table" and type(reader.read_meta) == "function") then
+    io.write(failures, " of ", checks, " check(s) failed\n")
+    os.exit(1)
+end
+
+local read_ok, values = pcall(reader.read_meta, database)
+check(read_ok, "the database reads: " .. tostring(values))
+if not read_ok then
+    io.write(failures, " of ", checks, " check(s) failed\n")
+    os.exit(1)
+end
 
 -- ------------------------------------------------------------------ every key, against the truth
 
--- A snapshot of the meta table, taken with a real SQL parser. It is written down rather than
--- derived, because deriving it with the reader under test would only prove the reader agrees with
--- itself. `data_tests` is the authority for what these rows must contain; this is the reader's half.
-local expected = {
-    ["version"] = true,
-    ["name"] = true,
-    ["description"] = true,
-    ["build.cmake"] = true,
-    ["build.cxx_standard"] = true,
-    ["build.qt"] = true,
-    ["features"] = true,
-    ["attribution.lead"] = true,
-    ["attribution.contribution"] = true,
-    ["attribution.scientific_supervision"] = true,
-    ["michelson_convention.fixed_mirror"] = true,
-    ["michelson_convention.movable_mirror"] = true,
-    ["michelson_convention.formula"] = true,
-    ["michelson_convention.fringe_travel"] = true,
+-- The keys the database carries. `data_tests` is the authority for what they must contain (the
+-- version format, the JSON feature list); this is the reader's half - that it finds them all and
+-- returns their exact bytes.
+local keys = {
+    "version", "name", "description", "build.cmake", "build.cxx_standard", "build.qt", "features",
+    "attribution.lead", "attribution.contribution", "attribution.scientific_supervision",
+    "michelson_convention.fixed_mirror", "michelson_convention.movable_mirror",
+    "michelson_convention.formula", "michelson_convention.fringe_travel",
 }
 
-for key in pairs(expected) do
-    local value = read_key(key)
-    -- A line with content on it: every meta value is non-empty text. An empty line means the reader
-    -- found the key but produced nothing, or failed and printed nothing, and either way a release
-    -- would be stamped with an empty string.
-    check(value ~= nil and value:match("^%s*\n$") == nil and #value > 1,
-          "the reader returns a non-empty value for '" .. key .. "', got " ..
-          string.format("%q", tostring(value)))
+for _, key in ipairs(keys) do
+    local value = values[key]
+    check(type(value) == "string" and #value > 0,
+          "meta carries a non-empty '" .. key .. "', got " .. string.format("%q", tostring(value)))
 end
 
--- Spot-check two values that are independent of the reader: the schema allows any text, so these
--- two are fixed by the database's own design (test_data.cpp asserts the same rules).
-local name = read_key("name")
-check(name == "PHY104 Optical Assistant\n",
-      "name reads back exactly, got " .. string.format("%q", tostring(name)))
-local standard = read_key("build.cxx_standard")
-check(standard == "20\n", "build.cxx_standard is 20, got " .. string.format("%q", tostring(standard)))
+-- Counted rather than assumed: a reader that dropped a row would still pass "every key I listed".
+local counted = 0
+for _ in pairs(values) do counted = counted + 1 end
+check(counted == #keys, "the reader returns exactly " .. #keys .. " keys, got " .. counted)
 
--- ------------------------------------------------------------------ it fails rather than guesses
+-- Two values fixed by the database's own design, so they check the decode itself rather than the
+-- lookup. The version is also asserted here because CMake stamping it into every binary makes it the
+-- one value a silent misread would carry into a release.
+check(values.version ~= nil and values.version:match("^%d+%.%d+%.%d+$") ~= nil,
+      "version reads as MAJOR.MINOR.PATCH, got " .. string.format("%q", tostring(values.version)))
+check(values.name == "PHY104 Optical Assistant",
+      "name reads back exactly, got " .. string.format("%q", tostring(values.name)))
+check(values["build.cxx_standard"] == "20",
+      "build.cxx_standard reads back as 20, got " .. string.format("%q", tostring(values["build.cxx_standard"])))
+check(values["michelson_convention.formula"] == "\206\148OPD = 2n\206\148x",
+      "a non-ASCII value survives byte for byte (the Δ character), got " ..
+      string.format("%q", tostring(values["michelson_convention.formula"])))
 
--- A file that is not SQLite must be an error, not an empty answer: CMake would otherwise build a
--- release with an empty version.
-local missing = run({ interpreter, reader, root .. "/data/nosuchfile.sqlite3", "version" })
-check(missing == nil or missing:match("^error") ~= nil or missing == "",
-      "a missing database is reported, not silently empty")
+-- ------------------------------------------------------------------ it refuses rather than guesses
+
+-- A missing database is an error. An empty table here would let CMake configure with an empty
+-- version, which is worse than failing.
+local missing_ok, missing_error = pcall(reader.read_meta, root .. "/data/nosuchfile.sqlite3")
+check(not missing_ok, "a missing database raises rather than returning nothing")
+check(not missing_ok and tostring(missing_error):find("cannot read", 1, true) ~= nil,
+      "the message says the file could not be read: " .. tostring(missing_error))
+
+-- A file that is not a database must be refused, not parsed into nonsense.
+local not_a_database = os.tmpname()
+local handle = io.open(not_a_database, "wb")
+if handle then
+    handle:write("this is not a SQLite database, it is a sentence\n")
+    handle:close()
+    local bad_ok, bad_error = pcall(reader.read_meta, not_a_database)
+    check(not bad_ok, "a file that is not a database raises")
+    check(not bad_ok and tostring(bad_error):find("not a SQLite database", 1, true) ~= nil,
+          "the message names the problem: " .. tostring(bad_error))
+    os.remove(not_a_database)
+end
 
 -- ------------------------------------------------------------------ verdict
 
@@ -134,8 +134,4 @@ if failures > 0 then
     io.write(failures, " of ", checks, " check(s) failed\n")
     os.exit(1)
 end
-io.write("SQLite meta reader holds (", checks, " checks; ", #(function()
-    local list = {}
-    for key in pairs(expected) do list[#list + 1] = key end
-    return list
-end)(), " keys)\n")
+io.write("SQLite meta reader holds (", checks, " checks; ", counted, " keys)\n")
