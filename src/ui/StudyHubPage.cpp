@@ -205,8 +205,12 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.noteSummaryLabel->setObjectName("fieldLabel");
     // The caption is drawn above each control, so without a buddy the association is only visual:
     // a screen reader reaches the chapter box and the two editors and announces "combo box" and
-    // "text" with no indication of which note field it is. The buddy also makes Alt+letter focus
-    // the right one, and setAccessibleName is what is read when the widget itself has focus.
+    // "text" with no indication of which note field it is.
+    //
+    // The buddy is the part that carries the caption, and for the chapter box it is the only part
+    // that can: Qt reports a combo box's accessible name as its *current item*, so the name set
+    // below is not what a client reads for it - the label the buddy names is, as a LabelledBy
+    // relation. The two editors are plain text controls, where the name is read as set.
     ui.noteChapterLabel->setBuddy(ui.studyHubNoteChapter);
     ui.notesEditorLabel->setBuddy(ui.studyHubNoteEditor);
     ui.noteSummaryLabel->setBuddy(ui.studyHubNoteSummaryEditor);
