@@ -92,7 +92,7 @@ release. Do not edit it on a user's machine; the next update would replace it an
 `study_rules` (30) + `study_topic_constants` (27) · `study_notes` (20) + `study_note_content` (98) +
 `study_note_equations` (57) · `keyboard_groups` (5) + `keyboard_group_keys` (47) ·
 `scientific_pages` (4) + `scientific_keys` (94) · `meta` (14) · `themes` (16) + `theme_colors`
-(656) · `translations` (2257)
+(656) · `translations` (2259)
 
 `variables.default_value` (always `''` today) exists for completeness: constants pre-fill the
 calculator through a different path, but a hand-edited variable can carry a pre-filled value and
