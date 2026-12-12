@@ -29,6 +29,15 @@ if(PHY104_LUA_EXECUTABLE)
     add_test(NAME citation_tests
              COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/verify_doc_citations.lua"
                      --root "${CMAKE_SOURCE_DIR}" --name)
+
+    # The metadata reader CMake uses when the sqlite3 CLI is absent. `data_tests` checks the same
+    # rows through Qt's SQL driver, so this pins the other half: that the file-format reader used at
+    # configure time agrees with a real SQL parser. It reads the whole meta table and compares it to
+    # a snapshot taken from the database, so a schema or format change that broke the reader would
+    # fail here instead of surfacing as a release built with the wrong version.
+    add_test(NAME sqlite_meta_reader_tests
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_sqlite_meta_reader.lua"
+                     --root "${CMAKE_SOURCE_DIR}")
 endif()
 
 # Real JSON files + round-trip test of every formula (needs the Qt data layer)
