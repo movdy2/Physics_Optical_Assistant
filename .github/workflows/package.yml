@@ -348,6 +348,37 @@ jobs:
           "QT_ROOT_DIR=C:/Qt/6.8.3/msvc2022_64" >> $env:GITHUB_ENV
           "C:/Qt/6.8.3/msvc2022_64/bin" >> $env:GITHUB_PATH
 
+      # CMake reads the release version out of data/content.sqlite3 at configure time. It uses the
+      # sqlite3 CLI when there is one, and otherwise tools/read_sqlite_meta.lua - because this
+      # runner has no sqlite3 CLI. Without Lua, configure fails here rather than shipping a package
+      # stamped with an empty version.
+      - name: Install Lua
+        shell: pwsh
+        run: |
+          $tried = @()
+          $existing = Get-Command lua -ErrorAction SilentlyContinue
+          if (-not $existing) {
+            $tried += "choco"
+            choco install lua --yes --no-progress 2>&1 | Out-String | Write-Host
+            Get-ChildItem @("C:\ProgramData\chocolatey\lib\lua*\tools",
+                            "C:\ProgramData\chocolatey\lib\lua*\bin") -Recurse -Filter "lua.exe" -ErrorAction SilentlyContinue |
+              ForEach-Object { $_.Directory.FullName }
+          }
+          if (-not (Get-Command lua -ErrorAction SilentlyContinue) -and (Test-Path "C:\msys64\usr\bin\bash.exe")) {
+            $tried += "msys2"
+            & "C:\msys64\usr\bin\bash.exe" -lc "pacman -S --noconfirm --needed mingw-w64-x86_64-lua" 2>&1 | Out-String | Write-Host
+            if (Test-Path "C:\msys64\mingw64\bin\lua.exe") { "C:\msys64\mingw64\bin" >> $env:GITHUB_PATH }
+          }
+          $env:PATH = $env:PATH + ";" + ((Get-ChildItem C:\ -Filter lua.exe -Recurse -ErrorAction SilentlyContinue -Depth 4 |
+            ForEach-Object { $_.Directory.FullName }) -join ";")
+          $lua = Get-Command lua -ErrorAction SilentlyContinue
+          if (-not $lua) {
+            Write-Host "::error::No Lua found on this runner (tried: $($tried -join ', ')). CMake reads the release version from data/content.sqlite3 with tools/read_sqlite_meta.lua, so the package cannot be built without it."
+            exit 1
+          }
+          Write-Host "lua: $($lua.Source)"
+          lua -v
+
       - name: Select package version
         shell: pwsh
         run: |
