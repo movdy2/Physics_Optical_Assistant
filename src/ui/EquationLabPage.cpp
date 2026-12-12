@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <stdexcept>
 
 namespace phy104 {
 namespace {
@@ -225,7 +226,9 @@ void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const st
     for (int r = 0; r < static_cast<int>(ids.size()); ++r) {
         const std::string& id = ids[static_cast<std::size_t>(r)];
         QString latex;
-        try { latex = QString::fromStdString(EquationText::expressionToLatex(id)); } catch (...) { latex = QString::fromStdString(id); }
+        // A variable name that will not render as LaTeX is shown as itself; that is a fallback, not
+        // a swallowed fault, so only the exception EquationText actually throws is caught.
+        try { latex = QString::fromStdString(EquationText::expressionToLatex(id)); } catch (const std::runtime_error&) { latex = QString::fromStdString(id); }
         auto* sym = new QTableWidgetItem(QString::fromStdString(id));
         sym->setFlags(Qt::ItemIsEnabled);
         sym->setForeground(t.amber);
@@ -321,10 +324,23 @@ void EquationLabPage::evaluate() {
                     constexpr double kDegToRad = std::numbers::pi / 180.0;
                     VariableMap cv = vars;
                     cv[varName] = isAngle ? x * kDegToRad : x;
+                    // A sample that throws is outside the function's domain - sqrt(x) below zero,
+                    // tan(90°), a division by zero - and a sample that comes back non-finite is the
+                    // same thing reached by a different route. Both are dropped, so the curve keeps
+                    // its sample spacing. Nothing else in the loop body can throw: `expr` is already
+                    // token-valid, because ExpressionEvaluator::identifiers() above tokenized it.
+                    //
+                    // std::runtime_error is the only thing evaluate() throws (all 17 throws in
+                    // ExpressionEvaluator.cpp), so naming it means a std::bad_alloc is not silently
+                    // swallowed here as if it were a domain error. The exception's message is not
+                    // shown: it is one sample out of 401, and the expression's own syntax errors
+                    // were already reported above by the parse that produced `expr`.
                     try {
-                        double y = ExpressionEvaluator::evaluate(expr, cv);
+                        const double y = ExpressionEvaluator::evaluate(expr, cv);
                         if (std::isfinite(y)) s.points.append({x, y});
-                    } catch (...) {}
+                    } catch (const std::runtime_error&) {
+                        // outside the domain at this x: leave the gap
+                    }
                 }
                 series.append(s);
                 m_plot->setSeries(series);
@@ -376,7 +392,7 @@ void EquationLabPage::evaluate() {
         const std::string unit = m_values[output].unit.toStdString();
         const double shown = r.value / Units::toSI(unit).value_or(1.0);
         QString symbol;
-        try { symbol = QString::fromStdString(EquationText::expressionToLatex(output)); } catch (...) { symbol = QString::fromStdString(output); }
+        try { symbol = QString::fromStdString(EquationText::expressionToLatex(output)); } catch (const std::runtime_error&) { symbol = QString::fromStdString(output); }
         const QString resultUnit = unit.empty() ? QString() : QStringLiteral("\\,\\mathrm{") + QString::fromStdString(unit) + "}";
         m_result->setLatex(symbol + QString("=") + shownNumber(shown) + resultUnit);
         m_resultText = QString("%1 = %2%3").arg(QString::fromStdString(output), shownNumber(shown), unit.empty() ? "" : QString(" ") + QString::fromStdString(unit));
