@@ -1,0 +1,433 @@
+#!/usr/bin/env lua
+-- Check that every `path:line` citation in the docs still resolves.
+--
+-- The to-do list and the architecture notes cite the source by file and line, and those
+-- numbers drift every time the file above them changes. A stale citation is worse than no
+-- citation: it reads as verified and sends the next reader to a line that no longer says what
+-- the doc claims. This checks the two things that can be checked mechanically:
+--
+--   * the file exists;
+--   * the line number is inside it;
+--   * (with --name) the line actually mentions the symbol the sentence names.
+--
+-- It cannot check that the sentence is true - only that the line is there to be read.
+--
+-- Usage:
+--   verify_doc_citations.lua [--root DIR] [--name] [FILE...]
+--
+-- With no FILE, every tracked *.md is checked. Exit status is 1 when a citation fails.
+--
+-- The --name mode catches `Symbol` (`path:42`) pairs and asserts the symbol appears on that
+-- line, which is the failure this repository has actually shipped twice: a citation that was
+-- correct when written and pointed three lines off by the time it was read.
+--
+-- Only the Lua standard library is used (Lua 5.3 or newer, like the other tools in tools/); it
+-- needs `goto`, so Lua 5.1 has none of it. The citation grammar is spelled out in Lua rather than
+-- handed to a regex engine because it is small - a repository path with one of a fixed set of
+-- prefixes and extensions, then an optional :line - and reading it here keeps the tool free of any
+-- dependency on grep, sed or the host's locale.
+--
+-- Document text is read as bytes and split on the newline character alone, the way the Python
+-- tool's str.split('\n') did, because the line numbers in the docs were written against that.
+
+assert(os.setlocale("C"), "cannot set a stable C locale")   -- byte order and format rules
+local is_windows = package.config:sub(1, 1) == "\\"
+
+-- ------------------------------------------------------------------ filesystem and output
+
+local function shell_quote(value)
+    if is_windows then return '"' .. value:gsub('"', '""') .. '"' end
+    return "'" .. value:gsub("'", "'\\''") .. "'"
+end
+
+local function read_all(path)
+    -- Binary mode on purpose: no newline translation, so a CRLF document keeps the numbering its
+    -- citations were written against.
+    local file, error_message = io.open(path, "rb")
+    if not file then return nil, error_message end
+    local body = file:read("a")
+    file:close()
+    return body
+end
+
+local function write_stdout(message) io.write(message, "\n") end
+local function write_stderr(message) io.stderr:write(message, "\n") end
+
+local function path_exists(path)
+    local file = io.open(path, "rb")
+    if file then file:close() return true end
+    -- A directory may open as a file on one platform and not another; ask the shell once.
+    if is_windows then
+        local ok = os.execute("if exist " .. shell_quote(path) .. " (exit 0) else (exit 1)")
+        return ok == true or ok == 0
+    end
+    local ok = os.execute("test -e " .. shell_quote(path))
+    return ok == true or ok == 0
+end
+
+local function join(base, relative)
+    -- The docs always use POSIX separators and git hands them back that way on every platform, so
+    -- the strings stay POSIX and only the filesystem calls see the host's own convention.
+    if base == nil or base == "" or base == "." then return relative end
+    if base:sub(-1) == "/" then return base .. relative end
+    return base .. "/" .. relative
+end
+
+local function split_lines(body)
+    -- Python's str.split('\n'): a trailing newline yields one final empty element, which keeps the
+    -- line count identical to the tool this replaced.
+    local lines = {}
+    local first = 1
+    while true do
+        local newline = body:find("\n", first, true)
+        if not newline then
+            lines[#lines + 1] = body:sub(first)
+            return lines
+        end
+        lines[#lines + 1] = body:sub(first, newline - 1)
+        first = newline + 1
+    end
+end
+
+-- ------------------------------------------------------------------ arguments
+--
+-- The option set and the `--root=DIR` form are what argparse accepted, so a caller that already
+-- invoked the Python tool keeps working against this one unchanged.
+
+local USAGE = [[
+Check that every `path:line` citation in the docs still resolves.
+
+Usage: verify_doc_citations.lua [--root DIR] [--name] [FILE...]
+
+  --root DIR   repository root the cited paths are relative to (default: .)
+  --name       also require the cited symbol to appear on the cited line
+  FILE...      documents to check (default: every tracked *.md)]]
+
+local function parse_arguments(arguments)
+    local options = { files = {}, root = ".", name = false }
+    local index = 1
+    while index <= #arguments do
+        local argument = arguments[index]
+        if argument == "--name" then
+            options.name = true
+        elseif argument == "--root" then
+            index = index + 1
+            if arguments[index] == nil then error("--root needs a directory", 0) end
+            options.root = arguments[index]
+        elseif argument:sub(1, 7) == "--root=" then
+            options.root = argument:sub(8)
+        elseif argument == "--help" or argument == "-h" then
+            options.help = true
+        elseif argument:sub(1, 1) == "-" and argument ~= "-" then
+            error("unrecognised option: " .. argument, 0)
+        else
+            options.files[#options.files + 1] = argument
+        end
+        index = index + 1
+    end
+    return options
+end
+
+-- ------------------------------------------------------------------ character classes
+
+-- `\w` in the pattern the Python tool used.
+local function is_word_byte(byte)
+    return (byte >= 48 and byte <= 57) or (byte >= 65 and byte <= 90) or (byte >= 97 and byte <= 122) or byte == 95
+end
+
+-- `[\w./-]`, the bytes a repository path may continue with.
+local function is_path_byte(byte)
+    return is_word_byte(byte) or byte == 46 or byte == 47 or byte == 45      -- '.' '/' '-'
+end
+
+-- `\s` in the ASCII sense argparse and the old regex used.
+local function is_space_byte(byte)
+    return byte == 32 or (byte ~= nil and byte >= 9 and byte <= 13)
+end
+
+local CITATION_PREFIXES = { src = true, tests = true, tools = true, packaging = true, docs = true, assets = true }
+local CITATION_EXTENSIONS = { cpp = true, h = true, txt = true, py = true, lua = true, md = true,
+                              cmake = true, json = true, sql = true, ui = true, yml = true, yaml = true }
+
+-- ------------------------------------------------------------------ the citation grammar
+
+-- A run of ASCII digits from `at`; returns the run and the position after it. Written out rather
+-- than `text:match("^%d+", at)` because whether `^` anchors at the init position or at the start of
+-- the string changed between Lua versions, and this tool must behave the same on all of them.
+local function digits_at(text, at)
+    local stop = at
+    while stop <= #text do
+        local byte = text:byte(stop)
+        if byte < 48 or byte > 57 then break end
+        stop = stop + 1
+    end
+    if stop == at then return nil, at end
+    return text:sub(at, stop - 1), stop
+end
+
+-- A run of [A-Za-z0-9_] from `at`; returns the run and the position after it.
+local function word_at(text, at)
+    local stop = at
+    while stop <= #text and is_word_byte(text:byte(stop)) do stop = stop + 1 end
+    return text:sub(at, stop - 1), stop
+end
+
+-- `((?:src|tests|tools|packaging|docs|assets)/[\w./-]+\.(?:cpp|h|...))(?::(\d+))?` at `at`.
+-- Returns path, line (or nil), and the position after the match, or nil when it does not match.
+local function citation_at(text, at)
+    local prefix, after_prefix = word_at(text, at)
+    if not CITATION_PREFIXES[prefix] then return nil end
+    if text:byte(after_prefix) ~= 47 then return nil end                 -- '/'
+    -- The pattern's [\w./-]+ is greedy, and the extension it keeps is the last `.word` in the run.
+    -- Walking back from the end of the run picks exactly that, and requiring the extension to end
+    -- the run is the same thing as the regex failing to backtrack past it.
+    local stop = after_prefix
+    while stop <= #text and is_path_byte(text:byte(stop)) do stop = stop + 1 end
+    local run = text:sub(after_prefix + 1, stop - 1)
+    local dot = run:match("^.*()%.")
+    if not dot then return nil end
+    local extension, extension_stop = word_at(run, dot + 1)
+    if not CITATION_EXTENSIONS[extension] or extension_stop - 1 ~= #run then return nil end
+    local path = prefix .. "/" .. run
+    local finish = after_prefix + #run
+    local line
+    if text:byte(finish + 1) == 58 then                                  -- ':'
+        local digits, after_digits = digits_at(text, finish + 2)
+        if digits then line = tonumber(digits) finish = after_digits - 1 end
+    end
+    return path, line, finish
+end
+
+-- Every citation in `text`, in reading order: { path = ..., line = ... | nil, start = offset }.
+local function citations(text)
+    local results = {}
+    local position = 1
+    while position <= #text do
+        -- A citation can only begin at a prefix word, so jump between prefix occurrences instead of
+        -- testing every byte.
+        local next_at = nil
+        for prefix in pairs(CITATION_PREFIXES) do
+            local from = position
+            while true do
+                local at = text:find(prefix, from, true)
+                if not at then break end
+                local before_ok = at == 1 or not is_word_byte(text:byte(at - 1))
+                local path = at
+                if before_ok then
+                    local cited, line, finish = citation_at(text, at)
+                    if cited then
+                        -- Keep the earliest match so document order is preserved.
+                        if next_at == nil or at < next_at.at then
+                            next_at = { at = at, path = cited, line = line, finish = finish }
+                        end
+                        break
+                    end
+                end
+                from = at + 1
+            end
+        end
+        if not next_at then break end
+        results[#results + 1] = { path = next_at.path, line = next_at.line, start = next_at.at }
+        position = next_at.finish + 1
+    end
+    return results
+end
+
+-- `\`([A-Za-z_]\w*)`\s*\(`(?::(\d+)|([^`:]+):(\d+))`\)`, as { symbol, bare_line, path, line, start }.
+local function pairs_in(text)
+    local results = {}
+    local position = 1
+    while true do
+        local opening = text:find("`", position, true)
+        if not opening then return results end
+        local after_tick = opening + 1
+        local first = text:byte(after_tick)
+        local symbol, after_symbol = word_at(text, after_tick)
+        local starts_ok = symbol ~= "" and first ~= nil and
+            (is_word_byte(first) and not (first >= 48 and first <= 57))      -- [A-Za-z_]
+        if starts_ok and text:byte(after_symbol) == 96 then                  -- closing '`'
+            local cursor = after_symbol + 1
+            while is_space_byte(text:byte(cursor)) do cursor = cursor + 1 end
+            if text:byte(cursor) == 40 and text:byte(cursor + 1) == 96 then  -- '(`'
+                local inner_end = text:find("`", cursor + 2, true)
+                if inner_end and text:byte(inner_end + 1) == 41 then         -- ')'
+                    local inner = text:sub(cursor + 2, inner_end - 1)
+                    local bare = inner:match("^:(%d+)$")
+                    local path, line = inner:match("^([^`:]+):(%d+)$")
+                    if bare or path then
+                        results[#results + 1] = { start = opening, symbol = symbol,
+                                                  bare_line = bare and tonumber(bare) or nil,
+                                                  path = path, line = line and tonumber(line) or nil }
+                        position = inner_end + 2
+                        goto continue
+                    end
+                end
+            end
+        end
+        position = opening + 1
+        ::continue::
+    end
+end
+
+-- ------------------------------------------------------------------ the check
+
+local DELETED_WORDS = { "deleted", "removed", "gone", "no longer", "used to" }
+
+-- Removes every literal occurrence of `needle` from `text`. Used to take the citation out of a
+-- sentence before looking for the history words, so a file named `Gone.cpp` cannot excuse its own
+-- absence - only prose that says the file was deleted can.
+local function strip_literal(text, needle)
+    if needle == nil or needle == "" then return text end
+    local output, position = {}, 1
+    while true do
+        local at, after = text:find(needle, position, true)
+        if not at then break end
+        output[#output + 1] = text:sub(position, at - 1)
+        position = after + 1
+    end
+    output[#output + 1] = text:sub(position)
+    return table.concat(output, " ")
+end
+
+local function mentions_deleted_word(text)
+    for _, phrase in ipairs(DELETED_WORDS) do
+        local from = 1
+        while true do
+            local at = text:find(phrase, from, true)
+            if not at then break end
+            -- `\b(phrase)\b`: the boundary is a word byte on both sides of the whole phrase.
+            local before = at > 1 and is_word_byte(text:byte(at - 1)) or false
+            local after_byte = text:byte(at + #phrase)
+            local after = after_byte ~= nil and is_word_byte(after_byte) or false
+            if not before and not after then return true end
+            from = at + 1
+        end
+    end
+    return false
+end
+
+local function check(root, files, check_names)
+    local failures, checked = {}, 0
+    for _, path in ipairs(files) do
+        local body, read_error = read_all(join(root, path))
+        if not body then
+            failures[#failures + 1] = path .. ": cannot read (" .. tostring(read_error) .. ")"
+            goto next_file
+        end
+        do
+            local lines = split_lines(body)
+            -- Line by line for the path and range checks, so the reported line is the reader's.
+            for number, text in ipairs(lines) do
+                for _, citation in ipairs(citations(text)) do
+                    checked = checked + 1
+                    if not path_exists(join(root, citation.path)) then
+                        -- A history document may name a file it says was deleted; that is a fact about
+                        -- the past, not a broken reference. Only the words on the same line decide it,
+                        -- and the citation itself is not one of those words: the Python tool searched
+                        -- the raw line, so a missing `src/Gone.cpp` passed because "Gone" is on its
+                        -- own list, and any citation of a missing file whose name contains "removed",
+                        -- "deleted", "gone", "no longer" or "used to" was reported as resolving.
+                        if not mentions_deleted_word(strip_literal(text, citation.path)) then
+                            failures[#failures + 1] = path .. ":" .. number .. ": no such file: " .. citation.path
+                        end
+                    elseif citation.line then
+                        local target = read_all(join(root, citation.path))
+                        if target then
+                            local total = #split_lines(target)
+                            if citation.line > total then
+                                failures[#failures + 1] = path .. ":" .. number .. ": " .. citation.path .. ":" ..
+                                    citation.line .. " is past the end (" .. total .. " lines)"
+                            end
+                        end
+                    end
+                end
+            end
+            if not check_names then goto next_file end
+            -- A `Sym` (`:42`) pair means "line 42 of the file the prose named last" - either a
+            -- `path:99` citation or the target of an earlier pair. Walk the text in document order
+            -- so that "named last" means what a reader would take it to mean.
+            local named = {}
+            for _, citation in ipairs(citations(body)) do
+                if citation.line then named[#named + 1] = { start = citation.start, path = citation.path } end
+            end
+            for _, pair in ipairs(pairs_in(body)) do
+                if pair.path then named[#named + 1] = { start = pair.start, path = pair.path } end
+            end
+            table.sort(named, function(left, right) return left.start < right.start end)
+            for _, pair in ipairs(pairs_in(body)) do
+                local target, line = pair.path, pair.line or pair.bare_line
+                if pair.bare_line then
+                    target = nil
+                    for _, candidate in ipairs(named) do
+                        if candidate.start < pair.start then target = candidate.path end
+                    end
+                    if target == nil then goto next_pair end             -- nothing above it to inherit
+                end
+                do
+                    if not path_exists(join(root, target)) then goto next_pair end  -- reported above
+                    local resolved = read_all(join(root, target))
+                    if resolved then
+                        local target_lines = split_lines(resolved)
+                        if line <= #target_lines then
+                            checked = checked + 1
+                            if not target_lines[line]:find(pair.symbol, 1, true) then
+                                local shown = target_lines[line]:gsub("^%s+", ""):gsub("%s+$", ""):sub(1, 60)
+                                failures[#failures + 1] = path .. ": `" .. pair.symbol .. "` cited at " ..
+                                    target .. ":" .. line .. ", but that line reads \"" .. shown .. "\""
+                            end
+                        end
+                    end
+                end
+                ::next_pair::
+            end
+        end
+        ::next_file::
+    end
+    return checked, failures
+end
+
+-- ------------------------------------------------------------------ main
+
+local function tracked_markdown(root)
+    -- git ls-files, the same query the Python tool made. Outside a checkout it returns nothing and
+    -- the caller treats "checked nothing" as a failure rather than a pass.
+    local pipe = io.popen("cd " .. shell_quote(root) .. " && git ls-files '*.md' 2>/dev/null")
+    local output = pipe:read("a")
+    pipe:close()
+    local files = {}
+    for _, line in ipairs(split_lines((output or ""):gsub("\n$", ""))) do
+        if line ~= "" then files[#files + 1] = line end
+    end
+    return files
+end
+
+local function main(arguments)
+    local options = parse_arguments(arguments)
+    if options.help then
+        write_stdout(USAGE)
+        return 0
+    end
+    local files = options.files
+    if #files == 0 then files = tracked_markdown(options.root) end
+    if #files == 0 then
+        -- Checked nothing is not the same as found nothing: outside a git checkout there are no
+        -- tracked docs to read, and passing there would hide the guard exactly where it is missing.
+        write_stderr("No documents to check: is this a git checkout? (git ls-files returned nothing)")
+        return 1
+    end
+    local checked, failures = check(options.root, files, options.name)
+    for _, failure in ipairs(failures) do write_stderr("  " .. failure) end
+    if #failures > 0 then
+        write_stderr(#failures .. " of " .. checked .. " citation(s) do not resolve")
+        return 1
+    end
+    write_stdout("Citations resolve (" .. checked .. " checked)")
+    return 0
+end
+
+local ok, result = pcall(function() return main(arg or {}) end)
+if not ok then
+    write_stderr("error: " .. tostring(result))
+    os.exit(2)
+end
+os.exit(result)
