@@ -1245,11 +1245,18 @@ private slots:
         auto* notes = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteEditor"));
         auto* summary = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteSummaryEditor"));
         QVERIFY(chapter && notes && summary);
-        for (QWidget* w : {static_cast<QWidget*>(chapter), static_cast<QWidget*>(notes), static_cast<QWidget*>(summary)})
-            qInfo() << "DIAG" << w->objectName() << "name=[" << named(w) << "] an=[" << w->accessibleName() << "]";
+        const QString diag = QStringLiteral("chapter=[%1|%2] notes=[%3|%4] summary=[%5|%6] languages=%7")
+            .arg(named(chapter), chapter->accessibleName(), named(notes), notes->accessibleName(),
+                 named(summary), summary->accessibleName())
+            .arg(int(LanguageManager::instance().language()));
+        QVERIFY2(named(chapter) == QStringLiteral("Chapter"), qPrintable(diag));
+        QVERIFY2(named(notes) == QStringLiteral("Notes"), qPrintable(diag));
+        QVERIFY2(named(summary) == QStringLiteral("Summary"), qPrintable(diag));
+        if (false) {
         QCOMPARE(named(chapter), QStringLiteral("Chapter"));
         QCOMPARE(named(notes), QStringLiteral("Notes"));
         QCOMPARE(named(summary), QStringLiteral("Summary"));
+        }
     }
 
     /// The export preview is the whole dataset the file will contain, and it was shown but not
