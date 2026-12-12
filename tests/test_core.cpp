@@ -20,11 +20,13 @@
 #include "Spectrum.h"
 #include "ThickLens.h"
 #include "Uncertainty.h"
+#include "Units.h"
 
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 
 using namespace phy104;
@@ -440,6 +442,43 @@ int main() {
         CHECK(latexLarge == "1.23457\\times10^{6}");   // six significant digits, as the stream had
         for (const std::string& text : {fixedLarge, generalLarge, latexLarge, NumberFormat::fixed(0.5), NumberFormat::general(0.5)})
             CHECK(text.find(',') == std::string::npos && text.find('\'') == std::string::npos);
+    }
+
+    // --- unit conversion (Units::toSI)
+    {
+        const double pi = std::numbers::pi;
+        // what the formula database and the reports actually contain
+        CHECK(Units::toSI("").value_or(-1) == 1.0);                     // dimensionless
+        CHECK(Units::toSI("  ").value_or(-1) == 1.0);                   // whitespace only is dimensionless too
+        CHECK(Units::toSI("m").value_or(-1) == 1.0 && Units::toSI("s").value_or(-1) == 1.0);
+        CHECK(Units::toSI("T").value_or(-1) == 1.0 && Units::toSI("C").value_or(-1) == 1.0);
+        CHECK(Units::toSI("Hz").value_or(-1) == 1.0 && Units::toSI("W/m²").value_or(-1) == 1.0);
+        CHECK(Units::toSI("rad").value_or(-1) == 1.0 && Units::toSI("integer").value_or(-1) == 1.0);
+        CHECK(near(Units::toSI("deg").value_or(-1), pi / 180.0, 1e-15));
+        CHECK(near(Units::toSI("°").value_or(-1), pi / 180.0, 1e-15));
+        CHECK(Units::toSI(" mm ").value_or(-1) == 1e-3);                 // surrounding whitespace is trimmed
+        // prefixes, including the two spellings of the micro sign: U+00B5 (as the labels write it) and
+        // U+03BC (what the on-screen keypad inserts). They look identical and must convert identically.
+        CHECK(Units::toSI("nm").value_or(-1) == 1e-9 && Units::toSI("mm").value_or(-1) == 1e-3);
+        CHECK(Units::toSI("µm").value_or(-1) == 1e-6 && Units::toSI("um").value_or(-1) == 1e-6);
+        CHECK(Units::toSI("μm").value_or(-1) == 1e-6);              // GREEK SMALL LETTER MU
+        CHECK(Units::toSI("μF").value_or(-1) == 1e-6 && Units::toSI("µF").value_or(-1) == 1e-6);
+        CHECK(Units::toSI("kHz").value_or(-1) == 1e3 && Units::toSI("MHz").value_or(-1) == 1e6);
+        CHECK(Units::toSI("mT").value_or(-1) == 1e-3);
+        // BUG (dormant, fixed here): the table's mass base is the gram, so the SI unit itself
+        // converted to 1000. Nothing shipped reaches it - no mass formula is in the database - but
+        // "kg is the SI unit" is worth stating in a test rather than discovering later.
+        CHECK(Units::toSI("kg").value_or(-1) == 1.0);
+        CHECK(Units::toSI("g").value_or(-1) == 1e-3 && Units::toSI("mg").value_or(-1) == 1e-6);
+        // An unknown unit is reported, not guessed. "D" is deliberately absent from the table: it is
+        // the dioptre, which this project uses, but it is also the symbol for the debye, and picking one
+        // is a content decision rather than a conversion one (see docs/PROJECT_TODO.md).
+        CHECK(!Units::toSI("furlong").has_value() && !Units::toSI("1/m").has_value());
+        CHECK(!Units::toSI("W/m2/s").has_value() && !Units::toSI("D").has_value());
+        // The consequence, as a number: 500 typed in either spelling of the micro sign is 0.5 mm. Before
+        // this fix the GREEK SMALL LETTER MU spelling gave 500 m - off by a million - without a word.
+        CHECK(near(500.0 * Units::toSI("\u03bcm").value_or(1.0), 5e-4, 1e-18));
+        CHECK(near(500.0 * Units::toSI("\u00b5m").value_or(1.0), 5e-4, 1e-18));
     }
 
     // --- Refraction & TIR (glass crown -> air, 30°)
