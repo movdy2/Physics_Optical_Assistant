@@ -44,6 +44,15 @@ public:
     /// text must never be passed here. Mark the widget or item that shows it with setUserContent().
     QString text(const QString& source) const;
 
+    /// `text()` for a widget's own accessible name, honouring the language walk's memory of it.
+    ///
+    /// A name the walk has already translated is answered as it stands, and a name that differs from
+    /// what the walk last wrote is treated as a new key and looked up. A widget that composes a name
+    /// itself - UnitField appends its error to its caption - must go through this rather than `text()`
+    /// on the caption alone, or clearing the error would put the English caption back under Arabic
+    /// and the next pass would look up "caption · reason" as though it were a key.
+    QString accessibleText(const QObject* owner, const QString& name) const;
+
     /// Rewrites asin(...) and acos(...) as sin⁻¹(...) and cos⁻¹(...), the way the course writes the
     /// inverse functions. Apply it to display text only, never to a source string: the catalog is
     /// keyed on the source, so rewriting one there would silently drop its translation.
