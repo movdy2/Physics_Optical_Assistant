@@ -96,21 +96,23 @@ Verified by measurement, not by reading intent:
 | `src/ui` cannot *link* SQL | **No** — `phy104_ui` inherits `Qt6::Sql` because `phy104_data` links it `PUBLIC` | **Not enforced by the linker**; the source guard above is what holds the line |
 | `src/data` public headers hold no SQL types | **No** — `SqliteContent.h` and `SqliteUserStore.h` include `<QSqlDatabase>` and return it | **Not enforced** (see finding A, proposal A3) |
 | Domain logic testable without a GUI | `core_tests`/`physics_tests`/`layering_tests` need no `QApplication`; `ui_tests`/`interaction_tests` do (offscreen) | **Enforced** by the test targets |
-| Doc citations point at the line they name | `citation_tests` runs `tools/verify_doc_citations.py` over every tracked `*.md`: the file must exist, the line must be inside it, and with `--name` the cited symbol must appear on that line | **Enforced** since 2026-12-03 (81 citations) |
+| Doc citations point at the line they name | `citation_tests` runs `tools/verify_doc_citations.lua` over every tracked `*.md`: the file must exist, the line must be inside it, and with `--name` the cited symbol must appear on that line | **Enforced** since 2026-12-03 (85 citations) |
 
 The guard test is `tests/test_layering.cpp` (`layering_tests`). It reads the tracked sources
 rather than relying on link errors: a link failure reports a mangled symbol, while the test
 reports `src/ui/AppContext.cpp:1`. It deliberately does **not** flag the string
 `"user_data.sqlite3"`, which the UI uses as a file name in a save dialog.
 
-The citation guard is `tools/verify_doc_citations.py` (`citation_tests`). It exists because a
+The citation guard is `tools/verify_doc_citations.lua` (`citation_tests`). It exists because a
 stale `path:line` is worse than no citation: it reads as verified. The repository has shipped
 that failure twice — `PROJECT_TODO.md` cited `ThickLensInput` three lines off and `MichelsonInput`
 one line off, both after unrelated edits above the struct moved them. The check is mechanical and
 deliberately narrow: it proves the line is there and names the symbol, not that the sentence about
 it is true. A file the prose says was deleted is exempt, because that is a statement about history
-rather than a broken reference. It is skipped when configure finds no Python, so a machine without
-one still builds and tests rather than failing for a documentation check.
+rather than a broken reference, and that exemption is judged on the prose alone - the citation
+itself is removed before the history words are looked for, so a file named `Gone.cpp` cannot
+excuse its own absence. It is skipped when configure finds no Lua, so a machine without one still
+builds and tests rather than failing for a documentation check.
 
 ## 3. Findings
 
