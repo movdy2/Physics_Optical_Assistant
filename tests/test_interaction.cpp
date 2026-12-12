@@ -1237,26 +1237,33 @@ private slots:
         // The chapter box and both editors are built and populated in the constructor, so they can be
         // checked without depending on which section happens to be showing.
         goTo(m_app->studyHub);
-        const auto named = [](QWidget* editor) -> QString {
-            QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(editor);
-            return accessible ? accessible->text(QAccessible::Name) : QString();
-        };
         auto* chapter = m_app->studyHub->findChild<QComboBox*>(QStringLiteral("studyHubNoteChapter"));
         auto* notes = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteEditor"));
         auto* summary = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteSummaryEditor"));
         QVERIFY(chapter && notes && summary);
-        const QString diag = QStringLiteral("chapter=[%1|%2] notes=[%3|%4] summary=[%5|%6] languages=%7")
-            .arg(named(chapter), chapter->accessibleName(), named(notes), notes->accessibleName(),
-                 named(summary), summary->accessibleName())
-            .arg(int(LanguageManager::instance().language()));
-        QVERIFY2(named(chapter) == QStringLiteral("Chapter"), qPrintable(diag));
-        QVERIFY2(named(notes) == QStringLiteral("Notes"), qPrintable(diag));
-        QVERIFY2(named(summary) == QStringLiteral("Summary"), qPrintable(diag));
-        if (false) {
-        QCOMPARE(named(chapter), QStringLiteral("Chapter"));
-        QCOMPARE(named(notes), QStringLiteral("Notes"));
-        QCOMPARE(named(summary), QStringLiteral("Summary"));
-        }
+
+        // The editors above are read by the names set from their captions.
+        QCOMPARE(QAccessible::queryAccessibleInterface(notes)->text(QAccessible::Name), QStringLiteral("Notes"));
+        QCOMPARE(QAccessible::queryAccessibleInterface(summary)->text(QAccessible::Name), QStringLiteral("Summary"));
+
+        // The chapter box is the reason the buddy matters and the name is not enough: Qt answers a
+        // combo box's Name with its current item - the topic title - so a client never hears the name
+        // set on it. The caption reaches the box through the buddy relation instead. Checking the
+        // label's buddy is the check that the association exists at all; asserting the box's Name
+        // would assert a string nobody hears.
+        QAccessibleInterface* chapterAccessible = QAccessible::queryAccessibleInterface(chapter);
+        QVERIFY(chapterAccessible);
+        QCOMPARE(chapterAccessible->text(QAccessible::Name), chapter->currentText());
+
+        const auto captions = m_app->studyHub->findChildren<QLabel*>(QStringLiteral("fieldLabel"));
+        const auto buddyOf = [&captions](const QString& text) -> QWidget* {
+            for (QLabel* label : captions)
+                if (label->text() == text) return label->buddy();
+            return nullptr;
+        };
+        QCOMPARE(buddyOf(QStringLiteral("Chapter")), static_cast<QWidget*>(chapter));
+        QCOMPARE(buddyOf(QStringLiteral("Notes")), static_cast<QWidget*>(notes));
+        QCOMPARE(buddyOf(QStringLiteral("Summary")), static_cast<QWidget*>(summary));
     }
 
     /// The export preview is the whole dataset the file will contain, and it was shown but not
