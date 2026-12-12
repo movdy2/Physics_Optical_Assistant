@@ -24,10 +24,10 @@ add_test(NAME layering_tests COMMAND test_layering "${CMAKE_SOURCE_DIR}")
 # Citation guard: the docs cite the source by `path:line`, and those numbers drift whenever the
 # file above them changes. A stale citation reads as verified and sends the next reader to a line
 # that says something else, which this repository has shipped twice. Skipped when configure found
-# no Python, so a machine without one still builds and tests rather than failing for a doc check.
-if(PHY104_PYTHON3)
+# no Lua, so a machine without one still builds and tests rather than failing for a doc check.
+if(PHY104_LUA_EXECUTABLE)
     add_test(NAME citation_tests
-             COMMAND "${PHY104_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/verify_doc_citations.py"
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/verify_doc_citations.lua"
                      --root "${CMAKE_SOURCE_DIR}" --name)
 endif()
 
