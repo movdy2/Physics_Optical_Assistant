@@ -1234,8 +1234,9 @@ private slots:
     /// reader reached three anonymous controls - "combo box", "text", "text". Each caption is now a
     /// buddy and the accessible name of its control.
     void theNotesEditorsAreNamedByTheirCaptions() {
+        // The chapter box and both editors are built and populated in the constructor, so they can be
+        // checked without depending on which section happens to be showing.
         goTo(m_app->studyHub);
-        m_app->studyHub->selectSection(1);
         const auto named = [](QWidget* editor) -> QString {
             QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(editor);
             return accessible ? accessible->text(QAccessible::Name) : QString();
