@@ -37,6 +37,24 @@ flatpak run io.github.movdy2.PhysicsOpticalAssistant
 
 The manifest requests display, GPU, IPC, and desktop-portal access only; it does not request network access or broad host-filesystem access.
 
+The manifest also builds Lua 5.4.8 from source. CMake reads the release version out of
+`data/content.sqlite3` at configure time and needs either the `sqlite3` CLI or Lua to do it; the KDE
+SDK is not documented to ship either, so the manifest carries its own reader rather than depending
+on what the SDK happens to contain. Lua is used only while configuring - the application does not
+link it - so the module cleans itself out of the final image.
+
+## What CI actually builds
+
+| Package | Built in CI | Smoke-tested in CI |
+| --- | --- | --- |
+| Arch PKGBUILD | Yes, in an Arch container | Yes: installed and launched with the offscreen platform |
+| Linux AppImage | Yes | Yes, on Arch |
+| Windows installer and portable ZIP | Yes | Yes: the application and its tests run |
+
+Flatpak and Nix are maintained here and are **not** built by CI. A manifest that stops configuring -
+which is what the missing reader above would have done - would therefore not be caught by a red
+build. Treat a change to either as needing a local `flatpak-builder` or `nix build` before release.
+
 ## Qt Sql and the SQLite driver
 
 The application keeps its user data in a SQLite database (see [`docs/USER_DATA.md`](../../docs/USER_DATA.md))

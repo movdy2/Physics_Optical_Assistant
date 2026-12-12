@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <iostream>
 #include <limits>
 #include <numbers>
@@ -472,9 +473,41 @@ int main() {
         CHECK(Units::toSI("g").value_or(-1) == 1e-3 && Units::toSI("mg").value_or(-1) == 1e-6);
         // An unknown unit is reported, not guessed. "D" is deliberately absent from the table: it is
         // the dioptre, which this project uses, but it is also the symbol for the debye, and picking one
-        // is a content decision rather than a conversion one (see docs/PROJECT_TODO.md).
-        CHECK(!Units::toSI("furlong").has_value() && !Units::toSI("1/m").has_value());
-        CHECK(!Units::toSI("W/m2/s").has_value() && !Units::toSI("D").has_value());
+        // is a content decision rather than a conversion one (see docs/PROJECT_TODO.md). With "D" as the
+        // one exception, every unit string the formula database ships now resolves - checked below.
+        CHECK(!Units::toSI("furlong").has_value() && !Units::toSI("W/m2/s").has_value());
+        CHECK(!Units::toSI("D").has_value());
+        // The compounds that are SI already, and the reciprocal length a prefix can attach to. Before
+        // this, "1/m" and "1/cm" both fell back to a factor of 1: a power typed 2.5 1/m and the same
+        // power typed 0.025 1/cm gave focal lengths of 0.4 m and 40 m - a factor of a hundred, from a
+        // spelling the converter did not know.
+        CHECK(Units::toSI("1/m").value_or(-1) == 1.0);
+        CHECK(Units::toSI("1/cm").value_or(-1) == 100.0);
+        CHECK(Units::toSI("m/s").value_or(-1) == 1.0 && Units::toSI("J·s").value_or(-1) == 1.0);
+        CHECK(Units::toSI("V/m").value_or(-1) == 1.0 && Units::toSI("F/m").value_or(-1) == 1.0);
+        CHECK(Units::toSI("H/m").value_or(-1) == 1.0);
+        {
+            // The consequence, as one number: the same optical power in two spellings must give the
+            // same focal length. This is the check that would have caught the silent fallback.
+            const double perMetre = 1.0 / (2.5 * Units::toSI("1/m").value_or(1.0));
+            const double perCentimetre = 1.0 / (0.025 * Units::toSI("1/cm").value_or(1.0));
+            CHECK(near(perMetre, 0.4, 1e-12) && near(perCentimetre, 0.4, 1e-12));
+            CHECK(near(perMetre, perCentimetre, 1e-12));
+        }
+        {
+            // Every unit string data/content.sqlite3 ships: 14 distinct strings across `variables`,
+            // `constants` and `formula_unit_overrides`, listed here exactly as the database spells
+            // them. An unreadable unit becomes a factor of 1, which is right for SI spellings - so
+            // while seven of these quietly fell back to 1, nothing looked wrong. A future row with a
+            // spelling the table does not know would fail the same silent way; only this check sees
+            // it. "D" is the one deliberate miss, so it is skipped here and pinned as nullopt above.
+            const char* shipped[] = {"1/m", "C", "D", "F/m", "H/m", "Hz", "J·s", "T", "V/m", "W/m²", "deg", "m", "m/s", "rad"};
+            for (const char* unit : shipped) {
+                if (std::strcmp(unit, "D") == 0) continue;
+                CHECK(Units::toSI(unit).has_value());
+            }
+            CHECK(near(Units::toSI("deg").value_or(-1), pi / 180.0, 1e-15));
+        }
         // The consequence, as a number: 500 typed in either spelling of the micro sign is 0.5 mm. Before
         // this fix the GREEK SMALL LETTER MU spelling gave 500 m - off by a million - without a word.
         CHECK(near(500.0 * Units::toSI("\u03bcm").value_or(1.0), 5e-4, 1e-18));
