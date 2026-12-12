@@ -4,10 +4,12 @@ What the application is made of, where the seams are, and which of those seams t
 actually enforces. Written for item 7 of `PROJECT_TODO.md`; it maps the code as it exists,
 not as it should be.
 
-Measured on `6e97c39` (2026-12-12): the layer counts, the page-family sizes and the
-de-duplication table in §3C were all re-run then. Re-measure the numbers below with the
-commands in [Appendix: measuring the claims](#appendix-measuring-the-claims) before
-trusting them — they drift, and this document went a week without anyone checking.
+Measured while preparing #223 (2026-12-03): every command in the appendix below was re-run
+then, so the numbers describe the tree this is committed with. The layer counts moved off
+`6e97c39` because #220 and #221 added 44 lines to `src/core` (6876 now, was 6832); `data`,
+`ui`, the page-family sizes and §3C were unchanged. Re-measure with the commands in
+[Appendix: measuring the claims](#appendix-measuring-the-claims) before trusting any number
+here — they drift, and this document went a week without anyone checking.
 
 ## 1. Product shape
 
@@ -94,11 +96,21 @@ Verified by measurement, not by reading intent:
 | `src/ui` cannot *link* SQL | **No** — `phy104_ui` inherits `Qt6::Sql` because `phy104_data` links it `PUBLIC` | **Not enforced by the linker**; the source guard above is what holds the line |
 | `src/data` public headers hold no SQL types | **No** — `SqliteContent.h` and `SqliteUserStore.h` include `<QSqlDatabase>` and return it | **Not enforced** (see finding A, proposal A3) |
 | Domain logic testable without a GUI | `core_tests`/`physics_tests`/`layering_tests` need no `QApplication`; `ui_tests`/`interaction_tests` do (offscreen) | **Enforced** by the test targets |
+| Doc citations point at the line they name | `citation_tests` runs `tools/verify_doc_citations.py` over every tracked `*.md`: the file must exist, the line must be inside it, and with `--name` the cited symbol must appear on that line | **Enforced** since 2026-12-03 (81 citations) |
 
 The guard test is `tests/test_layering.cpp` (`layering_tests`). It reads the tracked sources
 rather than relying on link errors: a link failure reports a mangled symbol, while the test
 reports `src/ui/AppContext.cpp:1`. It deliberately does **not** flag the string
 `"user_data.sqlite3"`, which the UI uses as a file name in a save dialog.
+
+The citation guard is `tools/verify_doc_citations.py` (`citation_tests`). It exists because a
+stale `path:line` is worse than no citation: it reads as verified. The repository has shipped
+that failure twice — `PROJECT_TODO.md` cited `ThickLensInput` three lines off and `MichelsonInput`
+one line off, both after unrelated edits above the struct moved them. The check is mechanical and
+deliberately narrow: it proves the line is there and names the symbol, not that the sentence about
+it is true. A file the prose says was deleted is exempt, because that is a statement about history
+rather than a broken reference. It is skipped when configure finds no Python, so a machine without
+one still builds and tests rather than failing for a documentation check.
 
 ## 3. Findings
 
@@ -250,7 +262,7 @@ for d in src/core src/data src/ui; do
        "$(git ls-files "$d" | grep -cE '\.(cpp|h|hpp)$') sources" \
        "+ $(git ls-files "$d" | grep -c '\.ui$') .ui"
 done
-# expect core 6832 / 47 + 0, data 2277 / 13 + 0, ui 16290 / 66 + 19
+# expect core 6876 / 47 + 0, data 2277 / 13 + 0, ui 16290 / 66 + 19
 
 # ---- the page families, by constructor length ----
 # Non-blank, non-comment lines from each constructor's opening brace to its matching close.
