@@ -68,6 +68,10 @@ public:
     bool showsPlus() const { return m_plus; }          // "+30.00" for signed quantities
     void setError(bool on, const QString& message = QString());
     bool hasError() const { return m_error; }
+    /// The caption the form built this field with. `setError` speaks through it, so a screen reader
+    /// hears the reason a field is refused instead of only the field's name.
+    void setLabel(const QString& label);
+    QString label() const { return m_label; }
     int decimals() const { return m_decimals; }
     QLineEdit* edit() const { return m_edit; }
 
@@ -100,6 +104,10 @@ private:
     bool m_spinnerOn = false;
     bool m_plus = false;
     bool m_error = false;
+    /// The caption the form gave this field, so an error can be read out with it. An accessible name
+    /// is the only thing a screen reader announces for the box, and setError() used to change the
+    /// border and the text under the field only - so an invalid field and a valid one sounded alike.
+    QString m_label;
     double m_step = 1.0;
     int m_decimals = 4;
 };
