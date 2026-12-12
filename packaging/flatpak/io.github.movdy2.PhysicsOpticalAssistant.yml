@@ -9,7 +9,25 @@ finish-args:
   - --device=dri
   - --share=ipc
   - --talk-name=org.freedesktop.portal.Desktop
+# CMake reads data/content.sqlite3 at configure time to get the release version, so the build needs
+# a reader: the sqlite3 CLI or Lua. Neither is guaranteed on the KDE SDK, and a build without one
+# stops at configure with "install the sqlite3 CLI or Lua". The app needs no Lua at runtime - the
+# interpreter is only used to run tools/read_sqlite_meta.lua while configuring - so it is built here
+# and left out of the final image. Building Lua from source keeps the manifest to one pinned
+# checksum instead of trusting whatever the SDK happens to ship.
 modules:
+  - name: lua
+    buildsystem: simple
+    build-commands:
+      - make -j ${FLATPAK_BUILDER_N_JOBS:-1} CFLAGS="-O2 -Wall -DLUA_USE_LINUX -fno-stack-protector -fno-common" MYLIBS="-ldl -lm"
+      - install -Dm755 lua /app/bin/lua
+    cleanup:
+      - '*'
+    sources:
+      - type: archive
+        url: https://github.com/lua/lua/archive/refs/tags/v5.4.8.tar.gz
+        sha256: d85b70a65f43c5d2254944d58d625e822c8e2e10d9c6a3bd9b5b657e46376a19
+
   - name: phy104-optical-assistant
     buildsystem: cmake-ninja
     builddir: true
