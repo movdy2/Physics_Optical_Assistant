@@ -73,8 +73,15 @@ ExportPage::ExportPage(AppContext* ctx, QWidget* parent)
     m_table = ui.previewTable;
     m_table->verticalHeader()->hide();
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_table->setSelectionMode(QAbstractItemView::NoSelection);
-    m_table->setFocusPolicy(Qt::NoFocus);
+    // Selectable and focusable on purpose. This is the whole dataset the export will contain, and it
+    // used to be shown but not reachable: NoSelection plus NoFocus meant a keyboard user could not
+    // move through it or copy a value, and a screen reader had nothing to read, because a table with
+    // no focus has no current cell. Reading is not editing - the edit triggers are still off.
+    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_table->setSelectionBehavior(QAbstractItemView::SelectItems);
+    m_table->setFocusPolicy(Qt::StrongFocus);
+    m_table->setTabKeyNavigation(false);            // the arrows move inside it; Tab leaves for the next control
+    m_table->setAccessibleName(QStringLiteral("Export preview"));
     m_previewFoot = ui.previewFoot;
     m_previewFoot->setObjectName("caption");
 

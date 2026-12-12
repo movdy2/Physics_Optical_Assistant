@@ -460,6 +460,16 @@ void LanguageManager::translateValue(QObject* owner, const char* field, const QS
     if (translated != value && setter) setter(translated);
 }
 
+QString LanguageManager::accessibleText(const QObject* owner, const QString& name) const {
+    if (!owner) return text(name);
+    // The same two properties translateValue() keeps, read without writing: a name that still equals
+    // what the walk last wrote is already translated, and anything else is a key to look up.
+    const QVariant last = owner->property("i18nLast_accessibleName");
+    const QString source = last.isValid() && name == last.toString()
+        ? owner->property("i18nSource_accessibleName").toString() : name;
+    return text(source);
+}
+
 void LanguageManager::translateAction(QAction* action) {
     if (!action || action->property("i18nSkip").toBool()) return;
     translateValue(action, "text", action->text(), [action](const QString& v) { action->setText(v); });
