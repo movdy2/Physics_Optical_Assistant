@@ -835,6 +835,15 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_slits->setToolTip("Number M of illuminated slits. Resolution R = m·M; peak width ∝ 1/M.");
     m_incidence = addCombo("Incidence", {"Normal · 0.00°", "15.00°", "30.00°"}, {0, 15, 30});
     m_incidence->setToolTip("Angle of incidence; shifts all orders via the grating equation.");
+    // 1σ measurement uncertainties, 0 meaning exact, the same row the six experiments that already
+    // carry one use. They ride on the selected order angle only: that is the number a student reports.
+    m_sigmaDensity = new UnitField; m_sigmaLambda = new UnitField("nm"); m_sigmaIncidence = new UnitField("°");
+    m_sigmaDensity->setObjectName(FieldIds::sigmaGratingDensity);
+    m_sigmaLambda->setObjectName(FieldIds::sigmaGratingWavelength);
+    m_sigmaIncidence->setObjectName(FieldIds::sigmaGratingIncidence);
+    bind(QString::fromLatin1(FieldIds::sigmaGratingDensity), m_sigmaDensity);
+    bind(QString::fromLatin1(FieldIds::sigmaGratingWavelength), m_sigmaLambda);
+    bind(QString::fromLatin1(FieldIds::sigmaGratingIncidence), m_sigmaIncidence);
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
@@ -862,6 +871,12 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_presetHighDensity = makePreset("600 /mm · m=2", 6000.0, 532.0, 2, 20, 0);
     m_presetResolution = makePreset("Resolution tab", 5000.0, 600.0, 1, 20, 2);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(N)", m_sigmaDensity}, {"σ(λ)", m_sigmaLambda}, {"σ(θᵢ)", m_sigmaIncidence}}));
+    m_sigmaDensity->setToolTip("Standard uncertainty (1σ) on N. Enter 0 to treat the density as exact.");
+    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on λ₁ in nm. Enter 0 to treat the wavelength as exact.");
+    m_sigmaIncidence->setToolTip("Standard uncertainty (1σ) on the incidence angle in degrees.");
+    for (auto* field : {m_sigmaDensity, m_sigmaLambda, m_sigmaIncidence})
+        connect(field, &UnitField::edited, this, [this] { apply(false); });
     m_canvas = new GratingCanvas;
     build("Grating / angular observation screen", m_canvas, "Diffracted intensity vs angle", "N is line density, not slit count. Transmission: intensity fan. Orders: every peak with its angle. Resolution: R = m·M — raise M to split closer lines.");
     auto* gratingHelpBtn = helpButton(this, "How to use — Diffraction Grating",
@@ -878,17 +893,23 @@ ModelReport GratingPage::compute(const ReportContext& ctx) {
     if (m_tabs->current() == 2)                                        // the third tab: R = mN, δλ and the FSR
         return WE::gratingResolution({m_density->value(), m_lambda->value(), std::max(1.0, m_order->value()), m_slits->value()}, ctx);
     return WE::grating({m_density->value(), m_lambda->value(), m_lambda2->value(), m_order->value(), m_slits->value(),
-                        m_incidence->currentData().toDouble(), m_tabs->current() == 1}, ctx);
+                        m_incidence->currentData().toDouble(),
+                        m_sigmaDensity->value(), m_sigmaLambda->value(), m_sigmaIncidence->value(),
+                        m_tabs->current() == 1}, ctx);
 }
 void GratingPage::updateCanvas() {
     const int tab = m_tabs->current();
     const bool orders = tab == 1;
+    // Every field up to `orderList` has to be present, in order: a short list silently shifts `orders`
+    // into the first sigma, which the compiler accepts because bool -> double is a conversion.
     m_canvas->setInput({m_density->value(), m_lambda->value(), m_lambda2->value(), m_order->value(), m_slits->value(),
-                        m_incidence->currentData().toDouble(), orders});
+                        m_incidence->currentData().toDouble(),
+                        m_sigmaDensity->value(), m_sigmaLambda->value(), m_sigmaIncidence->value(), orders});
     retitle(tab == 2 ? "Grating / two lines one Rayleigh step apart" : orders ? "Grating / every propagating order" : "Grating / angular observation screen",
             tab == 2 ? "Single line and a just-resolved pair" : orders ? "Order angles and where every peak sits" : "Diffracted intensity vs angle");
 }
-void GratingPage::resetFields() { m_density->setValue(5000, 0); m_lambda->setValue(600, 2); m_lambda2->setValue(0.0, 2); m_order->setValue(1, 0); m_slits->setValue(20, 0); m_incidence->setCurrentIndex(0); m_tabs->setCurrent(0); }
+void GratingPage::resetFields() { m_density->setValue(5000, 0); m_lambda->setValue(600, 2); m_lambda2->setValue(0.0, 2); m_order->setValue(1, 0); m_slits->setValue(20, 0); m_incidence->setCurrentIndex(0);
+    m_sigmaDensity->setValue(0.0, 4); m_sigmaLambda->setValue(0.0, 4); m_sigmaIncidence->setValue(0.0, 4); m_tabs->setCurrent(0); }
 QString GratingPage::runDescription() const {
     const int tab = m_tabs->current();
     return QString("%1 %2 · N %3 /cm · λ₁ %4 nm · λ₂ %5 nm · %6").arg(LanguageManager::instance().text("order"),

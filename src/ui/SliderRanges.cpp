@@ -35,6 +35,7 @@ constexpr SliderSpec order{-20.0, 20.0, 1.0, 0};                // signed, integ
 constexpr SliderSpec positiveOrder{0.0, 50.0, 1.0, 0};          // Newton's rings count upwards
 constexpr SliderSpec slitWidth{0.0, 0.5, 0.001, 3};             // mm
 constexpr SliderSpec gratingDensity{100.0, 6000.0, 10.0, 0};    // lines per cm
+constexpr SliderSpec sigmaGratingDensitySpec{0.0, 100.0, 1.0, 0}; // lines per cm, a resolution measurement
 constexpr SliderSpec illuminatedSlits{1.0, 200.0, 1.0, 0};      // slits
 constexpr SliderSpec ratio{0.0, 1.0, 0.01, 2};                  // 0..1
 constexpr SliderSpec filmThickness{0.0, 2000.0, 1.0, 0};        // nm
@@ -86,6 +87,9 @@ constexpr Entry kTable[] = {
     {FI::intensityRatio, ratio},
     {FI::sigmaSlitSeparation, sigmaSlitGap},
     {FI::sigmaScreenDistance, sigmaDistance},
+    {FI::sigmaGratingDensity, sigmaGratingDensitySpec},
+    {FI::sigmaGratingWavelength, sigmaWavelength},
+    {FI::sigmaGratingIncidence, sigmaAngle},
 
     // thin film
     {FI::filmSubstrateIndex, refractiveIndex},

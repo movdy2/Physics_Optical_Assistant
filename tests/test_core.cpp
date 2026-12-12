@@ -840,6 +840,43 @@ int main() {
         CHECK(has(WE::grating(gni0).report.registers[0], "sin θ₀ = 0 nm / 1923.08 nm − sin 30° = -0.5"));   // the zero order is undeviated
         GratingInput gniNeg; gniNeg.linesPerCm = 5200; gniNeg.lambdaNm = 600; gniNeg.order = -1; gniNeg.incidenceDeg = -30;
         CHECK(has(WE::grating(gniNeg).report.registers[0], "sin θ₋₁ = −600 nm / 1923.08 nm − sin −30° = 0.188"));   // asin(0.188) = +10.83°
+        // --- propagated uncertainty on the selected order (N = 5000 lines/cm, λ = 600 nm, m = 1) ---
+        // The three derivatives are checked against the closed forms, not against whatever the code
+        // happens to return:  sin θ = mλN/100 - sin θᵢ, so
+        //   ∂θ/∂λ = m/(d cos θ)   ∂θ/∂N = mλ/(0.01 cos θ)   ∂θ/∂θᵢ = -cos θᵢ / cos θ
+        // and 0 must mean "exact", which is what every existing caller relies on.
+        {
+            CHECK(WE::grating({}).report.headline == "θ₊₁ = +17.4576°");            // no sigma, unchanged
+            GratingInput gl; gl.sigmaLambdaNm = 5.0;
+            const ModelReport glr = WE::grating(gl);
+            CHECK(glr.report.headline == "θ₊₁ = +17.4576° ± 0.150156°");           // ∂θ/∂λ · 5 nm
+            // The uncertainty line goes in extraLines, which the local `has` (lines only) does not reach.
+            CHECK(std::find(glr.report.registers[0].extraLines.begin(), glr.report.registers[0].extraLines.end(),
+                            "σ(θₘ) = 0.150156° (1σ)") != glr.report.registers[0].extraLines.end());
+            GratingInput gd; gd.sigmaLinesPerCm = 10.0;
+            CHECK(WE::grating(gd).report.headline == "θ₊₁ = +17.4576° ± 0.0360374°");   // ∂θ/∂N · 10 /cm
+            GratingInput ga; ga.incidenceDeg = 30; ga.sigmaIncidenceDeg = 0.5;
+            CHECK(WE::grating(ga).report.headline == "θ₊₁ = -11.5370° ± 0.441942°");    // ∂θ/∂θᵢ · 0.5°
+            // Two sources at once must grow the quadrature sum, never shrink it. Parsed defensively: a
+            // missing "±" means the estimate was refused, and std::stod would throw out of the whole
+            // suite rather than report one failed check.
+            GratingInput gall = gl; gall.sigmaLinesPerCm = 10.0;
+            const std::string both = WE::grating(gall).report.headline;
+            const std::size_t pm = both.find("\u00b1 ");
+            CHECK(pm != std::string::npos);
+            if (pm != std::string::npos)
+                CHECK(std::stod(both.substr(pm + 3)) > 0.150156);       // > either source alone
+            // A negative σ is an input error, reported on its own field, not a silent zero.
+            GratingInput gbad; gbad.sigmaLambdaNm = -1.0;
+            const ModelReport gbadr = WE::grating(gbad);
+            CHECK(gbadr.report.paused && gbadr.report.issues[0].field == std::string(FieldIds::sigmaGratingWavelength));
+            // A leg that steps outside N > 0 has no model to differentiate, so the estimate is refused
+            // rather than printed from a negative line density (d = 0.01/N is finite there, which is why
+            // checking the result alone is not enough). λ stays in its domain, so this isolates the guard.
+            GratingInput gear; gear.sigmaLambdaNm = 1e9;                            // step 1e6 nm >> 600 nm
+            CHECK(WE::grating(gear).report.headline == "θ₊₁ = +17.4576°");          // refused, no "±"
+        }
+
         // --- order table at oblique incidence: every order gets its own angle (N = 5000, λ = 600, θᵢ = 30°)
         GratingInput go; go.orderList = true; go.incidenceDeg = 30;
         auto gor = WE::grating(go);
