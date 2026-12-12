@@ -1245,6 +1245,8 @@ private slots:
         auto* notes = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteEditor"));
         auto* summary = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteSummaryEditor"));
         QVERIFY(chapter && notes && summary);
+        for (QWidget* w : {static_cast<QWidget*>(chapter), static_cast<QWidget*>(notes), static_cast<QWidget*>(summary)})
+            qInfo() << "DIAG" << w->objectName() << "name=[" << named(w) << "] an=[" << w->accessibleName() << "]";
         QCOMPARE(named(chapter), QStringLiteral("Chapter"));
         QCOMPARE(named(notes), QStringLiteral("Notes"));
         QCOMPARE(named(summary), QStringLiteral("Summary"));
