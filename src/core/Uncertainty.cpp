@@ -13,6 +13,13 @@ UncertainEstimate invalidEstimate(double value = std::numeric_limits<double>::qu
 
 /// Runs the model. A throw is as good as a non-finite result: the input left the model's domain, and an
 /// uncertainty estimate must never take the application down with it.
+/// NOTE for whoever adds the next experiment's propagation: check the *inputs* inside your lambda,
+/// not only the result. A quantity measured from zero (a wavelength, a line density, a refractive index)
+/// turns negative when a large σ steps it past 0, and models built from it - d = 0.01/N above all -
+/// are finite there, so the NaN guard below never fires and a confident-looking σ comes back from a
+/// region the model has no meaning in. `ImagingInput` with σ(f) = 1e7 cm reports
+/// `dᵢ = +15.0000 cm ± 90.0004 cm` today for exactly this reason. Shrinking the step does not help:
+/// a smaller step divides by a smaller denominator and makes the inflated σ larger, not smaller.
 double evaluateOrNaN(const std::function<double(const std::vector<double>&)>& evaluate, const std::vector<double>& x) {
     try {
         return evaluate(x);

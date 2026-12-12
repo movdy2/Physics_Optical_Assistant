@@ -758,6 +758,9 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     if (!std::isfinite(in.order) || !isInteger(in.order)) issues.push_back({FieldIds::order, "Enter an integer order m.", "m"});
     if (!std::isfinite(in.lambda2Nm) || in.lambda2Nm < 0.0) issues.push_back({FieldIds::gratingLambda2, "Enter λ₂ ≥ 0 nm.", "λ₂"});
     if (!std::isfinite(in.incidenceDeg) || std::fabs(in.incidenceDeg) > 90.0) issues.push_back({FieldIds::gratingIncidence, "Enter |θᵢ| ≤ 90°.", "θᵢ"});
+    if (!std::isfinite(in.sigmaLinesPerCm) || in.sigmaLinesPerCm < 0.0) issues.push_back({FieldIds::sigmaGratingDensity, "Enter σ(N) ≥ 0 lines/cm.", "σ(N)"});
+    if (!std::isfinite(in.sigmaLambdaNm) || in.sigmaLambdaNm < 0.0) issues.push_back({FieldIds::sigmaGratingWavelength, "Enter σ(λ) ≥ 0 nm.", "σ(λ)"});
+    if (!std::isfinite(in.sigmaIncidenceDeg) || in.sigmaIncidenceDeg < 0.0) issues.push_back({FieldIds::sigmaGratingIncidence, "Enter σ(θᵢ) ≥ 0°.", "σ(θᵢ)"});
     const std::string guardText = "Require N, λ > 0 and integer M ≥ 2. Reject selected m if |mλ/d| > 1; never evaluate asin outside its domain.";
     if (issues.empty()) {
         const double d = 0.01 / in.linesPerCm, lam = in.lambdaNm * 1e-9;
@@ -786,6 +789,25 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     const double sinIncidence = std::sin(in.incidenceDeg * kDeg);
     const double sinTheta = m * lam / d - sinIncidence;
     const double angle = std::asin(sinTheta) / kDeg;
+    // The same expression the angle comes from, so the derivative is taken on the real model rather
+    // than on a hand-differentiated copy: d = 0.01/N moves with N, and θᵢ enters as −sin θᵢ.
+    // A point that leaves the domain inside the step returns NaN and the estimate is reported invalid
+    // instead of being clamped to a boundary value that looks like a result.
+    const bool anySigma = in.sigmaLinesPerCm > 0.0 || in.sigmaLambdaNm > 0.0 || in.sigmaIncidenceDeg > 0.0;
+    const UncertainEstimate orderEstimate = anySigma
+        ? propagateUncertainty({in.linesPerCm, in.lambdaNm, in.incidenceDeg},
+                               {in.sigmaLinesPerCm, in.sigmaLambdaNm, in.sigmaIncidenceDeg},
+                               [m](const std::vector<double>& v) {
+                                   // N and λ are measured from zero, so a leg that steps either negative is not
+                                   // a point the model has anything to say about - d = 0.01/N is finite there,
+                                   // which is exactly why the domain has to be checked and not just the result.
+                                   if (!(v[0] > 0.0) || !(v[1] > 0.0)) return std::numeric_limits<double>::quiet_NaN();
+                                   const double dd = 0.01 / v[0];                       // v[0] = N lines/cm
+                                   const double sinT = m * v[1] * 1e-9 / dd - std::sin(v[2] * kDeg);
+                                   return std::fabs(sinT) <= 1.0 ? std::asin(sinT) / kDeg
+                                                                 : std::numeric_limits<double>::quiet_NaN();
+                               })
+        : UncertainEstimate{};
     const auto orders = allowedGratingOrders(in.linesPerCm, in.lambdaNm, in.incidenceDeg);
     // Every propagating order with the angle it lands at. The pattern is only symmetric at normal
     // incidence, so each order gets its own angle and orders without a real angle are left out.
@@ -865,6 +887,11 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
         a.lines.push_back(std::string("λ₂ = ") + num(in.lambda2Nm) + " nm · " + sineLine("sin θ₂", in.lambda2Nm));
     a.resultLabel = std::string("ORDER ") + (m > 0 ? "+" : "") + std::to_string(m) + " ANGLE";
     a.resultValue = (m == 0 ? fx(0.0) : NF::signedFixed(angle)) + "°";
+    // The uncertainty rides with the value, the way the six experiments that already carry one do it.
+    if (orderEstimate.valid && anySigma) {
+        a.resultValue += std::string(" ± ") + num(orderEstimate.standardUncertainty) + "°";
+        a.extraLines.push_back(std::string("σ(θₘ) = ") + num(orderEstimate.standardUncertainty) + "° (1σ)");
+    }
     LcdRegister b;
     b.title = "PROPAGATING ORDERS";
     // The same elision as the order table: a grating with hundreds of orders must not fill the register.
