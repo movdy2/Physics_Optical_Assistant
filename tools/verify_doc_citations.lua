@@ -414,12 +414,43 @@ end
 
 -- ------------------------------------------------------------------ main
 
-local function tracked_markdown(root)
-    -- git ls-files, the same query the Python tool made. Outside a checkout it returns nothing and
-    -- the caller treats "checked nothing" as a failure rather than a pass.
-    local pipe = io.popen("cd " .. shell_quote(root) .. " && git ls-files '*.md' 2>/dev/null")
-    local output = pipe and read_stream(pipe)
+-- Runs `git ls-files '*.md'` in `root`. The command is built twice on purpose: `cd DIR && git` is a
+-- POSIX-shell line, so on Windows - where io.popen goes through cmd.exe - it has to be `cd /d DIR`
+-- with the directory in double quotes and a forward-slash spelling git accepts, because a backslash
+-- path and a quoted `*.md` are both mangled by the shell that cmd.exe hands the line to. Getting
+-- this wrong is not loud: it prints "The system cannot find the path specified", returns nothing,
+-- and the caller reports "not a git checkout".
+local function git_ls_markdown(root)
+    local command
+    if is_windows then
+        local native = root:gsub("/", "\\")
+        command = "cd /d " .. '"' .. native:gsub('"', '""') .. '"' .. " && git ls-files *.md"
+    else
+        command = "cd " .. shell_quote(root) .. " && git ls-files '*.md' 2>/dev/null"
+    end
+    local pipe = io.popen(command)
+    if not pipe then return nil end
+    local output = read_stream(pipe)
     pipe:close()
+    return output
+end
+
+local function tracked_markdown(root)
+    local output = git_ls_markdown(root)
+    if not output then return end
+    if output == "" then
+        -- Empty can mean either "no tracked markdown" or "the command did not run". Ask git
+        -- directly before concluding anything: reporting "not a checkout" for a real one sends the
+        -- next reader after the wrong problem.
+        local probe = is_windows and 'git -C "' .. root:gsub("/", "\\"):gsub('"', '""') .. '" rev-parse --is-inside-work-tree'
+            or "git -C " .. shell_quote(root) .. " rev-parse --is-inside-work-tree 2>/dev/null"
+        local handle = io.popen(probe)
+        local inside = handle and read_stream(handle)
+        if handle then handle:close() end
+        if inside and trim(inside) == "true" then
+            io.stderr:write("git ls-files found no *.md under " .. root .. ", but git says it is a work tree\n")
+        end
+    end
     local files = {}
     -- trim() as well as the empty check: a checkout with CRLF endings would hand back "docs/X.md\r",
     -- a name that does not exist, and every document would then be reported unreadable.
