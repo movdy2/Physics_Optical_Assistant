@@ -2910,22 +2910,33 @@ private slots:
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
         auto* units = lab->variablesTable();
-        const auto setUnit = [&](const QString& symbol, const QString& unit) {
+        const auto setColumn = [&](const QString& symbol, int column, const QString& text) {
             for (int row = 0; row < units->rowCount(); ++row)
                 if (units->item(row, 0) && units->item(row, 0)->text() == symbol) {
-                    units->item(row, 2)->setText(unit);
+                    units->item(row, column)->setText(text);
                     return true;
                 }
             return false;
         };
+        const auto setUnit = [&](const QString& symbol, const QString& unit) {
+            return setColumn(symbol, 2, unit);
+        };
 
-        lab->source()->setPlainText("\\frac{1}{s} + \\frac{1}{s'} = \\frac{1}{f}");
-        QTRY_VERIFY_WITH_TIMEOUT(lab->parsed(), 2000);
-        QVERIFY(setUnit("f", "m"));
-        QVERIFY(setUnit("s", "cm"));                                  // a length the table does know
+        // The left-hand side is empty, so `d_i` is the output and the other two are known values: an
+        // equation with every field filled has no output to solve for and shows no result at all. The
+        // rows are awaited rather than `parsed()`, which may already be true from earlier state, and
+        // then the table would still hold the previous equation's symbols.
+        lab->source()->setPlainText("d_i = \\frac{f \\cdot s}{s - f}");
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 3, 2000);         // d_i, f, s
+        // f = 10 cm and s = 30 cm: a real image at 15 cm, so "still evaluates" checks a value rather
+        // than a degenerate one. Equal values would divide by zero and say nothing about the units.
+        QVERIFY(setColumn("f", 1, "10"));
+        QVERIFY(setColumn("s", 1, "30"));
+        QVERIFY(setUnit("f", "cm"));
+        QVERIFY(setUnit("s", "cm"));                                   // a length the table does know
         lab->evaluate();
-        QTRY_VERIFY_WITH_TIMEOUT(lab->parsed(), 2000);                 // ... still evaluates
-        QVERIFY(!lab->resultText().isEmpty());
+        QVERIFY(lab->parsed());                                        // ... still evaluates
+        QCOMPARE(lab->resultText(), QString("d_i = 15.0000"));          // 10 cm and 30 cm both converted
 
         QVERIFY(setUnit("s", "furlong"));                              // a length it does not
         lab->evaluate();
