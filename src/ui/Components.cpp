@@ -1,4 +1,5 @@
 #include "Components.h"
+#include <QAccessible>
 #include "ExpressionEvaluator.h"
 #include "Icons.h"
 #include "LanguageManager.h"
@@ -166,6 +167,7 @@ QWidget* labeled(const QString& label, QWidget* field) {
     field->setAccessibleName(label);
     if (auto* unitField = qobject_cast<UnitField*>(field)) {
         unitField->edit()->setAccessibleName(label);
+        unitField->setLabel(label);
         cap->setBuddy(unitField->edit());
     } else {
         cap->setBuddy(field);
@@ -179,11 +181,24 @@ QWidget* labeled(const QString& label, QWidget* field) {
         auto* err = new QLabel;
         err->setObjectName("fieldError");
         err->setWordWrap(true);
+        // A label that merely appears is invisible to a screen reader: nothing announces a new
+        // StaticText. The message is also part of the field's accessible name (see
+        // UnitField::setError), and this event is the second half - it makes the platform announce
+        // the change at the moment it happens rather than only when the field is next focused.
+        err->setFocusPolicy(Qt::NoFocus);
         err->hide();
         l->addWidget(err);
         QObject::connect(unitField, &UnitField::errorTextChanged, err, [err](const QString& msg) {
             err->setText(msg);
             err->setVisible(!msg.isEmpty());
+            if (!msg.isEmpty()) {
+                // `Announcement` is the event for text the user should hear now; `Alert` is for a new
+                // window that needs attention, which a caption under a field is not. The message is
+                // already part of the field's accessible name, so this does not repeat it on focus -
+                // it is the "it just happened" half.
+                QAccessibleEvent announced(err, QAccessible::Announcement);
+                QAccessible::updateAccessibility(&announced);
+            }
         });
     }
     return w;
@@ -420,12 +435,40 @@ void UnitField::step(int direction) {
     emit edited();
 }
 
+void UnitField::setLabel(const QString& label) {
+    // Only remembered. `labeled()` has already set the accessible name, and re-setting it here would
+    // put the English key back after a language switch, because this is the untranslated caption.
+    m_label = label;
+}
+
 void UnitField::setError(bool on, const QString& message) {
     const bool changed = on != m_error;
     m_error = on;
     setProperty("error", on);
     m_shell->setProperty("error", on);
     if (changed) repolish();
+    // The colour and the caption under the field are the sighted signal; this is the spoken one. A
+    // screen reader announces the accessible name and nothing else about the box, so without the
+    // message here an invalid field sounds exactly like a valid one - and the red border is no help
+    // to a colour-blind reader either.
+    //
+    // The caption comes from `accessibleNameSourceKey`, which `labeled()` sets once and the language
+    // walk leaves alone. Reading the current accessible name instead would work only until the first
+    // error: it would then already hold "caption · message" and the next error would append to that.
+    const QString source = property("accessibleNameSourceKey").toString();
+    const QString caption = !m_label.isEmpty() ? m_label
+                            : !source.isEmpty() ? source
+                            : m_edit->accessibleName();
+    // Both halves go through the language walk's memory rather than `text()` on the caption alone.
+    // The caption is handed over as the key it was written as, which is what `text()` expects, and
+    // the reason is already translated by the caller. Composing from a bare `text(caption)` would
+    // put the English caption back under Arabic whenever an error cleared.
+    // `m_edit`, not `this`: the walk visits every widget, and the properties it remembers a name by
+    // live on the widget whose name it wrote, which is the QLineEdit - not the frame around it.
+    const auto& language = LanguageManager::instance();
+    const QString spokenCaption = language.accessibleText(m_edit, caption);
+    const QString spoken = on && !message.isEmpty() ? spokenCaption + QStringLiteral(" · ") + message : spokenCaption;
+    m_edit->setAccessibleName(spoken);
     emit errorTextChanged(on ? message : QString());
 }
 
