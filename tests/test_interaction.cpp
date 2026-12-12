@@ -2902,6 +2902,40 @@ private slots:
         lab->source()->setPlainText("\\frac{1}");
         QTRY_VERIFY_WITH_TIMEOUT(!lab->parsed(), 2000);                              // syntax error is reported, not a crash
     }
+    /// A unit the table cannot read stops the evaluation instead of converting as 1. That fallback is
+    /// correct for a bare SI spelling, which is why it hid a real error for so long: `0.025 1/cm` used
+    /// to be multiplied by 1 and reported as a 40 m focal length. The refusal has to reach the screen,
+    /// name the field, and leave the result empty rather than showing a number from a made-up factor.
+    void equationLabRefusesAUnitItCannotConvert() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* units = lab->variablesTable();
+        const auto setUnit = [&](const QString& symbol, const QString& unit) {
+            for (int row = 0; row < units->rowCount(); ++row)
+                if (units->item(row, 0) && units->item(row, 0)->text() == symbol) {
+                    units->item(row, 2)->setText(unit);
+                    return true;
+                }
+            return false;
+        };
+
+        lab->source()->setPlainText("\\frac{1}{s} + \\frac{1}{s'} = \\frac{1}{f}");
+        QTRY_VERIFY_WITH_TIMEOUT(lab->parsed(), 2000);
+        QVERIFY(setUnit("f", "m"));
+        QVERIFY(setUnit("s", "cm"));                                  // a length the table does know
+        lab->evaluate();
+        QTRY_VERIFY_WITH_TIMEOUT(lab->parsed(), 2000);                 // ... still evaluates
+        QVERIFY(!lab->resultText().isEmpty());
+
+        QVERIFY(setUnit("s", "furlong"));                              // a length it does not
+        lab->evaluate();
+        QVERIFY(!lab->parsed());                                       // refused, not converted as 1
+        QVERIFY(lab->resultText().isEmpty());                          // and no number reaches the screen
+
+        QVERIFY(setUnit("s", ""));                                     // an empty unit is still fine
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+    }
     void equationLabSavesTypedEquationsAfterAPause() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
