@@ -73,7 +73,7 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 
 ### Missing coverage
 
-- [ ] **Five of eleven experiments have no uncertainty propagation, and cannot.** `GratingInput`, `SingleSlitInput` and `PolarizationInput` (`src/core/WaveExperiments.h:99, 103, 107`), `MichelsonInput` (`:40`) and `ThickLensInput` (`src/core/ExperimentReports.h:91`) carry no σ fields at all, while the other six experiments accept and propagate them. The UI looks uniform, so a student reasonably expects σ on Grating and does not find it, and exported reports show `± σ` for six experiments and nothing for the other five. This is a product decision plus five struct extensions and five propagation implementations — not a quick fix, and the largest unaddressed functional gap.
+- [ ] **Five of eleven experiments have no uncertainty propagation, and cannot.** `GratingInput`, `SingleSlitInput` and `PolarizationInput` (`src/core/WaveExperiments.h:99, 103, 107`), `MichelsonInput` (`:41`) and `ThickLensInput` (`src/core/ExperimentReports.h:91`) carry no σ fields at all, while the other six experiments accept and propagate them. The UI looks uniform, so a student reasonably expects σ on Grating and does not find it, and exported reports show `± σ` for six experiments and nothing for the other five. This is a product decision plus five struct extensions and five propagation implementations — not a quick fix, and the largest unaddressed functional gap.
 
 ### Documentation and developer experience
 
