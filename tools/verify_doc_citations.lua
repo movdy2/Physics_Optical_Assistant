@@ -19,7 +19,11 @@
 --
 -- The --name mode catches `Symbol` (`path:42`) pairs and asserts the symbol appears on that
 -- line, which is the failure this repository has actually shipped twice: a citation that was
--- correct when written and pointed three lines off by the time it was read.
+-- correct when written and pointed three lines off by the time it was read. A pair that cites a
+-- list - `WaveExperiments.h:103, 107` - pairs the symbol with the first number only and ranges the
+-- rest: a sentence may name several symbols for one group, so which number belongs to which symbol
+-- is not in the text. Written that way the list is at least no longer skipped (it used to parse as
+-- nothing, and two numbers in docs/PROJECT_TODO.md drifted three and four lines while it passed).
 --
 -- Only the Lua standard library is used, and it runs on Lua 5.1 through 5.4: the Windows CI runner
 -- installs 5.1 from its package manager, so `goto` is avoided and the few 5.2+ io forms are shimmed
@@ -264,12 +268,25 @@ local function pair_at(text, opening)
     local inner_end = text:find("`", cursor + 2, true)
     if not inner_end or text:byte(inner_end + 1) ~= 41 then return nil end           -- ')'
     local inner = text:sub(cursor + 2, inner_end - 1)
+    -- `WaveExperiments.h:103, 107` cites two lines of one file. The list is split off first: the
+    -- first number is the one paired with the symbol (a sentence may name several symbols for the
+    -- group, so which belongs to which line cannot be read off the text), and the rest are only
+    -- ranged, which is unambiguous. Without this the whole string fails to parse and the citation is
+    -- silently not checked at all - which is how the two stale numbers in docs/PROJECT_TODO.md lived.
+    local more_lines
+    local head, first, tail = inner:match("^(.-):(%d+)%s*,%s*(%d[%d,%s]*)$")
+    if head then
+        -- The first number stays paired with the symbol; every number in the list is ranged.
+        inner = head .. ":" .. first
+        more_lines = {}
+        for number in tail:gmatch("%d+") do more_lines[#more_lines + 1] = tonumber(number) end
+    end
     local bare = inner:match("^:(%d+)$")
     local path, line = inner:match("^([^`:]+):(%d+)$")
     if not bare and not path then return nil end
     return { start = opening, symbol = symbol, finish = inner_end + 1,
              bare_line = bare and tonumber(bare) or nil,
-             path = path, line = line and tonumber(line) or nil }
+             path = path, line = line and tonumber(line) or nil, more_lines = more_lines }
 end
 
 -- Every `Sym` (`path:42`) or `Sym` (`:42`) in reading order. Written as a scan rather than a regex
@@ -371,6 +388,22 @@ local function check_document(root, path, body, check_names, failures, state)
         if pair.path then named[#named + 1] = { start = pair.start, path = pair.path } end
     end
     table.sort(named, function(left, right) return left.start < right.start end)
+    -- Every line in a `path:103, 107` list, so a number past the end of the file is reported even
+    -- though only the first one is symbol-checked.
+    for _, pair in ipairs(pairs_list) do
+        if pair.path and pair.more_lines then
+            local resolved = read_all(join(root, pair.path))
+            if resolved then
+                local total = #split_lines(resolved)
+                for _, extra in ipairs(pair.more_lines) do
+                    if extra > total then
+                        failures[#failures + 1] = path .. ": " .. pair.path .. ":" .. extra ..
+                            " is past the end (" .. total .. " lines)"
+                    end
+                end
+            end
+        end
+    end
     for _, pair in ipairs(pairs_list) do
         local target, line = pair.path, pair.line or pair.bare_line
         if pair.bare_line then
