@@ -192,11 +192,13 @@ QWidget* labeled(const QString& label, QWidget* field) {
             err->setText(msg);
             err->setVisible(!msg.isEmpty());
             if (!msg.isEmpty()) {
-                // `Announcement` is the event for text the user should hear now; `Alert` is for a new
-                // window that needs attention, which a caption under a field is not. The message is
-                // already part of the field's accessible name, so this does not repeat it on focus -
-                // it is the "it just happened" half.
-                QAccessibleEvent announced(err, QAccessible::Announcement);
+                // `Alert` is the event Qt offers for a change the user should be told about at the
+                // moment it happens, and it is the only one of the two that exists here: Qt 6.8 has no
+                // `QAccessible::Announcement` (it arrives in a later release), so asking for it does
+                // not compile against the version this project targets. The message is also part of
+                // the field's accessible name, so this does not replace reading on focus - it is the
+                // "it just happened" half.
+                QAccessibleEvent announced(err, QAccessible::Alert);
                 QAccessible::updateAccessibility(&announced);
             }
         });
