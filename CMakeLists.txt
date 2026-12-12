@@ -6,14 +6,9 @@ cmake_minimum_required(VERSION 3.21)
 # configure step refuses to continue while the copy has drifted from the database.
 set(PHY104_CONTENT_DB "${CMAKE_CURRENT_LIST_DIR}/data/content.sqlite3")
 find_program(PHY104_SQLITE3_CLI NAMES sqlite3)
-find_program(PHY104_PYTHON3 NAMES python3 python)
-if(NOT PHY104_SQLITE3_CLI AND NOT PHY104_PYTHON3)
-    # Windows runners ship CPython via setup-python without a python3 alias; locate it through CMake.
-    find_package(Python3 COMPONENTS Interpreter)
-    if(Python3_Interpreter_FOUND)
-        set(PHY104_PYTHON3 "${Python3_EXECUTABLE}")
-    endif()
-endif()
+# Lua reads the database when the sqlite3 CLI is not installed. Every tool in tools/ is Lua, so Lua
+# is the one interpreter this project already needs for its own tooling; Python is not.
+find_program(PHY104_LUA_EXECUTABLE NAMES lua lua5.4 lua5.3 lua5.2 lua5.1 luajit)
 
 # Reads one value from the content database meta table: phy104_content_meta(<output> <key>).
 function(phy104_content_meta output key)
@@ -22,14 +17,17 @@ function(phy104_content_meta output key)
             COMMAND "${PHY104_SQLITE3_CLI}" -readonly -noheader -list "${PHY104_CONTENT_DB}"
                     "SELECT value FROM meta WHERE key = '${key}';"
             RESULT_VARIABLE result OUTPUT_VARIABLE value ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
-    elseif(PHY104_PYTHON3)
+    elseif(PHY104_LUA_EXECUTABLE)
         execute_process(
-            COMMAND "${PHY104_PYTHON3}" -c
-                    "import sqlite3, sys; row = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True).execute('SELECT value FROM meta WHERE key = ?', (sys.argv[2],)).fetchone(); print(row[0] if row else '')"
+            COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/tools/read_sqlite_meta.lua"
                     "${PHY104_CONTENT_DB}" "${key}"
-            RESULT_VARIABLE result OUTPUT_VARIABLE value ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
+            RESULT_VARIABLE result OUTPUT_VARIABLE value ERROR_VARIABLE lua_error
+            OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if(NOT result EQUAL 0)
+            message(FATAL_ERROR "Could not read '${key}' from data/content.sqlite3 with ${PHY104_LUA_EXECUTABLE}: ${lua_error}")
+        endif()
     else()
-        message(FATAL_ERROR "data/content.sqlite3 holds the release metadata; install the sqlite3 CLI or python3 so CMake can read it at configure time.")
+        message(FATAL_ERROR "data/content.sqlite3 holds the release metadata; install the sqlite3 CLI or Lua (5.1 or newer) so CMake can read it at configure time.")
     endif()
     if(NOT result EQUAL 0)
         message(FATAL_ERROR "Could not read '${key}' from data/content.sqlite3 (is the file a valid content database?).")
@@ -76,9 +74,8 @@ option(PHY104_BUILD_GUI   "Build the Qt6 desktop application" ON)
 option(PHY104_BUILD_TESTS "Build unit tests"                  ON)
 
 # Lua runs the tools in tools/ (diagram generation, screenshot comparison, warning annotation and
-# the citation guard); the application itself does not embed or depend on a Lua runtime. Found
-# before add_subdirectory(tests) so the citation test can skip on a machine without it.
-find_program(PHY104_LUA_EXECUTABLE NAMES lua lua5.4 lua5.3 lua5.2 lua5.1 luajit)
+# the citation guard); the application itself does not embed or depend on a Lua runtime. The
+# executable was located above, because CMake also uses it to read the release metadata.
 if(PHY104_LUA_EXECUTABLE)
     add_custom_target(generate_diagrams
         COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/make_diagrams.lua"
