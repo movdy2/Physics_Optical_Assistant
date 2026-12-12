@@ -11,13 +11,18 @@ set -euo pipefail
 cd "$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 
 echo "=== PHY104 Optical Assistant — Arch Linux build script ==="
-# The release metadata lives in data/content.sqlite3 (its `meta` table).
+# The release metadata lives in data/content.sqlite3 (its `meta` table). The sqlite3 CLI is the
+# direct way; where it is missing, the repository's own Lua reader answers instead - the same script
+# CMake falls back to. Python used to be the second option here; the build toolchain no longer uses
+# it anywhere.
 if command -v sqlite3 >/dev/null 2>&1; then
     version="$(sqlite3 -readonly -noheader -list data/content.sqlite3 "SELECT value FROM meta WHERE key = 'version';")"
-elif command -v python3 >/dev/null 2>&1; then
-    version="$(python3 -c "import sqlite3,sys; row = sqlite3.connect('file:data/content.sqlite3?mode=ro', uri=True).execute(\"SELECT value FROM meta WHERE key = 'version'\").fetchone(); print(row[0] if row else '')")"
+elif command -v lua >/dev/null 2>&1; then
+    version="$(lua tools/read_sqlite_meta.lua data/content.sqlite3 version)"
+elif command -v lua5.4 >/dev/null 2>&1; then
+    version="$(lua5.4 tools/read_sqlite_meta.lua data/content.sqlite3 version)"
 else
-    version="unknown (install sqlite or python to read it)"
+    version="unknown (install sqlite or lua to read it)"
 fi
 echo "Version: ${version:-unknown}"
 echo
@@ -25,7 +30,7 @@ echo
 # 1. Install build dependencies via pacman
 echo "[1/4] Installing build dependencies (pacman)..."
 sudo pacman -Syu --needed --noconfirm \
-    base-devel cmake ninja qt6-base qt6-svg mesa libegl sqlite
+    base-devel cmake ninja qt6-base qt6-svg mesa libegl sqlite lua
 
 # 2. Configure the project
 echo "[2/4] Configuring with CMake + Ninja..."
