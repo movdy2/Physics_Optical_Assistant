@@ -4,9 +4,10 @@ What the application is made of, where the seams are, and which of those seams t
 actually enforces. Written for item 7 of `PROJECT_TODO.md`; it maps the code as it exists,
 not as it should be.
 
-Measured on `b16d3f8` (2026-12-10). Re-measure the numbers below with the commands in
-[Appendix: measuring the claims](#appendix-measuring-the-claims) before trusting them —
-they drift.
+Measured on `6e97c39` (2026-12-12): the layer counts, the page-family sizes and the
+de-duplication table in §3C were all re-run then. Re-measure the numbers below with the
+commands in [Appendix: measuring the claims](#appendix-measuring-the-claims) before
+trusting them — they drift, and this document went a week without anyone checking.
 
 ## 1. Product shape
 
@@ -58,20 +59,20 @@ LCD-style registers, amber as the primary accent, a dark canvas behind every dia
 
 ```
                     ┌─────────────────────────────────────────────┐
-                    │  src/ui          16,305 lines   85 files    │
+                    │  src/ui          16,290 lines   66 + 19 .ui │
                     │  widgets, canvases, charts, pages, App.cpp  │
                     │  Qt6 Widgets · Svg · PrintSupport           │
                     └───────────────┬─────────────────────────────┘
                                     │ includes interface headers only
                     ┌───────────────▼─────────────────────────────┐
-                    │  src/data         2,277 lines   14 files    │
+                    │  src/data         2,277 lines   13 files    │
                     │  SQLite stores behind interfaces:           │
                     │  IPreferences · IThemeCatalog · IUserDataBackup
                     │  Qt6::Core · Qt6::Sql                       │
                     └───────────────┬─────────────────────────────┘
                                     │ content rows only
                     ┌───────────────▼─────────────────────────────┐
-                    │  src/core         6,800 lines   49 files    │
+                    │  src/core         6,832 lines   47 files    │
                     │  physics models, reports, formatting        │
                     │  zero Qt · zero I/O · zero threads          │
                     └─────────────────────────────────────────────┘
@@ -147,41 +148,65 @@ Both derive from `ExperimentBase`, which is where the genuinely shared logic liv
 (`bind`, `readFields`, `captureValid`, `applyIssues`, `showRegisters`, `buildButtons`,
 `saveState`/`restoreState`). `ModelPage` is what `ExperimentPage` should have been.
 
-Measured by constructor length (the page's own body, excluding the shared base):
+Measured by constructor length — each page's own constructor from its opening brace to the
+matching close, counting non-blank, non-comment lines. The command is in the appendix.
 
 | | Pages | Total | Per page |
 |---|---|---|---|
-| Family A (`ExperimentPages.cpp`) | 4 | 1,233 | **308** |
-| Family B (`ModelExperimentPages.cpp`, base excluded) | 6 | 920 | **153** |
+| Family A (`ExperimentPages.cpp`) | 4 | 581 | **145** |
+| Family B (`ModelExperimentPages.cpp`) | 6 | 545 | **90** |
 
-A family-B page is **half the size** of a family-A page that does the same job. Every
-cross-cutting feature has to be implemented twice — which is what happened with the
-uncertainty foldout: the two families needed two different integrations for one control,
-and only family B gets `build()`'s sticky footer for free (Wave hand-rolls its own).
+A family-B page is **about two-thirds** the size of a family-A page that does the same job
+(0.63× per page). It is not the half it once was — `presetButton()` and `helpButton()` have
+since been factored out of both families — but it is still a real gap. Every cross-cutting
+feature has to be implemented twice, which is what happened with the uncertainty foldout:
+the two families needed two different integrations for one control, and only family B gets
+`build()`'s sticky footer for free (Wave hand-rolls its own).
 
-### C. Duplicated page boilerplate, quantified
+### C. Duplicated page boilerplate — what happened to it
 
-| Pattern | Copies | Lines each |
+This section used to be a work list. It is now history, and it is kept because the shape of
+the problem is still instructive.
+
+| Pattern | Was | Now |
 |---|---|---|
-| `makePreset` lambda (preset button grid) | 11 | 18–24 (228 total) |
-| Help `?` button (`setText`/`setMinimumSize`/`setToolTip`/`setCursor`/`connect`) | 11 | 5 |
-| `makePanelBodyScrollable` | 2 files, byte-identical body | 12 |
-| Diagram-options group | shared (`diagramOptions`) | — |
-| Foldout | shared (`foldout`) | — |
+| Help `?` button (`setText`/`setMinimumSize`/`setToolTip`/`setCursor`/`connect`) | 11 copies × 5 lines, byte-identical except the title | **one** `helpButton()` in `Components.cpp`; the only remaining literal `setMinimumSize(24, 24)` is inside it |
+| Preset button chrome (`setObjectName`/tooltip/cursor/minimum size/size policy) | folded into each of 11 `makePreset` lambdas | **one** `presetButton()`, called 12 times (4 + 7 + 1) |
+| `makePanelBodyScrollable` | 2 files, byte-identical 12-line body | **one** `makePanelScrollable(panel, objectName)`; the old name no longer exists anywhere |
+| Diagram-options group | shared (`diagramOptions`) | unchanged |
+| Foldout | shared (`foldout`) | unchanged |
 
-Measured: 228 lines of preset-lambda duplication, 55 lines of help-button boilerplate,
-24 lines of `makePanelBodyScrollable`, so roughly **300 lines** that could be one helper
-each. The help button is the cheapest to remove — its five lines are byte-identical in all
-eleven places except for the title string.
+What remains is **not** duplication that a helper can absorb: the 11 `makePreset` lambdas
+still exist, but each captures a different experiment's arguments —
+
+```
+(label, n1Val, n2Val, thetaVal, tir)             refraction
+(label, apex, incidence, material, surround)     prisms
+(label, lambda, d, L, slitWidth)                 wave
+(label, typeIdx, n, n0, r1, r2, t, D, do_)       thick lens
+```
+
+— and each wires those into that page's own widgets. The chrome is shared; the eleven
+different parameter lists are the pages' actual content. So the "roughly 300 lines that
+could be one helper each" is down to the help button and the panel body (24 lines), both
+done, and the preset remainder has no further helper to extract.
+
+A note on the one literal that survived: `helpButton()` sets `setMinimumSize(24, 24)` rather
+than `ThemeManager::scaled(24)`, which is the convention 44 other places follow. Changing it
+is a visible difference at 125 % and 150 % scale, so it was left alone deliberately when the
+helper landed — see the comment there.
 
 ### D. Large UI translation units
 
 | File | Lines |
 |---|---|
 | `OpticsCanvases.cpp` | 1,569 |
-| `ExperimentPages.cpp` | 1,313 |
-| `ModelExperimentPages.cpp` | 1,181 |
-| `Components.cpp` | 776 |
+| `ExperimentPages.cpp` | 1,244 |
+| `ModelExperimentPages.cpp` | 1,109 |
+| `Components.cpp` | 821 |
+
+(`ExperimentPages.cpp` and `ModelExperimentPages.cpp` shrank when `presetButton()` and
+`helpButton()` were factored out; `Components.cpp` grew by the same helpers.)
 
 `OpticsCanvases.cpp` holds ten unrelated canvases (refraction, TIR, lens, mirror, prism,
 Newton, Michelson, polarization, single-slit, thin-film). It is one file because it was
@@ -214,20 +239,35 @@ Worth recording so a later refactor does not break them:
 
 ## Appendix: measuring the claims
 
-```bash
-# LOC per layer
-for d in src/core src/data src/ui; do
-  echo "$d: $(find $d -name '*.cpp' -o -name '*.h' | xargs cat | wc -l)"
-done
+Every figure above is reproduced by one of these. Run them from the repository root; if a
+number no longer matches the prose, the prose is what is wrong.
 
-# boundary checks
+```bash
+# ---- lines and files per layer ----
+# Tracked sources only: `find` would also count generated version.h and anything untracked.
+for d in src/core src/data src/ui; do
+  echo "$d: $(git ls-files "$d" | grep -E '\.(cpp|h|hpp)$' | xargs cat | wc -l) lines," \
+       "$(git ls-files "$d" | grep -cE '\.(cpp|h|hpp)$') sources" \
+       "+ $(git ls-files "$d" | grep -c '\.ui$') .ui"
+done
+# expect core 6832 / 47 + 0, data 2277 / 13 + 0, ui 16290 / 66 + 19
+
+# ---- the page families, by constructor length ----
+# Non-blank, non-comment lines from each constructor's opening brace to its matching close.
+# (Printed by hand; the table above records the result. Re-derive it if a page changes.)
+grep -nE '^(Refraction|Lenses|Prisms|Wave)Page::' src/ui/ExperimentPages.cpp
+grep -nE '^(NewtonRings|Michelson|ThinFilm|Grating|SingleSlit|Polarization)Page::' src/ui/ModelExperimentPages.cpp
+
+# ---- boundaries ----
 grep -rn "#include <Q" src/core/ | wc -l                        # expect 0
 grep -rn '#include "data/\|#include "ui/' src/core/ | wc -l     # expect 0
 # SQL types or calls, not filenames: the UI legitimately says "user_data.sqlite3" in a string
 grep -rnE "QSql(Database|Query|Error)|sqlite3_(open|exec|prepare)" src/ui/ | wc -l   # expect 0
 
-# duplication counts
-grep -h "auto makePreset = \[&\]" src/ui/*.cpp | wc -l   # expect 11
-grep -h "setMinimumSize(24, 24)" src/ui/*.cpp | wc -l    # expect 11
-grep -rn "void makePanelBodyScrollable" src/ui/*.cpp     # expect 2
+# ---- the de-duplication in section C, as it stands now ----
+grep -c 'QToolButton\* helpButton' src/ui/Components.cpp          # expect 1: the shared helper
+# Call sites, not the definition: subtract the one line that declares the helper.
+grep -rc 'presetButton(' src/ui/*.cpp | awk -F: '{s+=$2} END {print s-1}'   # expect 12
+grep -rn 'makePanelBodyScrollable' src/ | wc -l                   # expect 0: replaced by makePanelScrollable
+grep -rh 'auto makePreset = \[&\](' src/ui/*.cpp | sed 's/.*\[&\](//' | sort -u | wc -l   # expect 11 distinct signatures
 ```
