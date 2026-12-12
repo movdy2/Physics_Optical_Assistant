@@ -66,6 +66,8 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 
 ### Data safety and correctness
 
+- [ ] **The review list's own citations cannot be checked.** The `ARCHITECTURE.md` finding cited `e7beb05`, `93c3c08` and `fd02aa5` as the commits that landed the help-button, preset and scrollable-panel helpers. None of the three exists in this repository (`git cat-file -t` refuses all of them), and the three claims were wrong in three different ways: the help button and the panel body *had* landed, the preset *chrome* had landed but the lambdas remain, and the "roughly 300 lines" figure was stale. The work was done correctly; only the record was unreliable. Before citing a commit or a line number from this file, resolve it first; before citing a count, re-run the command.
+
 - [ ] **`fixed()` has no guard on `decimals`, and neither has anything that feeds it.** The buffer is now 352 bytes, which covers `%f` of the largest double at 17 decimals (327 chars measured) and `%g` at any precision, so `NumberFormat` itself cannot truncate. But `decimals`/`digits` arrive as plain `int` from call sites that never bound them: `fixed(v, n)` past ~360 writes an empty string where a number belongs, and a negative value is clamped to `printf`'s default 6 rather than rejected. Every current caller passes a literal (`4`, `3`, `10`, `15`) or a widget-owned `decimals()` bounded by the field, so this is latent. Reject or clamp the count at the boundary, and say which.
 
 ### Missing coverage
@@ -73,8 +75,6 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 - [ ] **Five of eleven experiments have no uncertainty propagation, and cannot.** `GratingInput`, `SingleSlitInput` and `PolarizationInput` (`src/core/WaveExperiments.h:99, 103, 107`), `MichelsonInput` (`:41`) and `ThickLensInput` (`src/core/ExperimentReports.h:88`) carry no σ fields at all, while the other six experiments accept and propagate them. The UI looks uniform, so a student reasonably expects σ on Grating and does not find it, and exported reports show `± σ` for six experiments and nothing for the other five. This is a product decision plus five struct extensions and five propagation implementations — not a quick fix, and the largest unaddressed functional gap.
 
 ### Documentation and developer experience
-
-- [ ] **`docs/ARCHITECTURE.md` describes work that has since shipped.** The duplication table at `docs/ARCHITECTURE.md:165-173` lists `makePreset` ×11, the help button ×11 and `makePanelBodyScrollable` ×2 as outstanding, followed by *"roughly 300 lines that could be one helper each"*. All three landed (`e7beb05`, `93c3c08`, `fd02aa5`) and `makePanelBodyScrollable` no longer exists. The layer counts in §2 have also drifted — claimed *core 6,800 / 49 files*, *data 2,277 / 14*, *ui 16,305 / 85*; actual **6,807 / 47**, **2,277 / 13**, **16,211 / 66**. Rewrite the table as landed history, and either re-measure the counts or state what they count (the 85 suggests `.ui` files were included without saying so).
 
 ## Definition of done for a release
 
