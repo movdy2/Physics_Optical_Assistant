@@ -2936,7 +2936,12 @@ private slots:
         QVERIFY(setUnit("s", "cm"));                                   // a length the table does know
         lab->evaluate();
         QVERIFY(lab->parsed());                                        // ... still evaluates
-        QCOMPARE(lab->resultText(), QString("d_i = 15.0000"));          // 10 cm and 30 cm both converted
+        // The page shows SI, not the unit the student typed: 10 cm and 30 cm become 0.1 m and 0.3 m,
+        // and d_i = 0.15 m. Compared as a number rather than as "d_i = 0.1500", so a change to the
+        // display precision does not fail a test about units.
+        const QString result = lab->resultText();
+        QVERIFY2(result.startsWith("d_i = "), qPrintable(result));
+        QVERIFY2(std::fabs(result.mid(6).toDouble() - 0.15) < 1e-6, qPrintable(result));
 
         QVERIFY(setUnit("s", "furlong"));                              // a length it does not
         lab->evaluate();
