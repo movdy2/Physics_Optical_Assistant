@@ -295,6 +295,29 @@ void EquationLabPage::evaluate() {
     m_parse->setText(QString("● Parsed · %1 variable%2 detected").arg(ids.size()).arg(ids.size() == 1 ? "" : "s"));
     m_parsedOk = true;
 
+    // A unit the table does not convert is refused, not multiplied by 1. `toSI` returning nothing is
+    // the difference between "one of something" and "this is not a unit I know", and the three
+    // conversions below cannot tell them apart once it has been replaced by `value_or(1.0)`. That is
+    // how `0.025 1/cm` reported a 40 m focal length: the prefix behind the "1/" converted as 1, which
+    // is unremarkable for a bare SI spelling and wrong by a hundred here. Stopping instead keeps the
+    // figure off the screen, and the message names the field to fix.
+    for (const auto& id : ids) {
+        const auto& state = m_values[id];
+        if (state.unit.trimmed().isEmpty()) continue;
+        if (!Units::toSI(state.unit.toStdString()).has_value()) {
+            // The message is assembled from three pieces the catalog can translate on its own - the
+            // sentence, the unit and the variable name - rather than from one interpolated string,
+            // which is what the rest of this page does and what the Arabic walk can check.
+            m_parse->setText(QString("No result · %1").arg(LanguageManager::instance().text(
+                "the unit \"%1\" of %2 is not one this page converts - use an SI unit, or leave the unit empty")
+                .arg(state.unit, QString::fromStdString(id))));
+            m_parse->setStyleSheet(QString("color: %1;").arg(ThemeManager::instance().theme().error.name()));
+            m_renderPanel->setMeta("NO RESULT");
+            m_parsedOk = false;
+            return;
+        }
+    }
+
     try {
         if (eq == std::string::npos) {                               // a bare expression: just evaluate it
             VariableMap vars;
