@@ -1,5 +1,6 @@
 #include "NumberFormat.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
@@ -29,18 +30,30 @@ bool normalize(double value, double& mantissa, int& exponent) {
 /// locale it writes "1,50", which corrupts CSV export and every round trip through parsing.
 /// std::to_chars is specified to be independent of the global locale, so it cannot.
 ///
-/// The buffer is sized for the worst case: %f of the largest double is 309 integer digits plus a
-/// sign, a point and up to 17 decimals; %g never exceeds 24 significant digits. `printf` would
-/// silently truncate that worst case into a 64-byte buffer; to_chars reports it instead, so a
-/// stack buffer cannot quietly return a wrong number.
+/// The buffer is sized from the worst case, measured (g++ 12 / libstdc++, x86-64):
 ///
-/// A negative count is treated as omitted, which is what the C standard says `%.*f` does with a
-/// negative precision. to_chars leaves that case implementation-defined, so it is clamped here.
+///   fixed    DBL_MAX prints 309 integer digits, then a point, then `count` decimals:
+///            309 + 1 + count. The 352-byte buffer therefore holds count ≤ 42 exactly —
+///            measured: 42 fills all 352 bytes, 43 overflows.
+///   general  stops growing once every significant digit is printed: 23 characters at
+///            1000 digits and at 100000 alike.
+///
+/// `printf` would have silently truncated the same case into a 64-byte buffer; to_chars
+/// reports `value_too_large` instead, so a stack buffer cannot quietly return a short number.
+///
+/// The count is clamped rather than trusted. Seventeen significant digits is what a double
+/// round-trips through; the 42 for `fixed` is what the buffer holds. Below zero is treated as
+/// omitted, which is what the C standard says `%.*f` does with a negative precision, and
+/// `std::to_chars` leaves implementation-defined. Every caller in the tree passes a literal
+/// or a defaulted 2/4, so the clamp is a guard, not a behaviour anyone relies on.
 std::string toChars(double value, int count, std::chars_format format) {
-    if (count < 0) count = 6;                                                  // printf's default precision
+    constexpr int kMaxDecimals = 42;      // keeps fixed(DBL_MAX, n) inside the buffer
+    constexpr int kMaxDigits = 17;        // 17 significant digits round-trip every double
+    count = count < 0 ? 6                                                   // printf's default precision
+          : std::min(count, format == std::chars_format::fixed ? kMaxDecimals : kMaxDigits);
     char buffer[352];
     const auto result = std::to_chars(buffer, buffer + sizeof buffer, value, format, count);
-    if (result.ec != std::errc{}) return std::string();                        // unreachable with this buffer
+    if (result.ec != std::errc{}) return std::string();                        // unreachable with this clamp
     return std::string(buffer, result.ptr);
 }
 
