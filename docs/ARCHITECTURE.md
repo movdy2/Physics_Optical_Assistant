@@ -103,6 +103,8 @@ rather than relying on link errors: a link failure reports a mangled symbol, whi
 reports `src/ui/AppContext.cpp:1`. It deliberately does **not** flag the string
 `"user_data.sqlite3"`, which the UI uses as a file name in a save dialog.
 
+The metadata reader is `tools/read_sqlite_meta.lua` (`sqlite_meta_reader_tests`). CMake needs three values out of `data/content.sqlite3` before it can build anything, and uses the `sqlite3` CLI when it exists. Where it does not - the Windows CI runner is one - the reader computes them from the file format instead, so the toolchain has no Python in it. It is a deliberately small reader: the b-tree walk and the record format, and nothing else. It refuses a database with an unexpected header, a schema format outside 1-4, a non-UTF-8 encoding, a page outside the file, or an overflow chain that points nowhere, because a wrong answer here is a release stamped with the wrong version. `data_tests` checks the same rows through Qt's SQL driver in the builds that have Qt; the Lua test checks the reader in every build, including the Qt-free one.
+
 The citation guard is `tools/verify_doc_citations.lua` (`citation_tests`). It exists because a
 stale `path:line` is worse than no citation: it reads as verified. The repository has shipped
 that failure twice — `PROJECT_TODO.md` cited `ThickLensInput` three lines off and `MichelsonInput`
