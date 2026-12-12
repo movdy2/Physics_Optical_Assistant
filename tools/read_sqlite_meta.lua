@@ -347,6 +347,17 @@ local function main(arguments)
     return 0
 end
 
+-- Two ways in. Run as a script (`lua read_sqlite_meta.lua <db> <key>`), the interpreter calls this
+-- chunk with the command line as its varargs, and it runs the command. Loaded by a test with the
+-- marker argument (`loadfile(...)("module")`), it returns its API instead, so the test reads the
+-- database in its own process - no subprocess, and so no shell quoting to get wrong on Windows.
+--
+-- `arg` cannot make this decision. A chunk that a test has loadfile'd still sees the interpreter's
+-- own `arg` - under ctest that is the test's arguments - so an `arg`-based test calls every loadfile
+-- a command invocation. The chunk's own varargs are what actually differ.
+local arguments = { ... }
+if #arguments == 1 and arguments[1] == "module" then return { read_meta = read_meta } end
+
 local ok, result = pcall(function() return main(arg or {}) end)
 if not ok then
     io.stderr:write("error: " .. tostring(result) .. "\n")
