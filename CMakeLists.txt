@@ -75,8 +75,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(PHY104_BUILD_GUI   "Build the Qt6 desktop application" ON)
 option(PHY104_BUILD_TESTS "Build unit tests"                  ON)
 
-# Optional asset-generation helper. Lua is only needed when regenerating diagrams;
-# the application and its build do not embed or depend on a Lua runtime.
+# Lua runs the tools in tools/ (diagram generation, screenshot comparison, warning annotation and
+# the citation guard); the application itself does not embed or depend on a Lua runtime. Found
+# before add_subdirectory(tests) so the citation test can skip on a machine without it.
 find_program(PHY104_LUA_EXECUTABLE NAMES lua lua5.4 lua5.3 lua5.2 lua5.1 luajit)
 if(PHY104_LUA_EXECUTABLE)
     add_custom_target(generate_diagrams
