@@ -1196,6 +1196,74 @@ private slots:
         chooseLanguage(UiLanguage::English);
     }
 
+    /// A refused input has to be refused *audibly*. The red border and the caption under the field
+    /// are the sighted signal, and neither exists for a screen reader; a colour-blind reader gets
+    /// nothing from the border either. The reason now travels in the box's accessible name, which is
+    /// the only thing announced about it, and the caption raises an Announcement event when it
+    /// changes.
+    void aRefusedInputSaysWhyToAScreenReader() {
+        goTo(m_app->refraction);
+        const auto fields = m_app->refraction->findChildren<UnitField*>();
+        QVERIFY(!fields.isEmpty());
+        UnitField* field = nullptr;
+        for (UnitField* candidate : fields)
+            if (!candidate->property("accessibleNameSourceKey").toString().isEmpty()) { field = candidate; break; }
+        QVERIFY2(field != nullptr, "a labeled experiment input to test with");
+        const QString caption = field->property("accessibleNameSourceKey").toString();
+        const QString reason = QStringLiteral("Enter a number or expression.");
+
+        QAccessibleInterface* editAccessible = QAccessible::queryAccessibleInterface(field->edit());
+        QVERIFY(editAccessible);
+        QCOMPARE(editAccessible->text(QAccessible::Name), caption);      // no error: just the caption
+
+        field->setError(true, reason);
+        QCOMPARE(editAccessible->text(QAccessible::Name), caption + QStringLiteral(" · ") + reason);
+
+        // A second, different error replaces the first rather than piling onto the name.
+        field->setError(true, QStringLiteral("Must be greater than zero."));
+        QCOMPARE(editAccessible->text(QAccessible::Name),
+                 caption + QStringLiteral(" · Must be greater than zero."));
+
+        // Clearing it goes back to exactly the caption, so a valid field does not keep saying why it
+        // was once refused.
+        field->setError(false);
+        QCOMPARE(editAccessible->text(QAccessible::Name), caption);
+    }
+
+    /// The notes editors had captions drawn above them and no association of any kind, so a screen
+    /// reader reached three anonymous controls - "combo box", "text", "text". Each caption is now a
+    /// buddy and the accessible name of its control.
+    void theNotesEditorsAreNamedByTheirCaptions() {
+        goTo(m_app->studyHub);
+        m_app->studyHub->selectSection(1);
+        const auto named = [](QWidget* editor) -> QString {
+            QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(editor);
+            return accessible ? accessible->text(QAccessible::Name) : QString();
+        };
+        auto* chapter = m_app->studyHub->findChild<QComboBox*>(QStringLiteral("studyHubNoteChapter"));
+        auto* notes = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteEditor"));
+        auto* summary = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteSummaryEditor"));
+        QVERIFY(chapter && notes && summary);
+        QCOMPARE(named(chapter), QStringLiteral("Chapter"));
+        QCOMPARE(named(notes), QStringLiteral("Notes"));
+        QCOMPARE(named(summary), QStringLiteral("Summary"));
+    }
+
+    /// The export preview is the whole dataset the file will contain, and it was shown but not
+    /// reachable: NoSelection and NoFocus meant no keyboard traversal, no copying and no current
+    /// cell for a screen reader to read. Editing is still off - reading is the point.
+    void theExportPreviewCanBeReadWithAKeyboard() {
+        goTo(m_app->exportPage);
+        auto* table = m_app->exportPage->findChild<QTableWidget*>(QStringLiteral("previewTable"));
+        QVERIFY(table);
+        QVERIFY(table->focusPolicy() != Qt::NoFocus);
+        QVERIFY(table->selectionMode() != QAbstractItemView::NoSelection);
+        QVERIFY(!table->accessibleName().trimmed().isEmpty());
+        QVERIFY(table->editTriggers() == QAbstractItemView::NoEditTriggers);
+        // The arrows stay inside the table and Tab leaves it, so it is one stop rather than one per cell.
+        QVERIFY(!table->tabKeyNavigation());
+    }
+
     void diagnosticReportCanBeSavedWithoutIncludingUserContent() {
         auto* diagnostics = win().diagnosticsButton();
         goTo(m_app->dashboard);
