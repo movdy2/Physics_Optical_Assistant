@@ -37,11 +37,15 @@ jobs:
 
       - name: Verify standalone Lua diagram generator
         run: |
-          test ! -e tools/make_diagrams.py
+          # tools/ is Lua only: no Python scripts live there. This caught the diagram generator
+          # when it was ported; it now covers the whole directory so the citation guard cannot
+          # quietly come back as a .py either.
+          test -z "$(find tools -name '*.py' -print -quit)"
           generated="$RUNNER_TEMP/diagrams"
           mkdir -p "$generated"
           lua5.4 tools/make_diagrams.lua "$generated"
           lua5.4 tools/check_diagrams.lua "$generated"
+          lua5.4 tools/verify_doc_citations.lua --root . --name
 
       - name: Build
         id: build
