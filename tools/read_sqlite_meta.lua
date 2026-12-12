@@ -292,15 +292,37 @@ local function record_fields(payload)
     return fields
 end
 
+-- Every record in `table`, as a list of field lists. Used by `read_meta` and by the unit test that
+-- checks what the content database ships; exposed for that rather than duplicated there, because a
+-- second b-tree walker would be a second set of the same subtle rules (the page-1 header offset, the
+-- cell-pointer base, the overflow prefix) and only one of them is tested.
+local function rows_of(db, table)
+    -- The schema is the b-tree rooted at page 1, and it is not a row in itself: neither
+    -- `sqlite_master` nor `sqlite_schema` appears in its own catalog. Asked for by either spelling -
+    -- the old name is still accepted in SQL - it is that root's records.
+    if table == "sqlite_master" or table == "sqlite_schema" then
+        return read_range(db, 1, 1, MAX_SIGNED64)
+    end
+    for _, row in ipairs(read_range(db, 1, 1, MAX_SIGNED64)) do
+        local fields = record_fields(row.payload)
+        if fields[1] == "table" and fields[2] == table then
+            return read_range(db, tonumber(fields[4]), 1, MAX_SIGNED64), fields[5]
+        end
+    end
+    error("the database has no table named '" .. table .. "'", 0)
+end
+
 -- Finds the `meta` table's root page and confirms it is the shape this reader understands.
 local function meta_root(db)
+    local rows = rows_of(db, "meta")
+    if #rows == 0 then error("the database has no table named 'meta'", 0) end
+    -- rows_of already refuses a name it cannot find, so reaching here means the table exists; the
+    -- root page is the fourth field of its catalog row. It is looked up again rather than threaded
+    -- through, because `meta_root` is the only caller that wants it.
     local master = 1                                     -- the sqlite_master b-tree always starts here
-    local rows = read_range(db, master, 1, MAX_SIGNED64)
-    for _, row in ipairs(rows) do
+    for _, row in ipairs(read_range(db, master, 1, MAX_SIGNED64)) do
         local fields = record_fields(row.payload)
-        if fields[1] == "table" and fields[2] == "meta" then
-            return tonumber(fields[4])
-        end
+        if fields[1] == "table" and fields[2] == "meta" then return tonumber(fields[4]) end
     end
     error("the database has no table named 'meta'", 0)
 end
@@ -355,8 +377,26 @@ end
 -- `arg` cannot make this decision. A chunk that a test has loadfile'd still sees the interpreter's
 -- own `arg` - under ctest that is the test's arguments - so an `arg`-based test calls every loadfile
 -- a command invocation. The chunk's own varargs are what actually differ.
+--
+-- `table_fields` is here for tests/test_shipped_units.lua: it takes a table name and returns each
+-- record as a list of fields, so the unit test reads the real column values without a second parser.
+local function table_fields(path, table)
+    local bytes, message = read_all(path)
+    if not bytes then error("cannot read " .. path .. ": " .. tostring(message), 0) end
+    local db = sqlite_open(bytes)
+    if db.encoding ~= 1 then
+        error("the database is not UTF-8 encoded (encoding " .. db.encoding .. ")", 0)
+    end
+    local records = rows_of(db, table)
+    local rows = {}
+    for _, row in ipairs(records) do rows[#rows + 1] = record_fields(row.payload) end
+    return rows
+end
+
 local arguments = { ... }
-if #arguments == 1 and arguments[1] == "module" then return { read_meta = read_meta } end
+if #arguments == 1 and arguments[1] == "module" then
+    return { read_meta = read_meta, table_fields = table_fields }
+end
 
 local ok, result = pcall(function() return main(arg or {}) end)
 if not ok then

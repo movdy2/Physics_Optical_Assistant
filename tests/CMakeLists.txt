@@ -38,6 +38,16 @@ if(PHY104_LUA_EXECUTABLE)
     add_test(NAME sqlite_meta_reader_tests
              COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_sqlite_meta_reader.lua"
                      --root "${CMAKE_SOURCE_DIR}")
+
+    # Every unit string the content database ships must be one `phy104::Units::toSI` converts. It
+    # returns nothing for a spelling it does not know, and the one caller multiplies by
+    # `toSI(...).value_or(1.0)` - so an unknown word converts as 1 and reports the typed value. That
+    # is right for every SI spelling here, which is what kept the bug invisible: seven of the
+    # fourteen strings fell back before it was found. `tests/test_core.cpp` pins the list it knows;
+    # this reads the list out of the database, so a new row fails on the day it lands.
+    add_test(NAME shipped_units_tests
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_shipped_units.lua"
+                     --root "${CMAKE_SOURCE_DIR}")
 endif()
 
 # Real JSON files + round-trip test of every formula (needs the Qt data layer)
