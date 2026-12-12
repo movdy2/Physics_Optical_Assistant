@@ -96,7 +96,11 @@ FilmColour thinFilmColour(double thicknessNm, double n);
 FilmColour thinFilmColour(double thicknessNm, double n, double n2);
 /// `orderList` is the second tab: every propagating order with its angle instead of the intensity fan.
 /// `lambda2Nm` is the second wavelength for spectral separation (item 12); when > 0, both λ₁ and λ₂ are shown.
-struct GratingInput   { double linesPerCm = 5000, lambdaNm = 600, lambda2Nm = 0.0, order = 1, slits = 20, incidenceDeg = 0; bool orderList = false; };
+struct GratingInput   { double linesPerCm = 5000, lambdaNm = 600, lambda2Nm = 0.0, order = 1, slits = 20, incidenceDeg = 0;
+                        /// Independent 1σ measurement uncertainties; 0 means "exact". The propagated
+                        /// uncertainty on the selected order angle is reported when any of them is non-zero.
+                        double sigmaLinesPerCm = 0.0, sigmaLambdaNm = 0.0, sigmaIncidenceDeg = 0.0;
+                        bool orderList = false; };
 /// `geometry` is the second tab: where the minima land on the screen instead of the intensity envelope.
 /// `envelope` is the third tab: this slit multiplied by a double-slit pattern (finite slit separation).
 /// `exactGeometry` selects exact w = 2L·tan(asin(λ/a)) vs small-angle w ≈ 2L·λ/a (item 13).
