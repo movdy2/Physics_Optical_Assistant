@@ -4,8 +4,11 @@
 #include <numbers>
 
 namespace phy104::Units {
+namespace {
 
-std::optional<double> toSI(const std::string& unitIn) {
+/// The factor for one unit, or nullopt when the unit is unknown. An empty unit is a real unit
+/// (dimensionless) and gives 1; telling "dimensionless" from "unreadable" is the caller's job.
+std::optional<double> convert(const std::string& unitIn) {
     std::string unit = unitIn;
     const auto b = unit.find_first_not_of(" \t");
     if (b == std::string::npos) return 1.0;
@@ -13,19 +16,43 @@ std::optional<double> toSI(const std::string& unitIn) {
     if (unit == "integer" || unit == "order" || unit == "slits") return 1.0;
     if (unit == "°" || unit == "deg") return std::numbers::pi / 180.0;
     if (unit == "rad") return 1.0;
-    static const char* bases[] = {"Hz", "W/m²", "W/m2", "lines/cm", "m", "s", "W", "V", "J", "N", "T", "F", "H", "C", "A", "K", "g"};
-    static const std::map<std::string, double> prefix = {{"p", 1e-12}, {"n", 1e-9}, {"µ", 1e-6}, {"u", 1e-6}, {"m", 1e-3}, {"c", 1e-2},
+
+    // Every entry is an SI unit that is also spelled without a prefix, so a bare one means 1. Mass is
+    // deliberately absent: its SI unit is the kilogram, so "g" is not the base and "kg" is not a
+    // prefixed base. Laid out that way, this table made the SI unit of mass convert to 1000.
+    static const char* bases[] = {"Hz", "W/m²", "W/m2", "lines/cm", "m", "s", "W", "V", "J", "N", "T", "F", "H", "C", "A", "K"};
+    // Both spellings of the micro sign: U+00B5 MICRO SIGN, which every label in this project uses, and
+    // U+03BC GREEK SMALL LETTER MU, which the on-screen keypad inserts. They are indistinguishable on
+    // screen, and one of them silently reading as 1 turns 500 µm into 500 m.
+    static const std::map<std::string, double> prefix = {{"p", 1e-12}, {"n", 1e-9}, {"µ", 1e-6}, {"u", 1e-6}, {"μ", 1e-6}, {"m", 1e-3}, {"c", 1e-2},
                                                           {"k", 1e3}, {"M", 1e6}, {"G", 1e9}};
+    // The prefix in front of `base`, if that is what `unit` is. Prefixes are one character or, for the
+    // two mu spellings, two bytes, so this compares whole strings and never a single byte.
+    const auto prefixed = [&](const std::string& unitText, const std::string& base) -> std::optional<double> {
+        if (unitText.size() <= base.size() || unitText.compare(unitText.size() - base.size(), base.size(), base) != 0)
+            return std::nullopt;
+        const auto it = prefix.find(unitText.substr(0, unitText.size() - base.size()));
+        if (it == prefix.end()) return std::nullopt;
+        return it->second;
+    };
+
+    // Mass: the SI unit is the kilogram and it is the one base whose own name carries a prefix, so it
+    // takes its own case. A bare "g" is a thousandth of a kilogram; "mg" is a thousandth of that.
+    constexpr double kGram = 1e-3;
+    if (unit == "kg") return 1.0;
+    if (unit == "g") return kGram;
+    if (unit.size() > 1 && unit.back() == 'g')
+        if (const auto factor = prefixed(unit, "g")) return *factor * kGram;
+
     for (const char* base : bases)
         if (unit == base) return 1.0;
-    for (const char* base : bases) {
-        const std::string bs = base;
-        if (unit.size() > bs.size() && unit.compare(unit.size() - bs.size(), bs.size(), bs) == 0) {
-            const auto it = prefix.find(unit.substr(0, unit.size() - bs.size()));
-            if (it != prefix.end()) return it->second;
-        }
-    }
+    for (const char* base : bases)
+        if (const auto factor = prefixed(unit, base)) return factor;
     return std::nullopt;
 }
+
+} // namespace
+
+std::optional<double> toSI(const std::string& unit) { return convert(unit); }
 
 } // namespace phy104::Units
