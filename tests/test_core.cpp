@@ -414,6 +414,18 @@ int main() {
     CHECK(NumberFormat::scientific(-1.23456e-7) == "-1.235 × 10⁻⁷" && NumberFormat::scientific(123456.0) == "1.235 × 10⁵" && NumberFormat::scientificCompact(-1.23456e-7) == "-1.23456×10⁻⁷");
     CHECK(NumberFormat::scientific(1e-300) == "1.000 × 10⁻³⁰⁰" && NumberFormat::scientific(2.5e-310) == "2.500 × 10⁻³¹⁰" && NumberFormat::scientificCompact(2.5e-310) == "2.5×10⁻³¹⁰");
     CHECK(NumberFormat::general(0.5) == "0.5" && NumberFormat::general(30) == "30");
+    // The count is clamped at the boundary rather than trusted, so no call can produce an empty
+    // string where a number belongs. A count of 42 is what the 352-byte buffer holds for the
+    // largest double (1 + 309 integer digits + 1 point + 42 decimals = 352); 43 would overflow it.
+    {
+        const double largest = std::numeric_limits<double>::max();
+        CHECK(NumberFormat::fixed(largest, 100000).size() == 352);        // clamped, not empty
+        CHECK(NumberFormat::fixed(largest, 42).size() == 352);
+        CHECK(NumberFormat::fixed(largest, 17).size() == 327);
+        CHECK(!NumberFormat::fixed(0.5, 100000).empty());                 // ordinary values clamp too
+        CHECK(NumberFormat::general(largest, 100000).size() == 23);       // 17 significant digits
+        CHECK(NumberFormat::fixed(1.23456789, -1) == "1.234568");         // printf's default precision
+    }
     // Locale independence. printf-style formatting honours LC_NUMERIC, so under a comma-decimal
     // locale it writes "1,50" - and a comma is the CSV field separator, so every exported number
     // would split into two cells. These all go through std::to_chars, which is specified to be
