@@ -21,6 +21,25 @@ std::optional<double> convert(const std::string& unitIn) {
     // deliberately absent: its SI unit is the kilogram, so "g" is not the base and "kg" is not a
     // prefixed base. Laid out that way, this table made the SI unit of mass convert to 1000.
     static const char* bases[] = {"Hz", "W/m²", "W/m2", "lines/cm", "m", "s", "W", "V", "J", "N", "T", "F", "H", "C", "A", "K"};
+
+    // Compounds whose SI value is exactly 1. They are spelled out rather than parsed so that an
+    // unknown spelling stays nullopt: this table is a list of what is understood, not a laxity.
+    // Without them the database's own "1/m" and "m/s" fell back to a factor of 1, which is right for
+    // a bare SI compound and therefore invisible. "1/cm" is the one that was visibly wrong: the same
+    // optical power written "2.5 1/m" gave a 0.4 m focal length and "0.025 1/cm" gave 40 m, because
+    // the prefix could not attach to anything behind the "1/".
+    // D (dioptre) is deliberately absent: 1 D = 1 m⁻¹ is the optics reading, but D is also the debye,
+    // and picking one is a content decision. See docs/PROJECT_TODO.md.
+    static const char* siCompounds[] = {"1/m", "F/m", "H/m", "V/m", "J·s", "J*s", "m/s", "N/m", "N·m", "N*m",
+                                        "V·A", "W·s", "J/K", "mol/L"};
+    for (const char* compound : siCompounds)
+        if (unit == compound) return 1.0;
+    // The inverse-metre is the one compound a prefix attaches to usefully: "1/cm" is 100 m⁻¹, and a
+    // student writing a power as 0.025 1/cm means 2.5 m⁻¹. Handled separately from `bases` because the
+    // prefix there precedes the whole unit ("cm"), while here it follows the "1/" and precedes the
+    // length's symbol.
+    if (unit.size() > 2 && unit.compare(0, 2, "1/") == 0)
+        if (const auto factor = convert(unit.substr(2))) return 1.0 / *factor;
     // Both spellings of the micro sign: U+00B5 MICRO SIGN, which every label in this project uses, and
     // U+03BC GREEK SMALL LETTER MU, which the on-screen keypad inserts. They are indistinguishable on
     // screen, and one of them silently reading as 1 turns 500 µm into 500 m.
