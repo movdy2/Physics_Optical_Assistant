@@ -71,6 +71,9 @@ Polarization (Malus & Brewster)	control/combo/Incident beam	int
 Polarization (Malus & Brewster)	control/mode/Mode	int
 Polarization (Malus & Brewster)	n1	double
 Polarization (Malus & Brewster)	n2	double
+Polarization (Malus & Brewster)	sigmaPolN1	double
+Polarization (Malus & Brewster)	sigmaPolN2	double
+Polarization (Malus & Brewster)	sigmaPolTheta	double
 Polarization (Malus & Brewster)	stateVersion	int
 Polarization (Malus & Brewster)	theta	double
 Single-Slit Diffraction	L	double
