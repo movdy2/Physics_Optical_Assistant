@@ -982,6 +982,15 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
         m_exactGeom->setEnabled(!envelopeTab);
     });
     connect(m_showEnvelopeOnly, &QCheckBox::toggled, this, [this](bool) { apply(false); });
+    // 1σ measurement uncertainties on a and λ, 0 meaning exact - the row the other experiments carry.
+    // They ride on the first dark angle, which is the number a student reports, and not on the screen
+    // distance L, which the angle does not depend on.
+    m_sigmaWidth = new UnitField("mm"); m_sigmaLambda = new UnitField("nm");
+    m_sigmaWidth->setObjectName(FieldIds::sigmaSlitWidth);
+    m_sigmaLambda->setObjectName(FieldIds::sigmaSingleSlitLambda);
+    bind(QString::fromLatin1(FieldIds::sigmaSlitWidth), m_sigmaWidth);
+    bind(QString::fromLatin1(FieldIds::sigmaSingleSlitLambda), m_sigmaLambda);
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(a)", m_sigmaWidth}, {"σ(λ)", m_sigmaLambda}}));
     m_canvas = new SingleSlitCanvas;
     build("Slit / screen diffraction pattern", m_canvas, "Single-slit intensity vs angle", "Minima: a sin θ = mλ. Intensity: the envelope. Geometry: where each minimum lands. Envelope: two slits of width a — fringes inside the envelope, missing orders at d/a.");
     auto* slitHelpBtn = helpButton(this, "How to use — Single-Slit Diffraction",
@@ -1012,8 +1021,16 @@ ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
         }
         return WE::doubleSlitEnvelope(in, ctx);
     }
-    return WE::singleSlit({m_width->value(), m_lambda->value(), m_screen->value(), m_tabs->current() == 1, false, m_separation->value(),
-                           m_exactGeom->currentData().toInt() == 1}, ctx);
+    // Named members rather than positional: the input carries two uncertainties between its lengths
+    // and its view flags, and an aggregate here would silently shift every flag by two on the day one
+    // was added - which is exactly what happened when they were.
+    SingleSlitInput in;
+    in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
+    in.geometry = m_tabs->current() == 1; in.envelope = false; in.separationMm = m_separation->value();
+    in.exactGeometry = m_exactGeom->currentData().toInt() == 1;
+    in.sigmaWidthMm = m_sigmaWidth ? m_sigmaWidth->value() : 0.0;
+    in.sigmaLambdaNm = m_sigmaLambda ? m_sigmaLambda->value() : 0.0;
+    return WE::singleSlit(in, ctx);
 }
 void SingleSlitPage::updateCanvas() {
     const int tab = m_tabs->current();
@@ -1032,6 +1049,8 @@ void SingleSlitPage::resetFields() {
     m_lambda->setValue(500, 2);
     m_screen->setValue(1.0, 4);
     m_separation->setValue(0.4, 4);
+    if (m_sigmaWidth) m_sigmaWidth->setValue(0.0, 4);
+    if (m_sigmaLambda) m_sigmaLambda->setValue(0.0, 4);
     m_wave->setCurrentIndex(0);
     m_scale->setCurrentIndex(0);
     m_exactGeom->setCurrentIndex(0);
