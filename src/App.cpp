@@ -2,6 +2,7 @@
 
 #include "FormulaEngine.h"
 #include "FormulaManager.h"
+#include "BundledContent.h"
 #include "SqliteContent.h"
 #include "data/SqliteSettings.h"
 #include "data/SqliteUserStore.h"
@@ -65,6 +66,18 @@ App::App(const Paths& paths) {
     m_engine = std::make_shared<FormulaEngine>(std::make_unique<SqliteFormulaRepository>(content),
                                                variablesRepo, constantsRepo);
     m_manager = std::make_shared<FormulaManager>(*m_engine, chapterRepo.loadAll());
+    // Search indexes the English name and id. A student reading the application in Arabic sees the
+    // Arabic name, so typing it has to work too: hand the manager each formula's translation.
+    {
+        const QHash<QString, QString>& arabic = translationCatalog().arabic();
+        std::map<std::string, std::string> aliases;
+        for (const auto& f : m_engine->formulas()) {
+            const auto it = arabic.constFind(QString::fromStdString(f.name));
+            if (it != arabic.constEnd() && !it->isEmpty())
+                aliases[f.id] = it->toStdString();
+        }
+        m_manager->setSearchAliases(std::move(aliases));
+    }
     m_solver = std::make_shared<SolverEngine>(constantsRepo.loadAll());
     for (const auto& w : m_engine->warnings()) dataWarnings << QString::fromStdString(w);
 
