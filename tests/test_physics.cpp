@@ -1009,6 +1009,40 @@ static void testEveryExperimentHasAHeadline() {
         CHECK(WaveExperiments::polarization(singular).report.registers.front().resultValue.find(" ± ") == std::string::npos);
     }
 
+    {
+        // Thick lens: f = 1/P with P = P₁ + P₂ − tP₁P₂/n (P₁ = (n/n₀−1)/R₁, P₂ = (1−n/n₀)/R₂).
+        // The σ is pinned against partials taken from that closed form rather than from the code:
+        // at n = 1.5, n₀ = 1, R₁ = +10, R₂ = −10, t = 2 cm the partials are
+        // ∂f/∂n = −20.214030914 °/unit (through n/n₀), ∂f/∂R₁ = +0.4994054699,
+        // ∂f/∂R₂ = −0.4994054699, ∂f/∂t = +0.1783590973, all in cm.
+        // With σ(n) = 0.01, σ(n₀) = 0.005, σ(R₁) = σ(R₂) = 0.05, σ(t) = 0.02 that gives
+        // σ(f) = 0.255156 cm, and f = 10.344828 cm.
+        ThickLensInput thick;
+        thick.sigmaN = 0.01; thick.sigmaNMedium = 0.005;
+        thick.sigmaR1 = 0.05; thick.sigmaR2 = 0.05; thick.sigmaThickness = 0.02;
+        const Report thickReport = ExperimentReports::thickLens(thick);
+        CHECK(thickReport.registers.front().resultValue.find("0.255156") != std::string::npos);
+        bool thickLine = false;
+        for (const auto& line : thickReport.registers.front().extraLines)
+            if (line.rfind("σ(f) = ", 0) == 0) thickLine = true;
+        CHECK(thickLine);
+        // An exact element reports no ± at all.
+        ThickLensInput exact;
+        CHECK(ExperimentReports::thickLens(exact).registers.front().resultValue.find(" ± ") == std::string::npos);
+        CHECK(ExperimentReports::thickLens(exact).registers.front().extraLines.empty());
+        // σ(R₁) as wide as R₁ itself takes the radius through zero, where P → ∞: refused.
+        ThickLensInput singular = thick; singular.sigmaR1 = 10.0;
+        CHECK(ExperimentReports::thickLens(singular).registers.front().resultValue.find(" ± ") == std::string::npos);
+        // A negative σ is an input error, not an uncertainty: the run pauses and says which field.
+        ThickLensInput negative = thick; negative.sigmaR2 = -0.1;
+        const Report pausedBySigma = ExperimentReports::thickLens(negative, paused(thickReport));
+        valid("thickLens (paused by σ)", pausedBySigma);
+        bool namesField = false;
+        for (const auto& issue : pausedBySigma.issues)
+            if (issue.field == FieldIds::sigmaThickLensR2) namesField = true;
+        CHECK(namesField);
+    }
+
     std::cout << "  every experiment reports a headline, valid and paused\n";
 }
 
