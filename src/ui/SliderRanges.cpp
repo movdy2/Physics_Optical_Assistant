@@ -27,6 +27,7 @@ constexpr SliderSpec radiusOfCurvature{0.01, 10.0, 0.001, 3};   // m
 constexpr SliderSpec wavelength{380.0, 780.0, 1.0, 0};          // the visible band, in nm
 constexpr SliderSpec optionalWavelength{0.0, 780.0, 1.0, 0};    // 0 means off, so 0 must stay reachable
 constexpr SliderSpec sigmaWavelength{0.0, 2.0, 0.001, 3};       // nm
+constexpr SliderSpec sigmaSlitWidthSpec{0.0, 0.2, 0.001, 3};     // mm, a slit width measured with a micrometer
 constexpr SliderSpec slitSeparation{0.01, 5.0, 0.001, 3};       // mm
 constexpr SliderSpec screenDistance{0.05, 10.0, 0.01, 2};       // m
 constexpr SliderSpec sigmaSlitGap{0.0, 0.5, 0.001, 3};          // mm, one fringe spacing
@@ -90,6 +91,8 @@ constexpr Entry kTable[] = {
     {FI::sigmaGratingDensity, sigmaGratingDensitySpec},
     {FI::sigmaGratingWavelength, sigmaWavelength},
     {FI::sigmaGratingIncidence, sigmaAngle},
+    {FI::sigmaSlitWidth, sigmaSlitWidthSpec},
+    {FI::sigmaSingleSlitLambda, sigmaWavelength},
 
     // thin film
     {FI::filmSubstrateIndex, refractiveIndex},
