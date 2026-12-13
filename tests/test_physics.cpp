@@ -1017,24 +1017,24 @@ static void testEveryExperimentHasAHeadline() {
         // ∂f/∂R₂ = −0.4994054699, ∂f/∂t = +0.1783590973, all in cm.
         // With σ(n) = 0.01, σ(n₀) = 0.005, σ(R₁) = σ(R₂) = 0.05, σ(t) = 0.02 that gives
         // σ(f) = 0.255156 cm, and f = 10.344828 cm.
-        ThickLensInput thick;
-        thick.sigmaN = 0.01; thick.sigmaNMedium = 0.005;
-        thick.sigmaR1 = 0.05; thick.sigmaR2 = 0.05; thick.sigmaThickness = 0.02;
-        const Report thickReport = ExperimentReports::thickLens(thick);
+        ThickLensInput thickSigma;
+        thickSigma.sigmaN = 0.01; thickSigma.sigmaNMedium = 0.005;
+        thickSigma.sigmaR1 = 0.05; thickSigma.sigmaR2 = 0.05; thickSigma.sigmaThickness = 0.02;
+        const Report thickReport = ExperimentReports::thickLens(thickSigma);
         CHECK(thickReport.registers.front().resultValue.find("0.255156") != std::string::npos);
         bool thickLine = false;
         for (const auto& line : thickReport.registers.front().extraLines)
             if (line.rfind("σ(f) = ", 0) == 0) thickLine = true;
         CHECK(thickLine);
         // An exact element reports no ± at all.
-        ThickLensInput exact;
-        CHECK(ExperimentReports::thickLens(exact).registers.front().resultValue.find(" ± ") == std::string::npos);
-        CHECK(ExperimentReports::thickLens(exact).registers.front().extraLines.empty());
+        ThickLensInput exactElement;
+        CHECK(ExperimentReports::thickLens(exactElement).registers.front().resultValue.find(" ± ") == std::string::npos);
+        CHECK(ExperimentReports::thickLens(exactElement).registers.front().extraLines.empty());
         // σ(R₁) as wide as R₁ itself takes the radius through zero, where P → ∞: refused.
-        ThickLensInput singular = thick; singular.sigmaR1 = 10.0;
+        ThickLensInput singular = thickSigma; singular.sigmaR1 = 10.0;
         CHECK(ExperimentReports::thickLens(singular).registers.front().resultValue.find(" ± ") == std::string::npos);
         // A negative σ is an input error, not an uncertainty: the run pauses and says which field.
-        ThickLensInput negative = thick; negative.sigmaR2 = -0.1;
+        ThickLensInput negative = thickSigma; negative.sigmaR2 = -0.1;
         const Report pausedBySigma = ExperimentReports::thickLens(negative, paused(thickReport));
         valid("thickLens (paused by σ)", pausedBySigma);
         bool namesField = false;
@@ -1068,8 +1068,8 @@ static void testEveryExperimentHasAHeadline() {
         CHECK(fringeRep.report.registers[1].resultValue == "12.6422 fringes ± 0.0272 fringes");
 
         // An exact instrument shows no ± anywhere.
-        MichelsonInput exact;
-        const ModelReport exactRep = WaveExperiments::michelson(exact);
+        MichelsonInput exactInstrument;
+        const ModelReport exactRep = WaveExperiments::michelson(exactInstrument);
         CHECK(exactRep.report.registers.front().resultValue.find(" ± ") == std::string::npos);
         CHECK(exactRep.report.registers.front().extraLines.empty());
 
