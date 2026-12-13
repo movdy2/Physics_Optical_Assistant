@@ -11,7 +11,7 @@ This is a different database from `user_data.sqlite3`:
 
 | | `content.sqlite3` | `user_data.sqlite3` |
 | --- | --- | --- |
-| Holds | The course: 45 formulas, 62 variables, constants, chapters, … | The user: session, notes, preferences |
+| Holds | The course: 47 formulas, 67 variables, constants, chapters, … | The user: session, notes, preferences |
 | Written by the app | Never — opened read-only | Yes (saves) |
 | Touched by app updates | Yes, replaced wholesale | Never |
 | Edited by | Course maintainers, with `sqlite3` | The application UI |
@@ -75,7 +75,7 @@ Rules that keep the application healthy:
   sqlite3 data/content.sqlite3 "PRAGMA application_id = 1346918723; PRAGMA user_version = 2;"
   ```
 - After editing, run the test suite. `tests/test_data.cpp` re-reads the shipped database and
-  checks the counts (7 chapters / 45 formulas / 62 variables / 20 study notes / 10 Study Hub
+  checks the counts (7 chapters / 47 formulas / 67 variables / 20 study notes / 10 Study Hub
   topics / 6 reference topics / 4 scientific keyboard pages), every foreign key, `quick_check`,
   the application id and the schema version, that every formula parses, and that it can be
   solved back from its variables. `tests/test_interaction.cpp` drives the running application
