@@ -170,6 +170,7 @@ protected:
     QString runDescription() const override;
 private:
     UnitField *m_intensity, *m_angle, *m_n1, *m_n2;
+    UnitField *m_sigmaAngle, *m_sigmaN1, *m_sigmaN2;
     QComboBox* m_beam;
     QPushButton *m_presetMalus, *m_presetBrewster;
     bool m_syncing = false;
