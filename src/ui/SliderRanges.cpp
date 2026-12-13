@@ -122,6 +122,11 @@ constexpr Entry kTable[] = {
     {"t", positiveLength},      // thickness
     {"D", positiveLength},      // diameter
     {"do", positiveLength},     // object distance, measured forward from the first surface
+    {FI::sigmaThickLensIndex, sigmaIndex},
+    {FI::sigmaThickLensMedium, sigmaIndex},
+    {FI::sigmaThickLensR1, sigmaLength},
+    {FI::sigmaThickLensR2, sigmaLength},
+    {FI::sigmaThickLensThickness, sigmaLength},
 
     // Michelson
     {FI::michelsonFringeCount, positiveOrder},      // central fringes counted while the mirror moves
