@@ -22,6 +22,12 @@ public:
     /// `engine` must outlive the manager (it owns the Formula objects we point to).
     FormulaManager(const FormulaEngine& engine, std::vector<Chapter> chapters);
 
+    /// Extra text a formula can be found by, keyed by formula id - the Arabic name, in practice.
+    /// Search indexes `name` and `id`, which are English, so without this a student typing the
+    /// Arabic name of a formula gets "no formulas match". Core stays free of Qt and of the catalog;
+    /// the caller that has both (App) hands the translations in.
+    void setSearchAliases(std::map<std::string, std::string> aliases);
+
     /// Chapters in course order.
     const std::vector<Chapter>& chapters() const { return m_chapters; }
     std::string chapterTitle(const std::string& chapterId) const;
@@ -40,11 +46,15 @@ public:
     /// Lower-case, '_' -> ' ', single spaces. Used for matching.
     static std::string normalize(const std::string& text);
 
+    /// Removes the Arabic marks that readers treat as optional, so «أبيه» and «ابيه» match.
+    static std::string foldArabic(const std::string& text);
+
 private:
     int chapterOrder(const std::string& chapterId) const;
 
     const FormulaEngine& m_engine;
     std::vector<Chapter> m_chapters;
+    std::map<std::string, std::string> m_aliases;
 };
 
 } // namespace phy104
