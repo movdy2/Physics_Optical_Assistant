@@ -1590,6 +1590,39 @@ int main() {
         });
         CHECK(!bothSides.valid && near(bothSides.value, 1.0));
 
+        // ---- the domain guard: a first-order derivative is only meaningful where the model is smooth.
+        // The measured defect: dᵢ = 1/(1/f − 1/dₒ) is nearly flat in f far from the focus and singular
+        // at f = dₒ, so σ(f) = 1e7 cm used to return dᵢ = 60 cm ± 90 cm - a ±150 % uncertainty on a
+        // quantity that barely depends on f. Nothing about the *result* looks wrong; only the input
+        // range says so, which is why the caller names it.
+        const auto imagingModel = [](const std::vector<double>& v) {
+            const double denominator = 1.0 / v[0] - 1.0 / v[1];
+            return std::fabs(denominator) > 1e-15 ? 1.0 / denominator : std::numeric_limits<double>::quiet_NaN();
+        };
+        const auto imagingDomain = [](const std::vector<double>& v, const std::vector<double>& s) {
+            if (v[1] - s[1] <= 0.0) return false;                        // dₒ would not stay positive
+            const double reach = std::max(s[0], s[1]);
+            if (std::fabs(v[0] - v[1]) <= reach) return false;           // f's range reaches f = dₒ
+            return true;
+        };
+        const auto unguarded = propagateUncertainty({20.0, 30.0}, {1e7, 0.0}, imagingModel);
+        CHECK(unguarded.valid && near(unguarded.value, 60.0) && unguarded.standardUncertainty > 80.0);   // the defect, as it was
+        const auto guarded = propagateUncertainty({20.0, 30.0}, {1e7, 0.0}, imagingModel, imagingDomain);
+        CHECK(!guarded.valid);                                                              // σ is refused, not reported
+        // An ordinary σ is untouched by the guard: same number to the last bit, so adding it cannot
+        // quietly shift every result that was already right.
+        const auto plainOrdinary = propagateUncertainty({20.0, 30.0}, {0.1, 0.1}, imagingModel);
+        const auto guardedOrdinary = propagateUncertainty({20.0, 30.0}, {0.1, 0.1}, imagingModel, imagingDomain);
+        CHECK(guardedOrdinary.valid && guardedOrdinary.standardUncertainty == plainOrdinary.standardUncertainty);
+        // A σ large enough to push dₒ negative is refused for the same reason.
+        CHECK(!propagateUncertainty({20.0, 30.0}, {0.0, 1e3}, imagingModel, imagingDomain).valid);
+        // The guard is opt-in, so an input that may legitimately be negative is unaffected without one.
+        const auto signedInput = propagateUncertainty({-3.0}, {0.5}, [](const std::vector<double>& x) { return x[0] * x[0]; });
+        CHECK(signedInput.valid && near(signedInput.value, 9.0) && near(signedInput.standardUncertainty, 3.0));
+        // It also applies to the nominal value: an input already outside its domain is not propagated.
+        CHECK(!propagateUncertainty({-3.0}, {0.5}, [](const std::vector<double>& x) { return x[0] * x[0]; },
+                                    [](const std::vector<double>& v, const std::vector<double>&) { return v[0] > 0.0; }).valid);
+
         const WeightedLinearFit fit = weightedLinearFit({0, 1, 2, 3}, {1.02, 2.98, 5.03, 6.99}, {0.1, 0.1, 0.1, 0.1});
         CHECK(fit.ok && near(fit.slope, 2.0, 0.03) && near(fit.intercept, 1.0, 0.03));
         CHECK(fit.slopeUncertainty > 0.0 && fit.interceptUncertainty > 0.0);

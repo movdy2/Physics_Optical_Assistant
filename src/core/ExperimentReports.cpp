@@ -38,6 +38,22 @@ bool anyUncertainty(std::initializer_list<double> values) {
     return std::any_of(values.begin(), values.end(), [](double value) { return value > 0.0; });
 }
 
+/// The imaging model, dᵢ = 1/(1/f − 1/dₒ), is the one that made the case for a domain check: far from
+/// the focus dᵢ is almost independent of f, so a first-order σ there is not a small correction but a
+/// statement about a region the model does not describe. With σ(f) = 1e7 cm the old code reported
+/// `dᵢ = 60.0000 cm ± 90.0001 cm`, which is arithmetic done correctly on an input that has no business
+/// being propagated. Refusing the estimate is the honest answer; the report then omits the ± line
+/// rather than printing a number that invites a student to write down ±150 %.
+///
+/// f is a signed focal length (a diverging lens has f < 0), so the domain is not "positive": it is
+/// "away from the two singularities". dₒ is an object distance and must stay positive.
+bool imagingInputsInDomain(const std::vector<double>& v, const std::vector<double>& s) {
+    if (v[1] - s[1] <= 0.0) return false;                        // dₒ's range reaches 0
+    const double reach = std::max(s[0], s[1]);
+    if (std::fabs(v[0] - v[1]) <= reach) return false;           // f's range reaches f = dₒ, where dᵢ → ∞
+    return true;
+}
+
 std::string ordinal(int m) {
     switch (m) {
     case 0: return "CENTRAL MAXIMUM";
@@ -478,15 +494,16 @@ Report imaging(const ImagingInput& in, const ReportContext& ctx) {
     const auto imageDistanceEstimate = propagateUncertainty({in.f, in.s}, {in.sigmaF, in.sigmaS}, [](const std::vector<double>& v) {
         const double denominator = 1.0 / v[0] - 1.0 / v[1];
         return std::fabs(denominator) > 1e-15 ? 1.0 / denominator : std::numeric_limits<double>::quiet_NaN();
-    });
+    }, imagingInputsInDomain);
     const auto magnificationEstimate = propagateUncertainty({in.f, in.s}, {in.sigmaF, in.sigmaS}, [](const std::vector<double>& v) {
         const double denominator = 1.0 / v[0] - 1.0 / v[1];
         return std::fabs(denominator) > 1e-15 ? -1.0 / (denominator * v[1]) : std::numeric_limits<double>::quiet_NaN();
-    });
+    }, imagingInputsInDomain);
+    // hₒ is not in the domain test: it is a scale factor, so any finite value is meaningful for it.
     const auto heightEstimate = propagateUncertainty(values, sigmas, [](const std::vector<double>& v) {
         const double denominator = 1.0 / v[0] - 1.0 / v[1];
         return std::fabs(denominator) > 1e-15 ? -v[2] / (denominator * v[1]) : std::numeric_limits<double>::quiet_NaN();
-    });
+    }, imagingInputsInDomain);
     const bool uncertain = anyUncertainty({in.sigmaF, in.sigmaS, in.sigmaH});
     Report rep;
     LcdRegister r1;
@@ -584,11 +601,11 @@ DataSeries imagingSweep(const ImagingInput& in) {
         const auto diError = propagateUncertainty({in.f, so}, {in.sigmaF, in.sigmaS}, [](const std::vector<double>& v) {
             const double denominator = 1.0 / v[0] - 1.0 / v[1];
             return std::fabs(denominator) > 1e-15 ? 1.0 / denominator : kNaN;
-        });
+        }, imagingInputsInDomain);
         const auto mError = propagateUncertainty({in.f, so}, {in.sigmaF, in.sigmaS}, [](const std::vector<double>& v) {
             const double denominator = 1.0 / v[0] - 1.0 / v[1];
             return std::fabs(denominator) > 1e-15 ? -1.0 / (denominator * v[1]) : kNaN;
-        });
+        }, imagingInputsInDomain);
         s.rows.push_back({so, img.atInfinity ? kNaN : img.imageDistance, img.atInfinity ? kNaN : img.magnification,
                           img.atInfinity || !diError.valid ? kNaN : diError.standardUncertainty,
                           img.atInfinity || !mError.valid ? kNaN : mError.standardUncertainty});
@@ -598,7 +615,7 @@ DataSeries imagingSweep(const ImagingInput& in) {
         const auto diError = propagateUncertainty({in.f, in.s}, {in.sigmaF, in.sigmaS}, [](const std::vector<double>& v) {
             const double denominator = 1.0 / v[0] - 1.0 / v[1];
             return std::fabs(denominator) > 1e-15 ? 1.0 / denominator : kNaN;
-        });
+        }, imagingInputsInDomain);
         if (diError.valid) s.analysis.emplace_back("Current image distance dᵢ", measured(current.imageDistance, diError.standardUncertainty, "cm"));
     }
     return s;
