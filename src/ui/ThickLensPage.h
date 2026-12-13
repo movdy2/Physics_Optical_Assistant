@@ -23,6 +23,7 @@ private:
     void updateFigures();
 
     UnitField *m_n, *m_nMedium, *m_r1, *m_r2, *m_thickness, *m_diameter, *m_object;
+    UnitField *m_sigmaN = nullptr, *m_sigmaNMedium = nullptr, *m_sigmaR1 = nullptr, *m_sigmaR2 = nullptr, *m_sigmaThickness = nullptr;
     QComboBox* m_type = nullptr;
     QLabel* m_typeLabel = nullptr;
     ModeTabs* m_tabs = nullptr;
