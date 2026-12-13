@@ -171,6 +171,11 @@ QWidget* labeled(const QString& label, QWidget* field) {
         const QString unit = unitField->property("accessibleUnitText").toString();
         const QString spoken = unit.isEmpty() ? label : label + QStringLiteral(" · ") + unit;
         unitField->edit()->setAccessibleName(spoken);
+        // The caption key travels with the edit, not only with the frame around it: the language walk
+        // visits the edit, and without a key there it would have to treat the composed name as a key
+        // of its own ("σ(λ) · nm"), which no source writes.
+        unitField->edit()->setProperty("accessibleNameSourceKey", label);
+        unitField->edit()->setProperty("accessibleUnitText", unit);
         unitField->setLabel(label);
         cap->setBuddy(unitField->edit());
     } else {
