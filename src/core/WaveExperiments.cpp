@@ -1118,6 +1118,9 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     if (!std::isfinite(in.angleDeg) || in.angleDeg < 0 || in.angleDeg > 90) issues.push_back({FieldIds::relativeAngle, "Enter 0° ≤ θ ≤ 90°.", "θ"});
     if (!std::isfinite(in.n1) || in.n1 <= 0) issues.push_back({FieldIds::refractiveIndex1, "Enter n₁ > 0.", "n₁"});
     if (!std::isfinite(in.n2) || in.n2 <= 0) issues.push_back({FieldIds::refractiveIndex2, "Enter n₂ > 0.", "n₂"});
+    if (!std::isfinite(in.sigmaAngleDeg) || in.sigmaAngleDeg < 0) issues.push_back({FieldIds::sigmaPolarAngle, "Enter σ(θ) ≥ 0°.", "σ(θ)"});
+    if (!std::isfinite(in.sigmaN1) || in.sigmaN1 < 0) issues.push_back({FieldIds::sigmaPolarIndex1, "Enter σ(n₁) ≥ 0.", "σ(n₁)"});
+    if (!std::isfinite(in.sigmaN2) || in.sigmaN2 < 0) issues.push_back({FieldIds::sigmaPolarIndex2, "Enter σ(n₂) ≥ 0.", "σ(n₂)"});
     const std::string guardText = "Require Iᵢₙ ≥ 0 and n₁, n₂ > 0. Brewster assumes transparent, nonmagnetic media.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues, {std::string("Iᵢₙ = ") + describe(in.incidentIntensity) + std::string(" W/m²   θ = ") + describe(in.angleDeg) + "°", std::string("n₁ = ") + describe(in.n1) + std::string("   n₂ = ") + describe(in.n2), std::string("ACTION: ") + issues.front().message},
@@ -1127,6 +1130,34 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     const double c2 = std::pow(std::cos(in.angleDeg * kDeg), 2);
     const double out2 = i0 * c2 < 1e-12 ? 0.0 : i0 * c2;   // clamp tiny floating-point residual at θ = 90°
     const double brewster = std::atan(in.n2 / in.n1) / kDeg;
+
+    // Malus' law is I = I₀ cos²θ, so σ(I) = I₀·|sin 2θ|·σθ (radians). θ is bounded to the guarded
+    // [0°, 90°] range, so a σ larger than the distance to either end has no meaning: outside that
+    // window the analyser angle is not something the model describes, and the estimate is refused
+    // rather than clamped to an endpoint whose derivative is zero.
+    const UncertainEstimate analyzerEstimate = in.sigmaAngleDeg > 0.0
+        ? propagateUncertainty({in.angleDeg}, {in.sigmaAngleDeg},
+                               [i0](const std::vector<double>& v) {
+                                   return i0 * std::pow(std::cos(v[0] * kDeg), 2);
+                               },
+                               [](const std::vector<double>& v, const std::vector<double>& s) {
+                                   return v[0] - s[0] >= 0.0 && v[0] + s[0] <= 90.0;
+                               })
+        : UncertainEstimate{};
+
+    // Brewster's angle is atan(n₂/n₁), which only needs both indices positive. Their ranges have to
+    // stay positive: a σ that reaches zero takes the model through its singular point at n₁ = 0.
+    const bool anyIndexSigma = in.sigmaN1 > 0.0 || in.sigmaN2 > 0.0;
+    const UncertainEstimate brewsterEstimate = anyIndexSigma
+        ? propagateUncertainty({in.n1, in.n2}, {in.sigmaN1, in.sigmaN2},
+                               [](const std::vector<double>& v) {
+                                   return v[0] > 0.0 && v[1] > 0.0 ? std::atan(v[1] / v[0]) / kDeg
+                                                                   : std::numeric_limits<double>::quiet_NaN();
+                               },
+                               [](const std::vector<double>& v, const std::vector<double>& s) {
+                                   return v[0] - s[0] > 0.0 && v[1] - s[1] > 0.0;
+                               })
+        : UncertainEstimate{};
     auto medium = [](double n) { return std::fabs(n - 1.0) < 1e-6 ? "AIR" : std::fabs(n - 1.5) < 1e-6 ? "GLASS" : std::fabs(n - 1.333) < 1e-3 ? "WATER" : "MEDIUM"; };
 
     ModelReport out;
@@ -1155,6 +1186,10 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
                    "reflected and refracted rays are perpendicular"};
         a.resultLabel = "INCIDENCE FROM NORMAL";
         a.resultValue = fx(brewster) + "°";
+        if (brewsterEstimate.valid) {
+            a.resultValue += std::string(" ± ") + num(brewsterEstimate.standardUncertainty) + "°";
+            a.extraLines.push_back(std::string("σ(θB) = ") + num(brewsterEstimate.standardUncertainty) + "° (1σ)");
+        }
         LcdRegister b;
         b.title = "FRESNEL AT θB";
         b.lines = {std::string("R_p = ") + fx(rpB) + "   (p-polarized, no reflection)",
@@ -1167,6 +1202,7 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
         rep.notices = {interpretation(std::string("At θB the reflected beam is purely s-polarized: R_p falls to ") + fx(rpB) + std::string(" while R_s stays at ") + fx(rsB) + std::string(", so ") + NF::general((rsB + rpB) / 2 * 100, 3) + std::string("% of an unpolarized beam is reflected. The refracted ray leaves at 90° − θB = ") + fx(thR / kDeg) + "°."),
                        guard(guardText)};
         rep.headline = std::string("θB = ") + fx(brewster) + std::string("° · R_p = ") + fx(rpB);
+        if (brewsterEstimate.valid) rep.headline += std::string(" · σ(θB) = ") + num(brewsterEstimate.standardUncertainty) + "°";
         rep.retained = retained({std::string("n₁ = ") + num(in.n1) + std::string(" · n₂ = ") + num(in.n2), std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + " W/m²"},
                                 "RETAINED BREWSTER ANGLE", a.resultValue);
         rep.parameters = {{"n₁", num(in.n1)}, {"n₂", num(in.n2)}, {"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"mode", "brewster"}};
@@ -1192,6 +1228,10 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     a.lines = {in.unpolarized ? std::string("I₀ = Iᵢₙ / 2 = ") + num(i0) + " W/m²" : std::string("I₀ = Iᵢₙ = ") + num(i0) + " W/m²", "I = I₀ cos²θ", std::string("  = ") + num(i0) + std::string(" × cos²(") + num(in.angleDeg) + "°)", std::string("  = ") + num(i0) + std::string(" × ") + fx(c2)};
     a.resultLabel = "ANALYZER OUTPUT";
     a.resultValue = fx(out2) + " W/m²";
+    if (analyzerEstimate.valid) {
+        a.resultValue += std::string(" ± ") + num(analyzerEstimate.standardUncertainty);
+        a.extraLines.push_back(std::string("σ(I) = ") + num(analyzerEstimate.standardUncertainty) + " W/m² (1σ)");
+    }
     LcdRegister b;
     b.title = std::string("BREWSTER / ") + medium(in.n1) + std::string(" → ") + medium(in.n2);
     b.lines = {"tan θB = n₂ / n₁", std::string("θB = atan(") + NF::fixed(in.n2, 1) + std::string(" / ") + NF::fixed(in.n1, 1) + ")"};
@@ -1201,6 +1241,7 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     const double passed = c2 * 100, ofOriginal = in.incidentIntensity > 0 ? out2 / in.incidentIntensity * 100 : 0;
     rep.notices = {interpretation(std::string("The analyzer passes ") + NF::general(passed, 4) + std::string("% of I₀, or ") + NF::general(ofOriginal, 4) + "% of the original beam. At θB the reflected beam is purely s-polarized for an ideal dielectric."), guard(guardText)};
     rep.headline = std::string("I = ") + fx(out2) + " W/m²";
+    if (analyzerEstimate.valid) rep.headline += std::string(" ± ") + num(analyzerEstimate.standardUncertainty);
     rep.retained = retained({std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + std::string(" W/m² · θ = ") + NF::fixed(in.angleDeg, 2) + "°"}, "RETAINED ANALYZER OUTPUT", a.resultValue);
     rep.parameters = {{"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"θ", num(in.angleDeg) + " °"}, {"n₁", num(in.n1)}, {"n₂", num(in.n2)},
                       {"Beam", in.unpolarized ? "Unpolarized" : "Polarized"}, {"mode", "malus"}};
