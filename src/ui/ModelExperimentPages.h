@@ -134,6 +134,7 @@ protected:
 private:
     UnitField *m_density, *m_lambda, *m_lambda2, *m_order, *m_slits;
     UnitField *m_sigmaDensity, *m_sigmaLambda, *m_sigmaIncidence;   // 1σ on N, λ and θᵢ
+    UnitField *m_sigmaResDensity, *m_sigmaResLambda;                // 1σ on the Resolution tab's N and λ
     QComboBox* m_incidence;
     QPushButton *m_presetStandard, *m_presetHighDensity, *m_presetResolution;
     bool m_syncing = false;

@@ -898,6 +898,19 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_sigmaIncidence->setToolTip("Standard uncertainty (1σ) on the incidence angle in degrees.");
     for (auto* field : {m_sigmaDensity, m_sigmaLambda, m_sigmaIncidence})
         connect(field, &UnitField::edited, this, [this] { apply(false); });
+    // The Resolution tab reports δλ = λ/(mM) and FSR = λ/m, and neither depends on the incidence angle, so
+    // it gets its own pair rather than borrowing the Transmission tab's. N is here because the density is
+    // the one measured quantity behind M = B/d; m and M themselves are counts and stay exact.
+    m_sigmaResDensity = new UnitField; m_sigmaResLambda = new UnitField("nm");
+    m_sigmaResDensity->setObjectName(FieldIds::sigmaGratingResolutionDensity);
+    m_sigmaResLambda->setObjectName(FieldIds::sigmaGratingResolutionLambda);
+    bind(QString::fromLatin1(FieldIds::sigmaGratingResolutionDensity), m_sigmaResDensity);
+    bind(QString::fromLatin1(FieldIds::sigmaGratingResolutionLambda), m_sigmaResLambda);
+    for (UnitField* sigma : {m_sigmaResDensity, m_sigmaResLambda})
+        sigma->setToolTip("Standard uncertainty (1σ) on this measurement. Enter 0 to treat it as exact.");
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(N) res.", m_sigmaResDensity}, {"σ(λ) res.", m_sigmaResLambda}}));
+    for (UnitField* field : {m_sigmaResDensity, m_sigmaResLambda})
+        connect(field, &UnitField::edited, this, [this] { apply(false); });
     m_canvas = new GratingCanvas;
     build("Grating / angular observation screen", m_canvas, "Diffracted intensity vs angle", "N is line density, not slit count. Transmission: intensity fan. Orders: every peak with its angle. Resolution: R = m·M — raise M to split closer lines.");
     auto* gratingHelpBtn = helpButton(this, "How to use — Diffraction Grating",
@@ -911,8 +924,14 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     reset();
 }
 ModelReport GratingPage::compute(const ReportContext& ctx) {
-    if (m_tabs->current() == 2)                                        // the third tab: R = mN, δλ and the FSR
-        return WE::gratingResolution({m_density->value(), m_lambda->value(), std::max(1.0, m_order->value()), m_slits->value()}, ctx);
+    if (m_tabs->current() == 2) {                                      // the third tab: R = mN, δλ and the FSR
+        GratingResolutionInput res;
+        res.linesPerCm = m_density->value(); res.lambdaNm = m_lambda->value();
+        res.order = std::max(1.0, m_order->value()); res.slits = m_slits->value();
+        res.sigmaLinesPerCm = m_sigmaResDensity->value();
+        res.sigmaLambdaNm = m_sigmaResLambda->value();
+        return WE::gratingResolution(res, ctx);
+    }
     return WE::grating({m_density->value(), m_lambda->value(), m_lambda2->value(), m_order->value(), m_slits->value(),
                         m_incidence->currentData().toDouble(),
                         m_sigmaDensity->value(), m_sigmaLambda->value(), m_sigmaIncidence->value(),
@@ -930,7 +949,8 @@ void GratingPage::updateCanvas() {
             tab == 2 ? "Single line and a just-resolved pair" : orders ? "Order angles and where every peak sits" : "Diffracted intensity vs angle");
 }
 void GratingPage::resetFields() { m_density->setValue(5000, 0); m_lambda->setValue(600, 2); m_lambda2->setValue(0.0, 2); m_order->setValue(1, 0); m_slits->setValue(20, 0); m_incidence->setCurrentIndex(0);
-    m_sigmaDensity->setValue(0.0, 4); m_sigmaLambda->setValue(0.0, 4); m_sigmaIncidence->setValue(0.0, 4); m_tabs->setCurrent(0); }
+    m_sigmaDensity->setValue(0.0, 4); m_sigmaLambda->setValue(0.0, 4); m_sigmaIncidence->setValue(0.0, 4);
+    m_sigmaResDensity->setValue(0.0, 4); m_sigmaResLambda->setValue(0.0, 4); m_tabs->setCurrent(0); }
 QString GratingPage::runDescription() const {
     const int tab = m_tabs->current();
     return QString("%1 %2 · N %3 /cm · λ₁ %4 nm · λ₂ %5 nm · %6").arg(LanguageManager::instance().text("order"),

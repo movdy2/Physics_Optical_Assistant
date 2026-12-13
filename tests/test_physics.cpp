@@ -1092,6 +1092,52 @@ static void testEveryExperimentHasAHeadline() {
         CHECK(namesField);
     }
 
+    {
+        // Grating resolving power. δλ = λ/(mM) and FSR = λ/m are linear in λ, so the 1σ is the closed
+        // form rather than a finite difference: ∂δλ/∂λ = 1/(mM) and ∂FSR/∂λ = 1/m, and neither depends
+        // on the line density N at all. At the defaults (N = 5000 lines/cm, λ = 600 nm, m = 1, M = 120)
+        // δλ = 5 nm and FSR = 600 nm; with σ(λ) = 1 nm that gives σ(δλ) = 1/120 = 0.008333 nm and
+        // σ(FSR) = 1 nm exactly.
+        GratingResolutionInput res;
+        res.sigmaLambdaNm = 1.0;
+        const ModelReport resRep = WaveExperiments::gratingResolution(res);
+        // The whole value-and-σ string, so a wrong centre value fails as well as a wrong σ.
+        CHECK(resRep.report.registers[0].resultValue == "5 nm ± 0.00833 nm");
+        CHECK(resRep.report.registers[1].resultValue == "600 nm ± 1 nm");
+        bool gapLine = false, fsrLine = false;
+        for (const auto& line : resRep.report.registers[0].extraLines)
+            if (line.rfind("σ(δλ) = ", 0) == 0) gapLine = true;
+        for (const auto& line : resRep.report.registers[1].extraLines)
+            if (line.rfind("σ(FSR) = ", 0) == 0) fsrLine = true;
+        CHECK(gapLine);
+        CHECK(fsrLine);
+
+        // A σ on the line density alone leaves both numbers untouched - δλ and FSR do not depend on N -
+        // so the report must show no ± rather than "± 0", which would claim a precision it never had.
+        GratingResolutionInput densityOnly;
+        densityOnly.sigmaLinesPerCm = 50.0;
+        const ModelReport bareRep = WaveExperiments::gratingResolution(densityOnly);
+        CHECK(bareRep.report.registers[0].resultValue.find(" ± ") == std::string::npos);
+        CHECK(bareRep.report.registers[1].resultValue.find(" ± ") == std::string::npos);
+        CHECK(bareRep.report.registers[0].extraLines.empty());
+        CHECK(bareRep.report.registers[1].extraLines.empty());
+
+        // A σ(λ) as wide as λ itself reaches zero, where both closed forms are undefined: refused,
+        // not reported.
+        GratingResolutionInput singular;
+        singular.sigmaLambdaNm = 600.0;
+        CHECK(WaveExperiments::gratingResolution(singular).report.registers[0].resultValue.find(" ± ") == std::string::npos);
+        // A negative σ is an input error, not an uncertainty: the run pauses and names the field.
+        GratingResolutionInput negative;
+        negative.sigmaLambdaNm = -1.0;
+        const ModelReport pausedBySigma = WaveExperiments::gratingResolution(negative, paused(resRep.report));
+        valid("grating resolution (paused by σ)", pausedBySigma.report);
+        bool namesField = false;
+        for (const auto& issue : pausedBySigma.report.issues)
+            if (issue.field == FieldIds::sigmaGratingResolutionLambda) namesField = true;
+        CHECK(namesField);
+    }
+
     std::cout << "  every experiment reports a headline, valid and paused\n";
 }
 
