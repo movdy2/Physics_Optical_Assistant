@@ -71,5 +71,9 @@ inline constexpr char michelsonCoherenceLength[] = "cohLengthMichelson";
 inline constexpr char michelsonTiltMrad[] = "tiltMichelson";
 inline constexpr char michelsonPlateThickness[] = "plateThicknessMichelson";
 inline constexpr char michelsonPlateIndex[] = "plateIndexMichelson";
+inline constexpr char sigmaMichelsonLambda[] = "sigmaMichelsonLambda";
+inline constexpr char sigmaMichelsonDisplacement[] = "sigmaMichelsonD";
+inline constexpr char sigmaMichelsonIndex[] = "sigmaMichelsonN";
+inline constexpr char sigmaMichelsonFringeCount[] = "sigmaMichelsonNfringe";
 
 } // namespace phy104::FieldIds

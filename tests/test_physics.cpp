@@ -1043,6 +1043,55 @@ static void testEveryExperimentHasAHeadline() {
         CHECK(namesField);
     }
 
+    {
+        // Michelson. Each reported number is a closed form in the measured inputs, and the σ is pinned
+        // against the partials of that form (written out here) rather than against the code's output.
+        // ΔN = 2000·n·Δx/λ, so ∂ΔN/∂λ = −2000nΔx/λ², ∂ΔN/∂Δx = 2000n/λ, ∂ΔN/∂n = 2000Δx/λ fringes.
+        MichelsonInput mic;
+        mic.sigmaLambdaNm = 0.5; mic.sigmaDisplacementUm = 0.01; mic.sigmaIndex = 0.002;
+        // At λ = 632.8 nm, Δx = 0.75 µm, n = 1: the partials are −0.003745918447, 3.160556258 and
+        // 2.370417193 fringes per unit, giving σ(ΔN) = 0.03201398246 fringes.
+        const ModelReport micRep = WaveExperiments::michelson(mic);
+        CHECK(micRep.report.registers.front().resultValue.find("0.032014") != std::string::npos);
+        bool shiftLine = false;
+        for (const auto& line : micRep.report.registers.front().extraLines)
+            if (line.rfind("σ(ΔN) = ", 0) == 0) shiftLine = true;
+        CHECK(shiftLine);
+
+        // Fringe tab: spacing λ/(2n) gets σ = 0.6803938859 nm and the ±2 µm count 2n·4000/λ gets
+        // σ = 0.02718613343 fringes from the same two inputs.
+        MichelsonInput fringeTab = mic; fringeTab.fringes = true;
+        const ModelReport fringeRep = WaveExperiments::michelson(fringeTab);
+        // The whole value-and-σ string, so a wrong centre value fails too: 316.4000 nm spacing
+        // (λ/2n = 632.8/2) and 12.6422 fringes across ±2 µm (800/(λ/1000)).
+        CHECK(fringeRep.report.registers[0].resultValue == "316.4000 nm ± 0.6804 nm");
+        CHECK(fringeRep.report.registers[1].resultValue == "12.6422 fringes ± 0.0272 fringes");
+
+        // An exact instrument shows no ± anywhere.
+        MichelsonInput exact;
+        const ModelReport exactRep = WaveExperiments::michelson(exact);
+        CHECK(exactRep.report.registers.front().resultValue.find(" ± ") == std::string::npos);
+        CHECK(exactRep.report.registers.front().extraLines.empty());
+
+        // Wavelength mode solves λ = 2000d/N, a different function; a σ that reaches λ = 0 is refused.
+        MichelsonInput solved = mic;
+        solved.wavelengthMode = true; solved.solveFor = 0;
+        solved.sigmaLambdaNm = 0.0; solved.sigmaFringeCount = 0.001;
+        // ∂λ/∂d = 2000/N, ∂λ/∂N = −2000d/N²; d = 0.75 µm, N = 2.3704 → λ = 632.8046 nm, σ = 8.441617 nm.
+        const ModelReport solvedRep = WaveExperiments::michelson(solved);
+        CHECK(solvedRep.report.registers.front().resultValue == "632.8046 nm ± 8.4416 nm");
+        MichelsonInput singular = mic; singular.sigmaLambdaNm = 632.8;    // λ − σ reaches zero
+        CHECK(WaveExperiments::michelson(singular).report.registers.front().resultValue.find(" ± ") == std::string::npos);
+        // A negative σ is an input error: the run pauses and names the field.
+        MichelsonInput negative = mic; negative.sigmaIndex = -0.1;
+        const ModelReport pausedBySigma = WaveExperiments::michelson(negative, paused(micRep.report));
+        valid("michelson (paused by σ)", pausedBySigma.report);
+        bool namesField = false;
+        for (const auto& issue : pausedBySigma.report.issues)
+            if (issue.field == FieldIds::sigmaMichelsonIndex) namesField = true;
+        CHECK(namesField);
+    }
+
     std::cout << "  every experiment reports a headline, valid and paused\n";
 }
 

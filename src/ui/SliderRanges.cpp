@@ -135,6 +135,10 @@ constexpr Entry kTable[] = {
     // underneath would be a second control for the same value.
     {FI::michelsonViewAngle, viewingAngle},
     {FI::michelsonCoherenceLength, mirrorTravel},
+    {FI::sigmaMichelsonLambda, sigmaWavelength},
+    {FI::sigmaMichelsonDisplacement, sigmaLength},
+    {FI::sigmaMichelsonIndex, sigmaIndex},
+    {FI::sigmaMichelsonFringeCount, sigmaIndex},
     {FI::michelsonPlateThickness, mirrorTravel},
     {FI::michelsonPlateIndex, refractiveIndex},
     {FI::michelsonTiltMrad, tilt},
