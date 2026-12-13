@@ -513,9 +513,24 @@ void LanguageManager::translateWidget(QWidget* widget) {
         for (const QString& part : accessibleParts) translated << text(part);
         widget->setAccessibleName(translated.join(QStringLiteral(" / ")));
     } else {
-        update(widget, "accessibleName", widget->accessibleName(), [widget](const QString& v) { widget->setAccessibleName(v); });
+        // A field's unit is part of its spoken name but is never part of its caption key. It is appended
+        // after the caption is looked up, and a widget that carries one skips the generic name walk
+        // entirely: that walk treats the *current* name as a key, so "σ(λ) · nm" would be looked up as
+        // one string - a key no source writes, which both drops the unit and reports 26 labels as
+        // untranslated in the Arabic interface. The caption alone is the key; the symbol is placed.
+        const QString spokenUnit = widget->property("accessibleUnitText").toString();
         const QString accessibleSource = widget->property("accessibleNameSourceKey").toString();
-        if (!accessibleSource.isEmpty()) widget->setAccessibleName(text(accessibleSource));
+        const auto withUnit = [&spokenUnit](const QString& caption) {
+            return spokenUnit.isEmpty() ? caption : caption + QStringLiteral(" · ") + spokenUnit;
+        };
+        if (!spokenUnit.isEmpty()) {
+            // `labeled()` puts the caption key on the edit itself, so this is the key and never a
+            // composed name. An empty key leaves the name alone rather than looking at its own output.
+            if (!accessibleSource.isEmpty()) widget->setAccessibleName(withUnit(text(accessibleSource)));
+        } else {
+            update(widget, "accessibleName", widget->accessibleName(), [widget](const QString& v) { widget->setAccessibleName(v); });
+            if (!accessibleSource.isEmpty()) widget->setAccessibleName(text(accessibleSource));
+        }
     }
 
     if (auto* edit = qobject_cast<QLineEdit*>(widget))
