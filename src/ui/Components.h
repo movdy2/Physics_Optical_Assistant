@@ -108,6 +108,10 @@ private:
     /// is the only thing a screen reader announces for the box, and setError() used to change the
     /// border and the text under the field only - so an invalid field and a valid one sounded alike.
     QString m_label;
+    /// The unit symbol this field measures in ("nm", "lines/cm"), kept untranslated. It is spoken as
+    /// part of the accessible name: the caption alone does not say whether the box wants nanometres or
+    /// micrometres, and every uncertainty field carries a caption like "σ(λ)".
+    QString m_unitText;
     double m_step = 1.0;
     int m_decimals = 4;
 };
