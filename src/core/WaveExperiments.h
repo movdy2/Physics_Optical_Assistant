@@ -113,7 +113,12 @@ struct SingleSlitInput{ double widthMm = 0.1, lambdaNm = 500, screenM = 1.0;
 /// `slitWidthMm > 0` adds the single-slit envelope  sinc²(π a sin θ / λ)  to the N-slit interference pattern.
 struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order = 1, slits = 120; double slitWidthMm = 0.0; };
 /// `brewster` is the second tab: the interface at θB with the Fresnel reflectances instead of Malus' law.
-struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, n1 = 1.0, n2 = 1.5; bool unpolarized = true; bool brewster = false; };
+struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, n1 = 1.0, n2 = 1.5;
+                          /// Independent 1σ measurement uncertainties; 0 means "exact". σ(θ) propagates
+                          /// to the analyzer output on the Malus tab, and σ(n₁)/σ(n₂) to the Brewster
+                          /// angle; each tab reports the one its own number depends on.
+                          double sigmaAngleDeg = 0.0, sigmaN1 = 0.0, sigmaN2 = 0.0;
+                          bool unpolarized = true; bool brewster = false; };
 
 namespace WaveExperiments {
 
