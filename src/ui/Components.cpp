@@ -166,7 +166,11 @@ QWidget* labeled(const QString& label, QWidget* field) {
     cap->setObjectName("fieldLabel");
     field->setAccessibleName(label);
     if (auto* unitField = qobject_cast<UnitField*>(field)) {
-        unitField->edit()->setAccessibleName(label);
+        // Caption and unit together, so the name is complete before the first apply() runs; setError()
+        // rebuilds it afterwards with the same composition. A field with no unit keeps the bare caption.
+        const QString unit = unitField->property("accessibleUnitText").toString();
+        const QString spoken = unit.isEmpty() ? label : label + QStringLiteral(" · ") + unit;
+        unitField->edit()->setAccessibleName(spoken);
         unitField->setLabel(label);
         cap->setBuddy(unitField->edit());
     } else {
@@ -262,6 +266,14 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     m_arrows = form.spinnerControls;
     m_pasteBtn = form.pasteButton;
     m_unit->setText(unit);
+    // The unit is drawn beside the box but was never spoken: the accessible name is the caption alone,
+    // so a screen reader read "σ(λ)" for a field measured in nm and the same words for one in µm. A
+    // sighted reader takes the unit from the label to the right; the spoken name has to carry it too, or
+    // the one number that matters most - the one with an uncertainty attached - is the ambiguous one.
+    // The symbol is kept untranslated in the member and on the widget: `labeled()` reads the property to
+    // build the name, and `setError()` rebuilds it from the member after a language walk.
+    m_unitText = unit;
+    m_edit->setProperty("accessibleUnitText", unit);
 
     m_edit->installEventFilter(this);
     installEventFilter(this);
@@ -469,7 +481,15 @@ void UnitField::setError(bool on, const QString& message) {
     // live on the widget whose name it wrote, which is the QLineEdit - not the frame around it.
     const auto& language = LanguageManager::instance();
     const QString spokenCaption = language.accessibleText(m_edit, caption);
-    const QString spoken = on && !message.isEmpty() ? spokenCaption + QStringLiteral(" · ") + message : spokenCaption;
+    // The unit, spoken: the caption is only half of what the box means. "σ(λ)" alone does not say
+    // whether the number typed into it is nanometres or micrometres, and that caption is exactly the
+    // one every experiment now shows. `accessibleUnitText` is the untranslated symbol set once by the
+    // constructor; it is not a sentence key, so it is placed rather than looked up.
+    const QString unit = m_unitText;
+    const QString spokenCaptionWithUnit = unit.isEmpty() ? spokenCaption
+                                                         : spokenCaption + QStringLiteral(" · ") + unit;
+    const QString spoken = on && !message.isEmpty() ? spokenCaptionWithUnit + QStringLiteral(" · ") + message
+                                                    : spokenCaptionWithUnit;
     m_edit->setAccessibleName(spoken);
     emit errorTextChanged(on ? message : QString());
 }
