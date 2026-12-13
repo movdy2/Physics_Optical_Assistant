@@ -93,6 +93,9 @@ constexpr Entry kTable[] = {
     {FI::sigmaGratingIncidence, sigmaAngle},
     {FI::sigmaSlitWidth, sigmaSlitWidthSpec},
     {FI::sigmaSingleSlitLambda, sigmaWavelength},
+    {FI::sigmaPolarAngle, sigmaAngle},
+    {FI::sigmaPolarIndex1, sigmaIndex},
+    {FI::sigmaPolarIndex2, sigmaIndex},
 
     // thin film
     {FI::filmSubstrateIndex, refractiveIndex},
