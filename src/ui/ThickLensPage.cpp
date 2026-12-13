@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "Components.h"
+#include "FieldIds.h"
 #include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "Plots.h"
