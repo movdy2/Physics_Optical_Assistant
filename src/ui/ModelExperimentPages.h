@@ -150,6 +150,7 @@ protected:
     QString runDescription() const override;
 private:
     UnitField *m_width, *m_lambda, *m_screen, *m_separation;
+    UnitField *m_sigmaWidth = nullptr, *m_sigmaLambda = nullptr;
     QComboBox *m_wave, *m_scale, *m_exactGeom;
     QCheckBox *m_showEnvelopeOnly;
     QWidget* m_envelopeDiagramOptions = nullptr;
