@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <functional>
 
 namespace phy104 {
 namespace {
@@ -67,7 +68,7 @@ double definedEdge(Problem& p, double undefinedX, double definedX) {
     return definedX;
 }
 
-std::vector<double> makeGrid(SearchDomain domain) {
+std::vector<double> makeGrid(SearchDomain domain, double density = 1.0) {
     std::vector<double> xs;
     const double pi = std::numbers::pi;
     if (domain == SearchDomain::Angle) {
@@ -77,9 +78,14 @@ std::vector<double> makeGrid(SearchDomain domain) {
         const int n = 8000;
         for (int i = 0; i <= n; ++i) xs.push_back(4 * pi * i / n);
     } else {
-        // Log-spaced grid, 10^-15 ... 10^15, both signs, 12 points per decade.
+        // Log-spaced grid, 10^-15 ... 10^15, both signs. Twelve points per decade by default; the
+        // sweep is repeated at higher density when nothing is found, because a formula can put a
+        // root and a pole in the same cell - (nY-1)/(nV-nR) is ±Inf either side of nV = nR, so at
+        // 12 points per decade the sign change on the far side of the pole cancels the one at the
+        // root and the formula looks unsolvable when it is not.
+        const int steps = static_cast<int>(std::llround(180.0 * density));
         std::vector<double> pos;
-        for (int k = -180; k <= 180; ++k) pos.push_back(std::pow(10.0, k / 12.0));
+        for (int k = -steps; k <= steps; ++k) pos.push_back(std::pow(10.0, k / (12.0 * density)));
         for (auto it = pos.rbegin(); it != pos.rend(); ++it) xs.push_back(-*it);
         xs.push_back(0.0);
         for (double v : pos) xs.push_back(v);
@@ -109,30 +115,58 @@ RootResult EquationSolver::solve(const std::string& lhs, const std::string& rhs,
         if (problem.isTrueRoot(r)) addRoot(r);                // rejects poles
     };
 
-    double prevX = 0.0, prevG = kNaN;
-    bool havePrev = false;
-    for (double x : xs) {
-        const double gx = problem.g(x);
-        const bool curOk = !std::isnan(gx), prevOk = !std::isnan(prevG);
-        if (curOk) {
-            Sides s{};
-            problem.sides(x, s);
-            const double scale = std::max({std::fabs(s.lhs), std::fabs(s.rhs), 1e-300});
-            if (std::fabs(gx) <= 1e-15 * scale) {
-                addRoot(x);                                   // exact hit / touching root
-            } else if (prevOk) {
-                tryBracket(prevX, prevG, x, gx);              // ordinary sign change
-            } else if (havePrev) {                            // entering the defined region
-                const double edge = definedEdge(problem, prevX, x);
-                tryBracket(edge, problem.g(edge), x, gx);
+    // Sweep the grid for sign changes.
+    //
+    // A formula can hide a root from a coarse sweep. (nY-1)/(nV-nR) runs off to +Inf just left of
+    // nV = nR and comes back from -Inf just right of it; when the pole and the root land in the same
+    // cell the two crossings cancel and the cell looks empty from its ends. That is not a corner case
+    // for the dispersion formulas - the pole *is* the uninteresting degeneracy nV = nR, and it sits
+    // right next to the answer whenever the glass disperses weakly.
+    //
+    // The first sweep runs at the default density, which is what almost every formula needs. If it
+    // finds nothing, the sweep is repeated ten times denser and each quiet cell is split into
+    // sixteen: at that resolution the pole and the root cannot share a cell unless they are closer
+    // than a part in a thousand, and at that point the root is not a meaningful answer anyway.
+    // Poles are rejected by isTrueRoot at any density, so the finer sweep cannot invent solutions.
+    auto sweepOnce = [&](const std::vector<double>& grid, int split) {
+        for (std::size_t i = 1; i < grid.size(); ++i) {
+            const double x0 = grid[i - 1], x1 = grid[i];
+            const double g0 = problem.g(x0), g1 = problem.g(x1);
+            const bool ok0 = !std::isnan(g0), ok1 = !std::isnan(g1);
+            if (ok0 && ok1) {
+                if ((g0 < 0) != (g1 < 0)) {
+                    const double r = bisect(problem, x0, x1);
+                    if (problem.isTrueRoot(r)) addRoot(r);
+                    continue;
+                }
+            } else if (ok0 != ok1) {                          // edge of the defined region
+                const double edge = ok0 ? definedEdge(problem, x1, x0) : definedEdge(problem, x0, x1);
+                const double ge = problem.g(edge);
+                if (std::isnan(ge)) continue;
+                const double gDef = ok0 ? g0 : g1;
+                if ((gDef < 0) != (ge < 0)) {
+                    const double r = bisect(problem, ok0 ? x0 : edge, ok0 ? edge : x1);
+                    if (problem.isTrueRoot(r)) addRoot(r);
+                }
+                continue;
+            } else {
+                continue;                                     // both ends undefined
             }
-        } else if (prevOk && havePrev) {                      // leaving the defined region
-            const double edge = definedEdge(problem, x, prevX);
-            tryBracket(prevX, prevG, edge, problem.g(edge));
+            for (int k = 1; k <= split; ++k) {                // look inside a quiet cell
+                const double a = x0 + (x1 - x0) * (k - 1) / split;
+                const double b = x0 + (x1 - x0) * k / split;
+                const double ga = problem.g(a), gb = problem.g(b);
+                if (std::isnan(ga) || std::isnan(gb) || (ga < 0) == (gb < 0)) continue;
+                const double r = bisect(problem, a, b);
+                if (problem.isTrueRoot(r)) addRoot(r);
+            }
         }
-        prevX = x;
-        prevG = gx;
-        havePrev = true;
+        return !roots.empty();
+    };
+
+    if (!sweepOnce(xs, 0)) {
+        roots.clear();
+        sweepOnce(makeGrid(domain, 10.0), 16);
     }
 
     if (roots.empty()) {
