@@ -91,6 +91,7 @@ private:
 
     UnitField *m_lambda, *m_dx, *m_coherenceLength, *m_plateThickness, *m_plateIndex;
     UnitField *m_fringeCount, *m_viewAngle;
+    UnitField *m_sigmaLambda = nullptr, *m_sigmaDx = nullptr, *m_sigmaN = nullptr, *m_sigmaFringeCount = nullptr;
     QComboBox* m_solveFor;
     QSlider* m_dxSlider;
     QSlider* m_nSlider;
