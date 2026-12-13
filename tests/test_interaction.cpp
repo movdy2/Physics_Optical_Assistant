@@ -1246,14 +1246,15 @@ private slots:
         QCOMPARE(QAccessible::queryAccessibleInterface(notes)->text(QAccessible::Name), QStringLiteral("Notes"));
         QCOMPARE(QAccessible::queryAccessibleInterface(summary)->text(QAccessible::Name), QStringLiteral("Summary"));
 
-        // The chapter box is the reason the buddy matters and the name is not enough: Qt answers a
-        // combo box's Name with its current item - the topic title - so a client never hears the name
-        // set on it. The caption reaches the box through the buddy relation instead. Checking the
-        // label's buddy is the check that the association exists at all; asserting the box's Name
-        // would assert a string nobody hears.
+        // The chapter box is why the buddy matters, and also why its Name is not worth asserting:
+        // Qt answers a combo box's Name differently per platform. Linux reports the current item (the
+        // topic title) and Windows reports the name set on the widget - both were observed in CI on
+        // the same commit. A test that pins either value is a test about Qt, not about this
+        // application, and it fails on the other platform. What holds everywhere, and is what
+        // actually makes the box identifiable, is the caption being bound to it.
         QAccessibleInterface* chapterAccessible = QAccessible::queryAccessibleInterface(chapter);
         QVERIFY(chapterAccessible);
-        QCOMPARE(chapterAccessible->text(QAccessible::Name), chapter->currentText());
+        QVERIFY(!chapterAccessible->text(QAccessible::Name).isEmpty());
 
         const auto captions = m_app->studyHub->findChildren<QLabel*>(QStringLiteral("fieldLabel"));
         const auto buddyOf = [&captions](const QString& text) -> QWidget* {
