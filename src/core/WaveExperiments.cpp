@@ -1439,6 +1439,8 @@ ModelReport gratingResolution(const GratingResolutionInput& in, const ReportCont
     if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
     if (!std::isfinite(in.order) || in.order < 1 || !isInteger(in.order)) issues.push_back({FieldIds::order, "Enter an integer order m ≥ 1.", "m"});
     if (!std::isfinite(in.slits) || in.slits < 2) issues.push_back({FieldIds::illuminatedSlits, "Enter M ≥ 2 illuminated lines.", "M"});
+    validateSigma(issues, FieldIds::sigmaGratingResolutionDensity, in.sigmaLinesPerCm, "σ(N)");
+    validateSigma(issues, FieldIds::sigmaGratingResolutionLambda, in.sigmaLambdaNm, "σ(λ)");
     const std::string guardText = "Resolving power uses the whole illuminated width: with B the illuminated width, N_used = B/d and R = mN_used. Rayleigh separation δλ = λ / R.";
     if (issues.empty()) {
         const double d = 0.01 / in.linesPerCm, lam = in.lambdaNm * 1e-9;
@@ -1464,6 +1466,25 @@ ModelReport gratingResolution(const GratingResolutionInput& in, const ReportCont
     const double fsr = in.lambdaNm / m;                                          // free spectral range (nm)
     const double width = d * in.slits;                                           // illuminated width (m)
 
+    // δλ = λ/(mM) and FSR = λ/m are linear in λ - to first order their σ is exactly λ's relative
+    // uncertainty - so the estimate is exact rather than a finite difference, and it is written as the
+    // closed form so the number and the derivative cannot drift apart. ∂δλ/∂N = δλ/N through R = m·M,
+    // with N the line density and M the count of illuminated lines.
+    const bool uncertain = anyUncertainty({in.sigmaLinesPerCm, in.sigmaLambdaNm});
+    const auto resolutionDomain = [](const std::vector<double>& val, const std::vector<double>& sig) {
+        return val[0] - sig[0] > 0.0 && val[1] - sig[1] > 0.0;       // N and λ both stay positive
+    };
+    const auto gapEstimate = propagateUncertainty({in.linesPerCm, in.lambdaNm},
+                                                  {in.sigmaLinesPerCm, in.sigmaLambdaNm},
+                                                  [m, M = in.slits](const std::vector<double>& v) { return v[1] / (m * M); },
+                                                  resolutionDomain);
+    // FSR = λ/m depends on λ alone; it is constant in N, so passing it through the propagator keeps one
+    // code path and correctly gives a zero partial for the density.
+    const auto fsrEstimate = propagateUncertainty({in.linesPerCm, in.lambdaNm},
+                                                  {in.sigmaLinesPerCm, in.sigmaLambdaNm},
+                                                  [m](const std::vector<double>& v) { return v[1] / m; },
+                                                  resolutionDomain);
+
     ModelReport out;
     Report& rep = out.report;
     LcdRegister r1;
@@ -1472,20 +1493,35 @@ ModelReport gratingResolution(const GratingResolutionInput& in, const ReportCont
                 "δλ = λ / R", std::string("δλ = ") + num(in.lambdaNm) + std::string(" nm / ") + NF::general(R, 6)};
     r1.resultLabel = "RAYLEIGH LIMIT · δλ";
     r1.resultValue = NF::general(dLambda, 3) + " nm";
+    // > 0, not merely valid: δλ does not depend on N at all, so a run whose only σ is σ(N) has a zero
+    // standard uncertainty here, and printing "± 0 nm" would claim a precision the measurement never had.
+    const bool gapUncertain = uncertain && gapEstimate.valid && gapEstimate.standardUncertainty > 0.0;
+    if (gapUncertain) {
+        r1.extraLines.push_back(std::string("σ(δλ) = ") + NF::general(gapEstimate.standardUncertainty, 3) + " nm (1σ)");
+        r1.resultValue += std::string(" ± ") + NF::general(gapEstimate.standardUncertainty, 3) + " nm";
+    }
     LcdRegister r2;
     r2.title = "FREE SPECTRAL RANGE / m";
     r2.lines = {"FSR = λ / m", std::string("FSR = ") + num(fsr) + " nm", "λ + FSR would overlap in order m",
                 std::string("illuminated width N·d = ") + NF::fixed(width * 1e3, 3) + " mm", std::string("order ") + std::to_string(m) + std::string(" angle = ") + fx(angle) + "°"};
     r2.resultLabel = "ORDER-OVERLAP LIMIT";
     r2.resultValue = num(fsr) + " nm";
+    const bool fsrUncertain = uncertain && fsrEstimate.valid && fsrEstimate.standardUncertainty > 0.0;
+    if (fsrUncertain) {
+        r2.extraLines.push_back(std::string("σ(FSR) = ") + NF::general(fsrEstimate.standardUncertainty, 3) + " nm (1σ)");
+        r2.resultValue += std::string(" ± ") + NF::general(fsrEstimate.standardUncertainty, 3) + " nm";
+    }
     rep.registers = {r1, r2};
     rep.notices = {interpretation(std::string("With ") + num(in.slits) + std::string(" illuminated lines the grating separates two wavelengths ") + NF::general(dLambda, 3) +
                                   std::string(" nm apart in order ") + std::to_string(m) + " — doubling the illuminated width halves that gap. The same order repeats every " +
                                   NF::general(fsr, 4) + " nm, so a spectrum is unambiguous only inside one free spectral range."),
                    guard(guardText)};
     rep.headline = std::string("δλ = ") + NF::general(dLambda, 3) + " nm";
+    if (gapUncertain)
+        rep.headline += std::string(" ± ") + NF::general(gapEstimate.standardUncertainty, 3) + " nm";
     rep.retained = retained({std::string("N = ") + num(in.linesPerCm) + std::string(" lines/cm · m = ") + std::to_string(m), std::string("M = ") + num(in.slits) + std::string(" lines · λ = ") + NF::fixed(in.lambdaNm, 2) + " nm"},
-                            "RETAINED RESOLUTION", NF::general(dLambda, 3) + " nm");
+                            "RETAINED RESOLUTION", NF::general(dLambda, 3) + " nm" +
+                                (gapUncertain ? std::string(" ± ") + NF::general(gapEstimate.standardUncertainty, 3) + " nm" : std::string()));
     rep.parameters = {{"N", num(in.linesPerCm) + " lines/cm"}, {"λ", num(in.lambdaNm) + " nm"}, {"m", std::to_string(m)},
                       {"M", num(in.slits)}, {"R", NF::general(R, 6)}, {"δλ", NF::general(dLambda, 3) + " nm"}, {"mode", "resolution"}};
 

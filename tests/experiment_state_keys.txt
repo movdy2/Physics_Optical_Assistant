@@ -98,6 +98,8 @@ Diffraction Grating	m	double
 Diffraction Grating	sigmaGratingLambda	double
 Diffraction Grating	sigmaGratingN	double
 Diffraction Grating	sigmaGratingTheta	double
+Diffraction Grating	sigmaResLambda	double
+Diffraction Grating	sigmaResN	double
 Diffraction Grating	stateVersion	int
 Thin-Film Interference	control/mode/Mode	int
 Thin-Film Interference	lambda	double
