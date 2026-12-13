@@ -942,6 +942,31 @@ static void testEveryExperimentHasAHeadline() {
         valid("singleSlit (paused)",
               WaveExperiments::singleSlit(bad, paused(singleSlitGood.report)).report);
     }
+    {
+        // θ₁ = asin(λ/a) with the uncertainties a student actually quotes. Checked against the analytic
+        // partials - ∂θ₁/∂a = −(λ/a²)/√(1−(λ/a)²), ∂θ₁/∂λ = (1/a)/√(1−(λ/a)²) - rather than against
+        // the finite-difference code's own output, so this catches a wrong model as well as a wrong σ.
+        SingleSlitInput measured = singleSlit;
+        measured.widthMm = 0.1; measured.lambdaNm = 500.0;
+        measured.sigmaWidthMm = 0.001; measured.sigmaLambdaNm = 2.0;
+        const ModelReport rep = WaveExperiments::singleSlit(measured);
+        const auto& angle = rep.report.registers.front();
+        CHECK(near(angle.resultValue.find(" ± ") != std::string::npos ? 1.0 : 0.0, 1.0));
+        bool found = false;
+        for (const auto& line : angle.extraLines)
+            if (line.rfind("σ(θ₁) = ", 0) == 0) found = true;
+        CHECK(found);
+        // The σ itself: 0.0030855107° from the analytic expression above.
+        CHECK(angle.resultValue.find("0.0030855") != std::string::npos);
+
+        // A σ(a) whose range pushes λ/a past 1 must be refused, not reported: asin has no real value
+        // there and the model says nothing about that region. The report then carries no ± line at all.
+        SingleSlitInput absurd = measured;
+        absurd.sigmaWidthMm = 0.0996;                 // a − σ = 0.0004 mm, where λ/a = 1.25
+        const ModelReport refused = WaveExperiments::singleSlit(absurd);
+        CHECK(refused.report.registers.front().resultValue.find(" ± ") == std::string::npos);
+        CHECK(refused.report.registers.front().extraLines.empty());
+    }
 
     const PolarizationInput pol;
     const ModelReport polGood = WaveExperiments::polarization(pol);
