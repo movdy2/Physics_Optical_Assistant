@@ -382,6 +382,27 @@ int main() {
     CHECK(manager.countByChapter("").at("light") == 2);
     CHECK(manager.chapterTitle("tir") == "TIR" && manager.chapterTitle("zzz") == "zzz");
 
+    // ---- searching in Arabic
+    // The name and id search indexes are English, so a student reading the application in Arabic
+    // could not find a formula by the name shown on screen. The manager takes the Arabic names as
+    // aliases; without them `search("رقم أبيه")` returns nothing, which is exactly the complaint
+    // "the formula is there but I cannot find it".
+    CHECK(manager.search("أبيه").empty());                     // no aliases: Arabic finds nothing
+    manager.setSearchAliases({{"thin_lens", "معادلة العدسة الرقيقة"}, {"snell_law", "قانون سنل"}});
+    CHECK(manager.search("سنل").size() == 1 && manager.search("سنل")[0]->id == "snell_law");
+    CHECK(manager.search("العدسة").size() == 1 && manager.search("العدسة")[0]->id == "thin_lens");
+    CHECK(manager.search("قانون سنل").size() == 1);            // the whole phrase, as typed
+    CHECK(manager.search("snell").size() == 1);                // English still works
+    CHECK(manager.search("").size() == 7);                     // an empty query still returns everything
+    CHECK(manager.search("معادلة", "tir").empty());            // the chapter filter still applies
+    // The optional marks are optional: «أبيه» and «ابيه» are the same word to a reader, and the
+    // two alefs have to be the same letter to the search box.
+    manager.setSearchAliases({{"thin_lens", "رقم أبيه"}});   // reuses a formula this fixture has
+    CHECK(manager.search("أبيه").size() == 1);
+    CHECK(manager.search("ابيه").size() == 1);
+    CHECK(manager.search("ابيه")[0]->id == "thin_lens");
+    CHECK(manager.search("أبيه")[0]->id == "thin_lens");
+
     auto p0 = FormulaManager::paginate(all, 0, 3);
     CHECK(p0.items.size() == 3 && p0.pageCount == 3 && p0.pageIndex == 0 && p0.total == 7);
     auto p2 = FormulaManager::paginate(all, 2, 3);
