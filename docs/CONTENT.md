@@ -86,7 +86,7 @@ release. Do not edit it on a user's machine; the next update would replace it an
 
 ## What ships in the file today
 
-`chapters` (7) · `variables` (62) · `formulas` (45) · `formula_unit_overrides` (6, e.g. Malus' law
+`chapters` (7) · `variables` (67) · `formulas` (47) · `formula_unit_overrides` (6, e.g. Malus' law
 `phi` in degrees) · `constants` (6) · `optics_media` (6) · `light_sources` (6) ·
 `reference_topics` (6) + `reference_equations` (11) · `unit_discipline` (1) · `study_topics` (10) +
 `study_rules` (30) + `study_topic_constants` (27) · `study_notes` (20) + `study_note_content` (98) +
