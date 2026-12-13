@@ -977,6 +977,8 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
     if (!std::isfinite(in.widthMm) || in.widthMm <= 0) issues.push_back({FieldIds::slitWidth, "Enter a finite slit width a > 0 mm.", "a"});
     if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter a finite wavelength λ > 0 nm.", "λ"});
     if (!std::isfinite(in.screenM) || in.screenM <= 0) issues.push_back({FieldIds::screenDistance, "Enter a finite screen distance L > 0 m.", "L"});
+    if (!std::isfinite(in.sigmaWidthMm) || in.sigmaWidthMm < 0) issues.push_back({FieldIds::sigmaSlitWidth, "Enter σ(a) ≥ 0 mm.", "σ(a)"});
+    if (!std::isfinite(in.sigmaLambdaNm) || in.sigmaLambdaNm < 0) issues.push_back({FieldIds::sigmaSingleSlitLambda, "Enter σ(λ) ≥ 0 nm.", "σ(λ)"});
     if (issues.empty() && in.lambdaNm * 1e-9 / (in.widthMm * 1e-3) >= 1.0)
         issues.push_back({FieldIds::slitWidth, "No finite first minimum on the screen: λ/a must be < 1.", "a"});
     const std::string guardText = "At β = 0 use the limit I/I₀ = 1, not 0/0. A finite first minimum on the screen requires λ/a < 1.";
@@ -991,6 +993,31 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
     const double w = in.exactGeometry
         ? 2 * in.screenM * std::tan(theta * kDeg)          // exact: w = 2L·tan(asin(λ/a))
         : 2 * in.screenM * (lam / a);                      // small-angle: w ≈ 2L·λ/a
+
+    // θ₁ = asin(λ/a) is the number a student reports, so it carries the propagated σ. It is taken on
+    // the expression the angle actually comes from rather than a hand-differentiated copy, the way the
+    // grating does it.
+    //
+    // a and λ are both measured from zero and both enter as λ/a, so the guard is on the ratio: checking
+    // a > 0 and λ > 0 separately would still allow an input range whose ratio crosses 1, where asin has
+    // no real value and the model has nothing to say. The check covers the whole plausible range,
+    // nominal ± 1σ, because the difference step is only σ/1000 and would not reach the bound.
+    const bool anySigma = in.sigmaWidthMm > 0.0 || in.sigmaLambdaNm > 0.0;
+    const UncertainEstimate firstMinimumEstimate = anySigma
+        ? propagateUncertainty({in.widthMm, in.lambdaNm}, {in.sigmaWidthMm, in.sigmaLambdaNm},
+                               [](const std::vector<double>& v) {
+                                   const double s = v[1] * 1e-9 / (v[0] * 1e-3);
+                                   return s > 0.0 && s < 1.0 ? std::asin(s) / kDeg
+                                                             : std::numeric_limits<double>::quiet_NaN();
+                               },
+                               [](const std::vector<double>& v, const std::vector<double>& sg) {
+                                   const auto ratio = [](double widthMm, double lambdaNm) {
+                                       return lambdaNm * 1e-9 / (widthMm * 1e-3);
+                                   };
+                                   return ratio(v[0] - sg[0], v[1] + sg[1]) < 1.0 &&
+                                          ratio(v[0] + sg[0], v[1] - sg[1]) > 0.0;
+                               })
+        : UncertainEstimate{};
 
     ModelReport out;
     Report& rep = out.report;
@@ -1052,6 +1079,10 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
     r1.lines = {"a sin θ₁ = λ", std::string("sin θ₁ = ") + NF::scientificCompact(lam) + std::string(" / ") + NF::scientificCompact(a), std::string("θ₁ = asin(") + NF::general(s1, 6) + ")"};
     r1.resultLabel = "FIRST DARK ANGLE · θ₁";
     r1.resultValue = fx(theta) + "°";
+    if (firstMinimumEstimate.valid) {
+        r1.resultValue += std::string(" ± ") + num(firstMinimumEstimate.standardUncertainty) + "°";
+        r1.extraLines.push_back(std::string("σ(θ₁) = ") + num(firstMinimumEstimate.standardUncertainty) + "° (1σ)");
+    }
     LcdRegister r2;
     r2.title = "CENTRAL MAXIMUM";
     r2.lines = {std::string("w = ") + (in.exactGeometry ? "2L tan θ₁" : "≈ 2L λ/a"),
@@ -1062,6 +1093,7 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
     rep.registers = {r1, r2};
     rep.notices = {interpretation(std::string("The central lobe spans the first minima at ±") + fx(w * 1e3 / 2) + " mm. Side lobes diminish; the first side maximum is only about 4.7% of I₀."), guard(guardText)};
     rep.headline = std::string("θ₁ = ") + fx(theta) + "°";
+    if (firstMinimumEstimate.valid) rep.headline += std::string(" ± ") + num(firstMinimumEstimate.standardUncertainty) + "°";
     rep.retained = retained({std::string("a = ") + NF::fixed(in.widthMm, 4) + std::string(" mm · λ = ") + NF::fixed(in.lambdaNm, 1) + " nm", std::string("L = ") + NF::fixed(in.screenM, 4) + " m"}, "RETAINED FIRST DARK ANGLE", r1.resultValue);
     rep.parameters = {{"a", num(in.widthMm) + " mm"}, {"λ", num(in.lambdaNm) + " nm"}, {"L", num(in.screenM) + " m"}, {"mode", "intensity"}};
 
