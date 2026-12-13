@@ -976,6 +976,38 @@ static void testEveryExperimentHasAHeadline() {
         valid("polarization (paused)",
               WaveExperiments::polarization(bad, paused(polGood.report)).report);
     }
+    {
+        // Malus: I = I₀ cos²θ, so σ(I) = I₀|sin 2θ|σθ(rad). Checked against that closed form rather
+        // than the finite-difference output, so a wrong model fails as well as a wrong σ.
+        // I₀ = 100/2 = 50 W/m² at θ = 30°, σθ = 1° gives 50 · sin60° · π/180 = 0.75574974 W/m².
+        PolarizationInput malus;
+        malus.incidentIntensity = 100.0; malus.angleDeg = 30.0; malus.sigmaAngleDeg = 1.0;
+        const ModelReport rep = WaveExperiments::polarization(malus);
+        CHECK(rep.report.registers.front().resultValue.find("0.75575") != std::string::npos);
+        bool malusLine = false;
+        for (const auto& line : rep.report.registers.front().extraLines)
+            if (line.rfind("σ(I) = ", 0) == 0) malusLine = true;
+        CHECK(malusLine);
+        // θ is only meaningful on [0°, 90°]; a σ that reaches outside that window is refused rather
+        // than clamped to an endpoint whose derivative happens to be zero.
+        PolarizationInput outside = malus; outside.angleDeg = 1.0; outside.sigmaAngleDeg = 2.0;
+        CHECK(WaveExperiments::polarization(outside).report.registers.front().resultValue.find(" ± ") == std::string::npos);
+
+        // Brewster: θB = atan(n₂/n₁). ∂θB/∂n₁ = −(n₂/n₁²)/(1+(n₂/n₁)²), ∂θB/∂n₂ = (1/n₁)/(1+(n₂/n₁)²),
+        // both in radians. n₁ = 1.0, n₂ = 1.5, σ(n₁) = 0.02, σ(n₂) = 0.01 → 0.55749281°.
+        PolarizationInput brewster;
+        brewster.brewster = true; brewster.n1 = 1.0; brewster.n2 = 1.5;
+        brewster.sigmaN1 = 0.02; brewster.sigmaN2 = 0.01;
+        const ModelReport brew = WaveExperiments::polarization(brewster);
+        CHECK(brew.report.registers.front().resultValue.find("0.557493") != std::string::npos);
+        bool brewsterLine = false;
+        for (const auto& line : brew.report.registers.front().extraLines)
+            if (line.rfind("σ(θB) = ", 0) == 0) brewsterLine = true;
+        CHECK(brewsterLine);
+        // A σ(n₂) that reaches zero takes atan through its singularity: refused, not reported.
+        PolarizationInput singular = brewster; singular.sigmaN2 = 1.5;
+        CHECK(WaveExperiments::polarization(singular).report.registers.front().resultValue.find(" ± ") == std::string::npos);
+    }
 
     std::cout << "  every experiment reports a headline, valid and paused\n";
 }
