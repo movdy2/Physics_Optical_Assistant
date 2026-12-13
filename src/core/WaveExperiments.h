@@ -39,6 +39,10 @@ struct NewtonInput    {
 /// `tiltMrad` is the M2 tilt in milliradians; `plateThicknessUm` / `plateIndex` model legacy glass insertion.
 struct MichelsonInput {
     double lambdaNm = 632.8, displacementUm = 0.75, n = 1.0, visibility = 1.0;
+    /// Independent 1σ measurement uncertainties; 0 means "exact". The number each tab reports gets the
+    /// propagation: the fringe shift ΔN on the displacement tab, the fringe spacing and the fringe count
+    /// on the fringe tab, and - in the wavelength mode - the quantity the tab solves for.
+    double sigmaLambdaNm = 0.0, sigmaDisplacementUm = 0.0, sigmaIndex = 0.0, sigmaFringeCount = 0.0;
     bool fringes = false, piezo = false;
     double coherenceLengthUm = 0.0, tiltMrad = 0.0, plateThicknessUm = 0.0, plateIndex = 1.5;
     bool wavelengthMode = false;       // solve the laser wavelength from mirror travel and counted fringes
