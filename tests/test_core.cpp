@@ -1933,6 +1933,32 @@ int main() {
         CHECK(!WE::doubleSlitEnvelope({}).report.paused && allFinite(WE::doubleSlitEnvelope({})));
     }
 
+    // ====================================================================== formula validation probe
+    {
+        // `validate()` evaluates each side with placeholder values to catch syntax errors. The first
+        // pass gives every variable the same number, which is fine for parsing but makes any formula
+        // that divides by a *difference* of two variables look singular: (nY-1)/(nV-nR) divides by
+        // zero when nV and nR are both 0.7. The probe now retries with separated values, so the
+        // reciprocal pair dispersive_power / abbe_number both validate - before the fix the first was
+        // accepted and its own reciprocal rejected, which is the tell that the verdict was about the
+        // probe and not the formula.
+        const auto valid = [](const std::string& equation) {
+            Formula f; f.id = "probe"; f.equation = equation;
+            return !FormulaEngine::validate(f).has_value();
+        };
+        CHECK(valid("omega=(nV-nR)/(nY-1)"));
+        CHECK(valid("Vd=(nY-1)/(nV-nR)"));
+        CHECK(valid("V=(Imax-Imin)/(Imax+Imin)"));      // divides by a sum, always worked
+        // The retry must not have turned the check into a rubber stamp: real *parse* errors still fail.
+        CHECK(!valid("y=x+"));                          // syntax
+        CHECK(!valid("y=nosuchfunc(x)"));               // unknown function
+        CHECK(!valid("a=b=c"));                         // more than one '='
+        // `validate()` checks that an equation parses, not that it is evaluable at every input - it
+        // never did. A denominator that cancels for one assignment still parses; what it must not do is
+        // depend on which way the equation happens to be written.
+        CHECK(valid("y=(x-x)/z"));
+    }
+
     if (g_failures == 0) std::cout << "All core tests passed\n";
     return g_failures == 0 ? 0 : 1;
 }
