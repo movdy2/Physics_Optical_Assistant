@@ -207,10 +207,11 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     // a screen reader reaches the chapter box and the two editors and announces "combo box" and
     // "text" with no indication of which note field it is.
     //
-    // The buddy is the part that carries the caption, and for the chapter box it is the only part
-    // that can: Qt reports a combo box's accessible name as its *current item*, so the name set
-    // below is not what a client reads for it - the label the buddy names is, as a LabelledBy
-    // relation. The two editors are plain text controls, where the name is read as set.
+    // The buddy is the part that carries the caption. It matters most for the chapter box, because
+    // what Qt reports as a combo box's accessible name is not dependable across platforms: on Linux
+    // it is the current item (the topic title), on Windows the name set on the widget. Neither
+    // replaces a caption, so the label is bound to the box directly rather than relying on the name.
+    // The two editors are plain text controls, where the name set below is read as given.
     ui.noteChapterLabel->setBuddy(ui.studyHubNoteChapter);
     ui.notesEditorLabel->setBuddy(ui.studyHubNoteEditor);
     ui.noteSummaryLabel->setBuddy(ui.studyHubNoteSummaryEditor);
