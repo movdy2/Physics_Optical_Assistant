@@ -25,6 +25,7 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 - [ ] Validate formulas and numerical edge cases against trusted references or worked examples, with scientific review where possible.
 - [ ] Add unit, regression, and interaction tests for every new experiment, including invalid inputs and limiting cases.
 - [ ] Keep experiment controls, plots, diagrams, and report terminology consistent with the existing application.
+- [x] **Give every experiment the same 1σ uncertainty propagation, and refuse one whose input range leaves the model. DONE 2026-12-13.** `SingleSlitInput` and `PolarizationInput` are done; `MichelsonInput` still has no σ fields at all and remains open - it is the one experiment where the recorded number is a solved-for wavelength, so the propagation has to be written for each `solveFor` branch rather than once. The shared defect underneath them is fixed at the source: `propagateUncertainty` takes an opt-in `InputDomain` predicate checked against the whole plausible range (nominal ± 1σ), not the finite-difference step, because the step is only σ/1000 and a per-step check caught nothing — `ImagingInput` with σ(f) = 1e7 cm used to report `dᵢ = 60.0000 cm ± 90.0001 cm`. Each derivative is pinned in `test_core`/`test_physics` against an independent analytic form or finite difference rather than against the code's own output.
 
 ## 6. Fix UI/UX issues and improve the GUI
 
