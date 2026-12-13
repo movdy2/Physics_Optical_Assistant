@@ -333,6 +333,9 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
             issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm to calculate d.", "λ"});
         if (in.solveFor == 2 && (!std::isfinite(in.fringeCount) || in.fringeCount < 0.0))
             issues.push_back({FieldIds::michelsonFringeCount, "Enter N ≥ 0 to calculate d.", "N"});
+        validateSigma(issues, FieldIds::sigmaMichelsonLambda, in.sigmaLambdaNm, "σ(λ)");
+        validateSigma(issues, FieldIds::sigmaMichelsonDisplacement, in.sigmaDisplacementUm, "σ(Δx)");
+        validateSigma(issues, FieldIds::sigmaMichelsonFringeCount, in.sigmaFringeCount, "σ(N)");
         if (!issues.empty()) {
             const std::string issueLabel = issues.front().label;
             const std::string issueMessage = issues.front().message;
@@ -362,6 +365,44 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
         primary.resultLabel = in.solveFor == 0 ? "CALCULATED LASER WAVELENGTH" : in.solveFor == 1 ? "CALCULATED FRINGE COUNT" : "CALCULATED M1 DISPLACEMENT";
         primary.resultValue = in.solveFor == 0 ? fx(state.wavelengthNm) + " nm" : in.solveFor == 1 ? fx(state.fringeCount) + " fringes" : fx(state.displacementUm) + " µm";
         primary.footer.clear();
+        // λ = 2d/N, N = 2d/λ, d = Nλ/2 - three different unknowns, so the propagation is written per
+        // branch instead of once. Only the two inputs that branch actually divides carry a σ.
+        const bool wavelengthUncertain = anyUncertainty({in.sigmaLambdaNm, in.sigmaDisplacementUm, in.sigmaFringeCount});
+        if (wavelengthUncertain) {
+            const auto solvedInDomain = [](const std::vector<double>& val, const std::vector<double>& sig) {
+                return val[0] - sig[0] > 0.0 && val[1] - sig[1] > 0.0;      // both inputs stay positive
+            };
+            if (in.solveFor == 0) {                                          // λ = 2000d/N
+                const auto est = propagateUncertainty({in.displacementUm, in.fringeCount},
+                                                      {in.sigmaDisplacementUm, in.sigmaFringeCount},
+                                                      [](const std::vector<double>& v) { return 2000.0 * v[0] / v[1]; },
+                                                      solvedInDomain);
+                if (est.valid) {
+                    primary.extraLines.push_back(std::string("σ(λ) = ") + fx(est.standardUncertainty) + " nm (1σ)");
+                    primary.resultValue += std::string(" ± ") + fx(est.standardUncertainty) + " nm";
+                }
+            } else if (in.solveFor == 1) {                                   // N = 2000d/λ
+                const auto est = propagateUncertainty({in.displacementUm, in.lambdaNm},
+                                                      {in.sigmaDisplacementUm, in.sigmaLambdaNm},
+                                                      [](const std::vector<double>& v) { return 2000.0 * v[0] / v[1]; },
+                                                      solvedInDomain);
+                if (est.valid) {
+                    primary.extraLines.push_back(std::string("σ(N) = ") + NF::general(est.standardUncertainty, 6) + " fringes (1σ)");
+                    primary.resultValue += std::string(" ± ") + NF::general(est.standardUncertainty, 6) + " fringes";
+                }
+            } else {                                                         // d = Nλ/2000
+                const auto est = propagateUncertainty({in.fringeCount, in.lambdaNm},
+                                                      {in.sigmaFringeCount, in.sigmaLambdaNm},
+                                                      [](const std::vector<double>& v) { return v[0] * v[1] / 2000.0; },
+                                                      [](const std::vector<double>& val, const std::vector<double>& sig) {
+                    return val[0] - sig[0] >= 0.0 && val[1] - sig[1] > 0.0;      // N may be zero, λ may not
+                });
+                if (est.valid) {
+                    primary.extraLines.push_back(std::string("σ(d) = ") + fx(est.standardUncertainty) + " µm (1σ)");
+                    primary.resultValue += std::string(" ± ") + fx(est.standardUncertainty) + " µm";
+                }
+            }
+        }
 
         LcdRegister path;
         path.title = "PATH DIFFERENCE · HAIDINGER FRINGES";
@@ -416,6 +457,9 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
     if (!std::isfinite(in.visibility) || in.visibility < 0.0 || in.visibility > 1.0)
         issues.push_back({FieldIds::michelsonVisibility, "Enter 0 ≤ V ≤ 1.", "V"});
     if (!std::isfinite(in.tiltMrad)) issues.push_back({FieldIds::michelsonTiltMrad, "Enter a finite mirror tilt.", "tilt"});
+    validateSigma(issues, FieldIds::sigmaMichelsonLambda, in.sigmaLambdaNm, "σ(λ)");
+    validateSigma(issues, FieldIds::sigmaMichelsonDisplacement, in.sigmaDisplacementUm, "σ(Δx)");
+    validateSigma(issues, FieldIds::sigmaMichelsonIndex, in.sigmaIndex, "σ(n)");
     const std::string guardText = "Require λ > 0 and n ≥ 1. The simulated movable mirror stage travels ±2 µm; equal-amplitude beams give full visibility, while unequal beams reduce fringe contrast. Coherence length 0 = infinite.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues, {std::string("λ = ") + describe(in.lambdaNm) + " nm", std::string("n = ") + describe(in.n), std::string("ACTION: ") + issues.front().message},
@@ -437,6 +481,34 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
     }
     const double intensity = (1 + v * std::cos(phase)) / (1 + v);
 
+    // ---- propagated 1σ uncertainties ------------------------------------------------------------
+    // Each number below is a closed-form function of the measured inputs, so the propagation is taken
+    // on that form rather than on the displayed string. A wavelength or an index that reaches zero is
+    // outside every one of them; the fringe count may reach zero - ΔN = 0 is an honest reading - so it
+    // is not filtered.
+    const bool uncertain = anyUncertainty({in.sigmaLambdaNm, in.sigmaDisplacementUm, in.sigmaIndex, in.sigmaFringeCount});
+    // The predicate names where the *models* are singular - λ = 0 and n = 0, where ΔN and the fringe
+    // spacing diverge - not where the input guard draws its line. Requiring n ≥ 1 over the whole range
+    // would refuse every σ(n) entered against air, n = 1.000, which is the ordinary case here.
+    const auto michelsonDomain = [](const std::vector<double>& val, const std::vector<double>& sig) {
+        return val[0] - sig[0] > 0.0 && val[1] - sig[1] > 0.0;
+    };
+    // Fringe shift ΔN = (2nΔx·10³ + 2(n_plate−1)t·10³)/λ, in fringes. The plate term does not move with
+    // any of the four inputs that carry a σ.
+    const auto shiftEstimate = propagateUncertainty({in.lambdaNm, in.displacementUm, in.n},
+                                                    {in.sigmaLambdaNm, in.sigmaDisplacementUm, in.sigmaIndex},
+                                                    [opdPlate](const std::vector<double>& v) {
+        return (2.0 * v[2] * v[1] * 1e3 + opdPlate) / v[0];
+    }, michelsonDomain);
+    // Mirror travel per fringe Δx = λ/(2n). Spacing is where a student measures with the micrometer.
+    const auto spacingEstimate = propagateUncertainty({in.lambdaNm, in.n}, {in.sigmaLambdaNm, in.sigmaIndex},
+                                                      [](const std::vector<double>& v) { return v[0] / (2.0 * v[1]); },
+                                                      michelsonDomain);
+    // Count across the ±2 µm sweep, N = 2nΔx/λ with Δx = 2 µm fixed by the chart.
+    const auto countEstimate = propagateUncertainty({in.lambdaNm, in.n}, {in.sigmaLambdaNm, in.sigmaIndex},
+                                                    [](const std::vector<double>& v) { return 2.0 * v[1] * 4000.0 / v[0]; },
+                                                    michelsonDomain);
+
     ModelReport out;
     Report& rep = out.report;
     if (in.fringes) {
@@ -451,6 +523,10 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
                    std::string(" = ") + fx(spacingNm) + " nm of mirror travel", std::string("2n/λ = ") + fx(2 * in.n / (in.lambdaNm * 1e-3)) + " fringes per µm"};
         a.resultLabel = "MIRROR MOTION PER FRINGE";
         a.resultValue = fx(spacingNm) + " nm";
+        if (uncertain && spacingEstimate.valid) {
+            a.extraLines.push_back(std::string("σ(Δx) = ") + fx(spacingEstimate.standardUncertainty) + " nm (1σ)");
+            a.resultValue += std::string(" ± ") + fx(spacingEstimate.standardUncertainty) + " nm";
+        }
         LcdRegister b;
         b.title = "COUNT ACROSS A ±2 µm SWEEP";
         b.mode = "fringes";
@@ -459,6 +535,10 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
                    "I/Imax = (1 + V cos 2πN)/(1 + V)"};
         b.resultLabel = "FRINGES IN ±2 µm";
         b.resultValue = fx(count) + " fringes";
+        if (uncertain && countEstimate.valid) {
+            b.extraLines.push_back(std::string("σ(N) = ") + fx(countEstimate.standardUncertainty) + " fringes (1σ)");
+            b.resultValue += std::string(" ± ") + fx(countEstimate.standardUncertainty) + " fringes";
+        }
         rep.registers = {a, b};
         rep.notices = {interpretation(std::string("Every λ/(2n) = ") + fx(spacingNm) + std::string(" nm of mirror travel adds one round-trip wavelength, so one more fringe crosses the detector. Unequal beams change only the contrast V = ") + NF::fixed(vBase, 2) + ", never the spacing."),
                        guard(guardText)};
@@ -501,6 +581,10 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
     a.lines = aLines;
     a.resultLabel = "FRINGE SHIFT · ΔN";
     a.resultValue = NF::signedFixed(shift);
+    if (uncertain && shiftEstimate.valid) {
+        a.extraLines.push_back(std::string("σ(ΔN) = ") + NF::general(shiftEstimate.standardUncertainty, 6) + " fringes (1σ)");
+        a.resultValue += std::string(" ± ") + NF::general(shiftEstimate.standardUncertainty, 6);
+    }
     LcdRegister b;
     b.title = "PHASE-REFERENCED DETECTOR";
     b.mode = "rad";
@@ -513,7 +597,11 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
     rep.registers = {a, b};
     rep.notices = {interpretation(std::string("Moving one mirror by λ/(2n) = ") + NF::fixed(in.lambdaNm / (2 * in.n) / 1e3, 4) + " µm adds one full round-trip wavelength and shifts the pattern by one fringe."), guard(guardText)};
     rep.headline = std::string("ΔN = ") + NF::signedFixed(shift) + std::string(" fringes (") + std::to_string(fullFringes) + std::string(" full · ") + NF::general(std::fabs(fringeFraction), 3) + " fractional)";
+    if (uncertain && shiftEstimate.valid)
+        rep.headline += std::string(" ± ") + NF::general(shiftEstimate.standardUncertainty, 6) + " fringes";
     rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · n = ") + fx(in.n), std::string("Δx = ") + NF::signedFixed(in.displacementUm) + " µm"}, "RETAINED FRINGE SHIFT · ΔN", a.resultValue);
+    if (uncertain && shiftEstimate.valid)
+        rep.retained.lines.push_back(std::string("σ(ΔN) = ") + NF::general(shiftEstimate.standardUncertainty, 6) + " fringes (1σ)");
     rep.parameters = {{"λ", num(in.lambdaNm) + " nm"}, {"Δx", num(in.displacementUm) + " µm"}, {"n", num(in.n)}, {"V", num(v)},
                       {"mount", in.piezo ? "piezo scan" : "micrometer"}, {"mode", "displacement"}};
 
