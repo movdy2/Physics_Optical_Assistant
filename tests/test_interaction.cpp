@@ -2590,8 +2590,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("56.3099°"), 1500);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization, 1) == QString("0.1479"), 1500);
         QVERIFY(allLabelTexts(m_app->polarization).contains("Interface at Brewster / reflected beam s-polarized"));
-        auto fields = m_app->polarization->findChildren<UnitField*>();                       // Iᵢₙ, θ, n₁, n₂
-        QCOMPARE(fields.size(), 4);
+        auto fields = m_app->polarization->findChildren<UnitField*>();   // Iᵢₙ, θ, n₁, n₂ then the three σ
+        QCOMPARE(fields.size(), 7);
         typeInto(fields[3], "1.333");                                                        // water instead of glass
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("53.1232°"), 1500);
         click(findControl(m_app->polarization, "resetParameters"));
