@@ -13,13 +13,15 @@ UncertainEstimate invalidEstimate(double value = std::numeric_limits<double>::qu
 
 /// Runs the model. A throw is as good as a non-finite result: the input left the model's domain, and an
 /// uncertainty estimate must never take the application down with it.
-/// NOTE for whoever adds the next experiment's propagation: check the *inputs* inside your lambda,
-/// not only the result. A quantity measured from zero (a wavelength, a line density, a refractive index)
-/// turns negative when a large σ steps it past 0, and models built from it - d = 0.01/N above all -
-/// are finite there, so the NaN guard below never fires and a confident-looking σ comes back from a
-/// region the model has no meaning in. `ImagingInput` with σ(f) = 1e7 cm reports
-/// `dᵢ = +15.0000 cm ± 90.0004 cm` today for exactly this reason. Shrinking the step does not help:
-/// a smaller step divides by a smaller denominator and makes the inflated σ larger, not smaller.
+///
+/// NOTE for whoever adds the next experiment's propagation: a finite result is not proof the model was
+/// evaluated in a meaningful region. Quantities measured from zero (a wavelength, a line density, a
+/// refractive index, a focal length) go negative when a large σ steps them past 0, and models built
+/// from them are often finite there - `d = 0.01/N` above all - so the result check never fires. That is
+/// what `inDomain` exists for: pass a predicate naming the inputs' meaningful range and a leg outside
+/// it invalidates the estimate instead of reporting a number. This used to be handled by each caller
+/// adding its own check inside the lambda, and the ones that forgot reported, for example,
+/// `dᵢ = 60 cm ± 90 cm` for σ(f) = 1e7 cm.
 double evaluateOrNaN(const std::function<double(const std::vector<double>&)>& evaluate, const std::vector<double>& x) {
     try {
         return evaluate(x);
@@ -41,11 +43,15 @@ double differenceStep(double value, double sigma) {
 UncertainEstimate propagateUncertainty(
     const std::vector<double>& values,
     const std::vector<double>& standardUncertainties,
-    const std::function<double(const std::vector<double>&)>& evaluate) {
+    const std::function<double(const std::vector<double>&)>& evaluate,
+    const InputDomain& inDomain) {
     if (!evaluate || values.empty() || values.size() != standardUncertainties.size()) return invalidEstimate();
     for (double value : values) if (!std::isfinite(value)) return invalidEstimate();
     for (double uncertainty : standardUncertainties)
         if (!std::isfinite(uncertainty) || uncertainty < 0.0) return invalidEstimate();
+    // The whole plausible range has to be in the domain, not just the two points the difference is
+    // taken between: a step is σ/1000, so a check on the step alone would pass almost any absurd σ.
+    if (inDomain && !inDomain(values, standardUncertainties)) return invalidEstimate();
 
     const double nominal = evaluateOrNaN(evaluate, values);
     if (!std::isfinite(nominal)) return invalidEstimate(nominal);
