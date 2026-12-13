@@ -146,5 +146,10 @@ Thick Lens & Aberration	n	double
 Thick Lens & Aberration	nMedium	double
 Thick Lens & Aberration	r1	double
 Thick Lens & Aberration	r2	double
+Thick Lens & Aberration	sigmaThickN	double
+Thick Lens & Aberration	sigmaThickN0	double
+Thick Lens & Aberration	sigmaThickR1	double
+Thick Lens & Aberration	sigmaThickR2	double
+Thick Lens & Aberration	sigmaThickT	double
 Thick Lens & Aberration	stateVersion	int
 Thick Lens & Aberration	t	double
