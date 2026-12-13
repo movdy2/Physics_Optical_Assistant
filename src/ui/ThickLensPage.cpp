@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "Components.h"
+#include "FieldIds.h"
 #include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "Plots.h"
@@ -83,6 +84,27 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     f->addWidget(labeled("Centre thickness · t", m_thickness));
     f->addWidget(labeled("Clear aperture · D", m_diameter));
     f->addWidget(labeled("Object distance · dₒ (from V₁)", m_object));
+    // 1σ measurement uncertainties on the five inputs the reported focal length depends on, 0 meaning
+    // exact - the row the other experiments carry. D and dₒ are excluded: neither enters f.
+    m_sigmaN = new UnitField;        m_sigmaN->setSpinner(true, 0.01);
+    m_sigmaNMedium = new UnitField;  m_sigmaNMedium->setSpinner(true, 0.01);
+    m_sigmaR1 = new UnitField("cm"); m_sigmaR1->setSpinner(true, 0.1);
+    m_sigmaR2 = new UnitField("cm"); m_sigmaR2->setSpinner(true, 0.1);
+    m_sigmaThickness = new UnitField("cm"); m_sigmaThickness->setSpinner(true, 0.1);
+    m_sigmaN->setObjectName(FieldIds::sigmaThickLensIndex);
+    m_sigmaNMedium->setObjectName(FieldIds::sigmaThickLensMedium);
+    m_sigmaR1->setObjectName(FieldIds::sigmaThickLensR1);
+    m_sigmaR2->setObjectName(FieldIds::sigmaThickLensR2);
+    m_sigmaThickness->setObjectName(FieldIds::sigmaThickLensThickness);
+    bind(QString::fromLatin1(FieldIds::sigmaThickLensIndex), m_sigmaN);
+    bind(QString::fromLatin1(FieldIds::sigmaThickLensMedium), m_sigmaNMedium);
+    bind(QString::fromLatin1(FieldIds::sigmaThickLensR1), m_sigmaR1);
+    bind(QString::fromLatin1(FieldIds::sigmaThickLensR2), m_sigmaR2);
+    bind(QString::fromLatin1(FieldIds::sigmaThickLensThickness), m_sigmaThickness);
+    for (UnitField* sigma : {m_sigmaN, m_sigmaNMedium, m_sigmaR1, m_sigmaR2, m_sigmaThickness})
+        sigma->setToolTip("Standard uncertainty (1σ) on this measurement. Enter 0 to treat it as exact.");
+    f->addWidget(uncertaintyInputs({{"σ(n)", m_sigmaN}, {"σ(n₀)", m_sigmaNMedium}, {"σ(R₁)", m_sigmaR1},
+                                    {"σ(R₂)", m_sigmaR2}, {"σ(t)", m_sigmaThickness}}));
     buildButtons(f, "Signed radii: positive is convex towards the light. Power, principal planes and the third-order aberration.");
 
     // ---- Preset scenarios (complete working setups) ----
@@ -210,6 +232,11 @@ void ThickLensPage::reset() {
     m_thickness->setValue(2.0, 2);
     m_diameter->setValue(5.0, 2);
     m_object->setValue(30.0, 2);
+    m_sigmaN->setValue(0.0, 4);
+    m_sigmaNMedium->setValue(0.0, 4);
+    m_sigmaR1->setValue(0.0, 4);
+    m_sigmaR2->setValue(0.0, 4);
+    m_sigmaThickness->setValue(0.0, 4);
     m_haveLast = false;
     apply(false);
 }
@@ -221,6 +248,9 @@ void ThickLensPage::apply(bool record) {
     in.r1 = m_r1->value(); in.r2 = m_r2->value();
     in.thickness = m_thickness->value(); in.diameter = m_diameter->value();
     in.objectDistance = m_object->value();
+    in.sigmaN = m_sigmaN->value(); in.sigmaNMedium = m_sigmaNMedium->value();
+    in.sigmaR1 = m_sigmaR1->value(); in.sigmaR2 = m_sigmaR2->value();
+    in.sigmaThickness = m_sigmaThickness->value();
     in.spectrum = m_tabs->current() == 1;
 
     const Report r = ER::thickLens(in, reportContext());

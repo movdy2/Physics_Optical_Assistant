@@ -1009,6 +1009,89 @@ static void testEveryExperimentHasAHeadline() {
         CHECK(WaveExperiments::polarization(singular).report.registers.front().resultValue.find(" ± ") == std::string::npos);
     }
 
+    {
+        // Thick lens: f = 1/P with P = P₁ + P₂ − tP₁P₂/n (P₁ = (n/n₀−1)/R₁, P₂ = (1−n/n₀)/R₂).
+        // The σ is pinned against partials taken from that closed form rather than from the code:
+        // at n = 1.5, n₀ = 1, R₁ = +10, R₂ = −10, t = 2 cm the partials are
+        // ∂f/∂n = −20.214030914 °/unit (through n/n₀), ∂f/∂R₁ = +0.4994054699,
+        // ∂f/∂R₂ = −0.4994054699, ∂f/∂t = +0.1783590973, all in cm.
+        // With σ(n) = 0.01, σ(n₀) = 0.005, σ(R₁) = σ(R₂) = 0.05, σ(t) = 0.02 that gives
+        // σ(f) = 0.255156 cm, and f = 10.344828 cm.
+        ThickLensInput thickSigma;
+        thickSigma.sigmaN = 0.01; thickSigma.sigmaNMedium = 0.005;
+        thickSigma.sigmaR1 = 0.05; thickSigma.sigmaR2 = 0.05; thickSigma.sigmaThickness = 0.02;
+        const Report thickReport = ExperimentReports::thickLens(thickSigma);
+        CHECK(thickReport.registers.front().resultValue.find("0.255156") != std::string::npos);
+        bool thickLine = false;
+        for (const auto& line : thickReport.registers.front().extraLines)
+            if (line.rfind("σ(f) = ", 0) == 0) thickLine = true;
+        CHECK(thickLine);
+        // An exact element reports no ± at all.
+        ThickLensInput exactElement;
+        CHECK(ExperimentReports::thickLens(exactElement).registers.front().resultValue.find(" ± ") == std::string::npos);
+        CHECK(ExperimentReports::thickLens(exactElement).registers.front().extraLines.empty());
+        // σ(R₁) as wide as R₁ itself takes the radius through zero, where P → ∞: refused.
+        ThickLensInput singular = thickSigma; singular.sigmaR1 = 10.0;
+        CHECK(ExperimentReports::thickLens(singular).registers.front().resultValue.find(" ± ") == std::string::npos);
+        // A negative σ is an input error, not an uncertainty: the run pauses and says which field.
+        ThickLensInput negative = thickSigma; negative.sigmaR2 = -0.1;
+        const Report pausedBySigma = ExperimentReports::thickLens(negative, paused(thickReport));
+        valid("thickLens (paused by σ)", pausedBySigma);
+        bool namesField = false;
+        for (const auto& issue : pausedBySigma.issues)
+            if (issue.field == FieldIds::sigmaThickLensR2) namesField = true;
+        CHECK(namesField);
+    }
+
+    {
+        // Michelson. Each reported number is a closed form in the measured inputs, and the σ is pinned
+        // against the partials of that form (written out here) rather than against the code's output.
+        // ΔN = 2000·n·Δx/λ, so ∂ΔN/∂λ = −2000nΔx/λ², ∂ΔN/∂Δx = 2000n/λ, ∂ΔN/∂n = 2000Δx/λ fringes.
+        MichelsonInput mic;
+        mic.sigmaLambdaNm = 0.5; mic.sigmaDisplacementUm = 0.01; mic.sigmaIndex = 0.002;
+        // At λ = 632.8 nm, Δx = 0.75 µm, n = 1: the partials are −0.003745918447, 3.160556258 and
+        // 2.370417193 fringes per unit, giving σ(ΔN) = 0.03201398246 fringes.
+        const ModelReport micRep = WaveExperiments::michelson(mic);
+        CHECK(micRep.report.registers.front().resultValue.find("0.032014") != std::string::npos);
+        bool shiftLine = false;
+        for (const auto& line : micRep.report.registers.front().extraLines)
+            if (line.rfind("σ(ΔN) = ", 0) == 0) shiftLine = true;
+        CHECK(shiftLine);
+
+        // Fringe tab: spacing λ/(2n) gets σ = 0.6803938859 nm and the ±2 µm count 2n·4000/λ gets
+        // σ = 0.02718613343 fringes from the same two inputs.
+        MichelsonInput fringeTab = mic; fringeTab.fringes = true;
+        const ModelReport fringeRep = WaveExperiments::michelson(fringeTab);
+        // The whole value-and-σ string, so a wrong centre value fails too: 316.4000 nm spacing
+        // (λ/2n = 632.8/2) and 12.6422 fringes across ±2 µm (800/(λ/1000)).
+        CHECK(fringeRep.report.registers[0].resultValue == "316.4000 nm ± 0.6804 nm");
+        CHECK(fringeRep.report.registers[1].resultValue == "12.6422 fringes ± 0.0272 fringes");
+
+        // An exact instrument shows no ± anywhere.
+        MichelsonInput exactInstrument;
+        const ModelReport exactRep = WaveExperiments::michelson(exactInstrument);
+        CHECK(exactRep.report.registers.front().resultValue.find(" ± ") == std::string::npos);
+        CHECK(exactRep.report.registers.front().extraLines.empty());
+
+        // Wavelength mode solves λ = 2000d/N, a different function; a σ that reaches λ = 0 is refused.
+        MichelsonInput solved = mic;
+        solved.wavelengthMode = true; solved.solveFor = 0;
+        solved.sigmaLambdaNm = 0.0; solved.sigmaFringeCount = 0.001;
+        // ∂λ/∂d = 2000/N, ∂λ/∂N = −2000d/N²; d = 0.75 µm, N = 2.3704 → λ = 632.8046 nm, σ = 8.441617 nm.
+        const ModelReport solvedRep = WaveExperiments::michelson(solved);
+        CHECK(solvedRep.report.registers.front().resultValue == "632.8046 nm ± 8.4416 nm");
+        MichelsonInput singular = mic; singular.sigmaLambdaNm = 632.8;    // λ − σ reaches zero
+        CHECK(WaveExperiments::michelson(singular).report.registers.front().resultValue.find(" ± ") == std::string::npos);
+        // A negative σ is an input error: the run pauses and names the field.
+        MichelsonInput negative = mic; negative.sigmaIndex = -0.1;
+        const ModelReport pausedBySigma = WaveExperiments::michelson(negative, paused(micRep.report));
+        valid("michelson (paused by σ)", pausedBySigma.report);
+        bool namesField = false;
+        for (const auto& issue : pausedBySigma.report.issues)
+            if (issue.field == FieldIds::sigmaMichelsonIndex) namesField = true;
+        CHECK(namesField);
+    }
+
     std::cout << "  every experiment reports a headline, valid and paused\n";
 }
 

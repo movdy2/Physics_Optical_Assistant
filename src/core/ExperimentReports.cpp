@@ -983,6 +983,41 @@ Report thickLens(const ThickLensInput& in, const ReportContext& ctx) {
                              std::string("ACTION: ") + a.error},
                             {"Calculation paused / element not usable", a.error + "\n\nDiagram, chart and retained results show %RUN%, not the current inputs."}, ctx);
 
+    std::vector<FieldIssue> sigmaIssues;
+    validateSigma(sigmaIssues, FieldIds::sigmaThickLensIndex, in.sigmaN, "σ(n)");
+    validateSigma(sigmaIssues, FieldIds::sigmaThickLensMedium, in.sigmaNMedium, "σ(n₀)");
+    validateSigma(sigmaIssues, FieldIds::sigmaThickLensR1, in.sigmaR1, "σ(R₁)");
+    validateSigma(sigmaIssues, FieldIds::sigmaThickLensR2, in.sigmaR2, "σ(R₂)");
+    validateSigma(sigmaIssues, FieldIds::sigmaThickLensThickness, in.sigmaThickness, "σ(t)");
+    if (!sigmaIssues.empty())
+        return ReportSupport::pausedReport("E_INPUT_RANGE", sigmaIssues,
+                            {std::string("n = ") + num(in.n) + std::string("   R₁ = ") + num(in.r1) + " cm", std::string("R₂ = ") + num(in.r2) + std::string(" cm   t = ") + num(in.thickness) + " cm",
+                             std::string("ACTION: ") + sigmaIssues.front().message},
+                            {"Calculation paused / uncertainty out of range", sigmaIssues.front().message + "\n\nDiagram, chart and retained results show %RUN%, not the current inputs."}, ctx);
+
+    // σ(f) from the five inputs f actually depends on, first-order. The model factors as
+    // P = P₁ + P₂ − tP₁P₂/n, f = 1/P: a radius of curvature may not reach 0 (P → ∞) and neither may the
+    // thickness, while n and n₀ only have to stay positive. A zero measurement would make the range that
+    // the derivative is taken over meaningless, so the predicate checks the whole nominal ± 1σ interval
+    // rather than the finite-difference step.
+    const auto thickLensInDomain = [](const std::vector<double>& v, const std::vector<double>& s) {
+        if (v[0] - s[0] <= 0.0 || v[1] - s[1] <= 0.0) return false;   // n, n₀ must stay positive
+        for (int i = 2; i <= 3; ++i)
+            if (std::fabs(v[i]) <= s[i]) return false;                 // R₁, R₂ may not reach zero
+        if (v[4] - s[4] < 0.0) return false;                           // t may not go negative
+        return true;
+    };
+    const auto focalEstimate = propagateUncertainty({in.n, in.nMedium, in.r1, in.r2, in.thickness},
+                                                    {in.sigmaN, in.sigmaNMedium, in.sigmaR1, in.sigmaR2, in.sigmaThickness},
+                                                    [](const std::vector<double>& v) {
+        const double nn = v[0] / v[1];
+        const double p1 = (nn - 1.0) / v[2];
+        const double p2 = (1.0 - nn) / v[3];
+        const double power = p1 + p2 - v[4] * p1 * p2 / nn;
+        return std::fabs(power) > 1e-15 ? 1.0 / power : std::numeric_limits<double>::quiet_NaN();
+    }, thickLensInDomain);
+    const bool uncertain = anyUncertainty({in.sigmaN, in.sigmaNMedium, in.sigmaR1, in.sigmaR2, in.sigmaThickness});
+
     Report rep;
     const GlassCurve glass = glassFor(in.n);
     const std::string fText = NF::signedFixed(a.focalLength, 4) + " cm";
@@ -1038,6 +1073,10 @@ Report thickLens(const ThickLensInput& in, const ReportContext& ctx) {
                 std::string("ELEMENT: ") + a.element, std::string("BFL = ") + NF::signedFixed(a.backFocal, 4) + std::string(" cm   FFL = ") + NF::signedFixed(a.frontFocal, 4) + " cm"};
     r1.resultLabel = "THICK-LENS FOCAL LENGTH · f";
     r1.resultValue = fText;
+    if (uncertain && focalEstimate.valid) {
+        r1.extraLines.push_back(std::string("σ(f) = ") + num(focalEstimate.standardUncertainty) + " cm (1σ)");
+        r1.resultValue += std::string(" ± ") + num(focalEstimate.standardUncertainty) + " cm";
+    }
     LcdRegister r2;
     r2.title = "PRINCIPAL PLANES / cm";
     r2.lines = {std::string("V₁H₁ = ") + NF::signedFixed(a.h1, 4) + std::string("   V₂H₂ = ") + NF::signedFixed(a.h2, 4),
@@ -1056,12 +1095,20 @@ Report thickLens(const ThickLensInput& in, const ReportContext& ctx) {
                                   num(in.diameter) + std::string(" cm): ") + a.saClass + std::string(" — ") + saSign + "."),
                    limit(std::string("Paraxial power and third-order aberration only: no coma, astigmatism or field curvature. The aberration assumes the stop at the lens and an object at infinity; the aperture is ") + num(in.diameter) + " cm.")};
     rep.headline = a.atInfinity ? "dᵢ → ∞" : std::string("dᵢ = ") + NF::signedFixed(a.imageFromH2, 4) + " cm";
+    if (!a.atInfinity && uncertain && focalEstimate.valid)
+        rep.headline += std::string(" (f = ") + NF::signedFixed(a.focalLength, 4) + std::string(" ± ") + num(focalEstimate.standardUncertainty) + " cm)";
     rep.footnote = std::string("H₁: front principal plane · H₂: rear · BFL ") + NF::signedFixed(a.backFocal, 3) + std::string(" cm · f/# ") + NF::fixed(a.fNumber, 2);
     rep.statusText = a.converging ? (a.saClass == "NEGLIGIBLE" ? "Well-corrected aperture" : std::string("Converging element · ") + a.saClass) : "Diverging element · virtual focus";
+    std::string retainedF = fText;
+    std::vector<std::string> retainedExtra{std::string("ΔSA = ") + NF::signedFixed(a.longitudinalSa, 4) + std::string(" cm · ") + a.saClass};
+    if (uncertain && focalEstimate.valid) {
+        retainedF += std::string(" ± ") + num(focalEstimate.standardUncertainty) + " cm";
+        retainedExtra.push_back(std::string("σ(f) = ") + num(focalEstimate.standardUncertainty) + " cm (1σ)");
+    }
     rep.retained = retainedRegister({std::string("n = ") + num(in.n) + std::string(" · R₁ = ") + num(in.r1) + std::string(" cm · R₂ = ") + num(in.r2) + " cm", std::string("t = ") + num(in.thickness) + std::string(" cm · D = ") + num(in.diameter) + " cm"},
-                                    "RETAINED THICK-LENS FOCAL LENGTH", fText, {std::string("ΔSA = ") + NF::signedFixed(a.longitudinalSa, 4) + std::string(" cm · ") + a.saClass});
-    rep.parameters = {{"Element", a.element}, {"n", num(in.n)}, {"R₁", num(in.r1) + " cm"}, {"R₂", num(in.r2) + " cm"},
-                      {"t", num(in.thickness) + " cm"}, {"D", num(in.diameter) + " cm"}, {"dₒ", num(in.objectDistance) + " cm"}};
+                                    "RETAINED THICK-LENS FOCAL LENGTH", retainedF, std::move(retainedExtra));
+    rep.parameters = {{"Element", a.element}, {"n", measured(in.n, in.sigmaN, "")}, {"R₁", measured(in.r1, in.sigmaR1, "cm")}, {"R₂", measured(in.r2, in.sigmaR2, "cm")},
+                      {"t", measured(in.thickness, in.sigmaThickness, "cm")}, {"D", num(in.diameter) + " cm"}, {"dₒ", num(in.objectDistance) + " cm"}};
     return rep;
 }
 

@@ -90,6 +90,9 @@ struct PrismInput {
 /// `spectrum` is the third tab: the same lens for red / green / blue (Fraunhofer lines through Cauchy's law).
 struct ThickLensInput {
     double n = 1.5, nMedium = 1.0, r1 = 10.0, r2 = -10.0, thickness = 2.0, diameter = 5.0, objectDistance = 30.0;
+    // Measured 1σ uncertainties, before the view flags as everywhere else. f is a function of n, n₀,
+    // R₁, R₂ and t only, so those five carry a σ; D and dₒ do not enter the reported focal length.
+    double sigmaN = 0.0, sigmaNMedium = 0.0, sigmaR1 = 0.0, sigmaR2 = 0.0, sigmaThickness = 0.0;
     bool spectrum = false;              // chromatic focal shift instead of the aberration readout
 };
 struct SlitInput {
