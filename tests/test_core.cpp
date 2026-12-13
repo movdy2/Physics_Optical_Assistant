@@ -17,6 +17,7 @@
 #include "MathCalculator.h"
 #include "PhysicsCalculator.h"
 #include "SolverEngine.h"
+#include "EquationSolver.h"
 #include "Spectrum.h"
 #include "ThickLens.h"
 #include "Uncertainty.h"
@@ -1957,6 +1958,36 @@ int main() {
         // never did. A denominator that cancels for one assignment still parses; what it must not do is
         // depend on which way the equation happens to be written.
         CHECK(valid("y=(x-x)/z"));
+    }
+
+    // ====================================================================== roots beside a pole
+    {
+        // (nY-1)/(nV-nR) has a pole at nV = nR. When the root is close to it - which is exactly what
+        // a weakly dispersing glass looks like - the pole and the root fall in the same cell of the
+        // search grid, the two crossings cancel, and the sweep reports "no solution". These are the
+        // values that failed the formula round trip.
+        struct Case { const char* unknown; double nY, nV, nR; } cases[] = {
+            {"nV", 2.14, 1.88, 1.80},
+            {"nR", 2.14, 1.88, 1.80},
+            {"nV", 2.30, 1.76, 1.66},
+            {"nR", 2.38, 2.24, 2.16},
+            {"nV", 2.37, 1.46, 1.35},
+        };
+        for (const auto& c : cases) {
+            const double Vd = (c.nY - 1.0) / (c.nV - c.nR);
+            std::map<std::string, double> known{{"nY", c.nY}, {"Vd", Vd}};
+            const bool solveNV = std::string(c.unknown) == "nV";
+            known[solveNV ? "nR" : "nV"] = solveNV ? c.nR : c.nV;
+            const double want = solveNV ? c.nV : c.nR;
+            const auto r = EquationSolver::solve("Vd", "(nY-1)/(nV-nR)", c.unknown, known, SearchDomain::General);
+            CHECK(r.ok);
+            CHECK(r.ok && std::fabs(r.value - want) <= 1e-6 * std::fabs(want));
+        }
+        // Removing the pole means the formula is genuinely unsolvable: Vd cannot be 0 for finite
+        // indices when nY > 1. The finer sweep must not have started inventing roots.
+        const auto none = EquationSolver::solve("Vd", "(nY-1)/(nV-nR)", "nV",
+                                                {{"nY", 1.5}, {"nR", 1.0}, {"Vd", 0.0}}, SearchDomain::General);
+        CHECK(!none.ok);
     }
 
     if (g_failures == 0) std::cout << "All core tests passed\n";
