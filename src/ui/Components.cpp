@@ -168,7 +168,9 @@ QWidget* labeled(const QString& label, QWidget* field) {
     if (auto* unitField = qobject_cast<UnitField*>(field)) {
         // Caption and unit together, so the name is complete before the first apply() runs; setError()
         // rebuilds it afterwards with the same composition. A field with no unit keeps the bare caption.
-        const QString unit = unitField->property("accessibleUnitText").toString();
+        // Read from the edit, which is where the constructor put it - a QFrame-ancestor lookup would
+        // find nothing, because the property is set on the QLineEdit that actually receives focus.
+        const QString unit = unitField->edit()->property("accessibleUnitText").toString();
         const QString spoken = unit.isEmpty() ? label : label + QStringLiteral(" · ") + unit;
         unitField->edit()->setAccessibleName(spoken);
         // The caption key travels with the edit, not only with the frame around it: the language walk
