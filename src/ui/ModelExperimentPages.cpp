@@ -409,6 +409,21 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_balance->setToolTip("Beam balance sets fringe visibility V. Equal arms give maximum contrast.");
     m_viewAngle = addField(QString::fromLatin1(FieldIds::michelsonViewAngle), "Viewing angle · θ", "°", 0.0, 2, false, true, 0.1);
     m_viewAngle->setToolTip("Viewing angle from the optical axis in Δ = 2d cos θ + λ/2.");
+    // 1σ measurement uncertainties, 0 meaning exact - the row every other experiment carries. Each tab
+    // reports the σ of its own number, so which of these four matter depends on the tab and the solve-for
+    // choice: the core decides that, not this page.
+    m_sigmaLambda = new UnitField("nm");   m_sigmaLambda->setObjectName(FieldIds::sigmaMichelsonLambda);
+    m_sigmaDx = new UnitField("µm");       m_sigmaDx->setObjectName(FieldIds::sigmaMichelsonDisplacement);
+    m_sigmaN = new UnitField;              m_sigmaN->setObjectName(FieldIds::sigmaMichelsonIndex);
+    m_sigmaFringeCount = new UnitField("fringes"); m_sigmaFringeCount->setObjectName(FieldIds::sigmaMichelsonFringeCount);
+    bind(QString::fromLatin1(FieldIds::sigmaMichelsonLambda), m_sigmaLambda);
+    bind(QString::fromLatin1(FieldIds::sigmaMichelsonDisplacement), m_sigmaDx);
+    bind(QString::fromLatin1(FieldIds::sigmaMichelsonIndex), m_sigmaN);
+    bind(QString::fromLatin1(FieldIds::sigmaMichelsonFringeCount), m_sigmaFringeCount);
+    for (UnitField* sigma : {m_sigmaLambda, m_sigmaDx, m_sigmaN, m_sigmaFringeCount})
+        sigma->setToolTip("Standard uncertainty (1σ) on this measurement. Enter 0 to treat it as exact.");
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(Δx)", m_sigmaDx},
+                                                {"σ(n)", m_sigmaN}, {"σ(N)", m_sigmaFringeCount}}));
 
     // Keep less frequently used optical refinements available without pushing
     // the core experiment controls below the initial screen.
@@ -623,6 +638,10 @@ MichelsonInput MichelsonPage::currentInput() const {
     input.fringeCount = m_fringeCount->value();
     input.solveFor = m_solveFor->currentData().toInt();
     input.viewAngleDeg = m_viewAngle->value();
+    input.sigmaLambdaNm = m_sigmaLambda->value();
+    input.sigmaDisplacementUm = m_sigmaDx->value();
+    input.sigmaIndex = m_sigmaN->value();
+    input.sigmaFringeCount = m_sigmaFringeCount->value();
     return input;
 }
 
@@ -662,6 +681,8 @@ void MichelsonPage::updateCanvas() {
     }
 }
 void MichelsonPage::resetFields() {
+    for (UnitField* sigma : {m_sigmaLambda, m_sigmaDx, m_sigmaN, m_sigmaFringeCount})
+        sigma->setValue(0.0, 4);
     m_lambda->setValue(632.8, 2);
     // Select the source preset matching the default wavelength (He-Ne · 632.8 nm).
     for (int i = 0; i < m_source->count() - 1; ++i) {
