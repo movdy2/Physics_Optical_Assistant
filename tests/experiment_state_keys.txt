@@ -81,9 +81,9 @@ Single-Slit Diffraction	control/combo/Incident wave	int
 Single-Slit Diffraction	control/combo/Intensity scale	int
 Single-Slit Diffraction	control/mode/Mode	int
 Single-Slit Diffraction	d	double
+Single-Slit Diffraction	lambda	double
 Single-Slit Diffraction	sigmaSlitA	double
 Single-Slit Diffraction	sigmaSlitLambda	double
-Single-Slit Diffraction	lambda	double
 Single-Slit Diffraction	stateVersion	int
 Diffraction Grating	M	double
 Diffraction Grating	N	double
