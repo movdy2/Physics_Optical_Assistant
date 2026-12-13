@@ -50,6 +50,11 @@ inline constexpr char sigmaSingleSlitLambda[] = "sigmaSlitLambda";
 inline constexpr char sigmaPolarAngle[] = "sigmaPolTheta";
 inline constexpr char sigmaPolarIndex1[] = "sigmaPolN1";
 inline constexpr char sigmaPolarIndex2[] = "sigmaPolN2";
+inline constexpr char sigmaThickLensIndex[] = "sigmaThickN";
+inline constexpr char sigmaThickLensMedium[] = "sigmaThickN0";
+inline constexpr char sigmaThickLensR1[] = "sigmaThickR1";
+inline constexpr char sigmaThickLensR2[] = "sigmaThickR2";
+inline constexpr char sigmaThickLensThickness[] = "sigmaThickT";
 inline constexpr char intensityRatio[] = "intensityRatio";
 inline constexpr char incidentIntensity[] = "I";
 inline constexpr char mirrorDisplacement[] = "dx";
@@ -66,5 +71,9 @@ inline constexpr char michelsonCoherenceLength[] = "cohLengthMichelson";
 inline constexpr char michelsonTiltMrad[] = "tiltMichelson";
 inline constexpr char michelsonPlateThickness[] = "plateThicknessMichelson";
 inline constexpr char michelsonPlateIndex[] = "plateIndexMichelson";
+inline constexpr char sigmaMichelsonLambda[] = "sigmaMichelsonLambda";
+inline constexpr char sigmaMichelsonDisplacement[] = "sigmaMichelsonD";
+inline constexpr char sigmaMichelsonIndex[] = "sigmaMichelsonN";
+inline constexpr char sigmaMichelsonFringeCount[] = "sigmaMichelsonNfringe";
 
 } // namespace phy104::FieldIds

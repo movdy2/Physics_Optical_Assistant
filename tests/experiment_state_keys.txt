@@ -127,6 +127,10 @@ Michelson Interferometry	michelsonFringeCount	double
 Michelson Interferometry	michelsonViewAngle	double
 Michelson Interferometry	plateIndexMichelson	double
 Michelson Interferometry	plateThicknessMichelson	double
+Michelson Interferometry	sigmaMichelsonD	double
+Michelson Interferometry	sigmaMichelsonLambda	double
+Michelson Interferometry	sigmaMichelsonN	double
+Michelson Interferometry	sigmaMichelsonNfringe	double
 Michelson Interferometry	stateVersion	int
 Newton's Rings	R	double
 Newton's Rings	control/combo/Film medium	int
@@ -146,5 +150,10 @@ Thick Lens & Aberration	n	double
 Thick Lens & Aberration	nMedium	double
 Thick Lens & Aberration	r1	double
 Thick Lens & Aberration	r2	double
+Thick Lens & Aberration	sigmaThickN	double
+Thick Lens & Aberration	sigmaThickN0	double
+Thick Lens & Aberration	sigmaThickR1	double
+Thick Lens & Aberration	sigmaThickR2	double
+Thick Lens & Aberration	sigmaThickT	double
 Thick Lens & Aberration	stateVersion	int
 Thick Lens & Aberration	t	double
