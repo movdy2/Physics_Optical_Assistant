@@ -127,6 +127,10 @@ Michelson Interferometry	michelsonFringeCount	double
 Michelson Interferometry	michelsonViewAngle	double
 Michelson Interferometry	plateIndexMichelson	double
 Michelson Interferometry	plateThicknessMichelson	double
+Michelson Interferometry	sigmaMichelsonD	double
+Michelson Interferometry	sigmaMichelsonLambda	double
+Michelson Interferometry	sigmaMichelsonN	double
+Michelson Interferometry	sigmaMichelsonNfringe	double
 Michelson Interferometry	stateVersion	int
 Newton's Rings	R	double
 Newton's Rings	control/combo/Film medium	int
