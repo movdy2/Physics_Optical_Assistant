@@ -90,6 +90,8 @@ constexpr Entry kTable[] = {
     {FI::sigmaScreenDistance, sigmaDistance},
     {FI::sigmaGratingDensity, sigmaGratingDensitySpec},
     {FI::sigmaGratingWavelength, sigmaWavelength},
+    {FI::sigmaGratingResolutionDensity, sigmaGratingDensitySpec},
+    {FI::sigmaGratingResolutionLambda, sigmaWavelength},
     {FI::sigmaGratingIncidence, sigmaAngle},
     {FI::sigmaSlitWidth, sigmaSlitWidthSpec},
     {FI::sigmaSingleSlitLambda, sigmaWavelength},

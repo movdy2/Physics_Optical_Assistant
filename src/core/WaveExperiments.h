@@ -115,7 +115,12 @@ struct SingleSlitInput{ double widthMm = 0.1, lambdaNm = 500, screenM = 1.0;
                         double sigmaWidthMm = 0.0, sigmaLambdaNm = 0.0;
                         bool geometry = false; bool envelope = false; double separationMm = 0.4; bool exactGeometry = true; bool envelopeOnly = false; };
 /// `slitWidthMm > 0` adds the single-slit envelope  sinc²(π a sin θ / λ)  to the N-slit interference pattern.
-struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order = 1, slits = 120; double slitWidthMm = 0.0; };
+struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order = 1, slits = 120; double slitWidthMm = 0.0;
+                                /// Independent 1σ measurement uncertainties; 0 means "exact". `order` and `slits`
+                                /// are counts, not measurements: a fractional σ on an integer is not a thing a
+                                /// student can enter, and the derivative in M is large (δλ ∝ 1/M), so a σ(M) of
+                                /// half a line would claim a precision the count does not have. They are exact.
+                                double sigmaLinesPerCm = 0.0, sigmaLambdaNm = 0.0; };
 /// `brewster` is the second tab: the interface at θB with the Fresnel reflectances instead of Malus' law.
 struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, n1 = 1.0, n2 = 1.5;
                           /// Independent 1σ measurement uncertainties; 0 means "exact". σ(θ) propagates
