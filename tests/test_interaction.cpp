@@ -1211,23 +1211,55 @@ private slots:
         QVERIFY2(field != nullptr, "a labeled experiment input to test with");
         const QString caption = field->property("accessibleNameSourceKey").toString();
         const QString reason = QStringLiteral("Enter a number or expression.");
+        // The name is the caption plus the unit. A sighted reader takes the unit from the label beside
+        // the box; a screen reader has only the name, and "σ(λ)" does not say nm or µm on its own.
+        const QString unit = field->property("accessibleUnitText").toString();
+        const QString named = unit.isEmpty() ? caption : caption + QStringLiteral(" · ") + unit;
 
         QAccessibleInterface* editAccessible = QAccessible::queryAccessibleInterface(field->edit());
         QVERIFY(editAccessible);
-        QCOMPARE(editAccessible->text(QAccessible::Name), caption);      // no error: just the caption
+        QCOMPARE(editAccessible->text(QAccessible::Name), named);        // no error: caption and unit
 
         field->setError(true, reason);
-        QCOMPARE(editAccessible->text(QAccessible::Name), caption + QStringLiteral(" · ") + reason);
+        QCOMPARE(editAccessible->text(QAccessible::Name), named + QStringLiteral(" · ") + reason);
 
         // A second, different error replaces the first rather than piling onto the name.
         field->setError(true, QStringLiteral("Must be greater than zero."));
         QCOMPARE(editAccessible->text(QAccessible::Name),
-                 caption + QStringLiteral(" · Must be greater than zero."));
+                 named + QStringLiteral(" · Must be greater than zero."));
 
-        // Clearing it goes back to exactly the caption, so a valid field does not keep saying why it
-        // was once refused.
+        // Clearing it goes back to exactly caption and unit, so a valid field does not keep saying why
+        // it was once refused.
         field->setError(false);
-        QCOMPARE(editAccessible->text(QAccessible::Name), caption);
+        QCOMPARE(editAccessible->text(QAccessible::Name), named);
+    }
+
+    /// Every uncertainty field reads as "σ(λ)" alone, which says nothing about whether the number is
+    /// nanometres or micrometres - and those rows are exactly where a wrong unit is least visible,
+    /// because the value starts at 0 and the label is a symbol. The unit beside the box is now spoken
+    /// with the caption: a screen reader hears the same thing a sighted reader sees.
+    void anUncertaintyFieldIsSpokenWithItsUnit() {
+        goTo(m_app->polarization);
+        // A dimensionless field says only its caption - there is no unit to add, and inventing one
+        // would be worse than leaving it out.
+        auto* sigmaIndex = m_app->polarization->findChild<UnitField*>("sigmaPolN1");
+        QVERIFY2(sigmaIndex, "the polarization index uncertainty field");
+        QAccessibleInterface* indexBox = QAccessible::queryAccessibleInterface(sigmaIndex->edit());
+        QVERIFY(indexBox);
+        QCOMPARE(indexBox->text(QAccessible::Name), QStringLiteral("σ(n₁)"));
+
+        // A field that measures in degrees says so, and the unit survives an error being set and cleared.
+        auto* sigmaAngle = m_app->polarization->findChild<UnitField*>("sigmaPolTheta");
+        QVERIFY(sigmaAngle);
+        QAccessibleInterface* angleBox = QAccessible::queryAccessibleInterface(sigmaAngle->edit());
+        QVERIFY(angleBox);
+        const QString plain = angleBox->text(QAccessible::Name);
+        QVERIFY2(plain.contains(QStringLiteral("°")), qPrintable(plain));
+        sigmaAngle->setError(true, QStringLiteral("Enter σ(θ) ≥ 0°."));
+        QVERIFY2(angleBox->text(QAccessible::Name).contains(QStringLiteral("°")),
+                 qPrintable(angleBox->text(QAccessible::Name)));
+        sigmaAngle->setError(false);
+        QCOMPARE(angleBox->text(QAccessible::Name), plain);
     }
 
     /// The notes editors had captions drawn above them and no association of any kind, so a screen
