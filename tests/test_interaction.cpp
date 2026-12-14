@@ -4423,11 +4423,13 @@ private slots:
         qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
                 << missing.size() << "static labels without a translation,"
                 << added.size() << "new," << removed.size() << "translated since the list was written";
+        // One line per failure, not one line per string: a CI annotation keeps only the first line of a
+        // message, so a list spread over several lines arrives empty - which is how two of these hid.
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
                      "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
                      "tests/arabic_gaps.txt. Add the translation to the translations table of "
-                     "data/content.sqlite3, or list the string:\n  %2")
-                     .arg(added.size()).arg(added.join("\n  "))));
+                     "data/content.sqlite3, or list the string: %2")
+                     .arg(added.size()).arg(added.join(" ; "))));
         QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
                      "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
                      "delete them from the file:\n  %2")
