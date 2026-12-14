@@ -533,7 +533,13 @@ void LanguageManager::translateWidget(QWidget* widget) {
             // composed name. An empty key leaves the name alone rather than looking at its own output.
             if (!accessibleSource.isEmpty()) widget->setAccessibleName(withUnit(text(accessibleSource)));
         } else {
-            update(widget, "accessibleName", widget->accessibleName(), [widget](const QString& v) { widget->setAccessibleName(v); });
+            // A key marked verbatim reports its own text as the accessible name, so this generic
+            // walk would put the identifier straight back into the catalog - it runs for every
+            // widget, after the button branch above has declined to translate that button's text.
+            // That is how "arcsin" was still reported as an untranslated label once its text was
+            // being skipped.
+            if (!verbatimText)
+                update(widget, "accessibleName", widget->accessibleName(), [widget](const QString& v) { widget->setAccessibleName(v); });
             if (!accessibleSource.isEmpty()) widget->setAccessibleName(text(accessibleSource));
         }
     }
