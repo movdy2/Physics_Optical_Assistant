@@ -80,6 +80,7 @@ App::App(const Paths& paths) {
     }
     m_solver = std::make_shared<SolverEngine>(constantsRepo.loadAll());
     for (const auto& w : m_engine->warnings()) dataWarnings << QString::fromStdString(w);
+    dataErrors = m_engine->hasBrokenFormulas();
 
     const QString legacyStudyNotesPath = userDataDir + "/study_hub_notes.json";
     auto sqliteStore = std::make_unique<SqliteUserStore>(userDatabasePath, paths.sessionFile, legacyStudyNotesPath);

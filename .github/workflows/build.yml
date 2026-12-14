@@ -29,11 +29,26 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
+            build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
             libgl1-mesa-dev libegl1-mesa-dev
 
+      # The build is a hundred-odd translation units that change one or two at a time, and most PRs
+      # touch tests or docs. Without a cache every run recompiles all of them. The key carries the
+      # compiler identity, so a runner image that ships a new gcc starts a fresh cache instead of
+      # filling up with objects the current compiler refuses - ccache would report the misses either
+      # way, but a stale cache here would be invisible rather than wrong.
+      - name: Restore compiler cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Verify standalone Lua diagram generator
         run: |
@@ -57,6 +72,13 @@ jobs:
         if: always()
         run: lua5.4 tools/annotate_warnings.lua build.log
 
+      # A cache that stops matching looks exactly like a cache that is working, only slower, so the
+      # rate is printed where a log reader will see it. This step never fails the job: a cache miss
+      # is a slow build, not a broken one.
+      - name: Report compiler cache statistics
+        if: always()
+        run: ccache --show-stats --verbose || true
+
       - name: Verify install tree for distro and Flatpak packaging
         run: |
           prefix="$RUNNER_TEMP/phy104-install"
@@ -71,7 +93,9 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           set -o pipefail
-          ctest --test-dir build --output-on-failure 2>&1 | tee ctest.log
+          # Nine test binaries, each a separate process, so they run concurrently. They share no
+          # files: every one builds its own fixtures under the CTest working directory.
+          ctest --test-dir build --output-on-failure --parallel 4 2>&1 | tee ctest.log
 
       # Retain the visual artifact for review even when the tests expose an unrelated regression.
       - name: Capture UI screenshots
@@ -178,19 +202,37 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
+            build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
             libgl1-mesa-dev libegl1-mesa-dev
+
+      # This is the slowest job in the matrix at twenty-six minutes, and almost all of it is compiling
+      # instrumented objects that only change when their own translation unit does. ccache keys on the
+      # preprocessed source, so it is safe with the sanitizer flags - a change to them is a miss,
+      # which is what should happen.
+      - name: Restore compiler cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-sanitizers-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: |
+            ccache-sanitizers-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Configure sanitizer build
         run: >-
           cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=Debug
           -DPHY104_BUILD_TESTS=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
           -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
 
       - name: Build
         run: cmake --build build-sanitized --parallel 2
+
+      - name: Report compiler cache statistics
+        if: always()
+        run: ccache --show-stats --verbose || true
 
       - name: Run ASan/UBSan test suite
         env:
@@ -352,7 +394,12 @@ jobs:
         if: failure()
         shell: pwsh
         # The suite takes longer than this on Windows, so the replay is here for its output, not
-        # for a verdict: whatever it managed to write is what gets read.
+        # for a verdict. It is streamed to the console rather than written to a file: `-o
+        # file,txt` fills the file in memory and writes it when the process exits, so when this
+        # step hits its timeout the file is thrown away - the old version spent the full eight
+        # minutes and produced nothing, which is exactly what happened during the dispersion work.
+        # Console output is flushed line by line, so whatever the replay reached survives the kill
+        # in the step's own log. The file is still written as a convenience when the run finishes.
         timeout-minutes: 8
         env:
           QT_QPA_PLATFORM: offscreen
@@ -363,12 +410,13 @@ jobs:
             Write-Host "::error title=diagnostic::Could not locate test_interaction.exe for a verbose replay"
             exit 0
           }
-          Write-Host "::notice title=diagnostic::Replaying $($testExe.FullName) with QtTest output captured to a file"
-          & $testExe.FullName -v1 -o "interaction-replay.txt,txt"
+          Write-Host "::notice title=diagnostic::Replaying $($testExe.FullName) with QtTest output streamed to this log"
+          & $testExe.FullName -v1 2>&1 | Tee-Object -FilePath "interaction-replay.log"
           $replayExit = $LASTEXITCODE
           Write-Host "::notice title=diagnostic::Verbose interaction replay exited with $replayExit"
-          if (Test-Path "interaction-replay.txt") {
-            $replayFailures = @(Select-String -Path "interaction-replay.txt" -Pattern "FAIL!|QFATAL|Totals:" -Context 0,4)
+          $replayLog = "interaction-replay.log"
+          if (Test-Path $replayLog) {
+            $replayFailures = @(Select-String -Path $replayLog -Pattern "FAIL!|QFATAL|Totals:" -Context 0,4)
             if ($replayFailures.Count -gt 0) {
               foreach ($failure in $replayFailures) {
                 Write-Host "::error title=Qt interaction replay::$($failure.Line)"
@@ -377,7 +425,7 @@ jobs:
                 }
               }
             } else {
-              Get-Content "interaction-replay.txt" -Tail 30 | Where-Object { $_.Trim() } |
+              Get-Content $replayLog -Tail 30 | Where-Object { $_.Trim() } |
                 ForEach-Object { Write-Host "::error title=Qt interaction replay::$($_)" }
             }
           }
@@ -393,8 +441,8 @@ jobs:
           $log = "ctest.log"
           if (-not (Test-Path $log)) { exit 0 }
           $assertions = @(Select-String -Path $log -Pattern "FAIL!|QFATAL|Segmentation fault|Aborted|Test #[0-9]+: .*\*\*\*" -Context 0, 3)
-          if (Test-Path "interaction-replay.txt") {
-            $assertions += @(Select-String -Path "interaction-replay.txt" -Pattern "FAIL!|QFATAL|Totals:" -Context 0, 3)
+          if (Test-Path "interaction-replay.log") {
+            $assertions += @(Select-String -Path "interaction-replay.log" -Pattern "FAIL!|QFATAL|Totals:" -Context 0, 3)
           }
           if ($assertions.Count -gt 0) {
             $lines = @($assertions | ForEach-Object {
@@ -418,7 +466,7 @@ jobs:
           name: windows-test-logs
           path: |
             ctest.log
-            interaction-replay.txt
+            interaction-replay.log
             build/Testing/**/LastTest.log
           if-no-files-found: ignore
           retention-days: 14

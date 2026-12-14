@@ -202,6 +202,26 @@ int main() {
     CHECK(badReported);      // syntax error in an equation is reported
     CHECK(ghostReported);    // variable missing from the dictionary is reported
 
+    // The two are reported together but are not the same problem, and only one of them stops a
+    // formula working: 'bad' does not parse, 'ghostvar' merely has no row in the dictionary and gets
+    // a variable created for it. Start-up used to show both in one modal dialog, so a contributor
+    // who mistyped an id saw a warning box on every launch.
+    CHECK(engine.hasBrokenFormulas());                            // 'bad' is here...
+    {
+        // The same eight formulas without the unparseable one: only 'ghostvar' remains, so there is
+        // a warning but nothing broken, which is the case that used to raise the dialog.
+        struct NoBadFormulas : IFormulaRepository {
+            std::vector<Formula> loadAll() const override {
+                std::vector<Formula> all = FakeFormulas{}.loadAll();
+                std::erase_if(all, [](const Formula& f) { return f.id == "bad"; });
+                return all;
+            }
+        };
+        FormulaEngine clean(std::make_unique<NoBadFormulas>(), FakeVariables{}, constants);
+        CHECK(!clean.hasBrokenFormulas());                        // ...and nothing else is
+        CHECK(!clean.warnings().empty());                         // the ghost is still reported
+    }
+
     // ---------- solver ----------
     SolverEngine solver(constants.loadAll());
     const Formula& snell = *engine.findById("snell");
