@@ -3,11 +3,13 @@
 #include <QAbstractButton>
 #include <QAbstractSlider>
 #include <QAbstractSpinBox>
+
 #include <QComboBox>
 #include <QLabel>
 #include <QLayout>
 #include <QLayoutItem>
 #include <QLineEdit>
+
 #include <QWidget>
 
 namespace {
@@ -16,6 +18,7 @@ QString readable(QString text) {
     text.remove(QLatin1Char('&'));   // the mnemonic marker is not spoken
     return text.simplified();
 }
+
 
 /// True when `widget` sits inside another control: a spin box's line edit, a combo box's editable
 /// field. Those are painted by their parent, take the parent's name and are not their own tab stop.
@@ -37,6 +40,7 @@ QString buddyCaption(const QWidget* control) {
     const QList<QLabel*> labels = scope->findChildren<QLabel*>();
     for (const QLabel* label : labels) {
         if (label->buddy() != control) continue;
+
         const QString text = readable(label->text());
         if (!text.isEmpty()) return text;
     }
@@ -62,6 +66,7 @@ QString neighbourCaption(const QWidget* control) {
         QLayoutItem* item = layout->itemAt(i);
         const auto* label = item ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
         if (!label) continue;
+
         const QString text = readable(label->text());
         if (!text.isEmpty()) return text;
     }
@@ -87,11 +92,7 @@ QString Accessibility::suggestedName(const QWidget* control) {
     const QString explicitName = readable(control->accessibleName());
     if (!explicitName.isEmpty()) return explicitName;
     if (const auto* button = qobject_cast<const QAbstractButton*>(control)) {
-        const QString text = readable(button->text());
-        if (!text.isEmpty()) return text;
-    }
-    if (const auto* edit = qobject_cast<const QLineEdit*>(control)) {
-        const QString hint = readable(edit->placeholderText());
+
         if (!hint.isEmpty()) return hint;
     }
     if (const auto* combo = qobject_cast<const QComboBox*>(control)) {
@@ -100,7 +101,7 @@ QString Accessibility::suggestedName(const QWidget* control) {
     }
     if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(control)) {
         if (const auto* edit = spin->findChild<QLineEdit*>()) {
-            const QString hint = readable(edit->placeholderText());
+
             if (!hint.isEmpty()) return hint;
         }
     }
@@ -108,7 +109,7 @@ QString Accessibility::suggestedName(const QWidget* control) {
     if (!buddy.isEmpty()) return buddy;
     const QString neighbour = neighbourCaption(control);
     if (!neighbour.isEmpty()) return neighbour;
-    const QString tip = readable(control->toolTip());
+
     if (!tip.isEmpty()) return tip;
     return readable(control->objectName());
 }
