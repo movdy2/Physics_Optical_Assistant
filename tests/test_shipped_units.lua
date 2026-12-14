@@ -217,6 +217,34 @@ if source_ok then
           "the mirrored prefix list matches src/core/Units.cpp: source has " .. describe(source_prefixes))
 end
 
+-- ------------------------------------------------------------------ translations keep their text
+--
+-- A translation whose key holds a placeholder has to put the same characters back. The LaTeX
+-- errors are the case that bit: their keys are `Unsupported LaTeX command \\%1`, where the backslash
+-- is *outside* the capture group - the pattern matches the backslash literally and passes only the
+-- command name to %1. A translation written as `أمر LaTeX غير مدعوم: %1` therefore prints without the
+-- backslash, and the student sees `أمر LaTeX غير مدعوم: Notes` where the English said `\Notes`. The
+-- interface still looks translated, so nothing catches it except a test that compares the two
+-- spellings directly.
+local translation_rows = reader.table_fields(database, "translations")
+check(#translation_rows > 0, "the database has translations to check")
+local function literal_prefix(key)
+    local place = key:find("%%[1-9]")
+    if not place then return "" end
+    local before = key:sub(1, place - 1)
+    return before:match("\\+$") or ""      -- the run of backslashes right before the placeholder
+end
+for _, row in ipairs(translation_rows) do
+    local key, value = row[1] or "", row[2] or ""
+    local literal = literal_prefix(key)
+    if #literal > 0 then
+        local translated_literal = value:match("\\+%%[1-9]") or ""
+        check(#translated_literal >= #literal,
+              ("the translation of %q keeps the literal backslash before the placeholder, got %q")
+                  :format(key, value))
+    end
+end
+
 io.write(string.format("%d unit strings in the database, %d checks; %s\n",
                        found, checks, failures == 0 and "all resolve" or (failures .. " failed")))
 os.exit(failures == 0 and 0 or 1)

@@ -4423,15 +4423,18 @@ private slots:
         qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
                 << missing.size() << "static labels without a translation,"
                 << added.size() << "new," << removed.size() << "translated since the list was written";
+        // The offending strings are joined with " | ", not one per line: GitHub's check-run annotations
+        // keep only the first line of a message, so a newline-separated list arrives as an empty
+        // message and a failure with no evidence. This cost a full CI cycle to discover.
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
                      "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
                      "tests/arabic_gaps.txt. Add the translation to the translations table of "
-                     "data/content.sqlite3, or list the string:\n  %2")
-                     .arg(added.size()).arg(added.join("\n  "))));
+                     "data/content.sqlite3, or list the string: %2")
+                     .arg(added.size()).arg(added.join(" | "))));
         QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
                      "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
-                     "delete them from the file:\n  %2")
-                     .arg(removed.size()).arg(removed.join("\n  "))));
+                     "delete them from the file: %2")
+                     .arg(removed.size()).arg(removed.join(" | "))));
     }
 
     /// Every catalog key with a placeholder must keep its arguments verbatim: a variable name or a
