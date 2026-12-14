@@ -20,6 +20,10 @@ quietly.
 | Long writes | every path that blocks the GUI thread: export, diagram render, diagnostic report, user-data backup | `tests/test_interaction.cpp` |
 | Result reading, notes, export preview | read end to end at 1280×720 in both directions, with and without a mouse | `tests/test_interaction.cpp` |
 
+The last full run of `build` on this branch — Linux Qt 6 + ctest, Linux ASan + UBSan, Windows MSVC +
+ctest, and the core suite without Qt — is green for all four jobs, including the 57-screen screenshot
+comparison against a baseline re-rendered on the runner for the new text colours.
+
 ## What was wrong, and what changed
 
 ### 1. Most controls were anonymous
@@ -30,10 +34,26 @@ box, a field and a slider reached a screen reader with no idea what they were, a
 button reached it as "button".
 
 **Fixed.** `src/ui/Accessibility.cpp` walks each page when it becomes visible and names any control
-that has none, using the words already on screen — the button's text, the greyed hint of an empty
-field, the item a drop-down shows, the caption attached with `QLabel::setBuddy`, the tooltip — in
-that order. It never overwrites a name a page chose itself. The sweep is idempotent and runs on
-every page switch, so a control added later is covered without anyone remembering to name it.
+that has none, using the words already on screen: the button's own text, the greyed hint of an empty
+field, the caption attached with `QLabel::setBuddy`, the caption in the layout beside it, then the
+tooltip. It never overwrites a name a page chose itself, and the sweep is idempotent, so a control
+added later is covered without anyone remembering to name it.
+
+Two rules came out of getting this wrong twice in CI, and both are about the Arabic walk treating a
+name as a catalog key:
+
+- the name is the *source* string, not the translated one. `LanguageManager` records what it
+  translated from in `i18nSource_<field>`, and a name copied from the Arabic on screen is a key no
+  source writes;
+- the name is copied verbatim. Tidying it — collapsing the double space in `INSERT / ENTER  ↵`, or
+  unescaping the `&&` a `.ui` file writes for a literal ampersand — produces a string that is not in
+  the catalog either.
+
+Neither rule is cosmetic: each violation is reported as an untranslated label, and the report is how
+these were found. A control whose page gives it no words at all is left unnamed rather than named
+after its object name — an identifier is not a name a screen reader should read, and looking it up
+would report it too. The audit counts those controls per page instead of failing them, so the fix for
+one belongs in the page that built it.
 
 ### 2. Focus policy: the opt-outs are deliberate, and now they are counted
 
