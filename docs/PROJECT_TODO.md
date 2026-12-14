@@ -79,6 +79,7 @@ The propagation is the closed form rather than a finite difference, because both
 - [ ] Invite feedback from PHY104 students, instructors, and physics educators; turn recurring needs into well-scoped issues.
 - [ ] Welcome contributors with clear setup steps, contribution guidance, and beginner-friendly tasks.
 - [ ] Share releases through relevant educational and open-source communities without spam or artificial engagement; let project quality earn genuine stars and contributors.
+- [ ] make deiban virson  .deb  virson 
 
 ## 12. Fix issues found in the repository review (2026-12-10)
 
