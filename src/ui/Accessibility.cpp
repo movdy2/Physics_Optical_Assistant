@@ -86,18 +86,26 @@ bool Accessibility::isInteractiveControl(const QWidget* widget) {
 QString Accessibility::suggestedName(const QWidget* control) {
     if (!control) return QString();
     // The words already on screen, in the order a sighted student would read them: a name the page
-    // chose itself, the button's own text, the greyed hint of an empty field, the item a drop-down
-    // shows, the caption attached with setBuddy, the caption beside it, and only then the tooltip,
-    // which is invisible until the pointer rests on the control.
+    // chose itself, the button's own text, the greyed hint of an empty field, the caption attached with
+    // setBuddy, the caption beside it, and only then the tooltip, which is invisible until the pointer
+    // rests on the control. Each step prefers the catalog key LanguageManager recorded over the
+    // translated text now displayed, so the name is a string the walk can translate.
     const QString explicitName = readable(control->accessibleName());
     if (!explicitName.isEmpty()) return explicitName;
     if (const auto* button = qobject_cast<const QAbstractButton*>(control)) {
-
+        QString text = sourceText(button, "text");
+        if (text.isEmpty()) text = readable(button->text());
+        if (!text.isEmpty()) return text;
+    }
+    if (const auto* edit = qobject_cast<const QLineEdit*>(control)) {
+        QString hint = sourceText(edit, "placeholder");
+        if (hint.isEmpty()) hint = readable(edit->placeholderText());
         if (!hint.isEmpty()) return hint;
     }
     if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(control)) {
         if (const auto* edit = spin->findChild<QLineEdit*>()) {
-
+            QString hint = sourceText(edit, "placeholder");
+            if (hint.isEmpty()) hint = readable(edit->placeholderText());
             if (!hint.isEmpty()) return hint;
         }
     }
@@ -105,13 +113,14 @@ QString Accessibility::suggestedName(const QWidget* control) {
     if (!buddy.isEmpty()) return buddy;
     const QString neighbour = neighbourCaption(control);
     if (!neighbour.isEmpty()) return neighbour;
-
+    QString tip = sourceText(control, "toolTip");
+    if (tip.isEmpty()) tip = readable(control->toolTip());
     if (!tip.isEmpty()) return tip;
     // No objectName fallback and no "current item" fallback. Both are identifiers rather than names
     // ("clearLogButton", "d_o (mm)"), and the language walk treats an accessible name as a catalog key:
-    // an identifier that no source writes is looked up, misses, and is reported as an untranslated
-    // label. A control with none of the strings above is left unnamed and the audit counts it, which is
-    // the honest outcome - the fix for that control belongs in the page that built it, not here.
+    // an identifier no source writes is looked up, misses, and is reported as an untranslated label. A
+    // control with none of the strings above is left unnamed and the audit counts it, which is the
+    // honest outcome - the fix for that control belongs in the page that built it, not here.
     return QString();
 }
 
