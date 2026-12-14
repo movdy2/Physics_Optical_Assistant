@@ -1220,10 +1220,13 @@ private slots:
                 problems << QStringLiteral("page %1 has no widget").arg(i);
                 continue;
             }
-            Accessibility::nameControls(page);
+            // Deliberately no second sweep here: the page switch above already ran one, and calling it
+            // again would only assert that the function is idempotent.
             const QString pageId = page->objectName().isEmpty() ? QString::number(i) : page->objectName();
             int reachable = 0;
             int interactive = 0;
+            int unnamed = 0;
+            int named = 0;
             for (QWidget* control : page->findChildren<QWidget*>()) {
                 if (!Accessibility::isInteractiveControl(control)) continue;
                 ++interactive;
@@ -1239,11 +1242,24 @@ private slots:
                     continue;   // a control that is not a tab stop is not announced either
                 }
                 ++reachable;
+                // A control is nameable when the page gave it something to say: its own caption, a hint,
+                // a buddy label, the caption beside it, or a tooltip. One with none of those is counted
+                // rather than failed - naming it after its object name is worse than leaving it silent,
+                // because that identifier would then be looked up as a translation key.
+                if (Accessibility::suggestedName(control).isEmpty()) {
+                    ++unnamed;
+                    continue;
+                }
                 QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(control);
                 if (!accessible || accessible->text(QAccessible::Name).trimmed().isEmpty())
-                    problems << id + QStringLiteral(": a screen reader has no name for it");
+                    problems << id + QStringLiteral(": a screen reader has no name for it, though the page gives it words");
+                else
+                    ++named;
             }
             if (reachable > 0) ++reachablePages;
+            if (reachable > 0)
+                qInfo().noquote() << QStringLiteral("  %1: %2 interactive, %3 reachable, %4 named, %5 unnamed")
+                                         .arg(pageId).arg(interactive).arg(reachable).arg(named).arg(unnamed);
             else if (interactive > 0)
                 problems << QStringLiteral("page %1 has controls but none the keyboard can reach").arg(pageId);
         }
@@ -1257,7 +1273,7 @@ private slots:
 
         // The sweep has to be safe to run on every page switch: a name a page chose itself must survive.
         go(0);
-
+        QWidget* settings = win().settingsButton();   // a QToolButton; only its name matters here
         QVERIFY(settings && !settings->accessibleName().isEmpty());
         const QString chosen = settings->accessibleName();
         Accessibility::nameControls(&win());

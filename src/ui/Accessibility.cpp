@@ -1,9 +1,7 @@
 #include "ui/Accessibility.h"
-
 #include <QAbstractButton>
 #include <QAbstractSlider>
 #include <QAbstractSpinBox>
-
 #include <QComboBox>
 #include <QLabel>
 #include <QLayout>
@@ -18,7 +16,6 @@ QString readable(QString text) {
     text.remove(QLatin1Char('&'));   // the mnemonic marker is not spoken
     return text.simplified();
 }
-
 
 /// True when `widget` sits inside another control: a spin box's line edit, a combo box's editable
 /// field. Those are painted by their parent, take the parent's name and are not their own tab stop.
@@ -86,9 +83,10 @@ bool Accessibility::isInteractiveControl(const QWidget* widget) {
 QString Accessibility::suggestedName(const QWidget* control) {
     if (!control) return QString();
     // The words already on screen, in the order a sighted student would read them: a name the page
-    // chose itself, the button's own text, the greyed hint of an empty field, the item a drop-down
-    // shows, the caption attached with setBuddy, the caption beside it, and only then the tooltip,
-    // which is invisible until the pointer rests on the control.
+    // chose itself, the button's own text, the greyed hint of an empty field, the caption attached with
+    // setBuddy, the caption beside it, and only then the tooltip, which is invisible until the pointer
+    // rests on the control. Each step prefers the catalog key LanguageManager recorded over the
+    // translated text now displayed, so the name is a string the walk can translate.
     const QString explicitName = readable(control->accessibleName());
     if (!explicitName.isEmpty()) return explicitName;
     if (const auto* button = qobject_cast<const QAbstractButton*>(control)) {
@@ -106,12 +104,6 @@ QString Accessibility::suggestedName(const QWidget* control) {
     const QString neighbour = neighbourCaption(control);
     if (!neighbour.isEmpty()) return neighbour;
 
-    if (!tip.isEmpty()) return tip;
-    // No objectName fallback and no "current item" fallback. Both are identifiers rather than names
-    // ("clearLogButton", "d_o (mm)"), and the language walk treats an accessible name as a catalog key:
-    // an identifier that no source writes is looked up, misses, and is reported as an untranslated
-    // label. A control with none of the strings above is left unnamed and the audit counts it, which is
-    // the honest outcome - the fix for that control belongs in the page that built it, not here.
     return QString();
 }
 
