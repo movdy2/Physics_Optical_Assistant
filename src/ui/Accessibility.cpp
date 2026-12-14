@@ -95,10 +95,6 @@ QString Accessibility::suggestedName(const QWidget* control) {
 
         if (!hint.isEmpty()) return hint;
     }
-    if (const auto* combo = qobject_cast<const QComboBox*>(control)) {
-        const QString current = readable(combo->currentText());
-        if (!current.isEmpty()) return current;
-    }
     if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(control)) {
         if (const auto* edit = spin->findChild<QLineEdit*>()) {
 
@@ -111,7 +107,12 @@ QString Accessibility::suggestedName(const QWidget* control) {
     if (!neighbour.isEmpty()) return neighbour;
 
     if (!tip.isEmpty()) return tip;
-    return readable(control->objectName());
+    // No objectName fallback and no "current item" fallback. Both are identifiers rather than names
+    // ("clearLogButton", "d_o (mm)"), and the language walk treats an accessible name as a catalog key:
+    // an identifier that no source writes is looked up, misses, and is reported as an untranslated
+    // label. A control with none of the strings above is left unnamed and the audit counts it, which is
+    // the honest outcome - the fix for that control belongs in the page that built it, not here.
+    return QString();
 }
 
 void Accessibility::nameControls(QWidget* root) {
