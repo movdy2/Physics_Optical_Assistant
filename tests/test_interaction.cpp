@@ -393,8 +393,9 @@ private slots:
                     problems << QStringLiteral("%1: stateVersion is missing").arg(page->experimentName());
                 QStringList sorted = keys;
                 sorted.sort();
+                const QString owner = ExperimentStateKeys::ownerOf(page->metaObject());
                 for (const QString& key : sorted)
-                    entries.push_back({page->experimentName(), key, ExperimentStateKeys::typeOf(key)});
+                    entries.push_back({page->experimentName(), key, ExperimentStateKeys::typeOf(key), owner});
             }
             return entries;
         };
@@ -432,8 +433,11 @@ private slots:
         QCOMPARE(listed.size(), english.size());
         for (int i = 0; i < listed.size(); ++i)
             QVERIFY2(listed[i] == english[i], qPrintable(QStringLiteral(
-                         "tests/experiment_state_keys.txt line %1 is not in the canonical order (pages in sidebar order, keys sorted); regenerate the file")
-                         .arg(i + 1)));
+                         "tests/experiment_state_keys.txt line %1 is not in the canonical order (pages in sidebar order, keys sorted) or names the wrong owner; regenerate the file\n"
+                         "  file: %2  (owned by %3)\n  page: %4  (owned by %5)")
+                         .arg(i + 1)
+                         .arg(listed[i].line(), listed[i].owner)
+                         .arg(english[i].line(), english[i].owner)));
 
         // The keys never depend on the interface language: not for the running window, and not for
         // a window that is created while Arabic is active.
