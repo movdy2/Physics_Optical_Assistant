@@ -4,6 +4,8 @@
 #include <QList>
 #include <QMap>
 
+#include <functional>
+
 class QCheckBox;
 class QComboBox;
 class QFrame;
@@ -37,6 +39,11 @@ private:
     void refreshLog();                                    // rebuild the activity-log sidebar rows
     void refreshComparison();                             // rebuild the run-comparison chart panel
     void deleteSelectedRun();
+    void clearAllRuns();
+    /// Replaces an immediate, irreversible delete with a question the student can say no to. The bar
+    /// sits where the buttons are, so nothing is lost and the answer is one click away either way.
+    void askToDelete(const QString& question, const QString& actionLabel, std::function<void()> action);
+    void hideConfirm();
     int pageForExperiment(const std::string& name) const; // experiment name -> MainWindow page index
     ChartSeries seriesToChart(const DataSeries& s, const QColor& color) const;
 
@@ -55,6 +62,12 @@ private:
     QVBoxLayout* m_logLayout = nullptr;
     QPushButton* m_clearLog = nullptr;
     QPushButton* m_deleteRun = nullptr;
+    // Inline confirmation bar for the two destructive actions in the activity log.
+    QFrame* m_confirm = nullptr;
+    QLabel* m_confirmText = nullptr;
+    QPushButton* m_confirmYes = nullptr;
+    QPushButton* m_confirmNo = nullptr;
+    std::function<void()> m_pendingAction;
 
     // run comparison chart (center column)
     QComboBox* m_comparisonFilter = nullptr;

@@ -46,7 +46,7 @@ void FormulaListDelegate::paint(QPainter* p, const QStyleOptionViewItem& option,
     if (!chapter.isEmpty()) {                                   // chapter heading above the card
         QFont f = option.font; f.setBold(true); f.setPixelSize(ThemeManager::scaled(11));
         p->setFont(f);
-        p->setPen(t.aqua);
+        p->setPen(t.aquaText);
         const QString heading = LanguageManager::instance().isArabic() ? chapter : chapter.toUpper();
         p->drawText(QRect(r.left() + 2, r.top(), r.width(), kHeaderHeight - 2), Qt::AlignVCenter | Qt::AlignLeft,
                     heading);
