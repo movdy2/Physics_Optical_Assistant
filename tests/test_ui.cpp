@@ -194,6 +194,19 @@ int main(int argc, char** argv) {
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
         check(bundled.size() == 16, "the catalog offers all 16 palettes");
+        // Variant naming, as documented in docs/THEMES.md: <family>-<variant>, where the variant is the
+        // one a family publishes. Catppuccin names its flavours rather than its lightness, and the
+        // magenta Neon Cyber palette is a second dark variant rather than a light counterpart.
+        for (const BundledTheme& palette : bundled) {
+            const QStringList parts = palette.id.split(QLatin1Char('-'));
+            const QString variant = parts.size() > 1 ? parts.last() : QString();
+            check(parts.size() >= 2 &&
+                      QStringList({QStringLiteral("dark"), QStringLiteral("light"), QStringLiteral("latte"),
+                                   QStringLiteral("frappe"), QStringLiteral("macchiato"), QStringLiteral("mocha"),
+                                   QStringLiteral("magenta")})
+                          .contains(variant),
+                  QString("palette id '%1' names its family and a published variant").arg(palette.id));
+        }
         for (const BundledTheme& palette : bundled) {
             const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
             double bodyFloor = 4.5;
@@ -218,20 +231,26 @@ int main(int argc, char** argv) {
         }
     }
 
-    // ---- the surfaces the check above cannot see: canvas, controls, error states ----
-    // Everything verified so far is text on the page or a card. Charts and diagrams draw on `canvas`,
-    // small field errors and the status bar use `error`, and disabled controls fall back to `dim`.
-    // None of that was measured, so ten of the sixteen palettes shipped with at least one of those pairs
-    // below its floor.
+    // ---- colour roles: every pair the interface paints, on every bundled palette ----
+    // The two checks above cover body text. This one covers the rest of the interface: the accent
+    // colours the pages use for values and links, the chart and diagram inks, the status glyphs, the
+    // focus ring, the hairlines and the placeholders of empty fields. Each row names the colour the UI
+    // actually hands out — a stored key, or one of the derived colours `Theme::forId` adjusts — the
+    // surface behind it, and the floor that role implies:
     //
-    // Two things make this measurement honest rather than decorative:
-    //   * `errorBg` is an 8-digit ARGB value (e.g. #14fb4934, 8% alpha), so it is composited over the
-    //     card it sits on before any ratio is taken. Comparing against the raw value measures a colour
-    //     that is never drawn.
-    //   * WCAG's 3:1 floor is for large text and non-text components. `fieldError` and `statusError`
+    //   4.5:1  small text (WCAG AA text)
+    //   3.0:1  a stroke, glyph or focus ring that carries meaning (WCAG AA non-text)
+    //   1.2:1  a hairline that only has to be visible
+    //
+    // Three details make this measurement honest rather than decorative:
+    //   * `errorBg` is an 8-digit ARGB value (#14fb4934, 8% alpha), so it is composited over the card
+    //     it sits on before any ratio is taken. Comparing against the raw value measures a colour that
+    //     is never drawn.
+    //   * WCAG's 3:1 floor is for large text and non-text components. The status bar and field errors
     //     are 10 px bold, i.e. small text, so they keep the 4.5:1 floor.
-    // `grid` and `placeholder` are deliberately absent: `grid` is only ever a grid line, and the
-    // stylesheet never uses `placeholder` at all, so both would have been invented pairs.
+    //   * Every stored palette colour is accounted for at the end of the block: measured as an ink,
+    //     used as a surface, or declared a state-only colour. A palette that grows a key without a role
+    //     fails here instead of shipping unmeasured.
     {
         // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
         // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
@@ -240,63 +259,163 @@ int main(int argc, char** argv) {
             const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
             return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
         };
-        struct Pair { const char* what; const char* ink; const char* surface; double floor; };
-        // These are the colours the UI actually paints with, so each pair tests the derived value the
-        // theme loader hands out rather than the palette's stored one. Canvas labels are small text and
-        // stay at 4.5; a diagram stroke is a non-text component and takes the 3:1 floor.
-        static const Pair canvasPairs[] = {
-            {"chart and diagram labels", "canvasText", "canvas", 4.5},
+        struct Role { const char* what; const char* ink; const char* surface; double floor; };
+        static const Role roles[] = {
+            // Body text is measured by the block above, which carries Solarized's documented exception,
+            // so only the secondary role is repeated here (it is derived and clears 4.5:1 everywhere).
+            {"secondary text", "mutedText", "bg", 4.5},
+            {"secondary text", "mutedText", "card", 4.5},
+            {"secondary text", "mutedText", "sidebar", 4.5},
+            {"secondary text", "mutedText", "surface", 4.5},
+            // Accent text: values on cards, hover labels, success, the formula list, links.
+            {"card values", "amberText", "card", 4.5},
+            {"card values", "amberText", "bg", 4.5},
+            {"hover labels", "amberTextHover", "card", 4.5},
+            {"success text", "limeText", "card", 4.5},
+            {"formula list names", "yellowText", "card", 4.5},
+            {"formula list metadata", "aquaText", "card", 4.5},
+            {"links", "primaryText", "card", 4.5},
+            {"links", "primaryText", "bg", 4.5},
+            {"field placeholders", "placeholderText", "input", 4.5},
+            {"field placeholders", "placeholderText", "card", 4.5},
+            // Glyphs: the run-status dots and the error line.
+            {"status dots", "okDotText", "card", 4.5},
+            {"status dots", "badDotText", "card", 4.5},
+            {"error text", "errorText", "card", 4.5},
+            {"error text", "errorText", "bg", 4.5},
+            // Charts and diagrams.
+            {"chart labels", "canvasText", "canvas", 4.5},
             {"chart tick labels", "canvasTick", "canvas", 4.5},
-            {"diagram strokes", "canvasAmber", "canvas", 3.0},
-            {"diagram strokes", "canvasSage", "canvas", 3.0},
-            {"disabled control text", "pageDim", "bg", 3.0},
-            {"error text (derived)", "errorText", "card", 4.5},
+            {"chart series", "canvasAmber", "canvas", 3.0},
+            {"chart series", "canvasSage", "canvas", 3.0},
+            {"chart series", "canvasLime", "canvas", 3.0},
+            {"chart series", "canvasBlue", "canvas", 3.0},
+            {"diagram strokes", "diagramRed", "card", 3.0},
+            {"diagram strokes", "diagramGreen", "card", 3.0},
+            {"diagram strokes", "diagramYellow", "card", 3.0},
+            {"diagram strokes", "diagramOrange", "card", 3.0},
+            {"diagram strokes", "diagramBlue", "card", 3.0},
+            {"diagram strokes", "diagramAqua", "card", 3.0},
+            // Focus and structure.
             {"focus ring", "accentPrimaryHover", "card", 3.0},
+            {"chart grid", "canvasGrid", "canvas", 1.25},
+            {"panel edges", "border", "bg", 1.2},
+            {"panel edges", "border", "card", 1.2},
+            {"card edges", "borderCard", "card", 1.2},
+            {"button edges", "headerButtonBorder", "bg", 1.2},
+            {"button edges", "headerButtonBorder", "card", 1.2},
+            {"disabled control text", "pageDim", "bg", 3.0},
+            {"disabled control text", "pageDim", "sidebar", 3.0},
         };
+        // A derived colour replaces one stored key in one role; the coverage guard uses this map so a
+        // palette key is never counted as measured just because another role measured something else.
+        struct Replacement { const char* derived; const char* stored; };
+        static const Replacement replacedKeys[] = {
+            {"canvasText", "muted"}, {"canvasTick", "dim"}, {"pageDim", "dim"}, {"errorText", "error"},
+            {"amberText", "accentAmber"}, {"amberTextHover", "accentAmberHover"},
+            {"limeText", "lime"}, {"yellowText", "yellow"}, {"aquaText", "aqua"},
+            {"mutedText", "muted"}, {"primaryText", "accentPrimary"}, {"placeholderText", "placeholder"},
+            {"okDotText", "okDot"}, {"badDotText", "badDot"},
+            {"canvasAmber", "amber"}, {"canvasSage", "sage"}, {"canvasLime", "lime"}, {"canvasBlue", "blue"},
+            {"canvasGrid", "grid"},
+            {"diagramRed", "red"}, {"diagramGreen", "green"}, {"diagramYellow", "yellow"},
+            {"diagramOrange", "orange"}, {"diagramBlue", "blue"}, {"diagramAqua", "aqua"},
+        };
+        // Backdrops never carry text of their own, so they are surfaces rather than inks.
+        static const char* const backdrops[] = {
+            "bg", "bgPage", "sidebar", "titleBar", "card", "input", "canvas", "surface"};
+        // Hover, pressed and tint fills change another colour's state; they are not contrast roles. The
+        // two teal keys are legacy palette entries that neither the stylesheet nor the C++ paints, kept
+        // so imports of older theme files still validate.
+        static const char* const stateOnlyKeys[] = {
+            "cardHover", "surfaceHover", "accentPrimaryPressed", "accentAmberPressed",
+            "accentPrimaryTint", "accentAmberTint", "accentTeal", "accentTealHover"};
+
+        QSet<QString> measuredStored;
+        QSet<QString> surfaces;
+        for (const char* key : backdrops) surfaces.insert(QString::fromLatin1(key));
+        for (const Role& role : roles) surfaces.insert(QString::fromLatin1(role.surface));
+        for (const Role& role : roles) {
+            const QString ink = QString::fromLatin1(role.ink);
+            bool replacement = false;
+            for (const Replacement& entry : replacedKeys) {
+                if (ink == QLatin1String(entry.derived)) {
+                    measuredStored.insert(QString::fromLatin1(entry.stored));
+                    replacement = true;
+                }
+            }
+            if (!replacement) measuredStored.insert(ink);
+        }
+        measuredStored.insert(QStringLiteral("errorBg"));   // measured composited, below
+        measuredStored.insert(QStringLiteral("text"));      // measured with the Solarized exception, above
+
         for (const BundledTheme& palette : themeCatalog().themes()) {
-            // The derived colours exist only on a loaded Theme, never in the stored palette, so read the
-            // raw keys from the catalog and the adjusted ones from the loader.
-            const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
+            QHash<QString, QColor> inks;
+            for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
+                inks.insert(it.key(), QColor(it.value()));
+            // Derived colours exist only on a loaded Theme, never in the stored palette, so the ones the
+            // UI paints are read from the loader and the surfaces from the palette.
             const Theme loaded = Theme::forId(palette.id);
-            const auto derived = [&loaded](const char* key) {
-                const QString k = QString::fromLatin1(key);
-                if (k == "errorText") return loaded.errorText;
-                if (k == "canvasText") return loaded.canvasText;
-                if (k == "canvasTick") return loaded.canvasTick;
-                if (k == "canvasAmber") return loaded.canvasAmber;
-                if (k == "canvasSage") return loaded.canvasSage;
-                if (k == "pageDim") return loaded.pageDim;
-                return QColor();
-            };
-            for (const Pair& pair : canvasPairs) {
-                const QColor candidate = derived(pair.ink);
-                const QColor ink = candidate.isValid() ? candidate : colour(pair.ink);
-                const QColor surface = colour(pair.surface);
+            const auto put = [&inks](const char* name, const QColor& c) { inks.insert(QString::fromLatin1(name), c); };
+            put("canvasText", loaded.canvasText);   put("canvasTick", loaded.canvasTick);
+            put("canvasAmber", loaded.canvasAmber); put("canvasSage", loaded.canvasSage);
+            put("canvasLime", loaded.canvasLime);   put("canvasBlue", loaded.canvasBlue);
+            put("canvasGrid", loaded.canvasGrid);   put("pageDim", loaded.pageDim);
+            put("errorText", loaded.errorText);     put("amberText", loaded.amberText);
+            put("amberTextHover", loaded.amberTextHover);
+            put("limeText", loaded.limeText);       put("yellowText", loaded.yellowText);
+            put("aquaText", loaded.aquaText);       put("mutedText", loaded.mutedText);
+            put("primaryText", loaded.primaryText); put("placeholderText", loaded.placeholderText);
+            put("okDotText", loaded.okDotText);     put("badDotText", loaded.badDotText);
+            put("diagramRed", loaded.diagramRed);   put("diagramGreen", loaded.diagramGreen);
+            put("diagramYellow", loaded.diagramYellow); put("diagramOrange", loaded.diagramOrange);
+            put("diagramBlue", loaded.diagramBlue); put("diagramAqua", loaded.diagramAqua);
+
+            for (const Role& role : roles) {
+                const QColor ink = inks.value(QString::fromLatin1(role.ink));
+                const QColor surface = inks.value(QString::fromLatin1(role.surface));
                 if (!ink.isValid() || !surface.isValid()) {
-                    check(false, QString("%1: %2 uses a colour that is not defined").arg(palette.id, QString::fromLatin1(pair.what)));
+                    check(false, QString("%1: %2 uses a colour that is not defined (%3 on %4)")
+                                     .arg(palette.id, QString::fromLatin1(role.what),
+                                          QString::fromLatin1(role.ink), QString::fromLatin1(role.surface)));
                     continue;
                 }
                 const double ratio = contrastRatio(ink, surface);
-                check(ratio >= pair.floor,
+                check(ratio >= role.floor,
                       QString("%1: %2 reaches %3:1 (got %4)")
-                          .arg(palette.id, QString::fromLatin1(pair.what))
-                          .arg(pair.floor, 0, 'f', 1).arg(ratio, 0, 'f', 2));
+                          .arg(palette.id, QString::fromLatin1(role.what))
+                          .arg(role.floor, 0, 'f', 2).arg(ratio, 0, 'f', 2));
             }
+
             // The status bar paints error text on an 8%-alpha error background that itself sits on a card.
-            const QColor errorOnTint = composite(colour("errorBg"), colour("card"));
-            const double tinted = contrastRatio(derived("errorText"), errorOnTint);
-            check(tinted >= 4.5,
+            const QColor errorOnTint = composite(inks.value(QStringLiteral("errorBg")), inks.value(QStringLiteral("card")));
+            check(contrastRatio(loaded.errorText, errorOnTint) >= 4.5,
                   QString("%1: error text on its tinted background reaches 4.5:1 (got %2)")
-                      .arg(palette.id).arg(tinted, 0, 'f', 2));
-            // A field hint can land on the page rather than a card, so the derived colour has to clear all
-            // three surfaces. Some light palettes need deepening for that and several dark ones lifting;
-            // none of them edits the stored palette, which is what keeps the published colours exact.
-            const double onPage = contrastRatio(derived("errorText"), colour("bg"));
-            check(onPage >= 4.5,
-                  QString("%1: error text is readable on the page too (got %2)")
-                      .arg(palette.id).arg(onPage, 0, 'f', 2));
-            check(colour("error").isValid(),
+                      .arg(palette.id).arg(contrastRatio(loaded.errorText, errorOnTint), 0, 'f', 2));
+            check(inks.value(QStringLiteral("error")).isValid(),
                   QString("%1: the palette's own error colour is still stored unchanged").arg(palette.id));
+        }
+
+        // Coverage: every stored colour has a job. This is the guard that keeps the matrix from rotting —
+        // adding a palette key without measuring it fails here rather than shipping unseen.
+        const QSet<QString> paletteKeys = [] {
+            QSet<QString> keys;
+            for (const BundledTheme& palette : themeCatalog().themes()) {
+                for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
+                    keys.insert(it.key());
+            }
+            return keys;
+        }();
+        QSet<QString> accounted = measuredStored;
+        accounted.unite(surfaces);
+        for (const char* key : stateOnlyKeys) accounted.insert(QString::fromLatin1(key));
+        for (const QString& key : paletteKeys) {
+            check(accounted.contains(key),
+                  QString("palette key '%1' is measured, used as a surface, or declared state-only").arg(key));
+        }
+        for (const QString& key : accounted) {
+            check(paletteKeys.contains(key),
+                  QString("the contrast matrix names '%1', which no palette defines").arg(key));
         }
     }
 
