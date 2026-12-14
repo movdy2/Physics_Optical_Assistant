@@ -122,6 +122,12 @@ jobs:
           desktop-file-validate AppDir/usr/share/applications/phy104-optical-assistant.desktop
           test -s AppDir/usr/bin/data/content.sqlite3
 
+      # Downloaded from the `continuous` release tag: upstream replaces those assets whenever it
+      # rebuilds, so these two hashes pin a target that moves. Each value is the SHA-256 the
+      # GitHub release API publishes for the asset (its `digest` field). On a checksum mismatch,
+      # look at that digest before blaming the download: if it changed, upstream rebuilt the
+      # AppImage and the two pins need updating from the API; if it still matches the pin, the
+      # download is the problem. Re-pin only from the API - never from a file just downloaded.
       - name: Download pinned linuxdeploy tools
         run: |
           mkdir -p build/appimage-tools
