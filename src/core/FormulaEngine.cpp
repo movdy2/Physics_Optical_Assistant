@@ -18,7 +18,10 @@ FormulaEngine::FormulaEngine(std::unique_ptr<IFormulaRepository> formulaRepo,
     for (auto& c : constantsRepo.loadAll()) constants[c.id] = c;
 
     for (auto& formula : m_formulas) {
-        if (auto problem = validate(formula)) m_warnings.push_back(*problem);
+        if (auto problem = validate(formula)) {
+            m_warnings.push_back(*problem);
+            ++m_brokenCount;
+        }
 
         for (const auto& id : ExpressionEvaluator::identifiers(formula.equation)) {
             Variable var;

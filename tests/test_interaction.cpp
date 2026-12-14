@@ -4579,7 +4579,17 @@ private slots:
         QTest::keyClick(input, Qt::Key_Return);
         QApplication::processEvents();
         QVERIFY2(status->text().contains("Notes"), qPrintable("the calculator error lost the expression: " + status->text()));
-        QVERIFY2(status->text() != QStringLiteral(" Unknown variable 'Notes'"), "the calculator error is not translated");
+        // The status is "Math error · Unknown variable 'Notes'": comparing the whole string against
+        // the bare evaluator message passes whatever the prefix says, which is how this assertion
+        // stood here while the message was entirely in English. What has to hold is that the
+        // explanation contains Arabic - and that the typed name survives the translation.
+        const auto spelledInArabic = [](const QString& text) {
+            for (const QChar ch : text)
+                if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
+            return false;
+        };
+        QVERIFY2(spelledInArabic(status->text()),
+                 qPrintable("the calculator error is not translated: " + status->text()));
         QCOMPARE(history->count(), 1);
         QVERIFY2(history->item(0)->text().contains("Notes + 1"), qPrintable("history row: " + history->item(0)->text()));
         toggleLanguage();

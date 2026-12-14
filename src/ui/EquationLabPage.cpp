@@ -273,7 +273,7 @@ void EquationLabPage::evaluate() {
     try {
         expr = EquationText::latexToExpression(line.toStdString());
     } catch (const std::exception& e) {
-        m_parse->setText(QString(" ") + QString::fromStdString(e.what()));
+        m_parse->setText(QString(" ") + LanguageManager::instance().text(QString::fromStdString(e.what())));
         m_parse->setStyleSheet(QString("color: %1;").arg(ThemeManager::instance().theme().error.name()));
         m_renderPanel->setMeta("INVALID");
         rebuildTable({}, "");
@@ -308,8 +308,9 @@ void EquationLabPage::evaluate() {
             // The message is assembled from three pieces the catalog can translate on its own - the
             // sentence, the unit and the variable name - rather than from one interpolated string,
             // which is what the rest of this page does and what the Arabic walk can check.
-            m_parse->setText(QString("No result · %1").arg(LanguageManager::instance().text(
-                "the unit \"%1\" of %2 is not one this page converts - use an SI unit, or leave the unit empty")
+            m_parse->setText(LanguageManager::instance().text("No result · %1").arg(
+                LanguageManager::instance().text(
+                    "the unit \"%1\" of %2 is not one this page converts - use an SI unit, or leave the unit empty")
                 .arg(state.unit, QString::fromStdString(id))));
             m_parse->setStyleSheet(QString("color: %1;").arg(ThemeManager::instance().theme().error.name()));
             m_renderPanel->setMeta("NO RESULT");
@@ -394,7 +395,8 @@ void EquationLabPage::evaluate() {
         }
         const SolveResult r = SolverEngine().solve(formula, inputs);
         if (!r.ok) {
-            m_parse->setText(QString("No result · ") + QString::fromStdString(r.error));
+            m_parse->setText(LanguageManager::instance().text("No result · %1")
+                                 .arg(LanguageManager::instance().text(QString::fromStdString(r.error))));
             m_renderPanel->setMeta("NO RESULT");
             return;
         }
@@ -420,7 +422,8 @@ void EquationLabPage::evaluate() {
         m_result->setLatex(symbol + QString("=") + shownNumber(shown) + resultUnit);
         m_resultText = QString("%1 = %2%3").arg(QString::fromStdString(output), shownNumber(shown), unit.empty() ? "" : QString(" ") + QString::fromStdString(unit));
     } catch (const std::exception& e) {
-        m_parse->setText(QString("No result · ") + QString::fromStdString(e.what()));
+        m_parse->setText(LanguageManager::instance().text("No result · %1")
+                             .arg(LanguageManager::instance().text(QString::fromStdString(e.what()))));
         m_substitution->setLatex({});
         m_renderPanel->setMeta("NO RESULT");
     }
