@@ -133,6 +133,7 @@ RootResult EquationSolver::solve(const std::string& lhs, const std::string& rhs,
         if (std::isnan(gm)) return;
         if ((g0 < 0) != (gm < 0)) refine(x0, g0, mid, gm, depth + 1);
         if ((gm < 0) != (g1 < 0)) refine(mid, gm, x1, g1, depth + 1);
+
     };
 
     // Sweep the grid for sign changes.
