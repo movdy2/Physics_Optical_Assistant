@@ -1,5 +1,6 @@
 #include "ExportPage.h"
 #include "AppContext.h"
+#include "Busy.h"
 #include "Components.h"
 #include "DataExport.h"
 #include "ExportService.h"
@@ -316,6 +317,8 @@ void ExportPage::onFormatChanged() {
 }
 
 bool ExportPage::exportAs(bool excel) {
+    // Writing the file blocks this thread, so the wait state has to be raised before the work starts.
+    const Busy busy(m_primary);
     const Snapshot* snap = currentSnapshot();
     if (!snap || snap->series.rows.empty()) { emit m_ctx->message("Nothing to export yet"); return false; }
     const DataSeries& s = snap->series;

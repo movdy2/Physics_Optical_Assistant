@@ -1,6 +1,8 @@
 // Drives the REAL application with simulated mouse clicks and key presses (QtTest) and checks
 // that every control does something. This is the regression test for "a button does not work".
 #include "App.h"
+#include "ui/Accessibility.h"
+#include "ui/Busy.h"
 #include "ui/AppContext.h"
 #include "ui/Components.h"
 #include "ui/DashboardPage.h"
@@ -1050,9 +1052,39 @@ private slots:
         QVERIFY(del && del->isEnabled());
         click(del);
         QApplication::processEvents();
+        // The run is not gone yet: deleting it cannot be undone, so the dashboard asks first, in a bar
+        // inside the panel rather than a modal dialog that has to be dismissed.
+        QCOMPARE(ctx.log.savedCalculations(), before + 2);
+        auto* confirmBar = m_app->dashboard->findChild<QFrame*>(QStringLiteral("confirmBar"));
+        auto* confirmDelete = m_app->dashboard->findChild<QPushButton*>(QStringLiteral("confirmDelete"));
+        auto* confirmCancel = m_app->dashboard->findChild<QPushButton*>(QStringLiteral("confirmCancel"));
+        QVERIFY(confirmBar && confirmDelete && confirmCancel);
+        QVERIFY(confirmBar->isVisible());
+        QCOMPARE(confirmDelete->text(), LanguageManager::instance().text("Delete selected"));
+        click(confirmCancel);                                        // a misclick stays reversible
+        QApplication::processEvents();
+        QCOMPARE(ctx.log.savedCalculations(), before + 2);
+        QVERIFY(!confirmBar->isVisible());
+
+        click(del);
+        QApplication::processEvents();
+        QVERIFY(confirmBar->isVisible());
+        click(confirmDelete);
+        QApplication::processEvents();
         QCOMPARE(ctx.log.savedCalculations(), before + 1);
         QVERIFY(ctx.log.runs().back().id < newest);
         QVERIFY(QFile::exists(databaseFile()));                      // the deletion was committed to SQLite
+        QVERIFY(!confirmBar->isVisible());
+
+        // "Clear all" destroys every saved run, so it asks the same way and says how much is at stake.
+        click(findButton(m_app->dashboard, "Clear all"));
+        QApplication::processEvents();
+        QVERIFY(confirmBar->isVisible());
+        QVERIFY(confirmBar->findChild<QLabel*>(QStringLiteral("caption"))->text().contains("every"));
+        QCOMPARE(ctx.log.savedCalculations(), before + 1);
+        click(confirmCancel);
+        QApplication::processEvents();
+        QVERIFY(!confirmBar->isVisible());
     }
     void pagesFillTheWindowInsteadOfACentredColumn() {
         win().resize(1920, 1000);                                          // wider than the old 1500 px cap
@@ -1145,6 +1177,91 @@ private slots:
         QVERIFY(!fields.isEmpty());
         QVERIFY2(!fields.front()->edit()->accessibleName().trimmed().isEmpty(),
                  "experiment inputs need names associated with their visible labels");
+    }
+
+    void longWritesAnnounceThemselvesWithAWaitState() {
+        // Writing an export, rendering a diagram and saving a report all block the GUI thread. Before
+        // this, the click returned later with a message and the window looked idle in between, which is
+        // exactly how a student ends up clicking twice. Busy raises the wait cursor, disables the
+        // control that started the work and restores both on the way out, including through the early
+        // returns that make up most of an export's error paths.
+        QCOMPARE(Busy::depth(), 0);
+        const quint64 opened = Busy::scopes();
+        QPushButton* action = findButton(m_app->dashboard, "Clear all");
+        QVERIFY(action && action->isEnabled());
+        {
+            const Busy busy(action);
+            QCOMPARE(Busy::depth(), 1);
+            QVERIFY2(!action->isEnabled(), "the control that started the work must not start it twice");
+            QVERIFY2(QGuiApplication::overrideCursor() && QGuiApplication::overrideCursor()->shape() == Qt::WaitCursor,
+                     "the window has to say it is busy");
+        }
+        // Restored on every path, including the destructor running as an early return unwinds.
+        QCOMPARE(Busy::depth(), 0);
+        QVERIFY(action->isEnabled());
+        QVERIFY(QGuiApplication::overrideCursor() == nullptr);
+        QVERIFY(Busy::scopes() > opened);
+    }
+
+    void everyInteractiveControlIsNamedAndReachable() {
+        // The checks above name the controls they happen to visit: the sidebar, the settings button,
+        // the refraction page's calculate button and its fields. Every other page had no coverage, so a
+        // control could be added tomorrow that a screen reader announces as "button". 
+        // `Accessibility::nameControls` runs on each page switch and fills in the name from what the
+        // interface already shows; this walks every page and asserts the result, and proves that every
+        // page that has controls at all has at least one the keyboard can reach.
+        QStringList problems;
+        int optOuts = 0;
+        int reachablePages = 0;
+        for (int i = 0; i < win().pageCount(); ++i) {
+            go(i);
+            QWidget* page = win().page(i);
+            if (!page) {
+                problems << QStringLiteral("page %1 has no widget").arg(i);
+                continue;
+            }
+            Accessibility::nameControls(page);
+            const QString pageId = page->objectName().isEmpty() ? QString::number(i) : page->objectName();
+            int reachable = 0;
+            int interactive = 0;
+            for (QWidget* control : page->findChildren<QWidget*>()) {
+                if (!Accessibility::isInteractiveControl(control)) continue;
+                ++interactive;
+                if (!control->isVisible() || !control->isEnabled()) continue;   // hidden and disabled controls are not operable yet
+                const QString id = QStringLiteral("page %1 / %2 [%3]")
+                                       .arg(pageId, QString::fromLatin1(control->metaObject()->className()),
+                                            control->objectName());
+                if (control->focusPolicy() == Qt::NoFocus) {
+                    // Qt's interactive widgets default to a Tab-reachable policy, so an opt-out is a
+                    // deliberate choice (a keyboard that must not steal the caret, an editor toolbar).
+                    // Counted rather than failed: the guard below proves no page is keyboard-dead.
+                    ++optOuts;
+                    continue;   // a control that is not a tab stop is not announced either
+                }
+                ++reachable;
+                QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(control);
+                if (!accessible || accessible->text(QAccessible::Name).trimmed().isEmpty())
+                    problems << id + QStringLiteral(": a screen reader has no name for it");
+            }
+            if (reachable > 0) ++reachablePages;
+            else if (interactive > 0)
+                problems << QStringLiteral("page %1 has controls but none the keyboard can reach").arg(pageId);
+        }
+        QVERIFY2(problems.isEmpty(),
+                 qPrintable(QStringLiteral("controls a keyboard or screen reader cannot use: ") +
+                            problems.join(QStringLiteral(" | "))));
+        // The controls that opt out of the tab chain are counted so a growing number of them shows up in
+        // the test output rather than being silently accepted.
+        qInfo() << "accessibility sweep:" << reachablePages << "pages reachable," << optOuts
+                << "controls opt out of the tab chain by design";
+
+        // The sweep has to be safe to run on every page switch: a name a page chose itself must survive.
+        go(0);
+        QPushButton* settings = win().settingsButton();
+        QVERIFY(settings && !settings->accessibleName().isEmpty());
+        const QString chosen = settings->accessibleName();
+        Accessibility::nameControls(&win());
+        QCOMPARE(settings->accessibleName(), chosen);
     }
 
     void scaledCompactSidebarsRemainScrollableAndAccessibleInArabic() {

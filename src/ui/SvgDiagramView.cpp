@@ -70,8 +70,11 @@ SvgDiagramView::SvgDiagramView(QWidget* parent) : QWidget(parent) {
 QByteArray SvgDiagramView::applyTheme(QByteArray svg) {
     const Theme& t = ThemeManager::instance().theme();
     const std::pair<const char*, QColor> tokens[] = {
-        {"@fg@", t.text},   {"@muted@", t.muted}, {"@red@", t.red},     {"@green@", t.green},
-        {"@yellow@", t.yellow}, {"@orange@", t.orange}, {"@blue@", t.blue}, {"@aqua@", t.aqua},
+        // The diagram inks are derived colours: each clears 3:1 against the card the drawing sits on,
+        // because a faint ray is a missing ray.
+        {"@fg@", t.text},   {"@muted@", t.muted}, {"@red@", t.diagramRed}, {"@green@", t.diagramGreen},
+        {"@yellow@", t.diagramYellow}, {"@orange@", t.diagramOrange}, {"@blue@", t.diagramBlue},
+        {"@aqua@", t.diagramAqua},
         {"@card@", t.card}};
     for (const auto& [token, color] : tokens) svg.replace(token, color.name().toUtf8());
 

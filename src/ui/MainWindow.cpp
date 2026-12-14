@@ -1,5 +1,7 @@
 #include "MainWindow.h"
+#include "Accessibility.h"
 #include "AppContext.h"
+#include "Busy.h"
 #include "ExperimentBase.h"
 #include "ExportPage.h"
 #include "Icons.h"
@@ -103,7 +105,7 @@ protected:
         f.setPixelSize(qRound(12 * ThemeManager::uiScaleFactor()));
         f.setWeight(isChecked() ? QFont::Medium : QFont::Normal);
         p.setFont(f);
-        p.setPen(isChecked() ? t.amber : t.text);
+        p.setPen(isChecked() ? t.amberText : t.text);
         const int textLeft = left + iconSize + qRound(12 * scale);
         const int edge = qRound(8 * scale);
         const QRect textRect(rtl ? edge : textLeft, 0, width() - textLeft - edge, height());
@@ -116,7 +118,7 @@ private:
         const Theme& t = ThemeManager::instance().theme();
         const int iconSize = qRound(18 * ThemeManager::uiScaleFactor());
         m_off = Icons::pixmap(m_icon, t.text, iconSize);
-        m_on = Icons::pixmap(m_icon, t.amber, iconSize);
+        m_on = Icons::pixmap(m_icon, t.amberText, iconSize);
     }
     QString m_title, m_icon;
     QPixmap m_off, m_on;
@@ -528,6 +530,9 @@ void MainWindow::saveDiagnosticReport() {
     const QString path = QFileDialog::getSaveFileName(this, "Save diagnostic report",
         QDir(base).filePath("PHY104-diagnostic.txt"), "Text files (*.txt)");
     if (path.isEmpty()) return;
+    // Collecting the report touches the stores and the whole window state; on a large session that is
+    // long enough for the window to look frozen, so it says what it is doing.
+    const Busy busy(m_diagnosticsButton);
     showMessage(writeDiagnosticReport(path) ? "Diagnostic report saved." : "Could not save diagnostic report.");
 }
 
@@ -545,6 +550,7 @@ void MainWindow::chooseBackupDestination() {
 }
 
 bool MainWindow::backupUserData(const QString& destinationPath) {
+    const Busy busy(nullptr);   // the caller shows the outcome, so there is no action button to disable
     // The snapshot must carry what is on screen now, not what the last autosave happened to write.
     m_ctx->saveSession();                                        // Equation Lab text that is waiting for a pause
     for (int i = 0; i < m_stack->count(); ++i)
@@ -700,6 +706,9 @@ void MainWindow::setCurrentPage(int index) {
         }
     }
     m_stack->setCurrentIndex(index);
+    // Now that the page is on screen, give its hand-built controls the two things a screen reader
+    // needs and fix any that the keyboard cannot reach. Idempotent: names a page set itself stay.
+    Accessibility::nameControls(m_stack->widget(index));
     m_diagnosticsButton->setVisible(qobject_cast<ExportPage*>(m_stack->widget(index)) != nullptr);
     for (const NavEntry& e : m_nav)
         if (e.page == index) { e.button->setChecked(true); break; }
