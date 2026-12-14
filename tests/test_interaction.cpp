@@ -1257,7 +1257,7 @@ private slots:
 
         // The sweep has to be safe to run on every page switch: a name a page chose itself must survive.
         go(0);
-        QWidget* settings = win().settingsButton();   // a QToolButton; only its name matters here
+
         QVERIFY(settings && !settings->accessibleName().isEmpty());
         const QString chosen = settings->accessibleName();
         Accessibility::nameControls(&win());
