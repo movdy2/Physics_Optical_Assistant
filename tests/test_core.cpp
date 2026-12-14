@@ -18,6 +18,7 @@
 #include "PhysicsCalculator.h"
 #include "SolverEngine.h"
 #include "EquationSolver.h"
+#include <chrono>
 #include "Spectrum.h"
 #include "ThickLens.h"
 #include "Uncertainty.h"
@@ -2009,6 +2010,40 @@ int main() {
         const auto none = EquationSolver::solve("Vd", "(nY-1)/(nV-nR)", "nV",
                                                 {{"nY", 1.5}, {"nR", 1.0}, {"Vd", 0.0}}, SearchDomain::General);
         CHECK(!none.ok);
+
+        // ---- the cost of a miss, and of the pole case that used to be a miss
+        // The sweep that finds roots beside a pole first ran a ten-times-denser grid every time the
+        // coarse pass came up empty, which is every input a student clears or mistypes: measured at
+        // 101 ms against 1.2 ms for a solve that succeeds. The dense pass is now the last resort.
+        //
+        // The check is a *ratio*, not a wall-clock budget: an absolute threshold means one thing on
+        // a Release build and another under ASan, and would fail for the wrong reason on a slow
+        // machine. Nor is the ratio between two solves stable: an optimised build makes the fixed
+        // parse work cheap, a debug build does not. So the budget is expressed in the one unit that
+        // scales with both - the cost of evaluating the formula once - which turns the check into a
+        // machine-independent count of evaluations.
+        //
+        // A miss is allowed four hundred thousand evaluations. Before the dense pass was reduced from
+        // sixteen samples per cell to four it needed about a million, and this check fails at that.
+        const auto milliseconds = [](auto&& work) {
+            const auto started = std::chrono::steady_clock::now();
+            work();
+            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        };
+        const VariableMap evaluationVariables{{"nY", 1.5}, {"nR", 1.0}, {"Vd", 0.0}, {"nV", 1.4}};
+        const double oneEvaluation = milliseconds([&] {
+            for (int i = 0; i < 2000; ++i) ExpressionEvaluator::evaluate("(nY-1)/(nV-nR)", evaluationVariables);
+        }) / 2000.0;
+        CHECK(oneEvaluation > 0.0);
+        const double miss = milliseconds([&] {
+            EquationSolver::solve("Vd", "(nY-1)/(nV-nR)", "nV", {{"nY", 1.5}, {"nR", 1.0}, {"Vd", 0.0}},
+                                  SearchDomain::General);
+        });
+        CHECK(miss / oneEvaluation < 400000.0);               // evaluations spent finding nothing
+        const auto besidePoleResult = EquationSolver::solve("Vd", "(nY-1)/(nV-nR)", "nV",
+                                                            {{"nY", 1.84}, {"nR", 1.38}, {"Vd", 42.0}},
+                                                            SearchDomain::General);
+        CHECK(besidePoleResult.ok && std::fabs(besidePoleResult.value - 1.40) < 1e-6);
     }
 
     if (g_failures == 0) std::cout << "All core tests passed\n";
