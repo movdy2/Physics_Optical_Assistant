@@ -149,7 +149,9 @@ void MathSolverPage::calculate() {
         m_input->selectAll();                                      // next typing replaces the previous expression
     } else {
         m_result->setText("ERROR");
-        m_status->setText(QString(" ") + QString::fromStdString(entry.error));
+        // The parser's sentence is a catalog key ("Unknown variable '%1'"), so it goes through the
+        // translator before it reaches the screen; the name the student typed stays verbatim.
+        m_status->setText(QString(" ") + LanguageManager::instance().text(QString::fromStdString(entry.error)));
         m_status->show();
     }
     refreshHistory();
