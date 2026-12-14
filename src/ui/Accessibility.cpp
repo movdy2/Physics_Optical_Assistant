@@ -25,6 +25,13 @@ QString sourceText(const QObject* owner, const char* field) {
 }
 
 
+/// The words as a sighted reader sees them: the mnemonic marker is not spoken, and runs of
+/// whitespace collapse to one space.
+QString readable(QString text) {
+    text.remove(QLatin1Char('&'));
+    return text.simplified();
+}
+
 /// True when `widget` sits inside another control: a spin box's line edit, a combo box's editable
 /// field. Those are painted by their parent, take the parent's name and are not their own tab stop.
 bool nestedInsideControl(const QWidget* widget) {
