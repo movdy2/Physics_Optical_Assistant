@@ -14,11 +14,6 @@
 
 namespace {
 
-QString readable(QString text) {
-    text.remove(QLatin1Char('&'));   // the mnemonic marker is not spoken
-    return text.simplified();
-}
-
 /// The catalog key behind a translated field. `LanguageManager` records what it translated *from* in
 /// `i18nSource_<field>`, so a name derived from a button's caption can be the English key rather than
 /// the Arabic sentence now displayed. The distinction matters twice: the walk translates a name by
@@ -27,7 +22,7 @@ QString sourceText(const QObject* owner, const char* field) {
     if (!owner) return QString();
     const QByteArray property = QByteArrayLiteral("i18nSource_") + field;
     const QVariant value = owner->property(property.constData());
-    return value.isValid() ? readable(value.toString()) : QString();
+    return value.isValid() ? value.toString() : QString();
 }
 
 
@@ -54,7 +49,7 @@ QString buddyCaption(const QWidget* control) {
         if (label->property("i18nSkip").toBool()) continue;   // student-authored text, never a name
         const QString key = sourceText(label, "text");
         if (!key.isEmpty()) return key;
-        const QString text = readable(label->text());
+        const QString text = label->text();
         if (!text.isEmpty()) return text;
     }
     return QString();
@@ -82,7 +77,7 @@ QString neighbourCaption(const QWidget* control) {
         if (label->property("i18nSkip").toBool()) continue;
         const QString key = sourceText(label, "text");
         if (!key.isEmpty()) return key;
-        const QString text = readable(label->text());
+        const QString text = label->text();
         if (!text.isEmpty()) return text;
     }
     return QString();
@@ -105,26 +100,31 @@ QString Accessibility::suggestedName(const QWidget* control) {
     // setBuddy, the caption beside it, and only then the tooltip, which is invisible until the pointer
     // rests on the control. Each step prefers the catalog key LanguageManager recorded over the
     // translated text now displayed, so the name is a string the walk can translate.
-    const QString explicitName = readable(control->accessibleName());
+    //
+    // Every string is copied verbatim, never tidied. A "tidied" copy is a different string from the one
+    // the catalog holds - collapsing the double space in a key's caption, or unescaping the "&&" a .ui
+    // file writes for a literal ampersand - and the walk then looks up a string no source contains and
+    // reports it as untranslated. Two of them survived a whole review cycle that way.
+    const QString explicitName = control->accessibleName();
     if (!explicitName.isEmpty()) return explicitName;
     // A key that types an identifier ("arcsin") is marked verbatim: its text is left alone by the
     // language walk, so copying it into the name would put an untranslatable string in front of a screen
     // reader *and* into the walk's lookup. Its tooltip is still translatable, so the tooltip is the name.
-    const bool verbatimText = control->property("i18nVerbatimText").toBool();
-    if (const auto* button = qobject_cast<const QAbstractButton*>(control); button && !verbatimText) {
+    const bool textIsIdentifier = control->property("i18nVerbatimText").toBool();
+    if (const auto* button = qobject_cast<const QAbstractButton*>(control); button && !textIsIdentifier) {
         QString text = sourceText(button, "text");
-        if (text.isEmpty()) text = readable(button->text());
+        if (text.isEmpty()) text = button->text();
         if (!text.isEmpty()) return text;
     }
     if (const auto* edit = qobject_cast<const QLineEdit*>(control)) {
         QString hint = sourceText(edit, "placeholder");
-        if (hint.isEmpty()) hint = readable(edit->placeholderText());
+        if (hint.isEmpty()) hint = edit->placeholderText();
         if (!hint.isEmpty()) return hint;
     }
     if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(control)) {
         if (const auto* edit = spin->findChild<QLineEdit*>()) {
             QString hint = sourceText(edit, "placeholder");
-            if (hint.isEmpty()) hint = readable(edit->placeholderText());
+            if (hint.isEmpty()) hint = edit->placeholderText();
             if (!hint.isEmpty()) return hint;
         }
     }
@@ -133,7 +133,7 @@ QString Accessibility::suggestedName(const QWidget* control) {
     const QString neighbour = neighbourCaption(control);
     if (!neighbour.isEmpty()) return neighbour;
     QString tip = sourceText(control, "toolTip");
-    if (tip.isEmpty()) tip = readable(control->toolTip());
+    if (tip.isEmpty()) tip = control->toolTip();
     if (!tip.isEmpty()) return tip;
     // No objectName fallback and no "current item" fallback. Both are identifiers rather than names
     // ("clearLogButton", "d_o (mm)"), and the language walk treats an accessible name as a catalog key:
