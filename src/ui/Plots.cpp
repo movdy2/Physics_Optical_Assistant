@@ -112,9 +112,9 @@ void GridCanvas::paintEvent(QPaintEvent*) {
             path.moveTo(0, y + 0.5);
             path.lineTo(width(), y + 0.5);
         }
-        QColor minor = t.grid;
+        QColor minor = t.canvasGrid;
         minor.setAlpha(t.dark ? 92 : 112);
-        QColor major = t.grid;
+        QColor major = t.canvasGrid;
         major.setAlpha(t.dark ? 145 : 160);
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(minor, 0.8));
@@ -263,9 +263,9 @@ void LineChart::paintEvent(QPaintEvent*) {
             path.moveTo(plot.left(), y + 0.5);
             path.lineTo(plot.right(), y + 0.5);
         }
-        QColor minorColor = t.grid;
+        QColor minorColor = t.canvasGrid;
         minorColor.setAlpha(t.dark ? 58 : 78);
-        QColor majorColor = t.grid;
+        QColor majorColor = t.canvasGrid;
         majorColor.setAlpha(t.dark ? 106 : 128);
         p.setPen(QPen(minorColor, 0.8));
         p.drawPath(minorGrid);
