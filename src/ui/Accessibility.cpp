@@ -1,5 +1,4 @@
 #include "ui/Accessibility.h"
-
 #include <QAbstractButton>
 #include <QAbstractSlider>
 #include <QAbstractSpinBox>
@@ -9,7 +8,7 @@
 #include <QLayout>
 #include <QLayoutItem>
 #include <QLineEdit>
-#include <QVariant>
+
 #include <QWidget>
 
 namespace {
@@ -46,10 +45,7 @@ QString buddyCaption(const QWidget* control) {
     const QList<QLabel*> labels = scope->findChildren<QLabel*>();
     for (const QLabel* label : labels) {
         if (label->buddy() != control) continue;
-        if (label->property("i18nSkip").toBool()) continue;   // student-authored text, never a name
-        const QString key = sourceText(label, "text");
-        if (!key.isEmpty()) return key;
-        const QString text = label->text();
+
         if (!text.isEmpty()) return text;
     }
     return QString();
@@ -74,10 +70,7 @@ QString neighbourCaption(const QWidget* control) {
         QLayoutItem* item = layout->itemAt(i);
         const auto* label = item ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
         if (!label) continue;
-        if (label->property("i18nSkip").toBool()) continue;
-        const QString key = sourceText(label, "text");
-        if (!key.isEmpty()) return key;
-        const QString text = label->text();
+
         if (!text.isEmpty()) return text;
     }
     return QString();
@@ -100,31 +93,12 @@ QString Accessibility::suggestedName(const QWidget* control) {
     // setBuddy, the caption beside it, and only then the tooltip, which is invisible until the pointer
     // rests on the control. Each step prefers the catalog key LanguageManager recorded over the
     // translated text now displayed, so the name is a string the walk can translate.
-    //
-    // Every string is copied verbatim, never tidied. A "tidied" copy is a different string from the one
-    // the catalog holds - collapsing the double space in a key's caption, or unescaping the "&&" a .ui
-    // file writes for a literal ampersand - and the walk then looks up a string no source contains and
-    // reports it as untranslated. Two of them survived a whole review cycle that way.
-    const QString explicitName = control->accessibleName();
-    if (!explicitName.isEmpty()) return explicitName;
-    // A key that types an identifier ("arcsin") is marked verbatim: its text is left alone by the
-    // language walk, so copying it into the name would put an untranslatable string in front of a screen
-    // reader *and* into the walk's lookup. Its tooltip is still translatable, so the tooltip is the name.
-    const bool textIsIdentifier = control->property("i18nVerbatimText").toBool();
-    if (const auto* button = qobject_cast<const QAbstractButton*>(control); button && !textIsIdentifier) {
-        QString text = sourceText(button, "text");
-        if (text.isEmpty()) text = button->text();
-        if (!text.isEmpty()) return text;
-    }
-    if (const auto* edit = qobject_cast<const QLineEdit*>(control)) {
-        QString hint = sourceText(edit, "placeholder");
-        if (hint.isEmpty()) hint = edit->placeholderText();
+
         if (!hint.isEmpty()) return hint;
     }
     if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(control)) {
         if (const auto* edit = spin->findChild<QLineEdit*>()) {
-            QString hint = sourceText(edit, "placeholder");
-            if (hint.isEmpty()) hint = edit->placeholderText();
+
             if (!hint.isEmpty()) return hint;
         }
     }
@@ -132,14 +106,7 @@ QString Accessibility::suggestedName(const QWidget* control) {
     if (!buddy.isEmpty()) return buddy;
     const QString neighbour = neighbourCaption(control);
     if (!neighbour.isEmpty()) return neighbour;
-    QString tip = sourceText(control, "toolTip");
-    if (tip.isEmpty()) tip = control->toolTip();
-    if (!tip.isEmpty()) return tip;
-    // No objectName fallback and no "current item" fallback. Both are identifiers rather than names
-    // ("clearLogButton", "d_o (mm)"), and the language walk treats an accessible name as a catalog key:
-    // an identifier no source writes is looked up, misses, and is reported as an untranslated label. A
-    // control with none of the strings above is left unnamed and the audit counts it, which is the
-    // honest outcome - the fix for that control belongs in the page that built it, not here.
+
     return QString();
 }
 
