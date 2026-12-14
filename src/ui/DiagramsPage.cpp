@@ -1,3 +1,4 @@
+#include "Busy.h"
 #include "DiagramsPage.h"
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
@@ -161,6 +162,8 @@ void DiagramsPage::exportPng() {
     const QString name = m_title->text().toLower().replace(" ", "_").replace("&", "and");
     const QString file = QFileDialog::getSaveFileName(this, "Export diagram", name + ".png", "PNG image (*.png)");
     if (file.isEmpty()) return;
+    const Busy busy(findChild<QPushButton*>(QStringLiteral("exportDiagramButton")));
+    // Rendering a 2400 px diagram takes long enough that an unresponsive window looks like a crash.
     if (!m_view->exportPng(file, 2400)) {
         // The message is the path the student chose: the language walk must not rewrite a word in it.
         QMessageBox box(QMessageBox::Warning, "Export", QString(" ") + file, QMessageBox::Ok, this);

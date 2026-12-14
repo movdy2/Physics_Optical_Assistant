@@ -135,7 +135,31 @@ Theme loadThemeData(const QString& id, QString* error = nullptr) {
     t.canvasTick = readableOn(t.dim, {t.canvas}, 4.5);
     t.canvasAmber = readableOn(t.amber, {t.canvas}, 3.0);
     t.canvasSage = readableOn(t.sage, {t.canvas}, 3.0);
-    t.pageDim = readableOn(t.dim, {t.bg}, 3.0);
+    t.pageDim = readableOn(t.dim, {t.bg, t.sidebar}, 3.0);   // the sidebar paints disabled and caption text
+    // Accent colours carry text in several places (card values, hover labels, the Equation Lab
+    // status), so they need the text floor on both surfaces they can land on, not just a stroke.
+    t.amberText = readableOn(t.accentAmber, {t.card, t.bg}, 4.5);
+    t.amberTextHover = readableOn(t.accentAmberHover, {t.card, t.bg}, 4.5);
+    t.limeText = readableOn(t.lime, {t.card, t.bg}, 4.5);
+    t.yellowText = readableOn(t.yellow, {t.card, t.bg}, 4.5);
+    t.aquaText = readableOn(t.aqua, {t.card, t.bg}, 4.5);
+    t.mutedText = readableOn(t.muted, {t.bg, t.card, t.sidebar, t.surface}, 4.5);
+    t.primaryText = readableOn(t.accentPrimary, {t.bg, t.card}, 4.5);
+    t.okDotText = readableOn(t.okDot, {t.card, t.bg}, 4.5);
+    t.badDotText = readableOn(t.badDot, {t.card, t.bg}, 4.5);
+    t.placeholderText = readableOn(t.placeholder, {t.input, t.card, t.bg}, 4.5);
+    // Chart series and grid lines are non-text components on the canvas.
+    t.canvasLime = readableOn(t.lime, {t.canvas}, 3.0);
+    t.canvasBlue = readableOn(t.blue, {t.canvas}, 3.0);
+    t.canvasGrid = readableOn(t.grid, {t.canvas}, 1.25);
+    // The SVG optical setups are drawn on a card; their strokes are the illustration itself, so they
+    // take the 3:1 non-text floor the same way the painted diagrams do.
+    t.diagramRed = readableOn(t.red, {t.card}, 3.0);
+    t.diagramGreen = readableOn(t.green, {t.card}, 3.0);
+    t.diagramYellow = readableOn(t.yellow, {t.card}, 3.0);
+    t.diagramOrange = readableOn(t.orange, {t.card}, 3.0);
+    t.diagramBlue = readableOn(t.blue, {t.card}, 3.0);
+    t.diagramAqua = readableOn(t.aqua, {t.card}, 3.0);
     return t;
 }
 }
@@ -343,8 +367,8 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     p.setColor(QPalette::HighlightedText, t.bg);
     p.setColor(QPalette::ToolTipBase, t.card);
     p.setColor(QPalette::ToolTipText, t.text);
-    p.setColor(QPalette::PlaceholderText, t.placeholder);
-    p.setColor(QPalette::Link, t.accentPrimary);
+    p.setColor(QPalette::PlaceholderText, t.placeholderText);          // see Theme::placeholderText
+    p.setColor(QPalette::Link, t.primaryText);                       // links are text; see Theme::primaryText
     p.setColor(QPalette::Disabled, QPalette::Text, t.pageDim);
     p.setColor(QPalette::Disabled, QPalette::ButtonText, t.pageDim);
     app.setPalette(p);
@@ -352,7 +376,7 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     QString qss = scaleStyleSheet(loadQssFromResource(), scale);
 
     const std::pair<const char*, QColor> tokens[] = {
-        {"@bg@", t.bg}, {"@pageBg@", t.bgPage}, {"@placeholder@", t.placeholder},
+        {"@bg@", t.bg}, {"@pageBg@", t.bgPage}, {"@placeholder@", t.placeholderText},
         {"@okDot@", t.okDot}, {"@badDot@", t.badDot},
         {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@cardHover@", t.cardHover},
         {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
@@ -365,6 +389,10 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
         {"@accentAmber@", t.accentAmber}, {"@accentAmberHover@", t.accentAmberHover},
         {"@accentAmberPressed@", t.accentAmberPressed},
         {"@accentTeal@", t.accentTeal}, {"@accentTealHover@", t.accentTealHover},
+        {"@mutedText@", t.mutedText}, {"@okDotText@", t.okDotText}, {"@badDotText@", t.badDotText},
+        {"@primaryText@", t.primaryText},
+        {"@amberText@", t.amberText}, {"@amberTextHover@", t.amberTextHover},
+        {"@limeText@", t.limeText},
         {"@lime@", t.lime}, {"@error@", t.errorText},   // text and borders only; see Theme::errorText
         {"@canvas@", t.canvas},
         {"@calcDim@", t.dark ? QColor(Qt::white) : t.text}};

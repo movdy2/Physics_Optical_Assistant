@@ -58,6 +58,39 @@ struct Theme {
     /// left exactly as stored.
     QColor pageDim;
 
+    /// Accent colours that the interface paints as *small text*: the values on the cards, the hover
+    /// label of a key, the Equation Lab status line. Each is lifted (or deepened) until it clears
+    /// 4.5:1 on both the page and a card, the two surfaces those labels sit on. Without this,
+    /// Catppuccin Latte's amber reached 2.49:1 on a card and Solarized light's 2.98:1. Equal to the
+    /// stored colour wherever it already passes; the stored palette is never modified.
+    QColor amberText, amberTextHover, limeText;
+    /// The same treatment for the two inks the formula list paints as text (`yellow`, `aqua`).
+    QColor yellowText, aquaText;
+    /// `muted` lifted until it clears 4.5:1 on every surface the stylesheet paints it on: the page,
+    /// a card, the sidebar and the raised control surfaces. Solarized light's sidebar was 3.64:1.
+    QColor mutedText;
+    /// `accentPrimary` as *text* — the palette's link colour and the values that use it. It is a
+    /// background for the primary button too, so the stored colour stays as published and only the
+    /// text role is adjusted (Solarized light reached 3.41:1, Catppuccin Latte 4.34:1).
+    QColor primaryText;
+    /// The status dots and bullets, painted as glyphs, so they take the 4.5:1 text floor. Nord dark's
+    /// red reached 2.46:1 and Solarized light's green 2.97:1 against a card.
+    QColor okDotText, badDotText;
+    /// The placeholder of an empty field is text too (Qt paints it through QPalette::PlaceholderText
+    /// and the stylesheet names it), so it is lifted to 4.5:1 on an input, a card and the page.
+    QColor placeholderText;
+
+    /// Chart series strokes (`lime`, `blue`) lifted to the 3:1 non-text floor against `canvas`, which
+    /// is where the plots draw them; `canvasAmber`/`canvasSage` below do the same for diagrams.
+    QColor canvasLime, canvasBlue;
+    /// `grid` lifted until a chart grid line reaches 1.25:1 against `canvas`. Solarized light stores
+    /// #eee8d5 on #fdf6e3, which is 1.0:1 — its grid was invisible.
+    QColor canvasGrid;
+    /// Diagram inks for the SVG templates. Each clears 3:1 against `card`, where the diagrams sit:
+    /// six palettes drew at least one stroke under it (Catppuccin Latte's red/yellow/orange at 2.5:1,
+    /// Nord dark's red at 2.46:1).
+    QColor diagramRed, diagramGreen, diagramYellow, diagramOrange, diagramBlue, diagramAqua;
+
     static Theme gruvboxDark();
     static Theme gruvboxLight();
     static Theme nordDark();

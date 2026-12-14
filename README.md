@@ -161,7 +161,9 @@ Every tool in `tools/` is Lua and uses the standard library alone. `tools/read_s
 - `packaging/` — Windows installer, Nix, Arch PKGBUILD and build script, and Flatpak definitions
 - `tools/` — the repository tools: diagram generation and verification, the screenshot comparison, and the CI warning annotator (all Lua)
 - `tests/` — core, data, UI, and interaction tests, plus `test_layering` which enforces the boundaries above
-- `docs/` — architecture, content, user-data and packaging-reference notes, plus the project to-do list
+- `docs/` — architecture, content, user-data and packaging-reference notes, the palette rules
+  ([`docs/THEMES.md`](docs/THEMES.md)), the interface audit ([`docs/UI_AUDIT.md`](docs/UI_AUDIT.md)),
+  and the project to-do list
 
 How the layers depend on each other, which of those boundaries the build actually checks, and the findings behind the incremental plan are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/ARCHITECTURE_PLAN.md`](docs/ARCHITECTURE_PLAN.md).
 
