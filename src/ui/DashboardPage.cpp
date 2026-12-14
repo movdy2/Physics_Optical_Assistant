@@ -29,6 +29,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <set>
 
 namespace phy104 {
@@ -303,18 +304,36 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     connect(m_comparisonFilter, &QComboBox::currentIndexChanged, this, &DashboardPage::refreshComparison);
     connect(toolsForm.openNotesButton, &QPushButton::clicked, this, [this] { emit openPageRequested(m_notesPage); });
     connect(toolsForm.exportDataButton, &QPushButton::clicked, this, [this] { emit openPageRequested(m_exportPage); });
-    connect(m_deleteRun, &QPushButton::clicked, this, &DashboardPage::deleteSelectedRun);
-    connect(m_clearLog, &QPushButton::clicked, this, [this] {
-        // delete from newest to oldest so indices stay valid
-        auto runs = m_ctx->log.runs();
-        std::sort(runs.begin(), runs.end(), [](const RunRecord& a, const RunRecord& b) {
-            return a.id > b.id;
-        });
-        for (const auto& r : runs)
-            m_ctx->deleteRun(r.id);
-        m_selectedRunId = -1;
-        refresh();
+    // "Clear all" and "Delete selected" both destroy saved runs with no undo, so both ask first. The
+    // question is a bar inside the panel rather than a modal dialog: it cannot be dismissed by accident,
+    // it does not cover the row being deleted, and a keyboard user keeps their place.
+    m_confirm = new QFrame(activityForm.panelBody);
+    m_confirm->setObjectName("confirmBar");
+    m_confirm->setVisible(false);
+    auto* confirmLayout = new QHBoxLayout(m_confirm);
+    confirmLayout->setContentsMargins(0, 0, 0, 0);
+    confirmLayout->setSpacing(6);
+    m_confirmText = new QLabel(m_confirm);
+    m_confirmText->setObjectName("caption");
+    m_confirmText->setWordWrap(true);
+    m_confirmYes = new QPushButton(m_confirm);
+    m_confirmYes->setObjectName("confirmDelete");
+    m_confirmYes->setProperty("destructive", true);
+    m_confirmNo = new QPushButton(m_confirm);
+    m_confirmNo->setObjectName("confirmCancel");
+    confirmLayout->addWidget(m_confirmText, 1);
+    confirmLayout->addWidget(m_confirmYes);
+    confirmLayout->addWidget(m_confirmNo);
+    if (auto* body = qobject_cast<QVBoxLayout*>(activityForm.panelBody->layout())) body->addWidget(m_confirm);
+    connect(m_confirmNo, &QPushButton::clicked, this, &DashboardPage::hideConfirm);
+    connect(m_confirmYes, &QPushButton::clicked, this, [this] {
+        auto action = std::move(m_pendingAction);
+        hideConfirm();
+        if (action) action();
     });
+
+    connect(m_deleteRun, &QPushButton::clicked, this, &DashboardPage::deleteSelectedRun);
+    connect(m_clearLog, &QPushButton::clicked, this, &DashboardPage::clearAllRuns);
     connect(ctx, &AppContext::snapshotChanged, this, &DashboardPage::refresh);
     connect(ctx, &AppContext::snapshotChanged, this, &DashboardPage::refreshComparison);
     connect(ctx, &AppContext::runsChanged, this, &DashboardPage::refresh);
@@ -393,6 +412,7 @@ bool DashboardPage::eventFilter(QObject* obj, QEvent* event) {
             const int id = row->property("runId").toInt();
             m_selectedRunId = id;
             m_deleteRun->setEnabled(id >= 0);
+            hideConfirm();   // the question names the previously selected run, so it no longer applies
             // highlight selected row
             for (int i = 0; i < m_logLayout->count() - 1; ++i) {
                 if (auto* w = m_logLayout->itemAt(i)->widget()) {
@@ -431,6 +451,8 @@ int DashboardPage::pageForExperiment(const std::string& name) const {
 
 // ======================================================================== refresh (metrics + cards)
 void DashboardPage::refresh() {
+    // The question is about the data as it was when it was asked. If the log changed under it, drop it.
+    hideConfirm();
     m_savedValue->setText(QString::number(m_ctx->log.savedCalculations()).rightJustified(2, '0'));
 
     int series = 0;
@@ -459,10 +481,47 @@ void DashboardPage::refreshLastSaved() {
 
 void DashboardPage::deleteSelectedRun() {
     if (m_selectedRunId <= 0) return;
-    if (m_ctx->deleteRun(m_selectedRunId)) {
+    const int id = m_selectedRunId;
+    askToDelete("Delete the selected run? This cannot be undone.", "Delete selected", [this, id] {
+        if (m_ctx->deleteRun(id)) {
+            m_selectedRunId = -1;
+            refresh();
+        }
+    });
+}
+
+void DashboardPage::clearAllRuns() {
+    if (m_ctx->log.runs().empty()) return;
+    askToDelete("Delete every saved run? This cannot be undone.", "Clear all", [this] {
+        // delete from newest to oldest so indices stay valid
+        auto runs = m_ctx->log.runs();
+        std::sort(runs.begin(), runs.end(), [](const RunRecord& a, const RunRecord& b) {
+            return a.id > b.id;
+        });
+        for (const auto& r : runs)
+            m_ctx->deleteRun(r.id);
         m_selectedRunId = -1;
         refresh();
+    });
+}
+
+void DashboardPage::askToDelete(const QString& question, const QString& actionLabel, std::function<void()> action) {
+    if (!m_confirm) {   // a dashboard built without the activity panel still deletes, it just cannot ask
+        action();
+        return;
     }
+    LanguageManager& language = LanguageManager::instance();
+    m_confirmText->setText(language.text(question));
+    m_confirmYes->setText(language.text(actionLabel));
+    m_confirmNo->setText(language.text("Cancel"));
+    m_pendingAction = std::move(action);
+    m_confirm->setVisible(true);
+    m_confirmYes->setFocus(Qt::OtherFocusReason);   // the keyboard lands on the answer, not on nothing
+}
+
+void DashboardPage::hideConfirm() {
+    m_pendingAction = nullptr;
+    if (m_confirm) m_confirm->setVisible(false);
 }
 
 // ======================================================================== run comparison chart
@@ -535,7 +594,7 @@ void DashboardPage::refreshComparison() {
               [](const RunRecord* a, const RunRecord* b) { return a->id > b->id; });
 
     const Theme& t = ThemeManager::instance().theme();
-    const QColor palette[] = {t.amber, t.lime, t.blue, t.sage, t.muted, t.text, t.error};
+    const QColor palette[] = {t.canvasAmber, t.canvasLime, t.canvasBlue, t.canvasSage, t.canvasText, t.text, t.errorText};
     int colorIdx = 0;
 
     QList<ChartSeries> chartSeries;

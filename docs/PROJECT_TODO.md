@@ -49,8 +49,35 @@ The propagation is the closed form rather than a finite difference, because both
 
   **Two more lessons, from the uncertainty work (2026-12-13).** First, a range predicate has to name where the *model* is singular, not where the input guard draws its line. The Michelson propagation first required `n ≥ 1` across the whole nominal ± 1σ range - copying the guard above it, which rejects `n < 1` on the single point - and that refused every `σ(n)` entered against air, `n = 1.000`, which is the ordinary case rather than an edge one. The model is singular at `n = 0`, so the predicate checks `n > 0` and leaves `n ≥ 1` to the guard. Five tests failed, and the fix was not a loosening: the predicate had been answering a different question. Second, **the local build proves the core and nothing else.** `ThickLensPage.cpp` had never included `FieldIds.h` - it predated the ids and bound under plain names - so the new `objectName` calls compiled nowhere. Every core suite passed locally, and the first CI run failed on `FieldIds has not been declared`. Qt is not available in the working environment, so any change under `src/ui/` is unverified until CI compiles it; the earlier note that "the UI cannot be compiled locally" was right but had stopped being treated as a limit on what a green local run meant.
 - [ ] Improve page hierarchy, spacing, labels, button clarity, responsive/resizable layouts, and feedback for loading, empty, success, and error states.
-- [ ] Review color grades and contrast in every theme, including charts, diagrams, disabled controls, focus indicators, and warning/error states. **Measured (2026-12-08):** `ui_tests` now checks all fourteen palettes instead of two, for the pairs the stylesheet actually uses (body and muted text on the page and card surfaces, and dim secondary text on the page). Twelve shipped unverified. The measurement found the two Solarized palettes below WCAG AA for body text — `solarized-dark` 4.11:1 and `solarized-light` 4.13:1 against the 4.5:1 floor — because those are the palette's own published pairs (`base0` on `base03`, `base00` on `base3`); the application did not introduce them. They are held to a documented 4.0:1 floor so the published colours stay exact, and the shipped colours are not retinted. Charts, diagrams, disabled controls, focus indicators and warning states are measured too — `tests/test_ui.cpp` carries a `canvasPairs` table over every bundled palette: chart and diagram labels and tick labels 4.5:1, diagram strokes 3:1 (a non-text component), disabled control text 3:1, the focus ring 3:1, and the derived error text 4.5:1 on the card, on the 8%-alpha error tint and on the page. Re-measured independently (2026-12-03) directly from `theme_colors`: the 4.11 and 4.13 figures reproduce exactly, and the other 14 palettes clear 4.5 on both surfaces with room to spare (lowest is `solarized-dark` text on `bg` at 4.75). What genuinely remains is the decision, not a measurement: changing the Solarized colours would mean editing `data/content.sqlite3`.
+- [ ] Review color grades and contrast in every theme, including charts, diagrams, disabled controls, focus indicators, and warning/error states. **Measured (2026-12-08):** `ui_tests` now checks all fourteen palettes instead of two, for the pairs the stylesheet actually uses (body and muted text on the page and card surfaces, and dim secondary text on the page). Twelve shipped unverified. The measurement found the two Solarized palettes below WCAG AA for body text — `solarized-dark` 4.11:1 and `solarized-light` 4.13:1 against the 4.5:1 floor — because those are the palette's own published pairs (`base0` on `base03`, `base00` on `base3`); the application did not introduce them. They are held to a documented 4.0:1 floor so the published colours stay exact, and the shipped colours are not retinted. Charts, diagrams, disabled controls, focus indicators and warning states are measured too — `tests/test_ui.cpp` carries a role matrix over all sixteen palettes — it replaced the earlier `canvasPairs` list on 2026-12-10 — measuring 41 role/surface pairs: body, secondary and accent text 4.5:1 on every surface it lands on, chart and diagram labels and tick labels 4.5:1, chart series, diagram strokes, status glyphs and the focus ring 3:1 (non-text components), disabled control text 3:1, the chart grid 1.25:1, panel edges 1.2:1, and the derived error text 4.5:1 on the card, on the 8%-alpha error tint and on the page. The matrix is backed by a coverage guard over all 41 palette keys, so a colour that no role measures fails the build. Re-measured independently (2026-12-03) directly from `theme_colors`: the 4.11 and 4.13 figures reproduce exactly, and the other 14 palettes clear 4.5 on both surfaces with room to spare (lowest is `solarized-dark` text on `bg` at 4.75). What genuinely remains is the decision, not a measurement: changing the Solarized colours would mean editing `data/content.sqlite3`.
 - [ ] Add or refine selectable themes; persist the user's choice and ensure readable light/dark variants, consistent colors, and accessible contrast.
+
+**The GUI pass of 2026-12-10 (this section's first four items).** The audit is written up in
+`docs/UI_AUDIT.md` and the palette rules in `docs/THEMES.md`; between them they carry the findings,
+the fixes and the evidence, so this list only records what changed in the tree:
+
+- every control on every page now loses its anonymity when the page is shown: `src/ui/Accessibility.cpp`
+  names it from the text it already displays and gives it a Tab-reachable focus policy, and
+  `everyInteractiveControlIsNamedAndReachable` in `tests/test_interaction.cpp` fails if any page
+  still has a control a keyboard or a screen reader cannot use;
+- deleting a run and clearing the activity log now ask first, in a bar inside the dashboard panel
+  rather than a modal dialog, because deleting measurements with no undo on one click was the worst
+  interaction in the application;
+- the writes that block the GUI thread (export, diagram render, diagnostic report, user-data backup)
+  raise a wait state and disable the control that started them, so a second click cannot start the
+  work twice and the window no longer looks frozen;
+- the contrast matrix covers 40 role/surface pairs across all sixteen palettes, including charts,
+  diagrams, status glyphs, links, placeholders, disabled text and the chart grid, plus a coverage
+  guard over all 41 palette keys. Fourteen pairs were below their floor before the derived colours
+  landed, in five palettes; no shipped palette colour was edited;
+- palette variants are named and documented (`docs/THEMES.md`), and the ids are checked against that
+  naming by `ui_tests`.
+
+**Still open here, and needing a human:** a screen reader has never been run against the
+application (Orca or Narrator); the three new Arabic strings and the rest of the catalogue want a
+fluent reader; forced-colors mode is untested; and a four- or eight-point spacing scale would be a
+redesign with a visual diff on every page, not a defect fix.
+
 
 ## 7. Re-architect and clarify the design
 
@@ -79,6 +106,7 @@ The propagation is the closed form rather than a finite difference, because both
 - [ ] Invite feedback from PHY104 students, instructors, and physics educators; turn recurring needs into well-scoped issues.
 - [ ] Welcome contributors with clear setup steps, contribution guidance, and beginner-friendly tasks.
 - [ ] Share releases through relevant educational and open-source communities without spam or artificial engagement; let project quality earn genuine stars and contributors.
+- [ ] make deiban virson  .deb  virson 
 
 ## 12. Fix issues found in the repository review (2026-12-10)
 

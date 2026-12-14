@@ -247,7 +247,7 @@ void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const st
         }
         auto* st = new QTableWidgetItem(status);
         st->setFlags(Qt::ItemIsEnabled);
-        st->setForeground(id == output ? t.lime : t.muted);
+        st->setForeground(id == output ? t.limeText : t.muted);
         m_vars->setItem(r, 0, sym); m_vars->setItem(r, 1, val); m_vars->setItem(r, 2, unit); m_vars->setItem(r, 3, st);
         m_vars->setRowHeight(r, 30);
     }
