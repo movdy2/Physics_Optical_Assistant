@@ -497,7 +497,12 @@ void LanguageManager::translateWidget(QWidget* widget) {
     if (auto* button = qobject_cast<QAbstractButton*>(widget)) {
         if (!verbatimText) update(button, "text", button->text(), [button](const QString& v) { button->setText(v); });
         update(button, "toolTip", button->toolTip(), [button](const QString& v) { button->setToolTip(v); });
-        update(button, "accessibleName", button->accessibleName(), [button](const QString& v) { button->setAccessibleName(v); });
+        // A button with no name of its own reports its text as the accessible name, so a key that
+        // types an identifier ("arcsin") would be looked up as prose after being deliberately kept
+        // verbatim - which is how "arcsin" reached the catalog walk as an untranslated label. The
+        // tooltip above is the part of such a button that is prose, and it is still translated.
+        if (!verbatimText)
+            update(button, "accessibleName", button->accessibleName(), [button](const QString& v) { button->setAccessibleName(v); });
     }
     if (auto* group = qobject_cast<QGroupBox*>(widget))
         update(group, "title", group->title(), [group](const QString& v) { group->setTitle(v); });
