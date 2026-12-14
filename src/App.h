@@ -75,6 +75,10 @@ public:
     /// Warnings found while loading the data files (shown once at start-up).
     QStringList dataWarnings;
 
+    /// True when `dataWarnings` includes a formula that cannot be used at all, as opposed to content
+    /// that is merely incomplete. Only this decides whether start-up stops for the student.
+    bool dataErrors = false;
+
 private:
     std::unique_ptr<AppContext> m_context;
     std::shared_ptr<FormulaEngine> m_engine;

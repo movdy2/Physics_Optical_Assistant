@@ -10,6 +10,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace phy104 {
 namespace {
@@ -57,6 +58,7 @@ private:
     AngleUnit m_unit;
     std::size_t m_pos = 0;
     int m_depth = 0;
+    std::string m_name;                          // scratch for the name just read, reused per call
 
     void skipSpaces() {
         while (m_pos < m_text.size() && std::isspace(static_cast<unsigned char>(m_text[m_pos]))) ++m_pos;
@@ -121,14 +123,22 @@ private:
             while (m_pos < m_text.size() &&
                    (std::isalnum(static_cast<unsigned char>(m_text[m_pos])) || m_text[m_pos] == '_'))
                 ++m_pos;
-            const std::string name = m_text.substr(start, m_pos - start);
+            // `name` reuses one buffer: assigning into it copies the same characters substr() would
+            // have allocated, without the allocation, and the string keeps its capacity for the next
+            // name. Each evaluation reads a handful of names, so this is the parser's hot path.
+            const std::string_view nameText(m_text.data() + start, m_pos - start);
+            m_name.assign(nameText);
 
             if (accept('(')) {                     // function call
+                // The name is copied out before the argument is parsed: parsing it runs this same
+                // code for any names inside the argument, which would overwrite the scratch buffer
+                // and leave callFunction() looking at the innermost name in the expression instead.
+                const std::string function(m_name);
                 const double arg = parseExpression();
-                if (!accept(')')) throw std::runtime_error(std::string("Missing ')' after ") + name);
-                return callFunction(name, arg);
+                if (!accept(')')) throw std::runtime_error(std::string("Missing ')' after ") + function);
+                return callFunction(function, arg);
             }
-            return lookup(name);
+            return lookup(m_name);
         }
         throw std::runtime_error(std::string("Unexpected character '") + c + "'");
     }
@@ -284,6 +294,17 @@ std::vector<std::string> ExpressionEvaluator::identifiers(const std::string& exp
 }
 
 std::string ExpressionEvaluator::normalize(std::string text) {
+    // A fast path for the common case: plain ASCII arithmetic, with none of the symbols below in it.
+    // Every call used to run nine substring searches over the whole expression even when there was
+    // nothing to replace, and the solver calls evaluate() tens of thousands of times per solve.
+    // The test is a byte scan rather than find_first_of: these are UTF-8 sequences, and
+    // find_first_of compares single bytes, so the lead bytes (0xC3, 0xE2, 0xCF) would match inside
+    // ordinary text - 0xE2 turning up in "cos" is enough to send a plain expression down the slow path.
+    bool needsRewrite = text.find_first_of("[]{}") != std::string::npos;
+    for (const char* seq : {"×", "÷", "−", "π", "√"}) {
+        if (text.find(seq) != std::string::npos) { needsRewrite = true; break; }
+    }
+    if (!needsRewrite) return text;
     const std::pair<const char*, const char*> table[] = {
         {"×", "*"}, {"÷", "/"}, {"−", "-"}, {"π", "pi"}, {"[", "("}, {"]", ")"}, {"{", "("}, {"}", ")"}};
     for (const auto& [from, to] : table) {

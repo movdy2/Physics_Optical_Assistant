@@ -442,9 +442,12 @@ void SolverPage::onSolve() {
     const SolveResult r = m_solver->solve(*m_current, inputs);
     m_answer->hide();
     if (!r.ok) {
-        const QString message = QString::fromStdString(r.error);
+        // Both are catalog keys: the solver's own sentence and the formula's hint ("the hole is
+        // not a resistor..."). They were shown raw, which left the one explanation a student gets
+        // for "no solution" in English whatever the interface language was.
+        const QString message = LanguageManager::instance().text(QString::fromStdString(r.error));
         if (r.physical) {                                         // physics warning: orange
-            const QString hint = QString::fromStdString(r.hint);
+            const QString hint = LanguageManager::instance().text(QString::fromStdString(r.hint));
             setStatus("Warn", QString("⚠ ") + (hint.isEmpty() ? message : hint));
         } else {                                                  // input mistake: red
             setStatus("Error", QString(" ") + message);

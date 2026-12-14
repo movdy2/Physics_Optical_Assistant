@@ -166,7 +166,12 @@ local function trim(text)
     return text:sub(first, last)
 end
 
-local CITATION_PREFIXES = { src = true, tests = true, tools = true, packaging = true, docs = true, assets = true }
+-- `.github` is here because it holds the workflows this file's own §13 cites. It was absent until
+-- 2026-12-13, so every `path:.github/workflows/...` citation was silently not checked at all - the
+-- same failure mode this tool exists to prevent, in the tool itself. A prefix may contain a dot, so
+-- the scan below takes the word before the slash rather than a run of [A-Za-z0-9_].
+local CITATION_PREFIXES = { src = true, tests = true, tools = true, packaging = true, docs = true,
+                            assets = true, [".github"] = true }
 local CITATION_EXTENSIONS = { cpp = true, h = true, txt = true, py = true, lua = true, md = true,
                               cmake = true, json = true, sql = true, ui = true, yml = true, yaml = true }
 
@@ -195,8 +200,19 @@ end
 
 -- `((?:src|tests|tools|packaging|docs|assets)/[\w./-]+\.(?:cpp|h|...))(?::(\d+))?` at `at`.
 -- Returns path, line (or nil), and the position after the match, or nil when it does not match.
+-- A prefix is the token before the first slash: word bytes plus '.', so `.github` is one token.
+local function prefix_at(text, at)
+    local stop = at
+    while stop <= #text do
+        local byte = text:byte(stop)
+        if not is_word_byte(byte) and byte ~= 46 then break end          -- 46 = '.'
+        stop = stop + 1
+    end
+    return text:sub(at, stop - 1), stop
+end
+
 local function citation_at(text, at)
-    local prefix, after_prefix = word_at(text, at)
+    local prefix, after_prefix = prefix_at(text, at)
     if not CITATION_PREFIXES[prefix] then return nil end
     if text:byte(after_prefix) ~= 47 then return nil end                 -- '/'
     -- The pattern's [\w./-]+ is greedy, and the extension it keeps is the last `.word` in the run.
