@@ -188,11 +188,20 @@ int main(int argc, char* argv[]) {
     try {
         phy104::App application({QCoreApplication::applicationDirPath() + "/data/content.sqlite3",
                                   QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/optics_lab.phy"});
-        if (!application.dataWarnings.isEmpty()) {              // show data mistakes instead of hiding them
+        // A formula that will not parse is a reason to stop: the solver cannot answer with it and
+        // every question about it is a bug report. A variable the content never defined is not - the
+        // formula still works, the student types the value - so it is reported without a dialog. Both
+        // used to arrive here as one list, which meant a contributor who mistyped one variable id
+        // met a modal box on every launch, with nothing saying which of the two kinds of problem it
+        // was. The shipped database has neither.
+        if (application.dataErrors) {
             QMessageBox box(QMessageBox::Warning, "PHY104 Optical Assistant",
                             "Problems found in the course content:\n- " + application.dataWarnings.join("\n-"));
             showVerbatim(box);                                  // file paths and parser text: no word replacement
             box.exec();
+        } else if (!application.dataWarnings.isEmpty()) {
+            for (const QString& warning : application.dataWarnings)
+                qWarning().noquote() << "content:" << warning;
         }
 
         phy104::MainWindow& window = application.window();
