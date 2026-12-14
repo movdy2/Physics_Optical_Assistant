@@ -163,7 +163,8 @@ Every tool in `tools/` is Lua and uses the standard library alone. `tools/read_s
 - `tests/` — core, data, UI, and interaction tests, plus `test_layering` which enforces the boundaries above
 - `docs/` — architecture, content, user-data and packaging-reference notes, the palette rules
   ([`docs/THEMES.md`](docs/THEMES.md)), the interface audit ([`docs/UI_AUDIT.md`](docs/UI_AUDIT.md)),
-  and the project to-do list
+  the project to-do list ([`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md)), and the record of fixed
+  defects and what each taught ([`docs/LESSONS.md`](docs/LESSONS.md))
 
 How the layers depend on each other, which of those boundaries the build actually checks, and the findings behind the incremental plan are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/ARCHITECTURE_PLAN.md`](docs/ARCHITECTURE_PLAN.md).
 
