@@ -57,9 +57,10 @@ The propagation is the closed form rather than a finite difference, because both
 the fixes and the evidence, so this list only records what changed in the tree:
 
 - every control on every page now loses its anonymity when the page is shown: `src/ui/Accessibility.cpp`
-  names it from the text it already displays and gives it a Tab-reachable focus policy, and
-  `everyInteractiveControlIsNamedAndReachable` in `tests/test_interaction.cpp` fails if any page
-  still has a control a keyboard or a screen reader cannot use;
+  names it from the strings the page already gives it (never from its object name, and never from a
+  tidied copy of a catalog key), and `everyInteractiveControlIsNamedAndReachable` in
+  `tests/test_interaction.cpp` walks every page and fails if a control that has words has no name, if a
+  page has no Tab-reachable control, and it counts the controls that opt out of the tab chain by design;
 - deleting a run and clearing the activity log now ask first, in a bar inside the dashboard panel
   rather than a modal dialog, because deleting measurements with no undo on one click was the worst
   interaction in the application;
