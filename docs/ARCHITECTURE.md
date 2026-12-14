@@ -266,7 +266,7 @@ for d in src/core src/data src/ui; do
        "$(git ls-files "$d" | grep -cE '\.(cpp|h|hpp)$') sources" \
        "+ $(git ls-files "$d" | grep -c '\.ui$') .ui"
 done
-# expect core 6876 / 47 + 0, data 2277 / 13 + 0, ui 16290 / 66 + 19
+# expect core 7426 / 47 + 0, data 2277 / 13 + 0, ui 17014 / 70 + 19
 
 # ---- the page families, by constructor length ----
 # Non-blank, non-comment lines from each constructor's opening brace to its matching close.
