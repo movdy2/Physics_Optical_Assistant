@@ -4432,8 +4432,8 @@ private slots:
                      .arg(added.size()).arg(added.join(" ; "))));
         QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
                      "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
-                     "delete them from the file:\n  %2")
-                     .arg(removed.size()).arg(removed.join("\n  "))));
+                     "delete them from the file: %2")
+                     .arg(removed.size()).arg(removed.join(" ; "))));
     }
 
     /// Every catalog key with a placeholder must keep its arguments verbatim: a variable name or a
