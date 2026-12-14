@@ -46,6 +46,8 @@ QString buddyCaption(const QWidget* control) {
     for (const QLabel* label : labels) {
         if (label->buddy() != control) continue;
 
+        const QString recorded = sourceText(label, "text");
+        const QString text = readable(recorded.isEmpty() ? label->text() : recorded);
         if (!text.isEmpty()) return text;
     }
     return QString();
@@ -71,6 +73,8 @@ QString neighbourCaption(const QWidget* control) {
         const auto* label = item ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
         if (!label) continue;
 
+        const QString recorded = sourceText(label, "text");
+        const QString text = readable(recorded.isEmpty() ? label->text() : recorded);
         if (!text.isEmpty()) return text;
     }
     return QString();
@@ -93,12 +97,17 @@ QString Accessibility::suggestedName(const QWidget* control) {
     // setBuddy, the caption beside it, and only then the tooltip, which is invisible until the pointer
     // rests on the control. Each step prefers the catalog key LanguageManager recorded over the
     // translated text now displayed, so the name is a string the walk can translate.
-
+    const QString explicitName = readable(control->accessibleName());
+    if (!explicitName.isEmpty()) return explicitName;
+    if (const auto* button = qobject_cast<const QAbstractButton*>(control)) {
+        const QString recorded = sourceText(button, "text");
+        const QString hint = readable(recorded.isEmpty() ? button->text() : recorded);
         if (!hint.isEmpty()) return hint;
     }
     if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(control)) {
         if (const auto* edit = spin->findChild<QLineEdit*>()) {
-
+            // A spin box's placeholder lives on the line edit it paints through, not on the box.
+            const QString hint = readable(edit->placeholderText());
             if (!hint.isEmpty()) return hint;
         }
     }
