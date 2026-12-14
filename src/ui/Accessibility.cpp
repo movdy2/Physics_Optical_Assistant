@@ -3,13 +3,13 @@
 #include <QAbstractButton>
 #include <QAbstractSlider>
 #include <QAbstractSpinBox>
-
+#include <QByteArray>
 #include <QComboBox>
 #include <QLabel>
 #include <QLayout>
 #include <QLayoutItem>
 #include <QLineEdit>
-
+#include <QVariant>
 #include <QWidget>
 
 namespace {
@@ -17,6 +17,17 @@ namespace {
 QString readable(QString text) {
     text.remove(QLatin1Char('&'));   // the mnemonic marker is not spoken
     return text.simplified();
+}
+
+/// The catalog key behind a translated field. `LanguageManager` records what it translated *from* in
+/// `i18nSource_<field>`, so a name derived from a button's caption can be the English key rather than
+/// the Arabic sentence now displayed. The distinction matters twice: the walk translates a name by
+/// lookup, and a name copied from translated text is a key no source writes.
+QString sourceText(const QObject* owner, const char* field) {
+    if (!owner) return QString();
+    const QByteArray property = QByteArrayLiteral("i18nSource_") + field;
+    const QVariant value = owner->property(property.constData());
+    return value.isValid() ? readable(value.toString()) : QString();
 }
 
 
@@ -40,7 +51,8 @@ QString buddyCaption(const QWidget* control) {
     const QList<QLabel*> labels = scope->findChildren<QLabel*>();
     for (const QLabel* label : labels) {
         if (label->buddy() != control) continue;
-
+        const QString key = sourceText(label, "text");
+        if (!key.isEmpty()) return key;
         const QString text = readable(label->text());
         if (!text.isEmpty()) return text;
     }
@@ -66,7 +78,8 @@ QString neighbourCaption(const QWidget* control) {
         QLayoutItem* item = layout->itemAt(i);
         const auto* label = item ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
         if (!label) continue;
-
+        const QString key = sourceText(label, "text");
+        if (!key.isEmpty()) return key;
         const QString text = readable(label->text());
         if (!text.isEmpty()) return text;
     }
