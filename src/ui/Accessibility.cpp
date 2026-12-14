@@ -2,6 +2,7 @@
 #include <QAbstractButton>
 #include <QAbstractSlider>
 #include <QAbstractSpinBox>
+#include <QByteArray>
 #include <QComboBox>
 #include <QLabel>
 #include <QLayout>
@@ -12,10 +13,17 @@
 
 namespace {
 
-QString readable(QString text) {
-    text.remove(QLatin1Char('&'));   // the mnemonic marker is not spoken
-    return text.simplified();
+/// The catalog key behind a translated field. `LanguageManager` records what it translated *from* in
+/// `i18nSource_<field>`, so a name derived from a button's caption can be the English key rather than
+/// the Arabic sentence now displayed. The distinction matters twice: the walk translates a name by
+/// lookup, and a name copied from translated text is a key no source writes.
+QString sourceText(const QObject* owner, const char* field) {
+    if (!owner) return QString();
+    const QByteArray property = QByteArrayLiteral("i18nSource_") + field;
+    const QVariant value = owner->property(property.constData());
+    return value.isValid() ? value.toString() : QString();
 }
+
 
 /// True when `widget` sits inside another control: a spin box's line edit, a combo box's editable
 /// field. Those are painted by their parent, take the parent's name and are not their own tab stop.
@@ -38,7 +46,6 @@ QString buddyCaption(const QWidget* control) {
     for (const QLabel* label : labels) {
         if (label->buddy() != control) continue;
 
-        const QString text = readable(label->text());
         if (!text.isEmpty()) return text;
     }
     return QString();
@@ -64,7 +71,6 @@ QString neighbourCaption(const QWidget* control) {
         const auto* label = item ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
         if (!label) continue;
 
-        const QString text = readable(label->text());
         if (!text.isEmpty()) return text;
     }
     return QString();
@@ -87,16 +93,12 @@ QString Accessibility::suggestedName(const QWidget* control) {
     // setBuddy, the caption beside it, and only then the tooltip, which is invisible until the pointer
     // rests on the control. Each step prefers the catalog key LanguageManager recorded over the
     // translated text now displayed, so the name is a string the walk can translate.
-    const QString explicitName = readable(control->accessibleName());
-    if (!explicitName.isEmpty()) return explicitName;
-    if (const auto* button = qobject_cast<const QAbstractButton*>(control)) {
-        const QString hint = readable(button->text());
+
         if (!hint.isEmpty()) return hint;
     }
     if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(control)) {
         if (const auto* edit = spin->findChild<QLineEdit*>()) {
-            // A spin box's placeholder lives on the line edit it paints through, not on the box.
-            const QString hint = readable(edit->placeholderText());
+
             if (!hint.isEmpty()) return hint;
         }
     }
