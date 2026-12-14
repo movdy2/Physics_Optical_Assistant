@@ -53,13 +53,13 @@ QString neighbourCaption(const QWidget* control) {
     if (!layout) return QString();
     int index = -1;
     for (int i = 0; i < layout->count(); ++i) {
-        const QLayoutItem* item = layout->itemAt(i);
+        QLayoutItem* item = layout->itemAt(i);
         if (!item) continue;
         if (item->widget() == control) { index = i; break; }
         if (item->layout() && item->layout()->indexOf(const_cast<QWidget*>(control)) >= 0) { index = i; break; }
     }
     for (int i = index - 1; i >= 0; --i) {
-        const QLayoutItem* item = layout->itemAt(i);
+        QLayoutItem* item = layout->itemAt(i);
         const auto* label = item ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
         if (!label) continue;
         const QString text = readable(label->text());
