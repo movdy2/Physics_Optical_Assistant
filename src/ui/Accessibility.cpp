@@ -25,6 +25,26 @@ QString sourceText(const QObject* owner, const char* field) {
 }
 
 
+/// The words as a sighted reader sees them: the mnemonic marker is not spoken, and runs of
+/// whitespace collapse to one space.
+QString readable(QString text) {
+    text.remove(QLatin1Char('&'));
+    return text.simplified();
+}
+
+/// The caption of a control, as a string the language walk can look up.
+///
+/// When LanguageManager has translated a field it records the key it translated *from*, and that
+/// key is the thing to return: it is already the exact catalog string. Running `readable()` over it
+/// instead does two things that break the lookup - `simplified()` collapses the double space in
+/// "INSERT / ENTER  ↵" to one, and removing the mnemonic marker turns "Measurement data && fit"
+/// into "Measurement data fit". Both are real keys in the catalog; neither survives being cleaned.
+/// So `readable()` is only the fallback, for a caption no translation has touched yet.
+QString captionKey(const QObject* owner, const char* field, const QString& displayText) {
+    const QString recorded = sourceText(owner, field);
+    return recorded.isEmpty() ? readable(displayText) : recorded;
+}
+
 /// True when `widget` sits inside another control: a spin box's line edit, a combo box's editable
 /// field. Those are painted by their parent, take the parent's name and are not their own tab stop.
 bool nestedInsideControl(const QWidget* widget) {
@@ -46,6 +66,7 @@ QString buddyCaption(const QWidget* control) {
     for (const QLabel* label : labels) {
         if (label->buddy() != control) continue;
 
+        const QString text = captionKey(label, "text", label->text());
         if (!text.isEmpty()) return text;
     }
     return QString();
@@ -71,6 +92,7 @@ QString neighbourCaption(const QWidget* control) {
         const auto* label = item ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
         if (!label) continue;
 
+        const QString text = captionKey(label, "text", label->text());
         if (!text.isEmpty()) return text;
     }
     return QString();
@@ -93,12 +115,19 @@ QString Accessibility::suggestedName(const QWidget* control) {
     // setBuddy, the caption beside it, and only then the tooltip, which is invisible until the pointer
     // rests on the control. Each step prefers the catalog key LanguageManager recorded over the
     // translated text now displayed, so the name is a string the walk can translate.
-
+    // A control that names itself already carries a name someone chose: take it as it stands rather
+    // than running `readable()` over it, which collapses the whitespace that distinguishes an exact
+    // catalog key ("INSERT / ENTER  ↵") from a string no source writes.
+    const QString explicitName = control->accessibleName();
+    if (!explicitName.isEmpty()) return explicitName;
+    if (const auto* button = qobject_cast<const QAbstractButton*>(control)) {
+        const QString hint = captionKey(button, "text", button->text());
         if (!hint.isEmpty()) return hint;
     }
     if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(control)) {
         if (const auto* edit = spin->findChild<QLineEdit*>()) {
-
+            // A spin box's placeholder lives on the line edit it paints through, not on the box.
+            const QString hint = readable(edit->placeholderText());
             if (!hint.isEmpty()) return hint;
         }
     }
