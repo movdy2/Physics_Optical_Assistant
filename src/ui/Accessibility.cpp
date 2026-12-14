@@ -51,6 +51,7 @@ QString buddyCaption(const QWidget* control) {
     const QList<QLabel*> labels = scope->findChildren<QLabel*>();
     for (const QLabel* label : labels) {
         if (label->buddy() != control) continue;
+        if (label->property("i18nSkip").toBool()) continue;   // student-authored text, never a name
         const QString key = sourceText(label, "text");
         if (!key.isEmpty()) return key;
         const QString text = readable(label->text());
@@ -78,6 +79,7 @@ QString neighbourCaption(const QWidget* control) {
         QLayoutItem* item = layout->itemAt(i);
         const auto* label = item ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
         if (!label) continue;
+        if (label->property("i18nSkip").toBool()) continue;
         const QString key = sourceText(label, "text");
         if (!key.isEmpty()) return key;
         const QString text = readable(label->text());
@@ -105,7 +107,11 @@ QString Accessibility::suggestedName(const QWidget* control) {
     // translated text now displayed, so the name is a string the walk can translate.
     const QString explicitName = readable(control->accessibleName());
     if (!explicitName.isEmpty()) return explicitName;
-    if (const auto* button = qobject_cast<const QAbstractButton*>(control)) {
+    // A key that types an identifier ("arcsin") is marked verbatim: its text is left alone by the
+    // language walk, so copying it into the name would put an untranslatable string in front of a screen
+    // reader *and* into the walk's lookup. Its tooltip is still translatable, so the tooltip is the name.
+    const bool verbatimText = control->property("i18nVerbatimText").toBool();
+    if (const auto* button = qobject_cast<const QAbstractButton*>(control); button && !verbatimText) {
         QString text = sourceText(button, "text");
         if (text.isEmpty()) text = readable(button->text());
         if (!text.isEmpty()) return text;
