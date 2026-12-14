@@ -90,12 +90,13 @@ QString Accessibility::suggestedName(const QWidget* control) {
     const QString explicitName = readable(control->accessibleName());
     if (!explicitName.isEmpty()) return explicitName;
     if (const auto* button = qobject_cast<const QAbstractButton*>(control)) {
-
+        const QString hint = readable(button->text());
         if (!hint.isEmpty()) return hint;
     }
     if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(control)) {
         if (const auto* edit = spin->findChild<QLineEdit*>()) {
-
+            // A spin box's placeholder lives on the line edit it paints through, not on the box.
+            const QString hint = readable(edit->placeholderText());
             if (!hint.isEmpty()) return hint;
         }
     }
