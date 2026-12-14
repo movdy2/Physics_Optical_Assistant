@@ -135,13 +135,6 @@ RootResult EquationSolver::solve(const std::string& lhs, const std::string& rhs,
         if ((gm < 0) != (g1 < 0)) refine(mid, gm, x1, g1, depth + 1);
     };
 
-    auto tryBracket = [&](double a, double ga, double b, double gb) {
-        if (std::isnan(ga) || std::isnan(gb) || (ga < 0) == (gb < 0)) return;
-        const double r = bisect(problem, a, b);
-        if (problem.isTrueRoot(r)) addRoot(r);                // rejects poles
-        else refine(a, ga, b, gb, 0);                         // look beside the pole
-    };
-
     // Sweep the grid for sign changes.
     //
     // A formula can hide a root from a coarse sweep. (nY-1)/(nV-nR) runs off to +Inf just left of
