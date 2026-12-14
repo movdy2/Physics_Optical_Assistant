@@ -1,15 +1,13 @@
 #include "ui/Accessibility.h"
-
 #include <QAbstractButton>
 #include <QAbstractSlider>
 #include <QAbstractSpinBox>
-#include <QByteArray>
 #include <QComboBox>
 #include <QLabel>
 #include <QLayout>
 #include <QLayoutItem>
 #include <QLineEdit>
-#include <QVariant>
+
 #include <QWidget>
 
 namespace {
@@ -18,18 +16,6 @@ QString readable(QString text) {
     text.remove(QLatin1Char('&'));   // the mnemonic marker is not spoken
     return text.simplified();
 }
-
-/// The catalog key behind a translated field. `LanguageManager` records what it translated *from* in
-/// `i18nSource_<field>`, so a name derived from a button's caption can be the English key rather than
-/// the Arabic sentence now displayed. The distinction matters twice: the walk translates a name by
-/// lookup, and a name copied from translated text is a key no source writes.
-QString sourceText(const QObject* owner, const char* field) {
-    if (!owner) return QString();
-    const QByteArray property = QByteArrayLiteral("i18nSource_") + field;
-    const QVariant value = owner->property(property.constData());
-    return value.isValid() ? readable(value.toString()) : QString();
-}
-
 
 /// True when `widget` sits inside another control: a spin box's line edit, a combo box's editable
 /// field. Those are painted by their parent, take the parent's name and are not their own tab stop.
@@ -51,8 +37,7 @@ QString buddyCaption(const QWidget* control) {
     const QList<QLabel*> labels = scope->findChildren<QLabel*>();
     for (const QLabel* label : labels) {
         if (label->buddy() != control) continue;
-        const QString key = sourceText(label, "text");
-        if (!key.isEmpty()) return key;
+
         const QString text = readable(label->text());
         if (!text.isEmpty()) return text;
     }
@@ -78,8 +63,7 @@ QString neighbourCaption(const QWidget* control) {
         QLayoutItem* item = layout->itemAt(i);
         const auto* label = item ? qobject_cast<const QLabel*>(item->widget()) : nullptr;
         if (!label) continue;
-        const QString key = sourceText(label, "text");
-        if (!key.isEmpty()) return key;
+
         const QString text = readable(label->text());
         if (!text.isEmpty()) return text;
     }
@@ -106,19 +90,12 @@ QString Accessibility::suggestedName(const QWidget* control) {
     const QString explicitName = readable(control->accessibleName());
     if (!explicitName.isEmpty()) return explicitName;
     if (const auto* button = qobject_cast<const QAbstractButton*>(control)) {
-        QString text = sourceText(button, "text");
-        if (text.isEmpty()) text = readable(button->text());
-        if (!text.isEmpty()) return text;
-    }
-    if (const auto* edit = qobject_cast<const QLineEdit*>(control)) {
-        QString hint = sourceText(edit, "placeholder");
-        if (hint.isEmpty()) hint = readable(edit->placeholderText());
+
         if (!hint.isEmpty()) return hint;
     }
     if (const auto* spin = qobject_cast<const QAbstractSpinBox*>(control)) {
         if (const auto* edit = spin->findChild<QLineEdit*>()) {
-            QString hint = sourceText(edit, "placeholder");
-            if (hint.isEmpty()) hint = readable(edit->placeholderText());
+
             if (!hint.isEmpty()) return hint;
         }
     }
@@ -126,14 +103,7 @@ QString Accessibility::suggestedName(const QWidget* control) {
     if (!buddy.isEmpty()) return buddy;
     const QString neighbour = neighbourCaption(control);
     if (!neighbour.isEmpty()) return neighbour;
-    QString tip = sourceText(control, "toolTip");
-    if (tip.isEmpty()) tip = readable(control->toolTip());
-    if (!tip.isEmpty()) return tip;
-    // No objectName fallback and no "current item" fallback. Both are identifiers rather than names
-    // ("clearLogButton", "d_o (mm)"), and the language walk treats an accessible name as a catalog key:
-    // an identifier no source writes is looked up, misses, and is reported as an untranslated label. A
-    // control with none of the strings above is left unnamed and the audit counts it, which is the
-    // honest outcome - the fix for that control belongs in the page that built it, not here.
+
     return QString();
 }
 
