@@ -238,15 +238,15 @@ void ModelPage::apply(bool record) {
     } else {
         showRegisters(m_reg1, m_reg2, r);
     }
-    const Notice& firstNotice = r.notices.empty() ? Notice{"", "", false} : r.notices[0];
-    const Notice& secondNotice = r.notices.size() > 1 ? r.notices[1] : firstNotice;
     if (r.paused) {                                                    // the red "paused" card replaces the interpretation
         m_interpretation->hide();
-        m_guard->setNotice(firstNotice);
+        m_guard->setVisible(!r.notices.empty());
+        if (!r.notices.empty()) m_guard->setNotice(r.notices[0]);
     } else {
-        m_interpretation->show();
-        m_interpretation->setNotice(firstNotice);
-        m_guard->setNotice(secondNotice);
+        m_interpretation->setVisible(!r.notices.empty());
+        m_guard->setVisible(r.notices.size() > 1);
+        if (!r.notices.empty()) m_interpretation->setNotice(r.notices[0]);
+        if (r.notices.size() > 1) m_guard->setNotice(r.notices[1]);
     }
     applyIssues(r);
     if (r.paused) return;
