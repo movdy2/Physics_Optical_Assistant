@@ -2143,6 +2143,86 @@ private slots:
         const QString all = allLabelTexts(m_app->solver).join("|");
         QVERIFY2(all.contains("Solved"), "Solve showed no success status");
     }
+
+    void formulaSolverConvertsSelectedUnitsAndInvalidatesStaleAnswers() {
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("fringe_spacing");
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>("lcdInput"))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        const auto unit = [this](const QString& id) -> QComboBox* {
+            for (QComboBox* combo : m_app->solver->findChildren<QComboBox*>("solverUnitSelector"))
+                if (combo->property("variableId").toString() == id) return combo;
+            return nullptr;
+        };
+        const auto choose = [](QComboBox* combo, const QString& symbol) {
+            const int index = combo ? combo->findData(symbol) : -1;
+            QVERIFY2(index >= 0, qPrintable(QStringLiteral("unit %1 is not offered").arg(symbol)));
+            combo->setCurrentIndex(index);
+        };
+        QLineEdit* output = field("deltaY");
+        QLineEdit* wavelength = field("lambda");
+        QLineEdit* distance = field("L");
+        QLineEdit* separation = field("d");
+        QVERIFY(output && wavelength && distance && separation);
+        output->clear();
+        wavelength->setText("550");
+        distance->setText("200");
+        separation->setText("0.5");
+        choose(unit("deltaY"), "mm");
+        choose(unit("lambda"), "nm");
+        choose(unit("L"), "cm");
+        choose(unit("d"), "mm");
+
+        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswer");
+        QVERIFY(answer);
+        click(findButton(m_app->solver, "Solve"));
+        QApplication::processEvents();
+        QVERIFY(answer->isVisibleTo(&win()));
+        QVERIFY2(answer->latex().contains("2.2") && answer->latex().contains("mm"),
+                 qPrintable("selected units did not reach the answer: " + answer->latex()));
+
+        // A unit change alters the meaning of every number on screen; leaving the old green answer
+        // visible would attribute 2.2 mm to inputs that now mean something else.
+        choose(unit("lambda"), "µm");
+        QVERIFY(answer->isHidden());
+        QVERIFY(wavelength->accessibleName().contains("µm"));
+        wavelength->setText("0.55");                                  // the same 550 nm
+        click(findButton(m_app->solver, "Solve"));
+        QApplication::processEvents();
+        QVERIFY(answer->isVisibleTo(&win()) && answer->latex().contains("2.2"));
+        distance->setText("201");                                     // editing a value invalidates it too
+        QVERIFY(answer->isHidden());
+        distance->setText("200");
+        click(findButton(m_app->solver, "Solve"));
+        QApplication::processEvents();
+        QVERIFY(answer->isVisibleTo(&win()));
+
+        // Unit symbols are verbatim LTR content, while the caption bound to each combo translates.
+        const auto selectors = m_app->solver->findChildren<QComboBox*>("solverUnitSelector");
+        const auto labels = m_app->solver->findChildren<QLabel*>("solverUnitLabel");
+        QVERIFY(selectors.size() >= 4);
+        toggleLanguage();
+        const auto hasArabic = [](const QString& text) {
+            return std::any_of(text.cbegin(), text.cend(), [](QChar ch) {
+                return ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff;
+            });
+        };
+        QVERIFY(hasArabic(wavelength->accessibleName()) && wavelength->accessibleName().contains("µm"));
+        for (QComboBox* combo : selectors) {
+            QCOMPARE(combo->layoutDirection(), Qt::LeftToRight);
+            QCOMPARE(combo->currentText(), combo->currentData().toString());
+            const auto label = std::find_if(labels.cbegin(), labels.cend(), [combo](QLabel* candidate) {
+                return candidate->buddy() == combo;
+            });
+            QVERIFY2(label != labels.cend(), "unit selector has no caption buddy");
+            QVERIFY(hasArabic((*label)->text()));
+            QVERIFY((*label)->property("i18nSource_text").toString().startsWith("Unit for "));
+        }
+        toggleLanguage();
+    }
     // ------------------------------------------------------------------ bottom-bar status and keyboard
     void statusBarKeepsPageStatusAndThemeWithoutExtraControls() {
         goTo(m_app->solver);

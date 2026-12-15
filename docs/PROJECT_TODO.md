@@ -70,9 +70,8 @@ The list combines earlier review findings with the latest working-tree review. T
 
 - [ ] **Improve tangent-root coverage.** `src/core/EquationSolver.cpp` searches sampled local minima if the sign-change sweep found no root, and accepts only exact floating-point equality. Tangent roots may still be missed when another root was found, when a minimum is not detected, or when it does not evaluate exactly to zero. Improve coverage without treating poles or near misses as roots.
 
-- [ ] **Clarify solver units in the interface.** `src/core/SolverEngine.cpp:130` converts degree fields to radians but does not apply general unit conversion based on the displayed unit; `src/ui/SolverPage.cpp:390` uses the formula unit for the field label and placeholder. The README explains this and core tests cover equivalent inputs, but the interface still needs a clear, translated explanation or explicit conversion. Preserve the unit expressions the evaluator already supports.
 
-- [ ] **Resolve the ambiguous `D` unit.** `src/core/Units.cpp` deliberately does not convert `D`: it can mean dioptre or debye. This is a content decision and should not be guessed.
+- [ ] **Decide whether free-text `D` should mean dioptre.** `Units::toSI("D")` deliberately refuses the ambiguous spelling, which can also mean debye. The Formula Solver accepts it only for variables declared in dioptres; Equation Lab still refuses it. Changing the general converter needs a content decision.
 
 - [ ] **Grouped symbol citations cannot be checked individually.** The citation guard checks the first symbol against the first line of a grouped citation and checks the remaining line numbers only for range. Until it can attribute each symbol to a line, write separate symbol-and-line citations.
 

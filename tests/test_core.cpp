@@ -269,6 +269,79 @@ int main() {
     CHECK(!solver.solve(snell, {{"na",""},{"thetaa",""},{"nb","1.5"},{"thetab","10"}}).ok);
     CHECK(!solver.solve(snell, {{"na","abc"},{"thetaa","30"},{"nb","1.5"},{"thetab",""}}).ok);
 
+    // ---------- solver display units: inputs, outputs and the steps all use the same conversion ----------
+    {
+        // Direct substitution: the same fringe spacing written in four display units. Before unit
+        // selection only the `550*nm` expression above worked; the unit chip itself converted nothing.
+        const auto frMm = solver.solve(*engine.findById("fringe"),
+            {{"deltaY",""},{"lambda","550"},{"R","200"},{"d","0.5"}},
+            {{"deltaY","mm"},{"lambda","nm"},{"R","cm"},{"d","mm"}});
+        CHECK(frMm.ok && near(frMm.value, 2.2, 1e-9) && frMm.unit == "mm");
+        CHECK(frMm.answerLatex.find("\\text{mm}") != std::string::npos);
+        CHECK(frMm.steps.size() > 1 && frMm.steps[1].find("550 nm = ") != std::string::npos);
+
+        // Numerical root finding works in SI too, then scales the root back to the selected unit.
+        const auto spCm = solver.solve(lens, {{"s","30"},{"sp",""},{"f","10"}},
+                                       {{"s","cm"},{"sp","cm"},{"f","cm"}});
+        CHECK(spCm.ok && near(spCm.value, 15.0, 1e-6) && spCm.unit == "cm");
+        const auto fCm = solver.solve(lens, {{"s","30"},{"sp","15"},{"f",""}},
+                                      {{"s","cm"},{"sp","cm"},{"f","cm"}});
+        CHECK(fCm.ok && near(fCm.value, 10.0, 1e-6));
+
+        // The search domain belongs to the declared quantity, not to its display unit. Snell's law
+        // still searches angles when the answer is shown in radians and still drops the obtuse mirror.
+        const auto snellRad = solver.solve(snell,
+            {{"na","1"},{"thetaa","30"},{"nb","1.5"},{"thetab",""}}, {{"thetab","rad"}});
+        CHECK(snellRad.ok && near(snellRad.value, std::asin(0.5 / 1.5), 1e-6) && snellRad.unit == "rad");
+        CHECK(snellRad.otherSolutions.empty());
+        const auto snellDeg = solver.solve(snell,
+            {{"na","1"},{"thetaa","pi/6"},{"nb","1.5"},{"thetab",""}}, {{"thetaa","rad"},{"thetab","deg"}});
+        CHECK(snellDeg.ok && near(snellDeg.value, 19.4712, 1e-3));
+
+        // A formula-level degree override can likewise be displayed in radians, and a prefixed
+        // compound intensity converts on both the known and unknown sides.
+        const auto malusMw = solver.solve(*engine.findById("malus"),
+            {{"I",""},{"Imax","100"},{"phi","pi/3"}},
+            {{"I","mW/m2"},{"Imax","mW/m2"},{"phi","rad"}});
+        CHECK(malusMw.ok && near(malusMw.value, 25.0, 1e-6) && malusMw.unit == "mW/m2");
+
+        // D stays out of the general unit table because it can mean debye. For the variable that
+        // declares optical power in D, and only there, the solver's optics context makes it a dioptre.
+        Formula power;
+        power.id = power.name = "power";
+        power.equation = "P=1/f_lens";
+        Variable p; p.id = p.display = p.name = "P"; p.unit = "D";
+        Variable focal; focal.id = focal.display = focal.name = "f_lens"; focal.unit = "m";
+        power.variables = {p, focal};
+        const auto dioptres = solver.solve(power, {{"P",""},{"f_lens","0.4"}});
+        CHECK(dioptres.ok && near(dioptres.value, 2.5, 1e-9) && dioptres.unit == "D");
+        const auto inverseCm = solver.solve(power, {{"P",""},{"f_lens","0.4"}}, {{"P","1/cm"}});
+        CHECK(inverseCm.ok && near(inverseCm.value, 0.025, 1e-9));
+        const auto focalCm = solver.solve(power, {{"P","0.025"},{"f_lens",""}},
+                                          {{"P","1/cm"},{"f_lens","cm"}});
+        CHECK(focalCm.ok && near(focalCm.value, 40.0, 1e-6));
+        CHECK(focalCm.steps.size() > 1 && focalCm.steps[1].find("0.025 1/cm = 2.5 1/m") != std::string::npos);
+
+        Formula grating;
+        grating.id = grating.name = "grating";
+        grating.equation = "d=1/N";
+        Variable separation; separation.id = separation.display = separation.name = "d"; separation.unit = "m";
+        Variable density; density.id = density.display = density.name = "N"; density.unit = "1/m";
+        grating.variables = {separation, density};
+        const auto spacingUm = solver.solve(grating, {{"d",""},{"N","600"}},
+                                            {{"d","µm"},{"N","1/mm"}});
+        CHECK(spacingUm.ok && near(spacingUm.value, 1.0 / 0.6, 1e-6));
+        const auto wrongContext = solver.solve(grating, {{"d",""},{"N","2.5"}}, {{"N","D"}});
+        CHECK(!wrongContext.ok && wrongContext.error == "Invalid unit 'D' for N");
+
+        // A recognized unit from another dimension is just as invalid as an unknown spelling: the
+        // public API must not turn a caller mistake into a numerically plausible answer.
+        const auto wrongDimension = solver.solve(lens, {{"s","30"},{"sp",""},{"f","10"}}, {{"s","s"}});
+        CHECK(!wrongDimension.ok && !wrongDimension.physical && wrongDimension.error == "Invalid unit 's' for s");
+        const auto badOutputUnit = solver.solve(lens, {{"s","30"},{"sp",""},{"f","10"}}, {{"sp","furlong"}});
+        CHECK(!badOutputUnit.ok && badOutputUnit.error == "Invalid unit 'furlong' for sp");
+    }
+
     // ---------- physics calculator ----------
     namespace PC = PhysicsCalculator;
     auto ref = PC::refraction(1.0, 1.5, 30);
@@ -512,6 +585,7 @@ int main() {
         CHECK(Units::toSI("μm").value_or(-1) == 1e-6);              // GREEK SMALL LETTER MU
         CHECK(Units::toSI("μF").value_or(-1) == 1e-6 && Units::toSI("µF").value_or(-1) == 1e-6);
         CHECK(Units::toSI("kHz").value_or(-1) == 1e3 && Units::toSI("MHz").value_or(-1) == 1e6);
+        CHECK(Units::toSI("THz").value_or(-1) == 1e12);             // visible-light frequencies
         CHECK(Units::toSI("mT").value_or(-1) == 1e-3);
         // BUG (dormant, fixed here): the table's mass base is the gram, so the SI unit itself
         // converted to 1000. Nothing shipped reaches it - no mass formula is in the database - but
@@ -542,6 +616,22 @@ int main() {
         CHECK(Units::toSI("m/s").value_or(-1) == 1.0 && Units::toSI("J·s").value_or(-1) == 1.0);
         CHECK(Units::toSI("V/m").value_or(-1) == 1.0 && Units::toSI("F/m").value_or(-1) == 1.0);
         CHECK(Units::toSI("H/m").value_or(-1) == 1.0);
+        CHECK(Units::toSI("km/s").value_or(-1) == 1e3);
+        CHECK(Units::toSI("pF/m").value_or(-1) == 1e-12);
+        CHECK(Units::toSI("µH/m").value_or(-1) == 1e-6);
+        CHECK(Units::toSI("kV/m").value_or(-1) == 1e3 && Units::toSI("MV/m").value_or(-1) == 1e6);
+        CHECK(Units::toSI("mW/m²").value_or(-1) == 1e-3);
+        CHECK(!Units::toSI("k1/m").has_value());                    // prefixes follow 1/, never precede it
+        // Every choice offered for a shipped formula quantity belongs to its converter (apart from
+        // the deliberately scoped dioptre), and keeps the declared spelling as its first entry.
+        for (const char* declared : {"m", "deg", "°", "rad", "D", "1/m", "m/s", "Hz", "T",
+                                     "F/m", "H/m", "V/m", "W/m²", "W/m2"}) {
+            const auto choices = Units::choicesFor(declared);
+            CHECK(choices.size() > 1 && choices.front() == declared);
+            for (const std::string& choice : choices)
+                CHECK(choice == "D" || Units::toSI(choice).has_value());
+        }
+        CHECK(Units::choicesFor("").empty() && Units::choicesFor("furlong").empty());
         {
             // The consequence, as one number: the same optical power in two spellings must give the
             // same focal length. This is the check that would have caught the silent fallback.

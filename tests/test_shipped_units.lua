@@ -4,13 +4,13 @@
 -- Usage:
 --   test_shipped_units.lua [--root DIR]
 --
--- Why this exists. `phy104::Units::toSI` returns nothing for a spelling the table does not know, and
--- the caller that converts a unit multiplies by `toSI(...).value_or(1.0)`. That default is right for
--- every SI spelling this content uses, because a bare SI unit converts to 1 - so the whole class of
--- "the table does not know this word" bug is invisible: nothing crashes, no number looks wrong, and
--- the reported value is just the typed one. It was invisible for real. Seven of the fourteen shipped
--- strings fell back before this was found, `1/m` among them, and `P = 0.025 1/cm` in the equation lab
--- reported a 40 m focal length where the answer is 0.4 m.
+-- Why this exists. `phy104::Units::toSI` returns nothing for a spelling the table does not know.
+-- Callers used to replace that with `value_or(1.0)`, which is right for a bare SI spelling and
+-- therefore made "the table does not know this word" invisible: nothing crashed, no number looked
+-- wrong, and the reported value was just the typed one. Seven of the fourteen shipped strings fell
+-- back before this was found, `1/m` among them, and `P = 0.025 1/cm` in Equation Lab reported a 40 m
+-- focal length where the answer is 0.4 m. Equation Lab now caches only validated factors, and this
+-- guard keeps every shipped spelling inside the converter's vocabulary.
 --
 -- `tests/test_core.cpp` pins the fourteen strings as a list. This reads them out of the database
 -- instead, so a row added later with a spelling the table has never seen fails on the day it lands
@@ -132,7 +132,7 @@ end
 local bases = { "Hz", "W/m²", "W/m2", "lines/cm", "m", "s", "W", "V", "J", "N", "T", "F", "H", "C", "A", "K" }
 local compounds = { "1/m", "F/m", "H/m", "V/m", "J·s", "J*s", "m/s", "N/m", "N·m", "N*m",
                     "V·A", "W·s", "J/K", "mol/L" }
-local prefixes = { "p", "n", "µ", "u", "μ", "m", "c", "k", "M", "G" }
+local prefixes = { "p", "n", "µ", "u", "μ", "m", "c", "k", "M", "G", "T" }
 local angles = { "°", "deg", "rad", "integer", "order", "slits" }
 
 local function ends_with(text, suffix)
@@ -150,6 +150,14 @@ local function accepted(unit)
             if denominator == prefix .. "m" then return true end
         end
         return false
+    end
+    -- A compound prefix belongs to its numerator: km/s, pF/m and kV/m.
+    for _, compound in ipairs(compounds) do
+        if compound ~= "1/m" then
+            for _, prefix in ipairs(prefixes) do
+                if unit == prefix .. compound then return true end
+            end
+        end
     end
     if unit == "kg" or unit == "g" then return true end
     if ends_with(unit, "g") then

@@ -21,7 +21,7 @@ std::string number(double value) {
 
 std::string unit(const std::string& u) {
     if (u.empty()) return "";
-    if (u == "deg") return "^{\\circ}";
+    if (u == "deg" || u == "°") return "^{\\circ}";
     return std::string("\\,\\text{") + u + "}";
 }
 
