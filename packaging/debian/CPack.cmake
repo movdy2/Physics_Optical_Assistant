@@ -50,7 +50,7 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS "libqt6sql6-sqlite")
 # The paragraph after the summary line. The generator formats it: the first line is the synopsis
 # and every following line becomes an indented continuation line.
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION
-    "An offline desktop companion for the PHY104 optics course: 11 interactive experiments with ray diagrams, a 47-formula solver, Equation Lab, a chapter-based Study Hub, notes with a live LaTeX preview and a scientific calculator, in English and Arabic.")
+    "An offline desktop companion for the PHY104 optics course: 12 interactive experiments with ray diagrams, a 47-formula solver, Equation Lab, a chapter-based Study Hub, notes with a live LaTeX preview and a scientific calculator, in English and Arabic.")
 
 # -DCMAKE_BUILD_TYPE=Release leaves the symbol table in the binary unless the install strips it. A
 # Debian package ships a stripped executable; the Arch recipe's makepkg strips the same way.

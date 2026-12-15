@@ -24,7 +24,7 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 - [ ] Validate formulas and numerical edge cases against trusted references or worked examples, with scientific review where possible.
 - [ ] Add unit, regression, and interaction tests for every new experiment, including invalid inputs and limiting cases.
 
-- [ ] Verify the spherical-surface experiment page in a Qt build: interaction and export tests, chart and schematic visual review, keyboard and screen-reader use, Arabic translation/RTL review, and independent scientific review. The page and tests have been added but have not been run here.
+- [ ] Review the spherical-surface experiment page: chart and schematic visual review, keyboard and screen-reader use, Arabic translation/RTL review, and independent scientific review. Qt interaction and export tests passed in CI; those tests do not replace the remaining reviews.
 - [ ] Keep experiment controls, plots, diagrams, and report terminology consistent with the existing application.
 
 ## 6. Fix UI/UX issues and improve the GUI

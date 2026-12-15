@@ -28,6 +28,12 @@
 
 ![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/dashboard.png)
 
+## Version 5.0.0 preparation
+
+Version 5 adds spherical-surface refraction, draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. **Version 5 is not published yet:** use the [releases page](https://github.com/movdy2/Physics_Optical_Assistant/releases) for available downloads. The v4 links below remain available unchanged. The v5 release will include an x64 Windows installer and portable ZIP, an x86_64 Linux AppImage and an Ubuntu 24.04 `.deb`; an Arch PKGBUILD and Flatpak manifest are provided as source recipes, not prebuilt downloads.
+
+Build and verification steps for every target are in [packaging/README.md](packaging/README.md); v5 release notes are in [docs/releases/5.0.0.md](docs/releases/5.0.0.md). The scientific and Arabic guides await independent review, and Flatpak and Nix builds still require verification on suitable hosts.
+
 ## Download v4.0.0
 
 | Platform | Download | SHA-256 |
@@ -66,6 +72,8 @@ A Debian package for Ubuntu 24.04 (x86_64), `phy104-optical-assistant_<version>-
   PHY104OpticalAssistant
   ```
 
+- **Arch Linux:** from a checkout of the desired tagged version, run `cd packaging/aur && makepkg -si`. The recipe is not a published AUR listing and needs the corresponding release tag.
+- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). This recipe has not yet been verified for v5.
 - **Nix:** build or run from the repository root using the flake in `packaging/nix/`:
 
   ```sh
@@ -83,7 +91,7 @@ A Debian package for Ubuntu 24.04 (x86_64), `phy104-optical-assistant_<version>-
 - **English and العربية:** switch languages from Settings, with a right-to-left Arabic layout and a bundled Arabic font. Equations, symbols and numeric entry stay left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
 
-Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review; the new spherical-surface page also awaits GUI verification. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
+Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has Qt interaction coverage, but still needs independent visual, RTL and accessibility review. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
 ## Known limitations
 
@@ -192,7 +200,7 @@ The built-in formulas, constants, chapters, keyboard definitions, optics presets
 
 ## Project credits
 
-Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. The current project checklist is in [`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md).
+Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See [AUTHORS.md](AUTHORS.md) for the human contributors recorded in the project history and the current project checklist in [`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md).
 
 ## License
 
