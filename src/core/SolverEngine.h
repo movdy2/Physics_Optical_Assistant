@@ -26,14 +26,18 @@ struct SolveResult {
 /// Solves a Formula for its single unknown:
 ///   * unknown alone on one side  ->  direct substitution
 ///   * otherwise                  ->  numeric root finding (EquationSolver)
-/// Angles typed in degrees are converted to radians internally and back.
+/// Inputs and the result are converted between each variable's selected unit and SI internally;
+/// trigonometric angles use radians internally. With no selected-unit map, the declared units are used.
 class SolverEngine {
 public:
     /// `constants` lets users type c, ε₀, μ₀, h ... inside input fields.
     explicit SolverEngine(std::vector<PhysicsConstant> constants = {});
 
     /// inputs: variable id -> text typed by the user (empty text = the unknown)
-    SolveResult solve(const Formula& formula, const std::map<std::string, std::string>& inputs) const;
+    /// selectedUnits: optional variable id -> display unit. An entry must be the declared unit or
+    /// one of Units::choicesFor(declaredUnit), which keeps overrides within the same quantity.
+    SolveResult solve(const Formula& formula, const std::map<std::string, std::string>& inputs,
+                      const std::map<std::string, std::string>& selectedUnits = {}) const;
 
     /// Number formatting used everywhere (6 significant digits).
     static std::string formatNumber(double value);
