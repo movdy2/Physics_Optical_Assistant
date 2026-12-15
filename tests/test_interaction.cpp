@@ -956,6 +956,7 @@ private slots:
         auto* radius = page->findChild<UnitField*>("R");
         QVERIFY(object && radius && page->diagramCanvas() && page->chartWidget());
         QCOMPARE(bigValue(page), QStringLiteral("0.9 m"));
+        QCOMPARE(allLabelTexts(page).count(QStringLiteral("Paraxial approximation")), 1);
         m_app->context().setNotes("");
         click(findButton(page, "Send to Notes"));
         const QString notes = QString::fromStdString(m_app->context().log.notes());
