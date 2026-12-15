@@ -20,7 +20,7 @@ struct Theme {
     QColor surface, surfaceHover, headerButtonBorder;
     QColor placeholder, okDot, badDot;
 
-    // text
+    // text: Solarized's displayed `text` is adjusted for contrast; stored palette rows are unchanged.
     QColor text, muted, dim;
     /// `muted` adjusted until it is readable as small text on `canvas`, which is where charts and
     /// diagrams draw their labels. Equal to `muted` for fifteen of the sixteen palettes; Solarized
