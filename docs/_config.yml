@@ -1,0 +1,4 @@
+title: PHY104 Optical Assistant
+markdown: kramdown
+kramdown:
+  input: GFM

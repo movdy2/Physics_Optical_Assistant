@@ -121,6 +121,13 @@ Theme loadThemeData(const QString& id, QString* error = nullptr) {
     t.yellow = color("yellow"); t.green = color("green"); t.red = color("red"); t.orange = color("orange");
     t.blue = color("blue"); t.aqua = color("aqua"); t.amber = color("amber"); t.sage = color("sage");
 
+    // Solarized's published body ink is below WCAG AA on a card. Adjust the displayed ink,
+    // not the stored palette; the same text colour is used on raised and hovered surfaces too.
+    if (id == QLatin1String("solarized-dark") || id == QLatin1String("solarized-light")) {
+        t.text = readableOn(t.text, {t.bg, t.bgPage, t.sidebar, t.titleBar, t.card, t.cardHover,
+                                     t.input, t.canvas, t.surface, t.surfaceHover}, 4.5);
+    }
+
     // Every source colour is assigned before this point. The status bar draws error text on errorBg
     // composited over a card and a field error can land on the bare page, so errorText has to clear the
     // tightest of the three surfaces; the rest each have a single fixed backdrop.

@@ -14,7 +14,7 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 ## 3. Improve the README and GitHub project landing page
 
 - [ ] Have a native speaker proofread the Arabic README, and keep its project naming, links, and release details current.
-- [ ] Review the GitHub repository landing page: description, topics, About links, pinned/featured information, and release links. **Blocked for the agent (2026-12-06):** the current description is the bare project name (`Physics Optical Assistant`) and the topics are only `cpp-programming`, `physics`, `physics-simulation`; there is no homepage URL. `gh repo edit` returns HTTP 403 (`Resource not accessible by integration`) with the token this environment provides, so the description and topics have to be changed by a person in the repository settings. A suggested description is: "Free, offline optics lab and study companion for PHY104 — 11 interactive experiments, a 47-formula solver, notes with LaTeX, PDF/Excel export, English and Arabic RTL. C++20 + Qt 6." Suggested topics: `physics`, `optics`, `education`, `qt6`, `cpp20`, `arabic`, `rtl`, `physics-simulation`, `desktop-application`.
+- [ ] Review the GitHub repository landing page: description, topics, About links, pinned/featured information, and release links. **Blocked for the agent (2026-12-06):** the current description is the bare project name (`Physics Optical Assistant`) and the topics are only `cpp-programming`, `physics`, `physics-simulation`; there is no homepage URL. `gh repo edit` returns HTTP 403 (`Resource not accessible by integration`) with the token this environment provides, so the description and topics have to be changed by a person in the repository settings. A suggested description is: "Free, offline optics lab and study companion for PHY104 — 12 interactive experiments, a 47-formula solver, notes with LaTeX, PDF/Excel export, English and Arabic RTL. C++20 + Qt 6." Suggested topics: `physics`, `optics`, `education`, `qt6`, `cpp20`, `arabic`, `rtl`, `physics-simulation`, `desktop-application`.
 
 ## 5. Improve and extend the experiments
 
@@ -24,6 +24,7 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 - [ ] Validate formulas and numerical edge cases against trusted references or worked examples, with scientific review where possible.
 - [ ] Add unit, regression, and interaction tests for every new experiment, including invalid inputs and limiting cases.
 
+- [ ] Verify the spherical-surface experiment page in a Qt build: interaction and export tests, chart and schematic visual review, keyboard and screen-reader use, Arabic translation/RTL review, and independent scientific review. The page and tests have been added but have not been run here.
 - [ ] Keep experiment controls, plots, diagrams, and report terminology consistent with the existing application.
 
 ## 6. Fix UI/UX issues and improve the GUI
@@ -32,7 +33,7 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 - [ ] Verify form keyboard focus order beyond the sidebar, result reading, and the dark/light palettes under forced-colors mode. Fix issues found before adding decorative changes.
 
 - [ ] Improve page hierarchy, spacing, labels, button clarity, responsive/resizable layouts, and feedback for loading, empty, success, and error states.
-- [ ] Decide whether to change the Solarized palette colours to meet the WCAG AA body-text contrast target. Automated contrast coverage and its documented exceptions are described in `docs/THEMES.md` and `tests/test_ui.cpp`.
+- [ ] Verify Solarized’s adjusted body-text colours with the Qt UI tests and a visual review. The stored palette is unchanged; the displayed ink targets WCAG AA contrast as described in `docs/THEMES.md`.
 - [ ] Add or refine selectable themes; persist the user's choice and ensure readable light/dark variants, consistent colors, and accessible contrast.
 
 ## 7. Re-architect and clarify the design
