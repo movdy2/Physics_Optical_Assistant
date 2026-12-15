@@ -4,18 +4,21 @@
 -- The to-do list and the architecture notes cite the source by file and line, and those
 -- numbers drift every time the file above them changes. A stale citation is worse than no
 -- citation: it reads as verified and sends the next reader to a line that no longer says what
--- the doc claims. This checks the two things that can be checked mechanically:
+-- the doc claims. This checks the properties that can be checked mechanically:
 --
 --   * the file exists;
 --   * the line number is inside it;
---   * (with --name) the line actually mentions the symbol the sentence names.
+--   * (with --name) the line actually mentions the symbol the sentence names;
+--   * (with --commits) every backticked bare 7-40 character lowercase hex ID resolves to one
+--     commit reachable from the repository's refs.
 --
--- It cannot check that the sentence is true - only that the line is there to be read.
+-- It cannot check that the sentence is true - only that the line or commit is there to be read.
 --
 -- Usage:
---   verify_doc_citations.lua [--root DIR] [--name] [FILE...]
+--   verify_doc_citations.lua [--root DIR] [--name] [--commits] [FILE...]
 --
--- With no FILE, every tracked *.md is checked. Exit status is 1 when a citation fails.
+-- With no FILE, every tracked *.md is checked. Exit status is 1 when a citation fails, or 77 when
+-- --commits is requested in a shallow checkout.
 --
 -- The --name mode catches `Symbol` (`path:42`) pairs and asserts the symbol appears on that
 -- line, which is the failure this repository has actually shipped twice: a citation that was
@@ -31,6 +34,14 @@
 -- handed to a regex engine because it is small - a repository path with one of a fixed set of
 -- prefixes and extensions, then an optional :line - and reading it here keeps the tool free of any
 -- dependency on grep, sed or the host's locale.
+--
+-- Commit citations use one deliberately explicit grammar: `e7beb05` or a full 40-character ID in
+-- single backticks is a commit in this repository. Qualify every other hexadecimal literal so it
+-- is not mistaken for one: `actions/cache@<sha>`, `sha256 <hex>`, `0x50485943`, or
+-- `invalid:deadbee` for a fictional example. Write a plain decimal constant without backticks.
+-- A shallow checkout cannot prove that an old short ID is absent: --commits therefore returns 77
+-- (CTest's skip code) with a diagnostic instead of guessing from incomplete history. The Linux Qt 6
+-- CI job fetches full history, so its green run checks every commit citation rather than skipping them.
 --
 -- Document text is read as bytes and split on the newline character alone, the way the Python
 -- tool's str.split('\n') did, because the line numbers in the docs were written against that.
@@ -85,6 +96,33 @@ local function join(base, relative)
     return base .. "/" .. relative
 end
 
+-- Run a read-only git command in `root` and return stdout, or nil if the shell could not start it.
+-- Git's own diagnostics stay off stdout; callers validate the exact response they need, so a failed
+-- command cannot masquerade as an empty history. Kept beside the filesystem helpers for Lua 5.1,
+-- whose cmd.exe needs `cd /d` and a native directory spelling.
+local function git_output(root, arguments)
+    -- io.popen():close() reports process status differently between Lua 5.1 and 5.2+. A shell
+    -- success marker is unambiguous on both: even a git command that printed partial stdout before
+    -- failing cannot produce it. Both git commands used here terminate their own output with LF.
+    local marker = "__PHY104_GIT_OK_4D2A__"
+    local command
+    if is_windows then
+        local native = root:gsub("/", "\\")
+        command = "cd /d \"" .. native:gsub("\"", "\"\"") .. "\" && git " .. arguments ..
+                  " 2>nul && echo " .. marker
+    else
+        command = "cd " .. shell_quote(root) .. " && git " .. arguments ..
+                  " 2>/dev/null && printf '%s\\n' " .. marker
+    end
+    local pipe = io.popen(command, "r")
+    if not pipe then return nil end
+    local output = read_stream(pipe)
+    pipe:close()
+    if not output then return nil end
+    output = output:gsub("\r\n", "\n")
+    return output:match("^(.*)" .. marker .. "\n$")
+end
+
 local function split_lines(body)
     -- Python's str.split('\n'): a trailing newline yields one final empty element, which keeps the
     -- line count identical to the tool this replaced.
@@ -109,19 +147,23 @@ end
 local USAGE = [[
 Check that every `path:line` citation in the docs still resolves.
 
-Usage: verify_doc_citations.lua [--root DIR] [--name] [FILE...]
+Usage: verify_doc_citations.lua [--root DIR] [--name] [--commits] [FILE...]
 
   --root DIR   repository root the cited paths are relative to (default: .)
   --name       also require the cited symbol to appear on the cited line
+  --commits    also resolve backticked commit IDs against complete reachable history
+               (returns 77 when the checkout is shallow, so CTest marks an explicit skip)
   FILE...      documents to check (default: every tracked *.md)]]
 
 local function parse_arguments(arguments)
-    local options = { files = {}, root = ".", name = false }
+    local options = { files = {}, root = ".", name = false, commits = false }
     local index = 1
     while index <= #arguments do
         local argument = arguments[index]
         if argument == "--name" then
             options.name = true
+        elseif argument == "--commits" then
+            options.commits = true
         elseif argument == "--root" then
             index = index + 1
             if arguments[index] == nil then error("--root needs a directory", 0) end
@@ -268,6 +310,74 @@ local function citations(text)
         position = next_at.finish + 1
     end
     return results
+end
+
+-- ------------------------------------------------------------------ commit citations
+
+local SHALLOW_EXIT = 77
+
+-- One physical document line at a time. Pairing opening and closing backticks rather than matching
+-- hex anywhere means `actions/cache@<sha>`, `sha256 <hex>` and `invalid:deadbee` stay ordinary code
+-- spans, while an all-numeric commit such as `0553387` follows exactly the same rule as `e7beb05`.
+local function commit_citations(text)
+    local results = {}
+    local position = 1
+    while position <= #text do
+        local opening = text:find("`", position, true)
+        if not opening then break end
+        local closing = text:find("`", opening + 1, true)
+        if not closing then break end
+        local token = text:sub(opening + 1, closing - 1)
+        if #token >= 7 and #token <= 40 and token:match("^[0-9a-f]+$") then
+            results[#results + 1] = { hash = token, start = opening }
+        end
+        position = closing + 1
+    end
+    return results
+end
+
+-- `commits` comes from `git rev-list --all`, so it contains commits only and describes what a normal
+-- full clone can actually show the reader. A dangling object left by a local rebase is not enough.
+-- Returns the full hash, or nil plus "unknown" / "ambiguous".
+local function resolve_commit_citation(abbreviated, commits)
+    local match, matches = nil, 0
+    for _, full in ipairs(commits) do
+        if full:sub(1, #abbreviated) == abbreviated then
+            match = full
+            matches = matches + 1
+            if matches > 1 then return nil, "ambiguous" end
+        end
+    end
+    if not match then return nil, "unknown" end
+    return match
+end
+
+-- Read the two facts that make a commit lookup meaningful: whether history is shallow, and every
+-- commit reachable from the refs. `runner` is injectable for the Lua 5.1 unit test; production uses
+-- the real read-only git commands above.
+local function repository_commits(root, runner)
+    runner = runner or function(arguments) return git_output(root, arguments) end
+    local shallow_answer = runner("rev-parse --is-shallow-repository")
+    local shallow = shallow_answer and trim(shallow_answer) or nil
+    if shallow == "true" then return { shallow = true, commits = {} } end
+    if shallow ~= "false" then
+        return nil, "git rev-parse --is-shallow-repository did not identify a git checkout"
+    end
+
+    local listing = runner("rev-list --all")
+    if not listing then return nil, "could not run git rev-list --all" end
+    local commits = {}
+    for _, raw_line in ipairs(split_lines(listing)) do
+        local line = trim(raw_line)
+        if line ~= "" then
+            if #line ~= 40 or not line:match("^[0-9a-f]+$") then
+                return nil, "unexpected output from git rev-list --all"
+            end
+            commits[#commits + 1] = line
+        end
+    end
+    if #commits == 0 then return nil, "git rev-list --all returned no commits" end
+    return { shallow = false, commits = commits }
 end
 
 -- `\`([A-Za-z_]\w*)`\s*\(`(?::(\d+)|([^`:]+):(\d+))`\)`, as { symbol, bare_line, path, line, start }.
@@ -447,18 +557,61 @@ local function check_document(root, path, body, check_names, failures, state)
     end
 end
 
-local function check(root, files, check_names)
+local function check(root, files, check_names, check_commits)
     local failures = {}
-    local state = { checked = 0 }
+    local state = { checked = 0, commits_checked = 0, unique_commits = 0 }
+    local cited_commits = {}
     for _, path in ipairs(files) do
         local body, read_error = read_all(join(root, path))
         if not body then
             failures[#failures + 1] = path .. ": cannot read (" .. tostring(read_error) .. ")"
         else
             check_document(root, path, body, check_names, failures, state)
+            if check_commits then
+                for number, line in ipairs(split_lines(body)) do
+                    for _, citation in ipairs(commit_citations(line)) do
+                        cited_commits[#cited_commits + 1] = {
+                            hash = citation.hash, path = path, line = number,
+                        }
+                    end
+                end
+            end
         end
     end
-    return state.checked, failures
+
+    local shallow = false
+    if check_commits then
+        -- Explicitly asking for commit checks and finding none is a failed guard, not a successful
+        -- check of zero things: that is how a too-narrow grammar hid stale citations before.
+        if #cited_commits == 0 then
+            failures[#failures + 1] = "no backticked 7-40 character commit citations found"
+        else
+            local repository, repository_error = repository_commits(root)
+            if not repository then
+                failures[#failures + 1] = "cannot check commit citations: " .. repository_error
+            elseif repository.shallow then
+                shallow = true
+            else
+                local unique = {}
+                for _, citation in ipairs(cited_commits) do
+                    state.commits_checked = state.commits_checked + 1
+                    local full, reason = resolve_commit_citation(citation.hash, repository.commits)
+                    if full and not unique[full] then
+                        unique[full] = true
+                        state.unique_commits = state.unique_commits + 1
+                    end
+                    if reason == "unknown" then
+                        failures[#failures + 1] = citation.path .. ":" .. citation.line ..
+                            ": commit `" .. citation.hash .. "` is not reachable from any ref"
+                    elseif reason == "ambiguous" then
+                        failures[#failures + 1] = citation.path .. ":" .. citation.line ..
+                            ": commit prefix `" .. citation.hash .. "` is ambiguous"
+                    end
+                end
+            end
+        end
+    end
+    return state, failures, shallow
 end
 
 -- ------------------------------------------------------------------ main
@@ -524,14 +677,37 @@ local function main(arguments)
         write_stderr("No documents to check: is this a git checkout? (git ls-files returned nothing)")
         return 1
     end
-    local checked, failures = check(options.root, files, options.name)
+    local state, failures, shallow = check(options.root, files, options.name, options.commits)
     for _, failure in ipairs(failures) do write_stderr("  " .. failure) end
     if #failures > 0 then
-        write_stderr(#failures .. " of " .. checked .. " citation(s) do not resolve")
+        local total = state.checked + state.commits_checked
+        write_stderr(#failures .. " of " .. total .. " citation check(s) failed")
         return 1
     end
-    write_stdout("Citations resolve (" .. checked .. " checked)")
+    if shallow then
+        write_stderr("Commit citations need complete history, but this checkout is shallow. " ..
+                     "Run `git fetch --unshallow` (CTest reports this check as skipped).")
+        return SHALLOW_EXIT
+    end
+    local summary = "Citations resolve (" .. state.checked .. " checked"
+    if options.commits then
+        summary = summary .. "; " .. state.commits_checked .. " commit citations / " ..
+                  state.unique_commits .. " unique commits"
+    end
+    write_stdout(summary .. ")")
     return 0
+end
+
+-- The Lua regression test loads the parser and history resolver without spawning a second Lua or
+-- quoting Windows paths through cmd.exe. A normal command-line run has no "module" argument.
+local module_arguments = { ... }
+if module_arguments[1] == "module" then
+    return {
+        commit_citations = commit_citations,
+        resolve_commit_citation = resolve_commit_citation,
+        repository_commits = repository_commits,
+        SHALLOW_EXIT = SHALLOW_EXIT,
+    }
 end
 
 local ok, result = pcall(function() return main(arg or {}) end)

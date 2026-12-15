@@ -24,6 +24,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # commit_citation_tests must see old commits, not guess from a one-commit checkout. The
+          # other jobs stay shallow and report this one check as skipped; this job enforces it in its green run.
+          fetch-depth: 0
 
       - name: Install Qt 6 and build tools
         run: |
@@ -61,6 +65,7 @@ jobs:
           lua5.4 tools/make_diagrams.lua "$generated"
           lua5.4 tools/check_diagrams.lua "$generated"
           lua5.4 tools/verify_doc_citations.lua --root . --name
+          lua5.4 tools/verify_doc_citations.lua --root . --commits
 
       - name: Build
         id: build
