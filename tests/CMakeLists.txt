@@ -30,6 +30,19 @@ if(PHY104_LUA_EXECUTABLE)
              COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/verify_doc_citations.lua"
                      --root "${CMAKE_SOURCE_DIR}" --name)
 
+    # The commit grammar, prefix resolution and git-response handling, including Lua 5.1 on Windows.
+    add_test(NAME citation_guard_tests
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_doc_citations.lua"
+                     --root "${CMAKE_SOURCE_DIR}")
+
+    # A shallow checkout cannot distinguish an unknown commit from an old one it has not fetched.
+    # Such a checkout reports an explicit CTest skip (77), never a false pass. The Linux Qt 6
+    # job uses fetch-depth: 0 and runs it before compiling, so its green run always includes it.
+    add_test(NAME commit_citation_tests
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/verify_doc_citations.lua"
+                     --root "${CMAKE_SOURCE_DIR}" --commits)
+    set_tests_properties(commit_citation_tests PROPERTIES SKIP_RETURN_CODE 77)
+
     # The metadata reader CMake uses when the sqlite3 CLI is absent. `data_tests` checks the same
     # rows through Qt's SQL driver, so this pins the other half: that the file-format reader used at
     # configure time agrees with a real SQL parser. It reads the whole meta table and compares it to

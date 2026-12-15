@@ -96,7 +96,7 @@ Verified by measurement, not by reading intent:
 | `src/ui` cannot *link* SQL | **No** — `phy104_ui` inherits `Qt6::Sql` because `phy104_data` links it `PUBLIC` | **Not enforced by the linker**; the source guard above is what holds the line |
 | `src/data` public headers hold no SQL types | **No** — `SqliteContent.h` and `SqliteUserStore.h` include `<QSqlDatabase>` and return it | **Not enforced** (see finding A, proposal A3) |
 | Domain logic testable without a GUI | `core_tests`/`physics_tests`/`layering_tests` need no `QApplication`; `ui_tests`/`interaction_tests` do (offscreen) | **Enforced** by the test targets |
-| Doc citations point at the line they name | `citation_tests` runs `tools/verify_doc_citations.lua` over every tracked `*.md`: the file must exist, the line must be inside it, and with `--name` the cited symbol must appear on that line | **Enforced** since 2026-12-03 (85 citations) |
+| Doc citations resolve | `citation_tests` checks paths, line ranges and named symbols; `commit_citation_tests` resolves backticked commit IDs against reachable full history, with the Linux Qt 6 job using `fetch-depth: 0` | **Enforced** (line citations since 2026-12-03; commit citations since 2026-12-15) |
 
 The guard test is `tests/test_layering.cpp` (`layering_tests`). It reads the tracked sources
 rather than relying on link errors: a link failure reports a mangled symbol, while the test
@@ -115,6 +115,17 @@ rather than a broken reference, and that exemption is judged on the prose alone 
 itself is removed before the history words are looked for, so a file named `Gone.cpp` cannot
 excuse its own absence. It is skipped when configure finds no Lua, so a machine without one still
 builds and tests rather than failing for a documentation check.
+
+`commit_citation_tests` adds the history half with `--commits`. A single-backticked bare 7-40
+character lowercase hex string is a commit citation; other hex literals carry a qualifier such as
+`actions/cache@<sha>` or `sha256 <hex>`, and a fictional example uses a form such as
+`invalid:deadbee`. The guard checks `git rev-parse --is-shallow-repository` before reading
+`git rev-list --all`: a shallow checkout reports CTest's explicit skip code 77 rather than calling
+an unfetched commit nonexistent. The Linux Qt 6 job fetches full history and runs the same check
+before compiling, so its green run rejects an unknown or ambiguous ID. Reachability is all
+this proves; a reviewer still has to inspect whether the commit supports the sentence that cites it.
+`citation_guard_tests` covers the grammar, ambiguous and unknown prefixes, malformed git output and
+shallow responses on Lua 5.1 through 5.4.
 
 ## 3. Findings
 
