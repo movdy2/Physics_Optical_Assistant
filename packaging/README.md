@@ -1,4 +1,12 @@
-# Linux packaging
+# Packaging and release preparation
+
+## Windows and AppImage
+
+The [package workflow](../.github/workflows/package.yml) is the maintained build recipe for the Windows x64 installer and portable ZIP and the Linux x86_64 AppImage. It installs Qt and build tools, builds and smoke-tests the application, and uploads the resulting packages as workflow artifacts. For Windows, it stages the Qt runtime using `windeployqt` and builds the installer with NSIS; the installer is unsigned. The Linux job assembles an AppDir, bundles Qt and its SQLite driver, and builds the AppImage. Follow those job steps on matching hosts if building locally.
+
+For a tagged release the workflow expects `PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe`, `PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip`, `PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage`, and `phy104-optical-assistant_5.0.0-1_amd64.deb`, and produces `SHA256SUMS.txt`. These names describe planned v5 outputs, not proof that they have been built or published. The Arch job builds and smoke-tests a package from the checkout but does not upload it as a release asset. The Flatpak manifest builds locally; no Flatpak package or registry publication is provided by this workflow.
+
+Before a release, run the full build and package workflows on the intended commit, review their results and artifacts, verify the Flatpak and Nix builds separately, and obtain the scientific, language and accessibility reviews noted in the release checklist. Tagging can create a GitHub release through the package workflow. The publish job refuses to replace an existing release, protecting prior assets; do not reuse an existing tag.
 
 ## Arch Linux PKGBUILD
 
@@ -28,7 +36,7 @@ Linux, so a release build produces the package with CPack itself:
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPHY104_BUILD_TESTS=OFF
 cmake --build build --parallel
 cpack --config build/CPackConfig.cmake -G DEB -B build/cpack
-sudo apt-get install ./build/cpack/phy104-optical-assistant_4.0.0-1_amd64.deb
+sudo apt-get install ./build/cpack/phy104-optical-assistant_5.0.0-1_amd64.deb
 ```
 
 The package uses the distribution's Qt 6, the way the Arch recipe uses `qt6-base`, rather than
@@ -56,9 +64,9 @@ Those four paths are the whole package - CPack's DEB generator adds no `/usr/sha
 page - and the project's GPL-3.0-only licence is the repository's `LICENSE`.
 
 The version is the project version - the `version` row of `data/content.sqlite3` - with Debian
-revision `-1`, so a release ships as `4.0.0-1`. A build that is not a tag appends a pre-release
-stamp to the upstream part (`-DPHY104_DEB_VERSION_STAMP="~dev.<sha7>"`), giving `4.0.0~dev.<sha7>-1`,
-which sorts before `4.0.0-1`. The `dev-<sha7>` string the AppImage and Windows file names carry
+revision `-1`, so a release ships as `5.0.0-1`. A build that is not a tag appends a pre-release
+stamp to the upstream part (`-DPHY104_DEB_VERSION_STAMP="~dev.<sha7>"`), giving `5.0.0~dev.<sha7>-1`,
+which sorts before `5.0.0-1`. The `dev-<sha7>` string the AppImage and Windows file names carry
 cannot be a Debian upstream version, which must start with a digit.
 
 ## Flatpak
@@ -68,7 +76,7 @@ The manifest at `flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml` builds th
 ```sh
 flatpak install flathub org.kde.Platform//6.8 org.kde.Sdk//6.8
 flatpak-builder --user --install --force-clean build-flatpak \
-  flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml
+  packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml
 ```
 
 Run it with:
@@ -93,12 +101,9 @@ link it - so the module cleans itself out of the final image.
 | Linux AppImage | Yes | Yes, on Arch |
 | Debian/Ubuntu `.deb` | Yes, on `ubuntu-24.04` against the distribution's Qt 6 | Yes: installed with `apt`, then launched with the offscreen platform |
 | Windows installer and portable ZIP | Yes | Yes: the application and its tests run |
+| Flatpak | Configured; check CI result | Offscreen launch configured; check CI result |
 
-Flatpak and Nix are maintained here and are **not** built by CI. A manifest that stops configuring -
-which is what the missing reader above would have done - would therefore not be caught by a red
-build. Before each release, build and launch both packages manually on a suitable machine, using the
-Flatpak commands above and the Nix commands in the main README. Record any package that could not be
-verified; a passing CI run is not evidence that either package works.
+A separate Flatpak CI workflow is configured to build a bundle and launch it offscreen; consult its result for this commit before treating it as verified. Nix is not built by CI. Before each release, verify Flatpak on a real desktop and build and launch Nix on a suitable machine using the commands above and in the main README. Record any package that could not be verified; a passing CI run does not establish desktop integration or Nix support.
 
 ## Qt Sql and the SQLite driver
 

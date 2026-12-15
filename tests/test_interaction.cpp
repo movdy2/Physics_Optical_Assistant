@@ -27,6 +27,7 @@
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
 #include "ui/SphericalRefractionPage.h"
+#include "version.h"
 #include "SqliteContent.h"
 #include "data/BundledContent.h"
 #include "ui/ThemeManager.h"
@@ -843,7 +844,7 @@ private slots:
         QVERIFY(win().windowTitle().isEmpty());
         const QStringList labels = allLabelTexts(&win());
         for (const QString& expected : {QStringLiteral("PHY104"), QStringLiteral("Optical Assistant"),
-                                        QStringLiteral("COMPUTATIONAL OPTICS / v1.4"), QStringLiteral("PAGES"),
+                                        QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)), QStringLiteral("PAGES"),
                                         QStringLiteral("LAB SESSION"), QStringLiteral("ENGINE READY")}) {
             bool found = false;
             for (const QString& label : labels) found |= label.contains(expected, Qt::CaseInsensitive);

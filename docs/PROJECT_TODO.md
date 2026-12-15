@@ -24,7 +24,7 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 - [ ] Validate formulas and numerical edge cases against trusted references or worked examples, with scientific review where possible.
 - [ ] Add unit, regression, and interaction tests for every new experiment, including invalid inputs and limiting cases.
 
-- [ ] Verify the spherical-surface experiment page in a Qt build: interaction and export tests, chart and schematic visual review, keyboard and screen-reader use, Arabic translation/RTL review, and independent scientific review. The page and tests have been added but have not been run here.
+- [ ] Review the spherical-surface experiment page: chart and schematic visual review, keyboard and screen-reader use, Arabic translation/RTL review, and independent scientific review. Qt interaction and export tests passed in CI; those tests do not replace the remaining reviews.
 - [ ] Keep experiment controls, plots, diagrams, and report terminology consistent with the existing application.
 
 ## 6. Fix UI/UX issues and improve the GUI
@@ -45,7 +45,7 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 - [ ] Create a clear packaging guide/checklist for each supported operating system and keep related definitions in the existing `packaging/` structure.
 - [ ] **Nix:** maintain the flake and package definition; verify reproducible build/run instructions and required runtime assets.
 - [ ] **Arch Linux:** maintain and test the PKGBUILD and source metadata; verify dependencies, installation paths, desktop entry, and clean package builds.
-- [ ] **Flatpak and Nix are not built or smoke-tested in CI.** Add build and launch coverage for `packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml` and `packaging/nix/package.nix`, or verify both manually for each release as described in `packaging/README.md`. Verify the documented Nix command with the flake in a subdirectory and its source path pointing outside that directory; it has not been validated here. A successful CI run alone does not establish that either package builds or launches.
+- [ ] **Flatpak and Nix release verification:** Flatpak build and offscreen launch coverage is configured in CI; check its result and verify desktop integration manually. Nix is not built in CI; verify the documented Nix command with the flake in a subdirectory and its source path pointing outside that directory, and build and launch the package as described in `packaging/README.md`. Neither has been verified locally.
 - [ ] **Windows:** maintain installer and portable-package definitions; verify Qt plugins, assets, uninstall/upgrade behavior, and clean-machine startup.
 - [ ] Keep packaging metadata and supported-version claims consistent with CMake, Qt requirements, release notes, and the README.
 - [ ] Run the relevant package smoke tests in CI and report platform-specific limitations honestly.
@@ -77,6 +77,6 @@ The list combines earlier review findings with the latest working-tree review. T
 - [ ] Physics changes have documented assumptions and passing regression tests.
 - [ ] English and Arabic interfaces are reviewed in LTR and RTL layouts.
 - [ ] Themes meet readability and contrast expectations.
-- [ ] Supported platform packages build and launch successfully. Flatpak and Nix are not built by CI; build and launch each manually for this release, or record the limitation if verification was not possible.
+- [ ] Supported platform packages build and launch successfully. Check the Flatpak CI result and verify desktop integration; Nix is not built by CI, so build and launch it manually or record the limitation.
 - [ ] README, GitHub landing page, release notes, and screenshots describe the shipped version accurately.
 - [ ] No known critical UI/UX issue or unneeded file removal remains unreviewed.
