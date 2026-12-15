@@ -101,7 +101,7 @@ link it - so the module cleans itself out of the final image.
 | Linux AppImage | Yes | Yes, on Arch |
 | Debian/Ubuntu `.deb` | Yes, on `ubuntu-24.04` against the distribution's Qt 6 | Yes: installed with `apt`, then launched with the offscreen platform |
 | Windows installer and portable ZIP | Yes | Yes: the application and its tests run |
-| Flatpak | Configured; check CI result | Offscreen launch configured; check CI result |
+| Flatpak | Yes, in the [v5 preparation run](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/49589584793) | Yes: offscreen launch in that run |
 
 A separate Flatpak CI workflow is configured to build a bundle and launch it offscreen; consult its result for this commit before treating it as verified. Nix is not built by CI. Before each release, verify Flatpak on a real desktop and build and launch Nix on a suitable machine using the commands above and in the main README. Record any package that could not be verified; a passing CI run does not establish desktop integration or Nix support.
 
