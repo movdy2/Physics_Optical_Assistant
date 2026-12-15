@@ -34,12 +34,6 @@ std::optional<double> convert(const std::string& unitIn) {
                                         "V·A", "W·s", "J/K", "mol/L"};
     for (const char* compound : siCompounds)
         if (unit == compound) return 1.0;
-    // The inverse-metre is the one compound a prefix attaches to usefully: "1/cm" is 100 m⁻¹, and a
-    // student writing a power as 0.025 1/cm means 2.5 m⁻¹. Handled separately from `bases` because the
-    // prefix there precedes the whole unit ("cm"), while here it follows the "1/" and precedes the
-    // length's symbol.
-    if (unit.size() > 2 && unit.compare(0, 2, "1/") == 0)
-        if (const auto factor = convert(unit.substr(2))) return 1.0 / *factor;
     // Both spellings of the micro sign: U+00B5 MICRO SIGN, which every label in this project uses, and
     // U+03BC GREEK SMALL LETTER MU, which the on-screen keypad inserts. They are indistinguishable on
     // screen, and one of them silently reading as 1 turns 500 µm into 500 m.
@@ -54,6 +48,15 @@ std::optional<double> convert(const std::string& unitIn) {
         if (it == prefix.end()) return std::nullopt;
         return it->second;
     };
+
+    // Only reciprocal lengths are supported here: 1/cm means 100 m⁻¹. Do not recurse into
+    // arbitrary units (or nested reciprocals); that also bounds the work for user-supplied text.
+    if (unit.compare(0, 2, "1/") == 0) {
+        const std::string denominator = unit.substr(2);
+        if (denominator == "m") return 1.0;
+        if (const auto factor = prefixed(denominator, "m")) return 1.0 / *factor;
+        return std::nullopt;
+    }
 
     // Mass: the SI unit is the kilogram and it is the one base whose own name carries a prefix, so it
     // takes its own case. A bare "g" is a thousandth of a kilogram; "mg" is a thousandth of that.

@@ -89,6 +89,7 @@ A Debian package for Ubuntu 24.04 (x86_64), `phy104-optical-assistant_<version>-
 - Prebuilt downloads currently target x86_64 Windows and Linux only.
 - On some Linux distributions, the AppImage may need FUSE 2 or host runtime libraries; see the installation notes above.
 - The Debian package is built against Ubuntu 24.04's Qt 6 and names that release's library packages; other Debian or Ubuntu releases should use the AppImage or build from source.
+- In the Formula Solver, enter values in the unit shown beside each field. It does not automatically convert a plain number from another unit. For a field labelled `m`, for example, `0.0000005` and `500*nm` both represent 500 nanometres; `500` means 500 metres. Degree fields are converted to radians for calculation.
 
 ## Screenshots
 

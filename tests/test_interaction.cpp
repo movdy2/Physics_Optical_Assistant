@@ -3203,9 +3203,36 @@ private slots:
         QVERIFY(!lab->parsed());                                       // refused, not converted as 1
         QVERIFY(lab->resultText().isEmpty());                          // and no number reaches the screen
 
+        QVERIFY(setUnit("s", "1/1/cm"));                              // nested reciprocals are not supported
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+        QVERIFY(lab->resultText().isEmpty());
+
         QVERIFY(setUnit("s", ""));                                     // an empty unit is still fine
         lab->evaluate();
         QVERIFY(lab->parsed());
+
+        QVERIFY(setUnit("s", "cm"));
+        QVERIFY(setUnit("d_i", "furlong"));                           // output units are validated too
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+        QVERIFY(lab->resultText().isEmpty());
+        QVERIFY(setUnit("d_i", "mm"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY2(lab->resultText().startsWith("d_i = 150.0000 mm"), qPrintable(lab->resultText()));
+
+        lab->source()->setPlainText("x + 1");                          // bare-expression path
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 1 && units->item(0, 0)->text() == "x", 2000);
+        QVERIFY(setColumn("x", 1, "2"));
+        QVERIFY(setUnit("x", "cm"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY2(std::fabs(lab->resultText().trimmed().toDouble() - 1.02) < 1e-6, qPrintable(lab->resultText()));
+        QVERIFY(setUnit("x", "furlong"));
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+        QVERIFY(lab->resultText().isEmpty());
     }
     void equationLabSavesTypedEquationsAfterAPause() {
         goTo(m_app->equationLab);

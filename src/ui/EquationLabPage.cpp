@@ -295,16 +295,13 @@ void EquationLabPage::evaluate() {
     m_parse->setText(QString("● Parsed · %1 variable%2 detected").arg(ids.size()).arg(ids.size() == 1 ? "" : "s"));
     m_parsedOk = true;
 
-    // A unit the table does not convert is refused, not multiplied by 1. `toSI` returning nothing is
-    // the difference between "one of something" and "this is not a unit I know", and the three
-    // conversions below cannot tell them apart once it has been replaced by `value_or(1.0)`. That is
-    // how `0.025 1/cm` reported a 40 m focal length: the prefix behind the "1/" converted as 1, which
-    // is unremarkable for a bare SI spelling and wrong by a hundred here. Stopping instead keeps the
-    // figure off the screen, and the message names the field to fix.
+    // Resolve every unit once, including the output. Only these validated factors are used below;
+    // an unknown unit must never silently become a factor of one.
+    std::map<std::string, double> unitFactors;
     for (const auto& id : ids) {
         const auto& state = m_values[id];
-        if (state.unit.trimmed().isEmpty()) continue;
-        if (!Units::toSI(state.unit.toStdString()).has_value()) {
+        const auto scale = Units::toSI(state.unit.trimmed().isEmpty() ? "" : state.unit.toStdString());
+        if (!scale) {
             // The message is assembled from three pieces the catalog can translate on its own - the
             // sentence, the unit and the variable name - rather than from one interpolated string,
             // which is what the rest of this page does and what the Arabic walk can check.
@@ -317,12 +314,13 @@ void EquationLabPage::evaluate() {
             m_parsedOk = false;
             return;
         }
+        unitFactors.emplace(id, *scale);
     }
 
     try {
         if (eq == std::string::npos) {                               // a bare expression: just evaluate it
             VariableMap vars;
-            for (const auto& id : ids) vars[id] = m_values[id].value.toDouble() * Units::toSI(m_values[id].unit.toStdString()).value_or(1.0);
+            for (const auto& id : ids) vars[id] = m_values[id].value.toDouble() * unitFactors.at(id);
             const double v = ExpressionEvaluator::evaluate(expr, vars);
             m_result->setLatex(QString("=") + shownNumber(v));
             m_resultText = QString(" ") + shownNumber(v);
@@ -390,8 +388,7 @@ void EquationLabPage::evaluate() {
             if (id == output) { inputs[id] = ""; continue; }
             VariableMap none;
             const double base = ExpressionEvaluator::evaluate(m_values[id].value.toStdString(), none);
-            const auto scale = Units::toSI(m_values[id].unit.toStdString());
-            inputs[id] = numberText(base * scale.value_or(1.0));
+            inputs[id] = numberText(base * unitFactors.at(id));
         }
         const SolveResult r = SolverEngine().solve(formula, inputs);
         if (!r.ok) {
@@ -415,7 +412,7 @@ void EquationLabPage::evaluate() {
             }
         }
         const std::string unit = m_values[output].unit.toStdString();
-        const double shown = r.value / Units::toSI(unit).value_or(1.0);
+        const double shown = r.value / unitFactors.at(output);
         QString symbol;
         try { symbol = QString::fromStdString(EquationText::expressionToLatex(output)); } catch (const std::runtime_error&) { symbol = QString::fromStdString(output); }
         const QString resultUnit = unit.empty() ? QString() : QStringLiteral("\\,\\mathrm{") + QString::fromStdString(unit) + "}";
