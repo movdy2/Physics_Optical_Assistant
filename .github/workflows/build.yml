@@ -410,6 +410,10 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
+          if (-not (Test-Path "ctest.log") -or -not (Select-String -Path "ctest.log" -Pattern "interaction_tests.*(\*\*\*|Failed|Timeout)" -Quiet)) {
+            Write-Host "Interaction tests did not fail; no replay needed."
+            exit 0
+          }
           $testExe = Get-ChildItem -Path build -Filter test_interaction.exe -Recurse | Select-Object -First 1
           if (-not $testExe) {
             Write-Host "::error title=diagnostic::Could not locate test_interaction.exe for a verbose replay"
@@ -445,7 +449,7 @@ jobs:
           # first and the whole thing travels as a single annotation.
           $log = "ctest.log"
           if (-not (Test-Path $log)) { exit 0 }
-          $assertions = @(Select-String -Path $log -Pattern "FAIL!|QFATAL|Segmentation fault|Aborted|Test #[0-9]+: .*\*\*\*" -Context 0, 3)
+          $assertions = @(Select-String -Path $log -Pattern "FAIL!|QFATAL|AssertionError|ERR_ASSERTION|Segmentation fault|Aborted|Test #[0-9]+: .*\*\*\*" -Context 0, 3)
           if (Test-Path "interaction-replay.log") {
             $assertions += @(Select-String -Path "interaction-replay.log" -Pattern "FAIL!|QFATAL|Totals:" -Context 0, 3)
           }
