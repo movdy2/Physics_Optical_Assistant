@@ -7,6 +7,7 @@ PHY104 ships sixteen palettes. They live in `data/content.sqlite3` (`themes` and
 
 | Derived colour | Replaces | Floor | Surfaces |
 | --- | --- | --- | --- |
+| `text` (Solarized only) | stored `text` | 4.5:1 | page, card, sidebar, input, canvas and raised/hover surfaces |
 | `amberText` | `accentAmber` | 4.5:1 | card, page |
 | `amberTextHover` | `accentAmberHover` | 4.5:1 | card, page |
 | `limeText` | `lime` | 4.5:1 | card, page |
@@ -28,7 +29,7 @@ Hover, pressed and tint fills are *states*, not roles: they are stored as design
 
 ## Measured contrast
 
-Every row below is what the shipped application paints, computed from the stored palette through the same derivation the loader applies. `tests/test_ui.cpp` asserts all of it for every palette, and fails if a palette grows a colour key that no role measures.
+The table records previous measurements of the loaded palettes. Solarized body text has since been adjusted; its new values are shown as targets until measured with the Qt UI test. `tests/test_ui.cpp` checks the loaded colours and fails if a palette grows a colour key that no role measures.
 
 | Palette | Body on card | Secondary on card | Values on card | Error on tint | Focus ring on card | Grid on canvas |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -44,12 +45,12 @@ Every row below is what the shipped application paints, computed from the stored
 | dracula-light | 14.24 | 9.15 | 5.18 | 4.81 | 8.14 | 1.28 |
 | tokyo-night-dark | 9.02 | 6.90 | 7.28 | 4.79 | 6.14 | 1.43 |
 | tokyo-night-light | 10.17 | 7.43 | 6.33 | 5.64 | 8.32 | 1.29 |
-| solarized-dark | 4.11 | 4.86 | 4.61 | 4.54 | 4.59 | 1.43 |
-| solarized-light | 4.13 | 5.40 | 4.90 | 4.91 | 4.34 | 1.41 |
+| solarized-dark | ≥4.5 (target) | 4.86 | 4.61 | 4.54 | 4.59 | 1.43 |
+| solarized-light | ≥4.5 (target) | 5.40 | 4.90 | 4.91 | 4.34 | 1.41 |
 | neon-cyber-dark | 13.36 | 8.27 | 9.54 | 4.62 | 10.64 | 1.54 |
 | neon-cyber-magenta | 16.40 | 10.45 | 12.61 | 5.08 | 7.60 | 1.42 |
 
-Solarized light and dark are the only palettes under 4.5:1 for body text (4.13 and 4.11 on a card). That is the published Solarized pairing; keeping the palette exact matters more than clearing the floor, so the test holds them to 4.0:1 and documents the exception instead of retinting them.
+Solarized’s stored body-text colours are below 4.5:1 on a card. The loader now adjusts the displayed body ink against the listed surfaces without changing the stored palette; the UI test enforces 4.5:1 and no longer grants a Solarized exception.
 
 ## Adding or changing a palette
 

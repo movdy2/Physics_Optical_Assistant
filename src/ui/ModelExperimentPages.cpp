@@ -214,6 +214,18 @@ void ModelPage::reset() {
     apply(false);
 }
 
+DataSeries ModelPage::exportSeries(const ModelReport& model) const {
+    DataSeries series;
+    series.id = m_experiment.toLower().replace("'", "").section(' ', 0, 0).toStdString() + "_sweep";
+    series.name = m_experiment.toStdString() + " curve";
+    series.description = model.report.headline;
+    series.headers = {model.chart.xLabel, model.chart.yLabel};
+    const std::size_t step = std::max<std::size_t>(1, model.chart.curve.size() / 20);
+    for (std::size_t i = 0; i < model.chart.curve.size(); i += step)
+        series.rows.push_back({model.chart.curve[i].first, model.chart.curve[i].second});
+    return series;
+}
+
 void ModelPage::apply(bool record) {
     if (!readFields()) return;
     const ModelReport mr = compute(reportContext());
@@ -245,14 +257,7 @@ void ModelPage::apply(bool record) {
     updateCanvas();
     showChart(mr.chart);
 
-    DataSeries series;
-    series.id = m_experiment.toLower().replace("'", "").section(' ', 0, 0).toStdString() + "_sweep";
-    series.name = m_experiment.toStdString() + " curve";
-    series.description = r.headline;
-    series.headers = {mr.chart.xLabel, mr.chart.yLabel};
-    const std::size_t step = std::max<std::size_t>(1, mr.chart.curve.size() / 20);
-    for (std::size_t i = 0; i < mr.chart.curve.size(); i += step) series.rows.push_back({mr.chart.curve[i].first, mr.chart.curve[i].second});
-    m_ctx->publish({m_experiment.toStdString(), r.parameters, r.registers, r.headline, series, {}});
+    m_ctx->publish({m_experiment.toStdString(), r.parameters, r.registers, r.headline, exportSeries(mr), {}});
     if (record) {
         m_ctx->recordRun(m_experiment, runDescription(), q(r.headline), true);
         refreshMetas(false);
