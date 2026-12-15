@@ -58,7 +58,7 @@
            </layout>
           </item>
           <item><widget class="QLabel" name="brandProduct"><property name="text"><string>Optical Assistant</string></property></widget></item>
-          <item><widget class="QLabel" name="brandMeta"><property name="text"><string>COMPUTATIONAL OPTICS / v1.4</string></property><property name="wordWrap"><bool>false</bool></property></widget></item>
+          <item><widget class="QLabel" name="brandMeta"><property name="text"><string>COMPUTATIONAL OPTICS / v%1</string></property><property name="wordWrap"><bool>false</bool></property></widget></item>
          </layout>
         </widget>
        </item>
