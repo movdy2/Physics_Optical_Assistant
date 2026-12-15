@@ -2,7 +2,7 @@
 
 A practical roadmap for improving the application: the open work only. Completed items are removed when they land rather than kept as history — git has the history, and a list that mixes the two stops being a to-do list. What each fixed defect taught, and why it went unnoticed, is in [`LESSONS.md`](LESSONS.md). Section numbers are stable, so the gaps below are sections that have been fully closed.
 
-Start with §12, which holds concrete defects with file and line numbers; the remaining sections are ongoing quality work that has no single completion event.
+Every section below is ongoing quality work rather than a one-off defect with a single completion event. The concrete repository-review items formerly in §12 are complete; their decisions and lessons are in `LESSONS.md`.
 
 ## 2. Improve Arabic localization and scientific language
 
@@ -62,14 +62,6 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 - [ ] Invite feedback from PHY104 students, instructors, and physics educators; turn recurring needs into well-scoped issues.
 - [ ] Welcome contributors with clear setup steps, contribution guidance, and beginner-friendly tasks.
 - [ ] Share releases through relevant educational and open-source communities without spam or artificial engagement; let project quality earn genuine stars and contributors.
-
-## 12. Fix issues found in repository reviews
-
-The list combines earlier review findings with the latest working-tree review. The citation guard checks line references and, in the full-history Linux CI job, commit IDs; neither mechanical check proves the prose claim around a citation.
-
-### Data safety and correctness
-
-- [ ] **Decide whether free-text `D` should mean dioptre.** `Units::toSI("D")` deliberately refuses the ambiguous spelling, which can also mean debye. The Formula Solver accepts it only for variables declared in dioptres; Equation Lab still refuses it. Changing the general converter needs a content decision.
 
 ## Definition of done for a release
 

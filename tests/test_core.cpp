@@ -783,9 +783,9 @@ int main() {
         CHECK(Units::toSI("kg").value_or(-1) == 1.0);
         CHECK(Units::toSI("g").value_or(-1) == 1e-3 && Units::toSI("mg").value_or(-1) == 1e-6);
         // An unknown unit is reported, not guessed. "D" is deliberately absent from the table: it is
-        // the dioptre, which this project uses, but it is also the symbol for the debye, and picking one
-        // is a content decision rather than a conversion one (see docs/PROJECT_TODO.md). With "D" as the
-        // one exception, every unit string the formula database ships now resolves - checked below.
+        // the dioptre, which this project uses, but it is also the symbol for the debye. The maintainer's
+        // 2026-12-15 content decision keeps it scoped to declared optical power (see docs/LESSONS.md).
+        // With "D" as the one exception, every unit string the formula database ships resolves - checked below.
         CHECK(!Units::toSI("furlong").has_value() && !Units::toSI("W/m2/s").has_value());
         CHECK(!Units::toSI("D").has_value());
         // The compounds that are SI already, and the reciprocal length a prefix can attach to. Before

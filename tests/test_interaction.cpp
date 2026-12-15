@@ -3345,6 +3345,38 @@ private slots:
         lab->evaluate();
         QVERIFY(!lab->parsed());
         QVERIFY(lab->resultText().isEmpty());
+
+        // Content policy (2026-12-15): free-text D stays ambiguous between dioptre and debye, even
+        // for optical power. Equation Lab has no declared quantity to disambiguate it, so the student
+        // writes reciprocal metres or centimetres; the Formula Solver's declared-D row remains the
+        // only place where D is contextual. Pin both unambiguous spellings as well as the refusal.
+        lab->source()->setPlainText("P = \\frac{1}{f}");
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 2 && units->item(0, 0) && units->item(1, 0), 2000);
+        QVERIFY(setColumn("P", 1, ""));                             // P is the output; f = 0.4 m
+        QVERIFY(setColumn("f", 1, "0.4"));
+        QVERIFY(setUnit("f", "m"));
+        QVERIFY(setUnit("P", "D"));
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+        QVERIFY(lab->resultText().isEmpty());
+
+        const auto showsPower = [](const QString& text, const QString& unit, double expected) {
+            const QString prefix = QStringLiteral("P = ");
+            const QString suffix = QStringLiteral(" ") + unit;
+            if (!text.startsWith(prefix) || !text.endsWith(suffix)) return false;
+            bool numeric = false;
+            const double value = text.mid(prefix.size(), text.size() - prefix.size() - suffix.size())
+                .toDouble(&numeric);
+            return numeric && std::fabs(value - expected) < 1e-9;
+        };
+        QVERIFY(setUnit("P", "1/m"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY2(showsPower(lab->resultText(), QStringLiteral("1/m"), 2.5), qPrintable(lab->resultText()));
+        QVERIFY(setUnit("P", "1/cm"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY2(showsPower(lab->resultText(), QStringLiteral("1/cm"), 0.025), qPrintable(lab->resultText()));
     }
     void equationLabSavesTypedEquationsAfterAPause() {
         goTo(m_app->equationLab);
