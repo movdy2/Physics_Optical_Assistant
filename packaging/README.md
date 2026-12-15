@@ -101,12 +101,9 @@ link it - so the module cleans itself out of the final image.
 | Linux AppImage | Yes | Yes, on Arch |
 | Debian/Ubuntu `.deb` | Yes, on `ubuntu-24.04` against the distribution's Qt 6 | Yes: installed with `apt`, then launched with the offscreen platform |
 | Windows installer and portable ZIP | Yes | Yes: the application and its tests run |
+| Flatpak | Configured; check CI result | Offscreen launch configured; check CI result |
 
-Flatpak and Nix are maintained here and are **not** built by CI. A manifest that stops configuring -
-which is what the missing reader above would have done - would therefore not be caught by a red
-build. Before each release, build and launch both packages manually on a suitable machine, using the
-Flatpak commands above and the Nix commands in the main README. Record any package that could not be
-verified; a passing CI run is not evidence that either package works.
+A separate Flatpak CI workflow is configured to build a bundle and launch it offscreen; consult its result for this commit before treating it as verified. Nix is not built by CI. Before each release, verify Flatpak on a real desktop and build and launch Nix on a suitable machine using the commands above and in the main README. Record any package that could not be verified; a passing CI run does not establish desktop integration or Nix support.
 
 ## Qt Sql and the SQLite driver
 
