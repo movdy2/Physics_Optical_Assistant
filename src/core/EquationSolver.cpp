@@ -83,16 +83,12 @@ std::vector<double> makeGrid(SearchDomain domain, double density = 1.0) {
         // root and a pole in the same cell - (nY-1)/(nV-nR) is ±Inf either side of nV = nR, so at
         // 12 points per decade the sign change on the far side of the pole cancels the one at the
         // root and the formula looks unsolvable when it is not.
-        // The grid must be *sorted*. `pos` runs from 1e-15 up to 1e+15, so the negative branch is
-        // emitted in the same order and negated - which gives -1e-15 down to -1e+15, descending. The
-        // sweep then walked those cells backwards, and every adjacent pair read as a sign change:
-        // measured on a formula with no root at all, the two branches produced 1440 phantom
-        // crossings, each one bisected and each one rejected. Emitting the negatives ascending (the
-        // plain reverse) fixes the direction, and the sweep skips the one cell that straddles zero.
+        // Negating the ascending positive values reverses their order, so traverse them backwards
+        // to keep the entire grid ascending across the negative and positive branches.
         const int steps = static_cast<int>(std::llround(180.0 * density));
         std::vector<double> pos;
         for (int k = -steps; k <= steps; ++k) pos.push_back(std::pow(10.0, k / (12.0 * density)));
-        for (double v : pos) xs.push_back(-v);                 // -1e-15 ... -1e+15: ascending
+        for (auto it = pos.rbegin(); it != pos.rend(); ++it) xs.push_back(-*it);
         xs.push_back(0.0);                                     // then 0, then +1e-15 ... +1e+15
         for (double v : pos) xs.push_back(v);
     }
@@ -111,7 +107,7 @@ RootResult EquationSolver::solve(const std::string& lhs, const std::string& rhs,
     std::vector<double> roots;
     auto addRoot = [&](double x) {
         for (double r : roots)
-            if (std::fabs(r - x) <= 1e-9 * std::max(1.0, std::fabs(x))) return;   // duplicate
+            if (std::fabs(r - x) <= 1e-9 * std::max(std::fabs(r), std::fabs(x))) return;   // duplicate
         roots.push_back(x);
     };
 
@@ -153,6 +149,11 @@ RootResult EquationSolver::solve(const std::string& lhs, const std::string& rhs,
             const double x0 = grid[i - 1], x1 = grid[i];
             const double g0 = problem.g(x0), g1 = problem.g(x1);
             const bool ok0 = !std::isnan(g0), ok1 = !std::isnan(g1);
+            // A sampled exact root need not change sign, as with x^2 = 0. Test both endpoints,
+            // including the last grid point; do not mistake a zero for a sign-changing bracket.
+            if (ok0 && g0 == 0.0 && problem.isTrueRoot(x0)) addRoot(x0);
+            if (ok1 && g1 == 0.0 && problem.isTrueRoot(x1)) addRoot(x1);
+            if ((ok0 && g0 == 0.0) || (ok1 && g1 == 0.0)) continue;
             if (ok0 && ok1) {
                 if ((g0 < 0) != (g1 < 0)) {
                     const double r = bisect(problem, x0, x1);
@@ -198,6 +199,36 @@ RootResult EquationSolver::solve(const std::string& lhs, const std::string& rhs,
             // the grid next door has just shown. Four was measured against the round-trip corpus in
             // tests: sixteen and four both leave it at zero failures, two breaks sixteen cases.
             sweepOnce(makeGrid(domain, 10.0), 4);
+        }
+    }
+
+    // Sign-change sweeps cannot see an even-multiplicity root between samples. As a conservative
+    // fallback, minimize |lhs-rhs| around sampled local minima. Accept only an exact floating-point
+    // zero: a merely small residual can be a near miss, especially when one side is zero. This does
+    // not guarantee discovery of every tangent root, but avoids turning approximate minima into
+    // reported solutions. Run it only after the usual searches found no root.
+    if (roots.empty()) {
+        constexpr double golden = 0.3819660112501051;
+        for (std::size_t i = 1; i + 1 < xs.size(); ++i) {
+            const double left = problem.g(xs[i - 1]);
+            const double middle = problem.g(xs[i]);
+            const double right = problem.g(xs[i + 1]);
+            if (!std::isfinite(left) || !std::isfinite(middle) || !std::isfinite(right) ||
+                std::fabs(middle) >= std::fabs(left) || std::fabs(middle) >= std::fabs(right)) continue;
+            double lo = xs[i - 1], hi = xs[i + 1];
+            double a = lo + golden * (hi - lo), b = hi - golden * (hi - lo);
+            double ga = problem.g(a), gb = problem.g(b);
+            for (int step = 0; step < 100 && std::isfinite(ga) && std::isfinite(gb); ++step) {
+                if (ga == 0.0) { addRoot(a); break; }
+                if (gb == 0.0) { addRoot(b); break; }
+                if (std::fabs(ga) < std::fabs(gb)) {
+                    hi = b; b = a; gb = ga; a = lo + golden * (hi - lo); ga = problem.g(a);
+                } else {
+                    lo = a; a = b; ga = gb; b = hi - golden * (hi - lo); gb = problem.g(b);
+                }
+            }
+            const double midpoint = lo + (hi - lo) * 0.5;
+            if (problem.g(midpoint) == 0.0) addRoot(midpoint);
         }
     }
 

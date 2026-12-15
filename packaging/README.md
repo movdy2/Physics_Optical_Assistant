@@ -96,7 +96,9 @@ link it - so the module cleans itself out of the final image.
 
 Flatpak and Nix are maintained here and are **not** built by CI. A manifest that stops configuring -
 which is what the missing reader above would have done - would therefore not be caught by a red
-build. Treat a change to either as needing a local `flatpak-builder` or `nix build` before release.
+build. Before each release, build and launch both packages manually on a suitable machine, using the
+Flatpak commands above and the Nix commands in the main README. Record any package that could not be
+verified; a passing CI run is not evidence that either package works.
 
 ## Qt Sql and the SQLite driver
 
