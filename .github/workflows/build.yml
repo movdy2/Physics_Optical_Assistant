@@ -125,30 +125,30 @@ jobs:
       # comparison itself is a Lua script for the same reason the diagram and catalog checks are:
       # it runs anywhere the rest of the tooling does, with no image library to install.
       # Temporary transport for reviewing the two new screenshots in restricted environments.
-      - name: Share dark screenshot chunk 1
+      - name: Share light screenshot chunk 1
         if: always() && steps.capture_screenshots.outcome == 'success'
         run: |
-          python3 -c 'import base64; s=base64.b64encode(open("build/screenshots/18_dark.png", "rb").read()).decode(); [print(f"::notice title=dark-{i//3800:03}::{s[i:i+3800]}") for i in range(0,min(len(s),38000),3800)]'
+          python3 -c 'import base64; s=base64.b64encode(open("build/screenshots/18_light.png", "rb").read()).decode(); [print(f"::notice title=light-{i//3800:03}::{s[i:i+3800]}") for i in range(0,min(len(s),38000),3800)]'
 
-      - name: Share dark screenshot chunk 2
+      - name: Share light screenshot chunk 2
         if: always() && steps.capture_screenshots.outcome == 'success'
         run: |
-          python3 -c 'import base64; s=base64.b64encode(open("build/screenshots/18_dark.png", "rb").read()).decode(); [print(f"::notice title=dark-{i//3800:03}::{s[i:i+3800]}") for i in range(38000,min(len(s),76000),3800)]'
+          python3 -c 'import base64; s=base64.b64encode(open("build/screenshots/18_light.png", "rb").read()).decode(); [print(f"::notice title=light-{i//3800:03}::{s[i:i+3800]}") for i in range(38000,min(len(s),76000),3800)]'
 
-      - name: Share dark screenshot chunk 3
+      - name: Share light screenshot chunk 3
         if: always() && steps.capture_screenshots.outcome == 'success'
         run: |
-          python3 -c 'import base64; s=base64.b64encode(open("build/screenshots/18_dark.png", "rb").read()).decode(); [print(f"::notice title=dark-{i//3800:03}::{s[i:i+3800]}") for i in range(76000,min(len(s),114000),3800)]'
+          python3 -c 'import base64; s=base64.b64encode(open("build/screenshots/18_light.png", "rb").read()).decode(); [print(f"::notice title=light-{i//3800:03}::{s[i:i+3800]}") for i in range(76000,min(len(s),114000),3800)]'
 
-      - name: Share dark screenshot chunk 4
+      - name: Share light screenshot chunk 4
         if: always() && steps.capture_screenshots.outcome == 'success'
         run: |
-          python3 -c 'import base64; s=base64.b64encode(open("build/screenshots/18_dark.png", "rb").read()).decode(); [print(f"::notice title=dark-{i//3800:03}::{s[i:i+3800]}") for i in range(114000,min(len(s),152000),3800)]'
+          python3 -c 'import base64; s=base64.b64encode(open("build/screenshots/18_light.png", "rb").read()).decode(); [print(f"::notice title=light-{i//3800:03}::{s[i:i+3800]}") for i in range(114000,min(len(s),152000),3800)]'
 
-      - name: Share dark screenshot chunk 5
+      - name: Share light screenshot chunk 5
         if: always() && steps.capture_screenshots.outcome == 'success'
         run: |
-          python3 -c 'import base64; s=base64.b64encode(open("build/screenshots/18_dark.png", "rb").read()).decode(); [print(f"::notice title=dark-{i//3800:03}::{s[i:i+3800]}") for i in range(152000,min(len(s),190000),3800)]'
+          python3 -c 'import base64; s=base64.b64encode(open("build/screenshots/18_light.png", "rb").read()).decode(); [print(f"::notice title=light-{i//3800:03}::{s[i:i+3800]}") for i in range(152000,min(len(s),190000),3800)]'
 
       - name: Compare UI screenshots with the baseline
         if: always() && steps.capture_screenshots.outcome == 'success'
