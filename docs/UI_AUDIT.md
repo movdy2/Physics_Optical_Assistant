@@ -148,9 +148,9 @@ written reason.
 - **Forced-colors / high-contrast mode** is untested. Qt maps its palette into the system colours,
   so the risk is that a derived colour loses the contrast the matrix proves; verifying it needs a
   Windows or GNOME high-contrast session.
-- **Solarized body text stays at 4.11:1 and 4.13:1.** Those are the palette's published pairs. They
-  are held to a documented 4.0:1 floor instead of being retinted, because keeping the published
-  colours exact is the point of offering Solarized at all.
+- **Solarized body text:** the published pairs measured 4.11:1 and 4.13:1 on a card. The loader now
+  adjusts the displayed body ink toward the 4.5:1 target without changing the stored palette; this
+  change still needs the Qt UI test and a visual review.
 - **Hover and pressed fills are not derived.** Several palettes give a control the same colour at
   rest and under the pointer. That is a palette choice, not a contrast failure, and forcing a
   difference would be a redesign of somebody else's palette.

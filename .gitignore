@@ -7,3 +7,4 @@ CMakeUserPresets.json
 .vscode/
 .idea/
 __pycache__/
+docs/_site/
