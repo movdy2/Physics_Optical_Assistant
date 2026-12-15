@@ -28,11 +28,18 @@
 
 ![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/dashboard.png)
 
-## Version 5.0.0 preparation
+## Version 5.0.0
 
-Version 5 adds spherical-surface refraction, draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. **Version 5 is not published yet:** use the [releases page](https://github.com/movdy2/Physics_Optical_Assistant/releases) for available downloads. The v4 links below remain available unchanged. The v5 release will include an x64 Windows installer and portable ZIP, an x86_64 Linux AppImage and an Ubuntu 24.04 `.deb`; an Arch PKGBUILD and Flatpak manifest are provided as source recipes, not prebuilt downloads.
+Version 5 adds spherical-surface refraction, draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. Check the [releases page](https://github.com/movdy2/Physics_Optical_Assistant/releases) for v5 availability and downloads; confirm the release tag before downloading. The v4 links below remain available unchanged.
 
-Build and verification steps for every target are in [packaging/README.md](packaging/README.md); v5 release notes are in [docs/releases/5.0.0.md](docs/releases/5.0.0.md). Once published, Ubuntu 24.04 users can install the downloaded package with `sudo apt-get install ./phy104-optical-assistant_5.0.0-1_amd64.deb`. The scientific and Arabic guides await independent review, and Flatpak and Nix builds still require verification on suitable hosts.
+| Version 5 target | Where to obtain it |
+|---|---|
+| Windows x64 installer `.exe` and portable ZIP | [Release downloads](https://github.com/movdy2/Physics_Optical_Assistant/releases) |
+| Linux x86_64 AppImage and Ubuntu 24.04 `.deb` | [Release downloads](https://github.com/movdy2/Physics_Optical_Assistant/releases) |
+| Arch Linux | [PKGBUILD source recipe](packaging/aur/PKGBUILD) |
+| Flatpak | [Manifest and build instructions](packaging/README.md#flatpak) |
+
+Build and verification steps for every target are in [packaging/README.md](packaging/README.md); v5 release notes are in [docs/releases/5.0.0.md](docs/releases/5.0.0.md). Once available, Ubuntu 24.04 users can install the downloaded package with `sudo apt-get install ./phy104-optical-assistant_5.0.0-1_amd64.deb`. The scientific and Arabic guides await independent review. Flatpak passed an offscreen CI build and launch check; real-desktop integration and Nix remain unverified.
 
 ## Download v4.0.0
 
