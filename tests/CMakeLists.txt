@@ -30,7 +30,7 @@ if(PHY104_LUA_EXECUTABLE)
              COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/verify_doc_citations.lua"
                      --root "${CMAKE_SOURCE_DIR}" --name)
 
-    # The commit grammar, prefix resolution and git-response handling, including Lua 5.1 on Windows.
+    # Symbol groups, line lists, commit prefixes and git responses, including Lua 5.1 on Windows.
     add_test(NAME citation_guard_tests
              COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_doc_citations.lua"
                      --root "${CMAKE_SOURCE_DIR}")

@@ -22,11 +22,13 @@
 --
 -- The --name mode catches `Symbol` (`path:42`) pairs and asserts the symbol appears on that
 -- line, which is the failure this repository has actually shipped twice: a citation that was
--- correct when written and pointed three lines off by the time it was read. A pair that cites a
--- list - `WaveExperiments.h:103, 107` - pairs the symbol with the first number only and ranges the
--- rest: a sentence may name several symbols for one group, so which number belongs to which symbol
--- is not in the text. Written that way the list is at least no longer skipped (it used to parse as
--- nothing, and two numbers in docs/PROJECT_TODO.md drifted three and four lines while it passed).
+-- correct when written and pointed three lines off by the time it was read. An ordered group such
+-- as `First`, `Second` and `Third` (`Example.h:10, 20, 30`) pairs each symbol with the line at the
+-- same position. Commas (including an Oxford comma), `and`, `or` and `&` join a group, and C++
+-- qualifiers such as `Namespace::symbol` are part of the symbol. Several symbols may share one
+-- line; one symbol may cite additional context lines, in which case the first line carries the
+-- name check and every line is ranged. Any other symbol/line count mismatch, or a malformed line
+-- list, is an error rather than a citation that is only checked partially.
 --
 -- Only the Lua standard library is used, and it runs on Lua 5.1 through 5.4: the Windows CI runner
 -- installs 5.1 from its package manager, so `goto` is avoided and the few 5.2+ io forms are shimmed
@@ -380,43 +382,156 @@ local function repository_commits(root, runner)
     return { shallow = false, commits = commits }
 end
 
--- `\`([A-Za-z_]\w*)`\s*\(`(?::(\d+)|([^`:]+):(\d+))`\)`, as { symbol, bare_line, path, line, start }.
-local function pair_at(text, opening)
-    local after_tick = opening + 1
-    local first = text:byte(after_tick)
-    local symbol, after_symbol = word_at(text, after_tick)
-    -- [A-Za-z_]: a word byte, but not a digit.
-    local starts_ok = symbol ~= "" and first ~= nil and is_word_byte(first) and not (first >= 48 and first <= 57)
-    if not starts_ok or text:byte(after_symbol) ~= 96 then return nil end          -- closing '`'
-    local cursor = after_symbol + 1
-    while is_space_byte(text:byte(cursor)) do cursor = cursor + 1 end
-    if text:byte(cursor) ~= 40 or text:byte(cursor + 1) ~= 96 then return nil end    -- '(`'
-    local inner_end = text:find("`", cursor + 2, true)
-    if not inner_end or text:byte(inner_end + 1) ~= 41 then return nil end           -- ')'
-    local inner = text:sub(cursor + 2, inner_end - 1)
-    -- `WaveExperiments.h:103, 107` cites two lines of one file. The list is split off first: the
-    -- first number is the one paired with the symbol (a sentence may name several symbols for the
-    -- group, so which belongs to which line cannot be read off the text), and the rest are only
-    -- ranged, which is unambiguous. Without this the whole string fails to parse and the citation is
-    -- silently not checked at all - which is how the two stale numbers in docs/PROJECT_TODO.md lived.
-    local more_lines
-    local head, first, tail = inner:match("^(.-):(%d+)%s*,%s*(%d[%d,%s]*)$")
-    if head then
-        -- The first number stays paired with the symbol; every number in the list is ranged.
-        inner = head .. ":" .. first
-        more_lines = {}
-        for number in tail:gmatch("%d+") do more_lines[#more_lines + 1] = tonumber(number) end
+-- One backticked C++ identifier, optionally qualified (`Namespace::symbol`). Returns the complete
+-- spelling and both backtick offsets. Templates and function parameter lists remain outside this
+-- deliberately small grammar, just as they were before.
+local function symbol_at(text, opening)
+    if text:byte(opening) ~= 96 then return nil end                                 -- '`'
+    local cursor = opening + 1
+    while true do
+        local first = text:byte(cursor)
+        local part, after_part = word_at(text, cursor)
+        -- [A-Za-z_]: a word byte, but not a digit.
+        local starts_ok = part ~= "" and first ~= nil and is_word_byte(first) and
+                          not (first >= 48 and first <= 57)
+        if not starts_ok then return nil end
+        cursor = after_part
+        if text:sub(cursor, cursor + 1) ~= "::" then break end
+        cursor = cursor + 2
     end
-    local bare = inner:match("^:(%d+)$")
-    local path, line = inner:match("^([^`:]+):(%d+)$")
-    if not bare and not path then return nil end
-    return { start = opening, symbol = symbol, finish = inner_end + 1,
-             bare_line = bare and tonumber(bare) or nil,
-             path = path, line = line and tonumber(line) or nil, more_lines = more_lines }
+    if text:byte(cursor) ~= 96 then return nil end                                  -- closing '`'
+    return { symbol = text:sub(opening + 1, cursor - 1), start = opening, finish = cursor }
 end
 
--- Every `Sym` (`path:42`) or `Sym` (`:42`) in reading order. Written as a scan rather than a regex
--- because Lua patterns cannot express the alternation, and without `goto` so Lua 5.1 runs it.
+local function skip_spaces(text, cursor)
+    while is_space_byte(text:byte(cursor)) do cursor = cursor + 1 end
+    return cursor
+end
+
+-- A word conjunction must be followed by whitespace. The caller has already established either
+-- whitespace or a comma before it, so `candy` and `and` glued to a code span cannot become joins.
+local function conjunction_end(text, cursor)
+    for _, word in ipairs({ "and", "or" }) do
+        local after = cursor + #word
+        if text:sub(cursor, after - 1) == word and is_space_byte(text:byte(after)) then
+            return after
+        end
+    end
+    return nil
+end
+
+-- Parse the join between two symbols in an enumeration. Arbitrary prose is not a join: in
+-- "`A` differs from `B` (`file:20`)", only B belongs to the citation.
+local function group_symbol_after(text, cursor)
+    local after_space = skip_spaces(text, cursor)
+    local had_space = after_space > cursor
+    local byte = text:byte(after_space)
+    local next_at
+    if byte == 44 then                                                              -- ','
+        next_at = skip_spaces(text, after_space + 1)
+        local conjunction = conjunction_end(text, next_at)
+        if conjunction then next_at = skip_spaces(text, conjunction) end
+    elseif byte == 38 then                                                          -- '&'
+        next_at = skip_spaces(text, after_space + 1)
+    elseif had_space then
+        local conjunction = conjunction_end(text, after_space)
+        if not conjunction then return nil end
+        next_at = skip_spaces(text, conjunction)
+    else
+        return nil
+    end
+    if text:byte(next_at) ~= 96 then return nil end
+    return symbol_at(text, next_at)
+end
+
+-- Parse the digits after the colon in `path:10, 20`. A colon followed by a digit makes this
+-- citation-shaped; malformed commas thereafter must be reported, never skipped by gmatch.
+local function citation_lines(inner, colon)
+    local cursor = skip_spaces(inner, colon + 1)
+    local first = inner:byte(cursor)
+    if first == nil or first < 48 or first > 57 then return nil end
+    local lines = {}
+    while true do
+        local digits, after_digits = digits_at(inner, cursor)
+        if not digits then return lines, "expected a line number after ','" end
+        lines[#lines + 1] = tonumber(digits)
+        cursor = skip_spaces(inner, after_digits)
+        if cursor > #inner then return lines, nil end
+        if inner:byte(cursor) ~= 44 then
+            return lines, "expected ',' between cited line numbers"
+        end
+        cursor = skip_spaces(inner, cursor + 1)
+        if cursor > #inner then return lines, "trailing comma after the last cited line" end
+    end
+end
+
+-- The parenthesized target after a symbol or group. Non-citations such as
+-- `QSettings` (`PHY104/PHY104OpticalAssistant`) have no colon followed by a digit and stay prose.
+local function target_at(text, opening_paren)
+    local inner_end = text:find("`", opening_paren + 2, true)
+    if not inner_end or text:byte(inner_end + 1) ~= 41 then return nil end            -- ')'
+    local inner = text:sub(opening_paren + 2, inner_end - 1)
+    local colon = inner:find(":", 1, true)
+    if not colon then return nil end
+    local lines, line_error = citation_lines(inner, colon)
+    if not lines then return nil end
+    local head = trim(inner:sub(1, colon - 1))
+    return {
+        finish = inner_end + 1,
+        path = head ~= "" and head or nil,
+        bare = head == "",
+        lines = lines,
+        error = line_error and ("malformed cited line list `" .. inner .. "`: " .. line_error) or nil,
+    }
+end
+
+-- One `Sym` (`path:42`) / `Sym` (`:42`) pair, or an ordered enumeration sharing that target. The
+-- returned assignments are the exact symbol/line checks that --name may perform.
+local function pair_at(text, opening)
+    local first = symbol_at(text, opening)
+    if not first then return nil end
+    local symbols = { first.symbol }
+    local cursor = first.finish + 1
+    while true do
+        local opening_paren = skip_spaces(text, cursor)
+        if text:byte(opening_paren) == 40 and text:byte(opening_paren + 1) == 96 then -- '(`'
+            local pair = target_at(text, opening_paren)
+            if not pair then return nil end
+            pair.start = opening
+            pair.symbols = symbols
+            pair.assignments = {}
+            local symbol_count, line_count = #symbols, #pair.lines
+            if not pair.error then
+                if line_count == 1 then
+                    -- One line can define or declare several names; every name is checked there.
+                    for _, symbol in ipairs(symbols) do
+                        pair.assignments[#pair.assignments + 1] = { symbol = symbol, line = pair.lines[1] }
+                    end
+                elseif symbol_count == line_count then
+                    -- An ordered group maps by position: first symbol to first line, and so on.
+                    for index, symbol in ipairs(symbols) do
+                        pair.assignments[#pair.assignments + 1] = { symbol = symbol, line = pair.lines[index] }
+                    end
+                elseif symbol_count == 1 then
+                    -- Additional lines for one symbol are context: ranged, but not extra name claims.
+                    pair.assignments[1] = { symbol = symbols[1], line = pair.lines[1] }
+                else
+                    pair.error = "grouped citation names " .. symbol_count .. " symbols but lists " ..
+                        line_count .. " cited lines; use one line per symbol in reading order, " ..
+                        "one shared line, or separate citations"
+                end
+            end
+            return pair
+        end
+        local following = group_symbol_after(text, cursor)
+        if not following then return nil end
+        symbols[#symbols + 1] = following.symbol
+        cursor = following.finish + 1
+    end
+end
+
+-- Every pair or ordered group in reading order. Written as a scan rather than a regex because Lua
+-- patterns cannot express the alternation, and without `goto` so Lua 5.1 runs it.
 local function pairs_in(text)
     local results = {}
     local position = 1
@@ -431,6 +546,13 @@ local function pairs_in(text)
             position = opening + 1
         end
     end
+end
+
+-- True when the line-by-line path scan already checks this explicit path's first line. Bare file
+-- names and inherited `:line` targets need their range checks in the pair pass below.
+local function scanned_citation_path(path)
+    local cited, _, finish = citation_at(path, 1)
+    return cited ~= nil and finish == #path
 end
 
 -- ------------------------------------------------------------------ the check
@@ -470,16 +592,44 @@ local function mentions_deleted_word(text)
     return false
 end
 
+local function range_problem(target, line, total)
+    if line < 1 then return target .. ":" .. line .. " is before line 1" end
+    if line > total then
+        return target .. ":" .. line .. " is past the end (" .. total .. " lines)"
+    end
+    return nil
+end
+
 -- The per-file work, split out so a file that cannot be read can be reported and skipped without a
 -- `goto` - this script must run under Lua 5.1, which is what the Windows CI runner's package
--- manager installs, and that version has no goto.
-local function check_document(root, path, body, check_names, failures, state)
+-- manager installs, and that version has no goto. Tests may inject repository-relative exists/read
+-- functions so the grammar and checker run in-process without temporary files or a host shell.
+local function check_document(root, path, body, check_names, failures, state, file_io)
+    file_io = file_io or {}
+    local function exists(target)
+        if file_io.exists then return file_io.exists(target) end
+        return path_exists(join(root, target))
+    end
+    local cached_lines = {}
+    local function lines_for(target)
+        local cached = cached_lines[target]
+        if cached == nil then
+            local contents
+            if file_io.read then contents = file_io.read(target)
+            else contents = read_all(join(root, target)) end
+            cached = contents and split_lines(contents) or false
+            cached_lines[target] = cached
+        end
+        if cached then return cached end
+        return nil
+    end
+
     local lines = split_lines(body)
     -- Line by line for the path and range checks, so the reported line is the reader's.
     for number, text in ipairs(lines) do
         for _, citation in ipairs(citations(text)) do
             state.checked = state.checked + 1
-            if not path_exists(join(root, citation.path)) then
+            if not exists(citation.path) then
                 -- A history document may name a file it says was deleted; that is a fact about
                 -- the past, not a broken reference. Only the words on the same line decide it,
                 -- and the citation itself is not one of those words: the Python tool searched
@@ -490,13 +640,11 @@ local function check_document(root, path, body, check_names, failures, state)
                     failures[#failures + 1] = path .. ":" .. number .. ": no such file: " .. citation.path
                 end
             elseif citation.line then
-                local target = read_all(join(root, citation.path))
-                if target then
-                    local total = #split_lines(target)
-                    if citation.line > total then
-                        failures[#failures + 1] = path .. ":" .. number .. ": " .. citation.path .. ":" ..
-                            citation.line .. " is past the end (" .. total .. " lines)"
-                    end
+                local target_lines = lines_for(citation.path)
+                local problem = target_lines and
+                    range_problem(citation.path, citation.line, #target_lines) or nil
+                if problem then
+                    failures[#failures + 1] = path .. ":" .. number .. ": " .. problem
                 end
             end
         end
@@ -514,42 +662,39 @@ local function check_document(root, path, body, check_names, failures, state)
         if pair.path then named[#named + 1] = { start = pair.start, path = pair.path } end
     end
     table.sort(named, function(left, right) return left.start < right.start end)
-    -- Every line in a `path:103, 107` list, so a number past the end of the file is reported even
-    -- though only the first one is symbol-checked.
+
     for _, pair in ipairs(pairs_list) do
-        if pair.path and pair.more_lines then
-            local resolved = read_all(join(root, pair.path))
-            if resolved then
-                local total = #split_lines(resolved)
-                for _, extra in ipairs(pair.more_lines) do
-                    if extra > total then
-                        failures[#failures + 1] = path .. ": " .. pair.path .. ":" .. extra ..
-                            " is past the end (" .. total .. " lines)"
-                    end
-                end
-            end
-        end
-    end
-    for _, pair in ipairs(pairs_list) do
-        local target, line = pair.path, pair.line or pair.bare_line
-        if pair.bare_line then
+        if pair.error then failures[#failures + 1] = path .. ": " .. pair.error end
+        local target = pair.path
+        if pair.bare then
             target = nil
             for _, candidate in ipairs(named) do
                 if candidate.start < pair.start then target = candidate.path end
             end
         end
         -- A bare pair with nothing above it has no file to inherit, and a missing target was
-        -- already reported by the path check; both leave this pair alone.
-        if target ~= nil and path_exists(join(root, target)) then
-            local resolved = read_all(join(root, target))
-            if resolved then
-                local target_lines = split_lines(resolved)
-                if line <= #target_lines then
-                    state.checked = state.checked + 1
-                    if not target_lines[line]:find(pair.symbol, 1, true) then
-                        local shown = trim(target_lines[line]):sub(1, 60)
-                        failures[#failures + 1] = path .. ": `" .. pair.symbol .. "` cited at " ..
-                            target .. ":" .. line .. ", but that line reads \"" .. shown .. "\""
+        -- already reported by the path check; both leave its target checks alone.
+        if target ~= nil and exists(target) then
+            local target_lines = lines_for(target)
+            if target_lines then
+                -- The general scan checked the first line of an explicit repository path. It does
+                -- not see bare file names or inherited `:line` lists, so those are ranged here in
+                -- full; every additional line of an explicit list is ranged here too.
+                local first_to_range = 1
+                if pair.path and scanned_citation_path(target) then first_to_range = 2 end
+                for index = first_to_range, #pair.lines do
+                    local problem = range_problem(target, pair.lines[index], #target_lines)
+                    if problem then failures[#failures + 1] = path .. ": " .. problem end
+                end
+                for _, assignment in ipairs(pair.assignments) do
+                    local line = assignment.line
+                    if line >= 1 and line <= #target_lines then
+                        state.checked = state.checked + 1
+                        if not target_lines[line]:find(assignment.symbol, 1, true) then
+                            local shown = trim(target_lines[line]):sub(1, 60)
+                            failures[#failures + 1] = path .. ": `" .. assignment.symbol .. "` cited at " ..
+                                target .. ":" .. line .. ", but that line reads \"" .. shown .. "\""
+                        end
                     end
                 end
             end
@@ -703,6 +848,8 @@ end
 local module_arguments = { ... }
 if module_arguments[1] == "module" then
     return {
+        pairs_in = pairs_in,
+        check_document = check_document,
         commit_citations = commit_citations,
         resolve_commit_citation = resolve_commit_citation,
         repository_commits = repository_commits,
