@@ -137,6 +137,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
 
     Ui::MainWindow form;
     form.setupUi(this);
+    form.brandMeta->setText(QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)));
     form.navigationScroll->viewport()->setObjectName("navigationViewport");
     form.brandIconLabel->setPixmap(Icons::pixmap("scan-line", ThemeManager::instance().theme().amber, 22));
     m_pages = form.navigationItemsLayout;
