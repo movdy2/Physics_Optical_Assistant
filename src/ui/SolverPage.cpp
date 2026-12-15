@@ -3,6 +3,7 @@
 #include "FormulaListDelegate.h"
 #include "LatexRenderer.h"
 #include "LanguageManager.h"
+#include "Units.h"
 
 #include "ThemeManager.h"
 
@@ -145,7 +146,7 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_formulaLatex->setPointSize(24);
 
     auto* hint = new QLabel("Fill in the known values and leave exactly <b>one</b> field empty. "
-                            "Angles in degrees, lengths in metres (type 550*nm or 0.5*mm).");
+                            "Choose each field's unit; values convert to SI and angles to radians for the calculation.");
     hint->setObjectName("muted");
     hint->setProperty("solverRole", QStringLiteral("solverHint"));
     hint->setWordWrap(true);
@@ -170,6 +171,7 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_status->hide();
 
     m_answer = new LatexWidget;
+    m_answer->setObjectName("solverAnswer");
     m_answer->setCardStyle(true);
     m_answer->setPointSize(26);
     m_answer->hide();
@@ -382,18 +384,82 @@ void SolverPage::showFormula(const Formula& formula) {
 
     while (m_form->rowCount() > 0) m_form->removeRow(0);          // deletes the old widgets
     m_edits.clear();
+    m_units.clear();
+    const auto invalidateResult = [this] {
+        setStatus("", "");
+        m_answer->hide();
+    };
     for (const auto& var : formula.variables) {
         auto* edit = new QLineEdit(QString::fromStdString(var.defaultValue));
         edit->setObjectName("lcdInput");
+        edit->setProperty("variableId", QString::fromStdString(var.id));
         edit->setFont(qApp->font());
         edit->setLayoutDirection(Qt::LeftToRight);                 // keep variables and scientific notation readable in Arabic UI
         const auto ov = formula.unitOverrides.find(var.id);
         const std::string unit = ov != formula.unitOverrides.end() ? ov->second : var.unit;
-        edit->setPlaceholderText(unit.empty() ? "number" : QString::fromStdString(unit));
+        const auto unitChoices = Units::choicesFor(unit);
+        const bool selectableUnit = unitChoices.size() > 1;
+        edit->setPlaceholderText(selectableUnit || unit.empty() ? "number" : QString::fromStdString(unit));
         edit->setToolTip(variableToolTip(var));
         edit->setMinimumWidth(220);
+        const QString nameKey = QString::fromStdString(var.name);
+        const auto spokenUnit = [](const QString& symbol) { return symbol == "deg" ? QStringLiteral("°") : symbol; };
+        const QString initialUnit = spokenUnit(QString::fromStdString(unit));
+        edit->setProperty("accessibleNameSourceKey", nameKey);
+        edit->setProperty("accessibleUnitText", initialUnit);
+        edit->setAccessibleName(LanguageManager::instance().text(nameKey) +
+                                (initialUnit.isEmpty() ? QString() : QStringLiteral(" · ") + initialUnit));
         connect(edit, &QLineEdit::returnPressed, this, &SolverPage::onSolve);
+        connect(edit, &QLineEdit::textChanged, edit, invalidateResult);
         m_edits[var.id] = edit;
+
+        QWidget* field = edit;
+        if (selectableUnit) {
+            auto* container = new QWidget;
+            auto* row = new QHBoxLayout(container);
+            row->setContentsMargins(0, 0, 0, 0);
+            row->setSpacing(8);
+            row->addWidget(edit, 1);
+
+            auto* selector = new QComboBox(container);
+            selector->setObjectName("solverUnitSelector");
+            selector->setProperty("variableId", QString::fromStdString(var.id));
+            selector->setLayoutDirection(Qt::LeftToRight);         // unit symbols stay LTR in the Arabic interface
+            selector->setMinimumWidth(88);
+            const QString unitCaption = QStringLiteral("Unit for %1").arg(QString::fromStdString(var.name));
+            selector->setToolTip(unitCaption);
+            selector->setProperty("accessibleNameSourceKey", unitCaption);
+            selector->setAccessibleName(LanguageManager::instance().text(unitCaption));
+            // Qt reports a combo box's own Name differently on Linux and Windows. A real buddy
+            // relation gives assistive technology the field caption on both; the label itself need
+            // not be painted beside the unit symbol the student already sees.
+            auto* unitLabel = new QLabel(unitCaption, container);
+            unitLabel->setObjectName("solverUnitLabel");
+            unitLabel->setBuddy(selector);
+            unitLabel->hide();
+            for (const std::string& choice : unitChoices) {
+                const QString symbol = QString::fromStdString(choice);
+                const int index = selector->count();
+                selector->addItem(symbol, symbol);
+                // Scientific symbols are not prose: "m" and "rad" must not enter the word fallback.
+                LanguageManager::instance().setUserContent(selector, index);
+            }
+            const int declared = selector->findData(QString::fromStdString(unit));
+            selector->setCurrentIndex(declared >= 0 ? declared : 0);
+            connect(selector, &QComboBox::currentIndexChanged, edit,
+                    [this, edit, selector, nameKey, spokenUnit, invalidateResult] {
+                        const QString symbol = spokenUnit(selector->currentData().toString());
+                        // LanguageManager appends accessibleUnitText *after* translating the source
+                        // key; never concatenate the unit into that key itself.
+                        edit->setProperty("accessibleUnitText", symbol);
+                        edit->setAccessibleName(LanguageManager::instance().text(nameKey) +
+                                                QStringLiteral(" · ") + symbol);
+                        invalidateResult();
+                    });
+            m_units[var.id] = selector;
+            row->addWidget(selector);
+            field = container;
+        }
 
         // Keep the source markup tokenized so inline semantic colors can follow theme changes
         // without rebuilding the form or discarding the user's inputs/result.
@@ -402,7 +468,7 @@ void SolverPage::showFormula(const Formula& formula) {
             ? " <span style='color:@metadata@;font-size:8pt;'>(optional)</span>"
             : " <span style='color:@error@;font-size:8pt;'>(required)</span>";
         QString unitChip;
-        if (!unit.empty()) {
+        if (!selectableUnit && !unit.empty()) {
             unitChip = QString(" <span style='color:@aqua@;font-size:8pt;'>[<bdi dir='ltr'>")
                        + QString::fromStdString(unit).toHtmlEscaped() + "</bdi>]</span>";
         }
@@ -419,7 +485,8 @@ void SolverPage::showFormula(const Formula& formula) {
         label->setProperty("formulaLabelTemplate", labelTemplate);
         label->setTextFormat(Qt::RichText);
         label->setToolTip(variableToolTip(var));
-        m_form->addRow(label, edit);
+        label->setBuddy(edit);
+        m_form->addRow(label, field);
     }
     setStatus("", "");
     m_answer->hide();
@@ -438,8 +505,10 @@ void SolverPage::onSolve() {
     if (!m_current) return;
     std::map<std::string, std::string> inputs;
     for (const auto& [id, edit] : m_edits) inputs[id] = edit->text().toStdString();
+    std::map<std::string, std::string> units;
+    for (const auto& [id, selector] : m_units) units[id] = selector->currentData().toString().toStdString();
 
-    const SolveResult r = m_solver->solve(*m_current, inputs);
+    const SolveResult r = m_solver->solve(*m_current, inputs, units);
     m_answer->hide();
     if (!r.ok) {
         // Both are catalog keys: the solver's own sentence and the formula's hint ("the hole is

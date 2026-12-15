@@ -44,7 +44,7 @@ std::optional<double> convert(const std::string& unitIn) {
     // U+03BC GREEK SMALL LETTER MU, which the on-screen keypad inserts. They are indistinguishable on
     // screen, and one of them silently reading as 1 turns 500 µm into 500 m.
     static const std::map<std::string, double> prefix = {{"p", 1e-12}, {"n", 1e-9}, {"µ", 1e-6}, {"u", 1e-6}, {"μ", 1e-6}, {"m", 1e-3}, {"c", 1e-2},
-                                                          {"k", 1e3}, {"M", 1e6}, {"G", 1e9}};
+                                                          {"k", 1e3}, {"M", 1e6}, {"G", 1e9}, {"T", 1e12}};
     // The prefix in front of `base`, if that is what `unit` is. Prefixes are one character or, for the
     // two mu spellings, two bytes, so this compares whole strings and never a single byte.
     const auto prefixed = [&](const std::string& unitText, const std::string& base) -> std::optional<double> {
@@ -63,6 +63,14 @@ std::optional<double> convert(const std::string& unitIn) {
     if (unit.size() > 1 && unit.back() == 'g')
         if (const auto factor = prefixed(unit, "g")) return *factor * kGram;
 
+    // A prefix on a compound applies to its numerator: km/s, pF/m and kV/m are the familiar
+    // spellings, not new dimensions. Reciprocal length is handled above (its prefix follows "1/"),
+    // so accepting "k1/m" here would only invent a spelling nobody writes.
+    for (const char* compound : siCompounds) {
+        if (std::string(compound) == "1/m") continue;
+        if (const auto factor = prefixed(unit, compound)) return factor;
+    }
+
     for (const char* base : bases)
         if (unit == base) return 1.0;
     for (const char* base : bases)
@@ -73,5 +81,25 @@ std::optional<double> convert(const std::string& unitIn) {
 } // namespace
 
 std::optional<double> toSI(const std::string& unit) { return convert(unit); }
+
+std::vector<std::string> choicesFor(const std::string& unit) {
+    // Keep the declared spelling first: SolverPage selects it when a formula opens, and a formula
+    // written against W/m2 does not have its label silently changed to W/m² (or the reverse).
+    if (unit == "m") return {"m", "cm", "mm", "µm", "nm", "km"};
+    if (unit == "deg") return {"deg", "rad"};
+    if (unit == "°") return {"°", "deg", "rad"};
+    if (unit == "rad") return {"rad", "deg"};
+    if (unit == "D") return {"D", "1/m", "1/cm"};
+    if (unit == "1/m") return {"1/m", "1/cm", "1/mm"};
+    if (unit == "m/s") return {"m/s", "km/s", "cm/s", "mm/s"};
+    if (unit == "Hz") return {"Hz", "kHz", "MHz", "GHz", "THz"};
+    if (unit == "T") return {"T", "mT", "µT", "nT"};
+    if (unit == "F/m") return {"F/m", "mF/m", "µF/m", "nF/m", "pF/m"};
+    if (unit == "H/m") return {"H/m", "mH/m", "µH/m", "nH/m"};
+    if (unit == "V/m") return {"V/m", "mV/m", "kV/m", "MV/m"};
+    if (unit == "W/m²") return {"W/m²", "kW/m²", "mW/m²", "µW/m²", "nW/m²"};
+    if (unit == "W/m2") return {"W/m2", "kW/m2", "mW/m2", "µW/m2", "nW/m2"};
+    return {};
+}
 
 } // namespace phy104::Units

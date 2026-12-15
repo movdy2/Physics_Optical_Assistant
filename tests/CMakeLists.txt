@@ -39,12 +39,10 @@ if(PHY104_LUA_EXECUTABLE)
              COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_sqlite_meta_reader.lua"
                      --root "${CMAKE_SOURCE_DIR}")
 
-    # Every unit string the content database ships must be one `phy104::Units::toSI` converts. It
-    # returns nothing for a spelling it does not know, and the one caller multiplies by
-    # `toSI(...).value_or(1.0)` - so an unknown word converts as 1 and reports the typed value. That
-    # is right for every SI spelling here, which is what kept the bug invisible: seven of the
-    # fourteen strings fell back before it was found. `tests/test_core.cpp` pins the list it knows;
-    # this reads the list out of the database, so a new row fails on the day it lands.
+    # Every unit string the content database ships must be one `phy104::Units::toSI` converts (or
+    # the named optics-only D exception). A former `value_or(1.0)` made unknown SI-looking words
+    # silently convert as 1; Equation Lab now caches validated factors, while this reads the live
+    # database so a new spelling still fails on the day it lands rather than drifting from the table.
     add_test(NAME shipped_units_tests
              COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_shipped_units.lua"
                      --root "${CMAKE_SOURCE_DIR}")
