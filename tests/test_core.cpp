@@ -245,6 +245,10 @@ int main() {
     auto fr = solver.solve(*engine.findById("fringe"),                       // direct substitution + units
                            {{"deltaY",""},{"lambda","550*nm"},{"R","2"},{"d","0.5*mm"}});
     CHECK(fr.ok && near(fr.value, 0.0022, 1e-9));
+    // Expressions such as 550*nm evaluate to metres; a plain value is already in the field's unit.
+    const auto frInMetres = solver.solve(*engine.findById("fringe"),
+                                        {{"deltaY",""},{"lambda","0.00000055"},{"R","2"},{"d","0.0005"}});
+    CHECK(frInMetres.ok && fr.ok && near(frInMetres.value, fr.value, 1e-12));
 
     const Formula& lens = *engine.findById("lens");
     auto sp = solver.solve(lens, {{"s","30"},{"sp",""},{"f","10"}});
@@ -600,6 +604,15 @@ int main() {
         // spelling the converter did not know.
         CHECK(Units::toSI("1/m").value_or(-1) == 1.0);
         CHECK(Units::toSI("1/cm").value_or(-1) == 100.0);
+        CHECK(Units::toSI("1/mm").value_or(-1) == 1000.0);
+        CHECK(Units::toSI("1/µm").value_or(-1) == 1e6 && Units::toSI("1/μm").value_or(-1) == 1e6);
+        CHECK(near(Units::toSI("1/km").value_or(-1), 1e-3, 1e-15));
+        CHECK(!Units::toSI("1/").has_value() && !Units::toSI("1/ ").has_value());
+        CHECK(!Units::toSI("1/s").has_value() && !Units::toSI("1/kg").has_value());
+        CHECK(!Units::toSI("1/1/cm").has_value() && !Units::toSI("1/ cm").has_value());
+        std::string nested;
+        for (int i = 0; i < 50000; ++i) nested += "1/";
+        CHECK(!Units::toSI(nested + "m").has_value());
         CHECK(Units::toSI("m/s").value_or(-1) == 1.0 && Units::toSI("J·s").value_or(-1) == 1.0);
         CHECK(Units::toSI("V/m").value_or(-1) == 1.0 && Units::toSI("F/m").value_or(-1) == 1.0);
         CHECK(Units::toSI("H/m").value_or(-1) == 1.0);
@@ -2154,6 +2167,28 @@ int main() {
                                                             {{"nY", 1.84}, {"nR", 1.38}, {"Vd", 42.0}},
                                                             SearchDomain::General);
         CHECK(besidePoleResult.ok && std::fabs(besidePoleResult.value - 1.40) < 1e-6);
+    }
+
+    // Grid-point roots do not have to change sign, and roots much smaller than one must not
+    // be merged merely because their absolute distance is less than 1e-9.
+    {
+        const auto zero = EquationSolver::solve("x^2", "0", "x", {}, SearchDomain::General);
+        CHECK(zero.ok && zero.value == 0.0 && zero.others.empty());
+        const auto gridPoint = EquationSolver::solve("(x-1)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(gridPoint.ok && gridPoint.value == 1.0);
+        const auto small = EquationSolver::solve("x^2", "1e-20", "x", {}, SearchDomain::General);
+        CHECK(small.ok && std::fabs(small.value - 1e-10) < 1e-18);
+        CHECK(small.others.size() == 1 && std::fabs(small.others[0] + 1e-10) < 1e-18);
+        const auto tangent = EquationSolver::solve("(x-1.13)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(tangent.ok && std::fabs(tangent.value - 1.13) < 1e-12);
+        const auto negativeTangent = EquationSolver::solve("(x+1.13)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(negativeTangent.ok && std::fabs(negativeTangent.value + 1.13) < 1e-12);
+        const auto nearMiss = EquationSolver::solve("(x-1.13)^2+1e-12", "0", "x", {}, SearchDomain::General);
+        CHECK(!nearMiss.ok);
+        const auto pole = EquationSolver::solve("1/x", "0", "x", {}, SearchDomain::General);
+        CHECK(!pole.ok);
+        const auto squaredPole = EquationSolver::solve("1/(x-1.13)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(!squaredPole.ok);
     }
 
     if (g_failures == 0) std::cout << "All core tests passed\n";
