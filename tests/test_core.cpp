@@ -92,6 +92,58 @@ int main() {
     CHECK(near(ExpressionEvaluator::evaluate("3e8"), 3e8, 1));
     CHECK(near(ExpressionEvaluator::evaluate("550*nm"), 5.5e-7, 1e-12));
     CHECK(near(ExpressionEvaluator::evaluate("n*2", {{"n", 1.5}}), 3));
+
+    // ---------- opt-in derivatives for numerical root polishing ----------
+    {
+        const double x = 0.7, h = 5e-5;
+        const VariableMap vars{{"x", x}}, left{{"x", x - h}}, right{{"x", x + h}};
+        for (const char* expression : {
+                 "sin(x)", "cos(x)", "tan(x)", "sec(x)", "csc(x)", "cot(x)",
+                 "asin(x)", "acos(x)", "atan(x)", "sqrt(x)", "abs(x)", "(-x)^2",
+                 "ln(x)", "log(x)", "sinh(x)", "cosh(x)", "tanh(x)", "exp(x)",
+                 "x^2", "2^x", "x^x", "x^(x^2)", "2^(x^2)",
+                 "exp(x)/(1+x^2)+sqrt(x)+ln(x)+atan(x)"}) {
+            const auto d = ExpressionEvaluator::evaluateWithDerivatives(expression, vars, "x");
+            const double f = ExpressionEvaluator::evaluate(expression, vars);
+            const double fl = ExpressionEvaluator::evaluate(expression, left);
+            const double fr = ExpressionEvaluator::evaluate(expression, right);
+            const double first = (fr - fl) / (2.0 * h);
+            const double second = (fr - 2.0 * f + fl) / (h * h);
+            CHECK(d.value == f);                    // the opt-in path must not change evaluation
+            CHECK(near(d.first, first, 2e-7 * std::max(1.0, std::fabs(first))));
+            CHECK(near(d.second, second, 2e-5 * std::max(1.0, std::fabs(second))));
+            CHECK(std::isfinite(d.roundoff) && d.roundoff >= 0.0 && d.roundoff < 1e-12);
+        }
+        // Exponents with their own non-zero second derivative need the full b'' term, not b'.
+        const auto power = ExpressionEvaluator::evaluateWithDerivatives("2^(x^2)", vars, "x");
+        const double log2 = std::log(2.0), powerValue = std::pow(2.0, x * x);
+        CHECK(near(power.first, powerValue * 2.0 * x * log2, 1e-14));
+        CHECK(near(power.second, powerValue * ((2.0 * x * log2) * (2.0 * x * log2) + 2.0 * log2), 1e-14));
+        const auto zeroth = ExpressionEvaluator::evaluateWithDerivatives("x^0", {{"x", 1e-300}}, "x");
+        CHECK(zeroth.value == 1.0 && zeroth.first == 0.0 && zeroth.second == 0.0 &&
+              std::isfinite(zeroth.roundoff));
+
+        // Exact degree-mode values keep their non-zero slopes (sin(180 deg) is zero, its slope is not).
+        const double radiansPerDegree = std::numbers::pi / 180.0;
+        const auto sin180 = ExpressionEvaluator::evaluateWithDerivatives("sin(x)", {{"x", 180.0}}, "x",
+                                                                        AngleUnit::Degrees);
+        CHECK(sin180.value == 0.0 && near(sin180.first, -radiansPerDegree, 1e-16) && sin180.second == 0.0);
+        const auto cos90 = ExpressionEvaluator::evaluateWithDerivatives("cos(x)", {{"x", 90.0}}, "x",
+                                                                       AngleUnit::Degrees);
+        CHECK(cos90.value == 0.0 && near(cos90.first, -radiansPerDegree, 1e-16) && cos90.second == 0.0);
+        const auto asinDegrees = ExpressionEvaluator::evaluateWithDerivatives("asin(x)", {{"x", 0.5}}, "x",
+                                                                             AngleUnit::Degrees);
+        CHECK(near(asinDegrees.value, 30.0, 1e-14));
+        CHECK(near(asinDegrees.first, (1.0 / radiansPerDegree) / std::sqrt(0.75), 1e-12));
+
+        // Exact step inputs carry no invented uncertainty; an uncertain input at a jump does.
+        for (const char* expression : {"floor(x)", "ceil(x)", "round(x)", "sgn(x)"}) {
+            const auto step = ExpressionEvaluator::evaluateWithDerivatives(expression, {{"x", 1.0}}, "x");
+            CHECK(step.first == 0.0 && step.second == 0.0 && step.roundoff == 0.0);
+        }
+        CHECK(ExpressionEvaluator::evaluateWithDerivatives("floor(x/3)", {{"x", 3.0}}, "x").roundoff >= 1.0);
+        CHECK(!std::isfinite(ExpressionEvaluator::evaluateWithDerivatives("sqrt(x)", {{"x", 0.0}}, "x").roundoff));
+    }
     for (const char* bad : {"2+", "(3", "5/0", "foo(2)", "2 3", "", "x+1"}) {
         bool threw = false;
         try { ExpressionEvaluator::evaluate(bad); } catch (const std::exception&) { threw = true; }
@@ -166,6 +218,9 @@ int main() {
         CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "sin(", "0", ")")); }));
         CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "-", "1", "")); }));
         CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "2^", "2", "")); }));
+        CHECK(depthError("Expression", [&] {
+            ExpressionEvaluator::evaluateWithDerivatives(repeat(huge, "sin(", "x", ")"), {{"x", 0.5}}, "x");
+        }));
         // the cap itself: one call plus kMaxParseDepth - 1 parentheses is the deepest accepted input
         CHECK(near(ExpressionEvaluator::evaluate(repeat(kMaxParseDepth - 1, "(", "1", ")")), 1.0, 1e-12));
         CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(kMaxParseDepth, "(", "1", ")")); }));
@@ -2189,6 +2244,88 @@ int main() {
         CHECK(!pole.ok);
         const auto squaredPole = EquationSolver::solve("1/(x-1.13)^2", "0", "x", {}, SearchDomain::General);
         CHECK(!squaredPole.ok);
+    }
+
+    // Even-multiplicity roots need not land on a sample or evaluate to an exact zero. They must
+    // still be found beside ordinary roots, without confusing a small positive minimum for zero.
+    {
+        const auto rootsOf = [](const RootResult& result) {
+            std::vector<double> roots;
+            if (result.ok) {
+                roots.push_back(result.value);
+                roots.insert(roots.end(), result.others.begin(), result.others.end());
+                std::sort(roots.begin(), roots.end());
+            }
+            return roots;
+        };
+        const auto checkRoots = [&](const RootResult& result, const std::vector<double>& expected,
+                                    double tolerance) {
+            const auto actual = rootsOf(result);
+            CHECK(actual.size() == expected.size());
+            if (actual.size() != expected.size()) return;
+            for (std::size_t i = 0; i < expected.size(); ++i)
+                CHECK(std::fabs(actual[i] - expected[i]) <= tolerance * std::max(1.0, std::fabs(expected[i])));
+        };
+        const double pi = std::numbers::pi;
+        const double root2 = std::sqrt(2.0);
+
+        const auto irrational = EquationSolver::solve("(x^2-2)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(irrational.ok && irrational.value > 0.0);
+        checkRoots(irrational, {-root2, root2}, 1e-14);
+
+        const auto negativeTangent = EquationSolver::solve("2-(x^2-2)^2", "2", "x", {}, SearchDomain::General);
+        checkRoots(negativeTangent, {-root2, root2}, 1e-14);
+
+        const auto scaled = EquationSolver::solve("1e100*(x^2-2)^2", "0", "x", {}, SearchDomain::General);
+        checkRoots(scaled, {-root2, root2}, 1e-14);
+        const auto fourthOrder = EquationSolver::solve("(x^2-2)^4", "0", "x", {}, SearchDomain::General);
+        checkRoots(fourthOrder, {-root2, root2}, 1e-14);
+
+        const auto mixed = EquationSolver::solve("(x+3)*(x^2-2)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(mixed.ok && std::fabs(mixed.value - root2) < 1e-14);  // smallest positive is preferred
+        checkRoots(mixed, {-3.0, -root2, root2}, 1e-14);
+
+        const auto mixedExact = EquationSolver::solve("(x-4)*(x-1.13)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(mixedExact.ok && std::fabs(mixedExact.value - 1.13) < 1e-14);
+        checkRoots(mixedExact, {1.13, 4.0}, 1e-14);
+
+        // Samples 100 and 101 of the Angle grid have exactly equal residuals for this midpoint:
+        // the sampled minimum is a two-point plateau, not a strict three-point minimum.
+        const double gridA = pi * 100.0 / 3600.0;
+        const double gridB = pi * 101.0 / 3600.0;
+        const double plateauRoot = gridA + 0.5 * (gridB - gridA);
+        CHECK(plateauRoot != gridA && plateauRoot != gridB);
+        CHECK((gridA - plateauRoot) * (gridA - plateauRoot) ==
+              (gridB - plateauRoot) * (gridB - plateauRoot));
+        const auto plateau = EquationSolver::solve("(x-r)^2", "0", "x", {{"r", plateauRoot}},
+                                                  SearchDomain::Angle);
+        checkRoots(plateau, {plateauRoot}, 1e-14);
+
+        const auto angleTangent = EquationSolver::solve("cos(x)^2", "0", "x", {}, SearchDomain::Angle);
+        checkRoots(angleTangent, {pi / 2.0}, 1e-14);
+
+        const auto phaseTangents = EquationSolver::solve("sin(x)^2", "0", "x", {}, SearchDomain::Phase);
+        CHECK(phaseTangents.ok && std::fabs(phaseTangents.value - pi) < 1e-14);
+        checkRoots(phaseTangents, {0.0, pi, 2.0 * pi, 3.0 * pi, 4.0 * pi}, 1e-14);
+        const auto tangentsBesidePoles = EquationSolver::solve("tan(x)^2", "0", "x", {}, SearchDomain::Phase);
+        checkRoots(tangentsBesidePoles, {0.0, pi, 2.0 * pi, 3.0 * pi, 4.0 * pi}, 1e-14);
+
+        // Cancellation in lhs-rhs produces tiny sign flips around this exact quadratic tangent.
+        // They are one root, not a cluster of distinct solutions.
+        const auto offset = EquationSolver::solve("x^2+1.5625", "2.5*x", "x", {}, SearchDomain::General);
+        CHECK(offset.ok && std::fabs(offset.value - 1.25) < 1e-14);
+        CHECK(offset.others.empty());
+
+        CHECK(!EquationSolver::solve("(x^2-2)^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
+        CHECK(!EquationSolver::solve("1e100*((x^2-2)^2+1e-12)", "0", "x", {}, SearchDomain::General).ok);
+        CHECK(!EquationSolver::solve("sin(x)^2+1e-20", "0", "x", {}, SearchDomain::Phase).ok);
+        CHECK(!EquationSolver::solve("x^2+1", "2*x-1e-12", "x", {}, SearchDomain::General).ok);
+        CHECK(!EquationSolver::solve("sqrt((x-1.13)^2+1e-12)", "0", "x", {}, SearchDomain::General).ok);
+        // A one-ulp location allowance must not cancel a near miss at large arguments, and an
+        // ill-conditioned inner expression must not make an arbitrary aliased sample look like zero.
+        CHECK(!EquationSolver::solve("sin(x)^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
+        CHECK(!EquationSolver::solve("sin(1/x)^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
+        CHECK(!EquationSolver::solve("cos(exp(-x))^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
     }
 
     if (g_failures == 0) std::cout << "All core tests passed\n";
