@@ -113,8 +113,15 @@ deliberately narrow: it proves the line is there and names the symbol, not that 
 it is true. A file the prose says was deleted is exempt, because that is a statement about history
 rather than a broken reference, and that exemption is judged on the prose alone - the citation
 itself is removed before the history words are looked for, so a file named `Gone.cpp` cannot
-excuse its own absence. It is skipped when configure finds no Lua, so a machine without one still
-builds and tests rather than failing for a documentation check.
+excuse its own absence. An ordered enumeration is checked one symbol per line in reading order:
+for example, the guard checks `GratingInput`, `SingleSlitInput` and `PolarizationInput`
+(`src/core/WaveExperiments.h:103, 111, 125`) against their three respective declarations. Commas,
+`and`, `or` and `&` join a group; several symbols may share one cited line, while one symbol may
+cite extra context lines whose ranges are checked without inventing extra symbol claims. Any
+other symbol/line count mismatch or malformed list is an error, not a partial check. Qualified
+C++ names such as `Namespace::symbol` are recognized too. The guard is skipped when configure
+finds no Lua, so a machine without one still builds and tests rather than failing for a
+documentation check.
 
 `commit_citation_tests` adds the history half with `--commits`. A single-backticked bare 7-40
 character lowercase hex string is a commit citation; other hex literals carry a qualifier such as
@@ -124,8 +131,9 @@ character lowercase hex string is a commit citation; other hex literals carry a 
 an unfetched commit nonexistent. The Linux Qt 6 job fetches full history and runs the same check
 before compiling, so its green run rejects an unknown or ambiguous ID. Reachability is all
 this proves; a reviewer still has to inspect whether the commit supports the sentence that cites it.
-`citation_guard_tests` covers the grammar, ambiguous and unknown prefixes, malformed git output and
-shallow responses on Lua 5.1 through 5.4.
+`citation_guard_tests` covers ordered groups, shared and context lines, mismatched and malformed
+lists, inherited targets, qualified C++ names, the commit grammar, ambiguous and unknown prefixes,
+and malformed git or shallow responses on Lua 5.1 through 5.4.
 
 ## 3. Findings
 
