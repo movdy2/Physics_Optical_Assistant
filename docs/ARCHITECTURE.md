@@ -250,8 +250,10 @@ Worth recording so a later refactor does not break them:
   widgets by id, and `tests/experiment_state_keys.txt` audits it.
 - **Theme adaptation is derived, not authored.** Palettes ship as published; the contrast
   fixes are computed in `loadThemeData()` so a palette author's colours are never edited.
-- **Packaging is out of tree.** `packaging/` holds the Arch PKGBUILD, AppImage and Windows
-  installer recipes; the CMake project knows nothing about them.
+- **Packaging recipes live in `packaging/`, not in the build logic.** The Arch PKGBUILD, Flatpak
+  manifest, Nix flake and Windows installer are read by their own tools; the one recipe the CMake
+  project includes is `packaging/debian/CPack.cmake`, on Linux GUI builds only, so `cpack -G DEB`
+  produces the Debian package from the same install rules.
 
 ## Appendix: measuring the claims
 

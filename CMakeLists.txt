@@ -164,3 +164,12 @@ if(PHY104_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+# Debian/Ubuntu package: `cpack -G DEB` from the build directory. The settings live under
+# packaging/ with the other recipes; CPack packages what the install rules above install. Only the
+# GUI build is packaged, and only on Linux: the Windows installer and AppImage have their own
+# recipes in packaging/windows and .github/workflows/package.yml.
+if(UNIX AND NOT APPLE AND PHY104_BUILD_GUI)
+    include(${CMAKE_SOURCE_DIR}/packaging/debian/CPack.cmake)
+    include(CPack)
+endif()
