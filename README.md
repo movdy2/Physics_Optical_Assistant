@@ -38,6 +38,8 @@
 
 See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v4.0.0) for release notes, downloads, and the generated SHA-256 manifest. Verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
 
+A Debian package for Ubuntu 24.04 (x86_64), `phy104-optical-assistant_<version>-1_amd64.deb`, is built and published from the next tagged release onward; it is not among the v4.0.0 files above. It uses Ubuntu's Qt 6 rather than bundling Qt, so it is tied to the release it was built on (see [`packaging/README.md`](packaging/README.md)).
+
 **Updates are manual:** the app does not check for updates or download them in the background. When you decide to update, download and install the full package for your platform from the release page. No update data is used unless you choose to download a release.
 
 ### Installation
@@ -55,6 +57,13 @@ See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistan
 
   ```sh
   sudo pacman -S --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon
+  ```
+
+- **Linux (Ubuntu 24.04, `.deb`):** releases from the next tag onward also publish a Debian package (x86_64) that installs the application into `/usr/bin` and fetches its Qt 6 dependencies from Ubuntu's archive:
+
+  ```sh
+  sudo apt-get install ./phy104-optical-assistant_<version>-1_amd64.deb
+  PHY104OpticalAssistant
   ```
 
 - **Nix:** build or run from the repository root using the flake in `packaging/nix/`:
@@ -79,6 +88,7 @@ See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistan
 - The Windows installer is unsigned; Microsoft Defender SmartScreen may show a warning. Check its published SHA-256 before running it.
 - Prebuilt downloads currently target x86_64 Windows and Linux only.
 - On some Linux distributions, the AppImage may need FUSE 2 or host runtime libraries; see the installation notes above.
+- The Debian package is built against Ubuntu 24.04's Qt 6 and names that release's library packages; other Debian or Ubuntu releases should use the AppImage or build from source.
 
 ## Screenshots
 
@@ -121,6 +131,14 @@ ctest --test-dir build --output-on-failure
 
 For a Windows build, configure CMake with a Qt 6 MSVC installation, for example `-DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64`. To build and test only the Qt-free core, configure with `-DPHY104_BUILD_GUI=OFF`.
 
+On Linux the same build directory can produce the Debian/Ubuntu package with CPack, which needs `dpkg-dev` and `file` beside the Qt packages (on Ubuntu: `sudo apt-get install dpkg-dev file`):
+
+```sh
+cpack --config build/CPackConfig.cmake -G DEB -B build/cpack
+```
+
+See [`packaging/README.md`](packaging/README.md) for what the package installs and how it is versioned.
+
 To capture screenshots after building, run:
 
 ```sh
@@ -158,7 +176,7 @@ Every tool in `tools/` is Lua and uses the standard library alone. `tools/read_s
 - `src/data/` — the SQLite stores for the bundled course content and the user data, and the read-only importers of the legacy JSON files
 - `data/` — `content.sqlite3`: the built-in study and experiment course content, the bundled themes, the Arabic catalog and the release metadata (read-only)
 - `assets/` — diagrams, bundled fonts, and icons
-- `packaging/` — Windows installer, Nix, Arch PKGBUILD and build script, and Flatpak definitions
+- `packaging/` — Windows installer, Nix, Arch PKGBUILD and build script, Flatpak definitions, and the CPack settings for the Debian/Ubuntu package
 - `tools/` — the repository tools: diagram generation and verification, the screenshot comparison, and the CI warning annotator (all Lua)
 - `tests/` — core, data, UI, and interaction tests, plus `test_layering` which enforces the boundaries above
 - `docs/` — architecture, content, user-data and packaging-reference notes, the palette rules

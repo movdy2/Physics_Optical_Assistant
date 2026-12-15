@@ -19,6 +19,48 @@ packaging/aur/build.sh
 
 Run the app with `./build/src/PHY104OpticalAssistant` afterwards.
 
+## Debian and Ubuntu package (`.deb`)
+
+`debian/CPack.cmake` holds the CPack settings and the top-level `CMakeLists.txt` includes them on
+Linux, so a release build produces the package with CPack itself:
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPHY104_BUILD_TESTS=OFF
+cmake --build build --parallel
+cpack --config build/CPackConfig.cmake -G DEB -B build/cpack
+sudo apt-get install ./build/cpack/phy104-optical-assistant_4.0.0-1_amd64.deb
+```
+
+The package uses the distribution's Qt 6, the way the Arch recipe uses `qt6-base`, rather than
+bundling Qt the way the AppImage does. The executable links `libQt6Core`, `libQt6Gui`,
+`libQt6Widgets`, `libQt6PrintSupport`, `libQt6Svg` and `libQt6Sql`, and `dpkg-shlibdeps` turns those
+into the `Depends` on the packages that ship them. On the Ubuntu 24.04 release the workflow builds
+on those are `libqt6core6t64`, `libqt6gui6t64`, `libqt6widgets6t64`, `libqt6printsupport6t64`,
+`libqt6sql6t64` and `libqt6svg6`, with the C/C++ runtime (`libc6`, `libstdc++6`, `libgcc-s1`). That
+ties the package to the release it is built on: the t64 names exist only where that transition has
+happened, so it is for Ubuntu 24.04 and the releases that share its package names.
+`dpkg-shlibdeps` needs the build machine's packages installed and the `file` utility, which is why
+the CI job installs `dpkg-dev file` and reads the built binary with `readelf`.
+
+`libqt6sql6-sqlite` is the one dependency declared by hand. The driver is loaded at run time
+(`QSqlDatabase::addDatabase("QSQLITE")`), so there is no ELF reference for `dpkg-shlibdeps` to find;
+without the package, which ships `sqldrivers/libqsqlite.so`, the application stops at start-up.
+CPack appends the discovered dependencies to that one.
+
+The package installs what the CMake install rules declare: `/usr/bin/PHY104OpticalAssistant` with
+`/usr/bin/data/content.sqlite3` beside it (the application resolves its database from the executable
+directory), the desktop entry at
+`/usr/share/applications/io.github.movdy2.PhysicsOpticalAssistant.desktop` and the icon at
+`/usr/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg`. The executable is stripped.
+Those four paths are the whole package - CPack's DEB generator adds no `/usr/share/doc` entry or man
+page - and the project's GPL-3.0-only licence is the repository's `LICENSE`.
+
+The version is the project version - the `version` row of `data/content.sqlite3` - with Debian
+revision `-1`, so a release ships as `4.0.0-1`. A build that is not a tag appends a pre-release
+stamp to the upstream part (`-DPHY104_DEB_VERSION_STAMP="~dev.<sha7>"`), giving `4.0.0~dev.<sha7>-1`,
+which sorts before `4.0.0-1`. The `dev-<sha7>` string the AppImage and Windows file names carry
+cannot be a Debian upstream version, which must start with a digit.
+
 ## Flatpak
 
 The manifest at `flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml` builds the checked-out source with the KDE Qt 6.8 runtime. Install the Flathub runtime/SDK first, then build and install locally:
@@ -49,6 +91,7 @@ link it - so the module cleans itself out of the final image.
 | --- | --- | --- |
 | Arch PKGBUILD | Yes, in an Arch container | Yes: installed and launched with the offscreen platform |
 | Linux AppImage | Yes | Yes, on Arch |
+| Debian/Ubuntu `.deb` | Yes, on `ubuntu-24.04` against the distribution's Qt 6 | Yes: installed with `apt`, then launched with the offscreen platform |
 | Windows installer and portable ZIP | Yes | Yes: the application and its tests run |
 
 Flatpak and Nix are maintained here and are **not** built by CI. A manifest that stops configuring -
@@ -57,7 +100,7 @@ build. Treat a change to either as needing a local `flatpak-builder` or `nix bui
 
 ## Qt Sql and the SQLite driver
 
-The application keeps its user data in a SQLite database (see [`docs/USER_DATA.md`](../../docs/USER_DATA.md))
+The application keeps its user data in a SQLite database (see [`docs/USER_DATA.md`](../docs/USER_DATA.md))
 and links Qt's `Sql` module, so every package needs Qt Sql and the `qsqlite` driver plugin beside
 the executable:
 
@@ -65,13 +108,22 @@ the executable:
 | --- | --- |
 | Windows installer and portable ZIP | `windeployqt --sql` copies `Qt6Sql.dll` and `sqldrivers/qsqlite.dll` into the staged folder, which the installer packs as it is. |
 | Linux AppImage | The workflow installs `libqt6sql6-sqlite` and bundles the `sql` module together with `sqldrivers/libqsqlite.so`. |
+| Debian/Ubuntu `.deb` | The package depends on `libqt6sql6-sqlite`, which ships `/usr/lib/x86_64-linux-gnu/qt6/plugins/sqldrivers/libqsqlite.so`; it is the one dependency in `packaging/debian/CPack.cmake` declared by hand, because the driver is loaded at run time. |
 | Arch PKGBUILD | `qt6-base` contains Qt Sql and `sqldrivers/libqsqlite.so`. |
 | Flatpak | The KDE `org.kde.Platform` 6.8 runtime contains both. |
 
 A package without the driver does not start: the application reports `Could not open the user-data
-database: …` instead of falling back to the old files. The Arch smoke test launches the installed
-package, so a missing driver fails the workflow.
+database: …` instead of falling back to the old files. The Arch and `.deb` smoke tests launch the
+installed package, so a missing driver fails the workflow; the `.deb` job also asserts that
+`libqt6sql6-sqlite` is in the package's `Depends`.
 
 ## Maintainer smoke tests
 
 The package workflow builds the PKGBUILD in an Arch Linux container, installs the package, launches the installed app with Qt's offscreen platform, and checks that it produces a dashboard screenshot. The existing AppImage is also smoke-tested on Arch.
+
+The `.deb` job does the same on Ubuntu 24.04: it builds the package with CPack, checks its control
+fields (`Package`, `Version` against the PKGBUILD's `pkgver` and the pre-release stamp, `Depends`
+holding `libqt6sql6-sqlite` and the `dpkg-shlibdeps` names) and its file list, installs it with
+`apt-get` so the declared dependencies are resolved from the release's own archive, then launches
+`/usr/bin/PHY104OpticalAssistant` offscreen and requires the Arabic dashboard screenshot. The
+package is then removed so the job leaves the runner as it found it.
