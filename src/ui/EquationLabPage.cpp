@@ -295,17 +295,13 @@ void EquationLabPage::evaluate() {
     m_parse->setText(QString("● Parsed · %1 variable%2 detected").arg(ids.size()).arg(ids.size() == 1 ? "" : "s"));
     m_parsedOk = true;
 
-    // A unit the table does not convert is refused, not multiplied by 1. Cache each validated factor
-    // so all three calculation paths below use the checked value directly: none can turn an unknown
-    // spelling into a factor of 1 through `value_or(1.0)`. That silent default once made
-    // `0.025 1/cm` report a 40 m focal length instead of 0.4 m.
+    // Resolve every unit once, including the output. Only these validated factors are used below;
+    // an unknown unit must never silently become a factor of one.
     std::map<std::string, double> unitFactors;
     for (const auto& id : ids) {
         const auto& state = m_values[id];
-        unitFactors[id] = 1.0;
-        if (state.unit.trimmed().isEmpty()) continue;
-        const auto factor = Units::toSI(state.unit.toStdString());
-        if (!factor) {
+        const auto scale = Units::toSI(state.unit.trimmed().isEmpty() ? "" : state.unit.toStdString());
+        if (!scale) {
             // The message is assembled from three pieces the catalog can translate on its own - the
             // sentence, the unit and the variable name - rather than from one interpolated string,
             // which is what the rest of this page does and what the Arabic walk can check.
@@ -318,7 +314,7 @@ void EquationLabPage::evaluate() {
             m_parsedOk = false;
             return;
         }
-        unitFactors[id] = *factor;
+        unitFactors.emplace(id, *scale);
     }
 
     try {
