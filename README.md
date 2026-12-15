@@ -30,16 +30,18 @@
 
 ## Version 5.0.0
 
-Version 5 adds spherical-surface refraction, draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. Check the [releases page](https://github.com/movdy2/Physics_Optical_Assistant/releases) for v5 availability and downloads; confirm the release tag before downloading. The v4 links below remain available unchanged.
+Version 5 adds spherical-surface refraction, draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. The v4 links below remain available unchanged.
 
-| Version 5 target | Where to obtain it |
+| Version 5 target | Download or recipe |
 |---|---|
-| Windows x64 installer `.exe` and portable ZIP | [Release downloads](https://github.com/movdy2/Physics_Optical_Assistant/releases) |
-| Linux x86_64 AppImage and Ubuntu 24.04 `.deb` | [Release downloads](https://github.com/movdy2/Physics_Optical_Assistant/releases) |
+| Windows x64 installer | [Setup `.exe`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe) |
+| Windows x64 portable | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip) |
+| Linux x86_64 | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage) |
+| Ubuntu 24.04 x86_64 | [Debian package](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/phy104-optical-assistant_5.0.0-1_amd64.deb) |
 | Arch Linux | [PKGBUILD source recipe](packaging/aur/PKGBUILD) |
 | Flatpak | [Manifest and build instructions](packaging/README.md#flatpak) |
 
-Build and verification steps for every target are in [packaging/README.md](packaging/README.md); v5 release notes are in [docs/releases/5.0.0.md](docs/releases/5.0.0.md). Once available, Ubuntu 24.04 users can install the downloaded package with `sudo apt-get install ./phy104-optical-assistant_5.0.0-1_amd64.deb`. The scientific and Arabic guides await independent review. Flatpak passed an offscreen CI build and launch check; real-desktop integration and Nix remain unverified.
+Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. Flatpak passed an offscreen CI build and launch check; real-desktop integration and Nix remain unverified.
 
 ## Download v4.0.0
 
@@ -51,7 +53,7 @@ Build and verification steps for every target are in [packaging/README.md](packa
 
 See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v4.0.0) for release notes, downloads, and the generated SHA-256 manifest. Verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
 
-A Debian package for Ubuntu 24.04 (x86_64), `phy104-optical-assistant_<version>-1_amd64.deb`, is built and published from the next tagged release onward; it is not among the v4.0.0 files above. It uses Ubuntu's Qt 6 rather than bundling Qt, so it is tied to the release it was built on (see [`packaging/README.md`](packaging/README.md)).
+The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.0 files above. It uses Ubuntu's Qt 6 rather than bundling Qt, so it is tied to the release it was built on (see [`packaging/README.md`](packaging/README.md)).
 
 **Updates are manual:** the app does not check for updates or download them in the background. When you decide to update, download and install the full package for your platform from the release page. No update data is used unless you choose to download a release.
 
@@ -62,8 +64,8 @@ A Debian package for Ubuntu 24.04 (x86_64), `phy104-optical-assistant_<version>-
 - **Linux:** download the AppImage, make it executable, and run it:
 
   ```sh
-  chmod +x PHY104OpticalAssistant-4.0.0-Linux-x86_64.AppImage
-  ./PHY104OpticalAssistant-4.0.0-Linux-x86_64.AppImage
+  chmod +x PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage
+  ./PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage
   ```
 
   The AppImage is smoke-tested on Arch Linux. For normal AppImage mounting on Arch, install FUSE 2 and the runtime libraries if needed:
@@ -72,10 +74,10 @@ A Debian package for Ubuntu 24.04 (x86_64), `phy104-optical-assistant_<version>-
   sudo pacman -S --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon
   ```
 
-- **Linux (Ubuntu 24.04, `.deb`):** releases from the next tag onward also publish a Debian package (x86_64) that installs the application into `/usr/bin` and fetches its Qt 6 dependencies from Ubuntu's archive:
+- **Linux (Ubuntu 24.04, `.deb`):** the v5 Debian package (x86_64) installs the application into `/usr/bin` and fetches its Qt 6 dependencies from Ubuntu's archive:
 
   ```sh
-  sudo apt-get install ./phy104-optical-assistant_<version>-1_amd64.deb
+  sudo apt-get install ./phy104-optical-assistant_5.0.0-1_amd64.deb
   PHY104OpticalAssistant
   ```
 
