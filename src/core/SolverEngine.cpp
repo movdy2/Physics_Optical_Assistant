@@ -4,6 +4,7 @@
 #include "EquationSolver.h"
 #include "ExpressionEvaluator.h"
 #include "LatexFormatter.h"
+#include "Units.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,7 @@ std::string trim(const std::string& s) {
     return s.substr(b, s.find_last_not_of(" \t") - b + 1);
 }
 bool isBlank(const std::string& s) { return s.find_first_not_of(" \t") == std::string::npos; }
+bool isDegreeUnit(const std::string& unit) { return unit == "deg" || unit == "°"; }
 
 bool contains(const std::vector<std::string>& v, const std::string& x) {
     return std::find(v.begin(), v.end(), x) != v.end();
@@ -68,19 +70,41 @@ std::string SolverEngine::substitute(const std::string& text,
 std::string SolverEngine::prepareInput(const std::string& text, const std::string& unit) const {
     std::string t = text;
     // "°" in a degree field is only decoration; elsewhere it means "× π/180".
-    replaceAll(t, "°", unit == "deg" ? "" : "*(pi/180)");
+    replaceAll(t, "°", isDegreeUnit(unit) ? "" : "*(pi/180)");
     for (const auto& [symbol, id] : m_aliases) replaceAll(t, symbol, id);
     return t;
 }
 
 SolveResult SolverEngine::solve(const Formula& formula,
-                                const std::map<std::string, std::string>& inputs) const {
+                                const std::map<std::string, std::string>& inputs,
+                                const std::map<std::string, std::string>& selectedUnits) const {
     SolveResult result;
     result.formulaText = formula.equation;
 
-    auto unitOf = [&](const Variable& v) {
+    auto declaredUnitOf = [&](const Variable& v) -> const std::string& {
         const auto it = formula.unitOverrides.find(v.id);
         return it != formula.unitOverrides.end() ? it->second : v.unit;
+    };
+    auto unitOf = [&](const Variable& v) -> const std::string& {
+        const auto selected = selectedUnits.find(v.id);
+        return selected != selectedUnits.end() ? selected->second : declaredUnitOf(v);
+    };
+    auto factorFor = [](const std::string& unit, const std::string& declared) -> std::optional<double> {
+        if (unit != declared) {
+            const auto choices = Units::choicesFor(declared);
+            if (std::find(choices.begin(), choices.end(), unit) == choices.end()) return std::nullopt;
+        }
+        // `Units` is used by free-text tools where D can also mean the debye, so it deliberately
+        // leaves D unresolved. In this content model a variable that declares D is optical power
+        // (see the variables table), where 1 D = 1 m^-1 is unambiguous. Do not accept D for every
+        // inverse-length variable: grating density, for example, is not measured in dioptres.
+        if (unit == "D" && declared == "D") return 1.0;
+        return Units::toSI(unit);
+    };
+    auto internalUnitOf = [](const std::string& declared) {
+        if (declared == "D") return std::string("1/m");
+        if (isDegreeUnit(declared)) return std::string("rad");
+        return declared;
     };
 
     // 1) split "lhs = rhs"
@@ -105,19 +129,37 @@ SolveResult SolverEngine::solve(const Formula& formula,
         return result;
     }
     const Variable& unknown = *unknowns.front();
-    const std::string unknownUnit = unitOf(unknown);
+    const std::string& unknownDeclaredUnit = declaredUnitOf(unknown);
+    const std::string& unknownUnit = unitOf(unknown);
     result.unknownId = unknown.id;
     result.unknownDisplay = unknown.display;
     result.unit = unknownUnit;
+    const auto invalidUnit = [](const std::string& unit, const std::string& display) {
+        return std::string("Invalid unit '") + unit + "' for " + display;
+    };
+    const auto unknownScale = factorFor(unknownUnit, unknownDeclaredUnit);
+    if (!unknownScale) {
+        result.error = invalidUnit(unknownUnit, unknown.display);
+        return result;
+    }
+    const SearchDomain domain = isDegreeUnit(unknownDeclaredUnit) ? SearchDomain::Angle
+                                : unknownDeclaredUnit == "rad"   ? SearchDomain::Phase
+                                                                  : SearchDomain::General;
 
-    // 3) parse known values (user units) and convert to internal units (radians)
+    // 3) parse known values in their selected units and convert to SI (angles to radians)
     VariableMap internal = m_constants;           // so equations may also use c, epsilon0 ... directly
-    std::map<std::string, std::string> shown;     // text used in the "Substitute" step
+    std::map<std::string, std::string> shown;     // SI text used in the "Substitute" step
     std::ostringstream knownText;
-    bool usesDegrees = unknownUnit == "deg";
+    bool usesDegrees = isDegreeUnit(unknownUnit);
     for (const auto& var : formula.variables) {
         if (&var == &unknown) continue;
-        const std::string unit = unitOf(var);
+        const std::string& declaredUnit = declaredUnitOf(var);
+        const std::string& unit = unitOf(var);
+        const auto scale = factorFor(unit, declaredUnit);
+        if (!scale) {
+            result.error = invalidUnit(unit, var.display);
+            return result;
+        }
         double userValue = 0.0;
         try {
             userValue = ExpressionEvaluator::evaluate(prepareInput(inputs.at(var.id), unit), m_constants);
@@ -127,14 +169,23 @@ SolveResult SolverEngine::solve(const Formula& formula,
             result.error = std::string("Invalid value for ") + var.display + std::string(" · ") + e.what();
             return result;
         }
-        internal[var.id] = (unit == "deg") ? userValue * kDegToRad : userValue;
-        usesDegrees = usesDegrees || unit == "deg";
+        internal[var.id] = userValue * *scale;
+        usesDegrees = usesDegrees || isDegreeUnit(unit);
 
-        std::string text = formatNumber(userValue);
-        if (unit == "deg") text += "°";
+        // Substitution is performed on the internal equation, so a field entered as 550 nm must
+        // put 5.5e-7 into that equation rather than 550. Degrees keep their degree sign as the
+        // human-readable spelling of the radian conversion used by the check below.
+        std::string text = isDegreeUnit(unit) ? formatNumber(userValue) + "°"
+                                              : formatNumber(internal[var.id]);
         shown[var.id] = (userValue < 0) ? std::string("(") + text + ")" : text;
         knownText << var.display << " = " << formatNumber(userValue);
-        if (!unit.empty()) knownText << ' ' << unit;
+        if (isDegreeUnit(unit)) knownText << "°";
+        else if (!unit.empty()) knownText << ' ' << unit;
+        const std::string internalUnit = internalUnitOf(declaredUnit);
+        if (unit != internalUnit) {
+            knownText << " = " << formatNumber(internal[var.id]);
+            if (!internalUnit.empty()) knownText << ' ' << internalUnit;
+        }
         knownText << "\n";
     }
 
@@ -170,9 +221,6 @@ SolveResult SolverEngine::solve(const Formula& formula,
         if (!evalSide(lhs)) return result;
     } else {
         method = "numeric";
-        const SearchDomain domain = unknownUnit == "deg" ? SearchDomain::Angle
-                                  : unknownUnit == "rad" ? SearchDomain::Phase
-                                                         : SearchDomain::General;
         const RootResult root = EquationSolver::solve(lhs, rhs, unknown.id, internal, domain);
         if (!root.ok) {
             result.error = root.error;
@@ -184,14 +232,18 @@ SolveResult SolverEngine::solve(const Formula& formula,
         internalOthers = root.others;
     }
 
-    // 5) back to user units
-    const bool angleOut = unknownUnit == "deg";
-    result.value = angleOut ? internalValue / kDegToRad : internalValue;
-    for (double o : internalOthers) result.otherSolutions.push_back(angleOut ? o / kDegToRad : o);
-    if (angleOut) {                                 // keep only physical angles 0..90 (drops 180° - θ mirror images)
+    // 5) back to the unit selected for the unknown
+    result.value = internalValue / *unknownScale;
+    for (double o : internalOthers) result.otherSolutions.push_back(o / *unknownScale);
+    if (domain == SearchDomain::Angle) {
+        // Keep only physical angles 0..90 (drops the 180° - θ mirror images), whichever angular
+        // unit was chosen for display. `degreesPerUnit` is 1 for deg and π/180 for rad.
+        const double degreesPerUnit = kDegToRad / *unknownScale;
         result.otherSolutions.erase(
             std::remove_if(result.otherSolutions.begin(), result.otherSolutions.end(),
-                           [](double v) { return v < -1e-9 || v > 90.0 + 1e-9; }),
+                           [degreesPerUnit](double v) {
+                               return v < -1e-9 * degreesPerUnit || v > (90.0 + 1e-9) * degreesPerUnit;
+                           }),
             result.otherSolutions.end());
     }
 
