@@ -34,6 +34,21 @@ public:
     static double evaluate(const std::string& expression, const VariableMap& variables = {},
                            AngleUnit angleUnit = AngleUnit::Radians);
 
+    /// Value, first two derivatives with respect to `unknown`, and a conservative estimate of the
+    /// absolute floating-point evaluation error in `value`. Derivatives or `roundoff` can be
+    /// non-finite at a derivative singularity (for example sqrt(0)); callers must check them.
+    /// Intended for numerical root polishing, not the calculator's evaluation hot path.
+    struct DerivativeEvaluation {
+        double value = 0.0;
+        double first = 0.0;
+        double second = 0.0;
+        double roundoff = 0.0;
+    };
+    static DerivativeEvaluation evaluateWithDerivatives(const std::string& expression,
+                                                        const VariableMap& variables,
+                                                        const std::string& unknown,
+                                                        AngleUnit angleUnit = AngleUnit::Radians);
+
     /// Splits an expression the way the parser does, without evaluating it. Numbers end where
     /// strtod stops ("2e3" is one number, "2n" is 2 followed by the name n), and a name is a
     /// Function when the next non-space character is "(".
