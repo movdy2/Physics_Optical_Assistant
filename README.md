@@ -32,7 +32,7 @@
 
 Version 5 adds spherical-surface refraction, draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. **Version 5 is not published yet:** use the [releases page](https://github.com/movdy2/Physics_Optical_Assistant/releases) for available downloads. The v4 links below remain available unchanged. The v5 release will include an x64 Windows installer and portable ZIP, an x86_64 Linux AppImage and an Ubuntu 24.04 `.deb`; an Arch PKGBUILD and Flatpak manifest are provided as source recipes, not prebuilt downloads.
 
-Build and verification steps for every target are in [packaging/README.md](packaging/README.md); v5 release notes are in [docs/releases/5.0.0.md](docs/releases/5.0.0.md). The scientific and Arabic guides await independent review, and Flatpak and Nix builds still require verification on suitable hosts.
+Build and verification steps for every target are in [packaging/README.md](packaging/README.md); v5 release notes are in [docs/releases/5.0.0.md](docs/releases/5.0.0.md). Once published, Ubuntu 24.04 users can install the downloaded package with `sudo apt-get install ./phy104-optical-assistant_5.0.0-1_amd64.deb`. The scientific and Arabic guides await independent review, and Flatpak and Nix builds still require verification on suitable hosts.
 
 ## Download v4.0.0
 
