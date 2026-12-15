@@ -190,6 +190,187 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  deb-package:
+    name: Ubuntu 24.04 · .deb package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # dpkg-shlibdeps turns the binary's ELF dependencies into the package's Depends, and the
+      # `file` utility is what CPack uses to find the ELF files in the staged tree; both come with
+      # dpkg-dev and file. The Qt packages are the same ones the Linux ctest job installs.
+      - name: Install Qt, the compiler and the Debian packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build qt6-base-dev qt6-svg-dev \
+            libqt6sql6-sqlite sqlite3 libgl1-mesa-dev libegl1-mesa-dev \
+            dpkg-dev file desktop-file-utils
+
+      # A tag builds the release version (4.0.0-1). Anything else gets a pre-release stamp on the
+      # upstream part (4.0.0~dev.<sha7>-1): the tag sorts before the release it leads to, and it is
+      # a legal Debian version because it starts with a digit - the dev-<sha7> string the AppImage
+      # and Windows file names use cannot be one.
+      - name: Select the package version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            stamp=""
+          else
+            stamp="~dev.${GITHUB_SHA:0:7}"
+          fi
+          echo "PHY104_DEB_VERSION_STAMP=$stamp" >> "$GITHUB_ENV"
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPHY104_BUILD_TESTS=OFF \
+            -DPHY104_DEB_VERSION_STAMP="$PHY104_DEB_VERSION_STAMP" 2>&1 | tee cmake-config.log
+          cmake --build build --parallel 2 2>&1 | tee cmake-build.log
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: build-logs-deb
+          path: |
+            cmake-config.log
+            cmake-build.log
+          retention-days: 14
+
+      - name: Build the .deb
+        run: |
+          cpack --config build/CPackConfig.cmake -G DEB -B build/cpack 2>&1 | tee cpack.log
+          shopt -s nullglob
+          debs=(build/cpack/*.deb)
+          if [[ "${#debs[@]}" -ne 1 ]]; then
+            echo "::error title=deb package::Expected one .deb in build/cpack; found ${#debs[@]}"
+            ls -la build/cpack
+            exit 1
+          fi
+          deb="$(realpath "${debs[0]}")"
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb"
+          mkdir -p dist
+          cp "$deb" dist/
+          # apt hands local .deb files to its sandbox user, which cannot read the workspace on
+          # every runner, so the copy apt installs lives under /tmp.
+          install -m 644 "$deb" /tmp/phy104-optical-assistant.deb
+          echo "DEB_FILE=/tmp/phy104-optical-assistant.deb" >> "$GITHUB_ENV"
+
+      - name: Check the package metadata and contents
+        run: |
+          set -euo pipefail
+          deb="${DEB_FILE}"
+          field() { dpkg-deb --field "$deb" "$1"; }
+          test "$(field Package)" = "phy104-optical-assistant"
+          test "$(field Architecture)" = "$(dpkg --print-architecture)"
+          # CMake refuses to configure when packaging/aur/PKGBUILD declares a pkgver different from
+          # the version in data/content.sqlite3, so the PKGBUILD is the release version to compare
+          # against without opening the database here.
+          expected_version="$(sed -n 's/^pkgver=//p' packaging/aur/PKGBUILD)${PHY104_DEB_VERSION_STAMP}-1"
+          if [[ "$(field Version)" != "$expected_version" ]]; then
+            echo "::error title=deb version::Expected $expected_version, got $(field Version)"
+            exit 1
+          fi
+          if [[ -z "$(field Maintainer)" ]]; then
+            echo "::error title=deb metadata::The package has no Maintainer"
+            exit 1
+          fi
+          # The QSQLITE driver is loaded at run time, so dpkg-shlibdeps cannot see it: the one
+          # dependency declared by hand in packaging/debian/CPack.cmake. Its absence is the
+          # failure this assertion exists for.
+          depends="$(field Depends)"
+          echo "Depends: $depends"
+          if [[ ", $depends," != *", libqt6sql6-sqlite,"* ]]; then
+            echo "::error title=deb depends::The package does not depend on libqt6sql6-sqlite"
+            exit 1
+          fi
+          # dpkg-shlibdeps resolved the executable's own ELF dependencies against this Ubuntu
+          # release; without it the Qt libraries would be missing from Depends entirely. Every Qt
+          # module the executable links must be there: a silent --ignore-missing-info would leave
+          # one out and the package would install without it.
+          for library in libqt6core6t64 libqt6gui6t64 libqt6widgets6t64 libqt6svg6 \
+            libqt6printsupport6t64 libqt6sql6t64; do
+            if [[ ", $depends," != *", $library ("* && ", $depends," != *", $library,"* ]]; then
+              echo "::error title=deb depends::dpkg-shlibdeps did not add $library to Depends"
+              exit 1
+            fi
+          done
+          contents="$(dpkg-deb --contents "$deb")"
+          for path in \
+            ./usr/bin/PHY104OpticalAssistant \
+            ./usr/bin/data/content.sqlite3 \
+            ./usr/share/applications/io.github.movdy2.PhysicsOpticalAssistant.desktop \
+            ./usr/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg; do
+            if ! grep -Fq "$path" <<< "$contents"; then
+              echo "::error title=deb contents::Missing $path"
+              exit 1
+            fi
+          done
+          # The binary must be stripped, as a Debian package expects; CPACK_STRIP_FILES does it.
+          # Read the sections into a variable rather than piping readelf into grep: with pipefail a
+          # grep -q that exits early can let readelf take SIGPIPE and turn a match into a failure.
+          # The data tarball is written to a file for the same reason - tar reading one member can
+          # stop before the end of a piped stream.
+          dpkg-deb --fsys-tarfile "$deb" > /tmp/phy104-deb-data.tar
+          tar -xOf /tmp/phy104-deb-data.tar ./usr/bin/PHY104OpticalAssistant > /tmp/phy104-deb-exe
+          sections="$(readelf --sections /tmp/phy104-deb-exe)"
+          if grep -q '\.symtab' <<< "$sections"; then
+            echo "::error title=deb contents::The packaged executable is not stripped"
+            exit 1
+          fi
+          tar -xOf /tmp/phy104-deb-data.tar \
+            ./usr/share/applications/io.github.movdy2.PhysicsOpticalAssistant.desktop > /tmp/phy104-deb.desktop
+          desktop-file-validate /tmp/phy104-deb.desktop
+
+      # Install the package with apt rather than unpacking it: apt resolves the declared Depends
+      # from this release's archive, so a dependency name that does not exist on Ubuntu 24.04 fails
+      # here, and the application then runs against the libraries the package promises rather than
+      # the ones the build directory happened to link. The driver is already installed from the
+      # build step, so this checks the package's own metadata, not the driver.
+      - name: Install the .deb and launch the installed application
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y "$DEB_FILE"
+          dpkg -s phy104-optical-assistant
+          # The application must be the one apt installed, not the build tree's copy.
+          app=/usr/bin/PHY104OpticalAssistant
+          test -x "$app"
+          test -s /usr/bin/data/content.sqlite3
+          ldd "$app" | tee /tmp/phy104-ldd.txt
+          if grep -q 'not found' /tmp/phy104-ldd.txt; then
+            echo "::error title=deb package::The installed application has unresolved shared libraries."
+            exit 1
+          fi
+          mkdir -p build/smoke-deb
+          set +e
+          launch_output="$(timeout --signal=TERM --kill-after=10s 180s "$app" --screenshots build/smoke-deb 2>&1)"
+          launch_status=$?
+          set -e
+          if [[ "$launch_status" -ne 0 ]]; then
+            printf '%s\n' "$launch_output" | tail -n 30 | while IFS= read -r line; do
+              line="${line//'%'/'%25'}"
+              echo "::error title=deb app launch::$line"
+            done
+            exit "$launch_status"
+          fi
+          if [[ ! -s build/smoke-deb/dashboard_arabic.png ]]; then
+            echo "::error title=deb smoke::The installed application did not create the Arabic dashboard screenshot"
+            ls -la build/smoke-deb
+            exit 1
+          fi
+          # Leave the runner as the build step found it for the artifact upload below.
+          sudo apt-get remove -y phy104-optical-assistant
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-linux-deb
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
   arch-pkgbuild-smoke:
     name: Arch Linux · PKGBUILD smoke test
     runs-on: ubuntu-24.04
@@ -474,7 +655,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux-appimage, windows-installer, arch-pkgbuild-smoke, arch-appimage-smoke]
+    needs: [linux-appimage, deb-package, windows-installer, arch-pkgbuild-smoke, arch-appimage-smoke]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -496,6 +677,7 @@ jobs:
             "PHY104OpticalAssistant-${version}-Windows-x64-Setup.exe"
             "PHY104OpticalAssistant-${version}-Windows-x64-portable.zip"
             "PHY104OpticalAssistant-${version}-Linux-x86_64.AppImage"
+            "phy104-optical-assistant_${version}-1_amd64.deb"
           )
           for asset in "${expected[@]}"; do
             if [[ ! -s "release-assets/$asset" ]]; then
@@ -528,7 +710,7 @@ jobs:
             fi
             # One line per refresh, written from the run itself: the date and the commit that was
             # packaged. Nothing here describes features, which differ from release to release.
-            line="- $(date -u +%Y-%m-%d) · \`$GITHUB_SHA\`: the Linux AppImage, the Windows installer and portable ZIP, and SHA256SUMS.txt were replaced."
+            line="- $(date -u +%Y-%m-%d) · \`$GITHUB_SHA\`: the Linux AppImage, the Debian package, the Windows installer and portable ZIP, and SHA256SUMS.txt were replaced."
             if ! grep -Fq -- "$line" <<< "$release_notes"; then
               release_notes+=$'\n'"$line"$'\n'
             fi
