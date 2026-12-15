@@ -43,19 +43,6 @@ Version 5 adds spherical-surface refraction, draft bilingual experiment guides, 
 
 Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. Flatpak passed an offscreen CI build and launch check; real-desktop integration and Nix remain unverified.
 
-## Download v4.0.0
-
-| Platform | Download | SHA-256 |
-|---|---|---|
-| **Windows x64 installer** | [Setup (.exe)](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Windows-x64-Setup.exe) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
-| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Windows-x64-portable.zip) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
-| **Linux x86_64** | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Linux-x86_64.AppImage) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
-
-See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v4.0.0) for release notes, downloads, and the generated SHA-256 manifest. Verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
-
-The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.0 files above. It uses Ubuntu's Qt 6 rather than bundling Qt, so it is tied to the release it was built on (see [`packaging/README.md`](packaging/README.md)).
-
-**Updates are manual:** the app does not check for updates or download them in the background. When you decide to update, download and install the full package for your platform from the release page. No update data is used unless you choose to download a release.
 
 ### Installation
 
