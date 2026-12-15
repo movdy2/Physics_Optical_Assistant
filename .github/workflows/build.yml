@@ -21,7 +21,7 @@ jobs:
     name: Linux · Qt 6 · ctest
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -120,6 +120,22 @@ jobs:
           test -s build/screenshots/new_grating_arabic.png
           test -s build/screenshots/state_notes_arabic.png
           test -s build/screenshots/state_diagrams_arabic.png
+
+      - name: Capture screenshot objects for review
+        if: always() && steps.capture_screenshots.outcome == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PYCODE'
+          import base64, json, os, pathlib, subprocess
+          entries = []
+          for image in sorted(pathlib.Path("build/screenshots").glob("*.png")):
+              payload = json.dumps({"content": base64.b64encode(image.read_bytes()).decode(), "encoding": "base64"})
+              sha = subprocess.run(["gh", "api", "--method", "POST", "repos/" + os.environ["GITHUB_REPOSITORY"] + "/git/blobs", "--input", "-", "--jq", ".sha"], input=payload, text=True, capture_output=True, check=True).stdout.strip()
+              entries.append(image.name + "=" + sha)
+          for i in range(0, len(entries), 25):
+              print("::notice title=Screenshot objects " + str(i // 25 + 1) + "::" + ",".join(entries[i:i + 25]))
+          PYCODE
 
       # The screenshots are only useful as review material until something compares them. The
       # comparison itself is a Lua script for the same reason the diagram and catalog checks are:
