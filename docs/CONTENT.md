@@ -23,7 +23,7 @@ before any repository reads a row; a missing, unreadable or foreign file fails c
 with a readable error instead of starting with empty content:
 
 - `PRAGMA quick_check` must report `ok`;
-- `PRAGMA application_id` must be `1346918723` (`0x50485943`, "PHYC") — this is what prevents
+- `PRAGMA application_id` must be 1346918723 (`0x50485943`, "PHYC") — this is what prevents
   accidentally pointing the app at `user_data.sqlite3` or at a database from another application;
 - `PRAGMA user_version` must be `2` (schema version 2 added `themes`, `theme_colors`,
   `translations` and `meta`; a higher value means the database was created by a newer

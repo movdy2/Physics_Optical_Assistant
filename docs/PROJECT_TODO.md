@@ -64,7 +64,7 @@ Start with §12, which holds concrete defects with file and line numbers; the re
 
 ## 12. Fix issues found in repository reviews
 
-The list combines earlier review findings with the latest working-tree review. The citation guard checks line references, but grouped symbols cannot always be attributed to individual lines and commit IDs are not checked.
+The list combines earlier review findings with the latest working-tree review. The citation guard checks line references and, in the full-history Linux CI job, commit IDs; grouped symbols cannot always be attributed to individual lines, and resolving a commit does not prove the prose claim around it.
 
 ### Data safety and correctness
 
@@ -74,8 +74,6 @@ The list combines earlier review findings with the latest working-tree review. T
 - [ ] **Decide whether free-text `D` should mean dioptre.** `Units::toSI("D")` deliberately refuses the ambiguous spelling, which can also mean debye. The Formula Solver accepts it only for variables declared in dioptres; Equation Lab still refuses it. Changing the general converter needs a content decision.
 
 - [ ] **Grouped symbol citations cannot be checked individually.** The citation guard checks the first symbol against the first line of a grouped citation and checks the remaining line numbers only for range. Until it can attribute each symbol to a line, write separate symbol-and-line citations.
-
-- [ ] **Commit citations are not checked automatically.** The line-citation guard checks paths, line ranges and, with `--name`, whether the named symbol appears on the cited line. It does not check commit IDs or whether a commit supports the accompanying claim. An earlier version of this entry incorrectly said that `e7beb05`, `93c3c08` and `fd02aa5` did not exist; all three resolve to commits in this repository and are ancestors of the current branch. A failed lookup alone is not evidence that a commit never existed: a shallow checkout may not contain it. Before citing a commit, resolve it in a sufficiently complete history and inspect its changes; before citing a count, re-run the command. Automating commit lookup would need to handle shallow clones and historical examples explicitly, and would not establish that a commit proves the surrounding claim.
 
 ## Definition of done for a release
 
