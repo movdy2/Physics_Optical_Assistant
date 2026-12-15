@@ -1,4 +1,4 @@
-# Inventory of the preference keys the eleven experiment pages persist (ExperimentBase::saveState).
+# Inventory of the preference keys the experiment pages persist (ExperimentBase::saveState).
 #
 # One key per line: <experiment> TAB <key> TAB <type>. The key is relative to the page's
 # `ui/experimentState/<experiment>` group; the type is what saveState() writes (double for a
@@ -174,3 +174,9 @@ Thick Lens & Aberration	sigmaThickR2	double
 Thick Lens & Aberration	sigmaThickT	double
 Thick Lens & Aberration	stateVersion	int
 Thick Lens & Aberration	t	double
+# owned by SphericalRefractionPage
+Spherical Surface Refraction	R	double
+Spherical Surface Refraction	n1	double
+Spherical Surface Refraction	n2	double
+Spherical Surface Refraction	s	double
+Spherical Surface Refraction	stateVersion	int

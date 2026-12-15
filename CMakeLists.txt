@@ -57,9 +57,9 @@ if(NOT "${PHY104_NIX_VERSION}" STREQUAL "${PHY104_RELEASE_VERSION}" OR
    NOT "${PHY104_NIX_DESCRIPTION}" STREQUAL "${PHY104_META_DESCRIPTION}")
     message(FATAL_ERROR "packaging/nix/version.nix has drifted from data/content.sqlite3 (meta). Rewrite it to exactly:
 {
-  version = "${PHY104_RELEASE_VERSION}";
-  name = "${PHY104_META_NAME}";
-  description = "${PHY104_META_DESCRIPTION}";
+  version = \"${PHY104_RELEASE_VERSION}\";
+  name = \"${PHY104_META_NAME}\";
+  description = \"${PHY104_META_DESCRIPTION}\";
 }
 (or update the meta rows of the database instead)")
 endif()

@@ -9,7 +9,7 @@ set(PHY104_UI_SOURCES
     ui/BasePage.ui ui/CalculatorKeypad.ui ui/ConstantsPage.ui ui/DashboardActivity.ui ui/DashboardPage.ui ui/DashboardTools.ui ui/DiagramsPage.ui ui/ExportPage.ui ui/MainWindow.ui ui/MathSolverPage.ui ui/ModeTabs.ui ui/NotesPage.ui ui/NoticeCard.ui ui/Panel.ui ui/RegisterView.ui ui/ReportPage.ui ui/ResultCard.ui ui/StudyHubPage.ui ui/UnitField.ui
     App.cpp
     ui/ThemeManager.cpp ui/Icons.cpp ui/Components.cpp ui/Plots.cpp ui/OpticsCanvases.cpp
-    ui/AppContext.cpp ui/BasePage.cpp ui/ExperimentBase.cpp ui/ExperimentPages.cpp ui/ModelExperimentPages.cpp ui/ScientificKeyboard.cpp ui/EquationLabPage.cpp ui/DashboardPage.cpp ui/NotesPage.cpp ui/ExportService.cpp ui/RecentExportPanel.cpp ui/ExportPage.cpp ui/ReportPage.cpp ui/StudyHubPage.cpp ui/ThickLensPage.cpp
+    ui/AppContext.cpp ui/BasePage.cpp ui/ExperimentBase.cpp ui/ExperimentPages.cpp ui/ModelExperimentPages.cpp ui/SphericalRefractionPage.cpp ui/ScientificKeyboard.cpp ui/EquationLabPage.cpp ui/DashboardPage.cpp ui/NotesPage.cpp ui/ExportService.cpp ui/RecentExportPanel.cpp ui/ExportPage.cpp ui/ReportPage.cpp ui/StudyHubPage.cpp ui/ThickLensPage.cpp
     ui/LatexRenderer.cpp ui/FormulaListDelegate.cpp ui/SvgDiagramView.cpp ui/DiagramsPage.cpp
     ui/MarkdownHighlighter.cpp ui/MarkdownWorkspace.cpp ui/MathSolverPage.cpp ui/VirtualKeyboard.cpp ui/SolverPage.cpp ui/ConstantsPage.cpp ui/LanguageManager.cpp ui/MainWindow.cpp ui/SliderRanges.cpp ui/Accessibility.cpp ui/Busy.cpp
 )

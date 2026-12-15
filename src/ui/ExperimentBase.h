@@ -17,7 +17,7 @@ class Panel;
 class RegisterView;
 class UnitField;
 
-/// Abstract base shared by all 11 experiment modules.
+/// Abstract base shared by the experiment modules.
 ///
 /// ExperimentBase is a QWidget subclass (via BasePage) and owns everything that is
 /// identical across the experiment screens:

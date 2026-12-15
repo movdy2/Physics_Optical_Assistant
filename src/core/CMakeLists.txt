@@ -6,6 +6,8 @@ add_library(phy104_core STATIC
     PhysicsCalculator.cpp
     WaveExperiments.cpp
     ThickLens.cpp
+    SphericalRefraction.cpp
+    SphericalRefractionReport.cpp
     Spectrum.cpp
     FormulaManager.cpp
     MathCalculator.cpp

@@ -29,7 +29,7 @@ external course outline.
 | # | Study Hub chapter | Experiment page(s) | Status |
 |---|---|---|---|
 | 1 | Geometrical optics | Refraction & TIR | covered |
-| 2 | Imaging | Lenses & Mirrors | **partly covered** (see P1) |
+| 2 | Imaging | Lenses & Mirrors; Spherical Surface Refraction | **covered** (new page awaiting Qt and scientific review; see P1) |
 | 3 | Dispersion | Prisms | covered |
 | 4 | Interference | Wave Interference (double slit) | covered |
 | 5 | Diffraction | Single-Slit Diffraction | covered |
@@ -39,9 +39,9 @@ external course outline.
 | 9 | Interferometry | Michelson Interferometry | covered |
 | 10 | **Light sources** | *none* | **gap — deliberately** |
 
-The optics syllabus is therefore nearly complete: **ten chapters, eleven experiment pages**, with
-chapter 8 carrying two. That is worth stating plainly, because it changes the nature of the remaining
-work — it is gap-filling and depth, not breadth.
+The application has **ten Study Hub topics and twelve experiment pages**, including the new,
+not-yet-verified spherical-interface page. The Study Hub comparison is a proxy for course coverage,
+not verification against an external syllabus.
 
 ---
 
@@ -50,6 +50,15 @@ work — it is gap-filling and depth, not breadth.
 ### P1 — Refraction at a single spherical surface
 
 **Priority: 1 (recommended).**
+
+**In progress:** `src/core/SphericalRefraction.h` and `.cpp` implement the paraxial numerical model;
+`src/core/SphericalRefractionReport.cpp` adapts it to the existing `Report` format, with core regression
+and report HTML tests. A numerical object-distance sweep returns separate finite data segments on
+opposite sides of an image-at-infinity pole. The new page connects these results to a schematic,
+chart, session data and report sources; it includes an interaction test and initial Arabic strings.
+The Qt build, interaction test, screenshots, accessibility and Arabic review have not been run in this
+environment. Scientific review remains open. The schematic is not a ray construction, and no ray-angle
+control has been added.
 
 * **Learning objective.** Track a ray across one *curved* refracting surface and find where it images,
   which is the step between a flat interface (Refraction & TIR) and a thin lens (Lenses & Mirrors).
@@ -61,21 +70,27 @@ work — it is gap-filling and depth, not breadth.
     interface page can express this;
   * Lenses & Mirrors has exactly two modes, *Thin lens* and *Mirror*, and works from a focal length,
     so it never shows the surface itself;
-  * nothing in `src/` calls the two formulas.
+  * before the new standalone core model, no dedicated experiment implemented these formulas; the
+    model is not yet connected to a page.
 * **Equations.**
   * `n_a/s + n_b/s' = (n_b − n_a)/R` (signed R, positive when the centre of curvature is on the
     outgoing side)
   * `m = −(n_a s')/(n_b s)`
-  * paraxial Snell: `n_a sin θ_a = n_b sin θ_b`, with `θ` from the surface normal
-  * apparent depth as the far-field limit `s → ∞` or `R → ∞`
+  * Snell's law: `n_a sin θ_a = n_b sin θ_b`, with `θ` from the surface normal; in the paraxial
+    approximation this becomes `n_a θ_a ≈ n_b θ_b` for angles in radians
+  * plane-interface limit `|R| → ∞`: `s' = −(n_b/n_a)s`; this gives apparent depth for the stated
+    propagation direction, with the object in medium `a` and the observer in medium `b`
+  * distant-object limit `s → ∞`: `s' → n_b R/(n_b − n_a)` for finite nonzero `R` and `n_b ≠ n_a`;
+    this is the image-side focal distance, not the plane-interface limit
 * **Assumptions.** Paraxial (small angles to the normal); spherical surface; homogeneous isotropic
   media; real refractive indices; light travelling left to right with the standard sign convention
   already used by the app (`real-is-positive`, documented in the reference topics).
 * **Inputs.** `n_a`, `n_b` (unitless, > 0, presets from `optics_media`), radius of curvature R (m or
   cm, signed, default +0.10 m), object distance s (m, default 0.30), object height h (cm) to draw the
-  image, ray fan angle (0–40°) for the diagram.
-* **Ranges / guards.** `n > 0`; `R ≠ 0` (0 is the flat surface, which must say "use Refraction & TIR"
-  rather than divide by zero); `s ≠ 0`; the image is at infinity when the denominator
+  image, and a small ray-fan angle for the diagram. A scientifically reviewed limit is still needed:
+  the previously suggested 40° is not generally a paraxial angle.
+* **Ranges / guards.** `n > 0`; `R ≠ 0` (zero radius is degenerate, not a flat surface; a flat
+  interface is the `|R| → ∞` limit); `s ≠ 0`; the image is at infinity when the denominator
   `(n_b − n_a)/R − n_a/s` vanishes — for air→glass with `R = +0.10 m` that is `s = +0.20 m`, the
   surface's front focal point — and the model must say so instead of returning `inf`; a virtual image
   gets a negative `s'` and a dashed construction — no sign is silently clamped.
@@ -83,14 +98,18 @@ work — it is gap-filling and depth, not breadth.
   upright/inverted, enlarged/reduced), the surface power `Φ = (n_b − n_a)/R` (D) for cross-checking
   against the thick-lens page, and the apparent-depth limit as a sanity row. Chart: `s'` versus `s`
   sweeping the object, with the marker at the current `s` — the same presentation as Lenses & Mirrors.
-* **Validation.** Worked values, all checked numerically while writing this:
+* **Validation.** The paraxial imaging equation, sign convention, focal limit and magnification
+  were compared with [UC Davis spherical refractors](https://phys.libretexts.org/Courses/University_of_California_Davis/UCD:_Physics_9B__Waves_Sound_Optics_Thermodynamics_and_Fluids/04:_Geometrical_Optics/4.04:_Spherical_Refractors)
+  and the plane-interface worked example with [University of Tennessee single interface](http://labman.phys.utk.edu/phys222core/modules/m8/images_refraction.html).
+  This is a reference check, not independent scientific review. Worked values:
 
   | case | result |
   |---|---|
   | air→glass, `R = +0.10 m`, `s = 0.30 m` | `s' = +0.900 m`, `m = −2.000` (real, inverted, enlarged) |
   | same, `s = 0.20 m` (front focal point) | `s' → ∞` — the guard case |
   | same, `s = 0.18 / 0.22 m` | `s' = −2.70 / +3.30 m` — the sign flips through infinity |
-  | water `n_b = 1.333`, `R = ∞`, `s = 1.0 m` | `s' = −1.333 m`, apparent depth 3/4 of the real depth |
+  | water→air, `n_a = 1.333`, `n_b = 1.0`, `R → ∞`, `s = 1.0 m` | `s' ≈ −0.750 m`, apparent depth about 3/4 of the real depth |
+  | air→water, `n_a = 1.0`, `n_b = 1.333`, `R → ∞`, `s = 1.0 m` | `s' = −1.333 m` for an observer in water |
   | surface power `Φ = (n_b − n_a)/R` | `5.00 D`, cross-checkable against the thick-lens page |
 
   `R → ∞` must reproduce the flat interface exactly; that is the invariant tying this page to the
@@ -98,9 +117,9 @@ work — it is gap-filling and depth, not breadth.
 * **Tests.** `pausedWith` for `n_a`, `n_b ∈ {0, −1, NaN, inf}`; `R = 0`; `s = 0`; the infinity case;
   `allFinite` on every report; the `R → ∞` limit reproduces flat-interface `s'` to 1e-9; `m` sign
   behaviour across real/virtual.
-* **Cost.** New core model + input struct, canvas, page, ~120 lines of tests, baselines. No new
-  translatable strings beyond field labels; every symbol already exists in the `variables` catalog
-  (`s`, `s'`, `R`, `n₁`, `n₂`, `m`, `P`).
+* **Cost.** New core model and input struct, canvas, page, tests and screenshot baselines. Any new
+  labels, explanations and validation messages need Arabic translations and review; existing symbols
+  in the `variables` catalog include `s`, `s'`, `R`, `n₁`, `n₂`, `m` and `P`.
 
 ### P2 — Inverse-square law for a point source *(needs a decision)*
 
@@ -141,7 +160,7 @@ One experiment at a time. Per experiment:
 - [ ] unit tests: valid, invalid, limiting cases, `allFinite`
 - [ ] interaction test: the page opens, the register shows the expected value, the chart responds
 - [ ] baselines re-rendered; README experiment list updated
-- [ ] no new translatable strings that would need a SQL catalog edit
+- [ ] translate and review any new user-facing strings in the content database
 
 ---
 

@@ -177,20 +177,20 @@ int main(int argc, char** argv) {
                   palette.color(QPalette::Base).isValid() && palette.color(QPalette::Text).isValid() &&
                   palette.color(QPalette::Highlight).isValid(),
               "the palette the window receives carries real colours, not invalid ones");
+        for (const QString& id : {QStringLiteral("solarized-dark"), QStringLiteral("solarized-light")}) {
+            ThemeManager::instance().apply(app, id);
+            const Theme solarized = ThemeManager::instance().theme();
+            check(app.palette().color(QPalette::Text) == solarized.text &&
+                  app.palette().color(QPalette::WindowText) == solarized.text &&
+                  app.styleSheet().contains(solarized.text.name()),
+                  id + ": the adjusted body ink reaches the Qt palette and stylesheet");
+        }
+        ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
     }
 
     // ---- every bundled palette is readable where the interface puts text ----
-    // Only Gruvbox was checked before, for two fixed pairs; fourteen of the sixteen palettes shipped
-    // unverified. These are the pairs the stylesheet actually uses: body and muted text on the page
-    // and card surfaces, and dim text (secondary labels) on the page.
-    //
-    // Solarized is the exception, and it is deliberate. Its standard palette pairs base0 (#839496)
-    // with base03 (#002b36) at 4.11:1, and base00 (#657b83) with base3 (#fdf6e3) at 4.13:1 -- under
-    // the AA 4.5:1 floor before this application draws anything. Keeping the published palette exact
-    // is the point of offering it, so it is held to its own measured floor instead of being retinted
-    // here; changing the shipped colours would mean editing data/content.sqlite3.
-    struct Exception { const char* id; double bodyFloor; };
-    const Exception solarized[] = {{"solarized-dark", 4.0}, {"solarized-light", 4.0}};
+    // Check the loaded colours the UI paints, not just the stored palette. Solarized keeps its
+    // published database colours but derives a higher-contrast body ink at load time.
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
         check(bundled.size() == 16, "the catalog offers all 16 palettes");
@@ -209,19 +209,30 @@ int main(int argc, char** argv) {
         }
         for (const BundledTheme& palette : bundled) {
             const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
-            double bodyFloor = 4.5;
-            for (const Exception& e : solarized)
-                if (palette.id == QLatin1String(e.id)) bodyFloor = e.bodyFloor;
+            const Theme loaded = Theme::forId(palette.id);
+            const bool isSolarized = palette.id == QLatin1String("solarized-dark") ||
+                                     palette.id == QLatin1String("solarized-light");
+            check(isSolarized ? loaded.text != colour("text") : loaded.text == colour("text"),
+                  QString("%1: only Solarized body text is adjusted").arg(palette.id));
             for (const char* surfaceKey : {"bg", "card"}) {
                 const QColor surface = colour(surfaceKey);
                 check(surface.isValid(), QString("%1: surface %2 is a valid colour").arg(palette.id, QString::fromLatin1(surfaceKey)));
-                for (const char* inkKey : {"text", "muted"}) {
-                    const QColor ink = colour(inkKey);
-                    check(ink.isValid() && contrastRatio(ink, surface) >= bodyFloor,
-                          QString("%1: %2 on %3 reaches %4:1 (got %5)")
-                              .arg(palette.id, QString::fromLatin1(inkKey), QString::fromLatin1(surfaceKey))
-                              .arg(bodyFloor, 0, 'f', 1)
-                              .arg(ink.isValid() ? contrastRatio(ink, surface) : 0.0, 0, 'f', 2));  // both legs are double
+                for (const QColor& ink : {loaded.text, loaded.mutedText}) {
+                    check(ink.isValid() && contrastRatio(ink, surface) >= 4.5,
+                          QString("%1: body or secondary ink on %2 reaches 4.5:1 (got %3)")
+                              .arg(palette.id, QString::fromLatin1(surfaceKey))
+                              .arg(ink.isValid() ? contrastRatio(ink, surface) : 0.0, 0, 'f', 2));
+                }
+            }
+            if (isSolarized) {
+                // These are the surfaces passed to readableOn for the body ink, including hover.
+                for (const char* surfaceKey : {"bg", "bgPage", "sidebar", "titleBar", "card", "cardHover",
+                                               "input", "canvas", "surface", "surfaceHover"}) {
+                    const QColor surface = colour(surfaceKey);
+                    check(surface.isValid() && contrastRatio(loaded.text, surface) >= 4.5,
+                          QString("%1: body ink on %2 reaches 4.5:1 (got %3)")
+                              .arg(palette.id, QString::fromLatin1(surfaceKey))
+                              .arg(surface.isValid() ? contrastRatio(loaded.text, surface) : 0.0, 0, 'f', 2));
                 }
             }
             // Secondary text is dimmer by design, but must still clear the AA large-text floor.
@@ -261,8 +272,8 @@ int main(int argc, char** argv) {
         };
         struct Role { const char* what; const char* ink; const char* surface; double floor; };
         static const Role roles[] = {
-            // Body text is measured by the block above, which carries Solarized's documented exception,
-            // so only the secondary role is repeated here (it is derived and clears 4.5:1 everywhere).
+            // Body text is measured by the block above; the secondary role is repeated here
+            // because it is also painted on the sidebar and raised surfaces.
             {"secondary text", "mutedText", "bg", 4.5},
             {"secondary text", "mutedText", "card", 4.5},
             {"secondary text", "mutedText", "sidebar", 4.5},
@@ -347,7 +358,7 @@ int main(int argc, char** argv) {
             if (!replacement) measuredStored.insert(ink);
         }
         measuredStored.insert(QStringLiteral("errorBg"));   // measured composited, below
-        measuredStored.insert(QStringLiteral("text"));      // measured with the Solarized exception, above
+        measuredStored.insert(QStringLiteral("text"));      // measured as loaded body text, above
 
         for (const BundledTheme& palette : themeCatalog().themes()) {
             QHash<QString, QColor> inks;

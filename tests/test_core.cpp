@@ -21,6 +21,7 @@
 #include <chrono>
 #include "Spectrum.h"
 #include "ThickLens.h"
+#include "SphericalRefraction.h"
 #include "Uncertainty.h"
 #include "Units.h"
 
@@ -74,6 +75,140 @@ struct FakeConstants : IConstantsRepository {
 using Inputs = std::map<std::string, std::string>;
 
 int main() {
+    // Paraxial spherical interface: worked examples, limits and invalid inputs.
+    {
+        namespace SR = SphericalRefraction;
+        SR::Input in;
+        auto result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image);
+        CHECK(near(result.power, 5.0) && near(result.imageDistance, 0.9) && near(result.magnification, -2.0));
+        in.objectDistance = 0.2;
+        CHECK(SR::analyse(in).status == SR::Status::AtInfinity);
+        in.objectDistance = 0.2 * (1.0 + 1e-10);
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && result.imageDistance > 0.0 && std::isfinite(result.imageDistance));
+        in.objectDistance = 0.18;
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, -2.7));
+        CHECK(result.magnification > 0.0);
+        in.objectDistance = 0.22;
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, 3.3));
+        CHECK(result.magnification < 0.0);
+        in = {1.333, 1.0, 1e12, 1.0};
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, -1.0 / 1.333, 1e-9));
+        CHECK(near(result.magnification, 1.0, 1e-9));
+        in = {1.0, 1.0, 0.1, 0.3};
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, -0.3) && near(result.magnification, 1.0));
+        in = {1.0, 1.5, 0.1, -0.3}; // virtual object
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, 0.18));
+        in = {1.0, 1.5, -0.1, 0.3}; // diverging surface
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.power, -5.0) && near(result.imageDistance, -0.18));
+        CHECK(result.magnification > 0.0);
+        for (double bad : {0.0, -1.0, std::numeric_limits<double>::infinity(),
+                           std::numeric_limits<double>::quiet_NaN()}) {
+            in = {}; in.incidentIndex = bad;
+            CHECK(SR::analyse(in).status == SR::Status::InvalidInput);
+            in = {}; in.transmittedIndex = bad;
+            CHECK(SR::analyse(in).status == SR::Status::InvalidInput);
+        }
+        for (double bad : {0.0, std::numeric_limits<double>::infinity(),
+                           std::numeric_limits<double>::quiet_NaN()}) {
+            in = {}; in.radius = bad;
+            CHECK(SR::analyse(in).status == SR::Status::InvalidInput);
+            in = {}; in.objectDistance = bad;
+            CHECK(SR::analyse(in).status == SR::Status::InvalidInput);
+        }
+        in = {}; in.radius = std::numeric_limits<double>::denorm_min();
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::OutOfRange);
+        CHECK(std::isfinite(result.power) && std::isfinite(result.imageDistance) && std::isfinite(result.magnification));
+
+        in = {};
+        const Report good = ExperimentReports::sphericalRefraction(in);
+        CHECK(good.valid && !good.paused && good.headline == "s′ = 0.9 m");
+        CHECK(good.parameters.size() == 4 && good.registers.size() == 1);
+        CHECK(good.registers[0].extraLines[1] == "Real · inverted");
+        ReportContent content;
+        ReportSection section;
+        section.title = "Spherical refraction";
+        section.headline = good.headline;
+        section.parameters = good.parameters;
+        section.registers = good.registers;
+        content.sections.push_back(section);
+        const std::string html = reportHtml(content, {});
+        CHECK(html.find("Spherical refraction") != std::string::npos);
+        CHECK(html.find("0.9 m") != std::string::npos && html.find("5 D") != std::string::npos);
+        const auto segments = ExperimentReports::sphericalRefractionSweep(in, 0.1, 0.3, 100);
+        CHECK(segments.size() == 2);
+        CHECK(segments[0].rows.back()[1] < 0 && segments[1].rows.front()[1] > 0);
+        for (const auto& segment : segments) {
+            CHECK(!segment.rows.empty());
+            for (const auto& row : segment.rows)
+                CHECK(row.size() == 3 && std::isfinite(row[0]) && std::isfinite(row[1]) && std::isfinite(row[2]));
+            const std::string csv = DataExport::toCsv(segment);
+            CHECK(csv.find("Object distance s (m)") != std::string::npos);
+            CHECK(csv.find("Image distance") != std::string::npos);
+        }
+        const auto exported = ExperimentReports::sphericalRefractionExport(in, 0.1, 0.3, 100);
+        CHECK(exported.rows.size() == 100 && exported.headers.size() == 4);
+        CHECK(exported.rows.front()[3] == 1.0 && exported.rows.back()[3] == 2.0);
+        const std::string exportCsv = DataExport::toCsv(exported);
+        CHECK(exportCsv.find("n₁ = 1") != std::string::npos && exportCsv.find("n₂ = 1.5") != std::string::npos);
+        CHECK(exportCsv.find("R = 0.1 m") != std::string::npos && exportCsv.find("Segment") != std::string::npos);
+        SessionLog sphericalLog;
+        sphericalLog.setSnapshot({"Spherical Surface Refraction", good.parameters, good.registers, good.headline, exported, ""});
+        const auto workbook = DataExport::buildWorkbook(sphericalLog, exported, {});
+        const std::string workbookXml(workbook.begin(), workbook.end());
+        CHECK(workbookXml.find("Magnification m") != std::string::npos);
+        CHECK(workbookXml.find("Real · inverted") != std::string::npos);
+        CHECK(workbookXml.find("m = −n₁s′/(n₂s)") != std::string::npos);
+        CHECK(ExperimentReports::sphericalRefractionExport(in, 0.0, 0.0).rows.empty());
+        const auto onPole = ExperimentReports::sphericalRefractionSweep(in, 0.1, 0.3, 101);
+        CHECK(onPole.size() == 2);
+        const auto noPole = ExperimentReports::sphericalRefractionSweep(in, -1.0, -0.1, 21);
+        CHECK(noPole.size() == 1 && noPole[0].rows.size() == 21);
+        CHECK(ExperimentReports::sphericalRefractionSweep(in, -1.0, 1.0).empty());
+        CHECK(ExperimentReports::sphericalRefractionSweep(in, 0.1, 0.3, 1).empty());
+        CHECK(ExperimentReports::sphericalRefractionSweep(in, 0.1, 0.3, 10002).empty());
+        in.objectDistance = 0.18;
+        const Report virtualImage = ExperimentReports::sphericalRefraction(in);
+        CHECK(virtualImage.valid && virtualImage.registers[0].extraLines[1] == "Virtual · upright");
+        in.objectDistance = 0.2;
+        const Report focal = ExperimentReports::sphericalRefraction(in);
+        CHECK(focal.valid && !focal.paused && focal.registers[0].resultValue == "At infinity");
+        ReportContext ctx{&good, "RUN 001"};
+        in = {}; in.radius = 0.0;
+        const Report invalid = ExperimentReports::sphericalRefraction(in, ctx);
+        CHECK(!invalid.valid && invalid.paused && invalid.errorCode == "E_INPUT_RANGE");
+        CHECK(invalid.issues.size() == 1 && invalid.issues[0].field == FieldIds::radiusOfCurvature);
+        CHECK(invalid.headline == good.headline && invalid.registers.size() == 2);
+        const auto hasIssue = [](const Report& report, const char* field) {
+            return report.paused && std::any_of(report.issues.begin(), report.issues.end(),
+                [field](const FieldIssue& issue) { return issue.field == field; });
+        };
+        for (double bad : {0.0, -1.0, std::numeric_limits<double>::infinity(),
+                           std::numeric_limits<double>::quiet_NaN()}) {
+            in = {}; in.incidentIndex = bad;
+            CHECK(hasIssue(ExperimentReports::sphericalRefraction(in), FieldIds::refractiveIndex1));
+            in = {}; in.transmittedIndex = bad;
+            CHECK(hasIssue(ExperimentReports::sphericalRefraction(in), FieldIds::refractiveIndex2));
+        }
+        for (double bad : {0.0, std::numeric_limits<double>::infinity(),
+                           std::numeric_limits<double>::quiet_NaN()}) {
+            in = {}; in.radius = bad;
+            CHECK(hasIssue(ExperimentReports::sphericalRefraction(in), FieldIds::radiusOfCurvature));
+            in = {}; in.objectDistance = bad;
+            CHECK(hasIssue(ExperimentReports::sphericalRefraction(in), FieldIds::objectDistance));
+        }
+        in = {}; in.radius = std::numeric_limits<double>::denorm_min();
+        const Report overflow = ExperimentReports::sphericalRefraction(in, ctx);
+        CHECK(overflow.paused && overflow.errorCode == "E_NUMERIC_RANGE" && overflow.headline == good.headline);
+    }
     // ---------- evaluator: dynamic input ----------
     CHECK(near(ExpressionEvaluator::evaluate("1+1+1+2-4/24"), 4.833333, 1e-5));   // long chain
     CHECK(near(ExpressionEvaluator::evaluate("2+3*4"), 14));
@@ -924,7 +1059,7 @@ int main() {
         const char* experiments[] = {"Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference",
                                       "Polarization (Malus & Brewster)", "Single-Slit Diffraction", "Diffraction Grating",
                                       "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings",
-                                      "Thick Lens & Aberration"};
+                                      "Thick Lens & Aberration", "Spherical Surface Refraction"};
         for (const char* name : experiments) {
             LcdRegister step;
             step.title = "CALCULATION";
@@ -934,10 +1069,10 @@ int main() {
         auto sheets = DataExport::workbookSheets(log, series, {});
         CHECK(sheets.size() == 5 && sheets[0].name == "Parameters" && sheets[2].name == "Measurements" &&
               sheets[3].name == "Analysis" && sheets[4].name == "Notes");
-        CHECK(sheets[0].rows.size() == 12);                                      // header + all 11 experiment snapshots
-        CHECK(sheets[1].rows.size() == 12);                                      // header + one result step per experiment
-        CHECK(std::get<std::string>(sheets[0].rows.back()[0].value) == "Thick Lens & Aberration");
-        CHECK(std::get<std::string>(sheets[1].rows.back()[0].value) == "Thick Lens & Aberration");
+        CHECK(sheets[0].rows.size() == 13);                                      // header + all experiment snapshots
+        CHECK(sheets[1].rows.size() == 13);                                      // header + one result step per experiment
+        CHECK(std::get<std::string>(sheets[0].rows.back()[0].value) == "Spherical Surface Refraction");
+        CHECK(std::get<std::string>(sheets[1].rows.back()[0].value) == "Spherical Surface Refraction");
         ExportOptions only; only.parameters = only.steps = only.notes = false;
         CHECK(DataExport::workbookSheets(log, series, only).size() == 2);
 
@@ -955,10 +1090,10 @@ int main() {
         CHECK(described.find(std::string(expectedSize) + " estimated") != std::string::npos);   // the estimate is the size of the workbook
         CHECK(DataExport::suggestedFileName(series, ".xls") == "PHY104_refraction.xls");
 
-        // a snapshot whose experiment is not one of the app's eleven is exported as well
+        // A snapshot whose experiment is not in the app's ordered list is exported as well.
         log.setSnapshot({"Custom Experiment", {{"Index", "2.0"}}, {}, "result", {}, ""});
         const auto withCustom = DataExport::workbookSheets(log, series, {});
-        CHECK(withCustom[0].rows.size() == 13 && withCustom[1].rows.size() == 12);
+        CHECK(withCustom[0].rows.size() == 14 && withCustom[1].rows.size() == 13);
         CHECK(std::get<std::string>(withCustom[0].rows.back()[0].value) == "Custom Experiment");
 
         // a header cell with a carriage return is quoted: on its own it would end the record
@@ -2238,6 +2373,9 @@ int main() {
         CHECK(tangent.ok && std::fabs(tangent.value - 1.13) < 1e-12);
         const auto negativeTangent = EquationSolver::solve("(x+1.13)^2", "0", "x", {}, SearchDomain::General);
         CHECK(negativeTangent.ok && std::fabs(negativeTangent.value + 1.13) < 1e-12);
+        const auto mixed = EquationSolver::solve("(x-1.13)^2*(x-2)", "0", "x", {}, SearchDomain::General);
+        CHECK(mixed.ok && std::fabs(mixed.value - 1.13) < 1e-12);
+        CHECK(mixed.others.size() == 1 && std::fabs(mixed.others[0] - 2.0) < 1e-12);
         const auto nearMiss = EquationSolver::solve("(x-1.13)^2+1e-12", "0", "x", {}, SearchDomain::General);
         CHECK(!nearMiss.ok);
         const auto pole = EquationSolver::solve("1/x", "0", "x", {}, SearchDomain::General);
