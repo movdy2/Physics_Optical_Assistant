@@ -142,6 +142,15 @@ end
 local function accepted(unit)
     for _, angle in ipairs(angles) do if unit == angle then return true end end
     for _, compound in ipairs(compounds) do if unit == compound then return true end end
+    -- Only reciprocal lengths are accepted: "1/cm" is 100 m⁻¹.
+    if unit:sub(1, 2) == "1/" then
+        local denominator = unit:sub(3)
+        if denominator == "m" then return true end
+        for _, prefix in ipairs(prefixes) do
+            if denominator == prefix .. "m" then return true end
+        end
+        return false
+    end
     -- A compound prefix belongs to its numerator: km/s, pF/m and kV/m.
     for _, compound in ipairs(compounds) do
         if compound ~= "1/m" then
@@ -150,8 +159,6 @@ local function accepted(unit)
             end
         end
     end
-    -- The one compound whose prefix follows "1/": "1/cm" is 100 m⁻¹.
-    if unit:sub(1, 2) == "1/" and #unit > 2 then return accepted(unit:sub(3)) end
     if unit == "kg" or unit == "g" then return true end
     if ends_with(unit, "g") then
         for _, prefix in ipairs(prefixes) do if unit:sub(1, -2) == prefix then return true end end

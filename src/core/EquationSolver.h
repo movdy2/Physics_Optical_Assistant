@@ -21,10 +21,11 @@ struct RootResult {
 
 /// Solves  lhs = rhs  for ONE unknown variable by numeric root finding:
 ///   g(x) = lhs(x) - rhs(x)
-///   1. scan a grid of x values and look for sign changes of g
-///   2. refine every sign change with bisection
+///   1. scan a grid of x values for exact roots and sign changes of g
+///   2. refine sign changes with bisection
 ///   3. reject "roots" that are really poles (like 1/x near 0)
-/// This is why no hand-written rearranged formulas are needed.
+///   4. if no roots were found, search sampled local minima for exact tangent roots
+/// Tangent roots may still be missed if the minimum is not sampled or does not evaluate exactly.
 class EquationSolver {
 public:
     static RootResult solve(const std::string& lhs, const std::string& rhs,

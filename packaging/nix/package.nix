@@ -3,6 +3,7 @@
   stdenv,
   cmake,
   ninja,
+  sqlite,
   qt6,
   copyDesktopItems,
   makeDesktopItem,
