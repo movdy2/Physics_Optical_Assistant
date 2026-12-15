@@ -1,0 +1,31 @@
+name: Flatpak build check
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flatpak:
+    name: Linux · Flatpak build and smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-48
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@0fadf5d65cdfbdb9c94c7a2f3637c41206cc1a70 # v6
+        with:
+          bundle: PHY104OpticalAssistant-flatpak-test.flatpak
+          manifest-path: packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml
+          cache: false
+      - name: Install bundle and launch offscreen
+        run: |
+          flatpak install --user --noninteractive --bundle PHY104OpticalAssistant-flatpak-test.flatpak
+          timeout 180 flatpak run --command=sh io.github.movdy2.PhysicsOpticalAssistant -c \
+            'mkdir -p /tmp/phy104-smoke && QT_QPA_PLATFORM=offscreen /app/bin/PHY104OpticalAssistant --screenshots /tmp/phy104-smoke && test -s /tmp/phy104-smoke/dashboard_arabic.png'
