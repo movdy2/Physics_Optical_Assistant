@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="{{ page.lang | default: 'en' }}" dir="{{ page.direction | default: 'ltr' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{ page.title | escape }} · PHY104</title>
+  <link rel="stylesheet" href="{{ '/site/styles.css' | relative_url }}">
+  <script>
+    window.MathJax = {
+      tex: {inlineMath: [['$','$'], ['\\(','\\)']]}, options: {enableMenu: false},
+      startup: {ready: () => {
+        // Jekyll's math renderer may emit MathJax 2 script tags. Convert them for MathJax 3.
+        document.querySelectorAll('script[type^="math/tex"]').forEach((node) => {
+          const display = node.type.includes('mode=display');
+          node.replaceWith(document.createTextNode((display ? '\\[' : '\\(') + node.textContent + (display ? '\\]' : '\\)')));
+        });
+        MathJax.startup.defaultReady();
+      }}
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="{{ '/' | relative_url }}">PHY<span>104</span> <small>OPTICAL ASSISTANT</small></a>
+    <nav aria-label="{{ page.nav_label }}"><a href="{{ '/' | relative_url }}">{{ page.home_label }}</a><a hreflang="{{ page.other_lang }}" href="{{ page.other_url | relative_url }}">{{ page.other_label }}</a></nav></header>
+  <main class="guide"><div class="guide-meta">{{ page.eyebrow }}</div>{{ content }}</main>
+  <footer>PHY104 · {{ page.footer }}</footer>
+</body></html>

@@ -34,6 +34,8 @@ protected:
     virtual void updateCanvas() = 0;
     virtual void resetFields() = 0;
     virtual QString runDescription() const = 0;
+    /// Override when an experiment needs export data beyond the first displayed curve.
+    virtual DataSeries exportSeries(const ModelReport& model) const;
 
     /// Calculate and repaint, with optional slider debounce (default: immediate).
     void apply(bool record) override;

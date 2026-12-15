@@ -497,16 +497,16 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
     // any of the four inputs that carry a σ.
     const auto shiftEstimate = propagateUncertainty({in.lambdaNm, in.displacementUm, in.n},
                                                     {in.sigmaLambdaNm, in.sigmaDisplacementUm, in.sigmaIndex},
-                                                    [opdPlate](const std::vector<double>& v) {
-        return (2.0 * v[2] * v[1] * 1e3 + opdPlate) / v[0];
+                                                    [opdPlate](const std::vector<double>& values) {
+        return (2.0 * values[2] * values[1] * 1e3 + opdPlate) / values[0];
     }, michelsonDomain);
     // Mirror travel per fringe Δx = λ/(2n). Spacing is where a student measures with the micrometer.
     const auto spacingEstimate = propagateUncertainty({in.lambdaNm, in.n}, {in.sigmaLambdaNm, in.sigmaIndex},
-                                                      [](const std::vector<double>& v) { return v[0] / (2.0 * v[1]); },
+                                                      [](const std::vector<double>& values) { return values[0] / (2.0 * values[1]); },
                                                       michelsonDomain);
     // Count across the ±2 µm sweep, N = 2nΔx/λ with Δx = 2 µm fixed by the chart.
     const auto countEstimate = propagateUncertainty({in.lambdaNm, in.n}, {in.sigmaLambdaNm, in.sigmaIndex},
-                                                    [](const std::vector<double>& v) { return 2.0 * v[1] * 4000.0 / v[0]; },
+                                                    [](const std::vector<double>& values) { return 2.0 * values[1] * 4000.0 / values[0]; },
                                                     michelsonDomain);
 
     ModelReport out;
