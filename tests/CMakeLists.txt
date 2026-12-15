@@ -21,6 +21,12 @@ add_executable(test_layering test_layering.cpp)
 phy104_enable_warnings(test_layering)
 add_test(NAME layering_tests COMMAND test_layering "${CMAKE_SOURCE_DIR}")
 
+# The Pages source also works without Node; when available, check guide links and the language switcher.
+find_program(PHY104_NODE_EXECUTABLE NAMES node nodejs)
+if(PHY104_NODE_EXECUTABLE)
+    add_test(NAME site_tests COMMAND "${PHY104_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_site.js")
+endif()
+
 # Citation guard: the docs cite the source by `path:line`, and those numbers drift whenever the
 # file above them changes. A stale citation reads as verified and sends the next reader to a line
 # that says something else, which this repository has shipped twice. Skipped when configure found

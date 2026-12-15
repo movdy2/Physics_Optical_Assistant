@@ -423,6 +423,7 @@ void ExperimentBase::sendToNotes() {
         for (const auto& l : r.lines) parts << translated(l).trimmed();
         md += parts.join("; ");
         if (!r.resultValue.empty()) md += QString(" ") + translated(r.resultLabel) + QString(" ") + q(r.resultValue);
+        for (const auto& line : r.extraLines) md += QString("; ") + translated(line).trimmed();
         md += "\n";
     }
     m_ctx->appendNotes(md);

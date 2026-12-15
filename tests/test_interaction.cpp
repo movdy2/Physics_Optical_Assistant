@@ -26,6 +26,7 @@
 #include "ui/SolverPage.h"
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
+#include "ui/SphericalRefractionPage.h"
 #include "SqliteContent.h"
 #include "data/BundledContent.h"
 #include "ui/ThemeManager.h"
@@ -330,8 +331,8 @@ private slots:
         // persistentStateKey: the persisted key is control/<type>/<key>, never a name or a position.
         const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
             m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-            m_app->newton, m_app->thickLens};
-        QCOMPARE(pages.size(), 11);
+            m_app->newton, m_app->thickLens, m_app->sphericalRefraction};
+        QCOMPARE(pages.size(), 12);
         int keyed = 0;
         for (ExperimentBase* page : pages) {
             QSet<QString> keys;
@@ -377,8 +378,8 @@ private slots:
             QVector<ExperimentStateKeys::Entry> entries;
             const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
                 m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-                m_app->newton, m_app->thickLens};
-            if (pages.size() != 11) problems << QStringLiteral("the app has %1 experiment pages, not 11").arg(pages.size());
+                m_app->newton, m_app->thickLens, m_app->sphericalRefraction};
+            if (pages.size() != 12) problems << QStringLiteral("the app has %1 experiment pages, not 12").arg(pages.size());
             for (ExperimentBase* page : pages) {
                 const QStringList keys = page->stateKeys();
                 QSet<QString> seen;
@@ -948,21 +949,49 @@ private slots:
         QVERIFY(exportModes);
         QCOMPARE(exportModes->current(), 0);
     }
+    void sphericalRefractionInputsAndExport() {
+        auto* page = m_app->sphericalRefraction;
+        goTo(page);
+        auto* object = page->findChild<UnitField*>("s");
+        auto* radius = page->findChild<UnitField*>("R");
+        QVERIFY(object && radius && page->diagramCanvas() && page->chartWidget());
+        QCOMPARE(bigValue(page), QStringLiteral("0.9 m"));
+        m_app->context().setNotes("");
+        click(findButton(page, "Send to Notes"));
+        const QString notes = QString::fromStdString(m_app->context().log.notes());
+        QVERIFY(notes.contains("m = −n₁s′/(n₂s)") && notes.contains("Real · inverted"));
+        const Snapshot* snapshot = m_app->context().log.snapshot("Spherical Surface Refraction");
+        QVERIFY(snapshot);
+        QVERIFY(!snapshot->series.rows.empty());
+        const double firstX = snapshot->series.rows.front()[0];
+        typeInto(object, "0.18");
+        QTRY_COMPARE(bigValue(page), QStringLiteral("-2.7 m"));
+        snapshot = m_app->context().log.snapshot("Spherical Surface Refraction");
+        QVERIFY(snapshot && !snapshot->series.rows.empty());
+        QVERIFY(snapshot->series.rows.front()[0] != firstX);
+        typeInto(object, "0.2");
+        QTRY_COMPARE(bigValue(page), QStringLiteral("At infinity"));
+        typeInto(radius, "0");
+        QTRY_COMPARE(bigValue(page), QStringLiteral("E_INPUT_RANGE"));
+        typeInto(radius, "0.1");
+        QTRY_COMPARE(bigValue(page), QStringLiteral("At infinity"));
+    }
+
     void dashboardBrowseListsAllElevenExperiments() {
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
-        QCOMPARE(browse->text(), QStringLiteral("Browse all 11"));
-        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 11 experiment screens"));
+        QCOMPARE(browse->text(), QStringLiteral("Browse all 12"));
+        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 12 experiment screens"));
         const auto actions = browse->menu()->actions();
-        QCOMPARE(actions.size(), 11);
-        QVERIFY(actions.back()->text().contains("Thick Lens & Aberration"));
+        QCOMPARE(actions.size(), 12);
+        QVERIFY(actions.back()->text().contains("Spherical Surface Refraction"));
         auto* count = m_app->dashboard->findChild<QLabel*>("experimentCount");
         QVERIFY(count);
-        QCOMPARE(count->text(), QString("11"));
+        QCOMPARE(count->text(), QString("12"));
         QVERIFY(allLabelTexts(m_app->dashboard).contains("EXPERIMENTS"));
         actions.back()->trigger();
-        QCOMPARE(win().currentPage(), idx(m_app->thickLens));
+        QCOMPARE(win().currentPage(), idx(m_app->sphericalRefraction));
     }
 
     void dashboardActivityRowsShowFullTextAndStatusColours() {
@@ -3128,7 +3157,8 @@ private slots:
             {m_app->polarization, "Polarization (Malus & Brewster)"},
             {m_app->singleSlit, "Single-Slit Diffraction"}, {m_app->grating, "Diffraction Grating"},
             {m_app->thinFilm, "Thin-Film Interference"}, {m_app->michelson, "Michelson Interferometry"},
-            {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"}
+            {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"},
+            {m_app->sphericalRefraction, "Spherical Surface Refraction"}
         };
         AppContext& context = m_app->context();
         const QString previousNotes = QString::fromStdString(context.log.notes());
@@ -3816,14 +3846,15 @@ private slots:
         auto* experimentMenu = m_app->dashboard->findChild<QMenu*>("allExperimentsMenu");
         QVERIFY(experimentMenu);
         const auto actions = experimentMenu->actions();
-        QCOMPARE(actions.size(), 11);
+        QCOMPARE(actions.size(), 12);
         const auto hasArabicText = [](const QString& text) {
             for (const QChar ch : text)
                 if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
             return false;
         };
         for (int i = 0; i < actions.size(); ++i) {
-            const QString expected = QString("%1 · %2").arg(i + 1, 2, 10, QChar('0')).arg(arabicExperimentTitles[i]);
+            const QString name = i < arabicExperimentTitles.size() ? arabicExperimentTitles[i] : QStringLiteral("الانكسار عند سطح كروي");
+            const QString expected = QString("%1 · %2").arg(i + 1, 2, 10, QChar('0')).arg(name);
             QVERIFY2(actions[i]->text() == expected,
                      qPrintable(QStringLiteral("Arabic menu item %1: %2").arg(i).arg(actions[i]->text())));
             QVERIFY2(hasArabicText(actions[i]->toolTip()), qPrintable("Arabic experiment description missing: " + actions[i]->toolTip()));
