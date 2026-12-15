@@ -77,6 +77,7 @@ private:
     LatexWidget* m_formulaLatex;
     QFormLayout* m_form;
     std::map<std::string, QLineEdit*> m_edits;
+    std::map<std::string, QComboBox*> m_units;
     QLabel* m_status;
     LatexWidget* m_answer;
 };

@@ -32,6 +32,7 @@ public:
     explicit LatexWidget(QWidget* parent = nullptr);
 
     void setLatex(const QString& latex);
+    const QString& latex() const { return m_latex; }
     void setPointSize(qreal points);
     void setCardStyle(bool card);               // true: draw a Gruvbox card behind the formula
     void setInkColor(const QColor& color);      // overrides the automatic colour (e.g. green answer)

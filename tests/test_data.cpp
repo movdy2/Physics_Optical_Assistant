@@ -11,6 +11,7 @@
 #include "SqliteSettings.h"
 #include "ExperimentStateKeys.h"
 #include "SolverEngine.h"
+#include "Units.h"
 
 #include "PhysicsCalculator.h"
 #include <QCoreApplication>
@@ -263,7 +264,7 @@ int main(int argc, char* argv[]) {
                 expectBundled(false, std::string("registerBundledContent: ") + e.what());
             }
             const QHash<QString, QString>& arabic = translationCatalog().arabic();
-            expectBundled(arabic.size() == 2281, "the content database ships the 2281 Arabic catalog entries");
+            expectBundled(arabic.size() == 2283, "the content database ships the 2283 Arabic catalog entries");
             const auto hasArabic = [](const QString& text) {
                 for (const QChar ch : text)
                     if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
@@ -697,7 +698,20 @@ int main(int argc, char* argv[]) {
         expect(manager.search("SNELL").size() == 1 && manager.search("snell_law").size() == 1, "search by name / id");
         expect(manager.search("", "diffraction").size() == 6, "diffraction chapter has 6 formulas");
         expect(FormulaManager::paginate(everything, 0, 5).pageCount == 10, "47 formulas / 5 per page = 10 pages");
-        for (const auto& f : engine.formulas()) expect(!f.latex.empty(), "formula has LaTeX: " + f.id);
+        for (const auto& f : engine.formulas()) {
+            expect(!f.latex.empty(), "formula has LaTeX: " + f.id);
+            for (const auto& v : f.variables) {
+                const auto unitOverride = f.unitOverrides.find(v.id);
+                const std::string& declared = unitOverride != f.unitOverrides.end() ? unitOverride->second : v.unit;
+                if (declared.empty()) continue;
+                const auto choices = Units::choicesFor(declared);
+                expect(choices.size() > 1 && choices.front() == declared,
+                       "Formula Solver offers compatible units for " + f.id + " / " + v.id + " (" + declared + ")");
+                for (const auto& choice : choices)
+                    expect(choice == "D" || Units::toSI(choice).has_value(),
+                           "unit choice converts: " + f.id + " / " + v.id + " / " + choice);
+            }
+        }
 
         // ---- presets used by the experiment pages
         const OpticsPresets presets = presetsRepo.load();

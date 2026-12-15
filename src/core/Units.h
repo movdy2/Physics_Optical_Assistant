@@ -1,6 +1,7 @@
 #pragma once
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace phy104::Units {
 
@@ -11,5 +12,11 @@ namespace phy104::Units {
 /// U+03BC GREEK SMALL LETTER MU (what the on-screen keypad inserts, and what `μ₀` ships as). They are
 /// indistinguishable on screen, and a unit that silently fell back to 1 would turn 500 µm into 500 m.
 std::optional<double> toSI(const std::string& unit);
+
+/// Display/input choices for a formula variable's declared unit, with the declared spelling first.
+/// Every choice belongs to the same quantity and converts with toSI, except the optics-only `D`
+/// (dioptre), which SolverEngine accepts only for a variable whose declared unit is also `D`.
+/// An empty vector means the unit has no alternate choices in the Formula Solver.
+std::vector<std::string> choicesFor(const std::string& unit);
 
 } // namespace phy104::Units
