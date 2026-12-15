@@ -6,7 +6,10 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const docs = path.join(root, 'docs');
-const read = (name) => fs.readFileSync(path.join(docs, name), 'utf8');
+// Git may check out text files with CRLF on Windows; the contract is about content, not line endings.
+const normalizeLines = (text) => text.replace(/\r\n/g, '\n');
+assert.equal(normalizeLines('---\r\nlayout: guide\r\n'), '---\nlayout: guide\n');
+const read = (name) => normalizeLines(fs.readFileSync(path.join(docs, name), 'utf8'));
 const index = read('index.html');
 const slugs = [...index.matchAll(/data-guide="([a-z-]+)"/g)].map((match) => match[1]);
 assert(slugs.length > 0 && new Set(slugs).size === slugs.length, 'guide links must be unique');
