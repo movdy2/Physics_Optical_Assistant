@@ -168,13 +168,15 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_statusRight = makeStatusLabel(QStringLiteral("right"));
     statusBar()->setSizeGripEnabled(false);
     statusBar()->addWidget(m_statusLeft);
-    for (QLabel* statusLabel : {m_statusMid, m_statusRight}) {
-        auto* separator = new QLabel(QStringLiteral("|"));
+    const auto addStatusSegment = [this](QLabel* label, QLabel*& separator) {
+        separator = new QLabel(QStringLiteral("|"));
         separator->setObjectName("statusSeparator");
         separator->setFocusPolicy(Qt::NoFocus);
         statusBar()->addWidget(separator);
-        statusBar()->addWidget(statusLabel);
-    }
+        statusBar()->addWidget(label);
+    };
+    addStatusSegment(m_statusMid, m_statusMidSeparator);
+    addStatusSegment(m_statusRight, m_statusRightSeparator);
     m_diagnosticsButton = new QPushButton("Save diagnostics…");
     m_diagnosticsButton->setObjectName("saveDiagnosticsButton");
     m_diagnosticsButton->setFocusPolicy(Qt::StrongFocus);
@@ -621,8 +623,16 @@ void MainWindow::refreshStatus() {
     } else {
         LanguageManager::instance().setTranslatedText(m_statusLeft, m_transient.isEmpty() ? info.left : m_transient);
     }
-    m_statusMid->setText(LanguageManager::instance().text(info.mid));
-    m_statusRight->setText(LanguageManager::instance().text(info.right));
+    const QString midText = LanguageManager::instance().text(info.mid);
+    const QString rightText = LanguageManager::instance().text(info.right);
+    m_statusMid->setText(midText);
+    m_statusRight->setText(rightText);
+    const bool hasMid = !midText.trimmed().isEmpty();
+    const bool hasRight = !rightText.trimmed().isEmpty();
+    m_statusMid->setVisible(hasMid);
+    m_statusMidSeparator->setVisible(hasMid);
+    m_statusRight->setVisible(hasRight);
+    m_statusRightSeparator->setVisible(hasRight);
     for (QLabel* label : {m_statusLeft, m_statusMid, m_statusRight}) {
         label->setProperty("error", info.error);
         label->style()->unpolish(label);

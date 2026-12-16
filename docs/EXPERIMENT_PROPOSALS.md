@@ -29,7 +29,7 @@ external course outline.
 | # | Study Hub chapter | Experiment page(s) | Status |
 |---|---|---|---|
 | 1 | Geometrical optics | Refraction & TIR | covered |
-| 2 | Imaging | Lenses & Mirrors; Spherical Surface Refraction | **covered** (new page awaiting Qt and scientific review; see P1) |
+| 2 | Imaging | Lenses & Mirrors; Thick Lens & Aberration; Spherical Surface Refraction | **covered** (P1 shipped; independent scientific and human Arabic/RTL/accessibility reviews remain) |
 | 3 | Dispersion | Prisms | covered |
 | 4 | Interference | Wave Interference (double slit) | covered |
 | 5 | Diffraction | Single-Slit Diffraction | covered |
@@ -39,9 +39,10 @@ external course outline.
 | 9 | Interferometry | Michelson Interferometry | covered |
 | 10 | **Light sources** | *none* | **gap — deliberately** |
 
-The application has **ten Study Hub topics and twelve experiment pages**, including the new,
-not-yet-verified spherical-interface page. The Study Hub comparison is a proxy for course coverage,
-not verification against an external syllabus.
+The application has **ten Study Hub topics and twelve experiment pages**, including the
+spherical-interface page added in v5.0.0. Its automated core, Qt interaction, export and English
+light/dark screenshot checks pass; the independent reviews listed under P1 remain open. The Study Hub
+comparison is a proxy for course coverage, not verification against an external syllabus.
 
 ---
 
@@ -49,16 +50,22 @@ not verification against an external syllabus.
 
 ### P1 — Refraction at a single spherical surface
 
-**Priority: 1 (recommended).**
+**Priority: 1 (implemented in v5.0.0).**
 
-**In progress:** `src/core/SphericalRefraction.h` and `.cpp` implement the paraxial numerical model;
-`src/core/SphericalRefractionReport.cpp` adapts it to the existing `Report` format, with core regression
-and report HTML tests. A numerical object-distance sweep returns separate finite data segments on
-opposite sides of an image-at-infinity pole. The new page connects these results to a schematic,
-chart, session data and report sources; it includes an interaction test and initial Arabic strings.
-The Qt build, interaction test, screenshots, accessibility and Arabic review have not been run in this
-environment. Scientific review remains open. The schematic is not a ray construction, and no ray-angle
-control has been added.
+**Shipped and automatically checked:** `src/core/SphericalRefraction.h` and `.cpp` implement the
+paraxial numerical model; `src/core/SphericalRefractionReport.cpp` adapts it to the existing `Report`
+format, with core regression, report HTML, CSV and workbook tests. A numerical object-distance sweep
+returns separate finite data segments on opposite sides of an image-at-infinity pole.
+`SphericalRefractionPage` connects those results to the schematic, chart, session data, notes and
+report sources. Linux Qt 6, Windows MSVC and ASan/UBSan CI run the interaction, translation,
+accessibility-name and export checks; the tracked baseline includes English light and dark captures.
+
+An agent follow-up source and visual review checked the imaging and magnification signs, the curvature
+shown for positive R, both plane-interface limits, the distant-object focal limit, virtual objects and
+the two finite chart branches. The regression values are now pinned explicitly. This is
+**not independent scientific review**. Human Arabic/RTL, screen-reader and scientific reviews
+remain open. The canvas is deliberately conceptual rather than a ray construction; the optional object
+height and ray-fan controls from the original proposal were not added.
 
 * **Learning objective.** Track a ray across one *curved* refracting surface and find where it images,
   which is the step between a flat interface (Refraction & TIR) and a thin lens (Lenses & Mirrors).
@@ -70,8 +77,8 @@ control has been added.
     interface page can express this;
   * Lenses & Mirrors has exactly two modes, *Thin lens* and *Mirror*, and works from a focal length,
     so it never shows the surface itself;
-  * before the new standalone core model, no dedicated experiment implemented these formulas; the
-    model is not yet connected to a page.
+  * before P1, no dedicated experiment implemented these formulas; the standalone model and page now
+    fill that gap.
 * **Equations.**
   * `n_a/s + n_b/s' = (n_b − n_a)/R` (signed R, positive when the centre of curvature is on the
     outgoing side)
@@ -85,19 +92,22 @@ control has been added.
 * **Assumptions.** Paraxial (small angles to the normal); spherical surface; homogeneous isotropic
   media; real refractive indices; light travelling left to right with the standard sign convention
   already used by the app (`real-is-positive`, documented in the reference topics).
-* **Inputs.** `n_a`, `n_b` (unitless, > 0, presets from `optics_media`), radius of curvature R (m or
-  cm, signed, default +0.10 m), object distance s (m, default 0.30), object height h (cm) to draw the
-  image, and a small ray-fan angle for the diagram. A scientifically reviewed limit is still needed:
-  the previously suggested 40° is not generally a paraxial angle.
+* **Inputs.** The shipped page takes `n_a`, `n_b` (unitless, > 0), signed radius of curvature R (m,
+  default +0.10 m), and signed object distance s (m, default +0.30 m). The proposed object height h
+  and ray-fan angle were deliberately left out with the ray construction; no 40° control is exposed,
+  because 40° is not generally a paraxial angle. Medium presets remain a possible UI enhancement,
+  not part of the numerical model.
 * **Ranges / guards.** `n > 0`; `R ≠ 0` (zero radius is degenerate, not a flat surface; a flat
   interface is the `|R| → ∞` limit); `s ≠ 0`; the image is at infinity when the denominator
   `(n_b − n_a)/R − n_a/s` vanishes — for air→glass with `R = +0.10 m` that is `s = +0.20 m`, the
-  surface's front focal point — and the model must say so instead of returning `inf`; a virtual image
-  gets a negative `s'` and a dashed construction — no sign is silently clamped.
+  surface's front focal point — and the model says so instead of returning `inf`. A virtual image
+  keeps its negative `s'` and is identified in the register and signed chart; no sign is clamped, and
+  the conceptual canvas does not invent a dashed ray construction.
 * **Outputs.** Image distance `s'`, transverse magnification `m`, the image type (real/virtual,
-  upright/inverted, enlarged/reduced), the surface power `Φ = (n_b − n_a)/R` (D) for cross-checking
-  against the thick-lens page, and the apparent-depth limit as a sanity row. Chart: `s'` versus `s`
-  sweeping the object, with the marker at the current `s` — the same presentation as Lenses & Mirrors.
+  upright/inverted, enlarged/reduced), and the surface power `Φ = (n_b − n_a)/R` (D) for
+  cross-checking against the thick-lens page. The plane-interface limit is covered by core tests and
+  the learning guide rather than a separate sanity row. Chart: `s'` versus `s` sweeping the object,
+  with a marker at the current `s` when it lies inside the finite vertical range.
 * **Validation.** The paraxial imaging equation, sign convention, focal limit and magnification
   were compared with [UC Davis spherical refractors](https://phys.libretexts.org/Courses/University_of_California_Davis/UCD:_Physics_9B__Waves_Sound_Optics_Thermodynamics_and_Fluids/04:_Geometrical_Optics/4.04:_Spherical_Refractors)
   and the plane-interface worked example with [University of Tennessee single interface](http://labman.phys.utk.edu/phys222core/modules/m8/images_refraction.html).
@@ -180,4 +190,7 @@ Recorded because they were checked, not assumed:
 
 * **Student/instructor feedback** — not obtainable from this repository. The syllabus comparison is
   complete and reproducible; the feedback half of the first bullet needs a human source.
+* **P1 independent reviews** — a scientific reviewer, a fluent scientific-Arabic reviewer checking the
+  live RTL page, and a screen-reader user still need to review the shipped page and guide. Automated
+  names, translations, interaction tests and English light/dark captures do not replace those reviews.
 * **P2 decision** — whether an inverse-square *model* (without the removed page's UI) is wanted.
