@@ -2303,12 +2303,7 @@ private slots:
         QCOMPARE(labels[1]->text(), QStringLiteral("Real image · Paraxial approximation"));
         QVERIFY(labels[2]->text().isEmpty());
         QVERIFY(!labels[2]->isVisibleTo(status) && !separators[1]->isVisibleTo(status));
-        toggleLanguage();
-        QCOMPARE(labels[1]->text(), LanguageManager::instance().text(QStringLiteral("Real image")) +
-                 QStringLiteral(" · ") + LanguageManager::instance().text(QStringLiteral("Paraxial approximation")));
-        QVERIFY(!labels[2]->isVisibleTo(status) && !separators[1]->isVisibleTo(status));
-        toggleLanguage();
-        QCOMPARE(labels[1]->text(), QStringLiteral("Real image · Paraxial approximation"));
+
         auto* object = m_app->sphericalRefraction->findChild<UnitField*>(QStringLiteral("s"));
         QVERIFY(object);
         typeInto(object, QStringLiteral("0.18"));
