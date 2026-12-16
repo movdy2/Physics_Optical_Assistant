@@ -113,6 +113,7 @@ private:
     struct NavEntry { QPushButton* button; QString icon; int page; };
     std::vector<NavEntry> m_nav;
     QLabel *m_statusLeft = nullptr, *m_statusMid = nullptr, *m_statusRight = nullptr;
+    QLabel *m_statusMidSeparator = nullptr, *m_statusRightSeparator = nullptr;
     QString m_transient;
     bool m_transientIsUserText = false;
     QTimer* m_messageTimer = nullptr;
