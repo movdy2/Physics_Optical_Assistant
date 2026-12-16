@@ -87,7 +87,7 @@ Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/P
 - **English and العربية:** switch languages from Settings, with a right-to-left Arabic layout and a bundled Arabic font. Equations, symbols and numeric entry stay left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
 
-Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has Qt interaction coverage, but still needs independent visual, RTL and accessibility review. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
+Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has core, Qt interaction, export and English light/dark screenshot coverage; it still needs human Arabic/RTL, screen-reader and independent scientific review. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
 ## Known limitations
 
