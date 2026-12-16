@@ -29,7 +29,7 @@ Hover, pressed and tint fills are *states*, not roles: they are stored as design
 
 ## Measured contrast
 
-The table records previous measurements of the loaded palettes. Solarized body text has since been adjusted; its new values are shown as targets until measured with the Qt UI test. `tests/test_ui.cpp` checks the loaded colours and fails if a palette grows a colour key that no role measures.
+The table records previous measurements of the loaded palettes. Solarized body text has since been adjusted, so its entries remain floor targets rather than newly tabulated ratios. `tests/test_ui.cpp` measures the loaded colours in CI, enforces those floors, and fails if a palette grows a colour key that no role measures.
 
 | Palette | Body on card | Secondary on card | Values on card | Error on tint | Focus ring on card | Grid on canvas |
 | --- | --- | --- | --- | --- | --- | --- |

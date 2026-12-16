@@ -24,7 +24,7 @@ Every section below is ongoing quality work rather than a one-off defect with a 
 - [ ] Validate formulas and numerical edge cases against trusted references or worked examples, with scientific review where possible.
 - [ ] Add unit, regression, and interaction tests for every new experiment, including invalid inputs and limiting cases.
 
-- [ ] Review the spherical-surface experiment page: chart and schematic visual review, keyboard and screen-reader use, Arabic translation/RTL review, and independent scientific review. Qt interaction and export tests passed in CI; those tests do not replace the remaining reviews.
+- [ ] Complete human review of the spherical-surface experiment page: Arabic translation/RTL, keyboard and screen-reader use, and independent scientific review. Core equations/signs/limits, Qt interaction and export tests, and English light/dark captures have been checked; automated checks and an agent visual pass do not replace the remaining human reviews.
 - [ ] Keep experiment controls, plots, diagrams, and report terminology consistent with the existing application.
 
 ## 6. Fix UI/UX issues and improve the GUI
@@ -33,7 +33,7 @@ Every section below is ongoing quality work rather than a one-off defect with a 
 - [ ] Verify form keyboard focus order beyond the sidebar, result reading, and the dark/light palettes under forced-colors mode. Fix issues found before adding decorative changes.
 
 - [ ] Improve page hierarchy, spacing, labels, button clarity, responsive/resizable layouts, and feedback for loading, empty, success, and error states.
-- [ ] Verify Solarized’s adjusted body-text colours with the Qt UI tests and a visual review. The stored palette is unchanged; the displayed ink targets WCAG AA contrast as described in `docs/THEMES.md`.
+- [ ] Complete a human visual review of Solarized’s adjusted body-text colours. The stored palette is unchanged; the Qt role-matrix test enforces the WCAG AA floor described in `docs/THEMES.md`, but that numerical check does not replace visual review.
 - [ ] Add or refine selectable themes; persist the user's choice and ensure readable light/dark variants, consistent colors, and accessible contrast.
 
 ## 7. Re-architect and clarify the design
