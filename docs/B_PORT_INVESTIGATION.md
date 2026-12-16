@@ -1,119 +1,139 @@
 # Proposal B: why the port is not mechanical
 
-Investigation written before writing any code, because proposal B in
-`ARCHITECTURE_PLAN.md` rests on a premise that does not hold. Nothing has been
-changed; this records what was measured so the decision is made with the real
-numbers.
+> **Status, verified 2026-12-16.** The original investigation was recorded at `e9bc51d` before
+> proposal C landed. Its central finding still blocks a mechanical port, but three details have
+> moved since then: the shared scroll helper shipped in `93c3c08`, all four family-A pages now
+> publish sweeps and record runs, and P1 added a seventh `ModelPage` screen. The citations and
+> measurements below describe the current tree; the 430-line saving is retained only as the
+> historical estimate, not as a promised saving today.
+
+Proposal B in `docs/ARCHITECTURE_PLAN.md` rests on a premise that does not hold. This record
+preserves what was measured so the design decision is made with the real code rather than a
+rename that looks like de-duplication.
 
 ## The premise
+
+The original plan said:
 
 > `ExperimentPage` (4 pages) and `ModelPage` (6 pages) do the same job. […] Make
 > `ModelPage` the only base, renamed to `ExperimentPage`, and port the four
 > family-A pages one at a time.
 
-The second sentence assumes two parallel families. They are not parallel.
+The second sentence assumes two parallel families. They are not parallel. The current tree is:
 
 ```
 ExperimentBase
   └── ExperimentPage     (adds only a forwarding constructor)
-        └── ModelPage    (the six model screens)
+        └── ModelPage    (seven model screens)
               ├── NewtonRingsPage, MichelsonPage, ThinFilmPage,
-              └── GratingPage, SingleSlitPage, PolarizationPage
+              ├── GratingPage, SingleSlitPage, PolarizationPage,
+              └── SphericalRefractionPage
         ├── RefractionPage, LensesPage, PrismsPage, WavePage
         └── ThickLensPage
 ```
 
-`ModelPage` already derives from `ExperimentPage` (`ModelExperimentPages.h:14`).
-So the concrete proposal — rename `ModelPage` to `ExperimentPage` — is a name
-collision, not a merge, and the eleven pages are one tree with two ways of
-building it rather than two trees.
+`ModelPage` already derives from `ExperimentPage` (`src/ui/ModelExperimentPages.h:14`), and
+`SphericalRefractionPage` derives from `ModelPage` (`src/ui/SphericalRefractionPage.h:10`).
+So the concrete proposal — rename `ModelPage` to `ExperimentPage` — is a name collision, not a
+merge. The twelve experiment pages are one tree with two ways of building it rather than two
+trees.
 
-The real content of B is therefore: **move the four family-A pages onto
-`ModelPage`'s `build()` path.**
+The real content of B is therefore: **move the four family-A pages onto `ModelPage`'s
+`build()` path.**
 
 ## What that would change
 
-A port is not a refactor. `build()` does not lay out the same widgets the four
-pages lay out by hand, and the differences are user-visible:
+A port is not a refactor. `ModelPage::build()` (`src/ui/ModelExperimentPages.cpp:120`) does not
+lay out the same widgets the four pages lay out by hand, and the differences are user-visible:
 
-| | family-A (`RefractionPage` …) | `ModelPage::build()` |
+| | family-A (`RefractionPage` …) | `ModelPage` |
 |---|---|---|
-| results panel title | `"Fringe calculation"`, `"Refraction calculation"`, … | `"Results · <experiment>"` |
-| results body | `RegisterView` ×2 + `NoticeCard` | `ResultCard` ×2 + `RegisterView` ×2 + `NoticeCard` ×2 |
-| "Calculate" button | in the scrolling field column | pinned in an `experimentActionFooter` |
-| diagram header | page-specific meta (`"SCHEMATIC · NOT TO SCALE"`) | `""`, set afterwards via `setPanels()` |
-| navigation guard | one `NoticeCard` | separate interpretation + guard cards |
-| chart range | computed per page, clamped by hand | `ChartData` struct from `compute()` |
+| results panel title | page-specific, e.g. `"Refraction & TIR calculation"` | `"Results · <experiment>"` |
+| results body | hand-placed `RegisterView`s and notice(s) | builds `ResultCard`s and `RegisterView`s; native cards are opt-in |
+| action footer | built per page; Wave already has one, the other three differ | `build()` always creates `experimentActionFooter` |
+| diagram header | page-specific meta (`"SCHEMATIC · NOT TO SCALE"`, `"LIVE · 1:1"`, …) | empty in `build()`, set afterwards through `setPanels()` |
+| navigation guard | page-specific notice layout | separate interpretation + guard cards |
+| chart range and series | computed per page, with page-specific uncertainty and mode logic | `ChartData` returned by `compute()` and drawn by `showChart()` |
 
-`ModelPage::apply()` also publishes a `DataSeries` sweep and calls
-`runDescription()` on every recorded run. The family-A `apply()` overrides do
-neither — they call `showRegisters()`, `applyIssues()` and set the canvas
-directly. Porting means rewriting `apply()` into `compute()`, which is exactly
-the part the plan says does not change.
+For concrete examples, `m_results` is constructed with a page-specific title in
+`src/ui/ExperimentPages.cpp:156`, whereas `ModelPage` constructs its title at
+`src/ui/ModelExperimentPages.cpp:149`; `useNativeResultCards`
+(`src/ui/ModelExperimentPages.cpp:177`) is optional rather than a universal replacement.
+`experimentActionFooter` is created centrally at `src/ui/ModelExperimentPages.cpp:124` and
+already exists by hand on Wave at `src/ui/ExperimentPages.cpp:1055`.
+
+`ModelPage::apply()` (`src/ui/ModelExperimentPages.cpp:229`) also centralizes the route through
+`compute()`, `updateCanvas()`, `showChart()` and `exportSeries()`. Since the original
+investigation, the family-A pages have gained the same session-data capabilities: `publish` and
+`recordRun` now appear in Refraction (`src/ui/ExperimentPages.cpp:316, 322`), Lenses
+(`src/ui/ExperimentPages.cpp:684, 686`), Prisms (`src/ui/ExperimentPages.cpp:969, 971`) and Wave
+(`src/ui/ExperimentPages.cpp:1231, 1240`). That removes one old difference, but not the main
+one: each family-A `apply()` still hand-builds its canvas, chart and run description. Porting
+means rewriting that code into `compute()`, `updateCanvas()` and `runDescription()`, which is
+exactly the part the plan originally said would not change.
 
 ## What it costs
 
-Constructor sizes today:
+Constructor extents in the current tree, measured from each definition's opening line through
+its matching closing brace:
 
 | page | lines | | page | lines |
 |---|---|---|---|---|
-| `RefractionPage` | 123 | | `PrismsPage` | 164 |
-| `LensesPage` | 201 | | `WavePage` | 162 |
+| `RefractionPage::RefractionPage` (`src/ui/ExperimentPages.cpp:65`) | 118 | | `PrismsPage::PrismsPage` (`src/ui/ExperimentPages.cpp:693`) | 158 |
+| `LensesPage::LensesPage` (`src/ui/ExperimentPages.cpp:328`) | 195 | | `WavePage::WavePage` (`src/ui/ExperimentPages.cpp:977`) | 156 |
 
-Against a family-B page: `NewtonRingsPage` 67, `GratingPage` 59. So the port
-removes roughly **65–140 lines per page**, about **430 lines** in total. That is
-a real saving, and the reason B is worth doing at all.
+Against two family-B examples: `NewtonRingsPage::NewtonRingsPage`
+(`src/ui/ModelExperimentPages.cpp:268`) is 62 lines and `GratingPage::GratingPage`
+(`src/ui/ModelExperimentPages.cpp:849`) is 82. At `e9bc51d` the corresponding measurements led
+to an estimate of roughly **430 lines** removed in total. Shared helpers have already shrunk
+the family-A constructors, while individual model pages have also changed; a new design must
+measure the actual port rather than treat 430 as a guaranteed saving.
 
 ## What it breaks if done as written
 
-The plan states three acceptance criteria per page. Two of them cannot survive
-the port in its proposed form:
+The plan states three acceptance criteria per page. Two of them cannot survive the port in its
+proposed form:
 
 1. **"The page's screenshot in `tests/screenshots/baseline/` is unchanged."**
-   The `--screenshots` helper captures every page as `%1_%2` (index + theme)
-   for all `window.pageCount()` pages (`src/main.cpp`), so every one of the four
-   pages has a committed baseline. Renaming `"Fringe calculation"` to
-   `"Results · Wave Interference"` and swapping `RegisterView` for `ResultCard`
-   changes all four. This criterion is **unachievable** for a faithful port; it
-   would have to be restated as "the baseline diff is only the intended change".
+   `takeScreenshots` (`src/main.cpp:32`) captures every page as `%1_%2` (index + theme) through
+   `pageCount` (`src/main.cpp:86`), so every one of the four pages has a committed baseline.
+   Changing a page-specific results title to `"Results · <experiment>"` or changing register/card
+   layout changes that page. A byte- or pixel-identical screenshot criterion is unachievable for
+   a faithful port; it must be restated as "the reviewed baseline diff contains only the accepted
+   design change".
+2. **"The existing interaction tests for that page pass unmodified."** Tests find panels through
+   `panelTitle` (`tests/test_interaction.cpp:2335`) and controls through object names such as
+   `experimentActionFooter` (`tests/test_interaction.cpp:1321`). A test that touches changed
+   chrome or moved controls legitimately needs a reviewed update alongside the design change.
 
-2. **"The existing interaction tests for that page pass unmodified."** Panels and
-   widgets are found by title text and by `objectName` throughout
-   `test_interaction.cpp`. Any of the table above that a test touches fails.
+So B as originally specified is mis-scoped: it is a **UI consolidation with deliberate
+screenshot and interaction-test changes**, not a de-duplication that promises no visible change.
+The state-key criterion remains strict: persisted keys must not change silently.
 
-So B as specified is mis-scoped: it is a **UI consolidation with a screenshot
-churn**, and it needs an explicit decision to change how those four screens
-look, not a de-duplication that promises not to.
+## The cheap part of B, which shipped safely
 
-## The cheap part of B, which is genuinely safe
-
-Independent of the port, `ExperimentPages.cpp:63` and `ThickLensPage.cpp:33`
-define `makePanelBodyScrollable` twice. The two bodies are byte-identical apart
-from one blank line. Moving one copy into `Components.cpp` changes no widget,
-no `objectName` and no title, so every criterion holds:
-
-- state keys unchanged,
-- screenshots unchanged,
-- tests unmodified.
-
-That is proposal C's `makePanelScrollable`, and it is 18 duplicated lines.
+At `e9bc51d`, `makePanelBodyScrollable` was duplicated in `ExperimentPages.cpp` and
+`ThickLensPage.cpp`. Proposal C extracted it as `makePanelScrollable`
+(`src/ui/Components.cpp:118`) in `93c3c08`; the family-A call sites now use that helper, for
+example at `src/ui/ExperimentPages.cpp:71`, as does Thick Lens at `src/ui/ThickLensPage.cpp:40`.
+That part changed no widget, object name or title, so unchanged screenshots and unmodified
+interaction tests were valid acceptance criteria for it.
 
 ## Recommendation
 
-1. **Do the `makePanelScrollable` half now.** Zero risk, and it removes one
-   duplication the tracker already counted.
-2. **Restate B before implementing it.** The objective is worth having — 400+
-   lines and one builder instead of two — but it is a design change to four
-   screens. It should be accepted as such, with a deliberate baseline update,
-   rather than attempted under criteria that forbid the change it requires.
-3. If B is accepted, port **Wave first** as the plan says, but expect to update
-   `03_light.png` / `03_dark.png` and the Wave interaction tests in the same PR,
-   and say so in the PR body.
+1. **Treat the `makePanelScrollable` half as done.** It shipped independently in `93c3c08`.
+2. **Keep B blocked on an explicit design decision.** If consolidation is wanted, accept it as
+   a per-page UI design change: specify the desired cards, notices, footers and metadata, keep
+   persisted state keys stable, and review intentional baseline and interaction-test updates.
+3. If B is accepted, **Wave remains a reasonable first candidate**, as the plan says, because it
+   already has an action footer. Re-check its constructor and tests against current `ModelPage`
+   rather than assuming the original investigation's sizes or differences still apply.
 
 ## Measurement notes
 
-- Constructor extents measured with `awk` over the definitions in
-  `ExperimentPages.cpp` / `ModelExperimentPages.cpp`.
-- `build()` read at `ModelExperimentPages.cpp:120–183`; family-A panel
-  construction at `ExperimentPages.cpp:1149–1163`.
-- Screenshot naming from `takeScreenshots()` in `src/main.cpp`.
+- Historical constructor extents and the original 430-line estimate belong to `e9bc51d`.
+- Current constructor extents were remeasured over the definitions in
+  `src/ui/ExperimentPages.cpp` and `src/ui/ModelExperimentPages.cpp` on 2026-12-16.
+- The guard checks every repository-qualified `path:line` and bare commit citation above through
+  `tools/verify_doc_citations.lua`; bare historical filenames were intentionally replaced so
+  this document is not silently skipped by the citation grammar.
