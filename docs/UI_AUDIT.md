@@ -21,8 +21,8 @@ quietly.
 | Result reading, notes, export preview | read end to end at 1280×720 in both directions, with and without a mouse | `tests/test_interaction.cpp` |
 
 The last full run of `build` on this branch — Linux Qt 6 + ctest, Linux ASan + UBSan, Windows MSVC +
-ctest, and the core suite without Qt — is green for all four jobs, including the 57-screen screenshot
-comparison against a baseline re-rendered on the runner for the new text colours.
+ctest, and the core suite without Qt — is green for all four jobs. The Linux job also compares all
+59 screenshots, including the spherical-interface page in light and dark.
 
 ## What was wrong, and what changed
 
@@ -132,6 +132,24 @@ links, placeholders, hover labels and disabled text were unmeasured, which is ho
 keys: each one is measured as an ink, used as a surface, or declared a state-only colour with a
 written reason.
 
+### 7. Refraction's angle convention was printed on every screen
+
+`BasePage::StatusInfo` defaulted its right-hand segment to `Angles measured from normal`. Every page
+that did not replace that segment therefore inherited a refraction rule: the Formula Solver, Notes,
+Lenses & Mirrors and the new spherical-interface page all displayed it, although the last has no angle
+input or ray construction at all. The old interaction test pinned the solver's misleading text as if
+it were correct.
+
+**Fixed.** The shared right-hand segment is now optional and empty by default. `RefractionPage`
+explicitly opts into the normal-angle convention through `ExperimentBase::setStatusRightHint`, and
+`MainWindow::refreshStatus` hides an empty segment together with its separator. The spherical-interface
+report instead supplies its own useful middle status: real or virtual image, or image at infinity,
+always qualified by the paraxial approximation. Existing catalog entries provide both Arabic halves.
+
+**Pinned by** `statusBarKeepsPageStatusAndThemeWithoutExtraControls`, which checks the hidden and
+visible segments, both languages, the formatted release version, and all three spherical-image states;
+the core report tests pin the English status strings.
+
 ## Deliberately left open
 
 - **A screen reader has never been run against the application.** Orca on Linux and Narrator on
@@ -148,9 +166,9 @@ written reason.
 - **Forced-colors / high-contrast mode** is untested. Qt maps its palette into the system colours,
   so the risk is that a derived colour loses the contrast the matrix proves; verifying it needs a
   Windows or GNOME high-contrast session.
-- **Solarized body text:** the published pairs measured 4.11:1 and 4.13:1 on a card. The loader now
-  adjusts the displayed body ink toward the 4.5:1 target without changing the stored palette; this
-  change still needs the Qt UI test and a visual review.
+- **Solarized body text:** the published pairs measured 4.11:1 and 4.13:1 on a card. The loader
+  adjusts the displayed body ink toward the 4.5:1 target without changing the stored palette, and the
+  Qt role-matrix test enforces that floor in CI. A human visual review remains open.
 - **Hover and pressed fills are not derived.** Several palettes give a control the same colour at
   rest and under the pointer. That is a palette choice, not a contrast failure, and forcing a
   difference would be a redesign of somebody else's palette.

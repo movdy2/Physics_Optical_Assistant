@@ -64,6 +64,7 @@ void niceRange(double lo, double hi, int intervals, double& outLo, double& outHi
 // ============================================================================ Refraction & TIR
 RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Refraction & TIR", "Snell's law and the critical angle", "Refraction & TIR", ctx, parent) {
+    setStatusRightHint(QStringLiteral("Angles measured from normal"));
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
