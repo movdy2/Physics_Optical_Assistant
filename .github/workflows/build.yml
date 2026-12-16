@@ -210,8 +210,8 @@ jobs:
             build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
             libgl1-mesa-dev libegl1-mesa-dev
 
-      # This is the slowest job in the matrix at twenty-six minutes, and almost all of it is compiling
-      # instrumented objects that only change when their own translation unit does. ccache keys on the
+      # This is the slowest job in the matrix at roughly half an hour; on a cold cache most of it is
+      # compiling instrumented objects that only change when their own translation unit does. ccache keys on the
       # preprocessed source, so it is safe with the sanitizer flags - a change to them is a miss,
       # which is what should happen.
       - name: Restore compiler cache

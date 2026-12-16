@@ -1,11 +1,12 @@
 # Proposal B: why the port is not mechanical
 
-> **Status, verified 2026-12-16.** The original investigation was recorded at `e9bc51d` before
-> proposal C landed. Its central finding still blocks a mechanical port, but three details have
-> moved since then: the shared scroll helper shipped in `93c3c08`, all four family-A pages now
-> publish sweeps and record runs, and P1 added a seventh `ModelPage` screen. The citations and
-> measurements below describe the current tree; the 430-line saving is retained only as the
-> historical estimate, not as a promised saving today.
+> **Status, verified 2026-12-16.** The investigation file was recorded at `e9bc51d`, immediately
+> after `93c3c08` had already extracted the shared scroll helper (its recommendation text still
+> described that landed helper as future work). Its central finding still blocks a mechanical
+> port, but two details have moved since then: all four family-A pages now publish sweeps and
+> record runs, and P1 added a seventh `ModelPage` screen. The citations and measurements below
+> describe the current tree; the 430-line saving is retained only as the historical estimate,
+> not as a promised saving today.
 
 Proposal B in `docs/ARCHITECTURE_PLAN.md` rests on a premise that does not hold. This record
 preserves what was measured so the design decision is made with the real code rather than a
@@ -112,9 +113,10 @@ The state-key criterion remains strict: persisted keys must not change silently.
 
 ## The cheap part of B, which shipped safely
 
-At `e9bc51d`, `makePanelBodyScrollable` was duplicated in `ExperimentPages.cpp` and
-`ThickLensPage.cpp`. Proposal C extracted it as `makePanelScrollable`
-(`src/ui/Components.cpp:118`) in `93c3c08`; the family-A call sites now use that helper, for
+The original note measured `makePanelBodyScrollable` duplicated in `ExperimentPages.cpp` and
+`ThickLensPage.cpp` before proposal C. By the time that note was committed at `e9bc51d`, its
+parent `93c3c08` had already extracted `makePanelScrollable` (`src/ui/Components.cpp:118`);
+the family-A call sites now use that helper, for
 example at `src/ui/ExperimentPages.cpp:71`, as does Thick Lens at `src/ui/ThickLensPage.cpp:40`.
 That part changed no widget, object name or title, so unchanged screenshots and unmodified
 interaction tests were valid acceptance criteria for it.

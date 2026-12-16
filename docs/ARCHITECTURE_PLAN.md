@@ -232,9 +232,10 @@ input **and** for a paused input, so a future page cannot ship without one.
 
 - [x] `Report::headline` carries a comment naming the owner.
 - [x] A test covers every entry in the experiment list, valid and paused:
-      `test_physics`' "headline owned by the core" walks all eleven experiments.
-      Verified by sabotage — clearing `grating`'s headline fails both the valid and the
-      paused case.
+      `test_physics`' "headline owned by the core" walked all eleven experiments at `330e406`;
+      `testEveryExperimentHasAHeadline` (`tests/test_physics.cpp:840`) now walks all twelve,
+      including spherical refraction. Verified by sabotage — clearing `grating`'s headline
+      fails both the valid and the paused case.
 - [x] No `compute()` override in `src/ui/` assigns to `report.headline`. This became a
       real guard in `test_layering` rather than a one-off audit, so a future page cannot
       start writing it. Verified by injection; it reports file and line, ignores comments,

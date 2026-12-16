@@ -896,6 +896,14 @@ static void testEveryExperimentHasAHeadline() {
         valid("thickLens (paused)", ExperimentReports::thickLens(bad, paused(thickGood)));
     }
 
+    const SphericalRefraction::Input spherical;
+    const Report sphericalGood = ExperimentReports::sphericalRefraction(spherical);
+    valid("sphericalRefraction", sphericalGood);
+    {
+        SphericalRefraction::Input bad = spherical; bad.radius = 0.0;
+        valid("sphericalRefraction (paused)", ExperimentReports::sphericalRefraction(bad, paused(sphericalGood)));
+    }
+
     // ---- WaveExperiments entries ---------------------------------------------------
     // Each returns a ModelReport; the headline is on the inner Report.
     const NewtonInput newton;
