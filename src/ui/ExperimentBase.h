@@ -80,6 +80,8 @@ protected:
     void buildButtons(QVBoxLayout* fields, const QString& hint, QVBoxLayout* footer = nullptr);  // sticky actions when footer is supplied
     void sendToNotes();                         // appends the last valid result to session notes
     void setNormalHint(const QString& text);
+    /// Optional right-hand status-bar convention, such as Refraction's normal-angle convention.
+    void setStatusRightHint(const QString& text) { m_statusRightHint = text; }
 
     QString m_experiment;
     std::vector<Binding> m_bindings;
@@ -95,7 +97,7 @@ protected:
 private:
     Binding* find(const QString& id);
     Panel *m_diagramPanel = nullptr, *m_chartPanel = nullptr, *m_resultsPanel = nullptr;
-    QString m_diagramMeta, m_chartMeta, m_hintText;
+    QString m_diagramMeta, m_chartMeta, m_hintText, m_statusRightHint;
 };
 
 } // namespace phy104

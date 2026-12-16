@@ -979,7 +979,7 @@ private slots:
         QTRY_COMPARE(bigValue(page), QStringLiteral("At infinity"));
     }
 
-    void dashboardBrowseListsAllElevenExperiments() {
+    void dashboardBrowseListsAllTwelveExperiments() {
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
@@ -2260,10 +2260,17 @@ private slots:
         auto* status = win().statusBar();
         QVERIFY(status);
         const auto labels = status->findChildren<QLabel*>(QStringLiteral("statusText"));
+        const auto separators = status->findChildren<QLabel*>(QStringLiteral("statusSeparator"));
         QCOMPARE(labels.size(), qsizetype(3));
+        QCOMPARE(separators.size(), qsizetype(2));
         QCOMPARE(labels[0]->text(), QStringLiteral("Ready"));
         QCOMPARE(labels[1]->text(), QStringLiteral("Double precision"));
-        QCOMPARE(labels[2]->text(), QStringLiteral("Angles measured from normal"));
+        // Refraction's angle convention is not a global fact about the solver, notes or every lab.
+        // An unused status segment and its separator disappear rather than leaving a trailing '|'.
+        QVERIFY(labels[2]->text().isEmpty());
+        QVERIFY(!labels[2]->isVisibleTo(status));
+        QVERIFY(separators[0]->isVisibleTo(status));
+        QVERIFY(!separators[1]->isVisibleTo(status));
         QVERIFY2(!findButton(status, "⌨ Keyboard"), "the bottom-bar keyboard control is still present");
         for (QPushButton* button : status->findChildren<QPushButton*>())
             QVERIFY2(!button->text().contains("Keyboard", Qt::CaseInsensitive),
@@ -2274,6 +2281,35 @@ private slots:
         QVERIFY(!status->findChild<QComboBox*>(QStringLiteral("uiScaleSelector")));
         QVERIFY(!status->findChild<QPushButton*>(QStringLiteral("languageButton")));
         QVERIFY(!status->findChild<QPushButton*>(QStringLiteral("themeButton")));
+
+        goTo(m_app->refraction);
+        QCOMPARE(labels[2]->text(), QStringLiteral("Angles measured from normal"));
+        QVERIFY(labels[2]->isVisibleTo(status) && separators[1]->isVisibleTo(status));
+
+        // The sidebar's release version is formatted data, including after a catalog walk; the
+        // old 18_light/18_dark captures predated v5 even though the live label was already current.
+        auto* brandMeta = win().findChild<QLabel*>(QStringLiteral("brandMeta"));
+        QVERIFY(brandMeta);
+        const QString version = QStringLiteral(PHY104_VERSION_STRING);
+        toggleLanguage();
+        QCOMPARE(labels[2]->text(), LanguageManager::instance().text(QStringLiteral("Angles measured from normal")));
+        QVERIFY(labels[2]->isVisibleTo(status) && separators[1]->isVisibleTo(status));
+        QCOMPARE(brandMeta->text(), LanguageManager::instance().text(QStringLiteral("COMPUTATIONAL OPTICS / v%1")).arg(version));
+        QVERIFY(brandMeta->text().contains(version) && !brandMeta->text().contains(QStringLiteral("%1")));
+        toggleLanguage();
+        QCOMPARE(brandMeta->text(), QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(version));
+
+        goTo(m_app->sphericalRefraction);
+        QCOMPARE(labels[1]->text(), QStringLiteral("Real image · Paraxial approximation"));
+        QVERIFY(labels[2]->text().isEmpty());
+        QVERIFY(!labels[2]->isVisibleTo(status) && !separators[1]->isVisibleTo(status));
+        auto* object = m_app->sphericalRefraction->findChild<UnitField*>(QStringLiteral("s"));
+        QVERIFY(object);
+        typeInto(object, QStringLiteral("0.18"));
+        QTRY_COMPARE(labels[1]->text(), QStringLiteral("Virtual image · Paraxial approximation"));
+        typeInto(object, QStringLiteral("0.2"));
+        QTRY_COMPARE(labels[1]->text(), QStringLiteral("Image at infinity · Paraxial approximation"));
+        QVERIFY(!labels[2]->isVisibleTo(status) && !separators[1]->isVisibleTo(status));
     }
 
     // ------------------------------------------------------------------ study workspace (Markdown notes)
