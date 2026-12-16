@@ -90,25 +90,34 @@ int main() {
         in.objectDistance = 0.18;
         result = SR::analyse(in);
         CHECK(result.status == SR::Status::Image && near(result.imageDistance, -2.7));
-        CHECK(result.magnification > 0.0);
+        CHECK(near(result.magnification, 10.0));
         in.objectDistance = 0.22;
         result = SR::analyse(in);
         CHECK(result.status == SR::Status::Image && near(result.imageDistance, 3.3));
-        CHECK(result.magnification < 0.0);
+        CHECK(near(result.magnification, -10.0));
         in = {1.333, 1.0, 1e12, 1.0};
         result = SR::analyse(in);
         CHECK(result.status == SR::Status::Image && near(result.imageDistance, -1.0 / 1.333, 1e-9));
         CHECK(near(result.magnification, 1.0, 1e-9));
+        in = {1.0, 1.333, 1e12, 1.0};
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, -1.333, 1e-9));
+        CHECK(near(result.magnification, 1.0, 1e-9));
+        in = {1.0, 1.5, 0.1, 1e8}; // distant object -> image-side focal distance n₂R/(n₂-n₁)
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, 0.3, 1e-9));
+        CHECK(near(result.magnification, 0.0, 1e-8));
         in = {1.0, 1.0, 0.1, 0.3};
         result = SR::analyse(in);
         CHECK(result.status == SR::Status::Image && near(result.imageDistance, -0.3) && near(result.magnification, 1.0));
         in = {1.0, 1.5, 0.1, -0.3}; // virtual object
         result = SR::analyse(in);
         CHECK(result.status == SR::Status::Image && near(result.imageDistance, 0.18));
+        CHECK(near(result.magnification, 0.4));
         in = {1.0, 1.5, -0.1, 0.3}; // diverging surface
         result = SR::analyse(in);
         CHECK(result.status == SR::Status::Image && near(result.power, -5.0) && near(result.imageDistance, -0.18));
-        CHECK(result.magnification > 0.0);
+        CHECK(near(result.magnification, 0.4));
         for (double bad : {0.0, -1.0, std::numeric_limits<double>::infinity(),
                            std::numeric_limits<double>::quiet_NaN()}) {
             in = {}; in.incidentIndex = bad;
@@ -131,6 +140,7 @@ int main() {
         in = {};
         const Report good = ExperimentReports::sphericalRefraction(in);
         CHECK(good.valid && !good.paused && good.headline == "s′ = 0.9 m");
+        CHECK(good.statusText == "Real image · Paraxial approximation");
         CHECK(good.parameters.size() == 4 && good.registers.size() == 1);
         CHECK(good.registers[0].extraLines[1] == "Real · inverted");
         ReportContent content;
@@ -178,9 +188,11 @@ int main() {
         in.objectDistance = 0.18;
         const Report virtualImage = ExperimentReports::sphericalRefraction(in);
         CHECK(virtualImage.valid && virtualImage.registers[0].extraLines[1] == "Virtual · upright");
+        CHECK(virtualImage.statusText == "Virtual image · Paraxial approximation");
         in.objectDistance = 0.2;
         const Report focal = ExperimentReports::sphericalRefraction(in);
         CHECK(focal.valid && !focal.paused && focal.registers[0].resultValue == "At infinity");
+        CHECK(focal.statusText == "Image at infinity · Paraxial approximation");
         ReportContext ctx{&good, "RUN 001"};
         in = {}; in.radius = 0.0;
         const Report invalid = ExperimentReports::sphericalRefraction(in, ctx);
