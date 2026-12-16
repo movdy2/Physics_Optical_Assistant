@@ -538,6 +538,8 @@ jobs:
 
       - name: Write the baseline and push it
         run: |
+          # Temporary PR #296 review path: never write any branch except this session's branch.
+          test "$GITHUB_REF_NAME" = "arena/e308cf19-physics-optical-assistant"
           lua5.4 tools/compare_screenshots.lua --update build/screenshots
           # porcelain, not `git diff`: a baseline written for the first time is untracked, and
           # `git diff` reports no change for untracked files — which silently skipped the push.
@@ -547,8 +549,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch --force-create screenshot-baseline
           git add tests/screenshots/baseline
           git commit -m "Render the screenshot baseline on the runner"
-          git push --force origin screenshot-baseline
-          echo "::notice title=baseline::pushed to the screenshot-baseline branch — open a pull request from it"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "::notice title=baseline::pushed runner-rendered captures back to the active PR branch"
