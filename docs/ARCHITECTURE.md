@@ -60,19 +60,18 @@ unverified build steps and review limitations are recorded in `docs/PUBLISHING.m
 
 **Visual direction.** Dense instrument panel, not a marketing page: monospace numerics,
 LCD-style registers, amber as the primary accent, a dark canvas behind every diagram.
-`docs/screenshots/` holds representative release captures; `tests/screenshots/baseline/` holds the
-59 full-window captures compared in Linux Qt CI.
+`docs/screenshots/` holds the current state of each screen.
 
 ## 2. Layers
 
-`src/core/SphericalRefraction` is the shipped Qt-free paraxial single-interface calculation, with
-explicit invalid, focal-infinity and numerical-range statuses. `SphericalRefractionReport.cpp` adapts
-it to the shared `Report` and paused-result pattern, and produces finite `DataSeries` segments
-separated at focal poles. `SphericalRefractionPage` connects those data to the shared model-page UI and
-report sources. Linux and Windows Qt CI run its interaction and translation checks, and the Linux
-baseline compares its English light and dark captures. The shared workbook and notes paths include
-register extra lines so magnification and image classification are not lost. Independent scientific
-and human Arabic/RTL and screen-reader reviews remain open; see `docs/EXPERIMENT_PROPOSALS.md`.
+**Work in progress:** `src/core/SphericalRefraction` is a Qt-free paraxial single-interface
+calculation with explicit invalid, focal-infinity and numerical-range statuses.
+`SphericalRefractionReport.cpp` adapts it to the shared `Report` and paused-result pattern, and
+produces finite `DataSeries` segments separated at focal poles. `SphericalRefractionPage` connects
+those data to the shared model-page UI and report sources; its Qt build and interaction test are still
+unverified here. The shared workbook and notes paths include register extra lines so magnification
+and image classification are not lost. See `docs/EXPERIMENT_PROPOSALS.md` for accessibility and
+scientific-review work.
 
 ```
                     ┌─────────────────────────────────────────────┐

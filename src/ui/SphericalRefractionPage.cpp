@@ -20,8 +20,8 @@ namespace ER = ExperimentReports;
 class SphericalSurfaceCanvas : public GridCanvas {
 public:
     explicit SphericalSurfaceCanvas(QWidget* parent = nullptr) : GridCanvas(parent) {
-        setAccessibleName("Spherical refracting interface, schematic not to scale");
-        setProperty("accessibleNameSourceKey", QStringLiteral("Spherical refracting interface, schematic not to scale"));
+        setAccessibleName("Spherical refracting interface, illustrative schematic");
+        setProperty("accessibleNameSourceKey", QStringLiteral("Spherical refracting interface, illustrative schematic"));
     }
     void setInput(const SR::Input& input) { m_input = input; update(); }
 protected:
@@ -74,7 +74,7 @@ ModelReport SphericalRefractionPage::compute(const ReportContext& ctx) {
     ModelReport model;
     model.report = ER::sphericalRefraction(in, ctx);
     if (model.report.paused) return model;
-    model.report.notices.push_back({"Paraxial approximation", "Small angles only. The interface is schematic, not to scale.", false});
+    model.report.notices.push_back({"Paraxial approximation", "Small angles only. The interface is illustrative; dimensions are not literal.", false});
     ChartData& chart = model.chart;
     chart.xLabel = "Object distance s (m)";
     chart.yLabel = "Image distance s′ (m)";
