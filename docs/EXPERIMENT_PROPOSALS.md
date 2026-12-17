@@ -62,7 +62,10 @@ accessibility-name and export checks; the tracked baseline includes English ligh
 
 An agent follow-up source and visual review checked the imaging and magnification signs, the curvature
 shown for positive R, both plane-interface limits, the distant-object focal limit, virtual objects and
-the two finite chart branches. The regression values are now pinned explicitly. This is
+the two finite chart branches. The regression values are now pinned explicitly, including the
+extreme-index case `{n_a = 1e-200, n_b = 1e200, R = 1e200 m, s = 1 m}` (`s' = 1e200 m`,
+`m = -1e-200`): magnification is evaluated as `-incidentVergence / denominator` so MSVC, whose
+`long double` has `double` range, does not lose it through an underflowed `n_a / n_b`. This is
 **not independent scientific review**. Human Arabic/RTL, screen-reader and scientific reviews
 remain open. The canvas is deliberately conceptual rather than a ray construction; the optional object
 height and ray-fan controls from the original proposal were not added.
@@ -125,8 +128,9 @@ height and ray-fan controls from the original proposal were not added.
   `R → ∞` must reproduce the flat interface exactly; that is the invariant tying this page to the
   existing Refraction page.
 * **Tests.** `pausedWith` for `n_a`, `n_b ∈ {0, −1, NaN, inf}`; `R = 0`; `s = 0`; the infinity case;
-  `allFinite` on every report; the `R → ∞` limit reproduces flat-interface `s'` to 1e-9; `m` sign
-  behaviour across real/virtual.
+  `allFinite` on every report; the `R → ∞` limit reproduces flat-interface `s'` to 1e-9; worked
+  `m` values across real/virtual images; and a representable subnormal-scale `m` whose old
+  intermediate `n_a / n_b` underflowed on MSVC.
 * **Cost.** New core model and input struct, canvas, page, tests and screenshot baselines. Any new
   labels, explanations and validation messages need Arabic translations and review; existing symbols
   in the `variables` catalog include `s`, `s'`, `R`, `n₁`, `n₂`, `m` and `P`.

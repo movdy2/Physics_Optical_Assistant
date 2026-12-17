@@ -48,7 +48,7 @@ struct Report {
     /// WaveExperiments sets it; a page may relabel its chart axes and canvas but must not
     /// decide what the answer is. ReportSupport copies it onto a paused report, so the
     /// student still sees the last good answer while the current input is being fixed.
-    /// `test_physics`' "headline owned by the core" section pins this for all eleven
+    /// `test_physics`' "headline owned by the core" section pins this for all twelve
     /// experiments, in both states.
     std::string headline;
     std::string footnote;
