@@ -15,6 +15,17 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      source_tag:
+        description: "Build the source selected by a tag instead of the selected ref"
+        required: false
+        type: string
+        default: ""
+      replace_existing_release_assets:
+        description: "Replace the existing v5.0.0 assets and notes when manually rebuilding its tag"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,6 +41,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.source_tag || github.ref }}
 
       - name: Install Qt and AppImage runtime dependencies
         run: |
@@ -56,9 +69,17 @@ jobs:
           fi
 
       - name: Select package version
+        env:
+          SOURCE_TAG: ${{ inputs.source_tag }}
         shell: bash
         run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+          if [[ -n "$SOURCE_TAG" ]]; then
+            if [[ "$SOURCE_TAG" != v* ]]; then
+              echo "::error title=Invalid source tag::Expected a version tag beginning with v."
+              exit 1
+            fi
+            version="${SOURCE_TAG#v}"
+          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             version="${GITHUB_REF_NAME#v}"
           else
             version="dev-${GITHUB_SHA:0:7}"
@@ -196,6 +217,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.source_tag || github.ref }}
 
       # dpkg-shlibdeps turns the binary's ELF dependencies into the package's Depends, and the
       # `file` utility is what CPack uses to find the ELF files in the staged tree; both come with
@@ -208,13 +231,18 @@ jobs:
             libqt6sql6-sqlite sqlite3 libgl1-mesa-dev libegl1-mesa-dev \
             dpkg-dev file desktop-file-utils
 
-      # A tag builds the release version (4.0.0-1). Anything else gets a pre-release stamp on the
-      # upstream part (4.0.0~dev.<sha7>-1): the tag sorts before the release it leads to, and it is
-      # a legal Debian version because it starts with a digit - the dev-<sha7> string the AppImage
-      # and Windows file names use cannot be one.
+      # A pushed tag or an explicit source_tag dispatch builds the release version (5.0.0-1).
+      # Other refs get a pre-release stamp on the upstream part (5.0.0~dev.<sha7>-1): it is a legal
+      # Debian version because it starts with a digit, unlike the dev-<sha7> AppImage/Windows stamp.
       - name: Select the package version
+        env:
+          SOURCE_TAG: ${{ inputs.source_tag }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+          if [[ -n "$SOURCE_TAG" && "$SOURCE_TAG" != v* ]]; then
+            echo "::error title=Invalid source tag::Expected a version tag beginning with v."
+            exit 1
+          fi
+          if [[ -n "$SOURCE_TAG" || "$GITHUB_REF_TYPE" == "tag" ]]; then
             stamp=""
           else
             stamp="~dev.${GITHUB_SHA:0:7}"
@@ -378,6 +406,8 @@ jobs:
       image: archlinux:latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.source_tag || github.ref }}
 
       - name: Install Arch build and runtime dependencies
         run: pacman -Syu --noconfirm --needed base-devel cmake ninja qt6-base qt6-svg mesa libegl git sqlite
@@ -513,6 +543,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.source_tag || github.ref }}
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
@@ -567,9 +599,17 @@ jobs:
           lua -v
 
       - name: Select package version
+        env:
+          SOURCE_TAG: ${{ inputs.source_tag }}
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_TYPE -eq "tag") {
+          if ($env:SOURCE_TAG) {
+            if ($env:SOURCE_TAG -notmatch "^v") {
+              Write-Host "::error title=Invalid source tag::Expected a version tag beginning with v."
+              exit 1
+            }
+            $version = $env:SOURCE_TAG -replace "^v", ""
+          } elseif ($env:GITHUB_REF_TYPE -eq "tag") {
             $version = $env:GITHUB_REF_NAME -replace "^v", ""
           } else {
             $version = "dev-$($env:GITHUB_SHA.Substring(0, 7))"
@@ -654,13 +694,15 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.source_tag, 'v'))
     needs: [linux-appimage, deb-package, windows-installer, arch-pkgbuild-smoke, arch-appimage-smoke]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.ref }}
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -669,10 +711,16 @@ jobs:
           merge-multiple: true
 
       - name: Verify release assets and generate SHA-256 checksums
+        env:
+          SOURCE_TAG: ${{ inputs.source_tag }}
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          if [[ -n "$SOURCE_TAG" ]]; then
+            version="${SOURCE_TAG#v}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
           expected=(
             "PHY104OpticalAssistant-${version}-Windows-x64-Setup.exe"
             "PHY104OpticalAssistant-${version}-Windows-x64-portable.zip"
@@ -696,24 +744,77 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Create release without replacing existing assets
+      - name: Create release or explicitly update an existing release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          SOURCE_TAG: ${{ inputs.source_tag }}
+          REPLACE_EXISTING_RELEASE_ASSETS: ${{ inputs.replace_existing_release_assets }}
         shell: bash
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
+          tag="${SOURCE_TAG:-$GITHUB_REF_NAME}"
+          if [[ "$tag" != v* ]]; then
+            echo "::error title=Release tag missing::The selected ref is not a release tag."
+            exit 1
+          fi
           version="${tag#v}"
           expected_version="$(sed -n 's/^pkgver=//p' packaging/aur/PKGBUILD)"
           if [[ "$version" != "$expected_version" ]]; then
             echo "::error title=Release version mismatch::Tag $tag does not match package version $expected_version"
             exit 1
           fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "::error title=Release already exists::Refusing to replace assets for $tag"
-            exit 1
-          fi
           notes_file="docs/releases/${version}.md"
           test -s "$notes_file"
-          gh release create "$tag" release-assets/* --title "$tag" --verify-tag --notes-file "$notes_file"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [[ "$REPLACE_EXISTING_RELEASE_ASSETS" != "true" ]]; then
+              echo "::notice title=Existing release protected::Skipping $tag; replacement requires an explicit manual dispatch."
+              exit 0
+            fi
+            if [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" || "$tag" != "v5.0.0" ]]; then
+              echo "::error title=Unsafe release replacement::Asset replacement is allowed only for a manual v5.0.0 workflow run."
+              exit 1
+            fi
+            gh release upload "$tag" release-assets/* --clobber
+            gh release edit "$tag" --title "$tag" --notes-file "$notes_file"
+          else
+            if [[ "$REPLACE_EXISTING_RELEASE_ASSETS" == "true" ]]; then
+              echo "::error title=Missing release::Replacement was requested, but release $tag does not exist."
+              exit 1
+            fi
+            gh release create "$tag" release-assets/* --title "$tag" --verify-tag --notes-file "$notes_file"
+          fi
+
+      - name: Verify published release assets and SHA-256 digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_TAG: ${{ inputs.source_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${SOURCE_TAG:-$GITHUB_REF_NAME}"
+          gh api "repos/$GH_REPO/releases/tags/$tag" > published-release.json
+          version="${tag#v}"
+          expected=(
+            "PHY104OpticalAssistant-${version}-Windows-x64-Setup.exe"
+            "PHY104OpticalAssistant-${version}-Windows-x64-portable.zip"
+            "PHY104OpticalAssistant-${version}-Linux-x86_64.AppImage"
+            "phy104-optical-assistant_${version}-1_amd64.deb"
+            "SHA256SUMS.txt"
+          )
+          printf '%s\n' "${expected[@]}" | sort > expected-assets.txt
+          jq -r '.assets[].name' published-release.json | sort > published-assets.txt
+          if ! diff -u expected-assets.txt published-assets.txt; then
+            echo "::error title=Published release asset list mismatch::The release does not contain exactly the expected package set."
+            exit 1
+          fi
+          for asset in "${expected[@]}"; do
+            local_digest="$(sha256sum "release-assets/$asset" | cut -d ' ' -f1)"
+            remote_digest="$(jq -r --arg name "$asset" '.assets[] | select(.name == $name) | .digest // ""' published-release.json)"
+            if [[ "$remote_digest" != "sha256:$local_digest" ]]; then
+              echo "::error title=Published asset digest mismatch::$asset differs from the artifact uploaded by this run."
+              exit 1
+            fi
+          done
+          echo "Verified ${#expected[@]} published assets against the build outputs."
