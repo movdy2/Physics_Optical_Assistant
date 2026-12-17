@@ -2,7 +2,7 @@
 
 A practical roadmap for improving the application: the open work only. Completed items are removed when they land rather than kept as history — git has the history, and a list that mixes the two stops being a to-do list. What each fixed defect taught, and why it went unnoticed, is in [`LESSONS.md`](LESSONS.md). Section numbers are stable, so the gaps below are sections that have been fully closed.
 
-Every section below is ongoing quality work rather than a one-off defect with a single completion event. The concrete repository-review items formerly in §12 are complete; their decisions and lessons are in `LESSONS.md`.
+Start with §12, which holds concrete defects with file and line numbers; the remaining sections are ongoing quality work that has no single completion event.
 
 ## 2. Improve Arabic localization and scientific language
 
@@ -24,7 +24,7 @@ Every section below is ongoing quality work rather than a one-off defect with a 
 - [ ] Validate formulas and numerical edge cases against trusted references or worked examples, with scientific review where possible.
 - [ ] Add unit, regression, and interaction tests for every new experiment, including invalid inputs and limiting cases.
 
-- [ ] Complete human review of the spherical-surface experiment page: Arabic translation/RTL, keyboard and screen-reader use, and independent scientific review. Core equations/signs/limits, Qt interaction and export tests, and English light/dark captures have been checked; automated checks and an agent visual pass do not replace the remaining human reviews.
+- [ ] Review the spherical-surface experiment page: chart and schematic visual review, keyboard and screen-reader use, Arabic translation/RTL review, and independent scientific review. Qt interaction and export tests passed in CI; those tests do not replace the remaining reviews.
 - [ ] Keep experiment controls, plots, diagrams, and report terminology consistent with the existing application.
 
 ## 6. Fix UI/UX issues and improve the GUI
@@ -33,7 +33,7 @@ Every section below is ongoing quality work rather than a one-off defect with a 
 - [ ] Verify form keyboard focus order beyond the sidebar, result reading, and the dark/light palettes under forced-colors mode. Fix issues found before adding decorative changes.
 
 - [ ] Improve page hierarchy, spacing, labels, button clarity, responsive/resizable layouts, and feedback for loading, empty, success, and error states.
-- [ ] Complete a human visual review of Solarized’s adjusted body-text colours. The stored palette is unchanged; the Qt role-matrix test enforces the WCAG AA floor described in `docs/THEMES.md`, but that numerical check does not replace visual review.
+- [ ] Verify Solarized’s adjusted body-text colours with the Qt UI tests and a visual review. The stored palette is unchanged; the displayed ink targets WCAG AA contrast as described in `docs/THEMES.md`.
 - [ ] Add or refine selectable themes; persist the user's choice and ensure readable light/dark variants, consistent colors, and accessible contrast.
 
 ## 7. Re-architect and clarify the design
@@ -62,6 +62,25 @@ Every section below is ongoing quality work rather than a one-off defect with a 
 - [ ] Invite feedback from PHY104 students, instructors, and physics educators; turn recurring needs into well-scoped issues.
 - [ ] Welcome contributors with clear setup steps, contribution guidance, and beginner-friendly tasks.
 - [ ] Share releases through relevant educational and open-source communities without spam or artificial engagement; let project quality earn genuine stars and contributors.
+
+## 12. Fix issues found in repository reviews
+
+The list combines earlier review findings with the latest working-tree review. The citation guard checks line references and, in the full-history Linux CI job, commit IDs; neither mechanical check proves the prose claim around a citation.
+
+### Prioritized repository review improvements
+
+1. [ ] **Test the Windows release artifacts, not only the native build.** In `.github/workflows/package.yml`, install the generated installer and extract the portable ZIP in clean environments, then launch each application and check upgrade and uninstall behavior. The existing smoke test runs before packaging.
+2. [ ] **Verify Nix builds and add CI coverage.** Test the documented flake command and source path in `packaging/nix/flake.nix` and `packaging/nix/package.nix`, including supported architectures where runners are available. Build and launch the result and document any limitations.
+3. [ ] **Obtain independent scientific and Arabic reviews.** Check the assumptions, sign conventions, numerical examples and terminology in `src/core/SphericalRefraction.cpp`, `docs/en/spherical-surface.md` and `docs/ar/spherical-surface.md`; add regression cases for corrections.
+4. [ ] **Harden CSV metadata serialization.** In `src/core/DataExport.cpp`, define how line breaks in series names, descriptions, notes and analysis are represented so they cannot create unintended rows. Add tests for CR/LF, commas, quotes and spreadsheet formula-like text, and document any import or security tradeoffs.
+5. [ ] **Perform accessibility and RTL reviews.** Test `src/ui/SphericalRefractionPage.cpp` and representative workflows with screen readers, keyboard navigation, forced colors, Arabic layout and narrow windows. Add reproducible tests for issues found; see also §2 and §6.
+6. [ ] **Review screenshot differences before updating baselines.** Compare `tests/screenshots/baseline/` against current captures across languages and themes, including changes beyond the version label. Review individual differences before accepting replacements; see `tools/compare_screenshots.lua`.
+7. [ ] **Verify Flatpak desktop integration.** Use `packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml` to check the launcher, display, file dialogs and portals on a real desktop. The offscreen launch in `.github/workflows/flatpak-check.yml` does not cover these interactions; record the results in the packaging guide.
+8. [ ] **Improve website and contributor setup.** In `docs/PUBLISHING.md` and `README.md`, document a repeatable local Pages preview, consider a checked-in development dependency setup, and verify repository Pages settings and the published site in a real browser.
+
+### Data safety and correctness
+
+- [ ] **Decide whether free-text `D` should mean dioptre.** `Units::toSI("D")` deliberately refuses the ambiguous spelling, which can also mean debye. The Formula Solver accepts it only for variables declared in dioptres; Equation Lab still refuses it. Changing the general converter needs a content decision.
 
 ## Definition of done for a release
 

@@ -46,7 +46,7 @@ Report sphericalRefraction(const SR::Input& in, const ReportContext& ctx) {
         reg.resultValue = "At infinity";
         reg.extraLines = {"Image distance and magnification are not finite at the focal point."};
         report.headline = "s′ = at infinity";
-        report.statusText = "Image at infinity · Paraxial approximation";
+        report.statusText = "Image at infinity";
     } else {
         reg.resultValue = number(result.imageDistance) + " m";
         reg.extraLines = {"m = −n₁s′/(n₂s) = " + number(result.magnification),
@@ -54,8 +54,7 @@ Report sphericalRefraction(const SR::Input& in, const ReportContext& ctx) {
                           (result.magnification > 0.0 ? "upright" : "inverted"),
                           sizeDescription(result.magnification)};
         report.headline = "s′ = " + reg.resultValue;
-        report.statusText = std::string(result.imageDistance > 0.0 ? "Real image" : "Virtual image") +
-                            " · Paraxial approximation";
+        report.statusText = "Valid outcome";
     }
     report.registers.push_back(reg);
     report.retained = reg;

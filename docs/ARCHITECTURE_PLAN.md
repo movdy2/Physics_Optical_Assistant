@@ -99,25 +99,22 @@ existing tests, which is why the criteria above are stated in terms of them.
 did not survive contact with the code.
 
 *There are not two families.* `ModelPage` already derives from `ExperimentPage`
-(`src/ui/ModelExperimentPages.h:14`), so "make `ModelPage` the only base, renamed to
+(`ModelExperimentPages.h:14`), so "make `ModelPage` the only base, renamed to
 `ExperimentPage`" is a name collision, not a merge. The real content of B is moving the
 four family-A pages onto `build()`.
 
 *The port is not behaviour-preserving.* `build()` titles the results panel
-`"Results · <experiment>"` and builds both `ResultCard`s and `RegisterView`s with separate
-interpretation and guard notices, where the four pages choose their own titles and result
-layout. `apply()` changes shape too: `ModelPage::apply()` (`src/ui/ModelExperimentPages.cpp:229`)
-routes through `compute()`, `updateCanvas()` and `showChart()`, whereas each family-A override,
-for example `RefractionPage::apply()` (`src/ui/ExperimentPages.cpp:234`), still builds those
-outputs by hand. All four now publish sweeps and record runs, so that older distinction no
-longer applies. Two of the criteria above still cannot hold: every page has a committed
-screenshot and the tests find panels and controls by their chrome. B is a **design change to
-four screens**. The original estimate at `e9bc51d` was about 430 lines; remeasure it against
-the current tree and accept it only with deliberate baseline and test updates.
+`"Results · <experiment>"` and fills it with `ResultCard`s and two notices, where the four
+pages title theirs `"Fringe calculation"` / `"Refraction calculation"` / … and fill them
+with `RegisterView`s and one notice. `apply()` changes shape too: `ModelPage` routes
+through `compute()` and publishes a sweep, the family-A overrides call `showRegisters()`
+directly. So two of the criteria above cannot hold: every page has a committed screenshot
+and the tests find panels by title. B is a **design change to four screens**, worth about
+430 lines, and should be accepted as such with a deliberate baseline update.
 
 The safe half shipped independently in `93c3c08`: `makePanelBodyScrollable` was duplicated
-in `ExperimentPages.cpp` and `ThickLensPage.cpp`, and is now `makePanelScrollable`
-(`src/ui/Components.cpp:118`).
+in `ExperimentPages.cpp` and `ThickLensPage.cpp`, and is now `makePanelScrollable` in
+`Components.cpp`.
 
 ## C. Extract the duplicated page boilerplate
 
@@ -232,10 +229,9 @@ input **and** for a paused input, so a future page cannot ship without one.
 
 - [x] `Report::headline` carries a comment naming the owner.
 - [x] A test covers every entry in the experiment list, valid and paused:
-      `test_physics`' "headline owned by the core" walked all eleven experiments at `330e406`;
-      `testEveryExperimentHasAHeadline` (`tests/test_physics.cpp:840`) now walks all twelve,
-      including spherical refraction. Verified by sabotage — clearing `grating`'s headline
-      fails both the valid and the paused case.
+      `test_physics`' "headline owned by the core" walks all eleven experiments.
+      Verified by sabotage — clearing `grating`'s headline fails both the valid and the
+      paused case.
 - [x] No `compute()` override in `src/ui/` assigns to `report.headline`. This became a
       real guard in `test_layering` rather than a one-off audit, so a future page cannot
       start writing it. Verified by injection; it reports file and line, ignores comments,
