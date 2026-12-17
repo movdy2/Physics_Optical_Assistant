@@ -18,6 +18,7 @@
 #include <QFrame>
 #include <QFontMetrics>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -197,10 +198,21 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     QLabel* metricDescriptions[] = {form.experimentsMetricDescription, form.savedMetricDescription, form.seriesMetricDescription};
     for (QFrame* card : metricCards) {
         card->setObjectName("card");
-        card->setFixedHeight(ThemeManager::scaled(72));
+        // A fixed height cuts off wrapped translations or larger text scales.
+        card->setMinimumHeight(ThemeManager::scaled(72));
     }
-    for (QLabel* label : metricTitles) label->setObjectName("metricTitle");
-    for (QLabel* label : metricDescriptions) label->setObjectName("metricText");
+    for (QLabel* label : metricTitles) {
+        label->setObjectName("metricTitle");
+        label->setWordWrap(true);
+        label->setMinimumWidth(0);
+        label->setToolTip(label->text());
+    }
+    for (QLabel* label : metricDescriptions) {
+        label->setObjectName("metricText");
+        label->setWordWrap(true);
+        label->setMinimumWidth(0);
+        label->setToolTip(label->text());
+    }
     form.featuredGridLayout->setColumnStretch(0, 1);
     form.featuredGridLayout->setColumnStretch(1, 1);
     form.featuredGridLayout->setRowStretch(0, 1);
@@ -219,12 +231,18 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
         QFrame* card = featureCards[i];
         card->setObjectName("cardHot");
         card->setCursor(Qt::PointingHandCursor);
+        card->setFocusPolicy(Qt::StrongFocus);
+        card->setAccessibleName(titles[i]->text());
+        card->setProperty("accessibleNameSourceKey", titles[i]->text());
         card->installEventFilter(this);
         for (QWidget* child : card->findChildren<QWidget*>()) {
             child->setCursor(Qt::PointingHandCursor);
             child->installEventFilter(this);
         }
         kickers[i]->setObjectName("cardKicker");
+        kickers[i]->setWordWrap(true);
+        kickers[i]->setMinimumWidth(0);
+        kickers[i]->setToolTip(kickers[i]->text());
         titles[i]->setObjectName("cardTitle");
         descriptions[i]->setObjectName("cardText");
         results[i]->setObjectName("cardResult");
@@ -392,6 +410,17 @@ bool DashboardPage::eventFilter(QObject* obj, QEvent* event) {
             const QString fullText = label->property("dashboardFullText").toString();
             label->setText(QFontMetrics(label->font()).elidedText(
                 fullText, Qt::ElideRight, std::max(0, label->contentsRect().width())));
+        }
+    }
+    if (event->type() == QEvent::KeyPress) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (!key->isAutoRepeat() && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter || key->key() == Qt::Key_Space)) {
+            for (int i = 0; i < m_featuredCards.size(); ++i) {
+                if (obj == m_featuredCards[i]) {
+                    emit openPageRequested(kCards[i].page);
+                    return true;
+                }
+            }
         }
     }
     if (event->type() == QEvent::MouseButtonRelease) {

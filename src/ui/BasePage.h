@@ -26,7 +26,7 @@ public:
     struct StatusInfo {
         QString left = "Ready";
         QString mid = "Double precision";
-        QString right;                        // optional page-specific convention; hidden when empty
+        QString right = "Angles measured from normal";
         bool error = false;                   // red text (paused)
     };
     const StatusInfo& statusInfo() const { return m_status; }

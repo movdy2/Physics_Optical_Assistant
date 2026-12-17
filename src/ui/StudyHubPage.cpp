@@ -155,7 +155,10 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_constants->setHorizontalHeaderLabels({"Name", "Value"});
     m_constants->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_constants->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_constants->horizontalHeader()->setStretchLastSection(true);
+    m_constants->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_constants->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_constants->setWordWrap(true);
+    m_constants->verticalHeader()->setDefaultSectionSize(34);
     m_constants->verticalHeader()->hide();
 
     m_noteViews = new ModeTabs({"Study material", "My notes"});
@@ -503,12 +506,45 @@ void StudyHubPage::selectTopic(int row) {
     }
     m_rules->addStretch(1);
 
+    // Clear the previous chapter's cell widgets as well as its items before reusing rows.
+    m_constants->setRowCount(0);
     m_constants->setRowCount(int(topic.constants.size()));
+    static const QRegularExpression simpleNumber(QStringLiteral("^[≈±+−-]?\\s*\\d+(?:\\.\\d+)?°?$"));
+    static const QRegularExpression scientificNumber(
+        QStringLiteral("^([+-]?\\d+(?:\\.\\d+)?)[eE]([+-]?\\d+)\\s+([A-Za-z]+/[A-Za-z]+)$"));
     for (int r = 0; r < int(topic.constants.size()); ++r) {
-        m_constants->setItem(r, 0, new QTableWidgetItem(QString::fromStdString(topic.constants[std::size_t(r)].name)));
-        m_constants->setItem(r, 1, new QTableWidgetItem(QString::fromStdString(topic.constants[std::size_t(r)].value)));
+        const QString name = QString::fromStdString(topic.constants[std::size_t(r)].name);
+        const QString value = QString::fromStdString(topic.constants[std::size_t(r)].value);
+        auto* nameItem = new QTableWidgetItem(name);
+        auto* valueItem = new QTableWidgetItem(value);
+        nameItem->setToolTip(name);
+        valueItem->setToolTip(value);
+        m_constants->setItem(r, 0, nameItem);
+        m_constants->setItem(r, 1, valueItem);
+        // Convert only unambiguous numbers and scientific notation with simple compound
+        // units. Leave prose and other localized values unchanged, and retain the original
+        // table item as the accessible, selectable and copyable value.
+        QString latex;
+        const QString trimmed = value.trimmed();
+        const auto scientific = scientificNumber.match(trimmed);
+        if (simpleNumber.match(trimmed).hasMatch()) {
+            latex = LatexRenderer::fromPlainMath(trimmed);
+        } else if (scientific.hasMatch()) {
+            latex = scientific.captured(1) + QStringLiteral("\\times 10^{") + scientific.captured(2)
+                  + QStringLiteral("}\\mathrm{") + scientific.captured(3) + QLatin1Char('}');
+        }
+        if (!latex.isEmpty() && LatexRenderer::validate(latex)) {
+            auto* math = new LatexWidget(m_constants);
+            math->setObjectName("studyConstantMath");
+            math->setPointSize(12);
+            math->setAlignLeft(true);
+            math->setAccessibleName(value);
+            math->setToolTip(value);
+            math->setAttribute(Qt::WA_TransparentForMouseEvents);
+            math->setLatex(latex);
+            m_constants->setCellWidget(r, 1, math);
+        }
     }
-    m_constants->resizeColumnToContents(0);
 }
 
 } // namespace phy104

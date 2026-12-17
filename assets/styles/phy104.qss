@@ -113,8 +113,7 @@ QPushButton#navItem {
     text-align: left;
     padding: 6px 12px;
     border: none;
-    border-left: 3px solid transparent;
-    border-radius: 0;
+    border-radius: 8px;
     background: transparent;
     color: @mutedText@;
     font-size: 12px;
@@ -125,12 +124,10 @@ QPushButton#navItem {
 QPushButton#navItem:hover {
     background: @surfaceHover@;
     color: @text@;
-    border-left: 3px solid @accentPrimary@;
 }
 
 QPushButton#navItem:checked {
     background: @accentPrimaryTint@;
-    border-left: 3px solid @accentPrimary@;
     color: @accentPrimaryHover@;
     font-weight: 600;
 }
@@ -649,9 +646,9 @@ QPushButton#secondary:hover {
 }
 
 QPushButton#outlineAmber, QPushButton#sendToNotes {
-    background: transparent;
-    color: @amberText@;
-    border: 1px solid @accentAmber@;
+    background: @surface@;
+    color: @text@;
+    border: 1px solid @border@;
     border-radius: 6px;
     font-weight: 600;
     font-size: 12px;
@@ -665,14 +662,15 @@ QPushButton#sendToNotes {
 }
 
 QPushButton#outlineAmber:hover, QPushButton#sendToNotes:hover {
-    color: @amberTextHover@;
-    background: @accentAmberTint@;
+    color: @text@;
+    border-color: @accentPrimary@;
+    background: @surfaceHover@;
 }
 
 QToolButton#exportMenu {
-    background: transparent;
-    color: @amberText@;
-    border: 1px solid @accentAmber@;
+    background: @surface@;
+    color: @text@;
+    border: 1px solid @border@;
     border-radius: 6px;
     font-size: 12px;
     font-weight: 600;
@@ -681,8 +679,9 @@ QToolButton#exportMenu {
 }
 
 QToolButton#exportMenu:hover {
-    color: @amberTextHover@;
-    background: @accentAmberTint@;
+    color: @text@;
+    border-color: @accentPrimary@;
+    background: @surfaceHover@;
 }
 
 QPushButton#presetBtn {
@@ -1074,6 +1073,10 @@ QFrame#cardHot {
 QFrame#cardHot:hover {
     border-color: @accentPrimary@;
     background: @surfaceHover@;
+}
+
+QFrame#cardHot:focus {
+    border: 2px solid @accentPrimaryHover@;
 }
 
 QLabel#cardKicker {

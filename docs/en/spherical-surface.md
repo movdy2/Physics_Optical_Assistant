@@ -48,7 +48,7 @@ For the same surface, s = 0.2 m places the object at the focal distance and the 
 
 The equation describes paraxial rays, close to the axis and at small angles. It does not calculate a full ray trace, aberration or total internal reflection. Zero R and zero s are invalid inputs; very large or small finite values may exceed the numerical or chart range.
 
-As a theoretical plane-interface limit, |R| tends to infinity and s′ approaches −(n₂/n₁)s. For example, a real object 1 m below a water-to-air interface (n₁ = 1.333, n₂ = 1) has an apparent depth of about 0.750 m. Infinity itself is not an input radius in this interface. Automated core, Qt interaction, export and English light/dark screenshot checks cover the page; independent scientific review and human Arabic/RTL and screen-reader review remain open.
+As a theoretical plane-interface limit, |R| tends to infinity and s′ approaches −(n₂/n₁)s. For example, a real object 1 m below a water-to-air interface (n₁ = 1.333, n₂ = 1) has an apparent depth of about 0.750 m. Infinity itself is not an input radius in this interface. This page awaits independent GUI and scientific review.
 
 ## Source and review
 

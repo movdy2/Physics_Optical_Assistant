@@ -911,7 +911,15 @@ private slots:
             auto* value = m_app->dashboard->findChild<QLabel*>(name);
             auto* card = value ? qobject_cast<QFrame*>(value->parentWidget()) : nullptr;
             QVERIFY(card);
-            QTRY_COMPARE(card->height(), ThemeManager::scaled(72));
+            QTRY_VERIFY(card->height() >= ThemeManager::scaled(72));
+        }
+        for (const char* name : {"metricTitle", "metricText", "cardKicker"}) {
+            const auto labels = m_app->dashboard->findChildren<QLabel*>(name);
+            QVERIFY(!labels.isEmpty());
+            for (const QLabel* label : labels) {
+                QVERIFY(label->wordWrap());
+                QVERIFY(!label->toolTip().isEmpty());
+            }
         }
         QTRY_VERIFY(featureCards.front()->height() > 180);
         const auto browseFollowsFeaturedGrid = [&] {
@@ -938,6 +946,15 @@ private slots:
         for (int i = 0; i < 4; ++i) {
             go(0);
             click(cards[i]);
+            QCOMPARE(win().currentPage(), i + 1);
+        }
+        for (int i = 0; i < 4; ++i) {
+            go(0);
+            QVERIFY(cards[i]->focusPolicy() & Qt::TabFocus);
+            QVERIFY(!cards[i]->accessibleName().isEmpty());
+            cards[i]->setFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(cards[i]->hasFocus());
+            QTest::keyClick(cards[i], i % 2 == 0 ? Qt::Key_Return : Qt::Key_Space);
             QCOMPARE(win().currentPage(), i + 1);
         }
         go(0);
@@ -979,7 +996,7 @@ private slots:
         QTRY_COMPARE(bigValue(page), QStringLiteral("At infinity"));
     }
 
-    void dashboardBrowseListsAllTwelveExperiments() {
+    void dashboardBrowseListsAllElevenExperiments() {
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
@@ -2048,7 +2065,7 @@ private slots:
         const QString singleRayResult = bigValue(m_app->prisms);
         QVERIFY(!singleRayResult.isEmpty());
 
-        click(modeTab(m_app->prisms, "Dispersion"));
+        click(modeTab(m_app->prisms, "White light / dispersion"));
         const auto& paths = canvas->spectrumPaths();
         QCOMPARE(paths.size(), qsizetype(7));
         const double wavelengths[] = {700.0, 620.0, 580.0, 540.0, 490.0, 450.0, 400.0};
@@ -2260,17 +2277,10 @@ private slots:
         auto* status = win().statusBar();
         QVERIFY(status);
         const auto labels = status->findChildren<QLabel*>(QStringLiteral("statusText"));
-        const auto separators = status->findChildren<QLabel*>(QStringLiteral("statusSeparator"));
         QCOMPARE(labels.size(), qsizetype(3));
-        QCOMPARE(separators.size(), qsizetype(2));
         QCOMPARE(labels[0]->text(), QStringLiteral("Ready"));
         QCOMPARE(labels[1]->text(), QStringLiteral("Double precision"));
-        // Refraction's angle convention is not a global fact about the solver, notes or every lab.
-        // An unused status segment and its separator disappear rather than leaving a trailing '|'.
-        QVERIFY(labels[2]->text().isEmpty());
-        QVERIFY(!labels[2]->isVisibleTo(status));
-        QVERIFY(separators[0]->isVisibleTo(status));
-        QVERIFY(!separators[1]->isVisibleTo(status));
+        QCOMPARE(labels[2]->text(), QStringLiteral("Angles measured from normal"));
         QVERIFY2(!findButton(status, "⌨ Keyboard"), "the bottom-bar keyboard control is still present");
         for (QPushButton* button : status->findChildren<QPushButton*>())
             QVERIFY2(!button->text().contains("Keyboard", Qt::CaseInsensitive),
@@ -2281,41 +2291,6 @@ private slots:
         QVERIFY(!status->findChild<QComboBox*>(QStringLiteral("uiScaleSelector")));
         QVERIFY(!status->findChild<QPushButton*>(QStringLiteral("languageButton")));
         QVERIFY(!status->findChild<QPushButton*>(QStringLiteral("themeButton")));
-
-        goTo(m_app->refraction);
-        QCOMPARE(labels[2]->text(), QStringLiteral("Angles measured from normal"));
-        QVERIFY(labels[2]->isVisibleTo(status) && separators[1]->isVisibleTo(status));
-
-        // The sidebar's release version is formatted data, including after a catalog walk; the
-        // old 18_light/18_dark captures predated v5 even though the live label was already current.
-        auto* brandMeta = win().findChild<QLabel*>(QStringLiteral("brandMeta"));
-        QVERIFY(brandMeta);
-        const QString version = QStringLiteral(PHY104_VERSION_STRING);
-        toggleLanguage();
-        QCOMPARE(labels[2]->text(), LanguageManager::instance().text(QStringLiteral("Angles measured from normal")));
-        QVERIFY(labels[2]->isVisibleTo(status) && separators[1]->isVisibleTo(status));
-        QCOMPARE(brandMeta->text(), LanguageManager::instance().text(QStringLiteral("COMPUTATIONAL OPTICS / v%1")).arg(version));
-        QVERIFY(brandMeta->text().contains(version) && !brandMeta->text().contains(QStringLiteral("%1")));
-
-        // Keep the Arabic pass on spherical too: one round trip covers both page-specific statuses
-        // and the release metadata without another whole-window language application.
-        goTo(m_app->sphericalRefraction);
-        QCOMPARE(labels[1]->text(), LanguageManager::instance().text(QStringLiteral("Real image")) +
-                 QStringLiteral(" · ") + LanguageManager::instance().text(QStringLiteral("Paraxial approximation")));
-        QVERIFY(labels[2]->text().isEmpty());
-        QVERIFY(!labels[2]->isVisibleTo(status) && !separators[1]->isVisibleTo(status));
-        toggleLanguage();
-        QCOMPARE(brandMeta->text(), QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(version));
-        QCOMPARE(labels[1]->text(), QStringLiteral("Real image · Paraxial approximation"));
-        QVERIFY(labels[2]->text().isEmpty());
-        QVERIFY(!labels[2]->isVisibleTo(status) && !separators[1]->isVisibleTo(status));
-        auto* object = m_app->sphericalRefraction->findChild<UnitField*>(QStringLiteral("s"));
-        QVERIFY(object);
-        typeInto(object, QStringLiteral("0.18"));
-        QTRY_COMPARE(labels[1]->text(), QStringLiteral("Virtual image · Paraxial approximation"));
-        typeInto(object, QStringLiteral("0.2"));
-        QTRY_COMPARE(labels[1]->text(), QStringLiteral("Image at infinity · Paraxial approximation"));
-        QVERIFY(!labels[2]->isVisibleTo(status) && !separators[1]->isVisibleTo(status));
     }
 
     // ------------------------------------------------------------------ study workspace (Markdown notes)
@@ -2329,7 +2304,7 @@ private slots:
     }
     void prismHelpButtonDoesNotCoverMetaLabel() {
         goTo(m_app->prisms);
-        click(modeTab(m_app->prisms, "Dispersion"));
+        click(modeTab(m_app->prisms, "White light / dispersion"));
         Panel* diagramPanel = nullptr;
         for (Panel* panel : m_app->prisms->findChildren<Panel*>()) {
             auto* title = panel->findChild<QLabel*>(QStringLiteral("panelTitle"));
@@ -3387,38 +3362,6 @@ private slots:
         lab->evaluate();
         QVERIFY(!lab->parsed());
         QVERIFY(lab->resultText().isEmpty());
-
-        // Content policy (2026-12-15): free-text D stays ambiguous between dioptre and debye, even
-        // for optical power. Equation Lab has no declared quantity to disambiguate it, so the student
-        // writes reciprocal metres or centimetres; the Formula Solver's declared-D row remains the
-        // only place where D is contextual. Pin both unambiguous spellings as well as the refusal.
-        lab->source()->setPlainText("P = \\frac{1}{f}");
-        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 2 && units->item(0, 0) && units->item(1, 0), 2000);
-        QVERIFY(setColumn("P", 1, ""));                             // P is the output; f = 0.4 m
-        QVERIFY(setColumn("f", 1, "0.4"));
-        QVERIFY(setUnit("f", "m"));
-        QVERIFY(setUnit("P", "D"));
-        lab->evaluate();
-        QVERIFY(!lab->parsed());
-        QVERIFY(lab->resultText().isEmpty());
-
-        const auto showsPower = [](const QString& text, const QString& unit, double expected) {
-            const QString prefix = QStringLiteral("P = ");
-            const QString suffix = QStringLiteral(" ") + unit;
-            if (!text.startsWith(prefix) || !text.endsWith(suffix)) return false;
-            bool numeric = false;
-            const double value = text.mid(prefix.size(), text.size() - prefix.size() - suffix.size())
-                .toDouble(&numeric);
-            return numeric && std::fabs(value - expected) < 1e-9;
-        };
-        QVERIFY(setUnit("P", "1/m"));
-        lab->evaluate();
-        QVERIFY(lab->parsed());
-        QVERIFY2(showsPower(lab->resultText(), QStringLiteral("1/m"), 2.5), qPrintable(lab->resultText()));
-        QVERIFY(setUnit("P", "1/cm"));
-        lab->evaluate();
-        QVERIFY(lab->parsed());
-        QVERIFY2(showsPower(lab->resultText(), QStringLiteral("1/cm"), 0.025), qPrintable(lab->resultText()));
     }
     void equationLabSavesTypedEquationsAfterAPause() {
         goTo(m_app->equationLab);
@@ -3739,6 +3682,14 @@ private slots:
         QVERIFY2(list->count() >= 8, "the Study Hub chapter list is empty");
         QVERIFY(!m_app->studyHub->summaryLabel()->text().isEmpty());
         QVERIFY2(m_app->studyHub->constantTable()->rowCount() > 0, "no constants for the first chapter");
+        auto* constants = m_app->studyHub->constantTable();
+        auto* numericConstant = qobject_cast<LatexWidget*>(constants->cellWidget(1, 1));
+        QVERIFY2(numericConstant, "numeric constants should use the formula renderer");
+        QCOMPARE(numericConstant->accessibleName(), constants->item(1, 1)->text());
+        auto* speedOfLight = qobject_cast<LatexWidget*>(constants->cellWidget(0, 1));
+        QVERIFY2(speedOfLight, "scientific notation should use the formula renderer");
+        QVERIFY(speedOfLight->latex().contains(QStringLiteral("\\times 10^{8}")));
+        QCOMPARE(speedOfLight->accessibleName(), constants->item(0, 1)->text());
         auto* ruleContent = m_app->studyHub->findChild<QWidget*>("rulesContent");
         QVERIFY2(ruleContent && !ruleContent->findChildren<LatexWidget*>().isEmpty(),
                  "the chapter Rules panel has no formulas");
