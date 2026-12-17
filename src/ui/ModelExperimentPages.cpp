@@ -271,7 +271,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Vacuum wavelength · λ", "nm", 600, 2);
     m_lambda->setToolTip("Wavelength of light in nm. Ring radius r ≈ sqrt(m·λ·R/n).");
     m_radius = addField(QString::fromLatin1(FieldIds::radiusOfCurvature), "Radius of curvature · R", "m", 1.0, 4);
-    m_radius->setToolTip("Radius of curvature of the lens surface in m. Larger R = smaller rings.");
+    m_radius->setToolTip("Radius of curvature of the lens surface in m. For the same order and wavelength, larger R gives a larger ring radius.");
     m_order = addField(QString::fromLatin1(FieldIds::order), "Selected dark-ring order · m", "integer", 4, 0, false, true, 1);
     m_order->setToolTip("Dark ring order m. Central spot is m=0 (dark in reflected, bright in transmitted).");
     m_sigmaLambda = makeField(QString::fromLatin1(FieldIds::sigmaNewtonLambda), "nm", 0.0, 4);

@@ -383,7 +383,6 @@ void ExperimentBase::applyIssues(const Report& r) {
         : m_hintText));
 
     StatusInfo info;
-    info.right = m_statusRightHint;
     if (paused) {
         const QString text = q(r.statusText);
         QString tail = text.section(" · ", 1);

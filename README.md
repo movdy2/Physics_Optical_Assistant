@@ -43,6 +43,19 @@ Version 5 adds spherical-surface refraction, draft bilingual experiment guides, 
 
 Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. Flatpak passed an offscreen CI build and launch check; real-desktop integration and Nix remain unverified.
 
+## Download v4.0.0
+
+| Platform | Download | SHA-256 |
+|---|---|---|
+| **Windows x64 installer** | [Setup (.exe)](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Windows-x64-Setup.exe) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
+| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Windows-x64-portable.zip) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
+| **Linux x86_64** | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Linux-x86_64.AppImage) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
+
+See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v4.0.0) for release notes, downloads, and the generated SHA-256 manifest. Verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
+
+The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.0 files above. It uses Ubuntu's Qt 6 rather than bundling Qt, so it is tied to the release it was built on (see [`packaging/README.md`](packaging/README.md)).
+
+**Updates are manual:** the app does not check for updates or download them in the background. When you decide to update, download and install the full package for your platform from the release page. No update data is used unless you choose to download a release.
 
 ### Installation
 
@@ -69,7 +82,7 @@ Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/P
   ```
 
 - **Arch Linux:** from a checkout of the desired tagged version, run `cd packaging/aur && makepkg -si`. The recipe is not a published AUR listing and needs the corresponding release tag.
-- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). The manifest built and launched offscreen in the [v5 preparation CI run](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/49589584793); no registry package is published, and real-desktop integration review remains open.
+- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). This recipe has not yet been verified for v5.
 - **Nix:** build or run from the repository root using the flake in `packaging/nix/`:
 
   ```sh
@@ -87,7 +100,7 @@ Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/P
 - **English and العربية:** switch languages from Settings, with a right-to-left Arabic layout and a bundled Arabic font. Equations, symbols and numeric entry stay left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
 
-Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has core, Qt interaction, export and English light/dark screenshot coverage; it still needs human Arabic/RTL, screen-reader and independent scientific review. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
+Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has Qt interaction coverage, but still needs independent visual, RTL and accessibility review. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
 ## Known limitations
 

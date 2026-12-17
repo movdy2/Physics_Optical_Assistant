@@ -64,7 +64,6 @@ void niceRange(double lo, double hi, int intervals, double& outLo, double& outHi
 // ============================================================================ Refraction & TIR
 RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Refraction & TIR", "Snell's law and the critical angle", "Refraction & TIR", ctx, parent) {
-    setStatusRightHint(QStringLiteral("Angles measured from normal"));
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
@@ -135,7 +134,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     m_tirCanvas = new TirCanvas;
     m_canvasStack->addWidget(m_canvas);
     m_canvasStack->addWidget(m_tirCanvas);
-    m_diagram = new Panel("Ray diagram / two incidence cases", "LIVE · 1:1");
+    m_diagram = new Panel("Ray diagram / two incidence cases");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     auto* refrHelpBtn = helpButton(this, "How to use — Refraction & TIR",
         "<h3>Refraction &amp; TIR</h3>"
@@ -162,7 +161,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     cols.right->addWidget(m_results);
     cols.right->addWidget(m_notice);
     cols.right->addStretch();
-    setPanels(m_diagram, m_chartPanel, m_results, "LIVE · 1:1", "");
+    setPanels(m_diagram, m_chartPanel, m_results, "", "");
 
     connect(m_med1, &QComboBox::activated, this, [this] { onMediumChosen(m_med1, m_n1); });
     connect(m_med2, &QComboBox::activated, this, [this] { onMediumChosen(m_med2, m_n2); });
@@ -701,7 +700,9 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
 
     cols.left->addWidget(controls, 1);
 
-    m_mode = new ModeTabs({"Single ray", "Dispersion"});
+    m_mode = new ModeTabs({"Single ray", "White light / dispersion"});
+    // Preserve the existing state key when the visible label changes.
+    m_mode->setObjectName("modeTabs_single_ray_dispersion");
     m_mode->setProperty("persistentStateKey", QStringLiteral("Mode"));
     m_material = mediaCombo(ctx->presets, false);
     m_surround = mediaCombo(ctx->presets, true);
@@ -1088,7 +1089,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
 
     m_canvas = new WaveCanvas;
-    m_diagram = new Panel("Wavefronts and interference pattern", "SCHEMATIC · NOT TO SCALE");
+    m_diagram = new Panel("Wavefronts and interference pattern", "SCHEMATIC");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     auto* waveHelpBtn = helpButton(this, "How to use — Wave Interference",
         "<h3>Wave Interference (Double-Slit)</h3>"
@@ -1119,7 +1120,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     cols.right->addWidget(m_results);
     cols.right->addWidget(m_notice);
     cols.right->addStretch();
-    setPanels(m_diagram, m_chartPanel, m_results, "SCHEMATIC · NOT TO SCALE", "");
+    setPanels(m_diagram, m_chartPanel, m_results, "SCHEMATIC", "");
 
     connect(m_source, &QComboBox::activated, this, [this] { onPresetChosen(); });
     connect(m_lambda, &UnitField::edited, this, [this] { onWavelengthEdited(); });

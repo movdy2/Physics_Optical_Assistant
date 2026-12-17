@@ -21,8 +21,8 @@ quietly.
 | Result reading, notes, export preview | read end to end at 1280×720 in both directions, with and without a mouse | `tests/test_interaction.cpp` |
 
 The last full run of `build` on this branch — Linux Qt 6 + ctest, Linux ASan + UBSan, Windows MSVC +
-ctest, and the core suite without Qt — is green for all four jobs. The Linux job also compares all
-59 screenshots, including the spherical-interface page in light and dark.
+ctest, and the core suite without Qt — is green for all four jobs, including the 57-screen screenshot
+comparison against a baseline re-rendered on the runner for the new text colours.
 
 ## What was wrong, and what changed
 
@@ -132,24 +132,6 @@ links, placeholders, hover labels and disabled text were unmeasured, which is ho
 keys: each one is measured as an ink, used as a surface, or declared a state-only colour with a
 written reason.
 
-### 7. Refraction's angle convention was printed on every screen
-
-`BasePage::StatusInfo` defaulted its right-hand segment to `Angles measured from normal`. Every page
-that did not replace that segment therefore inherited a refraction rule: the Formula Solver, Notes,
-Lenses & Mirrors and the new spherical-interface page all displayed it, although the last has no angle
-input or ray construction at all. The old interaction test pinned the solver's misleading text as if
-it were correct.
-
-**Fixed.** The shared right-hand segment is now optional and empty by default. `RefractionPage`
-explicitly opts into the normal-angle convention through `ExperimentBase::setStatusRightHint`, and
-`MainWindow::refreshStatus` hides an empty segment together with its separator. The spherical-interface
-report instead supplies its own useful middle status: real or virtual image, or image at infinity,
-always qualified by the paraxial approximation. Existing catalog entries provide both Arabic halves.
-
-**Pinned by** `statusBarKeepsPageStatusAndThemeWithoutExtraControls`, which checks the hidden and
-visible segments, both languages, the formatted release version, and all three spherical-image states;
-the core report tests pin the English status strings.
-
 ## Deliberately left open
 
 - **A screen reader has never been run against the application.** Orca on Linux and Narrator on
@@ -166,9 +148,40 @@ the core report tests pin the English status strings.
 - **Forced-colors / high-contrast mode** is untested. Qt maps its palette into the system colours,
   so the risk is that a derived colour loses the contrast the matrix proves; verifying it needs a
   Windows or GNOME high-contrast session.
-- **Solarized body text:** the published pairs measured 4.11:1 and 4.13:1 on a card. The loader
-  adjusts the displayed body ink toward the 4.5:1 target without changing the stored palette, and the
-  Qt role-matrix test enforces that floor in CI. A human visual review remains open.
+- **Solarized body text:** the published pairs measured 4.11:1 and 4.13:1 on a card. The loader now
+  adjusts the displayed body ink toward the 4.5:1 target without changing the stored palette; this
+  change still needs the Qt UI test and a visual review.
 - **Hover and pressed fills are not derived.** Several palettes give a control the same colour at
   rest and under the pointer. That is a palette choice, not a contrast failure, and forcing a
   difference would be a redesign of somebody else's palette.
+
+## Review of the repository screenshots
+
+This review covers the images in `docs/screenshots`, not screenshots attached by a user. They may
+represent different application revisions, so the observations below need verification in a fresh
+build at narrow and wide sizes, with keyboard navigation, Arabic and high-DPI scaling.
+
+- **Dashboard:** card category labels and summary counts are cut off, and the large empty activity
+  panel competes with the experiment cards. Allow headings to wrap or elide with full tooltips,
+  adjust column priorities at narrow widths, and make the empty state explain the next action.
+- **Refraction and TIR:** the TIR explanation and trailing legend text run past the drawing edge.
+  Keep the explanation within a wrapping rectangle, omit redundant legend text, and check long Arabic
+  labels at multiple widths. The canvas remains interactive, so layout changes must preserve the
+  position and hit area of the draggable ray.
+- **Study Hub:** the constants column is narrow and some names are truncated; formulas have more
+  visual emphasis than their explanations. Give names flexible width and full-value tooltips; render
+  unambiguous numeric constants and simple scientific notation as math while keeping other values in
+  their original form. Review Arabic shaping and table selection with a screen reader.
+- **Calculator:** a dense, uniformly sized keypad has small labels and a large horizontal scroll
+  indicator. Verify keyboard focus, scaling and usable minimum widths; avoid relying on colour alone
+  to communicate the equals and destructive actions.
+- **Notes:** the symbol toolbar is dense and split view makes each editor narrow. Confirm the toolbar
+  remains scrollable and the edit/preview modes remain clear at high zoom and in RTL layouts.
+
+The static Newton-rings guide is already vector geometry. The interactive interference field is a
+sampled intensity image, not an SVG: it is now rendered at device pixel ratio, but sharpness and
+performance must be verified on an actual high-DPI display. The SVG renderer uses the viewBox ratio
+and the application font; verify Arabic glyph fallback and export on each supported platform.
+A shared experiment aspect ratio is still open: interactive canvases currently derive mouse hit tests
+from their widget dimensions, so changing only their painting rectangle would break dragging. Design
+and test layout and coordinate mapping together rather than forcing a fixed size that clips controls.
