@@ -2,6 +2,7 @@
 #include "LanguageManager.h"
 #include "ThemeManager.h"
 
+#include <QApplication>
 #include <QFile>
 #include <QImage>
 #include <QRegularExpression>
@@ -28,8 +29,10 @@ QString encodeXmlText(QString text) {
 }
 
 QSizeF svgSize(const QSvgRenderer& renderer) {
-    QSizeF size = renderer.defaultSize();
-    if (size.width() <= 0 || size.height() <= 0) size = renderer.viewBoxF().size();
+    // The viewBox describes the vector geometry; intrinsic pixel dimensions may have
+    // a different ratio and would otherwise stretch the drawing.
+    QSizeF size = renderer.viewBoxF().size();
+    if (size.width() <= 0 || size.height() <= 0) size = renderer.defaultSize();
     return size;
 }
 
@@ -82,7 +85,8 @@ QByteArray SvgDiagramView::applyTheme(QByteArray svg) {
     // different serif/sans font declarations from older generated SVG files.
     QString normalized = QString::fromUtf8(svg);
     const QRegularExpression fontFamily(QStringLiteral("font-family\\s*=\\s*(['\\\"])[^'\\\"]*\\1"));
-    normalized.replace(fontFamily, QStringLiteral("font-family=\"Inter, Noto Sans Arabic, DejaVu Sans, Arial, sans-serif\""));
+    const QString family = QApplication::font().family().toHtmlEscaped();
+    normalized.replace(fontFamily, QStringLiteral("font-family=\"") + family + QStringLiteral("\""));
     return normalized.toUtf8();
 }
 

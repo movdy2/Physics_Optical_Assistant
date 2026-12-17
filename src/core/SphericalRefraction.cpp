@@ -37,10 +37,7 @@ Result analyse(const Input& in) {
         return out;
     }
     const long double image = nb / denominator;
-    // Algebraically -na * image / (nb * s), but without forming na / nb first: on MSVC
-    // long double has double's range, so a representable magnification can otherwise be
-    // lost when that intermediate ratio underflows.
-    const long double magnification = -incidentVergence / denominator;
+    const long double magnification = -(na / nb) * (image / in.objectDistance);
     if (!representable(image) || !representable(magnification) ||
         (image != 0.0L && static_cast<double>(image) == 0.0) ||
         (magnification != 0.0L && static_cast<double>(magnification) == 0.0)) {
