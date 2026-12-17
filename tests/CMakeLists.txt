@@ -98,10 +98,10 @@ if(TARGET phy104_ui)
     phy104_enable_warnings(test_interaction)
     target_compile_definitions(test_interaction PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME interaction_tests COMMAND test_interaction)
-    # Real-window interactions are slowest under ASan/UBSan; allow the instrumented suite to complete.
+    # Identical trees take 24–32 minutes under ASan/UBSan on CI; leave headroom above 30 minutes.
     set(interaction_test_timeout 600)
     if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
-        set(interaction_test_timeout 1800)
+        set(interaction_test_timeout 2400)
     endif()
     # Qt gives every test function its own 300 s watchdog, and one function that crosses it aborts
     # the whole binary — so a runner that is merely slow fails the suite without naming an assertion.
