@@ -69,7 +69,7 @@ Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/P
   ```
 
 - **Arch Linux:** from a checkout of the desired tagged version, run `cd packaging/aur && makepkg -si`. The recipe is not a published AUR listing and needs the corresponding release tag.
-- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). This recipe has not yet been verified for v5.
+- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). The manifest built and launched offscreen in the [v5 preparation CI run](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/49589584793); no registry package is published, and real-desktop integration review remains open.
 - **Nix:** build or run from the repository root using the flake in `packaging/nix/`:
 
   ```sh

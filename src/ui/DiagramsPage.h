@@ -9,7 +9,7 @@ namespace phy104 {
 
 class SvgDiagramView;
 
-/// Gallery of reference setups for all eleven interactive experiment modules.
+/// Gallery of eleven reference SVG setups; Spherical Surface Refraction uses its live conceptual canvas instead.
 class DiagramsPage : public QWidget {
     Q_OBJECT
 public:
