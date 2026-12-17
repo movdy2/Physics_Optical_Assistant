@@ -4,6 +4,7 @@
 #include "EquationText.h"
 #include "ExpressionEvaluator.h"
 #include "LatexFormatter.h"
+#include "LanguageManager.h"
 #include "LatexRenderer.h"
 #include "Plots.h"
 #include "ScientificKeyboard.h"
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <stdexcept>
 
 namespace phy104 {
 namespace {
@@ -211,7 +213,7 @@ QString EquationLabPage::currentEquation() const {
 void EquationLabPage::saveEquations() {
     std::vector<std::string> lines;
     for (const QString& l : m_source->toPlainText().split('\n')) if (!l.trimmed().isEmpty()) lines.push_back(l.toStdString());
-    m_ctx->log.setEquations(std::move(lines));
+    m_ctx->setEquations(std::move(lines));                  // kept in memory now, written to the session after a typing pause
 }
 
 void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const std::string& output) {
@@ -224,12 +226,17 @@ void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const st
     for (int r = 0; r < static_cast<int>(ids.size()); ++r) {
         const std::string& id = ids[static_cast<std::size_t>(r)];
         QString latex;
-        try { latex = QString::fromStdString(EquationText::expressionToLatex(id)); } catch (...) { latex = QString::fromStdString(id); }
+        // A variable name that will not render as LaTeX is shown as itself; that is a fallback, not
+        // a swallowed fault, so only the exception EquationText actually throws is caught.
+        try { latex = QString::fromStdString(EquationText::expressionToLatex(id)); } catch (const std::runtime_error&) { latex = QString::fromStdString(id); }
         auto* sym = new QTableWidgetItem(QString::fromStdString(id));
         sym->setFlags(Qt::ItemIsEnabled);
         sym->setForeground(t.amber);
         auto* val = new QTableWidgetItem(m_values[id].value);
         auto* unit = new QTableWidgetItem(m_values[id].unit);
+        // The symbol, its value and its unit are the student's own text: the language walk leaves
+        // them alone, otherwise a variable called "angle" would be shown (and read back) in Arabic.
+        for (QTableWidgetItem* own : {sym, val, unit}) LanguageManager::setUserContent(own);
         QString status;
         if (id == output) { status = "Computed"; val->setForeground(t.dim); }
         else {
@@ -240,7 +247,7 @@ void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const st
         }
         auto* st = new QTableWidgetItem(status);
         st->setFlags(Qt::ItemIsEnabled);
-        st->setForeground(id == output ? t.lime : t.muted);
+        st->setForeground(id == output ? t.limeText : t.muted);
         m_vars->setItem(r, 0, sym); m_vars->setItem(r, 1, val); m_vars->setItem(r, 2, unit); m_vars->setItem(r, 3, st);
         m_vars->setRowHeight(r, 30);
     }
@@ -266,7 +273,7 @@ void EquationLabPage::evaluate() {
     try {
         expr = EquationText::latexToExpression(line.toStdString());
     } catch (const std::exception& e) {
-        m_parse->setText(QString(" ") + QString::fromStdString(e.what()));
+        m_parse->setText(QString(" ") + LanguageManager::instance().text(QString::fromStdString(e.what())));
         m_parse->setStyleSheet(QString("color: %1;").arg(ThemeManager::instance().theme().error.name()));
         m_renderPanel->setMeta("INVALID");
         rebuildTable({}, "");
@@ -288,10 +295,32 @@ void EquationLabPage::evaluate() {
     m_parse->setText(QString("● Parsed · %1 variable%2 detected").arg(ids.size()).arg(ids.size() == 1 ? "" : "s"));
     m_parsedOk = true;
 
+    // Resolve every unit once, including the output. Only these validated factors are used below;
+    // an unknown unit must never silently become a factor of one.
+    std::map<std::string, double> unitFactors;
+    for (const auto& id : ids) {
+        const auto& state = m_values[id];
+        const auto scale = Units::toSI(state.unit.trimmed().isEmpty() ? "" : state.unit.toStdString());
+        if (!scale) {
+            // The message is assembled from three pieces the catalog can translate on its own - the
+            // sentence, the unit and the variable name - rather than from one interpolated string,
+            // which is what the rest of this page does and what the Arabic walk can check.
+            m_parse->setText(LanguageManager::instance().text("No result · %1").arg(
+                LanguageManager::instance().text(
+                    "the unit \"%1\" of %2 is not one this page converts - use an SI unit, or leave the unit empty")
+                .arg(state.unit, QString::fromStdString(id))));
+            m_parse->setStyleSheet(QString("color: %1;").arg(ThemeManager::instance().theme().error.name()));
+            m_renderPanel->setMeta("NO RESULT");
+            m_parsedOk = false;
+            return;
+        }
+        unitFactors.emplace(id, *scale);
+    }
+
     try {
         if (eq == std::string::npos) {                               // a bare expression: just evaluate it
             VariableMap vars;
-            for (const auto& id : ids) vars[id] = m_values[id].value.toDouble() * Units::toSI(m_values[id].unit.toStdString()).value_or(1.0);
+            for (const auto& id : ids) vars[id] = m_values[id].value.toDouble() * unitFactors.at(id);
             const double v = ExpressionEvaluator::evaluate(expr, vars);
             m_result->setLatex(QString("=") + shownNumber(v));
             m_resultText = QString(" ") + shownNumber(v);
@@ -317,10 +346,23 @@ void EquationLabPage::evaluate() {
                     constexpr double kDegToRad = std::numbers::pi / 180.0;
                     VariableMap cv = vars;
                     cv[varName] = isAngle ? x * kDegToRad : x;
+                    // A sample that throws is outside the function's domain - sqrt(x) below zero,
+                    // tan(90°), a division by zero - and a sample that comes back non-finite is the
+                    // same thing reached by a different route. Both are dropped, so the curve keeps
+                    // its sample spacing. Nothing else in the loop body can throw: `expr` is already
+                    // token-valid, because ExpressionEvaluator::identifiers() above tokenized it.
+                    //
+                    // std::runtime_error is the only thing evaluate() throws (all 17 throws in
+                    // ExpressionEvaluator.cpp), so naming it means a std::bad_alloc is not silently
+                    // swallowed here as if it were a domain error. The exception's message is not
+                    // shown: it is one sample out of 401, and the expression's own syntax errors
+                    // were already reported above by the parse that produced `expr`.
                     try {
-                        double y = ExpressionEvaluator::evaluate(expr, cv);
+                        const double y = ExpressionEvaluator::evaluate(expr, cv);
                         if (std::isfinite(y)) s.points.append({x, y});
-                    } catch (...) {}
+                    } catch (const std::runtime_error&) {
+                        // outside the domain at this x: leave the gap
+                    }
                 }
                 series.append(s);
                 m_plot->setSeries(series);
@@ -346,12 +388,12 @@ void EquationLabPage::evaluate() {
             if (id == output) { inputs[id] = ""; continue; }
             VariableMap none;
             const double base = ExpressionEvaluator::evaluate(m_values[id].value.toStdString(), none);
-            const auto scale = Units::toSI(m_values[id].unit.toStdString());
-            inputs[id] = numberText(base * scale.value_or(1.0));
+            inputs[id] = numberText(base * unitFactors.at(id));
         }
         const SolveResult r = SolverEngine().solve(formula, inputs);
         if (!r.ok) {
-            m_parse->setText(QString("No result · ") + QString::fromStdString(r.error));
+            m_parse->setText(LanguageManager::instance().text("No result · %1")
+                                 .arg(LanguageManager::instance().text(QString::fromStdString(r.error))));
             m_renderPanel->setMeta("NO RESULT");
             return;
         }
@@ -370,14 +412,15 @@ void EquationLabPage::evaluate() {
             }
         }
         const std::string unit = m_values[output].unit.toStdString();
-        const double shown = r.value / Units::toSI(unit).value_or(1.0);
+        const double shown = r.value / unitFactors.at(output);
         QString symbol;
-        try { symbol = QString::fromStdString(EquationText::expressionToLatex(output)); } catch (...) { symbol = QString::fromStdString(output); }
+        try { symbol = QString::fromStdString(EquationText::expressionToLatex(output)); } catch (const std::runtime_error&) { symbol = QString::fromStdString(output); }
         const QString resultUnit = unit.empty() ? QString() : QStringLiteral("\\,\\mathrm{") + QString::fromStdString(unit) + "}";
         m_result->setLatex(symbol + QString("=") + shownNumber(shown) + resultUnit);
         m_resultText = QString("%1 = %2%3").arg(QString::fromStdString(output), shownNumber(shown), unit.empty() ? "" : QString(" ") + QString::fromStdString(unit));
     } catch (const std::exception& e) {
-        m_parse->setText(QString("No result · ") + QString::fromStdString(e.what()));
+        m_parse->setText(LanguageManager::instance().text("No result · %1")
+                             .arg(LanguageManager::instance().text(QString::fromStdString(e.what()))));
         m_substitution->setLatex({});
         m_renderPanel->setMeta("NO RESULT");
     }

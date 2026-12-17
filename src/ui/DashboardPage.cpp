@@ -3,6 +3,7 @@
 #include "Components.h"
 #include "ExperimentReports.h"
 #include "Icons.h"
+#include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "Plots.h"
 #include "ThemeManager.h"
@@ -17,6 +18,7 @@
 #include <QFrame>
 #include <QFontMetrics>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -28,6 +30,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <set>
 
 namespace phy104 {
@@ -54,7 +57,7 @@ const ExperimentLink kAllExperiments[12] = {
     {"Michelson Interferometry", "Fringes, mirror motion and wavelength.", "git-merge", 9},
     {"Newton's Rings", "Ring radii, contact and wavelength.", "circle-dot", 10},
     {"Thick Lens & Aberration", "Principal planes, focal lengths and spherical aberration.", "aperture", 11},
-    {"Photometry & Inverse-Square Law", "Point-source illuminance, detector angle and ambient light.", "sun", 12}};
+    {"Spherical Surface Refraction", "Paraxial imaging at a curved interface.", "split", -1}};
 
 /// One row of the activity log sidebar: run number, experiment, result, status.
 class LogRow : public QFrame {
@@ -121,7 +124,6 @@ public:
         m_result->setToolTip(text);
     }
     void setValid(bool valid) {
-        m_valid = valid;
         m_status->setProperty("valid", valid);
         m_status->style()->unpolish(m_status);
         m_status->style()->polish(m_status);
@@ -136,7 +138,6 @@ private:
     QLabel* m_result = nullptr;
     QLabel* m_status = nullptr;
     QString m_runId;
-    bool m_valid = true;
 };
 } // namespace
 
@@ -147,7 +148,14 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     //   left (fixed): activity log sidebar
     //   center (flex): featured experiments + browse all
     //   right (fixed): lab notebook + recent export
-    auto cols = addThreeColumns(300, 290);
+    //
+    // The centre column carries the featured cards, and at 1280x800 a 300/290 pair left it 427px:
+    // two 201px cards and a 12px gutter. Against the bundled fonts that gave the card 39px of text
+    // beside a 130px preview, so titles were painted over the previews and results were elided
+    // mid-number. The side panels give up the difference rather than the cards clip; the longest
+    // string that cannot wrap is the right panel's "Runs overlaid ..." at 158px and the notebook
+    // blurb wraps, so both still fit. The experiment pages already run narrower than this.
+    auto cols = addThreeColumns(272, 250);
 
     // ===================================================================== left: Designer-defined activity panel with data-driven log rows
     auto* logPanel = new QFrame;
@@ -190,10 +198,21 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     QLabel* metricDescriptions[] = {form.experimentsMetricDescription, form.savedMetricDescription, form.seriesMetricDescription};
     for (QFrame* card : metricCards) {
         card->setObjectName("card");
-        card->setFixedHeight(ThemeManager::scaled(72));
+        // A fixed height cuts off wrapped translations or larger text scales.
+        card->setMinimumHeight(ThemeManager::scaled(72));
     }
-    for (QLabel* label : metricTitles) label->setObjectName("metricTitle");
-    for (QLabel* label : metricDescriptions) label->setObjectName("metricText");
+    for (QLabel* label : metricTitles) {
+        label->setObjectName("metricTitle");
+        label->setWordWrap(true);
+        label->setMinimumWidth(0);
+        label->setToolTip(label->text());
+    }
+    for (QLabel* label : metricDescriptions) {
+        label->setObjectName("metricText");
+        label->setWordWrap(true);
+        label->setMinimumWidth(0);
+        label->setToolTip(label->text());
+    }
     form.featuredGridLayout->setColumnStretch(0, 1);
     form.featuredGridLayout->setColumnStretch(1, 1);
     form.featuredGridLayout->setRowStretch(0, 1);
@@ -212,12 +231,18 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
         QFrame* card = featureCards[i];
         card->setObjectName("cardHot");
         card->setCursor(Qt::PointingHandCursor);
+        card->setFocusPolicy(Qt::StrongFocus);
+        card->setAccessibleName(titles[i]->text());
+        card->setProperty("accessibleNameSourceKey", titles[i]->text());
         card->installEventFilter(this);
         for (QWidget* child : card->findChildren<QWidget*>()) {
             child->setCursor(Qt::PointingHandCursor);
             child->installEventFilter(this);
         }
         kickers[i]->setObjectName("cardKicker");
+        kickers[i]->setWordWrap(true);
+        kickers[i]->setMinimumWidth(0);
+        kickers[i]->setToolTip(kickers[i]->text());
         titles[i]->setObjectName("cardTitle");
         descriptions[i]->setObjectName("cardText");
         results[i]->setObjectName("cardResult");
@@ -243,7 +268,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
             QString("%1 · %2").arg(i + 1, 2, 10, QChar('0')).arg(QString::fromUtf8(experiment.title)));
         action->setToolTip(QString::fromUtf8(experiment.description));
         const int page = experiment.page;
-        connect(action, &QAction::triggered, this, [this, page] { emit openPageRequested(page); });
+        connect(action, &QAction::triggered, this, [this, page] { emit openPageRequested(page < 0 ? m_sphericalRefractionPage : page); });
     }
     m_browseExperiments->setMenu(experimentMenu);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [experimentMenu] {
@@ -272,6 +297,10 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     toolsForm.exportDataButton->setObjectName("primary");
     m_lastSaved = toolsForm.lastSavedLabel;
     m_lastSaved->setObjectName("hint");
+    // The label ends with the session file path, which must never be rewritten by the language
+    // walk. Its one interface sentence is translated in refreshLastSaved() instead.
+    LanguageManager::setUserContent(m_lastSaved);
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, &DashboardPage::refreshLastSaved);
 
     toolsForm.comparisonPanel->setObjectName("panel");
     toolsForm.comparisonHeader->setObjectName("panelHeader");
@@ -294,18 +323,36 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     connect(m_comparisonFilter, &QComboBox::currentIndexChanged, this, &DashboardPage::refreshComparison);
     connect(toolsForm.openNotesButton, &QPushButton::clicked, this, [this] { emit openPageRequested(m_notesPage); });
     connect(toolsForm.exportDataButton, &QPushButton::clicked, this, [this] { emit openPageRequested(m_exportPage); });
-    connect(m_deleteRun, &QPushButton::clicked, this, &DashboardPage::deleteSelectedRun);
-    connect(m_clearLog, &QPushButton::clicked, this, [this] {
-        // delete from newest to oldest so indices stay valid
-        auto runs = m_ctx->log.runs();
-        std::sort(runs.begin(), runs.end(), [](const RunRecord& a, const RunRecord& b) {
-            return a.id > b.id;
-        });
-        for (const auto& r : runs)
-            m_ctx->deleteRun(r.id);
-        m_selectedRunId = -1;
-        refresh();
+    // "Clear all" and "Delete selected" both destroy saved runs with no undo, so both ask first. The
+    // question is a bar inside the panel rather than a modal dialog: it cannot be dismissed by accident,
+    // it does not cover the row being deleted, and a keyboard user keeps their place.
+    m_confirm = new QFrame(activityForm.panelBody);
+    m_confirm->setObjectName("confirmBar");
+    m_confirm->setVisible(false);
+    auto* confirmLayout = new QHBoxLayout(m_confirm);
+    confirmLayout->setContentsMargins(0, 0, 0, 0);
+    confirmLayout->setSpacing(6);
+    m_confirmText = new QLabel(m_confirm);
+    m_confirmText->setObjectName("caption");
+    m_confirmText->setWordWrap(true);
+    m_confirmYes = new QPushButton(m_confirm);
+    m_confirmYes->setObjectName("confirmDelete");
+    m_confirmYes->setProperty("destructive", true);
+    m_confirmNo = new QPushButton(m_confirm);
+    m_confirmNo->setObjectName("confirmCancel");
+    confirmLayout->addWidget(m_confirmText, 1);
+    confirmLayout->addWidget(m_confirmYes);
+    confirmLayout->addWidget(m_confirmNo);
+    if (auto* body = qobject_cast<QVBoxLayout*>(activityForm.panelBody->layout())) body->addWidget(m_confirm);
+    connect(m_confirmNo, &QPushButton::clicked, this, &DashboardPage::hideConfirm);
+    connect(m_confirmYes, &QPushButton::clicked, this, [this] {
+        auto action = std::move(m_pendingAction);
+        hideConfirm();
+        if (action) action();
     });
+
+    connect(m_deleteRun, &QPushButton::clicked, this, &DashboardPage::deleteSelectedRun);
+    connect(m_clearLog, &QPushButton::clicked, this, &DashboardPage::clearAllRuns);
     connect(ctx, &AppContext::snapshotChanged, this, &DashboardPage::refresh);
     connect(ctx, &AppContext::snapshotChanged, this, &DashboardPage::refreshComparison);
     connect(ctx, &AppContext::runsChanged, this, &DashboardPage::refresh);
@@ -365,6 +412,17 @@ bool DashboardPage::eventFilter(QObject* obj, QEvent* event) {
                 fullText, Qt::ElideRight, std::max(0, label->contentsRect().width())));
         }
     }
+    if (event->type() == QEvent::KeyPress) {
+        const auto* key = static_cast<QKeyEvent*>(event);
+        if (!key->isAutoRepeat() && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter || key->key() == Qt::Key_Space)) {
+            for (int i = 0; i < m_featuredCards.size(); ++i) {
+                if (obj == m_featuredCards[i]) {
+                    emit openPageRequested(kCards[i].page);
+                    return true;
+                }
+            }
+        }
+    }
     if (event->type() == QEvent::MouseButtonRelease) {
         auto* widget = qobject_cast<QWidget*>(obj);
         auto* mouse = static_cast<QMouseEvent*>(event);
@@ -384,6 +442,7 @@ bool DashboardPage::eventFilter(QObject* obj, QEvent* event) {
             const int id = row->property("runId").toInt();
             m_selectedRunId = id;
             m_deleteRun->setEnabled(id >= 0);
+            hideConfirm();   // the question names the previously selected run, so it no longer applies
             // highlight selected row
             for (int i = 0; i < m_logLayout->count() - 1; ++i) {
                 if (auto* w = m_logLayout->itemAt(i)->widget()) {
@@ -413,8 +472,8 @@ int DashboardPage::pageForExperiment(const std::string& name) const {
         {"Refraction & TIR", 1}, {"Lenses & Mirrors", 2}, {"Prisms", 3},
         {"Wave Interference", 4}, {"Polarization", 5}, {"Single-Slit Diffraction", 6},
         {"Diffraction Grating", 7}, {"Thin-Film Interference", 8}, {"Michelson Interferometry", 9},
-        {"Newton's Rings", 10}, {"Thick Lens & Aberration", 11},
-        {"Photometry & Inverse-Square Law", 12}};
+        {"Newton's Rings", 10}, {"Thick Lens & Aberration", 11}};
+    if (name == "Spherical Surface Refraction") return m_sphericalRefractionPage;
     for (const auto& m : map)
         if (m.name == name) return m.page;
     return -1;
@@ -422,6 +481,8 @@ int DashboardPage::pageForExperiment(const std::string& name) const {
 
 // ======================================================================== refresh (metrics + cards)
 void DashboardPage::refresh() {
+    // The question is about the data as it was when it was asked. If the log changed under it, drop it.
+    hideConfirm();
     m_savedValue->setText(QString::number(m_ctx->log.savedCalculations()).rightJustified(2, '0'));
 
     int series = 0;
@@ -438,16 +499,59 @@ void DashboardPage::refresh() {
 
     refreshLog();
 
+    refreshLastSaved();
+}
+
+void DashboardPage::refreshLastSaved() {
+    if (!m_lastSaved) return;
     const QString when = m_ctx->lastSavedTime();
-    m_lastSaved->setText((when == "restored" ? QString("Session restored") : QString(" ") + when) + QString(" ") + m_ctx->sessionFile);
+    m_lastSaved->setText((when == "restored" ? LanguageManager::instance().text("Session restored") : QString(" ") + when) +
+                         QString(" ") + m_ctx->sessionFile);
 }
 
 void DashboardPage::deleteSelectedRun() {
     if (m_selectedRunId <= 0) return;
-    if (m_ctx->deleteRun(m_selectedRunId)) {
+    const int id = m_selectedRunId;
+    askToDelete("Delete the selected run? This cannot be undone.", "Delete selected", [this, id] {
+        if (m_ctx->deleteRun(id)) {
+            m_selectedRunId = -1;
+            refresh();
+        }
+    });
+}
+
+void DashboardPage::clearAllRuns() {
+    if (m_ctx->log.runs().empty()) return;
+    askToDelete("Delete every saved run? This cannot be undone.", "Clear all", [this] {
+        // delete from newest to oldest so indices stay valid
+        auto runs = m_ctx->log.runs();
+        std::sort(runs.begin(), runs.end(), [](const RunRecord& a, const RunRecord& b) {
+            return a.id > b.id;
+        });
+        for (const auto& r : runs)
+            m_ctx->deleteRun(r.id);
         m_selectedRunId = -1;
         refresh();
+    });
+}
+
+void DashboardPage::askToDelete(const QString& question, const QString& actionLabel, std::function<void()> action) {
+    if (!m_confirm) {   // a dashboard built without the activity panel still deletes, it just cannot ask
+        action();
+        return;
     }
+    LanguageManager& language = LanguageManager::instance();
+    m_confirmText->setText(language.text(question));
+    m_confirmYes->setText(language.text(actionLabel));
+    m_confirmNo->setText(language.text("Cancel"));
+    m_pendingAction = std::move(action);
+    m_confirm->setVisible(true);
+    m_confirmYes->setFocus(Qt::OtherFocusReason);   // the keyboard lands on the answer, not on nothing
+}
+
+void DashboardPage::hideConfirm() {
+    m_pendingAction = nullptr;
+    if (m_confirm) m_confirm->setVisible(false);
 }
 
 // ======================================================================== run comparison chart
@@ -520,7 +624,7 @@ void DashboardPage::refreshComparison() {
               [](const RunRecord* a, const RunRecord* b) { return a->id > b->id; });
 
     const Theme& t = ThemeManager::instance().theme();
-    const QColor palette[] = {t.amber, t.lime, t.blue, t.sage, t.muted, t.text, t.error};
+    const QColor palette[] = {t.canvasAmber, t.canvasLime, t.canvasBlue, t.canvasSage, t.canvasText, t.text, t.errorText};
     int colorIdx = 0;
 
     QList<ChartSeries> chartSeries;

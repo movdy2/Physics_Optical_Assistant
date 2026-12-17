@@ -55,6 +55,8 @@ private slots:
 private:
     ReportOptions options(int imageWidth) const;
     ReportContent collect(QMap<QString, QImage>& images) const;
+    /// Builds the report HTML and renders what the notes reference (formulas, pictures) into `images`.
+    QString buildHtml(const ReportContent& content, const ReportOptions& options, QMap<QString, QImage>& images) const;
     /// Builds the document (images included) and prints it. Returns false when nothing was written.
     bool renderTo(QPrinter& printer);
     QString destinationFolder() const;

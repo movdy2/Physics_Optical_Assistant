@@ -5,6 +5,11 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      update_screenshot_baseline:
+        description: "Render tests/screenshots/baseline from this run and push it to the screenshot-baseline branch"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -18,51 +23,49 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # commit_citation_tests must see old commits, not guess from a one-commit checkout. The
+          # other jobs stay shallow and report this one check as skipped; this job enforces it in its green run.
+          fetch-depth: 0
 
       - name: Install Qt 6 and build tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite \
+            build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
             libgl1-mesa-dev libegl1-mesa-dev
 
+      # The build is a hundred-odd translation units that change one or two at a time, and most PRs
+      # touch tests or docs. Without a cache every run recompiles all of them. The key carries the
+      # compiler identity, so a runner image that ships a new gcc starts a fresh cache instead of
+      # filling up with objects the current compiler refuses - ccache would report the misses either
+      # way, but a stale cache here would be invisible rather than wrong.
+      - name: Restore compiler cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Verify standalone Lua diagram generator
         run: |
-          test ! -e tools/make_diagrams.py
+          # tools/ is Lua only: no Python scripts live there. This caught the diagram generator
+          # when it was ported; it now covers the whole directory so the citation guard cannot
+          # quietly come back as a .py either.
+          test -z "$(find tools -name '*.py' -print -quit)"
           generated="$RUNNER_TEMP/diagrams"
           mkdir -p "$generated"
           lua5.4 tools/make_diagrams.lua "$generated"
-          python3 - "$generated" <<'PY'
-          from pathlib import Path
-          import sys
-          import xml.etree.ElementTree as ET
-
-          generated = Path(sys.argv[1])
-          assets = Path("assets/diagrams")
-          outputs = sorted(generated.glob("*.svg"))
-          tracked = sorted(assets.glob("*.svg"))
-          generated_assets = [p for p in tracked if p.name != "photometry.svg"]
-          if len(outputs) != 13 or [p.name for p in outputs] != [p.name for p in generated_assets]:
-              raise SystemExit("Expected 13 Lua outputs matching generator-managed diagrams")
-          ns = "{http://www.w3.org/2000/svg}"
-          for output, asset in zip(outputs, generated_assets):
-              root = ET.parse(output).getroot()
-              title = root.find(ns + "title")
-              desc = root.find(ns + "desc")
-              if (root.tag != ns + "svg" or title is None or desc is None
-                      or title.get("id") != "diagram-title" or desc.get("id") != "diagram-description"
-                      or root.get("role") != "img"):
-                  raise SystemExit(f"{output} is missing accessible SVG metadata")
-              if root.get("shape-rendering") != "geometricPrecision":
-                  raise SystemExit(f"{output} is missing high-quality rendering settings")
-              if output.read_bytes() != asset.read_bytes():
-                  raise SystemExit(f"{asset} is stale; regenerate with tools/make_diagrams.lua")
-          print(f"Validated {len(outputs)} reproducible SVG diagrams")
-          PY
+          lua5.4 tools/check_diagrams.lua "$generated"
+          lua5.4 tools/verify_doc_citations.lua --root . --name
+          lua5.4 tools/verify_doc_citations.lua --root . --commits
 
       - name: Build
         id: build
@@ -72,24 +75,21 @@ jobs:
 
       - name: Annotate compiler warnings
         if: always()
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          log = Path("build.log")
-          if log.exists():
-              warnings = list(dict.fromkeys(line.strip() for line in log.read_text(errors="replace").splitlines()
-                                            if "warning:" in line))
-              if warnings:
-                  message = " | ".join(warnings).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-                  print(f"::warning title=compiler warnings::{message}")
-          PY
+        run: lua5.4 tools/annotate_warnings.lua build.log
+
+      # A cache that stops matching looks exactly like a cache that is working, only slower, so the
+      # rate is printed where a log reader will see it. This step never fails the job: a cache miss
+      # is a slow build, not a broken one.
+      - name: Report compiler cache statistics
+        if: always()
+        run: ccache --show-stats --verbose || true
 
       - name: Verify install tree for distro and Flatpak packaging
         run: |
           prefix="$RUNNER_TEMP/phy104-install"
           cmake --install build --prefix "$prefix"
           test -x "$prefix/bin/PHY104OpticalAssistant"
-          test -s "$prefix/bin/data/formulas.json"
+          test -s "$prefix/bin/data/content.sqlite3"
           test -s "$prefix/share/applications/io.github.movdy2.PhysicsOpticalAssistant.desktop"
           test -s "$prefix/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg"
 
@@ -98,7 +98,9 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           set -o pipefail
-          ctest --test-dir build --output-on-failure 2>&1 | tee ctest.log
+          # Nine test binaries, each a separate process, so they run concurrently. They share no
+          # files: every one builds its own fixtures under the CTest working directory.
+          ctest --test-dir build --output-on-failure --parallel 4 2>&1 | tee ctest.log
 
       # Retain the visual artifact for review even when the tests expose an unrelated regression.
       - name: Capture UI screenshots
@@ -111,10 +113,40 @@ jobs:
           test -s build/screenshots/dashboard_updated_header.png
           test -s build/screenshots/dashboard_arabic.png
           test -s build/screenshots/state_tir_arabic.png
+          # The Arabic review looks at the pages that assemble their own text and at the longest labels.
+          test -s build/screenshots/state_mirror_arabic.png
+          test -s build/screenshots/new_thick_lens_arabic.png
+          test -s build/screenshots/new_michelson_arabic.png
+          test -s build/screenshots/new_grating_arabic.png
+          test -s build/screenshots/state_notes_arabic.png
+          test -s build/screenshots/state_diagrams_arabic.png
+
+      # The screenshots are only useful as review material until something compares them. The
+      # comparison itself is a Lua script for the same reason the diagram and catalog checks are:
+      # it runs anywhere the rest of the tooling does, with no image library to install.
+      - name: Compare UI screenshots with the baseline
+        if: always() && steps.capture_screenshots.outcome == 'success'
+        run: |
+          lua5.4 tools/compare_screenshots.lua --check build/screenshots >screenshot-diff.log 2>&1
+          status=$?
+          cat screenshot-diff.log
+          exit $status
+
+      - name: Annotate screenshot changes
+        if: failure() && steps.capture_screenshots.outcome == 'success'
+        run: |
+          log=screenshot-diff.log
+          [ -s "$log" ] || exit 0
+          # One annotation, not one per screen: the summary line and every screen that differs,
+          # each with the pixel count and the bounds of the area that moved.
+          head -40 "$log" | awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }' > screenshot-changes.txt
+          if [ -s screenshot-changes.txt ]; then
+            echo "::error title=screenshots differ from the baseline::$(cat screenshot-changes.txt)"
+          fi
 
       - name: Upload UI screenshots
         if: always() && steps.capture_screenshots.outcome == 'success'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ui-screenshots
           path: build/screenshots/*.png
@@ -139,19 +171,28 @@ jobs:
         run: |
           log=ctest.log
           [ -f "$log" ] || exit 0
-          grep -aE "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test #[0-9]+: .*Failed|The following tests FAILED|Errors while running CTest" "$log" | head -30 | while read -r line; do
-            echo "::error title=failing test::${line}"
-          done
+          # A step keeps at most ten annotations: one annotation holds the tests that failed
+          # (the ctest summary line of a crashing test is "***Exception: SegFault") and the
+          # failures themselves, most specific first.
+          {
+            grep -aE "^[0-9]+/[0-9]+ Test +#[0-9]+: .*\*\*\*|The following tests FAILED|Errors while running CTest" "$log" | head -6
+            grep -aE "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test +#[0-9]+: .*Failed|^[[:space:]]*[0-9]+ - .*\((Failed|SEGFAULT|Timeout|Not Run|Subprocess aborted|Exception.*)\)" "$log" | head -14
+          } | awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }' > failing-tests.txt
+          if [ -s failing-tests.txt ]; then
+            echo "::error title=failing test::$(cat failing-tests.txt)"
+          fi
 
       - name: Upload test logs
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: linux-test-logs
           path: |
             ctest.log
+            screenshot-diff.log
             build/Testing/**/LastTest.log
           if-no-files-found: ignore
+
 
   # ------------------------------------------------------------------ Linux: AddressSanitizer + UndefinedBehaviorSanitizer
   sanitizers:
@@ -160,19 +201,33 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install Qt 6 and build tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite \
+            build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
             libgl1-mesa-dev libegl1-mesa-dev
+
+      # This is the slowest job in the matrix at twenty-six minutes, and almost all of it is compiling
+      # instrumented objects that only change when their own translation unit does. ccache keys on the
+      # preprocessed source, so it is safe with the sanitizer flags - a change to them is a miss,
+      # which is what should happen.
+      - name: Restore compiler cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-sanitizers-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: |
+            ccache-sanitizers-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Configure sanitizer build
         run: >-
           cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=Debug
           -DPHY104_BUILD_TESTS=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
           -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
@@ -180,10 +235,16 @@ jobs:
       - name: Build
         run: cmake --build build-sanitized --parallel 2
 
+      - name: Report compiler cache statistics
+        if: always()
+        run: ccache --show-stats --verbose || true
+
       - name: Run ASan/UBSan test suite
         env:
           QT_QPA_PLATFORM: offscreen
-          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          # The fast unwinder needs frame pointers, which the distribution Qt does not have:
+          # without this a fatal signal is reported without a stack.
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:fast_unwind_on_fatal=0
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
           set +e
@@ -191,16 +252,30 @@ jobs:
           test_status=${PIPESTATUS[0]}
           set -e
           if [ "$test_status" -ne 0 ]; then
-            tail -n 80 sanitized-ctest.log | while IFS= read -r line; do
-              line="${line//'%'/'%25'}"
-              echo "::error title=ASan/UBSan test::$line"
-            done
+            # A step keeps at most ten annotations, and the last lines of the log are the names
+            # of the tests that ran after the failure. Pack the report header with its first
+            # frames, the failing tests and the end of the log into one annotation each.
+            report=$( {
+              grep -aE "ERROR: (Address|Leak)Sanitizer|runtime error:|SUMMARY: (Address|Undefined|Leak)Sanitizer" sanitized-ctest.log | head -4
+              grep -aE "^ +#[0-9]+ 0x" sanitized-ctest.log | head -12
+            } | awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }')
+            if [ -n "$report" ]; then
+              echo "::error title=ASan/UBSan report::$report"
+            fi
+            failed=$(grep -aE "^[0-9]+/[0-9]+ Test +#[0-9]+: .*\*\*\*|FAIL:|FAIL!|QFATAL|Received signal|The following tests FAILED|Errors while running CTest" sanitized-ctest.log |
+              head -10 | awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }')
+            if [ -n "$failed" ]; then
+              echo "::error title=failing test::$failed"
+            fi
+            tail=$(tail -n 30 sanitized-ctest.log |
+              awk '{ gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }')
+            echo "::error title=ASan/UBSan log tail::$tail"
           fi
           exit "$test_status"
 
       - name: Upload sanitizer diagnostics on failure
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: sanitizer-test-logs
           path: |
@@ -215,10 +290,10 @@ jobs:
     name: Windows · MSVC · ctest
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       # aqtinstall breaks on the (very new) default Python of the runner: pin a known interpreter first
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
 
@@ -236,6 +311,49 @@ jobs:
           }
           "QT_ROOT_DIR=C:/Qt/6.8.3/msvc2022_64" >> $env:GITHUB_ENV
           "C:/Qt/6.8.3/msvc2022_64/bin" >> $env:GITHUB_PATH
+
+      # The runner image ships no Lua, and every tool in tools/ is a Lua script. Without this the
+      # citation test would be skipped here rather than run - it used to run under Python, which the
+      # image does have, so skipping would be a quiet loss of coverage on this platform.
+      - name: Install Lua
+        shell: pwsh
+        run: |
+          # Probe what is actually available, then install from whichever source has it - the point
+          # is a working `lua` on PATH, not a particular package manager. Each candidate is tried in
+          # turn and the first that answers `lua -v` wins; if none does, say exactly what was tried.
+          $tried = @()
+
+          # 1. Maybe the image already has one somewhere.
+          $existing = Get-Command lua -ErrorAction SilentlyContinue
+          if ($existing) { Write-Host "lua already present: $($existing.Source)" }
+
+          # 2. Chocolatey. Its package puts the interpreter in the package's tools directory, which
+          #    is not always added to PATH, hence the explicit search afterwards.
+          if (-not (Get-Command lua -ErrorAction SilentlyContinue)) {
+            $tried += "choco"
+            choco install lua --yes --no-progress 2>&1 | Out-String | Write-Host
+            Get-ChildItem @("C:\ProgramData\chocolatey\lib\lua*\tools",
+                            "C:\ProgramData\chocolatey\lib\lua*\bin") -Recurse -Filter "lua.exe" -ErrorAction SilentlyContinue |
+              ForEach-Object { $_.Directory.FullName }
+          }
+
+          # 3. MSYS2, which the image carries at C:\msys64. lua is in its mingw64 repository.
+          if (-not (Get-Command lua -ErrorAction SilentlyContinue) -and (Test-Path "C:\msys64\usr\bin\bash.exe")) {
+            $tried += "msys2"
+            & "C:\msys64\usr\bin\bash.exe" -lc "pacman -S --noconfirm --needed mingw-w64-x86_64-lua" 2>&1 | Out-String | Write-Host
+            if (Test-Path "C:\msys64\mingw64\bin\lua.exe") { "C:\msys64\mingw64\bin" >> $env:GITHUB_PATH }
+          }
+
+          $env:PATH = $env:PATH + ";" + ((Get-ChildItem C:\ -Filter lua.exe -Recurse -ErrorAction SilentlyContinue -Depth 4 |
+            ForEach-Object { $_.Directory.FullName }) -join ";")
+          $lua = Get-Command lua -ErrorAction SilentlyContinue
+          if (-not $lua) {
+            Write-Host "::error::No Lua found on this runner (tried: $($tried -join ', ')). The citation test is skipped by CMake when Lua is missing, so this job would pass without ever checking the docs."
+            exit 1
+          }
+          Write-Host "lua: $($lua.Source)"
+          lua -v
+          & lua -e "print('probe ok')"
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -266,28 +384,48 @@ jobs:
       - name: Test
         env:
           QT_QPA_PLATFORM: offscreen
+        shell: pwsh
         run: |
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath ctest.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A test that is not registered is not a test that passed. The citation guard is skipped by
+          # CMake when it finds no Lua, so prove it is registered before calling the run green.
+          if (-not (Select-String -Path ctest.log -Pattern "citation_tests" -Quiet)) {
+            Write-Host "::error::citation_tests did not run on Windows (no Lua?) - it would be silently skipped"
+            exit 1
+          }
 
       - name: Replay failing Windows interaction tests
         if: failure()
         shell: pwsh
-        timeout-minutes: 4
+        # The suite takes longer than this on Windows, so the replay is here for its output, not
+        # for a verdict. It is streamed to the console rather than written to a file: `-o
+        # file,txt` fills the file in memory and writes it when the process exits, so when this
+        # step hits its timeout the file is thrown away - the old version spent the full eight
+        # minutes and produced nothing, which is exactly what happened during the dispersion work.
+        # Console output is flushed line by line, so whatever the replay reached survives the kill
+        # in the step's own log. The file is still written as a convenience when the run finishes.
+        timeout-minutes: 8
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
+          if (-not (Test-Path "ctest.log") -or -not (Select-String -Path "ctest.log" -Pattern "interaction_tests.*(\*\*\*|Failed|Timeout)" -Quiet)) {
+            Write-Host "Interaction tests did not fail; no replay needed."
+            exit 0
+          }
           $testExe = Get-ChildItem -Path build -Filter test_interaction.exe -Recurse | Select-Object -First 1
           if (-not $testExe) {
             Write-Host "::error title=diagnostic::Could not locate test_interaction.exe for a verbose replay"
             exit 0
           }
-          Write-Host "::notice title=diagnostic::Replaying $($testExe.FullName) with QtTest output captured to a file"
-          & $testExe.FullName -v1 -o "interaction-replay.txt,txt"
+          Write-Host "::notice title=diagnostic::Replaying $($testExe.FullName) with QtTest output streamed to this log"
+          & $testExe.FullName -v1 2>&1 | Tee-Object -FilePath "interaction-replay.log"
           $replayExit = $LASTEXITCODE
           Write-Host "::notice title=diagnostic::Verbose interaction replay exited with $replayExit"
-          if (Test-Path "interaction-replay.txt") {
-            $replayFailures = @(Select-String -Path "interaction-replay.txt" -Pattern "FAIL!|QFATAL|Totals:" -Context 0,4)
+          $replayLog = "interaction-replay.log"
+          if (Test-Path $replayLog) {
+            $replayFailures = @(Select-String -Path $replayLog -Pattern "FAIL!|QFATAL|Totals:" -Context 0,4)
             if ($replayFailures.Count -gt 0) {
               foreach ($failure in $replayFailures) {
                 Write-Host "::error title=Qt interaction replay::$($failure.Line)"
@@ -296,7 +434,7 @@ jobs:
                 }
               }
             } else {
-              Get-Content "interaction-replay.txt" -Tail 30 | Where-Object { $_.Trim() } |
+              Get-Content $replayLog -Tail 30 | Where-Object { $_.Trim() } |
                 ForEach-Object { Write-Host "::error title=Qt interaction replay::$($_)" }
             }
           }
@@ -306,28 +444,111 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
+          # One annotation, like the Linux job: a step may post ten, and the ctest summary alone
+          # fills most of them. The assertion and the lines after it are what matter, so they go
+          # first and the whole thing travels as a single annotation.
           $log = "ctest.log"
-          if (Test-Path $log) {
-            $diagnosticLines = @(Select-String -Path $log -Pattern "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test #[0-9]+:|[0-9]+ - .*\((Failed|Timeout|Not Run)\)|The following tests FAILED|Errors while running CTest|Total Test time|tests failed" | Select-Object -First 8)
-            if ($diagnosticLines.Count -gt 0) {
-              $diagnosticLines | ForEach-Object { Write-Host "::error title=CTest diagnostic::$($_.Line)" }
+          if (-not (Test-Path $log)) { exit 0 }
+          $assertions = @(Select-String -Path $log -Pattern "FAIL!|QFATAL|AssertionError|ERR_ASSERTION|Segmentation fault|Aborted|Test #[0-9]+: .*\*\*\*" -Context 0, 3)
+          if (Test-Path "interaction-replay.log") {
+            $assertions += @(Select-String -Path "interaction-replay.log" -Pattern "FAIL!|QFATAL|Totals:" -Context 0, 3)
+          }
+          if ($assertions.Count -gt 0) {
+            $lines = @($assertions | ForEach-Object {
+              $_.Line.Trim()
+              $_.Context.PostContext | Where-Object { $_.Trim() } | ForEach-Object { "  " + $_.Trim() }
+            } | Select-Object -First 40 | Select-Object -Unique)
+            $message = [string]::Join(" | ", $lines).Replace("%", "%25").Replace("`r", "").Replace("`n", "%0A")
+            Write-Host "::error title=failing test::$message"
+          } else {
+            Get-Content $log -Tail 12 | Where-Object { $_.Trim() } | ForEach-Object {
+              Write-Host "::error title=CTest output::$($_.Replace('%', '%25'))"
             }
-            Get-Content $log -Tail 10 | Where-Object { $_.Trim() } |
-              ForEach-Object { Write-Host "::error title=CTest output::$($_)" }
           }
-          $lastTestLog = "build/Testing/Temporary/LastTest.log"
-          if (Test-Path $lastTestLog) {
-            Get-Content $lastTestLog -Tail 80 | Where-Object { $_.Trim() } |
-              ForEach-Object { Write-Host "::error title=CTest execution detail::$($_)" }
-          }
+
+      # An annotation is capped at ten lines, which is not enough to carry a whole QtTest failure.
+      # The log itself is uploaded so the assertion can be read in full.
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-test-logs
+          path: |
+            ctest.log
+            interaction-replay.log
+            build/Testing/**/LastTest.log
+          if-no-files-found: ignore
+          retention-days: 14
 
   # ------------------------------------------------------------------ the business layer alone, no Qt needed
   core-only:
     name: Core · g++ · no Qt
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
-      - name: Build and run the core tests
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install build tools
         run: |
-          g++ -std=c++20 -Isrc/core tests/test_core.cpp src/core/*.cpp -o test_core
-          ./test_core
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build lua5.4
+
+      # The same CMake project as the other jobs, with the Qt application switched off: the core
+      # library, test_core and test_physics are built with the project's warning flags.
+      - name: Configure without Qt
+        run: cmake -S . -B build-core -G Ninja -DCMAKE_BUILD_TYPE=Release -DPHY104_BUILD_GUI=OFF
+
+      - name: Build
+        run: cmake --build build-core --parallel 2
+
+      - name: Test
+        run: ctest --test-dir build-core --output-on-failure
+
+  # ------------------------------------------------------------------ screenshot baseline
+  # The baseline can only be rendered by the machine that renders the screenshots: generated
+  # anywhere else it would be a pixel or two off and fail the moment it landed. This job exists
+  # only for the manual dispatch that asks for one, so every ordinary run keeps contents: read.
+  baseline:
+    name: Render the screenshot baseline
+    if: github.event_name == 'workflow_dispatch' && inputs.update_screenshot_baseline
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install Qt 6 and build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
+            libgl1-mesa-dev libegl1-mesa-dev
+
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+
+      - name: Render every screen
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ./build/src/PHY104OpticalAssistant --screenshots build/screenshots
+          test -s build/screenshots/dashboard_updated_header.png
+
+      - name: Write the baseline and push it
+        run: |
+          lua5.4 tools/compare_screenshots.lua --update build/screenshots
+          # porcelain, not `git diff`: a baseline written for the first time is untracked, and
+          # `git diff` reports no change for untracked files — which silently skipped the push.
+          if [ -z "$(git status --porcelain -- tests/screenshots/baseline)" ]; then
+            echo "::notice title=baseline::the baseline already matches this render; nothing to push"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --force-create screenshot-baseline
+          git add tests/screenshots/baseline
+          git commit -m "Render the screenshot baseline on the runner"
+          git push --force origin screenshot-baseline
+          echo "::notice title=baseline::pushed to the screenshot-baseline branch — open a pull request from it"

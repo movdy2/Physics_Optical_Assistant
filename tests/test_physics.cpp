@@ -299,11 +299,14 @@ static void testWaveInterference() {
     }
 
     // Edge cases: orders at or beyond grazing incidence have no finite screen position.
+    // The answer is NaN ("not defined"), not 0.0, which used to look like the central fringe.
     {
         double atGrazing = fringePositionExact(1, 250e-6, 1.5, 0.25e-3);
         double beyondGrazing = fringePositionExact(500, 600e-9, 1.5, 0.25e-3);
-        CHECK(near(atGrazing, 0.0));
-        CHECK(near(beyondGrazing, 0.0));
+        CHECK(std::isnan(atGrazing));
+        CHECK(std::isnan(beyondGrazing));
+        CHECK(std::isnan(fringePositionExact(1, 600e-9, 1.5, 0.0)));
+        CHECK(std::isnan(fringePositionExact(1, std::numeric_limits<double>::quiet_NaN(), 1.5, 0.25e-3)));
     }
 
     // ---- relativeIntensity: I = cos²(π d sinθ / λ), sinθ = y/sqrt(y²+L²) ----
@@ -344,13 +347,16 @@ static void testWaveInterference() {
         CHECK(near(env, 0.0, 1e-6));
     }
 
-    // Edge case: slitWidth <= 0 or λ * R == 0 → return 1.0 (guarded)
+    // Edge case: no slit, no wavelength or no screen distance → NaN. 1.0 used to claim a fully
+    // bright envelope where there is no pattern at all.
     {
-        double env = singleSlitEnvelope(1.0, 600e-9, 1.5, 0.0);
-        CHECK(near(env, 1.0));
-
-        double env2 = singleSlitEnvelope(1.0, 0.0, 1.5, 0.1e-3);
-        CHECK(near(env2, 1.0));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, 600e-9, 1.5, 0.0)));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, 600e-9, 1.5, -0.1e-3)));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, 0.0, 1.5, 0.1e-3)));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, 600e-9, 0.0, 0.1e-3)));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, 600e-9, -1.5, 0.1e-3)));
+        CHECK(std::isnan(singleSlitEnvelope(std::numeric_limits<double>::quiet_NaN(), 600e-9, 1.5, 0.1e-3)));
+        CHECK(std::isnan(singleSlitEnvelope(1.0, std::numeric_limits<double>::infinity(), 1.5, 0.1e-3)));
     }
 
     // ---- relativeIntensityUnequal: I = I1 + I2 + 2√(I1I₂)cos(δ) ----
@@ -439,6 +445,30 @@ static void testThinFilm() {
         CHECK(near(R, expected, 1e-6));
     }
 
+    // Two reversals (n₀ < n < n₂): the first bright thickness is λ/(2n) and λ/(4n) is dark;
+    // one reversal is the mirror image. This is what the register's "first bright thickness" reports.
+    {
+        CHECK(near(thinFilmReflectance(200.0, 1.0, 1.5, 2.0, 600.0, 0.0), 1.0, 1e-9));   // cos²(π) = 1
+        CHECK(near(thinFilmReflectance(100.0, 1.0, 1.5, 2.0, 600.0, 0.0), 0.0, 1e-9));   // cos²(π/2) = 0
+        CHECK(near(thinFilmReflectance(100.0, 1.0, 1.5, 1.0, 600.0, 0.0), 1.0, 1e-9));   // sin²(π/2) = 1
+        CHECK(near(thinFilmReflectance(200.0, 1.0, 1.5, 1.0, 600.0, 0.0), 0.0, 1e-9));   // sin²(π) = 0
+    }
+
+    // Oblique incidence: the path difference carries cosθₜ, so the first bright thickness grows by 1/cosθₜ
+    {
+        const double cosThetaT = std::sqrt(1.0 - std::pow(std::sin(60.0 * kPi / 180.0) / 1.5, 2));   // 0.81650
+        CHECK(near(cosThetaT, 0.81649658, 1e-6));
+        const double oneReversalFirst = 600.0 / (4.0 * 1.5 * cosThetaT);      // λ/(4n·cosθₜ) = 122.4745 nm
+        const double twoReversalFirst = 600.0 / (2.0 * 1.5 * cosThetaT);      // λ/(2n·cosθₜ) = 244.9490 nm
+        CHECK(near(oneReversalFirst, 122.4745, 1e-3) && near(twoReversalFirst, 244.9490, 1e-3));
+        CHECK(near(thinFilmReflectance(oneReversalFirst, 1.0, 1.5, 1.0, 600.0, 60.0), 1.0, 1e-6));
+        CHECK(near(thinFilmReflectance(twoReversalFirst, 1.0, 1.5, 2.0, 600.0, 60.0), 1.0, 1e-6));
+        // the normal-incidence bright thickness is no longer bright at 60°, and R follows sin² of the tilted phase
+        const double R = thinFilmReflectance(100.0, 1.0, 1.5, 1.5, 600.0, 60.0);
+        CHECK(!near(R, 1.0, 1e-3));
+        CHECK(near(R, std::pow(std::sin(kPi * 2.0 * 1.5 * 100.0 * cosThetaT / 600.0), 2), 1e-9));
+    }
+
     // Edge cases: invalid parameters → return 0
     {
         double R = thinFilmReflectance(100.0, 1.0, 1.5, 2.0, 0.0, 0.0);
@@ -502,6 +532,22 @@ static void testGrating() {
         CHECK(orders[0] == 0);
     }
 
+    // Oblique incidence: the allowed range shifts with sin θᵢ (d = 2000 nm, λ = 600 nm, θᵢ = 30°)
+    // mλ/d − sin θᵢ must stay in [−1, 1]: m = −1 … +5, where +5 lands exactly on +90° and −2 / +6 are past the horizon
+    {
+        auto orders = allowedGratingOrders(5000.0, 600.0, 30.0);
+        CHECK(orders.size() == 7);
+        CHECK(orders.front() == -1 && orders.back() == 5);
+        bool contiguous = true;
+        for (std::size_t i = 1; i < orders.size(); ++i) contiguous = contiguous && orders[i] == orders[i - 1] + 1;
+        CHECK(contiguous);
+        // the mirror image at θᵢ = −30°: the same count, the orders negated
+        auto mirrored = allowedGratingOrders(5000.0, 600.0, -30.0);
+        CHECK(mirrored.size() == 7 && mirrored.front() == -5 && mirrored.back() == 1);
+        // the zero order is undeviated: sin θ₀ = −sin θᵢ
+        CHECK(near(gratingIntensity(-30.0, 5000.0, 600.0, 20, 30.0), 1.0, 1e-9));
+    }
+
     // Edge case: N <= 0 or λ <= 0 → empty
     {
         auto orders = allowedGratingOrders(0.0, 600.0, 0.0);
@@ -509,6 +555,24 @@ static void testGrating() {
 
         auto orders2 = allowedGratingOrders(5000.0, 0.0, 0.0);
         CHECK(orders2.empty());
+    }
+
+    // d/λ beyond the supported range: no order list at all (the count would not fit an int)
+    {
+        CHECK(allowedGratingOrders(1e-6, 600.0, 0.0).empty());            // d/λ = 1.67e10, past INT_MAX
+        CHECK(allowedGratingOrders(1e-320, 600.0, 0.0).empty());          // d = inf
+        CHECK(allowedGratingOrders(5000.0, 1e-320, 0.0).empty());         // λ underflows to 0
+        CHECK(allowedGratingOrders(std::numeric_limits<double>::infinity(), 600.0, 0.0).empty());        // N = inf: d = 0
+        CHECK(allowedGratingOrders(std::numeric_limits<double>::quiet_NaN(), 600.0, 0.0).empty());
+    }
+
+    // the bound itself: d/λ = 1000 → 2001 orders (N = 20 lines/cm, λ = 500 nm), 999 → 1999, 1001 → refused
+    {
+        auto atBound = allowedGratingOrders(20.0, 500.0, 0.0);            // d = 500 µm, λ = 0.5 µm
+        CHECK(atBound.size() == 2001 && atBound.front() == -1000 && atBound.back() == 1000);
+        auto below = allowedGratingOrders(1e7 / (600.0 * 999.0), 600.0, 0.0);
+        CHECK(below.size() == 1999 && below.front() == -999 && below.back() == 999);
+        CHECK(allowedGratingOrders(1e7 / (600.0 * 1001.0), 600.0, 0.0).empty());
     }
 
     // ---- gratingIntensity: principal maxima at sin θ + sin θᵢ = mλ/d ----
@@ -523,6 +587,21 @@ static void testGrating() {
     {
         double I = gratingIntensity(10.0, 5000.0, 600.0, 20);
         CHECK(I >= 0.0 && I <= 1.0);
+    }
+
+    // Oblique incidence: one principal maximum per allowed order, at sin θ = mλ/d − sin θᵢ
+    {
+        bool everyOrderIsAPeak = true;
+        for (int m = -1; m <= 5; ++m) {
+            const double theta = std::asin(m * 600.0 / 2000.0 - 0.5) * 180.0 / kPi;
+            everyOrderIsAPeak = everyOrderIsAPeak && near(gratingIntensity(theta, 5000.0, 600.0, 20, 30.0), 1.0, 1e-6);
+        }
+        CHECK(everyOrderIsAPeak);
+        // halfway between the zero order (−30°) and the +1 order (−11.54°) the pattern is far from a maximum
+        const double mid = 0.5 * (std::asin(-0.5) + std::asin(0.3 - 0.5)) * 180.0 / kPi;
+        CHECK(gratingIntensity(mid, 5000.0, 600.0, 20, 30.0) < 0.5);
+        // at normal incidence the same order sits at asin(mλ/d): θ₊₁ = 17.4576°
+        CHECK(near(gratingIntensity(17.45760313, 5000.0, 600.0, 20, 0.0), 1.0, 1e-6));
     }
 
     // Edge case: d = 0 (N infinite) → division by zero in d = 0.01/N
@@ -656,34 +735,410 @@ static void testMichelson() {
 }
 
 // ============================================================================
-// Photometry / inverse-square law
+// 8. Model-layer validation: non-finite inputs and out-of-domain arguments
 // ============================================================================
-static void testPhotometry() {
-    std::cout << "--- Photometry / inverse-square law ---\n";
-    const auto headOn = photometryDisplayData({100.0, 2.0, 0.0, 0.0});
-    CHECK(near(headOn.cosineFactor, 1.0));
-    CHECK(near(headOn.sourceLux, 25.0));
-    CHECK(near(headOn.totalLux, 25.0));
+static void testModelLayerValidation() {
+    std::cout << "--- Model-layer validation ---\n";
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
 
-    const auto tiltedWithAmbient = photometryDisplayData({100.0, 2.0, 60.0, 5.0});
-    CHECK(near(tiltedWithAmbient.sourceLux, 12.5));
-    CHECK(near(tiltedWithAmbient.totalLux, 17.5));
-    CHECK(near(photometryDisplayData({100.0, 4.0, 60.0, 5.0}).sourceLux, tiltedWithAmbient.sourceLux / 4.0));
-    CHECK(near(photometryDisplayData({100.0, 2.0, 90.0, 5.0}).totalLux, 5.0));
+    // ---- PhysicsCalculator: NaN and ±inf never pass a `<= 0` test, so they are rejected explicitly ----
+    {
+        for (double bad : {nan, inf, -inf}) {
+            CHECK(!refraction(bad, 1.5, 30.0).valid);
+            CHECK(!refraction(1.0, bad, 30.0).valid);
+            CHECK(!refraction(1.0, 1.5, bad).valid);
+            CHECK(!fresnelReflectance(bad, 1.5, 30.0).tir && std::isnan(fresnelReflectance(bad, 1.5, 30.0).R));
+            CHECK(!criticalAngleDeg(bad, 1.0).has_value());
+            CHECK(!criticalAngleDeg(1.5, bad).has_value());
+            CHECK(!refractiveIndex(bad, 1.0).has_value());
+            CHECK(!prism(bad, 1.0, 60.0, 45.0).valid);
+            CHECK(!prism(1.5, bad, 60.0, 45.0).valid);
+            CHECK(!prism(1.5, 1.0, bad, 45.0).valid);
+            CHECK(!prism(1.5, 1.0, 60.0, bad).valid);
+            CHECK(!minimumDeviationDeg(bad, 1.0, 60.0).has_value());
+            CHECK(!minimumDeviationIncidenceDeg(1.5, 1.0, bad).has_value());
+            CHECK(!indexFromMinimumDeviation(bad, 60.0).has_value());
+            CHECK(!indexFromMinimumDeviation(37.0, bad).has_value());
+            CHECK(std::isnan(cauchyIndex(1.5, 0.004, bad)));
+            CHECK(std::isnan(cauchyIndex(bad, 0.004, 589.3)));
+            CHECK(!imageFormation(bad, 10.0).valid);
+            CHECK(!imageFormation(30.0, bad).valid);
+            CHECK(std::isnan(fringeSpacing(bad, 1.5, 0.25e-3)));
+            CHECK(std::isnan(fringePosition(2, 600e-9, bad, 0.25e-3)));
+            CHECK(std::isnan(relativeIntensity(0.0, 600e-9, 1.5, bad)));
+            CHECK(std::isnan(relativeIntensityUnequal(0.0, 600e-9, 1.5, 0.25e-3, bad)));
+        }
+        // valid inputs are untouched
+        CHECK(refraction(1.0, 1.5, 30.0).valid && near(refraction(1.0, 1.5, 30.0).refractedDeg, 19.4712, 1e-4));
+        CHECK(near(fresnelReflectance(1.0, 1.5, 30.0).R, 0.04154, 1e-4));      // (Rs + Rp)/2 at 30°
+        CHECK(near(*indexFromMinimumDeviation(37.1808, 60.0), 1.5, 1e-4));
+        CHECK(near(cauchyIndex(1.4879057, 0.0042, 589.3), 1.5, 1e-5));
+        CHECK(imageFormation(30.0, 10.0).valid && near(imageFormation(30.0, 10.0).imageDistance, 15.0));
+        CHECK(near(fringeSpacing(600e-9, 1.5, 0.25e-3), 0.0036, 1e-9));
+    }
 
-    const auto report = photometry({100.0, 2.0, 60.0, 5.0});
-    CHECK(report.report.valid && !report.report.paused);
-    CHECK(report.report.registers.size() == 2);
-    CHECK(report.chart.curve.size() == 41 && report.chart.curve2.size() == 41);
-    CHECK(report.chart.marker.size() == 1);
-    CHECK(near(report.chart.marker.front().second, 17.5));
-    CHECK(!report.report.parameters.empty());
+    // ---- indexFromMinimumDeviation: a prism needs 0° < A < 180°, and the index must be positive ----
+    {
+        CHECK(!indexFromMinimumDeviation(37.0, 0.0).has_value());        // sin(A/2) = 0: division by zero
+        CHECK(!indexFromMinimumDeviation(37.0, -60.0).has_value());
+        CHECK(!indexFromMinimumDeviation(37.0, 180.0).has_value());     // parallel faces
+        CHECK(!indexFromMinimumDeviation(37.0, 200.0).has_value());
+        CHECK(!indexFromMinimumDeviation(320.0, 60.0).has_value());     // sin((A + δ)/2) < 0
+        CHECK(!indexFromMinimumDeviation(-120.0, 60.0).has_value());    // sin((A + δ)/2) = 0
+        CHECK(indexFromMinimumDeviation(0.0, 60.0).has_value());        // δmin = 0: grazing, n = 1
+        CHECK(near(*indexFromMinimumDeviation(0.0, 60.0), 1.0, 1e-12));
+    }
 
-    CHECK(photometry({100.0, 0.0, 0.0, 0.0}).report.paused);
-    CHECK(photometry({100.0, 0.001, 0.0, 0.0}).report.paused);
-    CHECK(photometry({100.0, 2.0, 91.0, 0.0}).report.paused);
-    CHECK(photometry({100.0, 2.0, 0.0, -1.0}).report.paused);
-    CHECK(photometry({-1.0, 2.0, 0.0, 0.0}).report.paused);
+    // ---- cauchyIndex: B/λ² has a pole at λ = 0 ----
+    {
+        CHECK(std::isnan(cauchyIndex(1.5, 0.004, 0.0)));
+        CHECK(std::isnan(cauchyIndex(1.5, 0.004, -589.3)));
+        CHECK(std::isnan(ThickLens::cauchyIndex(1.5, 0.004, 0.0)));
+        CHECK(std::isnan(ThickLens::cauchyIndex(1.5, 0.004, nan)));
+        CHECK(near(ThickLens::cauchyIndex(1.5, 0.004, 589.3), cauchyIndex(1.5, 0.004, 589.3), 1e-12));
+    }
+
+    // ---- ThickLens::analyse: every parameter must be finite ----
+    {
+        ThickLensInput base;
+        base.n = 1.5; base.nMedium = 1.0; base.r1 = 10.0; base.r2 = -10.0;
+        base.thickness = 2.0; base.diameter = 5.0; base.objectDistance = 30.0;
+        CHECK(ThickLens::analyse(base).valid);
+        for (double bad : {nan, inf, -inf}) {
+            ThickLensInput in = base; in.n = bad;          CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.nMedium = bad;                   CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.thickness = bad;                 CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.diameter = bad;                  CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.objectDistance = bad;            CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.r1 = bad;                        CHECK(!ThickLens::analyse(in).valid);
+            in = base; in.r2 = bad;                        CHECK(!ThickLens::analyse(in).valid);
+            CHECK(ThickLens::imageCurve(in).empty());
+        }
+        ThickLensInput in = base; in.n = nan;
+        const auto r = ThickLens::analyse(in);
+        CHECK(!r.valid && r.error == "Every lens parameter must be a finite number.");
+        CHECK(ThickLens::thinLensImage(nan, 10.0) == 0.0 && ThickLens::thinLensImage(30.0, inf) == 0.0);
+    }
+}
+
+// ============================================================================
+// 8. The headline belongs to the core, not the page (proposal E)
+// ============================================================================
+//
+// Every experiment has one line that is "the answer" — θ₂, δmin, ΔN, r_m — and it
+// lives in Report::headline. The convention, written down here so a new page can
+// find it: the core report function sets it; a page may relabel charts and canvases
+// but must not decide what the answer is.
+//
+// A page that forgot to set it used to be invisible: the register still filled, the
+// canvas still drew, and only the dashboard and the report came out blank. So this
+// checks every experiment in both states — a known-good input, and a paused one.
+//
+// The complementary half — that no compute() override in src/ui/ assigns headline —
+// is checked by the layering guard, which is the only test that looks at the UI.
+static void testEveryExperimentHasAHeadline() {
+    std::cout << "--- headline owned by the core (every experiment) ---\n";
+
+    auto valid = [](const char* name, const Report& r) {
+        if (r.headline.empty()) {
+            ++g_failures;
+            std::cerr << "FAIL: " << name << " produced no headline for a valid input\n";
+        }
+    };
+    // A paused report falls back to the previous valid one (ReportSupport.cpp), so a paused
+    // run after a good one must still carry a headline. An empty one here means the page
+    // would show a blank answer the moment a student mistyped a value.
+    auto paused = [](const Report& good) {
+        ReportContext ctx;
+        ctx.lastValid = &good;
+        return ctx;
+    };
+
+    // ---- ExperimentReports entries -------------------------------------------------
+    const RefractionInput refr;
+    const Report refrGood = ExperimentReports::refraction(refr);
+    valid("refraction", refrGood);
+    {
+        RefractionInput bad = refr; bad.n1 = kNaN;
+        valid("refraction (paused)", ExperimentReports::refraction(bad, paused(refrGood)));
+    }
+
+    const ImagingInput img;
+    const Report imgGood = ExperimentReports::imaging(img);
+    valid("imaging", imgGood);
+    {
+        ImagingInput bad = img; bad.f = kNaN;
+        valid("imaging (paused)", ExperimentReports::imaging(bad, paused(imgGood)));
+    }
+
+    const PrismInput prism;
+    const Report prismGood = ExperimentReports::prism(prism);
+    valid("prism", prismGood);
+    {
+        PrismInput bad = prism; bad.apex = kNaN;
+        valid("prism (paused)", ExperimentReports::prism(bad, paused(prismGood)));
+    }
+
+    const SlitInput slit;
+    const Report slitGood = ExperimentReports::doubleSlit(slit);
+    valid("doubleSlit", slitGood);
+    {
+        SlitInput bad = slit; bad.wavelengthNm = -1.0;
+        valid("doubleSlit (paused)", ExperimentReports::doubleSlit(bad, paused(slitGood)));
+    }
+
+    const ThickLensInput thick;
+    const Report thickGood = ExperimentReports::thickLens(thick);
+    valid("thickLens", thickGood);
+    {
+        ThickLensInput bad = thick; bad.n = kNaN;
+        valid("thickLens (paused)", ExperimentReports::thickLens(bad, paused(thickGood)));
+    }
+
+    // ---- WaveExperiments entries ---------------------------------------------------
+    // Each returns a ModelReport; the headline is on the inner Report.
+    const NewtonInput newton;
+    const ModelReport newtonGood = WaveExperiments::newtonRings(newton);
+    valid("newtonRings", newtonGood.report);
+    {
+        NewtonInput bad = newton; bad.lambdaNm = kNaN;
+        valid("newtonRings (paused)",
+              WaveExperiments::newtonRings(bad, paused(newtonGood.report)).report);
+    }
+
+    const MichelsonInput michelson;
+    const ModelReport michelsonGood = WaveExperiments::michelson(michelson);
+    valid("michelson", michelsonGood.report);
+    {
+        MichelsonInput bad = michelson; bad.lambdaNm = kNaN;
+        valid("michelson (paused)",
+              WaveExperiments::michelson(bad, paused(michelsonGood.report)).report);
+    }
+
+    const ThinFilmInput film;
+    const ModelReport filmGood = WaveExperiments::thinFilm(film);
+    valid("thinFilm", filmGood.report);
+    {
+        ThinFilmInput bad = film; bad.thicknessNm = -5.0;
+        valid("thinFilm (paused)",
+              WaveExperiments::thinFilm(bad, paused(filmGood.report)).report);
+    }
+
+    const GratingInput grating;
+    const ModelReport gratingGood = WaveExperiments::grating(grating);
+    valid("grating", gratingGood.report);
+    {
+        GratingInput bad = grating; bad.linesPerCm = 0.0;
+        valid("grating (paused)",
+              WaveExperiments::grating(bad, paused(gratingGood.report)).report);
+    }
+
+    const SingleSlitInput singleSlit;
+    const ModelReport singleSlitGood = WaveExperiments::singleSlit(singleSlit);
+    valid("singleSlit", singleSlitGood.report);
+    {
+        SingleSlitInput bad = singleSlit; bad.widthMm = 0.0;
+        valid("singleSlit (paused)",
+              WaveExperiments::singleSlit(bad, paused(singleSlitGood.report)).report);
+    }
+    {
+        // θ₁ = asin(λ/a) with the uncertainties a student actually quotes. Checked against the analytic
+        // partials - ∂θ₁/∂a = −(λ/a²)/√(1−(λ/a)²), ∂θ₁/∂λ = (1/a)/√(1−(λ/a)²) - rather than against
+        // the finite-difference code's own output, so this catches a wrong model as well as a wrong σ.
+        SingleSlitInput measured = singleSlit;
+        measured.widthMm = 0.1; measured.lambdaNm = 500.0;
+        measured.sigmaWidthMm = 0.001; measured.sigmaLambdaNm = 2.0;
+        const ModelReport rep = WaveExperiments::singleSlit(measured);
+        const auto& angle = rep.report.registers.front();
+        CHECK(near(angle.resultValue.find(" ± ") != std::string::npos ? 1.0 : 0.0, 1.0));
+        bool found = false;
+        for (const auto& line : angle.extraLines)
+            if (line.rfind("σ(θ₁) = ", 0) == 0) found = true;
+        CHECK(found);
+        // The σ itself: 0.0030855107° from the analytic expression above.
+        CHECK(angle.resultValue.find("0.0030855") != std::string::npos);
+
+        // A σ(a) whose range pushes λ/a past 1 must be refused, not reported: asin has no real value
+        // there and the model says nothing about that region. The report then carries no ± line at all.
+        SingleSlitInput absurd = measured;
+        absurd.sigmaWidthMm = 0.0996;                 // a − σ = 0.0004 mm, where λ/a = 1.25
+        const ModelReport refused = WaveExperiments::singleSlit(absurd);
+        CHECK(refused.report.registers.front().resultValue.find(" ± ") == std::string::npos);
+        CHECK(refused.report.registers.front().extraLines.empty());
+    }
+
+    const PolarizationInput pol;
+    const ModelReport polGood = WaveExperiments::polarization(pol);
+    valid("polarization", polGood.report);
+    {
+        PolarizationInput bad = pol; bad.incidentIntensity = kNaN;
+        valid("polarization (paused)",
+              WaveExperiments::polarization(bad, paused(polGood.report)).report);
+    }
+    {
+        // Malus: I = I₀ cos²θ, so σ(I) = I₀|sin 2θ|σθ(rad). Checked against that closed form rather
+        // than the finite-difference output, so a wrong model fails as well as a wrong σ.
+        // I₀ = 100/2 = 50 W/m² at θ = 30°, σθ = 1° gives 50 · sin60° · π/180 = 0.75574974 W/m².
+        PolarizationInput malus;
+        malus.incidentIntensity = 100.0; malus.angleDeg = 30.0; malus.sigmaAngleDeg = 1.0;
+        const ModelReport rep = WaveExperiments::polarization(malus);
+        CHECK(rep.report.registers.front().resultValue.find("0.75575") != std::string::npos);
+        bool malusLine = false;
+        for (const auto& line : rep.report.registers.front().extraLines)
+            if (line.rfind("σ(I) = ", 0) == 0) malusLine = true;
+        CHECK(malusLine);
+        // θ is only meaningful on [0°, 90°]; a σ that reaches outside that window is refused rather
+        // than clamped to an endpoint whose derivative happens to be zero.
+        PolarizationInput outside = malus; outside.angleDeg = 1.0; outside.sigmaAngleDeg = 2.0;
+        CHECK(WaveExperiments::polarization(outside).report.registers.front().resultValue.find(" ± ") == std::string::npos);
+
+        // Brewster: θB = atan(n₂/n₁). ∂θB/∂n₁ = −(n₂/n₁²)/(1+(n₂/n₁)²), ∂θB/∂n₂ = (1/n₁)/(1+(n₂/n₁)²),
+        // both in radians. n₁ = 1.0, n₂ = 1.5, σ(n₁) = 0.02, σ(n₂) = 0.01 → 0.55749281°.
+        PolarizationInput brewster;
+        brewster.brewster = true; brewster.n1 = 1.0; brewster.n2 = 1.5;
+        brewster.sigmaN1 = 0.02; brewster.sigmaN2 = 0.01;
+        const ModelReport brew = WaveExperiments::polarization(brewster);
+        CHECK(brew.report.registers.front().resultValue.find("0.557493") != std::string::npos);
+        bool brewsterLine = false;
+        for (const auto& line : brew.report.registers.front().extraLines)
+            if (line.rfind("σ(θB) = ", 0) == 0) brewsterLine = true;
+        CHECK(brewsterLine);
+        // A σ(n₂) that reaches zero takes atan through its singularity: refused, not reported.
+        PolarizationInput singular = brewster; singular.sigmaN2 = 1.5;
+        CHECK(WaveExperiments::polarization(singular).report.registers.front().resultValue.find(" ± ") == std::string::npos);
+    }
+
+    {
+        // Thick lens: f = 1/P with P = P₁ + P₂ − tP₁P₂/n (P₁ = (n/n₀−1)/R₁, P₂ = (1−n/n₀)/R₂).
+        // The σ is pinned against partials taken from that closed form rather than from the code:
+        // at n = 1.5, n₀ = 1, R₁ = +10, R₂ = −10, t = 2 cm the partials are
+        // ∂f/∂n = −20.214030914 °/unit (through n/n₀), ∂f/∂R₁ = +0.4994054699,
+        // ∂f/∂R₂ = −0.4994054699, ∂f/∂t = +0.1783590973, all in cm.
+        // With σ(n) = 0.01, σ(n₀) = 0.005, σ(R₁) = σ(R₂) = 0.05, σ(t) = 0.02 that gives
+        // σ(f) = 0.255156 cm, and f = 10.344828 cm.
+        ThickLensInput thickSigma;
+        thickSigma.sigmaN = 0.01; thickSigma.sigmaNMedium = 0.005;
+        thickSigma.sigmaR1 = 0.05; thickSigma.sigmaR2 = 0.05; thickSigma.sigmaThickness = 0.02;
+        const Report thickReport = ExperimentReports::thickLens(thickSigma);
+        CHECK(thickReport.registers.front().resultValue.find("0.255156") != std::string::npos);
+        bool thickLine = false;
+        for (const auto& line : thickReport.registers.front().extraLines)
+            if (line.rfind("σ(f) = ", 0) == 0) thickLine = true;
+        CHECK(thickLine);
+        // An exact element reports no ± at all.
+        ThickLensInput exactElement;
+        CHECK(ExperimentReports::thickLens(exactElement).registers.front().resultValue.find(" ± ") == std::string::npos);
+        CHECK(ExperimentReports::thickLens(exactElement).registers.front().extraLines.empty());
+        // σ(R₁) as wide as R₁ itself takes the radius through zero, where P → ∞: refused.
+        ThickLensInput singular = thickSigma; singular.sigmaR1 = 10.0;
+        CHECK(ExperimentReports::thickLens(singular).registers.front().resultValue.find(" ± ") == std::string::npos);
+        // A negative σ is an input error, not an uncertainty: the run pauses and says which field.
+        ThickLensInput negative = thickSigma; negative.sigmaR2 = -0.1;
+        const Report pausedBySigma = ExperimentReports::thickLens(negative, paused(thickReport));
+        valid("thickLens (paused by σ)", pausedBySigma);
+        bool namesField = false;
+        for (const auto& issue : pausedBySigma.issues)
+            if (issue.field == FieldIds::sigmaThickLensR2) namesField = true;
+        CHECK(namesField);
+    }
+
+    {
+        // Michelson. Each reported number is a closed form in the measured inputs, and the σ is pinned
+        // against the partials of that form (written out here) rather than against the code's output.
+        // ΔN = 2000·n·Δx/λ, so ∂ΔN/∂λ = −2000nΔx/λ², ∂ΔN/∂Δx = 2000n/λ, ∂ΔN/∂n = 2000Δx/λ fringes.
+        MichelsonInput mic;
+        mic.sigmaLambdaNm = 0.5; mic.sigmaDisplacementUm = 0.01; mic.sigmaIndex = 0.002;
+        // At λ = 632.8 nm, Δx = 0.75 µm, n = 1: the partials are −0.003745918447, 3.160556258 and
+        // 2.370417193 fringes per unit, giving σ(ΔN) = 0.03201398246 fringes.
+        const ModelReport micRep = WaveExperiments::michelson(mic);
+        CHECK(micRep.report.registers.front().resultValue.find("0.032014") != std::string::npos);
+        bool shiftLine = false;
+        for (const auto& line : micRep.report.registers.front().extraLines)
+            if (line.rfind("σ(ΔN) = ", 0) == 0) shiftLine = true;
+        CHECK(shiftLine);
+
+        // Fringe tab: spacing λ/(2n) gets σ = 0.6803938859 nm and the ±2 µm count 2n·4000/λ gets
+        // σ = 0.02718613343 fringes from the same two inputs.
+        MichelsonInput fringeTab = mic; fringeTab.fringes = true;
+        const ModelReport fringeRep = WaveExperiments::michelson(fringeTab);
+        // The whole value-and-σ string, so a wrong centre value fails too: 316.4000 nm spacing
+        // (λ/2n = 632.8/2) and 12.6422 fringes across ±2 µm (800/(λ/1000)).
+        CHECK(fringeRep.report.registers[0].resultValue == "316.4000 nm ± 0.6804 nm");
+        CHECK(fringeRep.report.registers[1].resultValue == "12.6422 fringes ± 0.0272 fringes");
+
+        // An exact instrument shows no ± anywhere.
+        MichelsonInput exactInstrument;
+        const ModelReport exactRep = WaveExperiments::michelson(exactInstrument);
+        CHECK(exactRep.report.registers.front().resultValue.find(" ± ") == std::string::npos);
+        CHECK(exactRep.report.registers.front().extraLines.empty());
+
+        // Wavelength mode solves λ = 2000d/N, a different function; a σ that reaches λ = 0 is refused.
+        MichelsonInput solved = mic;
+        solved.wavelengthMode = true; solved.solveFor = 0;
+        solved.sigmaLambdaNm = 0.0; solved.sigmaFringeCount = 0.001;
+        // ∂λ/∂d = 2000/N, ∂λ/∂N = −2000d/N²; d = 0.75 µm, N = 2.3704 → λ = 632.8046 nm, σ = 8.441617 nm.
+        const ModelReport solvedRep = WaveExperiments::michelson(solved);
+        CHECK(solvedRep.report.registers.front().resultValue == "632.8046 nm ± 8.4416 nm");
+        MichelsonInput singular = mic; singular.sigmaLambdaNm = 632.8;    // λ − σ reaches zero
+        CHECK(WaveExperiments::michelson(singular).report.registers.front().resultValue.find(" ± ") == std::string::npos);
+        // A negative σ is an input error: the run pauses and names the field.
+        MichelsonInput negative = mic; negative.sigmaIndex = -0.1;
+        const ModelReport pausedBySigma = WaveExperiments::michelson(negative, paused(micRep.report));
+        valid("michelson (paused by σ)", pausedBySigma.report);
+        bool namesField = false;
+        for (const auto& issue : pausedBySigma.report.issues)
+            if (issue.field == FieldIds::sigmaMichelsonIndex) namesField = true;
+        CHECK(namesField);
+    }
+
+    {
+        // Grating resolving power. δλ = λ/(mM) and FSR = λ/m are linear in λ, so the 1σ is the closed
+        // form rather than a finite difference: ∂δλ/∂λ = 1/(mM) and ∂FSR/∂λ = 1/m, and neither depends
+        // on the line density N at all. At the defaults (N = 5000 lines/cm, λ = 600 nm, m = 1, M = 120)
+        // δλ = 5 nm and FSR = 600 nm; with σ(λ) = 1 nm that gives σ(δλ) = 1/120 = 0.008333 nm and
+        // σ(FSR) = 1 nm exactly.
+        GratingResolutionInput res;
+        res.sigmaLambdaNm = 1.0;
+        const ModelReport resRep = WaveExperiments::gratingResolution(res);
+        // The whole value-and-σ string, so a wrong centre value fails as well as a wrong σ.
+        CHECK(resRep.report.registers[0].resultValue == "5 nm ± 0.00833 nm");
+        CHECK(resRep.report.registers[1].resultValue == "600 nm ± 1 nm");
+        bool gapLine = false, fsrLine = false;
+        for (const auto& line : resRep.report.registers[0].extraLines)
+            if (line.rfind("σ(δλ) = ", 0) == 0) gapLine = true;
+        for (const auto& line : resRep.report.registers[1].extraLines)
+            if (line.rfind("σ(FSR) = ", 0) == 0) fsrLine = true;
+        CHECK(gapLine);
+        CHECK(fsrLine);
+
+        // A σ on the line density alone leaves both numbers untouched - δλ and FSR do not depend on N -
+        // so the report must show no ± rather than "± 0", which would claim a precision it never had.
+        GratingResolutionInput densityOnly;
+        densityOnly.sigmaLinesPerCm = 50.0;
+        const ModelReport bareRep = WaveExperiments::gratingResolution(densityOnly);
+        CHECK(bareRep.report.registers[0].resultValue.find(" ± ") == std::string::npos);
+        CHECK(bareRep.report.registers[1].resultValue.find(" ± ") == std::string::npos);
+        CHECK(bareRep.report.registers[0].extraLines.empty());
+        CHECK(bareRep.report.registers[1].extraLines.empty());
+
+        // A σ(λ) as wide as λ itself reaches zero, where both closed forms are undefined: refused,
+        // not reported.
+        GratingResolutionInput singular;
+        singular.sigmaLambdaNm = 600.0;
+        CHECK(WaveExperiments::gratingResolution(singular).report.registers[0].resultValue.find(" ± ") == std::string::npos);
+        // A negative σ is an input error, not an uncertainty: the run pauses and names the field.
+        GratingResolutionInput negative;
+        negative.sigmaLambdaNm = -1.0;
+        const ModelReport pausedBySigma = WaveExperiments::gratingResolution(negative, paused(resRep.report));
+        valid("grating resolution (paused by σ)", pausedBySigma.report);
+        bool namesField = false;
+        for (const auto& issue : pausedBySigma.report.issues)
+            if (issue.field == FieldIds::sigmaGratingResolutionLambda) namesField = true;
+        CHECK(namesField);
+    }
+
+    std::cout << "  every experiment reports a headline, valid and paused\n";
 }
 
 // ============================================================================
@@ -696,7 +1151,8 @@ int main() {
     testThinFilm();
     testGrating();
     testMichelson();
-    testPhotometry();
+    testModelLayerValidation();
+    testEveryExperimentHasAHeadline();
 
     if (g_failures == 0) {
         std::cout << "\nAll physics tests PASSED.\n";

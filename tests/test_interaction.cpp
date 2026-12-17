@@ -1,6 +1,8 @@
 // Drives the REAL application with simulated mouse clicks and key presses (QtTest) and checks
 // that every control does something. This is the regression test for "a button does not work".
 #include "App.h"
+#include "ui/Accessibility.h"
+#include "ui/Busy.h"
 #include "ui/AppContext.h"
 #include "ui/Components.h"
 #include "ui/DashboardPage.h"
@@ -8,6 +10,7 @@
 #include "ui/ExperimentPages.h"
 #include "ui/MainWindow.h"
 #include "ui/EquationLabPage.h"
+#include "ui/ExperimentBase.h"
 #include "ui/ExportPage.h"
 #include "ui/ExportService.h"
 #include "ui/RecentExportPanel.h"
@@ -23,11 +26,16 @@
 #include "ui/SolverPage.h"
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
-#include "JsonRepositories.h"
+#include "ui/SphericalRefractionPage.h"
+#include "version.h"
+#include "SqliteContent.h"
+#include "data/BundledContent.h"
 #include "ui/ThemeManager.h"
 #include "ui/LanguageManager.h"
 #include "ui/VirtualKeyboard.h"
+#include "Preferences.h"
 #include "SqliteSettings.h"
+#include "ExperimentStateKeys.h"
 
 #include <QApplication>
 #include <QGuiApplication>
@@ -39,8 +47,9 @@
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QImage>
-#include <QJsonDocument>
-#include <QJsonObject>
+#include <QHash>
+#include <QMetaType>
+#include <QStringList>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -59,7 +68,9 @@
 #include <QUuid>
 #include <QSplitter>
 #include <QSizePolicy>
+#include <QSlider>
 #include <QListWidget>
+#include <QMainWindow>
 #include <QMenu>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -69,6 +80,7 @@
 #include <QPoint>
 #include <QPointF>
 #include <QRawFont>
+#include <QRegularExpression>
 #include <QRect>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -78,16 +90,24 @@
 #include <QTemporaryDir>
 #include <QVBoxLayout>
 #include <QTest>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
 #include <QTextBlock>
 #include <QTextCursor>
+#include <QTextDocument>
 #include <QTextOption>
 #include <QTextBrowser>
 #include <QTextEdit>
 #include <QTabWidget>
 #include <QTextFragment>
+#include <QTextImageFormat>
+#include <QTextList>
+#include <QTextStream>
 #include <QToolButton>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <numbers>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -207,6 +227,13 @@ void chooseItem(QComboBox* c, int index) {
 
 } // namespace
 
+/// What one pass over the interface in Arabic says about the catalog.
+struct CatalogWalk {
+    QSet<QString> usedKeys;      // catalog keys the interface looked up
+    QSet<QString> fallbackOnly;  // strings the catalog lacks that the word-level fallback still translates
+    QSet<QString> untranslated;  // strings the catalog lacks that stay English
+};
+
 class InteractionTest : public QObject {
     Q_OBJECT
     std::unique_ptr<QTemporaryDir> m_tmp;
@@ -249,16 +276,23 @@ private slots:
         m_tmp = std::make_unique<QTemporaryDir>();
         QVERIFY2(m_tmp->isValid(), "could not create an isolated interaction-test directory");
         SqliteSettings::setDatabasePath(databaseFile());
+        // The one-time import of the legacy preferences must not read the user's own store (the
+        // registry on Windows, ~/.qttest on Unix): give it an empty file inside the test directory.
+        SqliteSettings::setLegacySettingsPath(m_tmp->filePath(QStringLiteral("legacy-preferences.ini")));
         LanguageManager::instance().setLanguage(UiLanguage::English);
         ThemeManager::setUiScaleMode(QStringLiteral("auto"));
-        ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
-        m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+        // No theme call here: App applies it once it has registered the bundled catalog, which is
+        // the only point where the id can resolve. Applying one earlier is a silent no-op.
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         win().resize(1280, 800);
         win().show();
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
     }
     void cleanup() {
         m_app.reset();
+        SqliteSettings::close();   // release the shared preferences connection before the directory is removed
+        SqliteSettings::setDatabasePath(QString());
+        SqliteSettings::setLegacySettingsPath(QString());
         m_tmp.reset();
     }
     void cleanupTestCase() { m_app.reset(); }
@@ -279,7 +313,7 @@ private slots:
 
         goTo(m_app->refraction); // leaving saves the current experiment state
         m_app.reset();
-        m_app = std::make_unique<App>(App::Paths{DATA_DIR, sessionFile()});
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         win().resize(1280, 800);
         win().show();
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
@@ -291,6 +325,282 @@ private slots:
         QCOMPARE(tabs->current(), 1);
         QVERIFY(envelope->isChecked());
         QCOMPARE(source->currentIndex(), source->count() - 1);
+    }
+
+    void experimentControlsCarryUniquePersistentStateKeys() {
+        // Every mode strip, combo, check box and slider of an experiment page carries its own
+        // persistentStateKey: the persisted key is control/<type>/<key>, never a name or a position.
+        const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
+            m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
+            m_app->newton, m_app->thickLens, m_app->sphericalRefraction};
+        QCOMPARE(pages.size(), 12);
+        int keyed = 0;
+        for (ExperimentBase* page : pages) {
+            QSet<QString> keys;
+            for (QWidget* widget : page->findChildren<QWidget*>()) {
+                QString type;
+                if (qobject_cast<ModeTabs*>(widget)) type = QStringLiteral("mode");
+                else if (qobject_cast<QComboBox*>(widget)) type = QStringLiteral("combo");
+                else if (qobject_cast<QCheckBox*>(widget)) type = QStringLiteral("check");
+                else if (qobject_cast<QSlider*>(widget)) {
+                    // A slider inside a UnitField is that field's second way of setting the value,
+                    // not a control of its own: the field is persisted under its binding id, and the
+                    // handle simply follows it. Only a page-level slider needs a key of its own.
+                    if (qobject_cast<UnitField*>(widget->parentWidget())) continue;
+                    type = QStringLiteral("slider");
+                }
+                else continue;
+                const QString id = widget->property("persistentStateKey").toString().trimmed();
+                QVERIFY2(!id.isEmpty(), qPrintable(QStringLiteral("%1: a %2 control has no persistentStateKey")
+                                                       .arg(page->experimentName(), type)));
+                const QString key = type + QLatin1Char('/') + id;
+                QVERIFY2(!keys.contains(key), qPrintable(QStringLiteral("%1: two %2 controls share the key \"%3\"")
+                                                             .arg(page->experimentName(), type, id)));
+                keys.insert(key);
+                ++keyed;
+            }
+        }
+        QVERIFY2(keyed >= 40, qPrintable(QStringLiteral("only %1 keyed controls were found").arg(keyed)));
+        // the keys the round-trip test above relies on
+        QCOMPARE(m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"))->property("persistentStateKey").toString(),
+                 QStringLiteral("View"));
+        QCOMPARE(m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"))->property("persistentStateKey").toString(),
+                 QStringLiteral("Show diffraction envelope"));
+        QCOMPARE(m_app->wave->findChild<QComboBox*>()->property("persistentStateKey").toString(),
+                 QStringLiteral("Source preset"));
+    }
+
+    /// The dynamic experiment-state keys (docs/SQLITE_MIGRATION_PLAN.md, item 6): the inventory in
+    /// tests/experiment_state_keys.txt is what the pages persist, it does not depend on the
+    /// interface language, and the pages write exactly these keys into the SQLite preferences.
+    void experimentStateKeysMatchTheInventory() {
+        QStringList problems;
+        const auto collect = [this, &problems] {
+            QVector<ExperimentStateKeys::Entry> entries;
+            const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
+                m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
+                m_app->newton, m_app->thickLens, m_app->sphericalRefraction};
+            if (pages.size() != 12) problems << QStringLiteral("the app has %1 experiment pages, not 12").arg(pages.size());
+            for (ExperimentBase* page : pages) {
+                const QStringList keys = page->stateKeys();
+                QSet<QString> seen;
+                for (const QString& key : keys) {
+                    if (key.isEmpty() || key != key.trimmed() || key.contains(QLatin1Char('\t')) || key.contains(QLatin1Char('\n')))
+                        problems << QStringLiteral("%1: malformed key \"%2\"").arg(page->experimentName(), key);
+                    if (seen.contains(key))
+                        problems << QStringLiteral("%1: the key \"%2\" is used twice").arg(page->experimentName(), key);
+                    seen.insert(key);
+                }
+                if (!seen.contains(QStringLiteral("stateVersion")))
+                    problems << QStringLiteral("%1: stateVersion is missing").arg(page->experimentName());
+                QStringList sorted = keys;
+                sorted.sort();
+                const QString owner = ExperimentStateKeys::ownerOf(page->metaObject());
+                for (const QString& key : sorted)
+                    entries.push_back({page->experimentName(), key, ExperimentStateKeys::typeOf(key), owner});
+            }
+            return entries;
+        };
+
+        const QVector<ExperimentStateKeys::Entry> english = collect();
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+        QVERIFY2(english.size() >= 100, qPrintable(QStringLiteral("only %1 experiment-state keys were found").arg(english.size())));
+
+        const QString dump = qEnvironmentVariable("PHY104_STATE_KEYS_DUMP");
+        if (!dump.isEmpty()) {
+            QString error;
+            const bool written = ExperimentStateKeys::write(dump, english, &error);
+            QVERIFY2(written, qPrintable(error));
+            QSKIP(qPrintable(QStringLiteral("inventory written to %1").arg(dump)));
+        }
+
+        const QString path = QStringLiteral(SOURCE_DIR) + QStringLiteral("/tests/experiment_state_keys.txt");
+        QString error;
+        const QVector<ExperimentStateKeys::Entry> listed = ExperimentStateKeys::read(path, &error);
+        QVERIFY2(error.isEmpty(), qPrintable(error));
+        QSet<QString> live, file;
+        for (const auto& entry : english) live.insert(entry.line());
+        for (const auto& entry : listed) file.insert(entry.line());
+        QStringList added, removed;
+        for (const QString& line : live) if (!file.contains(line)) added << line;
+        for (const QString& line : file) if (!live.contains(line)) removed << line;
+        added.sort();
+        removed.sort();
+        QVERIFY2(added.isEmpty() && removed.isEmpty(), qPrintable(QStringLiteral(
+                     "tests/experiment_state_keys.txt is not what the pages persist: %1 key(s) added, %2 removed.\n"
+                     "  added:   %3\n  removed: %4\n"
+                     "Regenerate the file with PHY104_STATE_KEYS_DUMP=tests/experiment_state_keys.txt")
+                     .arg(added.size()).arg(removed.size())
+                     .arg(added.join(QStringLiteral("\n           ")), removed.join(QStringLiteral("\n           ")))));
+        QCOMPARE(listed.size(), english.size());
+        for (int i = 0; i < listed.size(); ++i)
+            QVERIFY2(listed[i] == english[i], qPrintable(QStringLiteral(
+                         "tests/experiment_state_keys.txt line %1 is not in the canonical order (pages in sidebar order, keys sorted) or names the wrong owner; regenerate the file\n"
+                         "  file: %2  (owned by %3)\n  page: %4  (owned by %5)")
+                         .arg(i + 1)
+                         .arg(listed[i].line(), listed[i].owner)
+                         .arg(english[i].line(), english[i].owner)));
+
+        // The keys never depend on the interface language: not for the running window, and not for
+        // a window that is created while Arabic is active.
+        chooseLanguage(UiLanguage::Arabic);
+        QApplication::processEvents();
+        QVERIFY(LanguageManager::instance().isArabic());
+        const QVector<ExperimentStateKeys::Entry> arabic = collect();
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+        QVERIFY2(arabic == english, "a page's persisted keys changed when the interface switched to Arabic");
+
+        m_app.reset();
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
+        win().resize(1280, 800);
+        win().show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        const QVector<ExperimentStateKeys::Entry> rebuilt = collect();
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+        QVERIFY2(rebuilt == english, "a page's persisted keys changed when the window was created in Arabic");
+
+        // What the pages really write: closing the window saves every experiment page, and the
+        // preferences table then holds exactly the inventory under ui/experimentState.
+        win().close();
+        QApplication::processEvents();
+        QSet<QString> stored;
+        {
+            const QString connectionName = QStringLiteral("state-keys-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+            bool readable = false;
+            {
+                QSqlDatabase database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
+                database.setDatabaseName(databaseFile());
+                if (database.open()) {
+                    QSqlQuery query(database);
+                    readable = query.exec(QStringLiteral("SELECT key FROM preferences WHERE key LIKE 'ui/experimentState/%'"));
+                    while (readable && query.next()) stored.insert(query.value(0).toString());
+                }
+                database.close();
+            }
+            QSqlDatabase::removeDatabase(connectionName);
+            QVERIFY2(readable, "the preferences of the test database cannot be read");
+        }
+        QSet<QString> expected;
+        for (const auto& entry : english) expected.insert(entry.fullKey());
+        QStringList missing, unexpected;
+        for (const QString& key : expected) if (!stored.contains(key)) missing << key;
+        for (const QString& key : stored) if (!expected.contains(key)) unexpected << key;
+        missing.sort();
+        unexpected.sort();
+        QVERIFY2(missing.isEmpty() && unexpected.isEmpty(), qPrintable(QStringLiteral(
+                     "the pages do not write exactly the inventory: %1 key(s) missing, %2 unexpected.\n"
+                     "  missing:    %3\n  unexpected: %4")
+                     .arg(missing.size()).arg(unexpected.size())
+                     .arg(missing.join(QStringLiteral("\n              ")), unexpected.join(QStringLiteral("\n              ")))));
+    }
+
+    void positionalExperimentStateIsNotRestored() {
+        // state written before persistentStateKey existed: positional control keys and no version
+        const QString group = QStringLiteral("ui/experimentState/Wave Interference/");
+        SqliteSettings legacy;
+        legacy.setValue(group + QStringLiteral("control/mode/waveModeTabs/0"), 1);
+        legacy.setValue(group + QStringLiteral("control/check/showEnvelopeToggle/0"), true);
+        legacy.setValue(group + QStringLiteral("control/combo/Source preset/0"), 2);
+        legacy.setValue(group + QStringLiteral("lambda"), 633.0);       // a bound field keeps its stable id
+        QVERIFY(!legacy.value(group + QStringLiteral("stateVersion")).isValid());
+
+        goTo(m_app->wave);
+        auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
+        auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
+        auto* source = m_app->wave->findChild<QComboBox*>();
+        QVERIFY(tabs && envelope && source);
+        QCOMPARE(tabs->current(), 0);                  // defaults: the positional keys are not read back
+        QVERIFY(!envelope->isChecked());
+        QCOMPARE(source->currentIndex(), 0);
+        UnitField* lambda = nullptr;
+        for (UnitField* field : m_app->wave->findChildren<UnitField*>())
+            if (field->property("accessibleNameSourceKey").toString() == QStringLiteral("Wavelength · λ")) lambda = field;
+        QVERIFY(lambda);
+        QCOMPARE(lambda->value(), 633.0);
+
+        goTo(m_app->refraction);                       // leaving the page saves it with the current layout
+        SqliteSettings saved;
+        QCOMPARE(saved.value(group + QStringLiteral("stateVersion")).toInt(), ExperimentBase::kStateVersion);
+        QCOMPARE(saved.value(group + QStringLiteral("control/mode/View")).toInt(), 0);
+        QCOMPARE(saved.value(group + QStringLiteral("control/check/Show diffraction envelope")).toBool(), false);
+        QCOMPARE(saved.value(group + QStringLiteral("control/combo/Source preset")).toInt(), 0);
+    }
+
+    void experimentPagesSaveAndRestoreThroughAnyPreferencesStore() {
+        // A store that is not the SQLite one. The pages know IPreferences only, so this shows
+        // that they do not depend on the store that keeps the preferences.
+        class MemoryPreferences : public IPreferences {
+        public:
+            QVariant value(const QString& key, const QVariant& defaultValue = {}) const override {
+                const auto it = m_values.constFind(fullKey(key));
+                return it == m_values.constEnd() ? defaultValue : it.value();
+            }
+            void setValue(const QString& key, const QVariant& value) const override { m_values.insert(fullKey(key), value); }
+            void beginGroup(const QString& group) override { m_groups.push_back(group); }
+            void endGroup() override { if (!m_groups.isEmpty()) m_groups.removeLast(); }
+            std::unique_ptr<Transaction> transaction() const override {
+                ++scopesStarted;
+                return std::make_unique<Scope>(&scopesOpen);
+            }
+            bool contains(const QString& fullKey) const { return m_values.contains(fullKey); }
+            mutable int scopesStarted = 0;
+            mutable int scopesOpen = 0;
+
+        private:
+            class Scope : public IPreferences::Transaction {
+            public:
+                explicit Scope(int* open) : m_open(open) { ++*m_open; }
+                ~Scope() override { --*m_open; }
+                bool commit() override { return true; }
+                void rollback() override {}
+            private:
+                int* m_open;
+            };
+            QString fullKey(const QString& key) const {
+                QStringList parts = m_groups;
+                if (!key.isEmpty()) parts.push_back(key);
+                return parts.join(QLatin1Char('/'));
+            }
+            QStringList m_groups;
+            mutable QHash<QString, QVariant> m_values;
+        };
+
+        ExperimentBase* page = m_app->refraction;
+        QVERIFY(!page->stateRestored());                     // the page was not opened in this test
+        UnitField* n1 = nullptr;
+        for (UnitField* field : page->findChildren<UnitField*>())
+            if (field->property("accessibleNameSourceKey").toString() == QStringLiteral("Refractive index · n₁")) n1 = field;
+        ModeTabs* mode = page->findChild<ModeTabs*>();
+        QVERIFY(n1 && mode);
+        n1->setValue(1.7, n1->decimals());
+        mode->setCurrent(1);
+
+        MemoryPreferences memory;
+        QVERIFY(page->saveState(memory));                    // the scope committed
+        QCOMPARE(memory.scopesStarted, 1);                   // the page's writes are one transaction
+        QCOMPARE(memory.scopesOpen, 0);                      // that ended with saveState()
+        const QString group = QStringLiteral("ui/experimentState/Refraction & TIR/");
+        for (const QString& key : page->stateKeys())
+            QVERIFY2(memory.contains(group + key), qPrintable(key));
+        QCOMPARE(memory.value(group + QStringLiteral("stateVersion")).toInt(), ExperimentBase::kStateVersion);
+        const QVariant storedN1 = memory.value(group + QStringLiteral("n1"));
+        QVERIFY(storedN1.isValid() && storedN1.metaType().id() == QMetaType::Double);
+        QCOMPARE(storedN1.toDouble(), 1.7);
+        const QVariant storedMode = memory.value(group + QStringLiteral("control/mode/Mode"));
+        QVERIFY(storedMode.isValid() && storedMode.metaType().id() == QMetaType::Int);
+        QCOMPARE(storedMode.toInt(), 1);
+        const QVariant storedCombo = memory.value(group + QStringLiteral("control/combo/Incident medium"));
+        QVERIFY(storedCombo.isValid() && storedCombo.metaType().id() == QMetaType::Int);
+        SqliteSettings applicationStore;
+        QVERIFY(!applicationStore.value(group + QStringLiteral("stateVersion")).isValid());   // nothing went to the application
+
+        n1->setValue(1.1, n1->decimals());
+        mode->setCurrent(0);
+        page->restoreState(memory);
+        QVERIFY(page->stateRestored());
+        QCOMPARE(n1->value(), 1.7);
+        QCOMPARE(mode->current(), 1);
+        QVERIFY(!applicationStore.value(group + QStringLiteral("stateVersion")).isValid());
     }
 
     void resultHierarchyLeadsWithAnswerAndCollapsesSupportingDetails() {
@@ -343,6 +653,92 @@ private slots:
             return rowFound;
         }();
         QVERIFY(found);
+    }
+
+    void experimentStateIsCommittedOncePerPageSwitchAndOnceOnClose() {
+        goTo(m_app->refraction);
+        SqliteSettings::resetStatistics();
+        goTo(m_app->wave);                         // leaving the page saves its state
+        QCOMPARE(SqliteSettings::statistics().opens, 0);     // the connection stays open
+        QCOMPARE(SqliteSettings::statistics().commits, 1);
+        goTo(m_app->refraction);                   // leaving the next page saves its state
+        QCOMPARE(SqliteSettings::statistics().commits, 2);
+        go(idx(m_app->refraction));                // staying on a page writes nothing
+        QCOMPARE(SqliteSettings::statistics().commits, 2);
+
+        SqliteSettings::resetStatistics();
+        win().close();                             // the last page and every experiment page in one transaction
+        QCOMPARE(SqliteSettings::statistics().commits, 1);
+        SqliteSettings settings;
+        QCOMPARE(settings.value(QStringLiteral("ui/lastPage")).toInt(), idx(m_app->refraction));
+        QVERIFY(settings.value(QStringLiteral("ui/experimentState/Wave Interference/stateVersion")).isValid());
+        QVERIFY(settings.value(QStringLiteral("ui/experimentState/Refraction & TIR/stateVersion")).isValid());
+    }
+
+    /// A last-page index saved while Photometry was page 12 is moved to the page it meant: Notes and
+    /// the later tools keep their destination, and the removed page itself opens the dashboard.
+    void lastPageIndexSurvivesTheRemovedPhotometryPage() {
+        const auto restartWith = [this](int lastPage, int schema) {
+            m_app.reset();
+            {
+                SqliteSettings settings;
+                settings.setValue(QStringLiteral("ui/lastPage"), lastPage);
+                settings.setValue(QStringLiteral("ui/lastPageSchema"), schema);
+            }
+            m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
+            win().resize(1280, 800);
+            win().show();
+            QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        };
+        restartWith(14, 1);                                   // Equation Lab in the layout with Photometry
+        QCOMPARE(win().currentPage(), idx(m_app->equationLab));
+        restartWith(12, 1);                                   // the removed page itself
+        QCOMPARE(win().currentPage(), idx(m_app->dashboard));
+        restartWith(12, 0);                                   // Notes in the layout before Photometry
+        QCOMPARE(win().currentPage(), idx(m_app->notes));
+        restartWith(13, 2);                                   // Equation Lab in the current layout
+        QCOMPARE(win().currentPage(), idx(m_app->equationLab));
+    }
+
+    /// The window remembers its own size: closing writes ui/windowGeometry with the rest of the
+    /// state, and the next window restores it before it is shown. The fixture sizes every window
+    /// after construction, so the restore is checked on a window made here and given no size.
+    void windowGeometrySurvivesARestart() {
+        win().resize(1180, 760);
+        QApplication::processEvents();
+        win().close();                                       // closeEvent writes the geometry
+        QApplication::processEvents();
+        QVERIFY(!win().isMaximized());
+        const QSize minimumSize = win().minimumSize();
+        m_app.reset();
+        QByteArray stored;
+        {
+            SqliteSettings settings;
+            stored = settings.value(QStringLiteral("ui/windowGeometry")).toByteArray();
+        }
+        QVERIFY2(!stored.isEmpty(), "closing the window did not store ui/windowGeometry");
+        // The store has to hand these bytes back unchanged: saveGeometry() is binary, and a value
+        // that only survives as text no longer opens with restoreGeometry().
+        QVERIFY2(stored.startsWith(QByteArray::fromHex("01d9d0cb")),
+                 "ui/windowGeometry did not survive the preferences store byte for byte");
+        // What Qt itself makes of those bytes on this screen is the yardstick, measured on this
+        // window's own minimum size: restoreGeometry() shrinks a window that does not fit its
+        // screen, and never goes below the minimum the window itself declares. (win() is m_app's
+        // window, so the minimum is read before m_app is replaced below.)
+        QMainWindow oracle;
+        oracle.setMinimumSize(minimumSize);
+        QVERIFY2(oracle.restoreGeometry(stored), "the stored bytes do not open with restoreGeometry()");
+        const QSize expected = oracle.size();
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
+        QApplication::processEvents();
+        QVERIFY2(win().size() == expected,
+                 qPrintable(QStringLiteral("the window reopened at %1x%2; the stored geometry is %3x%4")
+                                .arg(win().width()).arg(win().height())
+                                .arg(expected.width()).arg(expected.height())));
+        // Leave the fixture a window like the one every other test starts from.
+        win().resize(1280, 800);
+        win().show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win()));
     }
 
     // ------------------------------------------------------------------ navigation
@@ -448,7 +844,7 @@ private slots:
         QVERIFY(win().windowTitle().isEmpty());
         const QStringList labels = allLabelTexts(&win());
         for (const QString& expected : {QStringLiteral("PHY104"), QStringLiteral("Optical Assistant"),
-                                        QStringLiteral("COMPUTATIONAL OPTICS / v1.4"), QStringLiteral("PAGES"),
+                                        QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)), QStringLiteral("PAGES"),
                                         QStringLiteral("LAB SESSION"), QStringLiteral("ENGINE READY")}) {
             bool found = false;
             for (const QString& label : labels) found |= label.contains(expected, Qt::CaseInsensitive);
@@ -515,7 +911,15 @@ private slots:
             auto* value = m_app->dashboard->findChild<QLabel*>(name);
             auto* card = value ? qobject_cast<QFrame*>(value->parentWidget()) : nullptr;
             QVERIFY(card);
-            QTRY_COMPARE(card->height(), ThemeManager::scaled(72));
+            QTRY_VERIFY(card->height() >= ThemeManager::scaled(72));
+        }
+        for (const char* name : {"metricTitle", "metricText", "cardKicker"}) {
+            const auto labels = m_app->dashboard->findChildren<QLabel*>(name);
+            QVERIFY(!labels.isEmpty());
+            for (const QLabel* label : labels) {
+                QVERIFY(label->wordWrap());
+                QVERIFY(!label->toolTip().isEmpty());
+            }
         }
         QTRY_VERIFY(featureCards.front()->height() > 180);
         const auto browseFollowsFeaturedGrid = [&] {
@@ -544,6 +948,15 @@ private slots:
             click(cards[i]);
             QCOMPARE(win().currentPage(), i + 1);
         }
+        for (int i = 0; i < 4; ++i) {
+            go(0);
+            QVERIFY(cards[i]->focusPolicy() & Qt::TabFocus);
+            QVERIFY(!cards[i]->accessibleName().isEmpty());
+            cards[i]->setFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(cards[i]->hasFocus());
+            QTest::keyClick(cards[i], i % 2 == 0 ? Qt::Key_Return : Qt::Key_Space);
+            QCOMPARE(win().currentPage(), i + 1);
+        }
         go(0);
         click(findButton(m_app->dashboard, "Open notes"));
         QCOMPARE(win().currentPage(), idx(m_app->notes));
@@ -554,41 +967,50 @@ private slots:
         QVERIFY(exportModes);
         QCOMPARE(exportModes->current(), 0);
     }
-    void dashboardBrowseListsAllTwelveExperiments() {
+    void sphericalRefractionInputsAndExport() {
+        auto* page = m_app->sphericalRefraction;
+        goTo(page);
+        auto* object = page->findChild<UnitField*>("s");
+        auto* radius = page->findChild<UnitField*>("R");
+        QVERIFY(object && radius && page->diagramCanvas() && page->chartWidget());
+        QCOMPARE(bigValue(page), QStringLiteral("0.9 m"));
+        QCOMPARE(allLabelTexts(page).count(QStringLiteral("Paraxial approximation")), 1);
+        m_app->context().setNotes("");
+        click(findButton(page, "Send to Notes"));
+        const QString notes = QString::fromStdString(m_app->context().log.notes());
+        QVERIFY(notes.contains("m = −n₁s′/(n₂s)") && notes.contains("Real · inverted"));
+        const Snapshot* snapshot = m_app->context().log.snapshot("Spherical Surface Refraction");
+        QVERIFY(snapshot);
+        QVERIFY(!snapshot->series.rows.empty());
+        const double firstX = snapshot->series.rows.front()[0];
+        typeInto(object, "0.18");
+        QTRY_COMPARE(bigValue(page), QStringLiteral("-2.7 m"));
+        snapshot = m_app->context().log.snapshot("Spherical Surface Refraction");
+        QVERIFY(snapshot && !snapshot->series.rows.empty());
+        QVERIFY(snapshot->series.rows.front()[0] != firstX);
+        typeInto(object, "0.2");
+        QTRY_COMPARE(bigValue(page), QStringLiteral("At infinity"));
+        typeInto(radius, "0");
+        QTRY_COMPARE(bigValue(page), QStringLiteral("E_INPUT_RANGE"));
+        typeInto(radius, "0.1");
+        QTRY_COMPARE(bigValue(page), QStringLiteral("At infinity"));
+    }
+
+    void dashboardBrowseListsAllElevenExperiments() {
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
+        QCOMPARE(browse->text(), QStringLiteral("Browse all 12"));
+        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 12 experiment screens"));
         const auto actions = browse->menu()->actions();
         QCOMPARE(actions.size(), 12);
-        QVERIFY(actions.back()->text().contains("Photometry & Inverse-Square Law"));
+        QVERIFY(actions.back()->text().contains("Spherical Surface Refraction"));
         auto* count = m_app->dashboard->findChild<QLabel*>("experimentCount");
         QVERIFY(count);
         QCOMPARE(count->text(), QString("12"));
         QVERIFY(allLabelTexts(m_app->dashboard).contains("EXPERIMENTS"));
         actions.back()->trigger();
-        QCOMPARE(win().currentPage(), idx(m_app->photometry));
-    }
-    void photometryIncludesCosineIncidenceAndAdditiveAmbientLight() {
-        goTo(m_app->photometry);
-        QCOMPARE(bigValue(m_app->photometry), QString("25 lx"));
-        UnitField* angle = nullptr;
-        UnitField* ambient = nullptr;
-        UnitField* distance = nullptr;
-        for (UnitField* field : m_app->photometry->findChildren<UnitField*>()) {
-            const QString id = field->property("fieldId").toString();
-            if (id == QStringLiteral("photometry.angle")) angle = field;
-            else if (id == QStringLiteral("photometry.ambient")) ambient = field;
-            else if (id == QStringLiteral("photometry.distance")) distance = field;
-        }
-        QVERIFY(angle && ambient && distance);
-        typeInto(angle, "60");
-        typeInto(ambient, "5");
-        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->photometry), QString("17.5 lx"), 1500);
-        typeInto(distance, "0");
-        QTRY_VERIFY_WITH_TIMEOUT(m_app->photometry->isPaused(), 1500);
-        click(findControl(m_app->photometry, "restoreInput"));
-        QTRY_VERIFY_WITH_TIMEOUT(!m_app->photometry->isPaused(), 1500);
-        QCOMPARE(bigValue(m_app->photometry), QString("17.5 lx"));
+        QCOMPARE(win().currentPage(), idx(m_app->sphericalRefraction));
     }
 
     void dashboardActivityRowsShowFullTextAndStatusColours() {
@@ -606,7 +1028,7 @@ private slots:
                 if (row->property("runId").toInt() == runId) return row;
             return nullptr;
         };
-        for (const auto [runId, valid, color] : {
+        for (const auto& [runId, valid, color] : {
                  std::tuple<int, bool, QColor>{validId, true, QColor("#b8bb26")},
                  std::tuple<int, bool, QColor>{invalidId, false, QColor("#ff7a66")}}) {
             auto* row = findRow(runId);
@@ -682,9 +1104,39 @@ private slots:
         QVERIFY(del && del->isEnabled());
         click(del);
         QApplication::processEvents();
+        // The run is not gone yet: deleting it cannot be undone, so the dashboard asks first, in a bar
+        // inside the panel rather than a modal dialog that has to be dismissed.
+        QCOMPARE(ctx.log.savedCalculations(), before + 2);
+        auto* confirmBar = m_app->dashboard->findChild<QFrame*>(QStringLiteral("confirmBar"));
+        auto* confirmDelete = m_app->dashboard->findChild<QPushButton*>(QStringLiteral("confirmDelete"));
+        auto* confirmCancel = m_app->dashboard->findChild<QPushButton*>(QStringLiteral("confirmCancel"));
+        QVERIFY(confirmBar && confirmDelete && confirmCancel);
+        QVERIFY(confirmBar->isVisible());
+        QCOMPARE(confirmDelete->text(), LanguageManager::instance().text("Delete selected"));
+        click(confirmCancel);                                        // a misclick stays reversible
+        QApplication::processEvents();
+        QCOMPARE(ctx.log.savedCalculations(), before + 2);
+        QVERIFY(!confirmBar->isVisible());
+
+        click(del);
+        QApplication::processEvents();
+        QVERIFY(confirmBar->isVisible());
+        click(confirmDelete);
+        QApplication::processEvents();
         QCOMPARE(ctx.log.savedCalculations(), before + 1);
         QVERIFY(ctx.log.runs().back().id < newest);
         QVERIFY(QFile::exists(databaseFile()));                      // the deletion was committed to SQLite
+        QVERIFY(!confirmBar->isVisible());
+
+        // "Clear all" destroys every saved run, so it asks the same way and says how much is at stake.
+        click(findButton(m_app->dashboard, "Clear all"));
+        QApplication::processEvents();
+        QVERIFY(confirmBar->isVisible());
+        QVERIFY(confirmBar->findChild<QLabel*>(QStringLiteral("caption"))->text().contains("every"));
+        QCOMPARE(ctx.log.savedCalculations(), before + 1);
+        click(confirmCancel);
+        QApplication::processEvents();
+        QVERIFY(!confirmBar->isVisible());
     }
     void pagesFillTheWindowInsteadOfACentredColumn() {
         win().resize(1920, 1000);                                          // wider than the old 1500 px cap
@@ -779,6 +1231,107 @@ private slots:
                  "experiment inputs need names associated with their visible labels");
     }
 
+    void longWritesAnnounceThemselvesWithAWaitState() {
+        // Writing an export, rendering a diagram and saving a report all block the GUI thread. Before
+        // this, the click returned later with a message and the window looked idle in between, which is
+        // exactly how a student ends up clicking twice. Busy raises the wait cursor, disables the
+        // control that started the work and restores both on the way out, including through the early
+        // returns that make up most of an export's error paths.
+        QCOMPARE(Busy::depth(), 0);
+        const quint64 opened = Busy::scopes();
+        QPushButton* action = findButton(m_app->dashboard, "Clear all");
+        QVERIFY(action && action->isEnabled());
+        {
+            const Busy busy(action);
+            QCOMPARE(Busy::depth(), 1);
+            QVERIFY2(!action->isEnabled(), "the control that started the work must not start it twice");
+            QVERIFY2(QGuiApplication::overrideCursor() && QGuiApplication::overrideCursor()->shape() == Qt::WaitCursor,
+                     "the window has to say it is busy");
+        }
+        // Restored on every path, including the destructor running as an early return unwinds.
+        QCOMPARE(Busy::depth(), 0);
+        QVERIFY(action->isEnabled());
+        QVERIFY(QGuiApplication::overrideCursor() == nullptr);
+        QVERIFY(Busy::scopes() > opened);
+    }
+
+    void everyInteractiveControlIsNamedAndReachable() {
+        // The checks above name the controls they happen to visit: the sidebar, the settings button,
+        // the refraction page's calculate button and its fields. Every other page had no coverage, so a
+        // control could be added tomorrow that a screen reader announces as "button". 
+        // `Accessibility::nameControls` runs on each page switch and fills in the name from what the
+        // interface already shows; this walks every page and asserts the result, and proves that every
+        // page that has controls at all has at least one the keyboard can reach.
+        QStringList problems;
+        int optOuts = 0;
+        int reachablePages = 0;
+        for (int i = 0; i < win().pageCount(); ++i) {
+            go(i);
+            QWidget* page = win().page(i);
+            if (!page) {
+                problems << QStringLiteral("page %1 has no widget").arg(i);
+                continue;
+            }
+            // Deliberately no second sweep here: the page switch above already ran one, and calling it
+            // again would only assert that the function is idempotent.
+            const QString pageId = page->objectName().isEmpty() ? QString::number(i) : page->objectName();
+            int reachable = 0;
+            int interactive = 0;
+            int unnamed = 0;
+            int named = 0;
+            for (QWidget* control : page->findChildren<QWidget*>()) {
+                if (!Accessibility::isInteractiveControl(control)) continue;
+                ++interactive;
+                if (!control->isVisible() || !control->isEnabled()) continue;   // hidden and disabled controls are not operable yet
+                const QString id = QStringLiteral("page %1 / %2 [%3]")
+                                       .arg(pageId, QString::fromLatin1(control->metaObject()->className()),
+                                            control->objectName());
+                if (control->focusPolicy() == Qt::NoFocus) {
+                    // Qt's interactive widgets default to a Tab-reachable policy, so an opt-out is a
+                    // deliberate choice (a keyboard that must not steal the caret, an editor toolbar).
+                    // Counted rather than failed: the guard below proves no page is keyboard-dead.
+                    ++optOuts;
+                    continue;   // a control that is not a tab stop is not announced either
+                }
+                ++reachable;
+                // A control is nameable when the page gave it something to say: its own caption, a hint,
+                // a buddy label, the caption beside it, or a tooltip. One with none of those is counted
+                // rather than failed - naming it after its object name is worse than leaving it silent,
+                // because that identifier would then be looked up as a translation key.
+                if (Accessibility::suggestedName(control).isEmpty()) {
+                    ++unnamed;
+                    continue;
+                }
+                QAccessibleInterface* accessible = QAccessible::queryAccessibleInterface(control);
+                if (!accessible || accessible->text(QAccessible::Name).trimmed().isEmpty())
+                    problems << id + QStringLiteral(": a screen reader has no name for it, though the page gives it words");
+                else
+                    ++named;
+            }
+            if (reachable > 0) ++reachablePages;
+            if (reachable > 0)
+                qInfo().noquote() << QStringLiteral("  %1: %2 interactive, %3 reachable, %4 named, %5 unnamed")
+                                         .arg(pageId).arg(interactive).arg(reachable).arg(named).arg(unnamed);
+            else if (interactive > 0)
+                problems << QStringLiteral("page %1 has controls but none the keyboard can reach").arg(pageId);
+        }
+        QVERIFY2(problems.isEmpty(),
+                 qPrintable(QStringLiteral("controls a keyboard or screen reader cannot use: ") +
+                            problems.join(QStringLiteral(" | "))));
+        // The controls that opt out of the tab chain are counted so a growing number of them shows up in
+        // the test output rather than being silently accepted.
+        qInfo() << "accessibility sweep:" << reachablePages << "pages reachable," << optOuts
+                << "controls opt out of the tab chain by design";
+
+        // The sweep has to be safe to run on every page switch: a name a page chose itself must survive.
+        go(0);
+        QWidget* settings = win().settingsButton();   // a QToolButton; only its name matters here
+        QVERIFY(settings && !settings->accessibleName().isEmpty());
+        const QString chosen = settings->accessibleName();
+        Accessibility::nameControls(&win());
+        QCOMPARE(settings->accessibleName(), chosen);
+    }
+
     void scaledCompactSidebarsRemainScrollableAndAccessibleInArabic() {
         goTo(m_app->wave);
         auto* scroll = m_app->wave->findChild<QScrollArea*>(QStringLiteral("controlsScroll"));
@@ -828,6 +1381,124 @@ private slots:
         chooseLanguage(UiLanguage::English);
     }
 
+    /// A refused input has to be refused *audibly*. The red border and the caption under the field
+    /// are the sighted signal, and neither exists for a screen reader; a colour-blind reader gets
+    /// nothing from the border either. The reason now travels in the box's accessible name, which is
+    /// the only thing announced about it, and the caption raises an Announcement event when it
+    /// changes.
+    void aRefusedInputSaysWhyToAScreenReader() {
+        goTo(m_app->refraction);
+        const auto fields = m_app->refraction->findChildren<UnitField*>();
+        QVERIFY(!fields.isEmpty());
+        UnitField* field = nullptr;
+        for (UnitField* candidate : fields)
+            if (!candidate->property("accessibleNameSourceKey").toString().isEmpty()) { field = candidate; break; }
+        QVERIFY2(field != nullptr, "a labeled experiment input to test with");
+        const QString caption = field->property("accessibleNameSourceKey").toString();
+        const QString reason = QStringLiteral("Enter a number or expression.");
+        // The name is the caption plus the unit. A sighted reader takes the unit from the label beside
+        // the box; a screen reader has only the name, and "σ(λ)" does not say nm or µm on its own.
+        const QString unit = field->property("accessibleUnitText").toString();
+        const QString named = unit.isEmpty() ? caption : caption + QStringLiteral(" · ") + unit;
+
+        QAccessibleInterface* editAccessible = QAccessible::queryAccessibleInterface(field->edit());
+        QVERIFY(editAccessible);
+        QCOMPARE(editAccessible->text(QAccessible::Name), named);        // no error: caption and unit
+
+        field->setError(true, reason);
+        QCOMPARE(editAccessible->text(QAccessible::Name), named + QStringLiteral(" · ") + reason);
+
+        // A second, different error replaces the first rather than piling onto the name.
+        field->setError(true, QStringLiteral("Must be greater than zero."));
+        QCOMPARE(editAccessible->text(QAccessible::Name),
+                 named + QStringLiteral(" · Must be greater than zero."));
+
+        // Clearing it goes back to exactly caption and unit, so a valid field does not keep saying why
+        // it was once refused.
+        field->setError(false);
+        QCOMPARE(editAccessible->text(QAccessible::Name), named);
+    }
+
+    /// Every uncertainty field reads as "σ(λ)" alone, which says nothing about whether the number is
+    /// nanometres or micrometres - and those rows are exactly where a wrong unit is least visible,
+    /// because the value starts at 0 and the label is a symbol. The unit beside the box is now spoken
+    /// with the caption: a screen reader hears the same thing a sighted reader sees.
+    void anUncertaintyFieldIsSpokenWithItsUnit() {
+        goTo(m_app->polarization);
+        // A dimensionless field says only its caption - there is no unit to add, and inventing one
+        // would be worse than leaving it out.
+        auto* sigmaIndex = m_app->polarization->findChild<UnitField*>("sigmaPolN1");
+        QVERIFY2(sigmaIndex, "the polarization index uncertainty field");
+        QAccessibleInterface* indexBox = QAccessible::queryAccessibleInterface(sigmaIndex->edit());
+        QVERIFY(indexBox);
+        QCOMPARE(indexBox->text(QAccessible::Name), QStringLiteral("σ(n₁)"));
+
+        // A field that measures in degrees says so, and the unit survives an error being set and cleared.
+        auto* sigmaAngle = m_app->polarization->findChild<UnitField*>("sigmaPolTheta");
+        QVERIFY(sigmaAngle);
+        QAccessibleInterface* angleBox = QAccessible::queryAccessibleInterface(sigmaAngle->edit());
+        QVERIFY(angleBox);
+        const QString plain = angleBox->text(QAccessible::Name);
+        QVERIFY2(plain.contains(QStringLiteral("°")), qPrintable(plain));
+        sigmaAngle->setError(true, QStringLiteral("Enter σ(θ) ≥ 0°."));
+        QVERIFY2(angleBox->text(QAccessible::Name).contains(QStringLiteral("°")),
+                 qPrintable(angleBox->text(QAccessible::Name)));
+        sigmaAngle->setError(false);
+        QCOMPARE(angleBox->text(QAccessible::Name), plain);
+    }
+
+    /// The notes editors had captions drawn above them and no association of any kind, so a screen
+    /// reader reached three anonymous controls - "combo box", "text", "text". Each caption is now a
+    /// buddy and the accessible name of its control.
+    void theNotesEditorsAreNamedByTheirCaptions() {
+        // The chapter box and both editors are built and populated in the constructor, so they can be
+        // checked without depending on which section happens to be showing.
+        goTo(m_app->studyHub);
+        auto* chapter = m_app->studyHub->findChild<QComboBox*>(QStringLiteral("studyHubNoteChapter"));
+        auto* notes = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteEditor"));
+        auto* summary = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteSummaryEditor"));
+        QVERIFY(chapter && notes && summary);
+
+        // The editors above are read by the names set from their captions.
+        QCOMPARE(QAccessible::queryAccessibleInterface(notes)->text(QAccessible::Name), QStringLiteral("Notes"));
+        QCOMPARE(QAccessible::queryAccessibleInterface(summary)->text(QAccessible::Name), QStringLiteral("Summary"));
+
+        // The chapter box is why the buddy matters, and also why its Name is not worth asserting:
+        // Qt answers a combo box's Name differently per platform. Linux reports the current item (the
+        // topic title) and Windows reports the name set on the widget - both were observed in CI on
+        // the same commit. A test that pins either value is a test about Qt, not about this
+        // application, and it fails on the other platform. What holds everywhere, and is what
+        // actually makes the box identifiable, is the caption being bound to it.
+        QAccessibleInterface* chapterAccessible = QAccessible::queryAccessibleInterface(chapter);
+        QVERIFY(chapterAccessible);
+        QVERIFY(!chapterAccessible->text(QAccessible::Name).isEmpty());
+
+        const auto captions = m_app->studyHub->findChildren<QLabel*>(QStringLiteral("fieldLabel"));
+        const auto buddyOf = [&captions](const QString& text) -> QWidget* {
+            for (QLabel* label : captions)
+                if (label->text() == text) return label->buddy();
+            return nullptr;
+        };
+        QCOMPARE(buddyOf(QStringLiteral("Chapter")), static_cast<QWidget*>(chapter));
+        QCOMPARE(buddyOf(QStringLiteral("Notes")), static_cast<QWidget*>(notes));
+        QCOMPARE(buddyOf(QStringLiteral("Summary")), static_cast<QWidget*>(summary));
+    }
+
+    /// The export preview is the whole dataset the file will contain, and it was shown but not
+    /// reachable: NoSelection and NoFocus meant no keyboard traversal, no copying and no current
+    /// cell for a screen reader to read. Editing is still off - reading is the point.
+    void theExportPreviewCanBeReadWithAKeyboard() {
+        goTo(m_app->exportPage);
+        auto* table = m_app->exportPage->findChild<QTableWidget*>(QStringLiteral("previewTable"));
+        QVERIFY(table);
+        QVERIFY(table->focusPolicy() != Qt::NoFocus);
+        QVERIFY(table->selectionMode() != QAbstractItemView::NoSelection);
+        QVERIFY(!table->accessibleName().trimmed().isEmpty());
+        QVERIFY(table->editTriggers() == QAbstractItemView::NoEditTriggers);
+        // The arrows stay inside the table and Tab leaves it, so it is one stop rather than one per cell.
+        QVERIFY(!table->tabKeyNavigation());
+    }
+
     void diagnosticReportCanBeSavedWithoutIncludingUserContent() {
         auto* diagnostics = win().diagnosticsButton();
         goTo(m_app->dashboard);
@@ -841,6 +1512,8 @@ private slots:
         const QString contents = QString::fromUtf8(report.readAll());
         QVERIFY(contents.contains(QStringLiteral("PHY104 Optical Assistant diagnostic report")));
         QVERIFY(contents.contains(QStringLiteral("Qt version:")));
+        QVERIFY(contents.contains(QStringLiteral("Build commit: ")));      // from the generated version.h
+        QVERIFY(contents.contains(QStringLiteral("Build date: ")));
         QVERIFY(contents.contains(QStringLiteral("SQLite database schema: 3; session payload schema: 7")));
         QVERIFY(!contents.contains(privateMarker));
         QVERIFY(!contents.contains(sessionFile()));
@@ -922,9 +1595,12 @@ private slots:
         QAction* tokyoDark = actionWithData(themeMenu, QStringLiteral("tokyo-night-dark"));
         QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
         QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
+        QAction* neonCyber = actionWithData(themeMenu, QStringLiteral("neon-cyber-dark"));
+        QAction* neonMagenta = actionWithData(themeMenu, QStringLiteral("neon-cyber-magenta"));
         QVERIFY(arabic && english && scale125 && nordDark && nordLight && catppuccinLatte &&
-                catppuccinMocha && draculaDark && tokyoDark && solarizedDark && solarizedLight);
-        QCOMPARE(themeMenu->actions().size(), 6);
+                catppuccinMocha && draculaDark && tokyoDark && solarizedDark && solarizedLight && neonCyber &&
+                neonMagenta);
+        QCOMPARE(themeMenu->actions().size(), 7);
         QSet<QString> menuThemeIds;
         QList<QMenu*> pendingMenus{themeMenu};
         while (!pendingMenus.isEmpty()) {
@@ -938,7 +1614,7 @@ private slots:
         for (const ThemeDefinition& definition : ThemeManager::availableThemes())
             definitionIds.insert(definition.id);
         QVERIFY(menuThemeIds == definitionIds);
-        QCOMPARE(menuThemeIds.size(), 14);
+        QCOMPARE(menuThemeIds.size(), 16);
 
         nordDark->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nord-dark"));
@@ -969,6 +1645,18 @@ private slots:
         tokyoDark->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("tokyo-night-dark"));
 
+        neonCyber->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("neon-cyber-dark"));
+        QVERIFY(ThemeManager::storedDarkTheme());
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#071423")));
+        QCOMPARE(ThemeManager::instance().theme().accentPrimary, QColor(QStringLiteral("#00e5ff")));
+
+        neonMagenta->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("neon-cyber-magenta"));
+        QVERIFY(ThemeManager::storedDarkTheme());
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#0c0510")));
+        QCOMPARE(ThemeManager::instance().theme().accentPrimary, QColor(QStringLiteral("#ff2dcc")));
+
         english->trigger();
         QVERIFY(!LanguageManager::instance().isArabic());
         QAction* scaleAuto = actionWithData(scaleMenu, QStringLiteral("auto"));
@@ -983,7 +1671,7 @@ private slots:
         m_app->context().log.setNotes("toolbar-save-marker");
         click(findButton(m_app->refraction, "Save"));
         QVERIFY(QFile::exists(databaseFile()));
-        App reopened(App::Paths{DATA_DIR, sessionFile()});
+        App reopened(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         QCOMPARE(QString::fromStdString(reopened.context().log.notes()), QStringLiteral("toolbar-save-marker"));
     }
 
@@ -1324,6 +2012,8 @@ private slots:
         const Case cases[] = {
             {m_app->refraction, "refractionControlsScroll", "sigmaTheta1"},
             {m_app->lenses, "lensesControlsScroll", "sigmaH"},
+            {m_app->newton, "controlsScroll", "sigmaNewtonIndex"},
+            {m_app->thinFilm, "controlsScroll", "sigmaThetaFilm"},
         };
         for (const Case& test : cases) {
             goTo(test.page);
@@ -1375,12 +2065,14 @@ private slots:
         const QString singleRayResult = bigValue(m_app->prisms);
         QVERIFY(!singleRayResult.isEmpty());
 
-        click(modeTab(m_app->prisms, "Dispersion"));
+        click(modeTab(m_app->prisms, "White light / dispersion"));
         const auto& paths = canvas->spectrumPaths();
         QCOMPARE(paths.size(), qsizetype(7));
         const double wavelengths[] = {700.0, 620.0, 580.0, 540.0, 490.0, 450.0, 400.0};
-        const QColor colours[] = {QColor("#e53935"), QColor("#fb8c00"), QColor("#fdd835"),
-                                   QColor("#43a047"), QColor("#1e88e5"), QColor("#3f51b5"), QColor("#8e24aa")};
+        // The fan is drawn in the observer fit, so the expected swatch is that fit and not a stored palette: this
+        // still fails if the canvas stops deriving its colour from the wavelength.
+        QColor colours[7];
+        for (int i = 0; i < 7; ++i) colours[i] = spectralInk(wavelengths[i]);
         double previousPrismIndex = 0.0;
         double previousMediumIndex = 0.0;
         for (int i = 0; i < 7; ++i) {
@@ -1479,7 +2171,7 @@ private slots:
             const int upperBottom = upper->mapTo(controls, QPoint(0, upper->height())).y();
             return lowerTop - upperBottom;
         };
-        for (const auto [upper, lower] : {std::pair<QWidget*, QWidget*>{title, category}, {category, formula},
+        for (const auto& [upper, lower] : {std::pair<QWidget*, QWidget*>{title, category}, {category, formula},
                                           {formula, hint}}) {
             QTRY_VERIFY_WITH_TIMEOUT(gap(upper, lower) >= 12 && gap(upper, lower) <= 16, 1500);
         }
@@ -1498,6 +2190,86 @@ private slots:
         click(findButton(m_app->solver, "Solve"));
         const QString all = allLabelTexts(m_app->solver).join("|");
         QVERIFY2(all.contains("Solved"), "Solve showed no success status");
+    }
+
+    void formulaSolverConvertsSelectedUnitsAndInvalidatesStaleAnswers() {
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("fringe_spacing");
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>("lcdInput"))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        const auto unit = [this](const QString& id) -> QComboBox* {
+            for (QComboBox* combo : m_app->solver->findChildren<QComboBox*>("solverUnitSelector"))
+                if (combo->property("variableId").toString() == id) return combo;
+            return nullptr;
+        };
+        const auto choose = [](QComboBox* combo, const QString& symbol) {
+            const int index = combo ? combo->findData(symbol) : -1;
+            QVERIFY2(index >= 0, qPrintable(QStringLiteral("unit %1 is not offered").arg(symbol)));
+            combo->setCurrentIndex(index);
+        };
+        QLineEdit* output = field("deltaY");
+        QLineEdit* wavelength = field("lambda");
+        QLineEdit* distance = field("L");
+        QLineEdit* separation = field("d");
+        QVERIFY(output && wavelength && distance && separation);
+        output->clear();
+        wavelength->setText("550");
+        distance->setText("200");
+        separation->setText("0.5");
+        choose(unit("deltaY"), "mm");
+        choose(unit("lambda"), "nm");
+        choose(unit("L"), "cm");
+        choose(unit("d"), "mm");
+
+        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswer");
+        QVERIFY(answer);
+        click(findButton(m_app->solver, "Solve"));
+        QApplication::processEvents();
+        QVERIFY(answer->isVisibleTo(&win()));
+        QVERIFY2(answer->latex().contains("2.2") && answer->latex().contains("mm"),
+                 qPrintable("selected units did not reach the answer: " + answer->latex()));
+
+        // A unit change alters the meaning of every number on screen; leaving the old green answer
+        // visible would attribute 2.2 mm to inputs that now mean something else.
+        choose(unit("lambda"), "µm");
+        QVERIFY(answer->isHidden());
+        QVERIFY(wavelength->accessibleName().contains("µm"));
+        wavelength->setText("0.55");                                  // the same 550 nm
+        click(findButton(m_app->solver, "Solve"));
+        QApplication::processEvents();
+        QVERIFY(answer->isVisibleTo(&win()) && answer->latex().contains("2.2"));
+        distance->setText("201");                                     // editing a value invalidates it too
+        QVERIFY(answer->isHidden());
+        distance->setText("200");
+        click(findButton(m_app->solver, "Solve"));
+        QApplication::processEvents();
+        QVERIFY(answer->isVisibleTo(&win()));
+
+        // Unit symbols are verbatim LTR content, while the caption bound to each combo translates.
+        const auto selectors = m_app->solver->findChildren<QComboBox*>("solverUnitSelector");
+        const auto labels = m_app->solver->findChildren<QLabel*>("solverUnitLabel");
+        QVERIFY(selectors.size() >= 4);
+        toggleLanguage();
+        const auto hasArabic = [](const QString& text) {
+            return std::any_of(text.cbegin(), text.cend(), [](QChar ch) {
+                return ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff;
+            });
+        };
+        QVERIFY(hasArabic(wavelength->accessibleName()) && wavelength->accessibleName().contains("µm"));
+        for (QComboBox* combo : selectors) {
+            QCOMPARE(combo->layoutDirection(), Qt::LeftToRight);
+            QCOMPARE(combo->currentText(), combo->currentData().toString());
+            const auto label = std::find_if(labels.cbegin(), labels.cend(), [combo](QLabel* candidate) {
+                return candidate->buddy() == combo;
+            });
+            QVERIFY2(label != labels.cend(), "unit selector has no caption buddy");
+            QVERIFY(hasArabic((*label)->text()));
+            QVERIFY((*label)->property("i18nSource_text").toString().startsWith("Unit for "));
+        }
+        toggleLanguage();
     }
     // ------------------------------------------------------------------ bottom-bar status and keyboard
     void statusBarKeepsPageStatusAndThemeWithoutExtraControls() {
@@ -1532,7 +2304,7 @@ private slots:
     }
     void prismHelpButtonDoesNotCoverMetaLabel() {
         goTo(m_app->prisms);
-        click(modeTab(m_app->prisms, "Dispersion"));
+        click(modeTab(m_app->prisms, "White light / dispersion"));
         Panel* diagramPanel = nullptr;
         for (Panel* panel : m_app->prisms->findChildren<Panel*>()) {
             auto* title = panel->findChild<QLabel*>(QStringLiteral("panelTitle"));
@@ -1779,7 +2551,7 @@ private slots:
         click(findButton(m_app->notes, "Save"));                                   // the button of the page that is showing
         QVERIFY(QFile::exists(databaseFile()));
 
-        App second(App::Paths{DATA_DIR, sessionFile()});                           // a fresh start reading the same SQLite database
+        App second(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});                           // a fresh start reading the same SQLite database
         auto* w2 = second.notes->findChild<MarkdownWorkspace*>();
         QCOMPARE(w2->markdown(), QString("### Snell's law\n- $n₁ sin θ₁ = n₂ sin θ₂$"));
         const Snapshot* snap = second.context().log.snapshot("Refraction & TIR");
@@ -1807,6 +2579,69 @@ private slots:
         goTo(m_app->newton);
         QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton, 1), QString("3.0984 mm"), 1500);
     }
+    void refractionRayDragKeepsArabicRtlControlsInSync() {
+        chooseLanguage(UiLanguage::Arabic);
+        goTo(m_app->refraction);
+        auto* page = m_app->refraction;
+        click(findControl(page, "resetParameters"));
+
+        auto thetaControls = [page]() {
+            UnitField* field = nullptr;
+            QSlider* slider = nullptr;
+            for (UnitField* candidate : page->findChildren<UnitField*>()) {
+                QSlider* candidateSlider = candidate->slider();
+                if (candidateSlider && candidateSlider->maximum() == 8990) {
+                    field = candidate;
+                    slider = candidateSlider;
+                    break;
+                }
+            }
+            return std::pair{field, slider};
+        };
+        const auto dragIncidentRay = [](QWidget* canvas, QPointF pivot, double rayLength, double startAngle, double targetAngle) {
+            const auto pointAt = [pivot, rayLength](double angleDegrees) {
+                const double radians = angleDegrees * std::numbers::pi / 180.0;
+                return (pivot + QPointF(-std::sin(radians), -std::cos(radians)) * rayLength).toPoint();
+            };
+            const QPoint press = pointAt(startAngle);
+            const QPoint target = pointAt(targetAngle);
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
+            QTest::mouseMove(canvas, target);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, target);
+            QApplication::processEvents();
+        };
+
+        auto* refractionCanvas = page->findChild<RefractionCanvas*>();
+        QVERIFY(refractionCanvas);
+        QCOMPARE(refractionCanvas->layoutDirection(), Qt::RightToLeft);
+        const auto [thetaField, thetaSlider] = thetaControls();
+        QVERIFY(thetaField && thetaSlider);
+        QCOMPARE(thetaField->value(), 30.0);
+        const QPointF refractionPivot(refractionCanvas->width() / 2.0 + 10.0,
+                                      refractionCanvas->height() * 0.47 * 0.52);
+        const double refractionLength = std::min(82.0, refractionCanvas->height() * 0.47 * 0.46);
+        dragIncidentRay(refractionCanvas, refractionPivot, refractionLength * 0.85, 30.0, 40.0);
+        QVERIFY2(std::fabs(thetaField->value() - 40.0) < 1.0,
+                 qPrintable(QStringLiteral("Arabic Refraction drag did not update θ₁: ") + thetaField->text()));
+        QCOMPARE(thetaSlider->value(), qRound(thetaField->value() * 100.0));
+
+        auto* modes = page->findChild<ModeTabs*>();
+        QVERIFY(modes);
+        modes->setCurrent(1, true);
+        QApplication::processEvents();
+        auto* tirCanvas = page->findChild<TirCanvas*>();
+        QVERIFY(tirCanvas);
+        QCOMPARE(tirCanvas->layoutDirection(), Qt::RightToLeft);
+        QTRY_COMPARE_WITH_TIMEOUT(thetaField->value(), 50.0, 1000);
+        const QPointF tirPivot(tirCanvas->width() / 2.0 - 6.0, tirCanvas->height() * 0.58);
+        const double tirLength = std::min(tirCanvas->height() * 0.50, tirCanvas->width() * 0.34);
+        dragIncidentRay(tirCanvas, tirPivot, tirLength * 0.85, 50.0, 35.0);
+        QVERIFY2(std::fabs(thetaField->value() - 35.0) < 1.0,
+                 qPrintable(QStringLiteral("Arabic TIR drag did not update θ₁: ") + thetaField->text()));
+        QCOMPARE(thetaSlider->value(), qRound(thetaField->value() * 100.0));
+        chooseLanguage(UiLanguage::English);
+    }
+
     void secondTabsAndDropdownsDriveTheDiagram() {
         const auto waitForBigValue = [](QWidget* page, const QString& expected, int timeoutMs = 1500) {
             QElapsedTimer timer;
@@ -1918,6 +2753,41 @@ private slots:
         QVERIFY(allLabelTexts(m_app->newton).contains("Lens on plate / transmitted rings"));
         chooseItem(comboWith(m_app->newton, "Reflected light"), 0);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->newton) == QString("1.5492 mm"), 1500);
+
+        // --- the ring pattern is drawn in the selected wavelength, and follows the field
+        {
+            auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+            QVERIFY(canvas);
+            // The fringe disc is drawn in the lower right. Only that corner is sampled: the rest of the canvas
+            // carries the amber radius circle and labels, and amber is red-heavy, so including it would let the
+            // test pass whatever colour the rings were. A green line has green as its strongest channel; a red one
+            // has red, so comparing the two renders proves the wavelength reaches the paint code.
+            const auto strongestChannel = [canvas](int channel) {
+                QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+                shot.fill(Qt::transparent);
+                canvas->render(&shot);
+                int best = -1;
+                for (int y = shot.height() * 3 / 4; y < shot.height(); ++y)
+                    for (int x = shot.width() * 3 / 4; x < shot.width(); ++x) {
+                        const QColor c = shot.pixelColor(x, y);
+                        const int value = channel == 0 ? c.red() : channel == 1 ? c.green() : c.blue();
+                        if (value > best) best = value;
+                    }
+                return best;
+            };
+            UnitField* lambda = nullptr;                       // the page's first field is the wavelength
+            for (UnitField* field : m_app->newton->findChildren<UnitField*>())
+                if (field->text().toDouble() == 600.0) { lambda = field; break; }
+            QVERIFY(lambda);
+            typeInto(lambda, "550");
+            QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(1) > strongestChannel(0), 1500);   // green
+            typeInto(lambda, "650");
+            QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(0) > strongestChannel(1), 1500);   // red
+            // 750 nm is the case the raw observer fit gets wrong: it collapses to green there. The canvas must
+            // keep the hue red all the way to the end of the slider.
+            typeInto(lambda, "750");
+            QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(0) > strongestChannel(1), 1500);
+        }
     }
     // ------------------------------------------------------------------ v2.8 experiment extras
     void thickLensScreenShowsThePrincipalPlanesAndTheAberration() {
@@ -2017,8 +2887,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("56.3099°"), 1500);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization, 1) == QString("0.1479"), 1500);
         QVERIFY(allLabelTexts(m_app->polarization).contains("Interface at Brewster / reflected beam s-polarized"));
-        auto fields = m_app->polarization->findChildren<UnitField*>();                       // Iᵢₙ, θ, n₁, n₂
-        QCOMPARE(fields.size(), 4);
+        auto fields = m_app->polarization->findChildren<UnitField*>();   // Iᵢₙ, θ, n₁, n₂ then the three σ
+        QCOMPARE(fields.size(), 7);
         typeInto(fields[3], "1.333");                                                        // water instead of glass
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("53.1232°"), 1500);
         click(findControl(m_app->polarization, "resetParameters"));
@@ -2121,6 +2991,52 @@ private slots:
         auto* dashboardTitle = m_app->dashboard->findChild<QLabel*>("pageTitle");
         QVERIFY(dashboardTitle);
         QCOMPARE(dashboardTitle->text(), QString("لوحة التحكم"));
+    }
+
+    /// Section 6 asks for the layout to be checked at the common window sizes in both directions.
+    /// The mirror is a property of the layout rather than of one size, so it is checked at every
+    /// size the application is expected to be usable at, in each language.
+    void layoutMirrorsAtEveryCommonWindowSize() {
+        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("sidebar"));
+        auto* content = win().findChild<QStackedWidget*>(QStringLiteral("pageStack"));
+        QVERIFY(sidebar && content);
+        const auto boundsInWindow = [this](QWidget* widget) {
+            return QRect(widget->mapTo(&win(), QPoint(0, 0)), widget->size());
+        };
+        // 1280x800 is the window the fixture uses, 1536x864 the laptop default it was designed
+        // against, and 1080x720 the smallest frame the window itself allows.
+        const QList<QSize> sizes{QSize(1080, 720), QSize(1280, 800), QSize(1536, 864)};
+        for (const UiLanguage language : {UiLanguage::English, UiLanguage::Arabic}) {
+            chooseLanguage(language);
+            QTRY_VERIFY_WITH_TIMEOUT(LanguageManager::instance().language() == language, 2000);
+            const bool mirrored = language == UiLanguage::Arabic;
+            QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(),
+                                      mirrored ? Qt::RightToLeft : Qt::LeftToRight, 2000);
+            for (const QSize& size : sizes) {
+                win().resize(size);
+                QApplication::processEvents();
+                const QRect side = boundsInWindow(sidebar);
+                const QRect page = boundsInWindow(content);
+                const QString where = QStringLiteral("%1x%2 in %3")
+                                          .arg(size.width()).arg(size.height())
+                                          .arg(mirrored ? QStringLiteral("Arabic") : QStringLiteral("English"));
+                QVERIFY2(side.width() > 0 && page.width() > 0, qPrintable(QStringLiteral("a column collapsed at ") + where));
+                QVERIFY2(side.top() < page.bottom() && page.top() < side.bottom(),
+                         qPrintable(QStringLiteral("the sidebar and the page stopped sharing rows at ") + where));
+                if (mirrored)
+                    QVERIFY2(page.right() < side.left(),
+                             qPrintable(QStringLiteral("the page was not mirrored to the left of the sidebar at ") + where));
+                else
+                    QVERIFY2(side.right() < page.left(),
+                             qPrintable(QStringLiteral("the sidebar was not left of the page at ") + where));
+                QVERIFY2(side.left() >= -1 && side.right() <= win().width(),
+                         qPrintable(QStringLiteral("the sidebar left the window at ") + where));
+            }
+        }
+        chooseLanguage(UiLanguage::English);
+        QTRY_VERIFY_WITH_TIMEOUT(LanguageManager::instance().language() == UiLanguage::English, 2000);
+        win().resize(1280, 800);
+        QApplication::processEvents();
     }
 
     void languageSwitchTranslatesTheShellAndUsesRtl() {
@@ -2253,7 +3169,7 @@ private slots:
         QCOMPARE(workspace()->markdown(), notes);                                  // the notes page reloaded the appended text
     }
 
-    void allTwelveExperimentsShareLayoutAndSendToNotes() {
+    void allElevenExperimentsShareLayoutAndSendToNotes() {
         const std::vector<std::pair<QWidget*, QString>> experiments{
             {m_app->refraction, "Refraction & TIR"}, {m_app->lenses, "Lenses & Mirrors"},
             {m_app->prisms, "Prisms"}, {m_app->wave, "Wave Interference"},
@@ -2261,7 +3177,7 @@ private slots:
             {m_app->singleSlit, "Single-Slit Diffraction"}, {m_app->grating, "Diffraction Grating"},
             {m_app->thinFilm, "Thin-Film Interference"}, {m_app->michelson, "Michelson Interferometry"},
             {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"},
-            {m_app->photometry, "Photometry & Inverse-Square Law"}
+            {m_app->sphericalRefraction, "Spherical Surface Refraction"}
         };
         AppContext& context = m_app->context();
         const QString previousNotes = QString::fromStdString(context.log.notes());
@@ -2369,6 +3285,198 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(lab->parsed(), 2000);
         lab->source()->setPlainText("\\frac{1}");
         QTRY_VERIFY_WITH_TIMEOUT(!lab->parsed(), 2000);                              // syntax error is reported, not a crash
+    }
+    /// A unit the table cannot read stops the evaluation instead of converting as 1. That fallback is
+    /// correct for a bare SI spelling, which is why it hid a real error for so long: `0.025 1/cm` used
+    /// to be multiplied by 1 and reported as a 40 m focal length. The refusal has to reach the screen,
+    /// name the field, and leave the result empty rather than showing a number from a made-up factor.
+    void equationLabRefusesAUnitItCannotConvert() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* units = lab->variablesTable();
+        const auto setColumn = [&](const QString& symbol, int column, const QString& text) {
+            for (int row = 0; row < units->rowCount(); ++row)
+                if (units->item(row, 0) && units->item(row, 0)->text() == symbol) {
+                    units->item(row, column)->setText(text);
+                    return true;
+                }
+            return false;
+        };
+        const auto setUnit = [&](const QString& symbol, const QString& unit) {
+            return setColumn(symbol, 2, unit);
+        };
+
+        // The left-hand side is empty, so `d_i` is the output and the other two are known values: an
+        // equation with every field filled has no output to solve for and shows no result at all. The
+        // rows are awaited rather than `parsed()`, which may already be true from earlier state, and
+        // then the table would still hold the previous equation's symbols.
+        lab->source()->setPlainText("d_i = \\frac{f \\cdot s}{s - f}");
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 3, 2000);         // d_i, f, s
+        // f = 10 cm and s = 30 cm: a real image at 15 cm, so "still evaluates" checks a value rather
+        // than a degenerate one. Equal values would divide by zero and say nothing about the units.
+        QVERIFY(setColumn("f", 1, "10"));
+        QVERIFY(setColumn("s", 1, "30"));
+        QVERIFY(setUnit("f", "cm"));
+        QVERIFY(setUnit("s", "cm"));                                   // a length the table does know
+        lab->evaluate();
+        QVERIFY(lab->parsed());                                        // ... still evaluates
+        // The page shows SI, not the unit the student typed: 10 cm and 30 cm become 0.1 m and 0.3 m,
+        // and d_i = 0.15 m. Compared as a number rather than as "d_i = 0.1500", so a change to the
+        // display precision does not fail a test about units.
+        const QString result = lab->resultText();
+        QVERIFY2(result.startsWith("d_i = "), qPrintable(result));
+        QVERIFY2(std::fabs(result.mid(6).toDouble() - 0.15) < 1e-6, qPrintable(result));
+
+        QVERIFY(setUnit("s", "furlong"));                              // a length it does not
+        lab->evaluate();
+        QVERIFY(!lab->parsed());                                       // refused, not converted as 1
+        QVERIFY(lab->resultText().isEmpty());                          // and no number reaches the screen
+
+        QVERIFY(setUnit("s", "1/1/cm"));                              // nested reciprocals are not supported
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+        QVERIFY(lab->resultText().isEmpty());
+
+        QVERIFY(setUnit("s", ""));                                     // an empty unit is still fine
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+
+        QVERIFY(setUnit("s", "cm"));
+        QVERIFY(setUnit("d_i", "furlong"));                           // output units are validated too
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+        QVERIFY(lab->resultText().isEmpty());
+        QVERIFY(setUnit("d_i", "mm"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY2(lab->resultText().startsWith("d_i = 150.0000 mm"), qPrintable(lab->resultText()));
+
+        lab->source()->setPlainText("x + 1");                          // bare-expression path
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 1 && units->item(0, 0)->text() == "x", 2000);
+        QVERIFY(setColumn("x", 1, "2"));
+        QVERIFY(setUnit("x", "cm"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY2(std::fabs(lab->resultText().trimmed().toDouble() - 1.02) < 1e-6, qPrintable(lab->resultText()));
+        QVERIFY(setUnit("x", "furlong"));
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+        QVERIFY(lab->resultText().isEmpty());
+    }
+    void equationLabSavesTypedEquationsAfterAPause() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        const QString first = "r_m = \\sqrt{\\frac{m\\lambda R}{n}}";
+        const QString second = "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}";
+        lab->source()->setPlainText(first + "\n" + second);
+        QCOMPARE(m_app->context().log.equations().size(), std::size_t{2});      // in memory at once
+        QVERIFY(m_app->context().equationsSavePending());                       // ... and written after a pause, not per keystroke
+        QVERIFY(m_app->context().saveSession());                                // Ctrl+S, a run or the notes write them now and cancel the pending write
+        QVERIFY(!m_app->context().equationsSavePending());
+        lab->source()->setPlainText(second + "\n" + first);                     // a later edit is debounced again
+        QVERIFY(m_app->context().equationsSavePending());
+        QTRY_VERIFY_WITH_TIMEOUT(!m_app->context().equationsSavePending(), 10000);
+        App restarted(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});                     // nothing else saved the session in between
+        const std::vector<std::string> stored = restarted.context().log.equations();
+        QCOMPARE(stored.size(), std::size_t{2});
+        QCOMPARE(QString::fromStdString(stored[0]), second);
+        QCOMPARE(QString::fromStdString(stored[1]), first);
+        QCOMPARE(restarted.equationLab->source()->toPlainText(), second + "\n" + first);   // the restored page shows them again
+    }
+    /// Settings ▸ "Back up user data…": the snapshot carries what is still on screen (Equation Lab
+    /// text waiting for its pause, the field values of the page that is showing), is one
+    /// self-contained file, is never overwritten, and the restore procedure of docs/USER_DATA.md
+    /// starts the application from it.
+    void backupUserDataWritesARestorableSnapshot() {
+        const QString equation = "E = h\\nu";
+        const QString note = "A note that only the backup has written so far.";
+        goTo(m_app->studyHub);
+        m_app->studyHub->selectSection(1);
+        auto* hubNotes = m_app->studyHub->notesEditor();
+        QVERIFY(hubNotes);
+        hubNotes->setPlainText(note);                                   // written 650 ms later, or when the page is flushed
+
+        goTo(m_app->refraction);
+        const auto fields = m_app->refraction->findChildren<UnitField*>();
+        QVERIFY(fields.size() >= 3);
+        typeInto(fields[0], "1.77");                                    // n₁: the page saves its fields on a page switch or on close
+        m_app->equationLab->source()->setPlainText(equation);           // written 1.5 s after the last keystroke
+        QVERIFY(m_app->context().equationsSavePending());
+
+        const QString backupPath = m_tmp->filePath("user-data-backup.sqlite3");
+        QVERIFY2(win().backupUserData(backupPath), qPrintable(win().statusLeftText()));
+        QCOMPARE(win().statusLeftText(), QString(" ") + backupPath);
+        QVERIFY(!m_app->context().equationsSavePending());               // the flush wrote the pending equations
+        QVERIFY(QFileInfo::exists(backupPath));
+        QVERIFY2(!QFileInfo::exists(backupPath + "-wal") && !QFileInfo::exists(backupPath + "-shm"),
+                 "the backup is one self-contained file");
+        QFile backupFile(backupPath);
+        QVERIFY(backupFile.open(QIODevice::ReadOnly));
+        const QByteArray snapshot = backupFile.readAll();
+        backupFile.close();
+        QVERIFY(!win().backupUserData(backupPath));                      // an existing file is never overwritten
+        QCOMPARE(win().statusLeftText(), QString(" The backup destination already exists; it will not be overwritten."));
+        QFile again(backupPath);
+        QVERIFY(again.open(QIODevice::ReadOnly));
+        QCOMPARE(again.readAll(), snapshot);
+
+        // Restore as docs/USER_DATA.md describes it: close the application, copy the snapshot over
+        // user_data.sqlite3 of an empty data directory, start again.
+        m_app.reset();
+        const QString restoreDir = m_tmp->filePath("restored");
+        QVERIFY(QDir().mkpath(restoreDir));
+        QVERIFY(QFile::copy(backupPath, restoreDir + "/user_data.sqlite3"));
+        {
+            App restored(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", restoreDir + "/optics_lab.phy"});
+            QCOMPARE(restored.equationLab->source()->toPlainText(), equation);
+            restored.studyHub->selectSection(1);
+            QCOMPARE(restored.studyHub->notesEditor()->toPlainText(), note);
+            restored.window().setCurrentPage(restored.window().indexOf(restored.refraction));   // a page restores its fields when it is first opened
+            QApplication::processEvents();
+            const auto restoredFields = restored.refraction->findChildren<UnitField*>();
+            QVERIFY(restoredFields.size() >= 3);
+            QCOMPARE(restoredFields[0]->text().toDouble(), 1.77);
+        }
+    }
+    /// Destroying the window while a field is being edited must not call back into the window.
+    /// QWidget::~QWidget() closes a visible window; the field that had focus emits `edited` when
+    /// it loses focus, its page recalculates and emits `stateChanged`, and a page reports through
+    /// the context. The left status label is moved out of the window first, so that a status
+    /// refresh arriving after ~MainWindow would change its text here (and be a use-after-free).
+    void destroyingTheWindowWhileAFieldIsBeingEditedDoesNotRefreshTheStatusBar() {
+        goTo(m_app->refraction);
+        QLabel* statusLeft = nullptr;
+        for (auto* label : win().findChildren<QLabel*>())
+            if (label->property("statusRole").toString() == "left") statusLeft = label;
+        QVERIFY(statusLeft);
+        statusLeft->setParent(nullptr);                        // outlives the window
+        const QString before = statusLeft->text();
+        const auto fields = m_app->refraction->findChildren<UnitField*>();
+        QVERIFY(fields.size() >= 3);
+        typeInto(fields[0], "x");                              // not a number: the 350 ms live-update timer of the field is running
+        m_app.reset();                                         // ... and the window is destroyed before it fires
+        QCOMPARE(statusLeft->text(), before);                  // nothing wrote to the status bar after ~MainWindow
+        delete statusLeft;
+    }
+    /// The same teardown with an edit that is a number. The page then pauses, rebuilds its
+    /// result rows and re-parents the new labels into the window. Qt 6.4 closes a visible window
+    /// in QWidget::~QWidget() only after taking it out of the focus chain, and re-parenting a
+    /// label into such a window reads its null focus_prev (QWidgetPrivate::reparentFocusWidgets,
+    /// SIGSEGV at address 0x8), so the window must be hidden before the base class starts.
+    void destroyingTheWindowWhileAValidEditIsPendingDoesNotRebuildIntoADeadWindow() {
+        goTo(m_app->refraction);
+        QLabel* statusLeft = nullptr;
+        for (auto* label : win().findChildren<QLabel*>())
+            if (label->property("statusRole").toString() == "left") statusLeft = label;
+        QVERIFY(statusLeft);
+        statusLeft->setParent(nullptr);                        // outlives the window
+        QCOMPARE(statusLeft->text(), QString("Ready"));
+        const auto fields = m_app->refraction->findChildren<UnitField*>();
+        QVERIFY(fields.size() >= 3);
+        typeInto(fields[0], "0");                              // a number, but out of range: the page pauses and rebuilds its result rows
+        m_app.reset();                                         // the window is destroyed before the 350 ms live-update timer fires
+        QCOMPARE(statusLeft->text(), QString("Ready"));        // the late edit was delivered while the window was still whole
+        delete statusLeft;
     }
     void scientificKeyboardWorksLikeTheDesign() {
         goTo(m_app->equationLab);
@@ -2495,6 +3603,57 @@ private slots:
         m_app->exportPage->showDataExport();
         QVERIFY2(findButton(m_app->exportPage, "Print…"), "no Print button on the series-export pane");
     }
+    void printTableBuildsWellFormedHtml() {
+        DataSeries series;
+        series.name = "Snell <sweep> & fit";
+        series.description = "Glass → air · n₁ = 1.5000";
+        series.note = "sin θ is dimensionless";
+        series.headers = {"θ₁ (°)", "θ₂ (°)"};
+        series.rows = {{30.0, 19.4712}, {kNaN, 0.0}};
+        series.analysis = {{"slope", "0.5000"}, {"χ²", "1.2"}};
+        const QString html = printableTableHtml(series);
+
+        // every element is opened before it is closed, and nothing is left open
+        const QRegularExpression tag(R"((</?)([a-z][a-z0-9]*))", QRegularExpression::CaseInsensitiveOption);
+        QStringList open;
+        auto tags = tag.globalMatch(html);
+        while (tags.hasNext()) {
+            const QRegularExpressionMatch match = tags.next();
+            const QString name = match.captured(2).toLower();
+            if (match.captured(1) != QStringLiteral("</")) { open.push_back(name); continue; }   // "<" opens, "</" closes
+            QVERIFY2(!open.isEmpty() && open.last() == name, qPrintable("unmatched </" + name + "> in " + html));
+            open.removeLast();
+        }
+        QVERIFY2(open.isEmpty(), qPrintable("unclosed <" + open.join(">, <") + "> in " + html));
+
+        // the title, the note and every header cell are real elements, and the text is escaped
+        QVERIFY2(html.startsWith("<h2>Snell &lt;sweep&gt; &amp; fit</h2><p>"), qPrintable(html));
+        QVERIFY(html.contains("<p>Glass → air · n₁ = 1.5000</p>") && html.contains("<p>sin θ is dimensionless</p>"));
+        QVERIFY(html.contains("<h3>Analysis and uncertainty</h3>"));
+        QVERIFY(html.contains("<tr><th>slope</th><td>0.5000</td></tr>") && html.contains("<tr><th>χ²</th><td>1.2</td></tr>"));
+        QVERIFY(html.contains("<tr><th>θ₁ (°)</th><th>θ₂ (°)</th></tr>"));
+        QVERIFY(html.contains("<tr><td>30</td><td>19.4712</td></tr>") && html.contains("<tr><td>—</td><td>0</td></tr>"));
+        QCOMPARE(static_cast<int>(html.count("<th>")), 4);                // 2 analysis names + 2 column headers
+        QCOMPARE(static_cast<int>(html.count("<td>")), 6);                // 2 analysis values + 2 × 2 data cells
+        QCOMPARE(static_cast<int>(html.count("<table")), 2);
+
+        // what the rich text engine prints keeps the title, the note and the headers
+        QTextDocument doc;
+        doc.setHtml(html);
+        const QString plain = doc.toPlainText();
+        QVERIFY2(plain.startsWith(QString::fromStdString(series.name)), qPrintable("printed document starts with: " + plain.left(40)));
+        for (const QString& expected : {QString::fromStdString(series.description), QString::fromStdString(series.note),
+                                        QString::fromStdString(series.headers[0]), QString::fromStdString(series.headers[1]),
+                                        QStringLiteral("Analysis and uncertainty"), QStringLiteral("0.5000"), QStringLiteral("19.4712")})
+            QVERIFY2(plain.contains(expected), qPrintable("missing from the printed document: " + expected));
+
+        // a series without a note or analysis prints only the title, the description and the table
+        DataSeries bare;
+        bare.name = "Bare"; bare.description = "d"; bare.headers = {"x"}; bare.rows = {{1.0}};
+        const QString bareHtml = printableTableHtml(bare);
+        QCOMPARE(static_cast<int>(bareHtml.count("<p>")), 1);
+        QVERIFY(!bareHtml.contains("<h3>") && bareHtml.contains("<tr><th>x</th></tr><tr><td>1</td></tr>"));
+    }
     // ------------------------------------------------------------------ Study Hub (JSON array -> page)
     void studyHubKeepsChapterConstantsAndRemovesGlobalConstantsTab() {
         bool hasHub = false, hasNotes = false, hasConstants = false, hasSetups = false;
@@ -2523,6 +3682,14 @@ private slots:
         QVERIFY2(list->count() >= 8, "the Study Hub chapter list is empty");
         QVERIFY(!m_app->studyHub->summaryLabel()->text().isEmpty());
         QVERIFY2(m_app->studyHub->constantTable()->rowCount() > 0, "no constants for the first chapter");
+        auto* constants = m_app->studyHub->constantTable();
+        auto* numericConstant = qobject_cast<LatexWidget*>(constants->cellWidget(1, 1));
+        QVERIFY2(numericConstant, "numeric constants should use the formula renderer");
+        QCOMPARE(numericConstant->accessibleName(), constants->item(1, 1)->text());
+        auto* speedOfLight = qobject_cast<LatexWidget*>(constants->cellWidget(0, 1));
+        QVERIFY2(speedOfLight, "scientific notation should use the formula renderer");
+        QVERIFY(speedOfLight->latex().contains(QStringLiteral("\\times 10^{8}")));
+        QCOMPARE(speedOfLight->accessibleName(), constants->item(0, 1)->text());
         auto* ruleContent = m_app->studyHub->findChild<QWidget*>("rulesContent");
         QVERIFY2(ruleContent && !ruleContent->findChildren<LatexWidget*>().isEmpty(),
                  "the chapter Rules panel has no formulas");
@@ -2547,16 +3714,14 @@ private slots:
         m_app->studyHub->selectSection(2);
         auto* diagrams = m_app->diagrams->findChild<QListWidget*>("diagramList");
         QVERIFY2(diagrams, "the Optical Setups gallery is missing from Study Hub");
-        QCOMPARE(diagrams->count(), 12);
+        QCOMPARE(diagrams->count(), 11);
         const QStringList expectedSetups = {
             "Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference (Double-Slit)",
             "Polarization (Malus & Brewster)", "Single-Slit Diffraction", "Diffraction Grating",
-            "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings", "Thick Lens & Aberration",
-            "Photometry & Inverse-Square Law"
+            "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings", "Thick Lens & Aberration"
         };
         for (int i = 0; i < expectedSetups.size(); ++i)
             QCOMPARE(diagrams->item(i)->text(), expectedSetups[i]);
-        QVERIFY(QFile::exists(QStringLiteral(":/diagrams/photometry.svg")));
         auto* variants = m_app->diagrams->findChild<QComboBox*>("diagramVariantSelector");
         QVERIFY(variants);
         diagrams->setCurrentRow(0);
@@ -2581,7 +3746,9 @@ private slots:
         QVERIFY(noteViews && materialList && search && chapterFilter && detailBody && noteTitle && noteMeta);
         if (noteViews->currentIndex() != 0) click(modeTab(m_app->studyHub, "Study material"));
 
-        const auto catalog = JsonStudyNotesRepository(QString::fromUtf8(DATA_DIR) + "/notes.json").loadAll();
+        SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
+        QVERIFY(interactionContent.isReady());
+        const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
         QCOMPARE(static_cast<int>(catalog.size()), 20);
         QCOMPARE(materialList->count(), 20);
         QCOMPARE(chapterFilter->count(), 6);             // all chapters plus the five supplied chapter labels
@@ -2631,19 +3798,64 @@ private slots:
         QVERIFY(m_app->studyHub->noteSummaryEditor()->isVisibleTo(&win()));
     }
 
+    void studyHubShowsNoCitationMarkers() {
+        // the key points must reach the student without the raw "[cite: n]" markers of the source data
+        goTo(m_app->studyHub);
+        m_app->studyHub->selectSection(1);
+        auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
+        auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
+        QVERIFY(materialList && detailBody && search && materialList->count() > 0);
+        auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
+        QVERIFY(bodyLayout);
+        int points = 0;
+        for (int row = 0; row < materialList->count(); ++row) {
+            materialList->setCurrentRow(row);
+            QApplication::processEvents();
+            for (int i = 0; i < bodyLayout->count(); ++i) {
+                QWidget* item = bodyLayout->itemAt(i)->widget();
+                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint") {
+                    ++points;
+                    QVERIFY2(!point->text().contains(QStringLiteral("[cite:")), qPrintable(point->text()));
+                    QVERIFY2(!point->property("studyNoteContent").toString().contains(QStringLiteral("[cite:")), qPrintable(point->text()));
+                }
+            }
+        }
+        QVERIFY(points > 0);
+        search->setText(QStringLiteral("cite:"));                         // the markers are not in the search index either
+        QCOMPARE(materialList->count(), 0);
+        search->clear();
+        QCOMPARE(materialList->count(), 20);
+
+        // neither the English catalog nor the Arabic one keeps a marker
+        const QHash<QString, QString>& arabicCatalog = translationCatalog().arabic();
+        QVERIFY(!arabicCatalog.isEmpty());
+        for (auto it = arabicCatalog.constBegin(); it != arabicCatalog.constEnd(); ++it) {
+            QVERIFY2(!it.key().contains(QStringLiteral("[cite:")), qPrintable(it.key()));
+            QVERIFY2(!it.value().contains(QStringLiteral("[cite:")), qPrintable(it.value()));
+        }
+        SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
+        QVERIFY(interactionContent.isReady());
+        const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
+        QCOMPARE(static_cast<int>(catalog.size()), 20);
+        for (const StudyNote& note : catalog)
+            for (const std::string& line : note.content)
+                QVERIFY2(line.find("[cite:") == std::string::npos, qPrintable(QString::fromStdString(line)));
+    }
+
     void arabicLocaleLocalizesAllExperimentsAndStudyNotes() {
         go(0);
         if (!LanguageManager::instance().isArabic()) toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
 
         const QStringList arabicExperimentTitles{
-            "الانكسار والانعكاس الكلي الداخلي", "العدسات والمرايا", "الموشورات",
+            "الانكسار والانعكاس الكلي الداخلي", "العدسات والمرايا", "المنشورات",
             "تداخل الموجات (الشق المزدوج)", "الاستقطاب (مالوس وبروستر)", "حيود الشق الواحد",
             "محزوز الحيود", "تداخل الأغشية الرقيقة", "تداخل ميكلسون", "حلقات نيوتن",
-            "العدسة السميكة والزيغ", "قياس الضوء وقانون التربيع العكسي"};
+            "العدسة السميكة والزيغ"};
         const QList<QWidget*> experimentPages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
             m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-            m_app->newton, m_app->thickLens, m_app->photometry};
+            m_app->newton, m_app->thickLens};
         const auto navigation = win().navButtons();
         QVERIFY(navigation.size() >= arabicExperimentTitles.size() + 1);
         for (int i = 0; i < arabicExperimentTitles.size(); ++i) {
@@ -2657,11 +3869,6 @@ private slots:
                      qPrintable(QStringLiteral("Arabic page title %1: %2")
                                     .arg(i).arg(title->text())));
         }
-        UnitField* photometryIntensity = nullptr;
-        for (UnitField* field : m_app->photometry->findChildren<UnitField*>())
-            if (field->property("fieldId").toString() == QStringLiteral("photometry.intensity")) photometryIntensity = field;
-        QVERIFY(photometryIntensity);
-        QCOMPARE(photometryIntensity->accessibleName(), QStringLiteral("شدة الإضاءة · I"));
 
         auto* experimentMenu = m_app->dashboard->findChild<QMenu*>("allExperimentsMenu");
         QVERIFY(experimentMenu);
@@ -2673,7 +3880,8 @@ private slots:
             return false;
         };
         for (int i = 0; i < actions.size(); ++i) {
-            const QString expected = QString("%1 · %2").arg(i + 1, 2, 10, QChar('0')).arg(arabicExperimentTitles[i]);
+            const QString name = i < arabicExperimentTitles.size() ? arabicExperimentTitles[i] : QStringLiteral("الانكسار عند سطح كروي");
+            const QString expected = QString("%1 · %2").arg(i + 1, 2, 10, QChar('0')).arg(name);
             QVERIFY2(actions[i]->text() == expected,
                      qPrintable(QStringLiteral("Arabic menu item %1: %2").arg(i).arg(actions[i]->text())));
             QVERIFY2(hasArabicText(actions[i]->toolTip()), qPrintable("Arabic experiment description missing: " + actions[i]->toolTip()));
@@ -2721,13 +3929,14 @@ private slots:
         formulaMenuButton->menu()->actions().first()->trigger();
         QVERIFY(localizedWorkspace.markdown().contains("### قانون سنيل"));
 
-        QFile lessonTranslations(":/i18n/ar-lessons.json");
-        QVERIFY(lessonTranslations.open(QIODevice::ReadOnly));
-        const QJsonObject arabicLessons = QJsonDocument::fromJson(lessonTranslations.readAll()).object();
-        const auto translated = [&arabicLessons](const QString& source) {
-            return arabicLessons.value(source).toString();
+        const QHash<QString, QString>& arabicCatalog = translationCatalog().arabic();
+        QVERIFY(!arabicCatalog.isEmpty());
+        const auto translated = [&arabicCatalog](const QString& source) {
+            return arabicCatalog.value(source);
         };
-        const auto catalog = JsonStudyNotesRepository(QString::fromUtf8(DATA_DIR) + "/notes.json").loadAll();
+        SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
+        QVERIFY(interactionContent.isReady());
+        const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
         QCOMPARE(static_cast<int>(catalog.size()), 20);
 
         goTo(m_app->studyHub);
@@ -2801,6 +4010,97 @@ private slots:
         search->clear();
         QCOMPARE(materialList->count(), 20);
 
+        toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
+    }
+
+    /// Switching the language while an experiment page is open must rewrite the text the page built
+    /// itself — register lines, the footnote, the legend, the hint — and the diagram gallery must
+    /// keep selecting by row while its items and heading are in Arabic.
+    void experimentPageAndDiagramGallerySurviveALanguageSwitch() {
+        if (LanguageManager::instance().isArabic()) toggleLanguage();
+        goTo(m_app->lenses);
+        // The mirror mode is the one that carries a footnote (P, F and C); the lens mode has none,
+        // so the caption is empty there and shows nothing to translate.
+        click(modeTab(m_app->lenses, "Mirror"));
+        auto* caption = m_app->lenses->findChild<QLabel*>(QStringLiteral("caption"));
+        QVERIFY(caption);
+        const int saved = m_app->context().log.savedCalculations();
+        const QString englishCaption = caption->text();
+        QVERIFY2(!englishCaption.isEmpty(), qPrintable(QStringLiteral("the mirror footnote is empty")));
+        if (!LanguageManager::instance().isArabic()) toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
+        QVERIFY2(caption->text() != englishCaption,
+                 qPrintable(QStringLiteral("the footnote stayed in English: ") + caption->text()));
+        // The footnote is a full sentence, so it must be Arabic, not a mixed line of English words.
+        bool arabic = false;
+        for (const QChar ch : caption->text())
+            if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) arabic = true;
+        QVERIFY2(arabic, qPrintable(QStringLiteral("the footnote has no Arabic: ") + caption->text()));
+        toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
+        QCOMPARE(caption->text(), englishCaption);            // and back again, without another run
+        // The run record was not duplicated by the two language changes.
+        QCOMPARE(m_app->context().log.savedCalculations(), saved);
+    }
+
+    /// The panel titles and the status line of an experiment page are set by the page itself; a
+    /// language change rebuilds them through apply(false), which adds no run and keeps the values.
+    void languageSwitchRebuildsPanelTitlesAndStatus() {
+        if (LanguageManager::instance().isArabic()) toggleLanguage();
+        goTo(m_app->refraction);
+        const int saved = m_app->context().log.savedCalculations();
+        auto titles = [this] {
+            QStringList out;
+            for (QLabel* label : m_app->refraction->findChildren<QLabel*>())
+                if (label->objectName() == QStringLiteral("panelTitle")) out << label->text();
+            return out;
+        };
+        const QStringList english = titles();
+        QVERIFY(!english.isEmpty());
+        QVERIFY2(english.contains(QStringLiteral("Ray diagram / two incidence cases")), qPrintable(english.join(QStringLiteral(" | "))));
+        toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
+        const QStringList arabic = titles();
+        QCOMPARE(arabic.size(), english.size());
+        int changed = 0;
+        for (int i = 0; i < arabic.size(); ++i)
+            if (arabic[i] != english[i]) ++changed;
+        QVERIFY2(changed > 0, qPrintable(QStringLiteral("no panel title changed: ") + arabic.join(QStringLiteral(" | "))));
+        // The hint line under the inputs is rebuilt by the page too, not only by the generic walk.
+        auto* hintLabel = m_app->refraction->findChild<QLabel*>(QStringLiteral("hint"));
+        QVERIFY(hintLabel);
+        bool hintArabic = false;
+        for (const QChar ch : hintLabel->text())
+            if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) hintArabic = true;
+        QVERIFY2(hintArabic, qPrintable(QStringLiteral("the hint stayed in English: ") + hintLabel->text()));
+        QCOMPARE(m_app->context().log.savedCalculations(), saved);
+        toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
+        QCOMPARE(titles(), english);
+    }
+
+    /// The gallery rebuilds itself from the diagram table: a language change must not shift the
+    /// row-to-diagram mapping, and the heading and the caption must be in Arabic.
+    void diagramGalleryShowsArabicTitlesAndCaptions() {
+        if (LanguageManager::instance().isArabic()) toggleLanguage();
+        goTo(m_app->diagrams);
+        auto* list = m_app->diagrams->findChild<QListWidget*>(QStringLiteral("diagramList"));
+        QVERIFY(list);
+        QCOMPARE(list->count(), 11);
+        if (!LanguageManager::instance().isArabic()) toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
+        list->setCurrentRow(0);
+        QApplication::processEvents();
+        auto* title = m_app->diagrams->findChild<QLabel*>(QStringLiteral("sectionTitle"));
+        auto* caption = m_app->diagrams->findChild<QLabel*>(QStringLiteral("diagramCaption"));
+        QVERIFY(title && caption);
+        QCOMPARE(title->text(), QStringLiteral("الانكسار"));
+        list->setCurrentRow(6);
+        QApplication::processEvents();
+        QCOMPARE(list->currentRow(), 6);                       // the row still means the grating
+        QCOMPARE(title->text(), QStringLiteral("رتب المحزوز"));
+        QVERIFY(!caption->text().isEmpty());
         toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
     }
@@ -2935,6 +4235,24 @@ private slots:
                  qPrintable(QStringLiteral("calculator key count: %1").arg(keypad->findChildren<QPushButton*>().size())));
         for (QPushButton* key : keypad->findChildren<QPushButton*>())
             QVERIFY2(key->maximumHeight() <= 36, qPrintable("calculator key is still oversized: " + key->text()));
+
+        // The inverse-function keys read sin⁻¹ / cos⁻¹, the notation the course uses, while still
+        // typing asin( / acos( for the parser. They come from the keypad's own label table: the
+        // Designer file used to carry the text as well, the two drifted, and the keys kept showing
+        // asin / acos long after the table had been changed.
+        QVERIFY2(findButton(m_app->calculator, "sin⁻¹") && findButton(m_app->calculator, "cos⁻¹"),
+                 "the inverse-function keys do not show sin⁻¹ / cos⁻¹");
+        QVERIFY2(!findButton(m_app->calculator, "asin") && !findButton(m_app->calculator, "acos"),
+                 "the inverse-function keys still show plain asin / acos");
+        input->clear();
+        click(findButton(m_app->calculator, "sin⁻¹"));
+        QVERIFY2(input->text() == QString("asin("),
+                 qPrintable("the sin⁻¹ key must type asin( for the parser, got: " + input->text()));
+        input->clear();
+        click(findButton(m_app->calculator, "cos⁻¹"));
+        QVERIFY2(input->text() == QString("acos("),
+                 qPrintable("the cos⁻¹ key must type acos( for the parser, got: " + input->text()));
+        input->clear();
 
         auto* history = m_app->calculator->findChild<QListWidget*>("calcHistory");
         auto* historyEmpty = m_app->calculator->findChild<QLabel*>("calcHistoryEmpty");
@@ -3120,7 +4438,7 @@ private slots:
         QVERIFY(m_app->context().log.hasExport());
         const QString path = QString::fromStdString(m_app->context().log.lastExport().path);
         QVERIFY(QFile::exists(path));
-        App second(App::Paths{DATA_DIR, sessionFile()});
+        App second(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         QVERIFY(second.context().log.hasExport());
         QCOMPARE(QString::fromStdString(second.context().log.lastExport().path), path);
         QStringList texts;
@@ -3164,6 +4482,419 @@ private slots:
         QCOMPARE(QString::fromStdString(m_app->context().log.lastExport().format), QString("PDF report"));
         QVERIFY(allLabelTexts(page).contains(QFileInfo(path).fileName()));
     }
+    void reportPrintsTheFormulasAndPicturesOfTheNotes() {
+        const QString picture = m_tmp->path() + "/note-diagram.png";
+        QImage wide(760, 100, QImage::Format_ARGB32);
+        wide.fill(Qt::red);
+        QVERIFY(wide.save(picture));
+        m_app->context().setNotes(QStringLiteral(
+            "# Optics\n\n1. Snell: $n₁ sin θ₁ = n₂ sin θ₂$\n2. second step\n\n$$E = mc^2$$\n\n"
+            "![diagram](%1)\n\n![missing-diagram](no-such-file.png)\n\n$x = \\notacommand{y}$\n\n```\n$x$ stays code\n```\n").arg(picture));
+
+        goTo(m_app->exportPage);
+        m_app->exportPage->showPdfReport();
+        QApplication::processEvents();
+        auto* page = m_app->reportPage;
+        page->refreshPreview();
+        const QString html = page->html();
+        QVERIFY2(html.contains("img://latex-0\" width=\""), "the inline formula is not a sized picture");
+        QVERIFY2(html.contains("img://latex-1\" width=\""), "the display formula is not a sized picture");
+        QVERIFY2(html.contains("img://note-0\" width=\"380\" height=\"50\""), "the note picture was not fitted to the preview column");
+        QVERIFY2(!html.contains("img://note-1"), "a missing picture must not leave a broken image behind");
+        QVERIFY2(!html.contains("img://latex-2"), "a formula the renderer rejects must not leave a broken image behind");
+        QVERIFY(html.contains("<ol>") && html.contains("<pre style=\"font-family:monospace\">"));
+
+        QTextDocument* doc = page->preview()->document();
+        int images = 0, numbered = 0;
+        bool formulaInListItem = false;
+        for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+            if (b.textList() && b.textList()->format().style() == QTextListFormat::ListDecimal) ++numbered;
+            const bool firstStep = b.text().contains("Snell:");               // "1. Snell: $n₁ sin θ₁ = n₂ sin θ₂$"
+            for (auto it = b.begin(); !it.atEnd(); ++it)
+                if (it.fragment().charFormat().isImageFormat()) {
+                    const QTextImageFormat format = it.fragment().charFormat().toImageFormat();
+                    if (!format.name().startsWith("img://latex-") && !format.name().startsWith("img://note-")) continue;   // not from the notes
+                    const QVariant res = doc->resource(QTextDocument::ImageResource, QUrl(format.name()));
+                    QVERIFY2(!res.value<QImage>().isNull(), qPrintable("no image behind " + format.name()));
+                    QVERIFY(format.width() > 0 && format.height() > 0);
+                    if (firstStep && format.name() == "img://latex-0") formulaInListItem = true;
+                    ++images;
+                }
+        }
+        QCOMPARE(images, 3);                                                 // two formulas and one picture
+        QCOMPARE(numbered, 2);                                               // "1." and "2." stayed a numbered list
+        QVERIFY2(formulaInListItem, "the formula of the first list item is still printed as raw Markdown");
+        const QString plain = page->preview()->toPlainText();
+        QVERIFY(plain.contains("missing-diagram") && plain.contains("x = \\notacommand{y}") && plain.contains("$x$ stays code"));
+        m_app->context().setNotes("");
+    }
+    // ------------------------------------------------------------------ translation catalog drift
+    void dumpCatalogWalk() {
+        const QString dir = qEnvironmentVariable("PHY104_I18N_DUMP");
+        if (dir.isEmpty()) QSKIP("set PHY104_I18N_DUMP to a directory to dump the catalog walk");
+        const CatalogWalk walk = walkInterfaceInArabic();
+        const auto write = [&dir](const char* name, const QSet<QString>& values) {
+            QStringList sorted(values.begin(), values.end());
+            sorted.sort();
+            QFile file(dir + "/" + name);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+            for (const QString& value : sorted) file.write(value.toUtf8().replace("\n", "\\n") + "\n");
+        };
+        write("used_keys.txt", walk.usedKeys);
+        write("fallback_only.txt", walk.fallbackOnly);
+        write("untranslated.txt", walk.untranslated);
+        qInfo() << "used" << walk.usedKeys.size() << "fallbackOnly" << walk.fallbackOnly.size()
+                << "untranslated" << walk.untranslated.size();
+    }
+
+    /// Localization drift: a static label the interface looks up in Arabic must be in the catalog
+    /// or be one of the strings listed in tests/arabic_gaps.txt. The walk visits every page and
+    /// every mode, so a new English label without a translation fails here instead of reaching an
+    /// Arabic user. Measured values, numbers and formulas change from run to run and are left out:
+    /// a string is checked when it has no digit and a Latin word of four letters or more.
+    void arabicInterfaceHasNoUnlistedUntranslatedLabels() {
+        const CatalogWalk walk = walkInterfaceInArabic();
+        const QRegularExpression word(QStringLiteral("[A-Za-z]{4,}"));
+        const QRegularExpression digit(QStringLiteral("[0-9]"));
+        QSet<QString> missing;
+        for (const QSet<QString>& strings : {walk.untranslated, walk.fallbackOnly})
+            for (const QString& text : strings)
+                if (text.contains(word) && !text.contains(digit)) missing.insert(text);
+
+        QFile file(QStringLiteral(SOURCE_DIR) + QStringLiteral("/tests/arabic_gaps.txt"));
+        QVERIFY2(file.open(QIODevice::ReadOnly | QIODevice::Text), qPrintable("cannot read " + file.fileName()));
+        QTextStream in(&file);
+        in.setEncoding(QStringConverter::Utf8);
+        QSet<QString> listed;
+        int lineNumber = 0;
+        while (!in.atEnd()) {
+            const QString line = in.readLine();
+            ++lineNumber;
+            if (line.isEmpty() || line.startsWith('#')) continue;
+            QString text;
+            for (int i = 0; i < line.size(); ++i) {
+                if (line.at(i) == '\\' && i + 1 < line.size()) {
+                    const QChar next = line.at(++i);
+                    text += next == 'n' ? QLatin1Char('\n') : next;          // \n is a line break, \\ a backslash
+                } else {
+                    text += line.at(i);
+                }
+            }
+            QVERIFY2(!listed.contains(text), qPrintable(QStringLiteral("tests/arabic_gaps.txt lists the same string twice (line %1)").arg(lineNumber)));
+            listed.insert(text);
+        }
+
+        QStringList added, removed;
+        for (const QString& text : missing) if (!listed.contains(text)) added << text;
+        for (const QString& text : listed) if (!missing.contains(text)) removed << text;
+        added.sort();
+        removed.sort();
+        qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
+                << missing.size() << "static labels without a translation,"
+                << added.size() << "new," << removed.size() << "translated since the list was written";
+        // One line per failure, not one line per string: a CI annotation keeps only the first line of a
+        // message, so a list spread over several lines arrives empty - which is how two of these hid.
+        QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
+                     "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
+                     "tests/arabic_gaps.txt. Add the translation to the translations table of "
+                     "data/content.sqlite3, or list the string: %2")
+                     .arg(added.size()).arg(added.join(" ; "))));
+        QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
+                     "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
+                     "delete them from the file: %2")
+                     .arg(removed.size()).arg(removed.join(" ; "))));
+    }
+
+    /// Every catalog key with a placeholder must keep its arguments verbatim: a variable name or a
+    /// path that happens to be a catalog word ("light", "Notes") must never be rewritten.
+    void catalogPatternsKeepTheirArgumentsVerbatim() {
+        const QHash<QString, QString>& arabicCatalog = translationCatalog().arabic();
+        QVERIFY(!arabicCatalog.isEmpty());
+        auto& language = LanguageManager::instance();
+        if (!language.isArabic()) toggleLanguage();
+        QCOMPARE(language.language(), UiLanguage::Arabic);
+
+        // The sentinels are catalog words on purpose: the word-level fallback rewrites each of them.
+        const QStringList sentinels = {"Notes", "Result", "Mirror", "Screen", "Angle",
+                                      "Source", "Value", "Beam", "Summary", "Chapter"};
+        for (const QString& sentinel : sentinels)
+            QVERIFY2(language.text("zzz " + sentinel + " zzz") != "zzz " + sentinel + " zzz",
+                     qPrintable("sentinel " + sentinel + " is not one of the words the fallback rewrites"));
+
+        const QRegularExpression placeholder(QStringLiteral("%([1-9])"));
+        int checked = 0, skipped = 0;
+        for (auto it = arabicCatalog.constBegin(); it != arabicCatalog.constEnd(); ++it) {
+            const QString key = it.key();
+            const QString value = it.value();
+            if (!key.contains(placeholder)) continue;
+            QString sample;                                        // the string the sources produce
+            QHash<int, QString> arguments;
+            qsizetype copied = 0;
+            auto matches = placeholder.globalMatch(key);
+            while (matches.hasNext()) {
+                const QRegularExpressionMatch match = matches.next();
+                sample += key.mid(copied, match.capturedStart() - copied);
+                const int index = match.captured(1).toInt();
+                if (!arguments.contains(index)) arguments.insert(index, sentinels.at((index - 1) % sentinels.size()));
+                sample += arguments.value(index);
+                copied = match.capturedEnd();
+            }
+            sample += key.mid(copied);
+
+            QString used;
+            language.setLookupObserver([&used](Lookup kind, const QString& looked) {
+                if (kind != Lookup::Fallback) used = looked;
+            });
+            const QString translated = language.text(sample);
+            language.setLookupObserver(nullptr);
+            if (used != key) {
+                // A sample that is itself a catalog string in another case ("SAVED" + "Notes" is
+                // "Saved notes") is answered by the case-insensitive lookup before any pattern runs.
+                const bool shadowedByCase = !used.isEmpty() && used.toCaseFolded() == sample.toCaseFolded();
+                QVERIFY2(shadowedByCase, qPrintable(QStringLiteral("pattern %1 was resolved by %2").arg(key, used)));
+                ++skipped;
+                continue;
+            }
+
+            QString expected = value;
+            for (auto arg = arguments.cbegin(); arg != arguments.cend(); ++arg)
+                expected.replace(QLatin1Char('%') + QString::number(arg.key()), arg.value());
+            QCOMPARE(translated, expected);
+            ++checked;
+        }
+        QVERIFY2(checked > 100, qPrintable(QStringLiteral("only %1 pattern keys were checked").arg(checked)));
+        QVERIFY2(skipped <= 5, qPrintable(QStringLiteral("%1 pattern keys could not be exercised").arg(skipped)));
+        toggleLanguage();
+    }
+
+    /// The chapter filter is rebuilt on every search: its items must be shown in the language of
+    /// the moment and switch back with the rest of the interface.
+    void chapterFilterIsLocalized() {
+        goTo(m_app->solver);
+        QComboBox* chapter = nullptr;
+        for (QComboBox* combo : m_app->solver->findChildren<QComboBox*>())
+            if (combo->count() > 0 && combo->itemText(0).startsWith(QStringLiteral("All chapters"))) chapter = combo;
+        QVERIFY2(chapter, "the chapter filter was not found");
+        if (!LanguageManager::instance().isArabic()) toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
+        bool arabic = false;
+        for (int i = 0; i < chapter->count(); ++i)
+            if (chapter->itemText(i).startsWith(QStringLiteral("الحيود"))) arabic = true;   // "Diffraction (n)"
+        QVERIFY2(arabic, qPrintable("the chapter filter is not localized: " + chapter->itemText(chapter->count() - 1)));
+        toggleLanguage();
+        QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
+        bool english = false;
+        for (int i = 0; i < chapter->count(); ++i)
+            if (chapter->itemText(i).startsWith(QStringLiteral("Diffraction ("))) english = true;
+        QVERIFY2(english, "the chapter filter did not switch back to English");
+    }
+
+    /// Text the student wrote (variable names, values, paths, file names) is never passed through
+    /// the word-level fallback, whatever language the interface is in.
+    void userAuthoredTextIsNeverTranslated() {
+        auto& language = LanguageManager::instance();
+        if (!language.isArabic()) toggleLanguage();
+        QCOMPARE(language.language(), UiLanguage::Arabic);
+        QVERIFY(language.text("zzz Notes zzz") != "zzz Notes zzz");   // the fallback does rewrite this word
+
+        // ---- Equation Lab: what the student typed into the value and unit cells is theirs, even
+        //      when it is a word the catalog knows; the status column is the app's own text
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* source = lab->findChild<QPlainTextEdit*>(QStringLiteral("mdEditor"));
+        auto* table = lab->findChild<QTableWidget*>();
+        QVERIFY(source && table);
+        source->setPlainText("y = 2 * x");
+        QTest::qWait(400);
+        QApplication::processEvents();
+        QCOMPARE(table->rowCount(), 2);
+        const auto rowOf = [table](const QString& symbol) {
+            for (int r = 0; r < table->rowCount(); ++r) if (table->item(r, 0)->text() == symbol) return r;
+            return -1;
+        };
+        const int yRow = rowOf("y"), xRow = rowOf("x");
+        QVERIFY2(yRow >= 0 && xRow >= 0, "the parsed variables are not listed as typed");
+        table->item(yRow, 1)->setText("Notes");                       // a value the student typed
+        table->item(xRow, 2)->setText("Notes");                       // a unit the student typed
+        QTest::qWait(400);                                            // the page re-reads the table
+        QApplication::processEvents();
+        toggleLanguage();                                           // English ...
+        toggleLanguage();                                           // ... and Arabic again: the walk runs twice
+        QCOMPARE(language.language(), UiLanguage::Arabic);
+        QCOMPARE(table->item(yRow, 0)->text(), QStringLiteral("y"));
+        QCOMPARE(table->item(xRow, 0)->text(), QStringLiteral("x"));
+        QCOMPARE(table->item(yRow, 1)->text(), QStringLiteral("Notes"));
+        QCOMPARE(table->item(xRow, 2)->text(), QStringLiteral("Notes"));
+        QVERIFY2(table->item(yRow, 3)->text() != QStringLiteral("Computed"), "the status column is no longer translated");
+        QVERIFY2(table->item(xRow, 3)->text() != QStringLiteral("Known"), "the status column is no longer translated");
+
+        // ---- Equation Lab: a parse error that quotes what was typed
+        source->setPlainText("\\Notes");
+        QTest::qWait(400);
+        QApplication::processEvents();
+        QString parseError;
+        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("hint")))
+            if (label->text().contains("Notes")) parseError = label->text();
+        QVERIFY2(parseError.contains("\\Notes"), qPrintable("the error lost the typed command: " + parseError));
+        QVERIFY2(parseError != QStringLiteral(" Unsupported LaTeX command \\Notes"),
+                 "the error message itself is not translated");
+
+        // ---- Calculator: the error line and the history row keep the expression
+        goTo(m_app->calculator);
+        auto* calculator = m_app->calculator;
+        auto* input = calculator->findChild<QLineEdit*>(QStringLiteral("lcdInput"));
+        auto* status = calculator->findChild<QLabel*>(QStringLiteral("statusError"));
+        auto* history = calculator->findChild<QListWidget*>(QStringLiteral("calcHistory"));
+        QVERIFY(input && status && history);
+        input->setText("Notes + 1");
+        QTest::keyClick(input, Qt::Key_Return);
+        QApplication::processEvents();
+        QVERIFY2(status->text().contains("Notes"), qPrintable("the calculator error lost the expression: " + status->text()));
+        // The status is "Math error · Unknown variable 'Notes'": comparing the whole string against
+        // the bare evaluator message passes whatever the prefix says, which is how this assertion
+        // stood here while the message was entirely in English. What has to hold is that the
+        // explanation contains Arabic - and that the typed name survives the translation.
+        const auto spelledInArabic = [](const QString& text) {
+            for (const QChar ch : text)
+                if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
+            return false;
+        };
+        QVERIFY2(spelledInArabic(status->text()),
+                 qPrintable("the calculator error is not translated: " + status->text()));
+        QCOMPARE(history->count(), 1);
+        QVERIFY2(history->item(0)->text().contains("Notes + 1"), qPrintable("history row: " + history->item(0)->text()));
+        toggleLanguage();
+        toggleLanguage();
+        QVERIFY(history->item(0)->text().contains("Notes + 1"));
+
+        // ---- Status bar: a path goes through untouched, an interface sentence is translated
+        const QString path = QStringLiteral(" /tmp/Notes/light.txt");
+        QMetaObject::invokeMethod(&m_app->context(), "userMessage", Qt::DirectConnection, Q_ARG(QString, path));
+        QApplication::processEvents();
+        QCOMPARE(win().statusLeftText(), path);
+        QMetaObject::invokeMethod(&m_app->context(), "message", Qt::DirectConnection,
+                                  Q_ARG(QString, QStringLiteral("Nothing to export yet")));
+        QApplication::processEvents();
+        QVERIFY2(win().statusLeftText() != QStringLiteral("Nothing to export yet"), "the status bar stopped translating sentences");
+        QVERIFY2(win().statusLeftText().contains("Nothing") == false, "the status bar shows English");
+
+        // ---- Labels that end with a path or a file name are kept out of the walk
+        goTo(m_app->dashboard);
+        int pathLabels = 0;
+        for (auto* label : m_app->dashboard->findChildren<QLabel*>())
+            if (label->text().contains(m_app->context().sessionFile)) {
+                ++pathLabels;
+                QVERIFY2(label->property("i18nSkip").toBool(), "a label with the session path is not marked as user content");
+            }
+        QVERIFY(pathLabels > 0);
+        goTo(m_app->studyHub);
+        int fileLabels = 0;
+        for (auto* label : m_app->studyHub->findChildren<QLabel*>())
+            if (label->text().contains(QStringLiteral("user_data.sqlite3"))) {
+                ++fileLabels;
+                QVERIFY2(label->property("i18nSkip").toBool(), "the notes caption with the database name is not marked");
+            }
+        QVERIFY(fileLabels > 0);
+
+        // ---- The marking itself: marked items stay, unmarked items are translated
+        QWidget host;
+        auto* list = new QListWidget(&host);
+        auto* own = new QListWidgetItem("Notes", list);
+        auto* app = new QListWidgetItem("Notes", list);
+        LanguageManager::setUserContent(own);
+        auto* combo = new QComboBox(&host);
+        combo->addItem("Notes");
+        combo->addItem("Notes");
+        LanguageManager::setUserContent(combo, 0);
+        auto* tree = new QTreeWidget(&host);
+        tree->setColumnCount(2);
+        auto* node = new QTreeWidgetItem(tree);
+        node->setText(0, "Notes");
+        node->setText(1, "Notes");
+        LanguageManager::setUserContent(node, 0);
+        auto* cells = new QTableWidget(1, 2, &host);
+        cells->setItem(0, 0, new QTableWidgetItem("Notes"));
+        cells->setItem(0, 1, new QTableWidgetItem("Notes"));
+        LanguageManager::setUserContent(cells->item(0, 0));
+        auto* label = new QLabel("Notes", &host);
+        LanguageManager::setUserContent(label);
+        language.apply(&host);
+        QCOMPARE(own->text(), QStringLiteral("Notes"));
+        QVERIFY(app->text() != QStringLiteral("Notes"));
+        QCOMPARE(combo->itemText(0), QStringLiteral("Notes"));
+        QVERIFY(combo->itemText(1) != QStringLiteral("Notes"));
+        QCOMPARE(node->text(0), QStringLiteral("Notes"));
+        QVERIFY(node->text(1) != QStringLiteral("Notes"));
+        QCOMPARE(cells->item(0, 0)->text(), QStringLiteral("Notes"));
+        QVERIFY(cells->item(0, 1)->text() != QStringLiteral("Notes"));
+        QCOMPARE(label->text(), QStringLiteral("Notes"));
+
+        toggleLanguage();
+        QCOMPARE(language.language(), UiLanguage::English);
+    }
+
+private:
+    /// Switches to Arabic, visits every page, mode strip and menu, and records how each lookup resolved.
+    CatalogWalk walkInterfaceInArabic() {
+        CatalogWalk walk;
+        auto& language = LanguageManager::instance();
+        bool recording = true;
+        language.setLookupObserver([&](Lookup kind, const QString& key) {
+            if (!recording) return;
+            if (kind != Lookup::Fallback) { walk.usedKeys.insert(key); return; }
+            recording = false;                                    // text() below must not report itself
+            const bool translated = language.text(key) != key;
+            recording = true;
+            (translated ? walk.fallbackOnly : walk.untranslated).insert(key);
+        });
+        if (!language.isArabic()) toggleLanguage();
+        for (int i = 0; i < win().pageCount(); ++i) {
+            go(i);
+            for (QPushButton* tab : win().findChildren<QPushButton*>(QStringLiteral("modeTab")))
+                if (tab->isVisibleTo(&win()) && tab->isEnabled())
+                    QTest::mouseClick(tab, Qt::LeftButton, Qt::NoModifier, tab->rect().center());
+            QApplication::processEvents();
+            language.apply(&win());
+            QApplication::processEvents();
+            // The gallery shows one diagram at a time: visit every diagram and every view of it.
+            if (idx(m_app->diagrams) == i) {
+                auto* list = m_app->diagrams->findChild<QListWidget*>(QStringLiteral("diagramList"));
+                auto* variants = m_app->diagrams->findChild<QComboBox*>(QStringLiteral("diagramVariantSelector"));
+                for (int row = 0; list && row < list->count(); ++row) {
+                    list->setCurrentRow(row);
+                    QApplication::processEvents();
+                    for (int v = 0; variants && v < variants->count(); ++v) {
+                        variants->setCurrentIndex(v);
+                        QApplication::processEvents();
+                        language.apply(m_app->diagrams);
+                        QApplication::processEvents();
+                    }
+                }
+            }
+            // A combo box can change the labels around it: try every item, then put it back.
+            for (QComboBox* combo : win().page(i)->findChildren<QComboBox*>()) {
+                if (!combo->isVisibleTo(&win()) || combo->count() < 2) continue;
+                const int current = combo->currentIndex();
+                for (int item = 0; item < combo->count(); ++item) {
+                    if (item == current) continue;
+                    combo->setCurrentIndex(item);
+                    QApplication::processEvents();
+                    language.apply(win().page(i));
+                    QApplication::processEvents();
+                }
+                combo->setCurrentIndex(current);
+                QApplication::processEvents();
+            }
+            language.apply(&win());
+            QApplication::processEvents();
+        }
+        for (QMenu* menu : win().findChildren<QMenu*>()) language.apply(menu);
+        language.setLookupObserver(nullptr);
+        toggleLanguage();
+        return walk;
+    }
+
+
 };
 
 QTEST_MAIN(InteractionTest)

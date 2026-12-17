@@ -5,6 +5,7 @@
 #include "ReportDocument.h"
 #include "ExportService.h"
 #include "LanguageManager.h"
+#include "LatexRenderer.h"
 #include "RecentExportPanel.h"
 #include "ThemeManager.h"
 #include "ui_ReportPage.h"
@@ -26,6 +27,7 @@
 #include <QPalette>
 #include <QPainter>
 #include <QPen>
+#include <QPixmap>
 #include <QPrintDialog>
 #include <QPrinter>
 #include <QPushButton>
@@ -44,7 +46,9 @@ namespace phy104 {
 namespace {
 
 QString localized(const QString& source) {
-    return LanguageManager::instance().text(source);
+    // The notation rewrite happens after the lookup, on the way to the screen: the source string is
+    // the catalog key, so rewriting it first would drop the Arabic translation.
+    return LanguageManager::inverseNotation(LanguageManager::instance().text(source));
 }
 
 std::string localized(const std::string& source) {
@@ -64,6 +68,29 @@ QImage grabWidget(QWidget* widget) {
     painter.scale(scale, scale);
     widget->render(&painter);
     painter.end();
+    return image;
+}
+
+constexpr int kFormulaPixelSize = 14;                                   // matches the report's 10 pt body text
+constexpr qreal kFormulaScale = 2.0;                                     // rendered at 2x for print quality
+const QColor kFormulaInk("#076678");                                     // the light theme's formula colour, readable on paper
+
+/// A picture of the notes. The Notes preview reads `data:` URLs and resolves relative paths against the working
+/// directory, so the report does the same; anything else (a web address, a missing file) prints as its alt text.
+QImage loadNoteImage(const QString& source) {
+    if (source.startsWith(QLatin1String("data:"), Qt::CaseInsensitive)) {
+        const qsizetype comma = source.indexOf(',');
+        if (comma < 0) return {};
+        const QByteArray payload = source.mid(comma + 1).toLatin1();
+        const bool base64 = source.left(comma).contains(QLatin1String(";base64"), Qt::CaseInsensitive);
+        return QImage::fromData(base64 ? QByteArray::fromBase64(payload) : QByteArray::fromPercentEncoding(payload));
+    }
+    const QUrl url(source);
+    QString path = url.isLocalFile() ? url.toLocalFile() : source;
+    if (QFileInfo(path).isRelative()) path = QDir::current().absoluteFilePath(path);
+    QImage image;
+    if (!QFileInfo::exists(path) || !image.load(path)) return {};
+    image.setDevicePixelRatio(1.0);                                      // the report lays pictures out in pixels
     return image;
 }
 
@@ -137,6 +164,7 @@ ReportPage::ReportPage(AppContext* ctx, QWidget* parent)
             const QString dir = QFileDialog::getExistingDirectory(this, "Destination folder");
             if (!dir.isEmpty()) {
                 m_folder->insertItem(index, dir, dir);
+                LanguageManager::setUserContent(m_folder, index);   // a path the student chose, not a label
                 m_folder->setCurrentIndex(index);
             } else {
                 m_folder->setCurrentIndex(0);
@@ -229,7 +257,7 @@ ReportOptions ReportPage::options(int imageWidth) const {
 ReportContent ReportPage::collect(QMap<QString, QImage>& images) const {
     ReportContent content;
     content.notes = m_ctx->log.notes(); // Student-authored Markdown is intentionally never passed through i18n.
-    content.runs = m_ctx->log.runs();
+    content.runs.assign(m_ctx->log.runs().begin(), m_ctx->log.runs().end());
     for (RunRecord& run : content.runs) {
         run.experiment = localized(run.experiment);
         run.description = localized(run.description);
@@ -278,10 +306,46 @@ ReportContent ReportPage::collect(QMap<QString, QImage>& images) const {
     return content;
 }
 
+QString ReportPage::buildHtml(const ReportContent& content, const ReportOptions& o, QMap<QString, QImage>& images) const {
+    NoteResources notes;
+    QString html = QString::fromStdString(reportHtml(content, o, &notes));
+    if (notes.formulas.empty() && notes.imageSources.empty()) return html;
+
+    // The Notes preview turns $…$, $$…$$ and \(…\) into pictures of the LaTeX engine; the report prints the same pictures.
+    QFont font(ThemeManager::uiFont());
+    font.setFamilies(ThemeManager::uiFontFamilies());
+    font.setPixelSize(kFormulaPixelSize);
+    for (std::size_t i = 0; i < notes.formulas.size(); ++i) {
+        const QString tag = QString::fromStdString(notes.formulaTag(i));
+        const QString latex = LatexRenderer::fromPlainMath(QString::fromStdString(notes.formulas[i]));
+        QPixmap pixmap;
+        if (LatexRenderer::validate(latex)) pixmap = LatexRenderer::render(latex, font, kFormulaInk, kFormulaScale);
+        if (pixmap.isNull()) {                                            // a formula the engine rejects prints as written
+            html.replace(tag, QString::fromStdString(notes.formulaText(i)));
+            continue;
+        }
+        const QSizeF size = pixmap.deviceIndependentSize();
+        images.insert(QString::fromStdString(NoteResources::formulaKey(i)), pixmap.toImage());
+        html.replace(tag, QString::fromStdString(notes.formulaTag(i, qRound(size.width()), qRound(size.height()))));
+    }
+    for (std::size_t i = 0; i < notes.imageSources.size(); ++i) {
+        const QString tag = QString::fromStdString(notes.imageTag(i));
+        QImage image = loadNoteImage(QString::fromStdString(notes.imageSources[i]));
+        if (image.isNull()) {
+            html.replace(tag, QString::fromStdString(notes.imageText(i)));
+            continue;
+        }
+        if (image.width() > o.imageWidth) image = image.scaledToWidth(o.imageWidth, Qt::SmoothTransformation);
+        images.insert(QString::fromStdString(NoteResources::imageKey(i)), image);
+        html.replace(tag, QString::fromStdString(notes.imageTag(i, image.width(), image.height())));
+    }
+    return html;
+}
+
 void ReportPage::refreshPreview() {
     QMap<QString, QImage> images;
     const ReportContent content = collect(images);
-    m_html = QString::fromStdString(reportHtml(content, options(380)));       // preview column width
+    m_html = buildHtml(content, options(380), images);                        // preview column width
     m_sections = static_cast<int>(content.sections.size());
 
     QTextDocument* doc = m_preview->document();
@@ -321,6 +385,7 @@ bool ReportPage::renderTo(QPrinter& printer) {
     const qreal bodyHeight = page.height() - headerHeight - footerHeight;
     if (page.width() < 120 || bodyHeight < 120) return false;
 
+    const QString html = buildHtml(content, o, images);                       // notes formulas and pictures are rendered here
     QTextDocument doc;
     QFont bodyFont;
     bodyFont.setFamilies(ThemeManager::uiFontFamilies());
@@ -331,7 +396,7 @@ bool ReportPage::renderTo(QPrinter& printer) {
     for (auto it = images.cbegin(); it != images.cend(); ++it)
         doc.addResource(QTextDocument::ImageResource, QUrl(it.key()), it.value());
     QTextCursor cursor(&doc);
-    cursor.insertHtml(QString::fromStdString(reportHtml(content, o)));
+    cursor.insertHtml(html);
     const int pages = std::max(1, doc.pageCount());
 
     QPainter painter;
@@ -396,14 +461,14 @@ void ReportPage::savePdf() {
     printer.setPageOrientation(m_paper->current() == 1 ? QPageLayout::Landscape : QPageLayout::Portrait);
     printer.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
     if (!renderTo(printer)) {
-        emit m_ctx->message(QString(" ") + path);
+        emit m_ctx->userMessage(QString(" ") + path);
         return;
     }
 
     const ExportRecord rec = ExportService::makeRecord(
         path, "PDF report", "report", static_cast<int>(m_ctx->log.runs().size()), m_sections);
     m_ctx->recordExport(rec);
-    emit m_ctx->message(QString(" ") + QFileInfo(path).fileName());
+    emit m_ctx->userMessage(QString(" ") + QFileInfo(path).fileName());
     refreshRecent();
 }
 

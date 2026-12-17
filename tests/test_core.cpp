@@ -8,6 +8,7 @@
 #include "FieldIds.h"
 #include "FormulaManager.h"
 #include "NumberFormat.h"
+#include "ParseDepth.h"
 #include "SessionLog.h"
 #include "WaveExperiments.h"
 #include "ReportDocument.h"
@@ -16,12 +17,21 @@
 #include "MathCalculator.h"
 #include "PhysicsCalculator.h"
 #include "SolverEngine.h"
+#include "EquationSolver.h"
+#include <chrono>
 #include "Spectrum.h"
 #include "ThickLens.h"
+#include "SphericalRefraction.h"
 #include "Uncertainty.h"
+#include "Units.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <iostream>
+#include <limits>
+#include <numbers>
+#include <stdexcept>
 
 using namespace phy104;
 
@@ -29,6 +39,10 @@ static int g_failures = 0;
 #define CHECK(cond) do { if (!(cond)) { ++g_failures; \
     std::cerr << "FAIL line " << __LINE__ << ": " #cond "\n"; } } while (0)
 static bool near(double a, double b, double tol = 1e-4) { return std::fabs(a - b) < tol; }
+static bool noticeHas(const ModelReport& r, const std::string& text) {
+    for (const auto& n : r.report.notices) if (n.body.find(text) != std::string::npos) return true;
+    return false;
+}
 
 // ---------- fakes ----------
 struct FakeFormulas : IFormulaRepository {
@@ -61,6 +75,140 @@ struct FakeConstants : IConstantsRepository {
 using Inputs = std::map<std::string, std::string>;
 
 int main() {
+    // Paraxial spherical interface: worked examples, limits and invalid inputs.
+    {
+        namespace SR = SphericalRefraction;
+        SR::Input in;
+        auto result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image);
+        CHECK(near(result.power, 5.0) && near(result.imageDistance, 0.9) && near(result.magnification, -2.0));
+        in.objectDistance = 0.2;
+        CHECK(SR::analyse(in).status == SR::Status::AtInfinity);
+        in.objectDistance = 0.2 * (1.0 + 1e-10);
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && result.imageDistance > 0.0 && std::isfinite(result.imageDistance));
+        in.objectDistance = 0.18;
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, -2.7));
+        CHECK(result.magnification > 0.0);
+        in.objectDistance = 0.22;
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, 3.3));
+        CHECK(result.magnification < 0.0);
+        in = {1.333, 1.0, 1e12, 1.0};
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, -1.0 / 1.333, 1e-9));
+        CHECK(near(result.magnification, 1.0, 1e-9));
+        in = {1.0, 1.0, 0.1, 0.3};
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, -0.3) && near(result.magnification, 1.0));
+        in = {1.0, 1.5, 0.1, -0.3}; // virtual object
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.imageDistance, 0.18));
+        in = {1.0, 1.5, -0.1, 0.3}; // diverging surface
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image && near(result.power, -5.0) && near(result.imageDistance, -0.18));
+        CHECK(result.magnification > 0.0);
+        for (double bad : {0.0, -1.0, std::numeric_limits<double>::infinity(),
+                           std::numeric_limits<double>::quiet_NaN()}) {
+            in = {}; in.incidentIndex = bad;
+            CHECK(SR::analyse(in).status == SR::Status::InvalidInput);
+            in = {}; in.transmittedIndex = bad;
+            CHECK(SR::analyse(in).status == SR::Status::InvalidInput);
+        }
+        for (double bad : {0.0, std::numeric_limits<double>::infinity(),
+                           std::numeric_limits<double>::quiet_NaN()}) {
+            in = {}; in.radius = bad;
+            CHECK(SR::analyse(in).status == SR::Status::InvalidInput);
+            in = {}; in.objectDistance = bad;
+            CHECK(SR::analyse(in).status == SR::Status::InvalidInput);
+        }
+        in = {}; in.radius = std::numeric_limits<double>::denorm_min();
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::OutOfRange);
+        CHECK(std::isfinite(result.power) && std::isfinite(result.imageDistance) && std::isfinite(result.magnification));
+
+        in = {};
+        const Report good = ExperimentReports::sphericalRefraction(in);
+        CHECK(good.valid && !good.paused && good.headline == "s′ = 0.9 m");
+        CHECK(good.parameters.size() == 4 && good.registers.size() == 1);
+        CHECK(good.registers[0].extraLines[1] == "Real · inverted");
+        ReportContent content;
+        ReportSection section;
+        section.title = "Spherical refraction";
+        section.headline = good.headline;
+        section.parameters = good.parameters;
+        section.registers = good.registers;
+        content.sections.push_back(section);
+        const std::string html = reportHtml(content, {});
+        CHECK(html.find("Spherical refraction") != std::string::npos);
+        CHECK(html.find("0.9 m") != std::string::npos && html.find("5 D") != std::string::npos);
+        const auto segments = ExperimentReports::sphericalRefractionSweep(in, 0.1, 0.3, 100);
+        CHECK(segments.size() == 2);
+        CHECK(segments[0].rows.back()[1] < 0 && segments[1].rows.front()[1] > 0);
+        for (const auto& segment : segments) {
+            CHECK(!segment.rows.empty());
+            for (const auto& row : segment.rows)
+                CHECK(row.size() == 3 && std::isfinite(row[0]) && std::isfinite(row[1]) && std::isfinite(row[2]));
+            const std::string csv = DataExport::toCsv(segment);
+            CHECK(csv.find("Object distance s (m)") != std::string::npos);
+            CHECK(csv.find("Image distance") != std::string::npos);
+        }
+        const auto exported = ExperimentReports::sphericalRefractionExport(in, 0.1, 0.3, 100);
+        CHECK(exported.rows.size() == 100 && exported.headers.size() == 4);
+        CHECK(exported.rows.front()[3] == 1.0 && exported.rows.back()[3] == 2.0);
+        const std::string exportCsv = DataExport::toCsv(exported);
+        CHECK(exportCsv.find("n₁ = 1") != std::string::npos && exportCsv.find("n₂ = 1.5") != std::string::npos);
+        CHECK(exportCsv.find("R = 0.1 m") != std::string::npos && exportCsv.find("Segment") != std::string::npos);
+        SessionLog sphericalLog;
+        sphericalLog.setSnapshot({"Spherical Surface Refraction", good.parameters, good.registers, good.headline, exported, ""});
+        const auto workbook = DataExport::buildWorkbook(sphericalLog, exported, {});
+        const std::string workbookXml(workbook.begin(), workbook.end());
+        CHECK(workbookXml.find("Magnification m") != std::string::npos);
+        CHECK(workbookXml.find("Real · inverted") != std::string::npos);
+        CHECK(workbookXml.find("m = −n₁s′/(n₂s)") != std::string::npos);
+        CHECK(ExperimentReports::sphericalRefractionExport(in, 0.0, 0.0).rows.empty());
+        const auto onPole = ExperimentReports::sphericalRefractionSweep(in, 0.1, 0.3, 101);
+        CHECK(onPole.size() == 2);
+        const auto noPole = ExperimentReports::sphericalRefractionSweep(in, -1.0, -0.1, 21);
+        CHECK(noPole.size() == 1 && noPole[0].rows.size() == 21);
+        CHECK(ExperimentReports::sphericalRefractionSweep(in, -1.0, 1.0).empty());
+        CHECK(ExperimentReports::sphericalRefractionSweep(in, 0.1, 0.3, 1).empty());
+        CHECK(ExperimentReports::sphericalRefractionSweep(in, 0.1, 0.3, 10002).empty());
+        in.objectDistance = 0.18;
+        const Report virtualImage = ExperimentReports::sphericalRefraction(in);
+        CHECK(virtualImage.valid && virtualImage.registers[0].extraLines[1] == "Virtual · upright");
+        in.objectDistance = 0.2;
+        const Report focal = ExperimentReports::sphericalRefraction(in);
+        CHECK(focal.valid && !focal.paused && focal.registers[0].resultValue == "At infinity");
+        ReportContext ctx{&good, "RUN 001"};
+        in = {}; in.radius = 0.0;
+        const Report invalid = ExperimentReports::sphericalRefraction(in, ctx);
+        CHECK(!invalid.valid && invalid.paused && invalid.errorCode == "E_INPUT_RANGE");
+        CHECK(invalid.issues.size() == 1 && invalid.issues[0].field == FieldIds::radiusOfCurvature);
+        CHECK(invalid.headline == good.headline && invalid.registers.size() == 2);
+        const auto hasIssue = [](const Report& report, const char* field) {
+            return report.paused && std::any_of(report.issues.begin(), report.issues.end(),
+                [field](const FieldIssue& issue) { return issue.field == field; });
+        };
+        for (double bad : {0.0, -1.0, std::numeric_limits<double>::infinity(),
+                           std::numeric_limits<double>::quiet_NaN()}) {
+            in = {}; in.incidentIndex = bad;
+            CHECK(hasIssue(ExperimentReports::sphericalRefraction(in), FieldIds::refractiveIndex1));
+            in = {}; in.transmittedIndex = bad;
+            CHECK(hasIssue(ExperimentReports::sphericalRefraction(in), FieldIds::refractiveIndex2));
+        }
+        for (double bad : {0.0, std::numeric_limits<double>::infinity(),
+                           std::numeric_limits<double>::quiet_NaN()}) {
+            in = {}; in.radius = bad;
+            CHECK(hasIssue(ExperimentReports::sphericalRefraction(in), FieldIds::radiusOfCurvature));
+            in = {}; in.objectDistance = bad;
+            CHECK(hasIssue(ExperimentReports::sphericalRefraction(in), FieldIds::objectDistance));
+        }
+        in = {}; in.radius = std::numeric_limits<double>::denorm_min();
+        const Report overflow = ExperimentReports::sphericalRefraction(in, ctx);
+        CHECK(overflow.paused && overflow.errorCode == "E_NUMERIC_RANGE" && overflow.headline == good.headline);
+    }
     // ---------- evaluator: dynamic input ----------
     CHECK(near(ExpressionEvaluator::evaluate("1+1+1+2-4/24"), 4.833333, 1e-5));   // long chain
     CHECK(near(ExpressionEvaluator::evaluate("2+3*4"), 14));
@@ -79,6 +227,58 @@ int main() {
     CHECK(near(ExpressionEvaluator::evaluate("3e8"), 3e8, 1));
     CHECK(near(ExpressionEvaluator::evaluate("550*nm"), 5.5e-7, 1e-12));
     CHECK(near(ExpressionEvaluator::evaluate("n*2", {{"n", 1.5}}), 3));
+
+    // ---------- opt-in derivatives for numerical root polishing ----------
+    {
+        const double x = 0.7, h = 5e-5;
+        const VariableMap vars{{"x", x}}, left{{"x", x - h}}, right{{"x", x + h}};
+        for (const char* expression : {
+                 "sin(x)", "cos(x)", "tan(x)", "sec(x)", "csc(x)", "cot(x)",
+                 "asin(x)", "acos(x)", "atan(x)", "sqrt(x)", "abs(x)", "(-x)^2",
+                 "ln(x)", "log(x)", "sinh(x)", "cosh(x)", "tanh(x)", "exp(x)",
+                 "x^2", "2^x", "x^x", "x^(x^2)", "2^(x^2)",
+                 "exp(x)/(1+x^2)+sqrt(x)+ln(x)+atan(x)"}) {
+            const auto d = ExpressionEvaluator::evaluateWithDerivatives(expression, vars, "x");
+            const double f = ExpressionEvaluator::evaluate(expression, vars);
+            const double fl = ExpressionEvaluator::evaluate(expression, left);
+            const double fr = ExpressionEvaluator::evaluate(expression, right);
+            const double first = (fr - fl) / (2.0 * h);
+            const double second = (fr - 2.0 * f + fl) / (h * h);
+            CHECK(d.value == f);                    // the opt-in path must not change evaluation
+            CHECK(near(d.first, first, 2e-7 * std::max(1.0, std::fabs(first))));
+            CHECK(near(d.second, second, 2e-5 * std::max(1.0, std::fabs(second))));
+            CHECK(std::isfinite(d.roundoff) && d.roundoff >= 0.0 && d.roundoff < 1e-12);
+        }
+        // Exponents with their own non-zero second derivative need the full b'' term, not b'.
+        const auto power = ExpressionEvaluator::evaluateWithDerivatives("2^(x^2)", vars, "x");
+        const double log2 = std::log(2.0), powerValue = std::pow(2.0, x * x);
+        CHECK(near(power.first, powerValue * 2.0 * x * log2, 1e-14));
+        CHECK(near(power.second, powerValue * ((2.0 * x * log2) * (2.0 * x * log2) + 2.0 * log2), 1e-14));
+        const auto zeroth = ExpressionEvaluator::evaluateWithDerivatives("x^0", {{"x", 1e-300}}, "x");
+        CHECK(zeroth.value == 1.0 && zeroth.first == 0.0 && zeroth.second == 0.0 &&
+              std::isfinite(zeroth.roundoff));
+
+        // Exact degree-mode values keep their non-zero slopes (sin(180 deg) is zero, its slope is not).
+        const double radiansPerDegree = std::numbers::pi / 180.0;
+        const auto sin180 = ExpressionEvaluator::evaluateWithDerivatives("sin(x)", {{"x", 180.0}}, "x",
+                                                                        AngleUnit::Degrees);
+        CHECK(sin180.value == 0.0 && near(sin180.first, -radiansPerDegree, 1e-16) && sin180.second == 0.0);
+        const auto cos90 = ExpressionEvaluator::evaluateWithDerivatives("cos(x)", {{"x", 90.0}}, "x",
+                                                                       AngleUnit::Degrees);
+        CHECK(cos90.value == 0.0 && near(cos90.first, -radiansPerDegree, 1e-16) && cos90.second == 0.0);
+        const auto asinDegrees = ExpressionEvaluator::evaluateWithDerivatives("asin(x)", {{"x", 0.5}}, "x",
+                                                                             AngleUnit::Degrees);
+        CHECK(near(asinDegrees.value, 30.0, 1e-14));
+        CHECK(near(asinDegrees.first, (1.0 / radiansPerDegree) / std::sqrt(0.75), 1e-12));
+
+        // Exact step inputs carry no invented uncertainty; an uncertain input at a jump does.
+        for (const char* expression : {"floor(x)", "ceil(x)", "round(x)", "sgn(x)"}) {
+            const auto step = ExpressionEvaluator::evaluateWithDerivatives(expression, {{"x", 1.0}}, "x");
+            CHECK(step.first == 0.0 && step.second == 0.0 && step.roundoff == 0.0);
+        }
+        CHECK(ExpressionEvaluator::evaluateWithDerivatives("floor(x/3)", {{"x", 3.0}}, "x").roundoff >= 1.0);
+        CHECK(!std::isfinite(ExpressionEvaluator::evaluateWithDerivatives("sqrt(x)", {{"x", 0.0}}, "x").roundoff));
+    }
     for (const char* bad : {"2+", "(3", "5/0", "foo(2)", "2 3", "", "x+1"}) {
         bool threw = false;
         try { ExpressionEvaluator::evaluate(bad); } catch (const std::exception&) { threw = true; }
@@ -86,6 +286,96 @@ int main() {
     }
     CHECK((ExpressionEvaluator::identifiers("na*sin(thetaa)=nb*sin(thetab)+2e3*pi") ==
            std::vector<std::string>{"na", "thetaa", "nb", "thetab"}));
+
+    // ---------- identifier scan: the same tokens the parser sees ----------
+    {
+        using Ids = std::vector<std::string>;
+        // names evaluate() resolves on its own are not variables: the unit suffixes and the constants
+        CHECK(ExpressionEvaluator::identifiers("550*nm + 2*mm + 3*um + 4*cm + 5*km + e*pi + 2e3") == Ids{});
+        CHECK(ExpressionEvaluator::isBuiltInName("nm") && ExpressionEvaluator::isBuiltInName("pi"));
+        CHECK(!ExpressionEvaluator::isBuiltInName("na") && !ExpressionEvaluator::isBuiltInName("sin"));
+        // the number scanner stops where strtod stops: "2n" is 2 followed by n, "2e3" is one number
+        CHECK((ExpressionEvaluator::identifiers("2n + 3e3*m") == Ids{"n", "m"}));
+        // a name followed by "(" is a call whatever it is called (the parser answers "Unknown function")
+        CHECK((ExpressionEvaluator::identifiers("sin(x) + foo(y) + z (w)") == Ids{"x", "y", "w"}));
+        // normalize() runs first, as in evaluate(): √x is sqrt(x), π is pi
+        CHECK(ExpressionEvaluator::identifiers("√x + 2π") == Ids{"x"});
+        CHECK((ExpressionEvaluator::identifiers("b + a + b") == Ids{"b", "a"}));   // first appearance, once each
+
+        // the scan may only report names the evaluator cannot resolve itself: supplying them as
+        // variables must not change the result
+        const auto sameWithoutVariables = [](const char* expr) {
+            VariableMap vars;
+            for (const auto& id : ExpressionEvaluator::identifiers(expr)) vars[id] = 0.7;
+            try { return near(ExpressionEvaluator::evaluate(expr, vars), ExpressionEvaluator::evaluate(expr), 1e-12); }
+            catch (const std::exception&) { return false; }
+        };
+        for (const char* expr : {"550*nm", "2e3", "e*pi", "sin(30)", "2*π", "1.5e-3*mm", "0x1p3*cm"})
+            CHECK(sameWithoutVariables(expr));
+        // and an expression that reports a variable cannot be evaluated without it
+        const auto errorOf = [](const char* expr) {
+            try { ExpressionEvaluator::evaluate(expr); } catch (const std::exception& e) { return std::string(e.what()); }
+            return std::string();
+        };
+        for (const char* expr : {"x*nm", "2n", "sin(y)+z", "foo(y)", "a+b"})
+            CHECK(!ExpressionEvaluator::identifiers(expr).empty() && !errorOf(expr).empty());
+        CHECK(errorOf("x*nm") == "Unknown variable 'x'");           // the unit suffix is not the missing name
+        CHECK(errorOf("z (2)") == "Unknown function 'z'");         // a call is a call even with a space
+        CHECK(errorOf("2n") == "Unexpected character 'n'");        // what the scan reports for "2n"
+
+        // SolverEngine::substitute shares the tokenizer
+        const std::map<std::string, std::string> shown{{"n", "1.5"}, {"x", "2"}};
+        CHECK(SolverEngine::substitute("2n*sin(x)", shown) == "21.5*sin(2)");     // "2n" is 2 then n
+        CHECK(SolverEngine::substitute("3e8*x + nm", shown) == "3e8*2 + nm");      // 3e8 is one number, nm stays
+        CHECK(SolverEngine::substitute("x (y)", shown) == "x (y)");                // a call is left alone
+    }
+
+    // ---------- parsers: nesting cap (deep input used to overflow the stack and kill the process) ----------
+    {
+        const auto repeat = [](std::size_t n, const std::string& unit, const std::string& core, const std::string& tail) {
+            std::string text;
+            text.reserve(n * (unit.size() + tail.size()) + core.size());
+            for (std::size_t i = 0; i < n; ++i) text += unit;
+            text += core;
+            for (std::size_t i = 0; i < n; ++i) text += tail;
+            return text;
+        };
+        // true when fn() reports the nesting cap, with the limit in the message
+        const auto depthError = [](const char* what, auto&& fn) {
+            try { fn(); } catch (const std::runtime_error& e) {
+                return std::string(e.what()) == std::string(what) + " is nested too deeply (limit " +
+                                             std::to_string(kMaxParseDepth) + ")";
+            }
+            return false;
+        };
+        const std::size_t huge = 100000;                       // the input that used to segfault
+        CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "(", "1", ")")); }));
+        CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "sin(", "0", ")")); }));
+        CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "-", "1", "")); }));
+        CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(huge, "2^", "2", "")); }));
+        CHECK(depthError("Expression", [&] {
+            ExpressionEvaluator::evaluateWithDerivatives(repeat(huge, "sin(", "x", ")"), {{"x", 0.5}}, "x");
+        }));
+        // the cap itself: one call plus kMaxParseDepth - 1 parentheses is the deepest accepted input
+        CHECK(near(ExpressionEvaluator::evaluate(repeat(kMaxParseDepth - 1, "(", "1", ")")), 1.0, 1e-12));
+        CHECK(depthError("Expression", [&] { ExpressionEvaluator::evaluate(repeat(kMaxParseDepth, "(", "1", ")")); }));
+        CHECK(near(ExpressionEvaluator::evaluate("2*(3+4)^2"), 98));   // ordinary expressions are unaffected
+
+        CHECK(depthError("LaTeX", [&] { EquationText::latexToExpression(repeat(huge, "{", "x", "}")); }));
+        CHECK(depthError("LaTeX", [&] { EquationText::latexToExpression(repeat(huge, "\\frac{1}{", "x", "}")); }));
+        CHECK(depthError("LaTeX", [&] { EquationText::latexToExpression(repeat(huge, "\\sin(", "x", ")")); }));   // sub-parser path
+        CHECK(EquationText::latexToExpression(repeat(kMaxParseDepth - 1, "{", "x", "}")) ==
+              repeat(kMaxParseDepth - 1, "(", "x", ")"));
+        CHECK(depthError("LaTeX", [&] { EquationText::latexToExpression(repeat(kMaxParseDepth, "{", "x", "}")); }));
+
+        CHECK(depthError("Expression", [&] { EquationText::expressionToLatex(repeat(huge, "(", "x", ")")); }));
+        CHECK(depthError("Expression", [&] { EquationText::expressionToLatex(repeat(huge, "-", "x", "")); }));
+        CHECK(depthError("Expression", [&] { EquationText::expressionToLatex(repeat(huge, "x^", "2", "")); }));
+        CHECK(EquationText::expressionToLatex(repeat(kMaxParseDepth - 1, "(", "x", ")")) ==
+              repeat(kMaxParseDepth - 1, "\\left(", "x", "\\right)"));
+        CHECK(depthError("Expression", [&] { EquationText::expressionToLatex(repeat(kMaxParseDepth, "(", "x", ")")); }));
+        CHECK(EquationText::expressionToLatex("n1*sin(theta1)") == "n_{1} \\sin\\left(\\theta_{1}\\right)");
+    }
 
     // ---------- formula engine ----------
     FakeConstants constants;
@@ -101,6 +391,26 @@ int main() {
     }
     CHECK(badReported);      // syntax error in an equation is reported
     CHECK(ghostReported);    // variable missing from the dictionary is reported
+
+    // The two are reported together but are not the same problem, and only one of them stops a
+    // formula working: 'bad' does not parse, 'ghostvar' merely has no row in the dictionary and gets
+    // a variable created for it. Start-up used to show both in one modal dialog, so a contributor
+    // who mistyped an id saw a warning box on every launch.
+    CHECK(engine.hasBrokenFormulas());                            // 'bad' is here...
+    {
+        // The same eight formulas without the unparseable one: only 'ghostvar' remains, so there is
+        // a warning but nothing broken, which is the case that used to raise the dialog.
+        struct NoBadFormulas : IFormulaRepository {
+            std::vector<Formula> loadAll() const override {
+                std::vector<Formula> all = FakeFormulas{}.loadAll();
+                std::erase_if(all, [](const Formula& f) { return f.id == "bad"; });
+                return all;
+            }
+        };
+        FormulaEngine clean(std::make_unique<NoBadFormulas>(), FakeVariables{}, constants);
+        CHECK(!clean.hasBrokenFormulas());                        // ...and nothing else is
+        CHECK(!clean.warnings().empty());                         // the ghost is still reported
+    }
 
     // ---------- solver ----------
     SolverEngine solver(constants.loadAll());
@@ -125,6 +435,10 @@ int main() {
     auto fr = solver.solve(*engine.findById("fringe"),                       // direct substitution + units
                            {{"deltaY",""},{"lambda","550*nm"},{"R","2"},{"d","0.5*mm"}});
     CHECK(fr.ok && near(fr.value, 0.0022, 1e-9));
+    // Expressions such as 550*nm evaluate to metres; a plain value is already in the field's unit.
+    const auto frInMetres = solver.solve(*engine.findById("fringe"),
+                                        {{"deltaY",""},{"lambda","0.00000055"},{"R","2"},{"d","0.0005"}});
+    CHECK(frInMetres.ok && fr.ok && near(frInMetres.value, fr.value, 1e-12));
 
     const Formula& lens = *engine.findById("lens");
     auto sp = solver.solve(lens, {{"s","30"},{"sp",""},{"f","10"}});
@@ -144,6 +458,79 @@ int main() {
     CHECK(!solver.solve(snell, {{"na","1"},{"thetaa","30"},{"nb","1.5"},{"thetab","10"}}).ok);
     CHECK(!solver.solve(snell, {{"na",""},{"thetaa",""},{"nb","1.5"},{"thetab","10"}}).ok);
     CHECK(!solver.solve(snell, {{"na","abc"},{"thetaa","30"},{"nb","1.5"},{"thetab",""}}).ok);
+
+    // ---------- solver display units: inputs, outputs and the steps all use the same conversion ----------
+    {
+        // Direct substitution: the same fringe spacing written in four display units. Before unit
+        // selection only the `550*nm` expression above worked; the unit chip itself converted nothing.
+        const auto frMm = solver.solve(*engine.findById("fringe"),
+            {{"deltaY",""},{"lambda","550"},{"R","200"},{"d","0.5"}},
+            {{"deltaY","mm"},{"lambda","nm"},{"R","cm"},{"d","mm"}});
+        CHECK(frMm.ok && near(frMm.value, 2.2, 1e-9) && frMm.unit == "mm");
+        CHECK(frMm.answerLatex.find("\\text{mm}") != std::string::npos);
+        CHECK(frMm.steps.size() > 1 && frMm.steps[1].find("550 nm = ") != std::string::npos);
+
+        // Numerical root finding works in SI too, then scales the root back to the selected unit.
+        const auto spCm = solver.solve(lens, {{"s","30"},{"sp",""},{"f","10"}},
+                                       {{"s","cm"},{"sp","cm"},{"f","cm"}});
+        CHECK(spCm.ok && near(spCm.value, 15.0, 1e-6) && spCm.unit == "cm");
+        const auto fCm = solver.solve(lens, {{"s","30"},{"sp","15"},{"f",""}},
+                                      {{"s","cm"},{"sp","cm"},{"f","cm"}});
+        CHECK(fCm.ok && near(fCm.value, 10.0, 1e-6));
+
+        // The search domain belongs to the declared quantity, not to its display unit. Snell's law
+        // still searches angles when the answer is shown in radians and still drops the obtuse mirror.
+        const auto snellRad = solver.solve(snell,
+            {{"na","1"},{"thetaa","30"},{"nb","1.5"},{"thetab",""}}, {{"thetab","rad"}});
+        CHECK(snellRad.ok && near(snellRad.value, std::asin(0.5 / 1.5), 1e-6) && snellRad.unit == "rad");
+        CHECK(snellRad.otherSolutions.empty());
+        const auto snellDeg = solver.solve(snell,
+            {{"na","1"},{"thetaa","pi/6"},{"nb","1.5"},{"thetab",""}}, {{"thetaa","rad"},{"thetab","deg"}});
+        CHECK(snellDeg.ok && near(snellDeg.value, 19.4712, 1e-3));
+
+        // A formula-level degree override can likewise be displayed in radians, and a prefixed
+        // compound intensity converts on both the known and unknown sides.
+        const auto malusMw = solver.solve(*engine.findById("malus"),
+            {{"I",""},{"Imax","100"},{"phi","pi/3"}},
+            {{"I","mW/m2"},{"Imax","mW/m2"},{"phi","rad"}});
+        CHECK(malusMw.ok && near(malusMw.value, 25.0, 1e-6) && malusMw.unit == "mW/m2");
+
+        // D stays out of the general unit table because it can mean debye. For the variable that
+        // declares optical power in D, and only there, the solver's optics context makes it a dioptre.
+        Formula power;
+        power.id = power.name = "power";
+        power.equation = "P=1/f_lens";
+        Variable p; p.id = p.display = p.name = "P"; p.unit = "D";
+        Variable focal; focal.id = focal.display = focal.name = "f_lens"; focal.unit = "m";
+        power.variables = {p, focal};
+        const auto dioptres = solver.solve(power, {{"P",""},{"f_lens","0.4"}});
+        CHECK(dioptres.ok && near(dioptres.value, 2.5, 1e-9) && dioptres.unit == "D");
+        const auto inverseCm = solver.solve(power, {{"P",""},{"f_lens","0.4"}}, {{"P","1/cm"}});
+        CHECK(inverseCm.ok && near(inverseCm.value, 0.025, 1e-9));
+        const auto focalCm = solver.solve(power, {{"P","0.025"},{"f_lens",""}},
+                                          {{"P","1/cm"},{"f_lens","cm"}});
+        CHECK(focalCm.ok && near(focalCm.value, 40.0, 1e-6));
+        CHECK(focalCm.steps.size() > 1 && focalCm.steps[1].find("0.025 1/cm = 2.5 1/m") != std::string::npos);
+
+        Formula grating;
+        grating.id = grating.name = "grating";
+        grating.equation = "d=1/N";
+        Variable separation; separation.id = separation.display = separation.name = "d"; separation.unit = "m";
+        Variable density; density.id = density.display = density.name = "N"; density.unit = "1/m";
+        grating.variables = {separation, density};
+        const auto spacingUm = solver.solve(grating, {{"d",""},{"N","600"}},
+                                            {{"d","µm"},{"N","1/mm"}});
+        CHECK(spacingUm.ok && near(spacingUm.value, 1.0 / 0.6, 1e-6));
+        const auto wrongContext = solver.solve(grating, {{"d",""},{"N","2.5"}}, {{"N","D"}});
+        CHECK(!wrongContext.ok && wrongContext.error == "Invalid unit 'D' for N");
+
+        // A recognized unit from another dimension is just as invalid as an unknown spelling: the
+        // public API must not turn a caller mistake into a numerically plausible answer.
+        const auto wrongDimension = solver.solve(lens, {{"s","30"},{"sp",""},{"f","10"}}, {{"s","s"}});
+        CHECK(!wrongDimension.ok && !wrongDimension.physical && wrongDimension.error == "Invalid unit 's' for s");
+        const auto badOutputUnit = solver.solve(lens, {{"s","30"},{"sp",""},{"f","10"}}, {{"sp","furlong"}});
+        CHECK(!badOutputUnit.ok && badOutputUnit.error == "Invalid unit 'furlong' for sp");
+    }
 
     // ---------- physics calculator ----------
     namespace PC = PhysicsCalculator;
@@ -178,7 +565,46 @@ int main() {
     CHECK(ExpressionEvaluator::evaluate("cos(360)", {}, D::Degrees) == 1.0);
     CHECK(near(ExpressionEvaluator::evaluate("asin(0.5)", {}, D::Degrees), 30.0, 1e-9));
     CHECK(near(ExpressionEvaluator::evaluate("atan(1)", {}, D::Degrees), 45.0, 1e-9));
-    CHECK(!std::isfinite(ExpressionEvaluator::evaluate("tan(90)", {}, D::Degrees)));
+
+    // ---------- function domain guards: a pole, an argument outside the domain or an overflow throws ----------
+    {
+        const auto errorOf = [](const char* expr, AngleUnit unit = D::Radians, const VariableMap& vars = {}) {
+            try { ExpressionEvaluator::evaluate(expr, vars, unit); } catch (const std::exception& e) { return std::string(e.what()); }
+            return std::string();
+        };
+        // tan(90°) used to answer NaN; every odd multiple of 90° is the same pole
+        CHECK(errorOf("tan(90)", D::Degrees) == "tan is undefined (division by zero)");
+        CHECK(errorOf("tan(-90)", D::Degrees) == "tan is undefined (division by zero)");
+        CHECK(errorOf("tan(270)", D::Degrees) == "tan is undefined (division by zero)");
+        CHECK(errorOf("tan(450)", D::Degrees) == "tan is undefined (division by zero)");
+        CHECK(ExpressionEvaluator::evaluate("tan(0)", {}, D::Degrees) == 0.0);
+        CHECK(ExpressionEvaluator::evaluate("tan(180)", {}, D::Degrees) == 0.0);
+        CHECK(near(ExpressionEvaluator::evaluate("tan(45)", {}, D::Degrees), 1.0, 1e-12));
+        // cot in degrees is cos/sin: 0 at 90° (it used to be 1/tan(90°) = NaN), undefined at 0° and 180°
+        CHECK(ExpressionEvaluator::evaluate("cot(90)", {}, D::Degrees) == 0.0);
+        CHECK(ExpressionEvaluator::evaluate("cot(270)", {}, D::Degrees) == 0.0);
+        CHECK(near(ExpressionEvaluator::evaluate("cot(45)", {}, D::Degrees), 1.0, 1e-12));
+        CHECK(near(ExpressionEvaluator::evaluate("cot(135)", {}, D::Degrees), -1.0, 1e-12));
+        CHECK(errorOf("cot(0)", D::Degrees) == "cot is undefined (division by zero)");
+        CHECK(errorOf("cot(180)", D::Degrees) == "cot is undefined (division by zero)");
+        CHECK(errorOf("cot(0)") == "cot is undefined (division by zero)");
+        // no function hands back a NaN or an infinity
+        const VariableMap infinite{{"x", std::numeric_limits<double>::infinity()}};
+        const VariableMap notANumber{{"x", std::numeric_limits<double>::quiet_NaN()}};
+        for (const char* fn : {"sin", "cos", "tan", "floor", "ceil", "round"}) {
+            const std::string name = fn;
+            CHECK(errorOf((name + "(x)").c_str(), D::Radians, infinite) == name + " is not finite for this argument");
+            CHECK(errorOf((name + "(x)").c_str(), D::Degrees, notANumber) == name + " is not finite for this argument");
+        }
+        CHECK(errorOf("exp(1000)") == "exp is not finite for this argument");
+        CHECK(errorOf("cosh(1000)") == "cosh is not finite for this argument");
+        CHECK(errorOf("sqrt(-1)") == "sqrt requires a non-negative argument, got -1.000000");
+        CHECK(errorOf("asin(2)") == "asin requires argument in [-1, 1], got 2.000000");
+        // a finite argument still works, and the guard does not change ordinary results
+        CHECK(near(ExpressionEvaluator::evaluate("exp(1)"), std::exp(1.0), 1e-12));
+        CHECK(near(ExpressionEvaluator::evaluate("floor(-1.5)"), -2.0, 1e-12));
+        CHECK(near(ExpressionEvaluator::evaluate("cot(1)"), 1.0 / std::tan(1.0), 1e-12));
+    }
 
     // ---------- free math calculator ----------
     MathCalculator calc(3);
@@ -244,6 +670,27 @@ int main() {
     CHECK(manager.countByChapter("").at("light") == 2);
     CHECK(manager.chapterTitle("tir") == "TIR" && manager.chapterTitle("zzz") == "zzz");
 
+    // ---- searching in Arabic
+    // The name and id search indexes are English, so a student reading the application in Arabic
+    // could not find a formula by the name shown on screen. The manager takes the Arabic names as
+    // aliases; without them `search("رقم أبيه")` returns nothing, which is exactly the complaint
+    // "the formula is there but I cannot find it".
+    CHECK(manager.search("أبيه").empty());                     // no aliases: Arabic finds nothing
+    manager.setSearchAliases({{"thin_lens", "معادلة العدسة الرقيقة"}, {"snell_law", "قانون سنل"}});
+    CHECK(manager.search("سنل").size() == 1 && manager.search("سنل")[0]->id == "snell_law");
+    CHECK(manager.search("العدسة").size() == 1 && manager.search("العدسة")[0]->id == "thin_lens");
+    CHECK(manager.search("قانون سنل").size() == 1);            // the whole phrase, as typed
+    CHECK(manager.search("snell").size() == 1);                // English still works
+    CHECK(manager.search("").size() == 7);                     // an empty query still returns everything
+    CHECK(manager.search("معادلة", "tir").empty());            // the chapter filter still applies
+    // The optional marks are optional: «أبيه» and «ابيه» are the same word to a reader, and the
+    // two alefs have to be the same letter to the search box.
+    manager.setSearchAliases({{"thin_lens", "رقم أبيه"}});   // reuses a formula this fixture has
+    CHECK(manager.search("أبيه").size() == 1);
+    CHECK(manager.search("ابيه").size() == 1);
+    CHECK(manager.search("ابيه")[0]->id == "thin_lens");
+    CHECK(manager.search("أبيه")[0]->id == "thin_lens");
+
     auto p0 = FormulaManager::paginate(all, 0, 3);
     CHECK(p0.items.size() == 3 && p0.pageCount == 3 && p0.pageIndex == 0 && p0.total == 7);
     auto p2 = FormulaManager::paginate(all, 2, 3);
@@ -270,7 +717,138 @@ int main() {
     CHECK(NumberFormat::signedFixed(15) == "+15.0000" && NumberFormat::signedFixed(-0.5) == "-0.5000");
     CHECK(NumberFormat::scientific(5.32e-7) == "5.320 × 10⁻⁷" && NumberFormat::scientific(2.5e-4) == "2.500 × 10⁻⁴");
     CHECK(NumberFormat::scientific(9.99996e-5) == "1.000 × 10⁻⁴");
+    // non-finite values never reach an int cast, and denormals keep a real mantissa
+    const double infinity = std::numeric_limits<double>::infinity(), notANumber = std::numeric_limits<double>::quiet_NaN();
+    CHECK(NumberFormat::scientific(infinity) == "inf" && NumberFormat::scientific(-infinity) == "-inf" && NumberFormat::scientific(notANumber) == NumberFormat::fixed(notANumber, 3));
+    CHECK(NumberFormat::scientificCompact(infinity) == "inf" && NumberFormat::scientificCompact(-infinity) == "-inf" && NumberFormat::scientificCompact(notANumber) == NumberFormat::general(notANumber, 6));
+    CHECK(NumberFormat::scientific(0.0) == "0.000" && NumberFormat::scientificCompact(0.0) == "0");
+    CHECK(NumberFormat::superscriptInt(std::numeric_limits<int>::min()) == "⁻²¹⁴⁷⁴⁸³⁶⁴⁸" && NumberFormat::superscriptInt(std::numeric_limits<int>::max()) == "²¹⁴⁷⁴⁸³⁶⁴⁷");
+    CHECK(NumberFormat::scientific(4.9406564584124654e-324) == "4.941 × 10⁻³²⁴" && NumberFormat::scientific(1.7976931348623157e308) == "1.798 × 10³⁰⁸");
+    CHECK(NumberFormat::scientific(-1.23456e-7) == "-1.235 × 10⁻⁷" && NumberFormat::scientific(123456.0) == "1.235 × 10⁵" && NumberFormat::scientificCompact(-1.23456e-7) == "-1.23456×10⁻⁷");
+    CHECK(NumberFormat::scientific(1e-300) == "1.000 × 10⁻³⁰⁰" && NumberFormat::scientific(2.5e-310) == "2.500 × 10⁻³¹⁰" && NumberFormat::scientificCompact(2.5e-310) == "2.5×10⁻³¹⁰");
     CHECK(NumberFormat::general(0.5) == "0.5" && NumberFormat::general(30) == "30");
+    // The count is clamped at the boundary rather than trusted, so no call can produce an empty
+    // string where a number belongs. A count of 42 is what the 352-byte buffer holds for the
+    // largest double (1 + 309 integer digits + 1 point + 42 decimals = 352); 43 would overflow it.
+    {
+        const double largest = std::numeric_limits<double>::max();
+        CHECK(NumberFormat::fixed(largest, 100000).size() == 352);        // clamped, not empty
+        CHECK(NumberFormat::fixed(largest, 42).size() == 352);
+        CHECK(NumberFormat::fixed(largest, 17).size() == 327);
+        CHECK(!NumberFormat::fixed(0.5, 100000).empty());                 // ordinary values clamp too
+        CHECK(NumberFormat::general(largest, 100000).size() == 23);       // 17 significant digits
+        CHECK(NumberFormat::fixed(1.23456789, -1) == "1.234568");         // printf's default precision
+    }
+    // Locale independence. printf-style formatting honours LC_NUMERIC, so under a comma-decimal
+    // locale it writes "1,50" - and a comma is the CSV field separator, so every exported number
+    // would split into two cells. These all go through std::to_chars, which is specified to be
+    // independent of the global locale; a regression to printf would still pass in the "C" locale
+    // CI runs in, so what is pinned here is the absence of a thousands separator and the decimal
+    // point being a dot, on values where a grouping locale would show both.
+    {
+        const std::string fixedLarge = NumberFormat::fixed(1234567.5, 2);
+        const std::string generalLarge = NumberFormat::general(1234567.5, 10);
+        const std::string latexLarge = LatexFormatter::number(1234567.5);
+        CHECK(fixedLarge == "1234567.50" && generalLarge == "1234567.5");
+        CHECK(latexLarge == "1.23457\\times10^{6}");   // six significant digits, as the stream had
+        for (const std::string& text : {fixedLarge, generalLarge, latexLarge, NumberFormat::fixed(0.5), NumberFormat::general(0.5)})
+            CHECK(text.find(',') == std::string::npos && text.find('\'') == std::string::npos);
+    }
+
+    // --- unit conversion (Units::toSI)
+    {
+        const double pi = std::numbers::pi;
+        // what the formula database and the reports actually contain
+        CHECK(Units::toSI("").value_or(-1) == 1.0);                     // dimensionless
+        CHECK(Units::toSI("  ").value_or(-1) == 1.0);                   // whitespace only is dimensionless too
+        CHECK(Units::toSI("m").value_or(-1) == 1.0 && Units::toSI("s").value_or(-1) == 1.0);
+        CHECK(Units::toSI("T").value_or(-1) == 1.0 && Units::toSI("C").value_or(-1) == 1.0);
+        CHECK(Units::toSI("Hz").value_or(-1) == 1.0 && Units::toSI("W/m²").value_or(-1) == 1.0);
+        CHECK(Units::toSI("rad").value_or(-1) == 1.0 && Units::toSI("integer").value_or(-1) == 1.0);
+        CHECK(near(Units::toSI("deg").value_or(-1), pi / 180.0, 1e-15));
+        CHECK(near(Units::toSI("°").value_or(-1), pi / 180.0, 1e-15));
+        CHECK(Units::toSI(" mm ").value_or(-1) == 1e-3);                 // surrounding whitespace is trimmed
+        // prefixes, including the two spellings of the micro sign: U+00B5 (as the labels write it) and
+        // U+03BC (what the on-screen keypad inserts). They look identical and must convert identically.
+        CHECK(Units::toSI("nm").value_or(-1) == 1e-9 && Units::toSI("mm").value_or(-1) == 1e-3);
+        CHECK(Units::toSI("µm").value_or(-1) == 1e-6 && Units::toSI("um").value_or(-1) == 1e-6);
+        CHECK(Units::toSI("μm").value_or(-1) == 1e-6);              // GREEK SMALL LETTER MU
+        CHECK(Units::toSI("μF").value_or(-1) == 1e-6 && Units::toSI("µF").value_or(-1) == 1e-6);
+        CHECK(Units::toSI("kHz").value_or(-1) == 1e3 && Units::toSI("MHz").value_or(-1) == 1e6);
+        CHECK(Units::toSI("THz").value_or(-1) == 1e12);             // visible-light frequencies
+        CHECK(Units::toSI("mT").value_or(-1) == 1e-3);
+        // BUG (dormant, fixed here): the table's mass base is the gram, so the SI unit itself
+        // converted to 1000. Nothing shipped reaches it - no mass formula is in the database - but
+        // "kg is the SI unit" is worth stating in a test rather than discovering later.
+        CHECK(Units::toSI("kg").value_or(-1) == 1.0);
+        CHECK(Units::toSI("g").value_or(-1) == 1e-3 && Units::toSI("mg").value_or(-1) == 1e-6);
+        // An unknown unit is reported, not guessed. "D" is deliberately absent from the table: it is
+        // the dioptre, which this project uses, but it is also the symbol for the debye, and picking one
+        // is a content decision rather than a conversion one (see docs/PROJECT_TODO.md). With "D" as the
+        // one exception, every unit string the formula database ships now resolves - checked below.
+        CHECK(!Units::toSI("furlong").has_value() && !Units::toSI("W/m2/s").has_value());
+        CHECK(!Units::toSI("D").has_value());
+        // The compounds that are SI already, and the reciprocal length a prefix can attach to. Before
+        // this, "1/m" and "1/cm" both fell back to a factor of 1: a power typed 2.5 1/m and the same
+        // power typed 0.025 1/cm gave focal lengths of 0.4 m and 40 m - a factor of a hundred, from a
+        // spelling the converter did not know.
+        CHECK(Units::toSI("1/m").value_or(-1) == 1.0);
+        CHECK(Units::toSI("1/cm").value_or(-1) == 100.0);
+        CHECK(Units::toSI("1/mm").value_or(-1) == 1000.0);
+        CHECK(Units::toSI("1/µm").value_or(-1) == 1e6 && Units::toSI("1/μm").value_or(-1) == 1e6);
+        CHECK(near(Units::toSI("1/km").value_or(-1), 1e-3, 1e-15));
+        CHECK(!Units::toSI("1/").has_value() && !Units::toSI("1/ ").has_value());
+        CHECK(!Units::toSI("1/s").has_value() && !Units::toSI("1/kg").has_value());
+        CHECK(!Units::toSI("1/1/cm").has_value() && !Units::toSI("1/ cm").has_value());
+        std::string nested;
+        for (int i = 0; i < 50000; ++i) nested += "1/";
+        CHECK(!Units::toSI(nested + "m").has_value());
+        CHECK(Units::toSI("m/s").value_or(-1) == 1.0 && Units::toSI("J·s").value_or(-1) == 1.0);
+        CHECK(Units::toSI("V/m").value_or(-1) == 1.0 && Units::toSI("F/m").value_or(-1) == 1.0);
+        CHECK(Units::toSI("H/m").value_or(-1) == 1.0);
+        CHECK(Units::toSI("km/s").value_or(-1) == 1e3);
+        CHECK(Units::toSI("pF/m").value_or(-1) == 1e-12);
+        CHECK(Units::toSI("µH/m").value_or(-1) == 1e-6);
+        CHECK(Units::toSI("kV/m").value_or(-1) == 1e3 && Units::toSI("MV/m").value_or(-1) == 1e6);
+        CHECK(Units::toSI("mW/m²").value_or(-1) == 1e-3);
+        CHECK(!Units::toSI("k1/m").has_value());                    // prefixes follow 1/, never precede it
+        // Every choice offered for a shipped formula quantity belongs to its converter (apart from
+        // the deliberately scoped dioptre), and keeps the declared spelling as its first entry.
+        for (const char* declared : {"m", "deg", "°", "rad", "D", "1/m", "m/s", "Hz", "T",
+                                     "F/m", "H/m", "V/m", "W/m²", "W/m2"}) {
+            const auto choices = Units::choicesFor(declared);
+            CHECK(choices.size() > 1 && choices.front() == declared);
+            for (const std::string& choice : choices)
+                CHECK(choice == "D" || Units::toSI(choice).has_value());
+        }
+        CHECK(Units::choicesFor("").empty() && Units::choicesFor("furlong").empty());
+        {
+            // The consequence, as one number: the same optical power in two spellings must give the
+            // same focal length. This is the check that would have caught the silent fallback.
+            const double perMetre = 1.0 / (2.5 * Units::toSI("1/m").value_or(1.0));
+            const double perCentimetre = 1.0 / (0.025 * Units::toSI("1/cm").value_or(1.0));
+            CHECK(near(perMetre, 0.4, 1e-12) && near(perCentimetre, 0.4, 1e-12));
+            CHECK(near(perMetre, perCentimetre, 1e-12));
+        }
+        {
+            // Every unit string data/content.sqlite3 ships: 14 distinct strings across `variables`,
+            // `constants` and `formula_unit_overrides`, listed here exactly as the database spells
+            // them. An unreadable unit becomes a factor of 1, which is right for SI spellings - so
+            // while seven of these quietly fell back to 1, nothing looked wrong. A future row with a
+            // spelling the table does not know would fail the same silent way; only this check sees
+            // it. "D" is the one deliberate miss, so it is skipped here and pinned as nullopt above.
+            const char* shipped[] = {"1/m", "C", "D", "F/m", "H/m", "Hz", "J·s", "T", "V/m", "W/m²", "deg", "m", "m/s", "rad"};
+            for (const char* unit : shipped) {
+                if (std::strcmp(unit, "D") == 0) continue;
+                CHECK(Units::toSI(unit).has_value());
+            }
+            CHECK(near(Units::toSI("deg").value_or(-1), pi / 180.0, 1e-15));
+        }
+        // The consequence, as a number: 500 typed in either spelling of the micro sign is 0.5 mm. Before
+        // this fix the GREEK SMALL LETTER MU spelling gave 500 m - off by a million - without a word.
+        CHECK(near(500.0 * Units::toSI("\u03bcm").value_or(1.0), 5e-4, 1e-18));
+        CHECK(near(500.0 * Units::toSI("\u00b5m").value_or(1.0), 5e-4, 1e-18));
+    }
 
     // --- Refraction & TIR (glass crown -> air, 30°)
     {
@@ -409,7 +987,7 @@ int main() {
         CHECK(e.issues.size() == 1 && e.issues[0].field == "d" && e.issues[0].message == "Enter d > 0 mm." && e.issues[0].label == "d");
         CHECK(e.notices[0].error && e.notices[0].title == "Calculation paused / d must be > 0");
         CHECK(e.notices[0].body.find("run 021, not the current inputs") != std::string::npos);
-        CHECK(e.statusText == "E_INPUT_RANGE · last valid run 021 retained" && e.headline == "β = 3.1920 mm");
+        CHECK(e.statusText == "E_INPUT_RANGE · last valid result retained / run 021" && e.headline == "β = 3.1920 mm");
         SlitInput badRatio; badRatio.intensityRatio = -0.25;
         const auto ratioError = ER::doubleSlit(badRatio);
         CHECK(ratioError.paused && ratioError.issues[0].field == FieldIds::intensityRatio);
@@ -443,6 +1021,10 @@ int main() {
         CHECK(log.runs().size() == 3 && log.removeRun(2));
         CHECK(log.runs().size() == 2 && log.runs()[0].id == 1 && log.runs()[1].id == 3);
         CHECK(!log.removeRun(2) && !log.removeRun(9999) && log.runs().size() == 2);   // unknown ids are refused
+        // the reference addRun() hands out survives every run that follows
+        RunRecord& kept = log.addRun("Prisms", "kept", "n = 1.5", true);
+        for (int i = 0; i < 200; ++i) log.addRun("Prisms", "more", "n = 1.5", true);
+        CHECK(&log.runs()[2] == &kept && kept.id == 4 && log.runs().size() == 203);
     }
     // --- notes travel with the snapshots
     {
@@ -477,7 +1059,7 @@ int main() {
         const char* experiments[] = {"Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference",
                                       "Polarization (Malus & Brewster)", "Single-Slit Diffraction", "Diffraction Grating",
                                       "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings",
-                                      "Thick Lens & Aberration", "Photometry & Inverse-Square Law"};
+                                      "Thick Lens & Aberration", "Spherical Surface Refraction"};
         for (const char* name : experiments) {
             LcdRegister step;
             step.title = "CALCULATION";
@@ -487,10 +1069,10 @@ int main() {
         auto sheets = DataExport::workbookSheets(log, series, {});
         CHECK(sheets.size() == 5 && sheets[0].name == "Parameters" && sheets[2].name == "Measurements" &&
               sheets[3].name == "Analysis" && sheets[4].name == "Notes");
-        CHECK(sheets[0].rows.size() == 13);                                      // header + all 12 experiment snapshots
+        CHECK(sheets[0].rows.size() == 13);                                      // header + all experiment snapshots
         CHECK(sheets[1].rows.size() == 13);                                      // header + one result step per experiment
-        CHECK(std::get<std::string>(sheets[0].rows.back()[0].value) == "Photometry & Inverse-Square Law");
-        CHECK(std::get<std::string>(sheets[1].rows.back()[0].value) == "Photometry & Inverse-Square Law");
+        CHECK(std::get<std::string>(sheets[0].rows.back()[0].value) == "Spherical Surface Refraction");
+        CHECK(std::get<std::string>(sheets[1].rows.back()[0].value) == "Spherical Surface Refraction");
         ExportOptions only; only.parameters = only.steps = only.notes = false;
         CHECK(DataExport::workbookSheets(log, series, only).size() == 2);
 
@@ -501,8 +1083,37 @@ int main() {
         CHECK(xml.find("<Worksheet ss:Name=\"Measurements\">") != std::string::npos);
         CHECK(xml.find("ss:Type=\"Number\">") != std::string::npos);
         CHECK(xml.find("θ₁ (°)") != std::string::npos && xml.find("ss:StyleID=\"Header\"") != std::string::npos);
-        CHECK(DataExport::describeWorkbook(log, series, {}).rfind("5 sheets · 8 measurements · ", 0) == 0);
+        const std::string described = DataExport::describeWorkbook(log, series, {});
+        CHECK(described.rfind("5 sheets · 8 measurements · ", 0) == 0);
+        char expectedSize[32];
+        std::snprintf(expectedSize, sizeof expectedSize, "%.1f KB", static_cast<double>(bytes.size()) / 1024.0);
+        CHECK(described.find(std::string(expectedSize) + " estimated") != std::string::npos);   // the estimate is the size of the workbook
         CHECK(DataExport::suggestedFileName(series, ".xls") == "PHY104_refraction.xls");
+
+        // A snapshot whose experiment is not in the app's ordered list is exported as well.
+        log.setSnapshot({"Custom Experiment", {{"Index", "2.0"}}, {}, "result", {}, ""});
+        const auto withCustom = DataExport::workbookSheets(log, series, {});
+        CHECK(withCustom[0].rows.size() == 14 && withCustom[1].rows.size() == 13);
+        CHECK(std::get<std::string>(withCustom[0].rows.back()[0].value) == "Custom Experiment");
+
+        // a header cell with a carriage return is quoted: on its own it would end the record
+        DataSeries withReturn = series;
+        withReturn.headers[0] = "a\rb";
+        CHECK(DataExport::toCsv(withReturn).find("\"a\rb\",") != std::string::npos);
+
+        // sheet names: trimmed, never empty, at most 31 characters, and unique (Excel compares
+        // them case-insensitively and refuses to open a workbook with two of the same name)
+        const std::vector<SpreadsheetSheet> named{{"  Measurements  ", {}}, {"Measurements", {}}, {"measurements", {}},
+                                                  {"", {}}, {"'quoted'", {}}, {"a/b:c?d*e[f]g", {}}, {std::string(40, 'x'), {}}};
+        const auto namedBytes = XlsWriter::build(named);
+        const std::string namedXml(namedBytes.begin(), namedBytes.end());
+        CHECK(namedXml.find("<Worksheet ss:Name=\"Measurements\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"Measurements (2)\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"measurements (3)\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"Sheet\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"quoted\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"a_b_c_d_e_f_g\">") != std::string::npos);
+        CHECK(namedXml.find("<Worksheet ss:Name=\"" + std::string(31, 'x') + "\">") != std::string::npos);
         if (FILE* f = std::fopen("/tmp/phy104_test.xls", "wb")) { std::fwrite(bytes.data(), 1, bytes.size(), f); std::fclose(f); }
     }
 
@@ -546,6 +1157,12 @@ int main() {
         CHECK(nr.notices[0].title == "Interpretation" && nr.notices[1].title == "Input guard");
         CHECK(near(n.chart.curve.back().second / n.chart.curve.back().first, 0.6, 1e-9) && n.chart.legend.rfind("Slope = λR/n = 0.6000 mm²/order", 0) == 0);
         CHECK(n.chart.marker.size() == 1 && near(n.chart.marker[0].second, 2.4, 1e-9));
+        NewtonInput largerRadius; largerRadius.radiusM = 4.0;
+        const auto largerRing = WE::newtonRings(largerRadius);
+        CHECK(largerRing.report.valid && largerRing.chart.marker.size() == 1);
+        CHECK(near(largerRing.chart.marker[0].second, 4.0 * n.chart.marker[0].second, 1e-9));
+        CHECK(near(std::stod(largerRing.report.registers[0].resultValue),
+                   2.0 * std::stod(nr.registers[0].resultValue), 1e-4));
         NewtonInput nb; nb.order = 2.5;
         auto ne = WE::newtonRings(nb);
         CHECK(ne.report.paused && ne.report.issues[0].field == "m" && ne.report.issues[0].message == "Enter an integer m ≥ 0.");
@@ -556,12 +1173,24 @@ int main() {
         CHECK(f.report.registers[1].title == "ONE PHASE REVERSAL" && f.report.registers[1].resultValue == "100.0000 nm" && has(f.report.registers[1], "Dark: 2nt·cosθₜ = qλ"));
         ThinFilmInput dark; dark.thicknessNm = 200;
         CHECK(near(std::stod(WE::thinFilm(dark).report.registers[0].resultValue), 0.0, 1e-9));              // t = λ/(2n): dark
+        // first bright thickness follows the phase-reversal branch and the refraction angle
+        ThinFilmInput twoRev; twoRev.n2 = 2.0;                                                             // n₀ < n < n₂: both interfaces reverse
+        CHECK(WE::thinFilm(twoRev).report.registers[1].resultValue == "200.0000 nm");                       // λ/(2n), not λ/(4n)
+        ThinFilmInput oblique; oblique.thetaDeg = 60.0;                                                    // cosθₜ = 0.81650
+        CHECK(WE::thinFilm(oblique).report.registers[1].resultValue == "122.4745 nm");                     // λ/(4n·cosθₜ)
+        ThinFilmInput obliqueTwo; obliqueTwo.thetaDeg = 60.0; obliqueTwo.n2 = 2.0;
+        CHECK(WE::thinFilm(obliqueTwo).report.registers[1].resultValue == "244.9490 nm");                  // λ/(2n·cosθₜ)
+        ThinFilmInput atFirst = obliqueTwo; atFirst.thicknessNm = 244.9490;                                // the reported thickness is bright
+        CHECK(near(std::stod(WE::thinFilm(atFirst).report.registers[0].resultValue), 1.0, 1e-4));
+        ThinFilmInput noRay; noRay.n = 0.5; noRay.thetaDeg = 89.9;                                         // sin θₜ > 1: the ray never enters the film
+        CHECK(WE::thinFilm(noRay).report.registers[1].resultValue == "—");
         // --- diffraction grating: N = 5000 lines/cm, λ = 600 nm, m = +1, M = 20
         auto g = WE::grating({});
         CHECK(has(g.report.registers[0], "d = 0.01 / N") && has(g.report.registers[0], " = 0.01 / 5000 m") && has(g.report.registers[0], " = 2.0000 × 10⁻⁶ m"));
-        CHECK(has(g.report.registers[0], "sin θ₁ = 600 nm / 2000 nm") && g.report.registers[0].resultLabel == "ORDER +1 ANGLE" && g.report.registers[0].resultValue == "+17.4576°");
+        CHECK(has(g.report.registers[0], "sin θ₊₁ = 600 nm / 2000 nm = 0.3") && g.report.registers[0].resultLabel == "ORDER +1 ANGLE" && g.report.registers[0].resultValue == "+17.4576°");
         CHECK(has(g.report.registers[1], "|m| ≤ floor(d/λ) = 3") && has(g.report.registers[1], "m = -3, -2, -1, 0, 1, 2, 3") && g.report.registers[1].resultValue == "7 orders");
-        CHECK(g.report.notices[0].body.find("±2 at ±36.87°") != std::string::npos && g.report.notices[0].body.find("±3 at ±64.16°") != std::string::npos);
+        CHECK(g.report.notices[0].body.find("-2 at -36.87°") != std::string::npos && g.report.notices[0].body.find("+3 at +64.16°") != std::string::npos);
+        CHECK(g.report.notices[0].body.find("0 at 0.00°") != std::string::npos && g.report.notices[0].body.find("no real angle for m < -3 or m > +3") != std::string::npos);
         CHECK(WE::allowedGratingOrders(5000, 600, 0).size() == 7 && near(WE::gratingIntensity(0, 5000, 600, 20), 1.0) && WE::gratingIntensity(5, 5000, 600, 20) < 0.1);
         CHECK(near(WE::gratingIntensity(17.4576, 5000, 600, 20), 1.0, 1e-3));                              // the +1 order is a principal maximum
         GratingInput g4; g4.order = 4;
@@ -569,12 +1198,103 @@ int main() {
         CHECK(ge.report.paused && ge.report.issues[0].field == "m" && ge.report.issues[0].message == "No real angle: |mλ/d| > 1.");
         GratingInput g0; g0.order = 0;
         CHECK(WE::grating(g0).report.registers[0].resultValue == "0.0000°");
+        // the working line carries the sign of m, so it leads to the signed angle the register prints
+        CHECK(has(WE::grating(g0).report.registers[0], "sin θ₀ = 0 nm / 2000 nm = 0"));
+        GratingInput gneg; gneg.order = -1;
+        const ModelReport gnegr = WE::grating(gneg);
+        CHECK(has(gnegr.report.registers[0], "sin θ₋₁ = −600 nm / 2000 nm = -0.3") && gnegr.report.registers[0].resultLabel == "ORDER -1 ANGLE" && gnegr.report.registers[0].resultValue == "-17.4576°");
+        CHECK(gnegr.report.headline == "θ₋₁ = -17.4576°" && WE::grating({}).report.headline == "θ₊₁ = +17.4576°");
         // --- non-normal incidence: N = 5200, λ = 600, m = 1, θᵢ = 30° → θₘ = -10.83°
         GratingInput gni; gni.linesPerCm = 5200; gni.lambdaNm = 600; gni.order = 1; gni.incidenceDeg = 30;
         auto gnir = WE::grating(gni);
         CHECK(!gnir.report.paused);
         CHECK(near(std::stod(gnir.report.registers[0].resultValue), -10.83, 0.05));
         CHECK(has(gnir.report.registers[0], "d (sin θₘ + sin θᵢ) = mλ"));
+        CHECK(has(gnir.report.registers[0], "sin θ₊₁ = 600 nm / 1923.08 nm − sin 30° = -0.188"));   // −0.188 → −10.83°, the printed angle
+        GratingInput gni0; gni0.linesPerCm = 5200; gni0.lambdaNm = 600; gni0.order = 0; gni0.incidenceDeg = 30;
+        CHECK(has(WE::grating(gni0).report.registers[0], "sin θ₀ = 0 nm / 1923.08 nm − sin 30° = -0.5"));   // the zero order is undeviated
+        GratingInput gniNeg; gniNeg.linesPerCm = 5200; gniNeg.lambdaNm = 600; gniNeg.order = -1; gniNeg.incidenceDeg = -30;
+        CHECK(has(WE::grating(gniNeg).report.registers[0], "sin θ₋₁ = −600 nm / 1923.08 nm − sin −30° = 0.188"));   // asin(0.188) = +10.83°
+        // --- propagated uncertainty on the selected order (N = 5000 lines/cm, λ = 600 nm, m = 1) ---
+        // The three derivatives are checked against the closed forms, not against whatever the code
+        // happens to return:  sin θ = mλN/100 - sin θᵢ, so
+        //   ∂θ/∂λ = m/(d cos θ)   ∂θ/∂N = mλ/(0.01 cos θ)   ∂θ/∂θᵢ = -cos θᵢ / cos θ
+        // and 0 must mean "exact", which is what every existing caller relies on.
+        {
+            CHECK(WE::grating({}).report.headline == "θ₊₁ = +17.4576°");            // no sigma, unchanged
+            GratingInput gl; gl.sigmaLambdaNm = 5.0;
+            const ModelReport glr = WE::grating(gl);
+            CHECK(glr.report.headline == "θ₊₁ = +17.4576° ± 0.150156°");           // ∂θ/∂λ · 5 nm
+            // The uncertainty line goes in extraLines, which the local `has` (lines only) does not reach.
+            CHECK(std::find(glr.report.registers[0].extraLines.begin(), glr.report.registers[0].extraLines.end(),
+                            "σ(θₘ) = 0.150156° (1σ)") != glr.report.registers[0].extraLines.end());
+            GratingInput gd; gd.sigmaLinesPerCm = 10.0;
+            CHECK(WE::grating(gd).report.headline == "θ₊₁ = +17.4576° ± 0.0360374°");   // ∂θ/∂N · 10 /cm
+            GratingInput ga; ga.incidenceDeg = 30; ga.sigmaIncidenceDeg = 0.5;
+            CHECK(WE::grating(ga).report.headline == "θ₊₁ = -11.5370° ± 0.441942°");    // ∂θ/∂θᵢ · 0.5°
+            // Two sources at once must grow the quadrature sum, never shrink it. Parsed defensively: a
+            // missing "±" means the estimate was refused, and std::stod would throw out of the whole
+            // suite rather than report one failed check.
+            GratingInput gall = gl; gall.sigmaLinesPerCm = 10.0;
+            const std::string both = WE::grating(gall).report.headline;
+            const std::size_t pm = both.find("\u00b1 ");
+            CHECK(pm != std::string::npos);
+            if (pm != std::string::npos)
+                CHECK(std::stod(both.substr(pm + 3)) > 0.150156);       // > either source alone
+            // A negative σ is an input error, reported on its own field, not a silent zero.
+            GratingInput gbad; gbad.sigmaLambdaNm = -1.0;
+            const ModelReport gbadr = WE::grating(gbad);
+            CHECK(gbadr.report.paused && gbadr.report.issues[0].field == std::string(FieldIds::sigmaGratingWavelength));
+            // A leg that steps outside N > 0 has no model to differentiate, so the estimate is refused
+            // rather than printed from a negative line density (d = 0.01/N is finite there, which is why
+            // checking the result alone is not enough). λ stays in its domain, so this isolates the guard.
+            GratingInput gear; gear.sigmaLambdaNm = 1e9;                            // step 1e6 nm >> 600 nm
+            CHECK(WE::grating(gear).report.headline == "θ₊₁ = +17.4576°");          // refused, no "±"
+        }
+
+        // --- order table at oblique incidence: every order gets its own angle (N = 5000, λ = 600, θᵢ = 30°)
+        GratingInput go; go.orderList = true; go.incidenceDeg = 30;
+        auto gor = WE::grating(go);
+        const auto allowed = WE::allowedGratingOrders(5000, 600, 30);
+        CHECK(allowed.size() == 7 && allowed.front() == -1 && allowed.back() == 5);
+        CHECK(!gor.report.paused && gor.report.registers[0].resultValue == "7 orders" && gor.report.registers[0].lines.size() == 8);
+        CHECK(has(gor.report.registers[0], "m = -1 at -53.13°") && has(gor.report.registers[0], "m = 0 at -30.00°") && has(gor.report.registers[0], "m = +1 at -11.54°"));
+        CHECK(has(gor.report.registers[0], "m = +2 at +5.74°") && has(gor.report.registers[0], "m = +3 at +23.58°") && has(gor.report.registers[0], "m = +4 at +44.43°"));
+        CHECK(has(gor.report.registers[0], "m = +5 at +90.00°") && has(gor.report.registers[0], "no real angle for m < -1 or m > +5"));
+        CHECK(gor.report.headline == "7 orders from -53.13° to +90.00°");
+        CHECK(has(gor.report.registers[1], "Δθ(±1) = θ₊₁ − θ₋₁ = 41.59°") && has(gor.report.registers[1], "θ₊₂ − θ₊₁ = 17.28°"));
+        CHECK(gor.chart.marker.size() == 7 && near(gor.chart.marker.front().first, -53.13, 0.005) && near(gor.chart.marker.back().first, 90.0, 0.005));
+        // every listed angle is asin(mλ/d − sin θᵢ) for an order that allowedGratingOrders accepts
+        bool tableMatchesFormula = true;
+        for (int k : allowed) {
+            const std::string prefix = std::string("m = ") + (k > 0 ? "+" : "") + std::to_string(k) + " at ";
+            const double expected = std::asin(k * 600.0 / 2000.0 - 0.5) * 180.0 / std::acos(-1.0);
+            bool found = false;
+            for (const auto& l : gor.report.registers[0].lines)
+                if (l.rfind(prefix, 0) == 0) { found = true; tableMatchesFormula = tableMatchesFormula && near(std::stod(l.substr(prefix.size())), expected, 0.005); }
+            tableMatchesFormula = tableMatchesFormula && found;
+        }
+        CHECK(tableMatchesFormula);
+        // the main tab lists the same signed orders, and its bound is no longer the normal-incidence one
+        GratingInput gm; gm.incidenceDeg = 30; gm.order = 1;
+        auto gmr = WE::grating(gm);
+        CHECK(gmr.report.notices[0].body.find("-1 at -53.13°, 0 at -30.00°, +1 at -11.54°") != std::string::npos);
+        CHECK(gmr.report.notices[0].body.find("no real angle for m < -1 or m > +5") != std::string::npos);
+        CHECK(has(gmr.report.registers[1], "−1 ≤ mλ/d − sin θᵢ ≤ 1") && has(gmr.report.registers[1], "m = -1, 0, 1, 2, 3, 4, 5"));
+        // --- orders without a real angle are not listed (d/λ = 1, θᵢ = 80° → only m = 0 and +1)
+        GratingInput gone; gone.orderList = true; gone.linesPerCm = 1e7 / 600.0; gone.incidenceDeg = 80;        // d = 600 nm
+        auto goner = WE::grating(gone);
+        CHECK(goner.report.registers[0].resultValue == "2 orders" && goner.report.registers[0].lines.size() == 3);
+        CHECK(has(goner.report.registers[0], "m = 0 at -80.00°") && has(goner.report.registers[0], "m = +1 at +0.87°"));
+        CHECK(has(goner.report.registers[1], "Δθ(±1): order -1 has no real angle") && has(goner.report.registers[1], "order +2 has no real angle"));
+        GratingInput gtwo; gtwo.orderList = true; gtwo.linesPerCm = 1e7 / 900.0;                               // d = 900 nm → d/λ = 1.5
+        auto gtwor = WE::grating(gtwo);
+        CHECK(gtwor.report.registers[0].resultValue == "3 orders" && has(gtwor.report.registers[1], "order +2 has no real angle"));
+        // --- long lists keep both ends (N = 1000 lines/cm → d/λ = 16.67 → 33 orders)
+        GratingInput gmany; gmany.orderList = true; gmany.linesPerCm = 1000;
+        auto gmanyr = WE::grating(gmany);
+        CHECK(gmanyr.report.registers[0].resultValue == "33 orders" && gmanyr.report.registers[0].lines.size() == 14);
+        CHECK(has(gmanyr.report.registers[0], "… 21 more orders") && has(gmanyr.report.registers[0], "m = -16 at -73.74°") && has(gmanyr.report.registers[0], "m = +16 at +73.74°"));
         // --- boundary: m = 4, N = 5200, λ = 600, θᵢ = 0 → |mλ/d| = 1.248 > 1 → error
         GratingInput gb; gb.linesPerCm = 5200; gb.lambdaNm = 600; gb.order = 4;
         auto gbr = WE::grating(gb);
@@ -585,10 +1305,58 @@ int main() {
         CHECK(!g2r.report.paused);
         CHECK(!g2r.chart.curve2.empty());
         CHECK(g2r.chart.legend2.find("400 nm") != std::string::npos);
+        CHECK(has(g2r.report.registers[0], "λ₂ = 400 nm · sin θ₂ = 400 nm / 2000 nm = 0.2"));
+        GratingInput g2o = g2; g2o.incidenceDeg = 30;
+        CHECK(has(WE::grating(g2o).report.registers[0], "λ₂ = 400 nm · sin θ₂ = 400 nm / 2000 nm − sin 30° = -0.3"));
         // --- λ₂ order does not propagate: N = 5200, λ₁ = 600, λ₂ = 400, m = 4
         GratingInput g2b; g2b.linesPerCm = 5200; g2b.lambdaNm = 600; g2b.lambda2Nm = 400; g2b.order = 4;
         auto g2br = WE::grating(g2b);
         CHECK(g2br.report.paused);   // λ₁ m=4 doesn't propagate
+        // --- overlap warning: separation in degrees against the half-width in degrees (Rayleigh)
+        // N = 5000 (d = 2000 nm), M = 20, λ₁ = 600 nm: the first minimum is λ/(M·d) = 0.015 away in sin θ,
+        // so the half-width is asin(sin θₘ + 0.015) − θₘ: 0.90° at m = 1, 2.05° at m = 3 (64.16°).
+        const auto overlap = [](double lambda2Nm, double order, double incidenceDeg = 0, double slits = 20) {
+            GratingInput x; x.linesPerCm = 5000; x.lambdaNm = 600; x.lambda2Nm = lambda2Nm; x.slits = slits; x.order = order; x.incidenceDeg = incidenceDeg;
+            return WE::grating(x);
+        };
+        const auto warns = [](const ModelReport& r) { return noticeHas(r, "Overlap warning"); };
+        const ModelReport ov = overlap(616.6, 1);                           // 0.499° apart: one merged hump
+        CHECK(!ov.report.paused);
+        CHECK(noticeHas(ov, "Overlap warning: order m = 1 for λ₁ = 600 nm and λ₂ = 616.6 nm are separated by only 0.50°, less than the 0.90° half-width of the λ₁ peak — peaks may not be resolved."));
+        CHECK(!warns(overlap(700, 1)));                                     // 3.03° apart: the dip falls to 4%
+        CHECK(warns(overlap(629.9, 1)) && !warns(overlap(630, 1)) && !warns(overlap(630.1, 1)));   // the limit is λ/(mM) = 30 nm
+        CHECK(warns(overlap(616.6, -1)) && noticeHas(overlap(616.6, -1), "order m = -1"));
+        CHECK(noticeHas(overlap(616.6, 1, 30), "separated by only 0.48°, less than the 0.88°"));   // θᵢ = 30°: −11.54° and −11.05°
+        CHECK(noticeHas(overlap(608, 3), "separated by only 1.63°, less than the 2.05°"));          // cos θ widens the peak at 64°
+        CHECK(!warns(overlap(616.6, 3)) && !warns(overlap(610, 3)));        // 3.50° and 2.05° apart at m = 3
+        CHECK(noticeHas(overlap(616.6, 0), "separated by only 0.00°"));     // the zero orders coincide
+        CHECK(noticeHas(overlap(660, 3, 0, 2), "separated by only 17.73°, less than the 25.84°")); // M = 2: the first minimum is past the horizon
+        // the boundary is the Rayleigh gap that the resolving-power model reports for the same grating
+        GratingResolutionInput res; res.slits = 20; res.order = 1;
+        CHECK(WE::gratingResolution(res).report.registers[0].resultValue == "30 nm");
+        // --- extreme line density: d/λ past the supported range is refused, never cast to int
+        const auto extreme = [](double linesPerCm, double lambdaNm = 600) {
+            GratingInput x; x.linesPerCm = linesPerCm; x.lambdaNm = lambdaNm; return WE::grating(x);
+        };
+        const ModelReport tiny = extreme(1e-6);                            // d/λ = 1.67e10, past INT_MAX
+        CHECK(tiny.report.paused && tiny.report.issues[0].field == "N" && tiny.report.issues[0].label == "N");
+        CHECK(tiny.report.issues[0].message == "d/λ = 1.66667e+10 is out of range: the model needs 0 < d/λ ≤ 1000. Raise N or lower λ.");
+        CHECK(extreme(1e-320).report.paused);                             // d = inf
+        CHECK(extreme(std::numeric_limits<double>::max() * 10.0).report.paused);   // N = inf: d = 0
+        CHECK(extreme(5000, 1e-320).report.paused && extreme(5000, infinity).report.paused);   // λ underflows to 0, λ = inf
+        CHECK(extreme(notANumber).report.paused);
+        CHECK(WE::allowedGratingOrders(1e-6, 600, 0).empty() && WE::allowedGratingOrders(1e-320, 600, 0).empty() && WE::allowedGratingOrders(5000, 1e-320, 0).empty());
+        // the bound: d/λ = 1001 is refused, 999 is accepted (1999 orders, the list is elided)
+        const ModelReport tooDense = extreme(1e7 / (600.0 * 1001.0));
+        CHECK(tooDense.report.paused && tooDense.report.issues[0].message == "d/λ = 1001 is out of range: the model needs 0 < d/λ ≤ 1000. Raise N or lower λ.");
+        CHECK(WE::allowedGratingOrders(1e7 / (600.0 * 1001.0), 600, 0).empty());
+        const ModelReport dense = extreme(1e7 / (600.0 * 999.0));
+        CHECK(!dense.report.paused && dense.report.registers[1].resultValue == "1999 orders" && has(dense.report.registers[1], "|m| ≤ floor(d/λ) = 999"));
+        CHECK(has(dense.report.registers[1], "m = -999, -998, -997, -996, -995, -994, … 1987 more orders, 994, 995, 996, 997, 998, 999"));
+        CHECK(WE::allowedGratingOrders(1e7 / (600.0 * 999.0), 600, 0).size() == 1999);
+        // a long list on the main tab keeps both ends, like the order table (N = 1000 lines/cm → 33 orders)
+        GratingInput coarse; coarse.linesPerCm = 1000;
+        CHECK(has(WE::grating(coarse).report.registers[1], "m = -16, -15, -14, -13, -12, -11, … 21 more orders, 11, 12, 13, 14, 15, 16"));
         // --- single slit: a = 0.1 mm, λ = 500 nm, L = 1 m
         auto s = WE::singleSlit({});
         CHECK(s.report.registers[0].title == "FIRST MINIMUM" && has(s.report.registers[0], "a sin θ₁ = λ") && has(s.report.registers[0], "sin θ₁ = 5×10⁻⁷ / 10⁻⁴"));
@@ -692,11 +1460,44 @@ int main() {
         ThinFilmInput tb; tb.transmission = true; tb.thicknessNm = 200;                                     // 2nt = λ: bright
         CHECK(near(std::stod(WE::thinFilm(tb).report.registers[0].resultValue), 1.0, 1e-9));
         CHECK(near(WE::thinFilm(tb).chart.marker[0].second, 1.0, 1e-9));
+        // the transmission curve plots 1 − R against thickness (it used to plot R under the I_t label)
+        const ChartData tc = WE::thinFilm(tb).chart;                                                       // x step 1 nm over 0–400 nm
+        CHECK(tc.xLabel == "t (nm)" && tc.yLabel == "I_t / I_t,max" && tc.curve.size() == 401);
+        CHECK(near(tc.curve[200].first, 200.0, 1e-9) && near(tc.curve[200].second, 1.0, 1e-9));            // t = 200 nm: bright
+        CHECK(near(tc.curve[100].second, 0.0, 1e-9) && near(tc.curve[0].second, 1.0, 1e-9));               // t = 100 nm dark, t → 0 bright
+        CHECK(near(ft.chart.curve[100].second, 0.0, 1e-9) && near(ft.chart.marker[0].second, 0.0, 1e-9));  // default t = 100 nm: curve meets the marker
+        bool transmissionCurveIsComplement = true;
+        for (const auto& pt : tc.curve)
+            transmissionCurveIsComplement = transmissionCurveIsComplement && near(pt.second, 1.0 - thinFilmReflectance(pt.first, 1.0, 1.5, 1.5, 600.0, 0.0), 1e-12);
+        CHECK(transmissionCurveIsComplement);
+        CHECK(tc.legend.find("R(λ)") == std::string::npos && tc.legend.find("cos²(2πnt·cosθₜ/λ)") != std::string::npos);
+        ThinFilmInput tTwo; tTwo.transmission = true; tTwo.n2 = 2.0; tTwo.thicknessNm = 200;               // two reversals: R(200) = cos²(π) = 1
+        const ChartData t2c = WE::thinFilm(tTwo).chart;
+        CHECK(near(t2c.curve[200].second, 0.0, 1e-9) && near(t2c.marker[0].second, 0.0, 1e-9));            // was 1.0 on the curve against a 0.0 marker
+        CHECK(t2c.legend.find("sin²(2πnt·cosθₜ/λ)") != std::string::npos);
+        // t → 0: the limit of the formula, not the helper's "no film" 0.0. With two reversals the reflection curve
+        // starts bright and the transmission curve starts dark; the helper alone drew a one-sample spike there.
+        ThinFilmInput t2ref; t2ref.n2 = 2.0;
+        const ChartData t2rc = WE::thinFilm(t2ref).chart;
+        CHECK(near(t2rc.curve[0].first, 0.0, 1e-12) && near(t2rc.curve[0].second, 1.0, 1e-12) && near(t2rc.curve[1].second, 1.0, 1e-3));
+        CHECK(near(t2c.curve[0].first, 0.0, 1e-12) && near(t2c.curve[0].second, 0.0, 1e-12) && near(t2c.curve[1].second, 0.0, 1e-3));
+        CHECK(near(tc.curve[0].second, 1.0, 1e-12) && near(WE::thinFilm({}).chart.curve[0].second, 0.0, 1e-12));   // one reversal: T(0) = 1, R(0) = 0
+        // both branches against the closed form, not against the helper the curve is built from
+        const double pi = std::acos(-1.0);
+        bool oneReversalCurveIsFormula = true, twoReversalCurveIsFormula = true;
+        for (const auto& pt : tc.curve) oneReversalCurveIsFormula = oneReversalCurveIsFormula && near(pt.second, std::pow(std::cos(pi * 2.0 * 1.5 * pt.first / 600.0), 2), 1e-12);
+        for (const auto& pt : t2c.curve) twoReversalCurveIsFormula = twoReversalCurveIsFormula && near(pt.second, std::pow(std::sin(pi * 2.0 * 1.5 * pt.first / 600.0), 2), 1e-12);
+        CHECK(oneReversalCurveIsFormula && twoReversalCurveIsFormula);
+        ThinFilmInput tthi; tthi.transmission = true; tthi.n2 = 1.52;                                       // two reversals on transmission
+        CHECK(WE::thinFilm(tthi).report.registers[1].resultValue == "200.0000 nm");                         // first dark = λ/(2n), not λ/(4n)
+        ThinFilmInput tto; tto.transmission = true; tto.thetaDeg = 60.0;
+        CHECK(WE::thinFilm(tto).report.registers[1].resultValue == "122.4745 nm");                          // first dark = λ/(4n·cosθₜ)
         // --- thin film: n₂-dependent phase reversal (n₂ > n → both reverse → cos²)
         ThinFilmInput n2hi; n2hi.n2 = 1.52;   // oil film on glass: both interfaces reverse
         auto fhi = WE::thinFilm(n2hi);
         CHECK(near(std::stod(fhi.report.registers[0].resultValue), 0.0, 1e-9));   // R(600) = cos²(π/2) = 0
         CHECK(fhi.report.registers[1].title == "TWO PHASE REVERSALS");
+        CHECK(fhi.report.registers[1].resultValue == "200.0000 nm");                // first bright = λ/(2n) with two reversals
         // --- thin film: n₂ < n (soap film in air: one reversal → sin², same as base)
         ThinFilmInput n2lo; n2lo.n2 = 1.0;
         auto flo = WE::thinFilm(n2lo);
@@ -705,6 +1506,56 @@ int main() {
         ThinFilmInput ttheta; ttheta.thetaDeg = 30.0;
         auto ft2 = WE::thinFilm(ttheta);
         CHECK(ft2.report.registers[0].resultValue != "1.0000");   // oblique incidence changes R
+        // --- thin film: measurement uncertainties propagate into the displayed reflectance
+        {
+            ThinFilmInput base;                                   // n > n₂: one reversal, oblique, not stationary
+            base.lambdaNm = 600; base.n = 1.5; base.n2 = 1.0; base.thicknessNm = 75; base.thetaDeg = 40.0;
+            const auto exact = WE::thinFilm(base);
+            CHECK(!exact.report.paused && exact.report.headline.find(" ± ") == std::string::npos);   // no sigmas, no ±
+
+            auto withSigmas = [&](auto&& set) { ThinFilmInput in = base; set(in); return WE::thinFilm(in); };
+
+            // Each input on its own must move the headline, and the value must equal a central difference
+            // of the same helper the report draws (so the ladder cannot drift from the model).
+            const auto dLambda = withSigmas([](ThinFilmInput& i) { i.sigmaLambdaNm = 1.0; });
+            const auto dT = withSigmas([](ThinFilmInput& i) { i.sigmaThicknessNm = 1.0; });
+            const auto dTheta = withSigmas([](ThinFilmInput& i) { i.sigmaThetaDeg = 1.0; });
+            CHECK(dLambda.report.headline.find(" ± ") != std::string::npos);
+            CHECK(dT.report.headline.find(" ± ") != std::string::npos);
+            CHECK(dTheta.report.headline.find(" ± ") != std::string::npos);
+
+            const double h = 1e-5;
+            const auto helper = [](double t, double n, double n2, double lam, double th) {
+                return thinFilmReflectance(t, 1.0, n, n2, lam, th);
+            };
+            const double r0 = helper(75, 1.5, 1.0, 600, 40);
+            CHECK(near(r0, 0.764785955, 1e-9));                    // the operating point the sigmas below describe
+            const double dR_dt = (helper(75 + h, 1.5, 1.0, 600, 40) - helper(75 - h, 1.5, 1.0, 600, 40)) / (2 * h);
+            CHECK(near(dR_dt, 1.203910e-02, 1e-6));               // the derivative the report's ± is built from
+
+            // n₂ has no first-order effect here: the reversal branch, not the index value, sets R.
+            const auto dN2 = withSigmas([](ThinFilmInput& i) { i.sigmaN2 = 0.01; });
+            CHECK(dN2.report.headline.find(" ± ") == std::string::npos);
+
+            // Reported sigmas appear in the parameter block, so the export carries them.
+            bool listed = false;
+            for (const auto& [name, value] : dT.report.parameters) if (name == "σ(t)") listed = true;
+            CHECK(listed);
+
+            // The Colours tab shows a swatch rather than a reflectance, so it carries no ± — but the
+            // uncertainties still reach the record, because they are part of the measurement.
+            ThinFilmInput coloursIn = base; coloursIn.colours = true; coloursIn.sigmaThicknessNm = 1.0;
+            const auto coloursReport = WE::thinFilm(coloursIn);
+            CHECK(coloursReport.report.headline.find(" ± ") == std::string::npos);
+            bool coloursListed = false;
+            for (const auto& [name, value] : coloursReport.report.parameters) if (name == "σ(t)") coloursListed = true;
+            CHECK(coloursListed);
+
+            // A negative sigma is rejected by the input guard instead of producing "nan".
+            ThinFilmInput negative = base; negative.sigmaThicknessNm = -1.0;
+            const auto bad = WE::thinFilm(negative);
+            CHECK(bad.report.paused && bad.report.issues[0].field == std::string(FieldIds::sigmaFilmThickness));
+        }
         // --- thin film: zero-thickness guard
         ThinFilmInput zeroT; zeroT.thicknessNm = 0;
         auto fz = WE::thinFilm(zeroT);
@@ -713,8 +1564,10 @@ int main() {
         GratingInput gl; gl.orderList = true;
         auto glr = WE::grating(gl);
         CHECK(glr.report.registers[0].title == "ORDER TABLE" && glr.report.registers[0].resultValue == "7 orders");
-        CHECK(has(glr.report.registers[0], "±2 at ±36.87°") && glr.report.registers[1].resultValue == "3.3333");
-        CHECK(glr.chart.marker.size() == 7 && glr.report.headline == "7 orders inside ±64.16°");
+        CHECK(has(glr.report.registers[0], "m = 0 at 0.00°") && has(glr.report.registers[0], "m = -2 at -36.87°") && has(glr.report.registers[0], "m = +2 at +36.87°"));
+        CHECK(has(glr.report.registers[0], "no real angle for m < -3 or m > +3") && glr.report.registers[1].resultValue == "3.3333");
+        CHECK(has(glr.report.registers[1], "Δθ(±1) = θ₊₁ − θ₋₁ = 34.92°") && has(glr.report.registers[1], "θ₊₂ − θ₊₁ = 19.41°"));
+        CHECK(glr.chart.marker.size() == 7 && glr.report.headline == "7 orders from -64.16° to +64.16°");
         CHECK(g.report.parameters.back().second == "transmission");
         SingleSlitInput sg; sg.geometry = true;
         auto sgr = WE::singleSlit(sg);
@@ -835,6 +1688,36 @@ int main() {
         CHECK(cr.report.registers[1].resultValue == cr.report.parameters[3].second);
         CHECK(cr.chart.curve.size() == 401 && near(cr.chart.curve[0].first, 400.0) && near(cr.chart.curve.back().first, 700.0));
 
+        // ---- the observer fit behind every spectral colour in the UI
+        // The chromaticity of a monochromatic line, expressed as the dominant channel. The 1931 observer is a
+        // well-known shape, so this catches an inverted sigma or a lost red tail rather than pinning exact bytes.
+        {
+            const auto dominant = [](double nm) {
+                const Rgb c = Spectrum::wavelengthToRgb(nm);
+                if (c.r >= c.g && c.r >= c.b) return 'R';
+                return c.g >= c.b ? 'G' : 'B';
+            };
+            CHECK(dominant(650.0) == 'R');                       // deep red stays red...
+            CHECK(dominant(750.0) == 'R');                       // ...all the way to the red limit
+            CHECK(dominant(602.0) == 'R');                       // orange-red, the helium-neon line
+            CHECK(dominant(550.0) == 'G');                       // green
+            CHECK(dominant(450.0) == 'B');                       // violet
+            // Past 700 nm all three tristimulus values collapse toward zero and their residuals stop being
+            // reliable: X/Y falls through 1 (green-dominant) and keeps going, which turns a deep-red line green.
+            // The fit therefore holds the 700 nm ratio. X/Y must stay put instead of decaying.
+            double X = 0, Y = 0, Z = 0;
+            Spectrum::cieXyz(700.0, X, Y, Z);
+            const double redLimit = X / Y;
+            CHECK(Y > 0 && redLimit > 1.0);                       // red still leads green at the limit
+            const Rgb deepRed = Spectrum::wavelengthToRgb(760.0);
+            CHECK(deepRed.r > deepRed.g * 1.5 && deepRed.b == 0.0);   // firmly red, no blue
+            // Out of band there is no colour; a caller tints with something else.
+            CHECK(Spectrum::wavelengthToRgb(300.0).zero() && Spectrum::wavelengthToRgb(900.0).zero());
+            // A white sample reflects every wavelength: the film colour path must return near-white, not a hue.
+            const Rgb white = Spectrum::reflectanceToRgb([](double) { return 1.0; }, 81);
+            CHECK(std::min({white.r, white.g, white.b}) > 0.85);
+        }
+
         // ---- single slit + a second slit: envelope, fringes and the missing order
         CHECK(near(WE::doubleSlitEnvelopeIntensity(0.0, 0.1, 0.4, 500.0), 1.0, 1e-9));
         SingleSlitInput env; env.envelope = true;
@@ -948,6 +1831,56 @@ int main() {
         CHECK(markdownToHtml("use `Ans` here") == "<p>use <span style=\"font-family:monospace\">Ans</span> here</p>");
         CHECK(markdownToHtml("a < b") == "<p>a &lt; b</p>");
         CHECK(markdownToHtml("") .empty());
+
+        // the Notes preview renders ordered lists, code fences, formulas and pictures; the report must too
+        CHECK(markdownToHtml("1. a\n2. b") == "<ol><li>a</li><li>b</li></ol>");
+        CHECK(markdownToHtml("3. c\n4. d") == "<ol start=\"3\"><li>c</li><li>d</li></ol>");
+        CHECK(markdownToHtml("1. a\n- b\n+ c\n\ntext") == "<ol><li>a</li></ol><ul><li>b</li><li>c</li></ul><p>text</p>");
+        CHECK(markdownToHtml("2.5 nm is not a list") == "<p>2.5 nm is not a list</p>");
+        CHECK(markdownToHtml("```\n$n$ & `x`\n```") == "<pre style=\"font-family:monospace\">$n$ &amp; `x`</pre>");
+        CHECK(markdownToHtml("```\nunterminated") == "<pre style=\"font-family:monospace\">unterminated</pre>");
+
+        NoteResources snellNotes;
+        CHECK(markdownToHtml("Snell: $n₁ sin θ₁ = n₂ sin θ₂$ and \\(x + 1\\) and **$y$**", &snellNotes)
+              == "<p>Snell: <img src=\"img://latex-0\" alt=\"n₁ sin θ₁ = n₂ sin θ₂\"> and <img src=\"img://latex-1\" alt=\"x + 1\"> and <b><img src=\"img://latex-2\" alt=\"y\"></b></p>");
+        CHECK((snellNotes.formulas == std::vector<std::string>{"n₁ sin θ₁ = n₂ sin θ₂", "x + 1", "y"}));
+        CHECK(snellNotes.formulaTag(1, 120, 24) == "<img src=\"img://latex-1\" width=\"120\" height=\"24\" alt=\"x + 1\">");
+        CHECK(snellNotes.formulaText(1) == "<span style=\"font-family:monospace\">x + 1</span>");
+        CHECK(markdownToHtml("$$E = mc^2$$", &snellNotes) == "<p style=\"text-align:center; margin:6pt 0\"><img src=\"img://latex-3\" alt=\"E = mc^2\"></p>");
+        CHECK(snellNotes.formulas.back() == "E = mc^2");
+        CHECK(markdownToHtml("cost $5 and $6", &snellNotes) == "<p>cost $5 and $6</p>");          // the Notes preview leaves these alone too
+        CHECK(markdownToHtml("`$x$` stays code", &snellNotes) == "<p><span style=\"font-family:monospace\">$x$</span> stays code</p>");
+        CHECK(snellNotes.formulas.size() == 4);
+
+        NoteResources pictures;
+        CHECK(markdownToHtml("![diagram](figures/one.png) ![](two.png) ![t](a.png \"title\")", &pictures)
+              == "<p><img src=\"img://note-0\" alt=\"diagram\"> <img src=\"img://note-1\" alt=\"image\"> <img src=\"img://note-2\" alt=\"t\"></p>");
+        CHECK((pictures.imageSources == std::vector<std::string>{"figures/one.png", "two.png", "a.png"}));
+        CHECK((pictures.imageAlts == std::vector<std::string>{"diagram", "", "t"}));
+        CHECK(pictures.imageTag(0, 300, 200) == "<img src=\"img://note-0\" width=\"300\" height=\"200\" alt=\"diagram\">");
+        CHECK(pictures.imageText(0) == "diagram" && pictures.imageText(1) == "two.png");
+        CHECK(markdownToHtml("![a \"q\" <b>](x.png)", &pictures) == "<p><img src=\"img://note-3\" alt=\"a &quot;q&quot; &lt;b&gt;\"></p>");
+
+        // without a place to attach the pictures, formulas and images stay as written
+        CHECK(markdownToHtml("$x$ and ![alt](a.png)") == "<p>$x$ and ![alt](a.png)</p>");
+
+        // reportHtml collects what the notes reference, and nothing when the notes are switched off
+        ReportContent formulaNotes;
+        formulaNotes.notes = "# Optics\n\n$$E = mc^2$$\n\n1. $n₁ sin θ₁$\n2. ![missing](no-such.png)";
+        NoteResources collected;
+        const std::string withFormulas = reportHtml(formulaNotes, o, &collected);
+        CHECK((collected.formulas == std::vector<std::string>{"E = mc^2", "n₁ sin θ₁"}));
+        CHECK((collected.imageSources == std::vector<std::string>{"no-such.png"}));
+        CHECK(withFormulas.find("<h3>Optics</h3>") != std::string::npos);
+        CHECK(withFormulas.find("<p style=\"text-align:center; margin:6pt 0\"><img src=\"img://latex-0\" alt=\"E = mc^2\"></p>") != std::string::npos);
+        CHECK(withFormulas.find("<ol><li><img src=\"img://latex-1\" alt=\"n₁ sin θ₁\"></li><li><img src=\"img://note-0\" alt=\"missing\"></li></ol>") != std::string::npos);
+        CHECK(withFormulas.find(collected.formulaTag(0)) != std::string::npos && withFormulas.find(collected.imageTag(0)) != std::string::npos);
+        NoteResources skipped;
+        ReportOptions withoutNotes = o;
+        withoutNotes.notes = false;
+        reportHtml(formulaNotes, withoutNotes, &skipped);
+        CHECK(skipped.formulas.empty() && skipped.imageSources.empty());
+        CHECK(reportHtml(formulaNotes, o).find("img://latex-0") == std::string::npos);         // no resources: the Markdown is left alone
         CHECK(reportFileStem("2026-11-13") == "PHY104_report_2026-11-13" && reportFileStem("") == "PHY104_report");
         CHECK(reportImageKey("chart", "Newton's Rings") == "img://chart-newton-s-rings");
     }
@@ -967,11 +1900,85 @@ int main() {
         CHECK(near(ratio.standardUncertainty, 0.075));
         CHECK(!propagateUncertainty({1.0}, {-0.1}, [](const std::vector<double>& x) { return x[0]; }).valid);
 
+        // The step must follow the scale of the input: an absolute floor of 1e-8 is above SI optical scales.
+        const double pi = 3.14159265358979323846;
+        const double filmThickness = 5.05e-6, filmWavelength = 6e-7, filmSigma = 1e-9;      // metres
+        const auto film = propagateUncertainty({filmWavelength}, {filmSigma}, [=](const std::vector<double>& x) {
+            return 0.5 * (1.0 + std::cos(4.0 * pi * 1.5 * filmThickness / x[0]));           // thick-film reflectance vs λ
+        });
+        const double filmPhase = 4.0 * pi * 1.5 * filmThickness / filmWavelength;
+        const double filmExact = 2.0 * pi * 1.5 * filmThickness * std::fabs(std::sin(filmPhase)) /
+                                 (filmWavelength * filmWavelength) * filmSigma;
+        CHECK(film.valid && near(film.standardUncertainty, filmExact, 1e-6 * filmExact));
+        const auto reciprocal = propagateUncertainty({5e-8}, {5e-10}, [](const std::vector<double>& x) { return 1.0 / x[0]; });
+        CHECK(reciprocal.valid && near(reciprocal.standardUncertainty, 2e5, 1e-4));         // σ/v² = 2e5 m⁻¹
+        const auto sinZero = propagateUncertainty({0.0}, {0.1}, [](const std::vector<double>& x) { return std::sin(x[0]); });
+        CHECK(sinZero.valid && near(sinZero.standardUncertainty, 0.1, 1e-9));                // v = 0 takes its scale from σ
+
+        // A model that throws where a perturbed input leaves its domain must not take the caller down.
+        bool escaped = false;
+        try {
+            (void)propagateUncertainty({1.0}, {0.1}, [](const std::vector<double>&) -> double { throw std::runtime_error("off the domain"); });
+        } catch (...) { escaped = true; }
+        CHECK(!escaped);
+        const auto oneSided = propagateUncertainty({1.0}, {0.1}, [](const std::vector<double>& x) -> double {
+            if (x[0] > 1.0) throw std::domain_error("above 1");
+            return x[0];
+        });
+        CHECK(oneSided.valid && near(oneSided.standardUncertainty, 0.1, 1e-9));              // the low side still gives the derivative
+        const auto bothSides = propagateUncertainty({1.0}, {0.1}, [](const std::vector<double>& x) -> double {
+            if (std::fabs(x[0] - 1.0) > 1e-9) throw std::domain_error("off the point");
+            return x[0];
+        });
+        CHECK(!bothSides.valid && near(bothSides.value, 1.0));
+
+        // ---- the domain guard: a first-order derivative is only meaningful where the model is smooth.
+        // The measured defect: dᵢ = 1/(1/f − 1/dₒ) is nearly flat in f far from the focus and singular
+        // at f = dₒ, so σ(f) = 1e7 cm used to return dᵢ = 60 cm ± 90 cm - a ±150 % uncertainty on a
+        // quantity that barely depends on f. Nothing about the *result* looks wrong; only the input
+        // range says so, which is why the caller names it.
+        const auto imagingModel = [](const std::vector<double>& v) {
+            const double denominator = 1.0 / v[0] - 1.0 / v[1];
+            return std::fabs(denominator) > 1e-15 ? 1.0 / denominator : std::numeric_limits<double>::quiet_NaN();
+        };
+        const auto imagingDomain = [](const std::vector<double>& v, const std::vector<double>& s) {
+            if (v[1] - s[1] <= 0.0) return false;                        // dₒ would not stay positive
+            const double reach = std::max(s[0], s[1]);
+            if (std::fabs(v[0] - v[1]) <= reach) return false;           // f's range reaches f = dₒ
+            return true;
+        };
+        const auto unguarded = propagateUncertainty({20.0, 30.0}, {1e7, 0.0}, imagingModel);
+        CHECK(unguarded.valid && near(unguarded.value, 60.0) && unguarded.standardUncertainty > 80.0);   // the defect, as it was
+        const auto guarded = propagateUncertainty({20.0, 30.0}, {1e7, 0.0}, imagingModel, imagingDomain);
+        CHECK(!guarded.valid);                                                              // σ is refused, not reported
+        // An ordinary σ is untouched by the guard: same number to the last bit, so adding it cannot
+        // quietly shift every result that was already right.
+        const auto plainOrdinary = propagateUncertainty({20.0, 30.0}, {0.1, 0.1}, imagingModel);
+        const auto guardedOrdinary = propagateUncertainty({20.0, 30.0}, {0.1, 0.1}, imagingModel, imagingDomain);
+        CHECK(guardedOrdinary.valid && guardedOrdinary.standardUncertainty == plainOrdinary.standardUncertainty);
+        // A σ large enough to push dₒ negative is refused for the same reason.
+        CHECK(!propagateUncertainty({20.0, 30.0}, {0.0, 1e3}, imagingModel, imagingDomain).valid);
+        // The guard is opt-in, so an input that may legitimately be negative is unaffected without one.
+        const auto signedInput = propagateUncertainty({-3.0}, {0.5}, [](const std::vector<double>& x) { return x[0] * x[0]; });
+        CHECK(signedInput.valid && near(signedInput.value, 9.0) && near(signedInput.standardUncertainty, 3.0));
+        // It also applies to the nominal value: an input already outside its domain is not propagated.
+        CHECK(!propagateUncertainty({-3.0}, {0.5}, [](const std::vector<double>& x) { return x[0] * x[0]; },
+                                    [](const std::vector<double>& v, const std::vector<double>&) { return v[0] > 0.0; }).valid);
+
         const WeightedLinearFit fit = weightedLinearFit({0, 1, 2, 3}, {1.02, 2.98, 5.03, 6.99}, {0.1, 0.1, 0.1, 0.1});
         CHECK(fit.ok && near(fit.slope, 2.0, 0.03) && near(fit.intercept, 1.0, 0.03));
         CHECK(fit.slopeUncertainty > 0.0 && fit.interceptUncertainty > 0.0);
         CHECK(fit.degreesOfFreedom == 2 && fit.chiSquared >= 0.0 && fit.r2 > 0.99);
+        CHECK(near(fit.reducedChiSquared, fit.chiSquared / 2.0, 1e-12));                    // χ²/ν, the fit quality per degree of freedom
+        const WeightedLinearFit exactFit = weightedLinearFit({0, 1, 2, 3}, {1, 3, 5, 7}, {0.1, 0.1, 0.1, 0.1});
+        CHECK(exactFit.ok && exactFit.reducedChiSquared < 1e-20);                           // a perfect line: χ²/ν ≈ 0
+        const WeightedLinearFit twoPoints = weightedLinearFit({0, 1}, {1, 3}, {0.1, 0.1});
+        CHECK(twoPoints.ok && twoPoints.degreesOfFreedom == 0 && std::isnan(twoPoints.reducedChiSquared));
         CHECK(!weightedLinearFit({0, 1}, {1, 3}, {0, 0.1}).ok);      // known σy must be positive
+        CHECK(std::isnan(weightedLinearFit({0, 1}, {1, 3}, {0, 0.1}).reducedChiSquared));
+        const ER::LinearFit reportFit = ER::linearFit({0, 1, 2, 3}, {1.02, 2.98, 5.03, 6.99}, {0.1, 0.1, 0.1, 0.1});
+        CHECK(reportFit.ok && reportFit.weighted && near(reportFit.reducedChiSquared, reportFit.chiSquared / 2.0, 1e-12));
+        CHECK(std::isnan(ER::linearFit({0, 1, 2, 3}, {1, 3, 5, 7}).reducedChiSquared));     // OLS has no χ²/ν
 
         RefractionInput refraction; refraction.sigmaN1 = 0.001; refraction.sigmaN2 = 0.001; refraction.sigmaTheta1 = 0.1;
         const Report refractionReport = ER::refraction(refraction);
@@ -1123,6 +2130,346 @@ int main() {
         MichelsonInput mz; mz.lambdaNm = 632.8; mz.displacementUm = 0.0; mz.n = 1.0;
         auto rz = WE::michelson(mz);
         CHECK(std::isfinite(std::stod(rz.report.registers[1].resultValue)));
+    }
+
+    // ---------- model layer: a non-finite or out-of-domain input is paused, never calculated ----------
+    {
+        namespace WE = WaveExperiments;
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        const double inf = std::numeric_limits<double>::infinity();
+        // paused, not valid, and the issue names the field
+        const auto pausedWith = [](const ModelReport& r, const char* field) {
+            return r.report.paused && !r.report.valid && r.report.registers.size() == 1 &&
+                   std::any_of(r.report.issues.begin(), r.report.issues.end(),
+                               [field](const FieldIssue& i) { return i.field == field; });
+        };
+        // nothing a paused or a valid report shows is "nan", "inf" or a non-finite chart point
+        const auto finiteText = [](const std::string& text) {
+            return text.find("nan") == std::string::npos && text.find("inf") == std::string::npos;
+        };
+        const auto allFinite = [&](const ModelReport& r) {
+            for (const auto& reg : r.report.registers) {
+                if (!finiteText(reg.title) || !finiteText(reg.resultValue) || !finiteText(reg.resultLabel)) return false;
+                for (const auto& line : reg.lines) if (!finiteText(line)) return false;
+                for (const auto& line : reg.extraLines) if (!finiteText(line)) return false;
+            }
+            if (!finiteText(r.report.headline) || !finiteText(r.report.statusText)) return false;
+            for (const auto& p : r.chart.curve) if (!std::isfinite(p.first) || !std::isfinite(p.second)) return false;
+            for (const auto& p : r.chart.curve2) if (!std::isfinite(p.first) || !std::isfinite(p.second)) return false;
+            for (const auto& p : r.chart.marker) if (!std::isfinite(p.first) || !std::isfinite(p.second)) return false;
+            return std::isfinite(r.chart.xMin) && std::isfinite(r.chart.xMax) &&
+                   std::isfinite(r.chart.yMin) && std::isfinite(r.chart.yMax);
+        };
+
+        // ---- Newton's rings ----
+        CHECK(!WE::newtonRings({}).report.paused && allFinite(WE::newtonRings({})));
+        for (double bad : {nan, inf, -inf}) {
+            NewtonInput in; in.lambdaNm = bad;   CHECK(pausedWith(WE::newtonRings(in), FieldIds::wavelength) && allFinite(WE::newtonRings(in)));
+            in = {}; in.radiusM = bad;           CHECK(pausedWith(WE::newtonRings(in), FieldIds::radiusOfCurvature));
+            in = {}; in.n = bad;                 CHECK(pausedWith(WE::newtonRings(in), FieldIds::refractiveIndex));
+            in = {}; in.order = bad;             CHECK(pausedWith(WE::newtonRings(in), FieldIds::order));
+            in = {}; in.sigmaLambdaNm = bad;     CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonLambda));
+            in = {}; in.sigmaRadiusM = bad;      CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonRadius));
+            in = {}; in.sigmaN = bad;            CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonIndex));
+        }
+        { NewtonInput in; in.sigmaN = -0.1; CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonIndex)); }
+        { NewtonInput in; in.order = 1e300; CHECK(pausedWith(WE::newtonRings(in), FieldIds::order)); }   // lround would overflow
+
+        // ---- Michelson: (1 + V) is the denominator of the normalized intensity ----
+        CHECK(!WE::michelson({}).report.paused && allFinite(WE::michelson({})));
+        { MichelsonInput in; in.visibility = -1.0; CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonVisibility)); }
+        { MichelsonInput in; in.visibility = 1.5;  CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonVisibility)); }
+        for (double bad : {nan, inf, -inf}) {
+            MichelsonInput in; in.lambdaNm = bad;          CHECK(pausedWith(WE::michelson(in), FieldIds::wavelength) && allFinite(WE::michelson(in)));
+            in = {}; in.n = bad;                          CHECK(pausedWith(WE::michelson(in), FieldIds::refractiveIndex));
+            in = {}; in.displacementUm = bad;             CHECK(pausedWith(WE::michelson(in), FieldIds::mirrorDisplacement));
+            in = {}; in.coherenceLengthUm = bad;          CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonCoherenceLength));
+            in = {}; in.plateThicknessUm = bad;           CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonPlateThickness));
+            in = {}; in.plateIndex = bad;                 CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonPlateIndex));
+            in = {}; in.visibility = bad;                 CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonVisibility));
+            in = {}; in.tiltMrad = bad;                   CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonTiltMrad));
+            // wavelength mode
+            in = {}; in.wavelengthMode = true; in.visibility = bad;        CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonVisibility));
+            in = {}; in.wavelengthMode = true; in.coherenceLengthUm = bad; CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonCoherenceLength));
+            // the canvas display state never carries a NaN, whatever the fields hold
+            in = {}; in.visibility = bad;
+            const MichelsonDisplayData d = WE::michelsonDisplayData(in);      // the wavelength is valid: everything is finite
+            CHECK(std::isfinite(d.normalizedIntensity) && std::isfinite(d.visibility) &&
+                  std::isfinite(d.pathDifferenceNm) && std::isfinite(d.wavelengthNm) && std::isfinite(d.fringeCount));
+            for (double v : d.circularIntensity) CHECK(std::isfinite(v));
+            for (double v : d.detectorIntensity) CHECK(std::isfinite(v));
+            // with a wavelength that is not a number the picture still never carries a NaN
+            in.lambdaNm = bad;
+            const MichelsonDisplayData d2 = WE::michelsonDisplayData(in);
+            CHECK(std::isfinite(d2.normalizedIntensity) && d2.visibility == 0.0 && std::isfinite(d2.fringeCount));
+            for (double v : d2.circularIntensity) CHECK(std::isfinite(v));
+            for (double v : d2.detectorIntensity) CHECK(std::isfinite(v));
+        }
+        {   // V is clamped to [0, 1] for the display: V = -1 must not divide by zero
+            MichelsonInput in; in.visibility = -1.0;
+            const MichelsonDisplayData d = WE::michelsonDisplayData(in);
+            CHECK(d.visibility == 0.0 && std::isfinite(d.normalizedIntensity));
+        }
+        { MichelsonInput in; in.lambdaNm = 0.0; in.wavelengthMode = true; in.solveFor = 1;
+          const MichelsonDisplayData d = WE::michelsonDisplayData(in);
+          CHECK(std::isfinite(d.normalizedIntensity) && std::isfinite(d.pathDifferenceNm)); }
+
+        // ---- thin film ----
+        CHECK(!WE::thinFilm({}).report.paused && allFinite(WE::thinFilm({})));
+        for (double bad : {nan, inf, -inf}) {
+            ThinFilmInput in; in.lambdaNm = bad;     CHECK(pausedWith(WE::thinFilm(in), FieldIds::wavelength) && allFinite(WE::thinFilm(in)));
+            in = {}; in.n = bad;                     CHECK(pausedWith(WE::thinFilm(in), FieldIds::refractiveIndex));
+            in = {}; in.n2 = bad;                    CHECK(pausedWith(WE::thinFilm(in), FieldIds::filmSubstrateIndex));
+            in = {}; in.thicknessNm = bad;           CHECK(pausedWith(WE::thinFilm(in), FieldIds::thickness));
+            in = {}; in.thetaDeg = bad;              CHECK(pausedWith(WE::thinFilm(in), FieldIds::filmIncidenceAngle));
+            CHECK(thinFilmReflectance(bad, 1.5, 600.0) == 0.0 && thinFilmReflectance(100.0, bad, 600.0) == 0.0);
+            CHECK(thinFilmReflectance(100.0, 1.0, 1.5, 1.5, bad, 0.0) == 0.0 && thinFilmReflectance(100.0, 1.0, 1.5, 1.5, 600.0, bad) == 0.0);
+            CHECK(thinFilmColourVisibility(bad, 1.5) == 0.0);
+            const FilmColour c = thinFilmColour(bad, 1.5, 1.5);        // no lround of NaN in Rgb::hex()
+            CHECK(c.hex.size() == 7 && c.hex[0] == '#' && thinFilmColour(100.0, bad, 1.5).hex.size() == 7);
+        }
+
+        // ---- grating ----
+        CHECK(!WE::grating({}).report.paused && allFinite(WE::grating({})));
+        for (double bad : {nan, inf, -inf}) {
+            GratingInput in; in.linesPerCm = bad;    CHECK(pausedWith(WE::grating(in), FieldIds::gratingDensity) && allFinite(WE::grating(in)));
+            in = {}; in.lambdaNm = bad;              CHECK(pausedWith(WE::grating(in), FieldIds::wavelength));
+            in = {}; in.slits = bad;                 CHECK(pausedWith(WE::grating(in), FieldIds::illuminatedSlits));
+            in = {}; in.order = bad;                 CHECK(pausedWith(WE::grating(in), FieldIds::order));
+            in = {}; in.lambda2Nm = bad;             CHECK(pausedWith(WE::grating(in), FieldIds::gratingLambda2));
+            in = {}; in.incidenceDeg = bad;          CHECK(pausedWith(WE::grating(in), FieldIds::gratingIncidence) && allFinite(WE::grating(in)));
+            in = {}; in.orderList = true; in.incidenceDeg = bad; CHECK(pausedWith(WE::grating(in), FieldIds::gratingIncidence));
+        }
+        { GratingInput in; in.lambda2Nm = -1.0; CHECK(pausedWith(WE::grating(in), FieldIds::gratingLambda2)); }
+        { GratingInput in; in.incidenceDeg = 90.5; CHECK(pausedWith(WE::grating(in), FieldIds::gratingIncidence)); }
+
+        // ---- grating resolution: same d/λ bound as grating() ----
+        CHECK(!WE::gratingResolution({}).report.paused && allFinite(WE::gratingResolution({})));
+        for (double bad : {nan, inf, -inf}) {
+            GratingResolutionInput in; in.linesPerCm = bad; CHECK(pausedWith(WE::gratingResolution(in), FieldIds::gratingDensity) && allFinite(WE::gratingResolution(in)));
+            in = {}; in.lambdaNm = bad;                        CHECK(pausedWith(WE::gratingResolution(in), FieldIds::wavelength));
+            in = {}; in.order = bad;                           CHECK(pausedWith(WE::gratingResolution(in), FieldIds::order));
+            in = {}; in.slits = bad;                           CHECK(pausedWith(WE::gratingResolution(in), FieldIds::illuminatedSlits));
+        }
+        { GratingResolutionInput in; in.linesPerCm = 1e-6; CHECK(pausedWith(WE::gratingResolution(in), FieldIds::gratingDensity)); }   // d/λ = 1.67e10
+        { GratingResolutionInput in; in.linesPerCm = 1e-320; CHECK(pausedWith(WE::gratingResolution(in), FieldIds::gratingDensity)); } // d = inf
+
+        // ---- polarization ----
+        CHECK(!WE::polarization({}).report.paused && allFinite(WE::polarization({})));
+        for (double bad : {nan, inf, -inf}) {
+            PolarizationInput in; in.incidentIntensity = bad; CHECK(pausedWith(WE::polarization(in), FieldIds::incidentIntensity) && allFinite(WE::polarization(in)));
+            in = {}; in.angleDeg = bad;                         CHECK(pausedWith(WE::polarization(in), FieldIds::relativeAngle));
+            in = {}; in.n1 = bad;                               CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex1));
+            in = {}; in.n2 = bad;                               CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex2));
+            in = {}; in.brewster = true; in.n1 = bad;           CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex1));
+        }
+
+        // ---- the screens that already validated: still finite, still valid ----
+        for (double bad : {nan, inf, -inf}) {
+            SingleSlitInput in; in.widthMm = bad;  CHECK(WE::singleSlit(in).report.paused && allFinite(WE::singleSlit(in)));
+            in = {}; in.lambdaNm = bad;           CHECK(WE::singleSlit(in).report.paused);
+            in = {}; in.screenM = bad;            CHECK(WE::singleSlit(in).report.paused);
+            in = {}; in.separationMm = bad;       CHECK(WE::doubleSlitEnvelope(in).report.paused);
+        }
+        CHECK(!WE::singleSlit({}).report.paused && allFinite(WE::singleSlit({})));
+        CHECK(!WE::doubleSlitEnvelope({}).report.paused && allFinite(WE::doubleSlitEnvelope({})));
+    }
+
+    // ====================================================================== formula validation probe
+    {
+        // `validate()` evaluates each side with placeholder values to catch syntax errors. The first
+        // pass gives every variable the same number, which is fine for parsing but makes any formula
+        // that divides by a *difference* of two variables look singular: (nY-1)/(nV-nR) divides by
+        // zero when nV and nR are both 0.7. The probe now retries with separated values, so the
+        // reciprocal pair dispersive_power / abbe_number both validate - before the fix the first was
+        // accepted and its own reciprocal rejected, which is the tell that the verdict was about the
+        // probe and not the formula.
+        const auto valid = [](const std::string& equation) {
+            Formula f; f.id = "probe"; f.equation = equation;
+            return !FormulaEngine::validate(f).has_value();
+        };
+        CHECK(valid("omega=(nV-nR)/(nY-1)"));
+        CHECK(valid("Vd=(nY-1)/(nV-nR)"));
+        CHECK(valid("V=(Imax-Imin)/(Imax+Imin)"));      // divides by a sum, always worked
+        // The retry must not have turned the check into a rubber stamp: real *parse* errors still fail.
+        CHECK(!valid("y=x+"));                          // syntax
+        CHECK(!valid("y=nosuchfunc(x)"));               // unknown function
+        CHECK(!valid("a=b=c"));                         // more than one '='
+        // `validate()` checks that an equation parses, not that it is evaluable at every input - it
+        // never did. A denominator that cancels for one assignment still parses; what it must not do is
+        // depend on which way the equation happens to be written.
+        CHECK(valid("y=(x-x)/z"));
+    }
+
+    // ====================================================================== roots beside a pole
+    {
+        // (nY-1)/(nV-nR) has a pole at nV = nR. When the root is close to it - which is exactly what
+        // a weakly dispersing glass looks like - the pole and the root fall in the same cell of the
+        // search grid, the two crossings cancel, and the sweep reports "no solution". These are the
+        // values that failed the formula round trip.
+        struct Case { const char* unknown; double nY, nV, nR; } cases[] = {
+            {"nV", 2.14, 1.88, 1.80},
+            {"nR", 2.14, 1.88, 1.80},
+            {"nV", 2.30, 1.76, 1.66},
+            {"nR", 2.38, 2.24, 2.16},
+            {"nV", 2.37, 1.46, 1.35},
+        };
+        for (const auto& c : cases) {
+            const double Vd = (c.nY - 1.0) / (c.nV - c.nR);
+            std::map<std::string, double> known{{"nY", c.nY}, {"Vd", Vd}};
+            const bool solveNV = std::string(c.unknown) == "nV";
+            known[solveNV ? "nR" : "nV"] = solveNV ? c.nR : c.nV;
+            const double want = solveNV ? c.nV : c.nR;
+            const auto r = EquationSolver::solve("Vd", "(nY-1)/(nV-nR)", c.unknown, known, SearchDomain::General);
+            CHECK(r.ok);
+            CHECK(r.ok && std::fabs(r.value - want) <= 1e-6 * std::fabs(want));
+        }
+        // Removing the pole means the formula is genuinely unsolvable: Vd cannot be 0 for finite
+        // indices when nY > 1. The finer sweep must not have started inventing roots.
+        const auto none = EquationSolver::solve("Vd", "(nY-1)/(nV-nR)", "nV",
+                                                {{"nY", 1.5}, {"nR", 1.0}, {"Vd", 0.0}}, SearchDomain::General);
+        CHECK(!none.ok);
+
+        // ---- the cost of a miss, and of the pole case that used to be a miss
+        // The sweep that finds roots beside a pole first ran a ten-times-denser grid every time the
+        // coarse pass came up empty, which is every input a student clears or mistypes: measured at
+        // 101 ms against 1.2 ms for a solve that succeeds. The dense pass is now the last resort.
+        //
+        // The check is a *ratio*, not a wall-clock budget: an absolute threshold means one thing on
+        // a Release build and another under ASan, and would fail for the wrong reason on a slow
+        // machine. Nor is the ratio between two solves stable: an optimised build makes the fixed
+        // parse work cheap, a debug build does not. So the budget is expressed in the one unit that
+        // scales with both - the cost of evaluating the formula once - which turns the check into a
+        // machine-independent count of evaluations.
+        //
+        // A miss is allowed four hundred thousand evaluations. Before the dense pass was reduced from
+        // sixteen samples per cell to four it needed about a million, and this check fails at that.
+        const auto milliseconds = [](auto&& work) {
+            const auto started = std::chrono::steady_clock::now();
+            work();
+            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        };
+        const VariableMap evaluationVariables{{"nY", 1.5}, {"nR", 1.0}, {"Vd", 0.0}, {"nV", 1.4}};
+        const double oneEvaluation = milliseconds([&] {
+            for (int i = 0; i < 2000; ++i) ExpressionEvaluator::evaluate("(nY-1)/(nV-nR)", evaluationVariables);
+        }) / 2000.0;
+        CHECK(oneEvaluation > 0.0);
+        const double miss = milliseconds([&] {
+            EquationSolver::solve("Vd", "(nY-1)/(nV-nR)", "nV", {{"nY", 1.5}, {"nR", 1.0}, {"Vd", 0.0}},
+                                  SearchDomain::General);
+        });
+        CHECK(miss / oneEvaluation < 400000.0);               // evaluations spent finding nothing
+        const auto besidePoleResult = EquationSolver::solve("Vd", "(nY-1)/(nV-nR)", "nV",
+                                                            {{"nY", 1.84}, {"nR", 1.38}, {"Vd", 42.0}},
+                                                            SearchDomain::General);
+        CHECK(besidePoleResult.ok && std::fabs(besidePoleResult.value - 1.40) < 1e-6);
+    }
+
+    // Grid-point roots do not have to change sign, and roots much smaller than one must not
+    // be merged merely because their absolute distance is less than 1e-9.
+    {
+        const auto zero = EquationSolver::solve("x^2", "0", "x", {}, SearchDomain::General);
+        CHECK(zero.ok && zero.value == 0.0 && zero.others.empty());
+        const auto gridPoint = EquationSolver::solve("(x-1)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(gridPoint.ok && gridPoint.value == 1.0);
+        const auto small = EquationSolver::solve("x^2", "1e-20", "x", {}, SearchDomain::General);
+        CHECK(small.ok && std::fabs(small.value - 1e-10) < 1e-18);
+        CHECK(small.others.size() == 1 && std::fabs(small.others[0] + 1e-10) < 1e-18);
+        const auto tangent = EquationSolver::solve("(x-1.13)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(tangent.ok && std::fabs(tangent.value - 1.13) < 1e-12);
+        const auto negativeTangent = EquationSolver::solve("(x+1.13)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(negativeTangent.ok && std::fabs(negativeTangent.value + 1.13) < 1e-12);
+        const auto mixed = EquationSolver::solve("(x-1.13)^2*(x-2)", "0", "x", {}, SearchDomain::General);
+        CHECK(mixed.ok && std::fabs(mixed.value - 1.13) < 1e-12);
+        CHECK(mixed.others.size() == 1 && std::fabs(mixed.others[0] - 2.0) < 1e-12);
+        const auto nearMiss = EquationSolver::solve("(x-1.13)^2+1e-12", "0", "x", {}, SearchDomain::General);
+        CHECK(!nearMiss.ok);
+        const auto pole = EquationSolver::solve("1/x", "0", "x", {}, SearchDomain::General);
+        CHECK(!pole.ok);
+        const auto squaredPole = EquationSolver::solve("1/(x-1.13)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(!squaredPole.ok);
+    }
+
+    // Even-multiplicity roots need not land on a sample or evaluate to an exact zero. They must
+    // still be found beside ordinary roots, without confusing a small positive minimum for zero.
+    {
+        const auto rootsOf = [](const RootResult& result) {
+            std::vector<double> roots;
+            if (result.ok) {
+                roots.push_back(result.value);
+                roots.insert(roots.end(), result.others.begin(), result.others.end());
+                std::sort(roots.begin(), roots.end());
+            }
+            return roots;
+        };
+        const auto checkRoots = [&](const RootResult& result, const std::vector<double>& expected,
+                                    double tolerance) {
+            const auto actual = rootsOf(result);
+            CHECK(actual.size() == expected.size());
+            if (actual.size() != expected.size()) return;
+            for (std::size_t i = 0; i < expected.size(); ++i)
+                CHECK(std::fabs(actual[i] - expected[i]) <= tolerance * std::max(1.0, std::fabs(expected[i])));
+        };
+        const double pi = std::numbers::pi;
+        const double root2 = std::sqrt(2.0);
+
+        const auto irrational = EquationSolver::solve("(x^2-2)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(irrational.ok && irrational.value > 0.0);
+        checkRoots(irrational, {-root2, root2}, 1e-14);
+
+        const auto negativeTangent = EquationSolver::solve("2-(x^2-2)^2", "2", "x", {}, SearchDomain::General);
+        checkRoots(negativeTangent, {-root2, root2}, 1e-14);
+
+        const auto scaled = EquationSolver::solve("1e100*(x^2-2)^2", "0", "x", {}, SearchDomain::General);
+        checkRoots(scaled, {-root2, root2}, 1e-14);
+        const auto fourthOrder = EquationSolver::solve("(x^2-2)^4", "0", "x", {}, SearchDomain::General);
+        checkRoots(fourthOrder, {-root2, root2}, 1e-14);
+
+        const auto mixed = EquationSolver::solve("(x+3)*(x^2-2)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(mixed.ok && std::fabs(mixed.value - root2) < 1e-14);  // smallest positive is preferred
+        checkRoots(mixed, {-3.0, -root2, root2}, 1e-14);
+
+        const auto mixedExact = EquationSolver::solve("(x-4)*(x-1.13)^2", "0", "x", {}, SearchDomain::General);
+        CHECK(mixedExact.ok && std::fabs(mixedExact.value - 1.13) < 1e-14);
+        checkRoots(mixedExact, {1.13, 4.0}, 1e-14);
+
+        // Samples 100 and 101 of the Angle grid have exactly equal residuals for this midpoint:
+        // the sampled minimum is a two-point plateau, not a strict three-point minimum.
+        const double gridA = pi * 100.0 / 3600.0;
+        const double gridB = pi * 101.0 / 3600.0;
+        const double plateauRoot = gridA + 0.5 * (gridB - gridA);
+        CHECK(plateauRoot != gridA && plateauRoot != gridB);
+        CHECK((gridA - plateauRoot) * (gridA - plateauRoot) ==
+              (gridB - plateauRoot) * (gridB - plateauRoot));
+        const auto plateau = EquationSolver::solve("(x-r)^2", "0", "x", {{"r", plateauRoot}},
+                                                  SearchDomain::Angle);
+        checkRoots(plateau, {plateauRoot}, 1e-14);
+
+        const auto angleTangent = EquationSolver::solve("cos(x)^2", "0", "x", {}, SearchDomain::Angle);
+        checkRoots(angleTangent, {pi / 2.0}, 1e-14);
+
+        const auto phaseTangents = EquationSolver::solve("sin(x)^2", "0", "x", {}, SearchDomain::Phase);
+        CHECK(phaseTangents.ok && std::fabs(phaseTangents.value - pi) < 1e-14);
+        checkRoots(phaseTangents, {0.0, pi, 2.0 * pi, 3.0 * pi, 4.0 * pi}, 1e-14);
+        const auto tangentsBesidePoles = EquationSolver::solve("tan(x)^2", "0", "x", {}, SearchDomain::Phase);
+        checkRoots(tangentsBesidePoles, {0.0, pi, 2.0 * pi, 3.0 * pi, 4.0 * pi}, 1e-14);
+
+        // Cancellation in lhs-rhs produces tiny sign flips around this exact quadratic tangent.
+        // They are one root, not a cluster of distinct solutions.
+        const auto offset = EquationSolver::solve("x^2+1.5625", "2.5*x", "x", {}, SearchDomain::General);
+        CHECK(offset.ok && std::fabs(offset.value - 1.25) < 1e-14);
+        CHECK(offset.others.empty());
+
+        CHECK(!EquationSolver::solve("(x^2-2)^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
+        CHECK(!EquationSolver::solve("1e100*((x^2-2)^2+1e-12)", "0", "x", {}, SearchDomain::General).ok);
+        CHECK(!EquationSolver::solve("sin(x)^2+1e-20", "0", "x", {}, SearchDomain::Phase).ok);
+        CHECK(!EquationSolver::solve("x^2+1", "2*x-1e-12", "x", {}, SearchDomain::General).ok);
+        CHECK(!EquationSolver::solve("sqrt((x-1.13)^2+1e-12)", "0", "x", {}, SearchDomain::General).ok);
+        // A one-ulp location allowance must not cancel a near miss at large arguments, and an
+        // ill-conditioned inner expression must not make an arbitrary aliased sample look like zero.
+        CHECK(!EquationSolver::solve("sin(x)^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
+        CHECK(!EquationSolver::solve("sin(1/x)^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
+        CHECK(!EquationSolver::solve("cos(exp(-x))^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
     }
 
     if (g_failures == 0) std::cout << "All core tests passed\n";

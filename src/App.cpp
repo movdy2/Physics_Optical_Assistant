@@ -2,7 +2,8 @@
 
 #include "FormulaEngine.h"
 #include "FormulaManager.h"
-#include "JsonRepositories.h"
+#include "BundledContent.h"
+#include "SqliteContent.h"
 #include "data/SqliteSettings.h"
 #include "data/SqliteUserStore.h"
 #include "SolverEngine.h"
@@ -21,8 +22,11 @@
 #include "ui/ReportPage.h"
 #include "ui/SolverPage.h"
 #include "ui/StudyHubPage.h"
+#include "ui/SphericalRefractionPage.h"
+#include "ui/ThemeManager.h"
 #include "ui/ThickLensPage.h"
 
+#include <QApplication>
 #include <QFileInfo>
 #include <stdexcept>
 
@@ -35,24 +39,49 @@ App::App(const Paths& paths) {
     QString settingsError;
     if (!SqliteSettings::initialize(&settingsError))
         throw std::runtime_error((QStringLiteral("Could not migrate preferences: ") + settingsError).toStdString());
-    const QString d = paths.dataDir;
+    const QString d = paths.contentDatabaseFile;
 
-    // ---- data layer
-    JsonVariableRepository variablesRepo(d + "/variables.json");
-    JsonConstantsRepository constantsRepo(d + "/constant.json");
-    JsonChapterRepository chapterRepo(d + "/chapters.json");
-    JsonKeyboardRepository keyboardRepo(d + "/keyboard.json");
-    JsonPresetsRepository presetsRepo(d + "/optics_presets.json");
-    JsonReferenceRepository referenceRepo(d + "/reference.json");
-    JsonStudyHubRepository studyHubRepo(d + "/study_hub.json");
-    JsonStudyNotesRepository studyNotesRepo(d + "/notes.json");
+    // ---- data layer: the bundled course content, shipped as one read-only SQLite database
+    SqliteContentDatabase content(d);
+    if (!content.isReady())
+        throw std::runtime_error((QStringLiteral("Could not open the content database %1: %2").arg(d, content.errorString())).toStdString());
+    registerBundledContent(content.handle());   // copies the themes and the Arabic catalog out; throws when a row is invalid
+
+    // The theme has to be applied here and nowhere earlier: apply() resolves the requested id
+    // against the catalog that line above just filled, and the pages below read the resolved
+    // colours while they are constructed. Applying it before this point matches nothing, so
+    // ThemeManager cannot even load its Gruvbox fallback: the style sheet keeps its @tokens@, Qt
+    // drops the whole sheet, and the window comes up colourless and unstyled.
+    ThemeManager::loadFonts();                  // the registered families are what the style sheet names
+    ThemeManager::instance().apply(*qApp, ThemeManager::storedDarkTheme());
+    SqliteVariableRepository variablesRepo(content);
+    SqliteConstantsRepository constantsRepo(content);
+    SqliteChapterRepository chapterRepo(content);
+    SqliteKeyboardRepository keyboardRepo(content);
+    SqlitePresetsRepository presetsRepo(content);
+    SqliteReferenceRepository referenceRepo(content);
+    SqliteStudyHubRepository studyHubRepo(content);
+    SqliteStudyNotesRepository studyNotesRepo(content);
 
     // ---- business layer
-    m_engine = std::make_shared<FormulaEngine>(std::make_unique<JsonFormulaRepository>(d + "/formulas.json"),
+    m_engine = std::make_shared<FormulaEngine>(std::make_unique<SqliteFormulaRepository>(content),
                                                variablesRepo, constantsRepo);
     m_manager = std::make_shared<FormulaManager>(*m_engine, chapterRepo.loadAll());
+    // Search indexes the English name and id. A student reading the application in Arabic sees the
+    // Arabic name, so typing it has to work too: hand the manager each formula's translation.
+    {
+        const QHash<QString, QString>& arabic = translationCatalog().arabic();
+        std::map<std::string, std::string> aliases;
+        for (const auto& f : m_engine->formulas()) {
+            const auto it = arabic.constFind(QString::fromStdString(f.name));
+            if (it != arabic.constEnd() && !it->isEmpty())
+                aliases[f.id] = it->toStdString();
+        }
+        m_manager->setSearchAliases(std::move(aliases));
+    }
     m_solver = std::make_shared<SolverEngine>(constantsRepo.loadAll());
     for (const auto& w : m_engine->warnings()) dataWarnings << QString::fromStdString(w);
+    dataErrors = m_engine->hasBrokenFormulas();
 
     const QString legacyStudyNotesPath = userDataDir + "/study_hub_notes.json";
     auto sqliteStore = std::make_unique<SqliteUserStore>(userDatabasePath, paths.sessionFile, legacyStudyNotesPath);
@@ -89,8 +118,6 @@ App::App(const Paths& paths) {
     m_window->addPage("Newton's Rings", "circle-dot", newton);                              // 10
     thickLens = new ThickLensPage(m_context.get());
     m_window->addPage("Thick Lens & Aberration", "aperture", thickLens);                    // 11
-    photometry = new PhotometryPage(m_context.get());
-    m_window->addPage("Photometry & Inverse-Square Law", "sun", photometry);                 // 12
     notes = new NotesPage(m_context.get(), keyboardRepo.scientific());
     const int notesIndex = m_window->addPage("Notes", "notebook-pen", notes);             // standalone Notes shortcut
     equationLab = new EquationLabPage(m_context.get(), keyboardRepo.scientific());
@@ -108,7 +135,11 @@ App::App(const Paths& paths) {
     m_window->hideNavEntry("Export");  // export remains available from Dashboard and page actions, not as a sidebar shortcut
     reportPage = new ReportPage(m_context.get(), exportPage);
     exportPage->setReportPage(reportPage);
-    reportPage->setSources({refraction, lenses, prisms, wave, polarization, singleSlit, grating, thinFilm, michelson, newton, thickLens, photometry});
+    // Append the new page so saved navigation indices for existing pages stay unchanged.
+    sphericalRefraction = new SphericalRefractionPage(m_context.get());
+    const int sphericalIndex = m_window->addPage("Spherical Surface Refraction", "split", sphericalRefraction);
+    dashboard->setSphericalRefractionPage(sphericalIndex);
+    reportPage->setSources({refraction, lenses, prisms, wave, polarization, singleSlit, grating, thinFilm, michelson, newton, thickLens, sphericalRefraction});
     dashboard->setNotesPage(notesIndex);
     dashboard->setExportPage(exportIndex);
 

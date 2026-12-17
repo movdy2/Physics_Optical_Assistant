@@ -13,6 +13,30 @@ FormulaManager::FormulaManager(const FormulaEngine& engine, std::vector<Chapter>
                      [](const Chapter& a, const Chapter& b) { return a.order < b.order; });
 }
 
+void FormulaManager::setSearchAliases(std::map<std::string, std::string> aliases) {
+    m_aliases = std::move(aliases);
+}
+
+// Arabic is typed with and without its optional marks. «أبيه» and «ابيه» are the same word to a
+// reader, so they have to be the same word to the search box; the same goes for the two forms of
+// alef (ا / أ / إ), the two of yeh (ي / ى) and teh marbuta versus heh (ة / ه). Folding removes the
+// distinguishing marks rather than mapping one letter to another, which keeps the byte length of
+// a UTF-8 string intact and so cannot corrupt the surrounding text.
+std::string FormulaManager::foldArabic(const std::string& text) {
+    static const std::pair<const char*, const char*> folds[] = {
+        {"\u0623", "\u0627"}, {"\u0625", "\u0627"}, {"\u0622", "\u0627"},   // أ إ آ -> ا
+        {"\u0649", "\u064A"},                                                  // ى -> ي
+        {"\u0629", "\u0647"},                                                  // ة -> ه
+    };
+    std::string out = text;
+    for (const auto& [from, to] : folds) {
+        const std::string f = from, t = to;
+        std::string::size_type pos = 0;
+        while ((pos = out.find(f, pos)) != std::string::npos) { out.replace(pos, f.size(), t); pos += t.size(); }
+    }
+    return out;
+}
+
 std::string FormulaManager::normalize(const std::string& text) {
     std::string out;
     bool lastSpace = true;
@@ -46,14 +70,16 @@ std::vector<const Formula*> FormulaManager::search(const std::string& query,
                                                    const std::string& chapterId) const {
     std::vector<std::string> words;
     {
-        std::istringstream in(normalize(query));
+        std::istringstream in(normalize(foldArabic(query)));
         for (std::string w; in >> w;) words.push_back(w);
     }
 
     std::vector<const Formula*> result;
     for (const auto& f : m_engine.formulas()) {
         if (!chapterId.empty() && f.chapter != chapterId) continue;
-        const std::string haystack = normalize(f.name) + std::string(" ") + normalize(f.id);
+        std::string haystack = normalize(f.name) + std::string(" ") + normalize(f.id);
+        if (const auto a = m_aliases.find(f.id); a != m_aliases.end())
+            haystack += std::string(" ") + normalize(a->second) + std::string(" ") + foldArabic(a->second);
         const bool all = std::all_of(words.begin(), words.end(), [&](const std::string& w) {
             return haystack.find(w) != std::string::npos;
         });

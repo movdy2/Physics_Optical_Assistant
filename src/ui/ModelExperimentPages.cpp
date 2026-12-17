@@ -2,6 +2,7 @@
 #include "AppContext.h"
 #include "FieldIds.h"
 #include "Components.h"
+#include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "ThemeManager.h"
 
@@ -46,25 +47,6 @@ QWidget* compactLabeled(const QString& text, QWidget* field) {
     return row;
 }
 
-QWidget* addFoldout(QVBoxLayout* parent, const QString& title, QLayout* contents) {
-    auto* toggle = new QToolButton;
-    toggle->setObjectName("experimentFoldout");
-    toggle->setText(title);
-    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    toggle->setArrowType(Qt::RightArrow);
-    toggle->setCheckable(true);
-    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* body = new QWidget;
-    body->setLayout(contents);
-    body->hide();
-    parent->addWidget(toggle);
-    parent->addWidget(body);
-    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
-        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-        body->setVisible(expanded);
-    });
-    return body;
-}
 }
 
 // ============================================================================ ModelPage
@@ -97,15 +79,21 @@ void ModelPage::debounceApply() {
     apply(false);
 }
 
-UnitField* ModelPage::addField(const QString& id, const QString& label, const QString& unit, double value, int decimals, bool signedValue, bool spinner, double step) {
+UnitField* ModelPage::makeField(const QString& id, const QString& unit, double value, int decimals, bool signedValue) {
     auto* f = new UnitField(unit);
+    f->setObjectName(id);                    // findChild<UnitField*>(FieldIds::…) in the interaction tests
     f->setProperty("fieldId", id);
     f->setShowPlus(signedValue);
-    if (spinner) f->setSpinner(true, step);
     f->setValue(value, decimals);
     bind(id, f);
-    m_fieldLayout->addWidget(compactLabeled(label, f));
     connect(f, &UnitField::edited, this, [this] { apply(false); });
+    return f;
+}
+
+UnitField* ModelPage::addField(const QString& id, const QString& label, const QString& unit, double value, int decimals, bool signedValue, bool spinner, double step) {
+    UnitField* f = makeField(id, unit, value, decimals, signedValue);
+    if (spinner) f->setSpinner(true, step);
+    m_fieldLayout->addWidget(compactLabeled(label, f));
     return f;
 }
 
@@ -123,6 +111,7 @@ QComboBox* ModelPage::addCombo(const QString& label, const QStringList& items, c
 
 ModeTabs* ModelPage::addTabs(const QStringList& tabs) {
     m_tabs = new ModeTabs(tabs);
+    m_tabs->setProperty("persistentStateKey", QStringLiteral("Mode"));
     m_fieldLayout->insertWidget(0, m_tabs);
     connect(m_tabs, &ModeTabs::currentChanged, this, [this] { apply(false); });
     return m_tabs;
@@ -194,7 +183,6 @@ void ModelPage::useNativeResultCards() {
 }
 
 void ModelPage::retitle(const QString& diagramTitle, const QString& chartTitle) {
-    m_diagramTitle = diagramTitle;
     if (m_diagram) m_diagram->setTitle(diagramTitle);
     if (m_chartPanel) m_chartPanel->setTitle(chartTitle);
 }
@@ -226,6 +214,18 @@ void ModelPage::reset() {
     apply(false);
 }
 
+DataSeries ModelPage::exportSeries(const ModelReport& model) const {
+    DataSeries series;
+    series.id = m_experiment.toLower().replace("'", "").section(' ', 0, 0).toStdString() + "_sweep";
+    series.name = m_experiment.toStdString() + " curve";
+    series.description = model.report.headline;
+    series.headers = {model.chart.xLabel, model.chart.yLabel};
+    const std::size_t step = std::max<std::size_t>(1, model.chart.curve.size() / 20);
+    for (std::size_t i = 0; i < model.chart.curve.size(); i += step)
+        series.rows.push_back({model.chart.curve[i].first, model.chart.curve[i].second});
+    return series;
+}
+
 void ModelPage::apply(bool record) {
     if (!readFields()) return;
     const ModelReport mr = compute(reportContext());
@@ -238,15 +238,15 @@ void ModelPage::apply(bool record) {
     } else {
         showRegisters(m_reg1, m_reg2, r);
     }
-    const Notice& firstNotice = r.notices.empty() ? Notice{"", "", false} : r.notices[0];
-    const Notice& secondNotice = r.notices.size() > 1 ? r.notices[1] : firstNotice;
     if (r.paused) {                                                    // the red "paused" card replaces the interpretation
         m_interpretation->hide();
-        m_guard->setNotice(firstNotice);
+        m_guard->setVisible(!r.notices.empty());
+        if (!r.notices.empty()) m_guard->setNotice(r.notices[0]);
     } else {
-        m_interpretation->show();
-        m_interpretation->setNotice(firstNotice);
-        m_guard->setNotice(secondNotice);
+        m_interpretation->setVisible(!r.notices.empty());
+        m_guard->setVisible(r.notices.size() > 1);
+        if (!r.notices.empty()) m_interpretation->setNotice(r.notices[0]);
+        if (r.notices.size() > 1) m_guard->setNotice(r.notices[1]);
     }
     applyIssues(r);
     if (r.paused) return;
@@ -257,14 +257,7 @@ void ModelPage::apply(bool record) {
     updateCanvas();
     showChart(mr.chart);
 
-    DataSeries series;
-    series.id = m_experiment.toLower().replace("'", "").section(' ', 0, 0).toStdString() + "_sweep";
-    series.name = m_experiment.toStdString() + " curve";
-    series.description = r.headline;
-    series.headers = {mr.chart.xLabel, mr.chart.yLabel};
-    const std::size_t step = std::max<std::size_t>(1, mr.chart.curve.size() / 20);
-    for (std::size_t i = 0; i < mr.chart.curve.size(); i += step) series.rows.push_back({mr.chart.curve[i].first, mr.chart.curve[i].second});
-    m_ctx->publish({m_experiment.toStdString(), r.parameters, r.registers, r.headline, series, {}});
+    m_ctx->publish({m_experiment.toStdString(), r.parameters, r.registers, r.headline, exportSeries(mr), {}});
     if (record) {
         m_ctx->recordRun(m_experiment, runDescription(), q(r.headline), true);
         refreshMetas(false);
@@ -278,19 +271,19 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Vacuum wavelength · λ", "nm", 600, 2);
     m_lambda->setToolTip("Wavelength of light in nm. Ring radius r ≈ sqrt(m·λ·R/n).");
     m_radius = addField(QString::fromLatin1(FieldIds::radiusOfCurvature), "Radius of curvature · R", "m", 1.0, 4);
-    m_radius->setToolTip("Radius of curvature of the lens surface in m. Larger R = smaller rings.");
+    m_radius->setToolTip("Radius of curvature of the lens surface in m. For the same order and wavelength, larger R gives a larger ring radius.");
     m_order = addField(QString::fromLatin1(FieldIds::order), "Selected dark-ring order · m", "integer", 4, 0, false, true, 1);
     m_order->setToolTip("Dark ring order m. Central spot is m=0 (dark in reflected, bright in transmitted).");
-    m_sigmaLambda = addField(QString::fromLatin1(FieldIds::sigmaNewtonLambda), "σ(λ) uncertainty", "nm", 0.0, 4);
-    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
-    m_sigmaRadius = addField(QString::fromLatin1(FieldIds::sigmaNewtonRadius), "σ(R) uncertainty", "m", 0.0, 4);
-    m_sigmaRadius->setToolTip("Standard uncertainty (1σ) on radius of curvature. Enter 0 to treat as exact.");
-    m_sigmaN = addField(QString::fromLatin1(FieldIds::sigmaNewtonIndex), "σ(n) uncertainty", "", 0.0, 4);
-    m_sigmaN->setToolTip("Standard uncertainty (1σ) on film index. Enter 0 to treat as exact.");
+    m_sigmaLambda = makeField(QString::fromLatin1(FieldIds::sigmaNewtonLambda), "nm", 0.0, 4);
+    m_sigmaRadius = makeField(QString::fromLatin1(FieldIds::sigmaNewtonRadius), "m", 0.0, 4);
+    m_sigmaN = makeField(QString::fromLatin1(FieldIds::sigmaNewtonIndex), "", 0.0, 4);
     m_medium = addCombo("Film medium", {"Air · n = 1.0000", "Water · n = 1.3330", "Oil · n = 1.4000"}, {1.0, 1.333, 1.4});
     m_medium->setToolTip("Film medium between lens and plate (affects effective wavelength).");
     m_viewing = addCombo("Viewing mode", {"Reflected light", "Transmitted light"}, {0, 1});
     m_viewing->setToolTip("Reflected: dark contact center. Transmitted: bright contact center, dark rings at half orders.");
+    // Same foldout the Refraction / Lenses / Prisms / Wave pages use, so the σ inputs sit in one
+    // predictable place instead of as three extra rows in the scroll list.
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(R)", m_sigmaRadius}, {"σ(n)", m_sigmaN}}));
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
@@ -299,12 +292,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double lambda, double radius, int order, int mediumIdx, int viewingIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, radius, order, mediumIdx, viewingIdx] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
@@ -323,26 +311,19 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_presetWater = makePreset("Water · m=4", 600.0, 1.0, 4, 1, 0);
     m_presetOil = makePreset("Oil · m=4", 600.0, 1.0, 4, 2, 0);
     m_presetTransmitted = makePreset("Transmitted · m=4", 600.0, 1.0, 4, 0, 1);
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new NewtonCanvas;
     build("Lens on plate / concentric reflected rings", m_canvas, "Dark-ring radius squared vs order",
           "Reflected: m = 0 is the dark contact center. Transmitted: it is bright and the dark rings sit at half orders. t ≈ r²/(2R).",
           270, 290);
-    auto* newtonHelpBtn = new QToolButton;
-    newtonHelpBtn->setText("?");
-    newtonHelpBtn->setMinimumSize(24, 24);
-    newtonHelpBtn->setToolTip("How to use — Newton's Rings");
-    newtonHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(newtonHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Newton's Rings",
-            "<h3>Newton's Rings</h3>"
-            "<p><b>λ:</b> wavelength of light in nm. Ring radius satisfies r² ≈ m·λ·R/n.</p>"
-            "<p><b>R:</b> radius of curvature of the lens surface in m.</p>"
-            "<p><b>m:</b> dark ring order (m = 0 at the contact center).</p>"
-            "<p><b>Medium:</b> the film between lens and plate changes the effective wavelength.</p>"
-            "<p><b>Viewing:</b> reflected = dark center; transmitted = bright center.</p>"
-            "<p>Presets for air/water/oil media and reflected/transmitted viewing.</p>");
-    });
+    auto* newtonHelpBtn = helpButton(this, "How to use — Newton's Rings",
+        "<h3>Newton's Rings</h3>"
+        "<p><b>λ:</b> wavelength of light in nm. Ring radius satisfies r² ≈ m·λ·R/n.</p>"
+        "<p><b>R:</b> radius of curvature of the lens surface in m.</p>"
+        "<p><b>m:</b> dark ring order (m = 0 at the contact center).</p>"
+        "<p><b>Medium:</b> the film between lens and plate changes the effective wavelength.</p>"
+        "<p><b>Viewing:</b> reflected = dark center; transmitted = bright center.</p>"
+        "<p>Presets for air/water/oil media and reflected/transmitted viewing.</p>");
     m_diagram->addHeaderWidget(newtonHelpBtn);
     reset();
 }
@@ -359,8 +340,12 @@ void NewtonRingsPage::updateCanvas() {
 }
 void NewtonRingsPage::resetFields() { m_lambda->setValue(600, 2); m_radius->setValue(1.0, 4); m_order->setValue(4, 0); m_sigmaLambda->setValue(0.0, 4); m_sigmaRadius->setValue(0.0, 4); m_sigmaN->setValue(0.0, 4); m_medium->setCurrentIndex(0); m_viewing->setCurrentIndex(0); m_tabs->setCurrent(0); }
 QString NewtonRingsPage::runDescription() const {
+    // The last word of every description below is translated here: the record is read back in the
+    // language it was written in, and a bare English word would reach the word fallback inside a
+    // sentence it cannot rebuild ("order 2 · ... · resolution" stayed English).
+    const auto& language = LanguageManager::instance();
     return QString("m = %1 · λ %2 nm · R %3 m · %4").arg(m_order->text(), m_lambda->text(), m_radius->text(),
-                                                         m_viewing->currentData().toDouble() > 0.5 ? "transmitted" : "reflected");
+                                                         language.text(m_viewing->currentData().toDouble() > 0.5 ? "transmitted" : "reflected"));
 }
 
 // ============================================================================ Michelson
@@ -429,6 +414,21 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_balance->setToolTip("Beam balance sets fringe visibility V. Equal arms give maximum contrast.");
     m_viewAngle = addField(QString::fromLatin1(FieldIds::michelsonViewAngle), "Viewing angle · θ", "°", 0.0, 2, false, true, 0.1);
     m_viewAngle->setToolTip("Viewing angle from the optical axis in Δ = 2d cos θ + λ/2.");
+    // 1σ measurement uncertainties, 0 meaning exact - the row every other experiment carries. Each tab
+    // reports the σ of its own number, so which of these four matter depends on the tab and the solve-for
+    // choice: the core decides that, not this page.
+    m_sigmaLambda = new UnitField("nm");   m_sigmaLambda->setObjectName(FieldIds::sigmaMichelsonLambda);
+    m_sigmaDx = new UnitField("µm");       m_sigmaDx->setObjectName(FieldIds::sigmaMichelsonDisplacement);
+    m_sigmaN = new UnitField;              m_sigmaN->setObjectName(FieldIds::sigmaMichelsonIndex);
+    m_sigmaFringeCount = new UnitField("fringes"); m_sigmaFringeCount->setObjectName(FieldIds::sigmaMichelsonFringeCount);
+    bind(QString::fromLatin1(FieldIds::sigmaMichelsonLambda), m_sigmaLambda);
+    bind(QString::fromLatin1(FieldIds::sigmaMichelsonDisplacement), m_sigmaDx);
+    bind(QString::fromLatin1(FieldIds::sigmaMichelsonIndex), m_sigmaN);
+    bind(QString::fromLatin1(FieldIds::sigmaMichelsonFringeCount), m_sigmaFringeCount);
+    for (UnitField* sigma : {m_sigmaLambda, m_sigmaDx, m_sigmaN, m_sigmaFringeCount})
+        sigma->setToolTip("Standard uncertainty (1σ) on this measurement. Enter 0 to treat it as exact.");
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(Δx)", m_sigmaDx},
+                                                {"σ(n)", m_sigmaN}, {"σ(N)", m_sigmaFringeCount}}));
 
     // Keep less frequently used optical refinements available without pushing
     // the core experiment controls below the initial screen.
@@ -436,7 +436,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     auto* advancedFields = new QVBoxLayout;
     advancedFields->setContentsMargins(2, 2, 2, 2);
     advancedFields->setSpacing(4);
-    addFoldout(primaryFields, "Advanced settings", advancedFields);
+    foldout(primaryFields, "Advanced settings", advancedFields, QStringLiteral("experimentFoldout"));
     m_fieldLayout = advancedFields;
 
     // Item 13: coherence length / source linewidth
@@ -466,12 +466,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double lambda, double dxUm, double nIdx, bool fringes) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(32));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(32), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, dxUm, nIdx, fringes] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
@@ -489,11 +484,11 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_presetCrown = makePreset("Crown · Δx 0.75", 632.8, 0.75, 1, false);
     m_presetFlint = makePreset("Flint · Δx 0.75", 632.8, 0.75, 2, false);
     m_presetFringes = makePreset("Fringes tab", 632.8, 0.75, 0, true);
-    auto* wavelengthPreset = new QPushButton("Laser · 632.8 nm · 5 fringes");
-    wavelengthPreset->setObjectName("presetBtn");
-    wavelengthPreset->setToolTip("Load a wavelength-measurement example: d = 1.582 µm, N = 5.");
-    wavelengthPreset->setMinimumHeight(ThemeManager::scaled(32));
-    wavelengthPreset->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    // Spans both grid columns, so it is not part of the makePreset family above; it also never
+    // had a pointing-hand cursor, hence handCursor = false.
+    auto* wavelengthPreset = presetButton("Laser · 632.8 nm · 5 fringes",
+                                          "Load a wavelength-measurement example: d = 1.582 µm, N = 5.",
+                                          ThemeManager::scaled(32), QSizePolicy::Fixed, -1, false);
     presetGrid->addWidget(wavelengthPreset, presetIndex / 2, 0, 1, 2);
     connect(wavelengthPreset, &QPushButton::clicked, this, [this] {
         m_lambda->setValue(632.8, 2);
@@ -503,7 +498,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         m_tabs->setCurrent(2);
         apply(false);
     });
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new MichelsonCanvas;
     m_canvas->setObjectName("michelsonCanvas");
     connect(m_dxSlider, &QSlider::valueChanged, this, [this](int value) {
@@ -618,21 +613,15 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
 
     build("Optical bench / detector fringes", m_canvas, "Detector intensity vs mirror displacement", "Drag movable M1 or use its slider. ΔOPD = 2d cos θ; λ = 2d/N.");
     useNativeResultCards();
-    auto* michelsonHelpBtn = new QToolButton;
-    michelsonHelpBtn->setText("?");
-    michelsonHelpBtn->setMinimumSize(24, 24);
-    michelsonHelpBtn->setToolTip("How to use — Michelson Interferometer");
-    michelsonHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(michelsonHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Michelson Interferometer",
-            "<h3>Michelson Interferometer — laser wavelength</h3>"
-            "<p>Coherent light from <bdi dir=\"ltr\">S</bdi> is divided at <bdi dir=\"ltr\">BS</bdi>. Compensating plate <bdi dir=\"ltr\">CP</bdi> matches the glass path through <bdi dir=\"ltr\">BS</bdi>. The reflected arms form virtual images <bdi dir=\"ltr\">M1′</bdi> and <bdi dir=\"ltr\">M2</bdi> separated by <bdi dir=\"ltr\">d</bdi>, and virtual sources <bdi dir=\"ltr\">S1</bdi> and <bdi dir=\"ltr\">S2</bdi> separated by <bdi dir=\"ltr\">2d</bdi>.</p>"
-            "<p><b>Move M1:</b> drag the amber mirror vertically or change <bdi dir=\"ltr\">d</bdi> with the slider. Increasing <bdi dir=\"ltr\">d</bdi> expands the circular fringe pattern; decreasing <bdi dir=\"ltr\">d</bdi> contracts them. At <bdi dir=\"ltr\">d = 0</bdi> the center is dark.</p>"
-            "<p><b>Wavelength:</b> count <bdi dir=\"ltr\">N</bdi> central fringes while <bdi dir=\"ltr\">M1</bdi> moves by <bdi dir=\"ltr\">d</bdi>, then solve <bdi dir=\"ltr\">λ = 2d/N</bdi>. The mode also solves <bdi dir=\"ltr\">N</bdi> or <bdi dir=\"ltr\">d</bdi> when <bdi dir=\"ltr\">λ</bdi> is known.</p>"
-            "<p><b>Total path difference:</b> <bdi dir=\"ltr\">Δ = 2d cos θ + λ/2</bdi>. Bright (constructive) fringes satisfy <bdi dir=\"ltr\">Δ = 2d cos θ + λ/2 = mλ</bdi>; dark (destructive) fringes satisfy <bdi dir=\"ltr\">Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ</bdi>, for <bdi dir=\"ltr\">m = 0, 1, 2, …</bdi>.</p>"
-            "<p>Moving <bdi dir=\"ltr\">M1</bdi> by <bdi dir=\"ltr\">λ/4</bdi> changes the round-trip path difference by <bdi dir=\"ltr\">λ/2</bdi>.</p>"
-            "<p>The Displacement and Fringes tabs retain the existing medium, visibility, coherence and actuator demonstrations.</p>");
-    });
+    auto* michelsonHelpBtn = helpButton(this, "How to use — Michelson Interferometer",
+        "<h3>Michelson Interferometer — laser wavelength</h3>"
+        "<p>Coherent light from S is divided at the beam splitter BS. The compensating plate CP matches the glass path through BS.</p>"
+        "<p>The reflected arms form the virtual images M1′ and M2, separated by d, and the virtual sources S1 and S2, separated by 2d.</p>"
+        "<p><b>Move M1:</b> drag the amber mirror vertically or change d with the slider. Increasing d expands the circular fringe pattern, and decreasing d contracts it. At d = 0 the center is dark.</p>"
+        "<p><b>Wavelength:</b> count N central fringes while M1 moves by d, then solve λ = 2d/N. The mode also solves N or d when λ is known.</p>"
+        "<p><b>Total path difference:</b> Δ = 2d cos θ + λ/2. Bright (constructive) fringes satisfy Δ = 2d cos θ + λ/2 = mλ, and dark (destructive) fringes satisfy Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ, for m = 0, 1, 2, …</p>"
+        "<p>Moving M1 by λ/4 changes the round-trip path difference by λ/2.</p>"
+        "<p>The Displacement and Fringes tabs retain the existing medium, visibility, coherence and actuator demonstrations.</p>");
     m_diagram->addHeaderWidget(michelsonHelpBtn);
     reset();
 }
@@ -654,6 +643,10 @@ MichelsonInput MichelsonPage::currentInput() const {
     input.fringeCount = m_fringeCount->value();
     input.solveFor = m_solveFor->currentData().toInt();
     input.viewAngleDeg = m_viewAngle->value();
+    input.sigmaLambdaNm = m_sigmaLambda->value();
+    input.sigmaDisplacementUm = m_sigmaDx->value();
+    input.sigmaIndex = m_sigmaN->value();
+    input.sigmaFringeCount = m_sigmaFringeCount->value();
     return input;
 }
 
@@ -693,6 +686,8 @@ void MichelsonPage::updateCanvas() {
     }
 }
 void MichelsonPage::resetFields() {
+    for (UnitField* sigma : {m_sigmaLambda, m_sigmaDx, m_sigmaN, m_sigmaFringeCount})
+        sigma->setValue(0.0, 4);
     m_lambda->setValue(632.8, 2);
     // Select the source preset matching the default wavelength (He-Ne · 632.8 nm).
     for (int i = 0; i < m_source->count() - 1; ++i) {
@@ -721,9 +716,12 @@ void MichelsonPage::resetFields() {
     m_plateIndex->setValue(1.5, 4);
 }
 QString MichelsonPage::runDescription() const {
+    const auto& language = LanguageManager::instance();
     if (m_tabs->current() == 2)
-        return QString("M1 d %1 µm · N %2 · solve %3").arg(m_dx->text(), m_fringeCount->text(), m_solveFor->currentText());
-    return QString("M2 Δx %1 µm · λ %2 nm · %3").arg(m_dx->text(), m_lambda->text(), m_tabs->current() == 1 ? "fringes" : "displacement");
+        return QString("M1 d %1 µm · N %2 · %3 %4").arg(m_dx->text(), m_fringeCount->text(),
+                                                       language.text("solve"), m_solveFor->currentText());
+    return QString("M2 Δx %1 µm · λ %2 nm · %3").arg(m_dx->text(), m_lambda->text(),
+                                                     language.text(m_tabs->current() == 1 ? "fringes" : "displacement"));
 }
 
 // ============================================================================ thin film
@@ -740,6 +738,22 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_t->setToolTip("Physical film thickness in nm. Optical path difference = 2nt.");
     m_theta = addField(QString::fromLatin1(FieldIds::filmIncidenceAngle), "Incidence angle · θ", "°", 0.0, 2, false, true, 1);
     m_theta->setToolTip("Angle of incidence in degrees. 0° = normal incidence.");
+    // Same foldout the Refraction / Lenses / Prisms / Wave / Newton pages use, so the σ inputs sit in
+    // one predictable place instead of as five extra rows in the scroll list.
+    m_sigmaLambda = makeField(QString::fromLatin1(FieldIds::sigmaWavelength), "nm", 0.0, 4);
+    m_sigmaN = makeField(QString::fromLatin1(FieldIds::sigmaFilmIndex), "", 0.0, 4);
+    m_sigmaN2 = makeField(QString::fromLatin1(FieldIds::sigmaFilmSubstrate), "", 0.0, 4);
+    m_sigmaT = makeField(QString::fromLatin1(FieldIds::sigmaFilmThickness), "nm", 0.0, 4);
+    m_sigmaTheta = makeField(QString::fromLatin1(FieldIds::sigmaFilmIncidence), "°", 0.0, 4);
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(n)", m_sigmaN}, {"σ(n₂)", m_sigmaN2},
+                                                {"σ(t)", m_sigmaT}, {"σ(θ)", m_sigmaTheta}}));
+    // After the call: uncertaintyInputs() puts a generic tooltip on every field, so a specific one has to
+    // be written over it (the Refraction / Lenses / Prisms / Wave pages do the same).
+    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
+    m_sigmaN->setToolTip("Standard uncertainty (1σ) on the film index. Enter 0 to treat as exact.");
+    m_sigmaN2->setToolTip("Standard uncertainty (1σ) on the substrate index. Enter 0 to treat as exact.");
+    m_sigmaT->setToolTip("Standard uncertainty (1σ) on film thickness. Enter 0 to treat as exact.");
+    m_sigmaTheta->setToolTip("Standard uncertainty (1σ) on the incidence angle, in degrees. Enter 0 to treat as exact.");
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
@@ -748,12 +762,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double lambda, double n, double n2, double tNm, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, lambda, n, n2, tNm, tabIdx] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
@@ -772,7 +781,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_presetSoap = makePreset("Soap · n=1.333", 600.0, 1.333, 1.333, 100.0, 0);
     m_presetOil = makePreset("Oil · n=1.500", 600.0, 1.500, 1.500, 100.0, 0);
     m_presetTransmission = makePreset("Transmission", 600.0, 1.500, 1.500, 100.0, 1);
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_swatch = new QLabel;
     m_swatch->setObjectName("colourSwatch");
     m_swatch->setFixedHeight(34);
@@ -780,21 +789,14 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(m_swatch);
     m_canvas = new ThinFilmCanvas;
     build("Film layers / two reflected rays", m_canvas, "Reflected intensity vs thickness", "Reflection: one phase reversal, bright at 2nt = (q + ½)λ. Transmission: no net reversal, bright at 2nt = qλ. Colours: the whole visible band at once.");
-    auto* thinFilmHelpBtn = new QToolButton;
-    thinFilmHelpBtn->setText("?");
-    thinFilmHelpBtn->setMinimumSize(24, 24);
-    thinFilmHelpBtn->setToolTip("How to use — Thin-Film Interference");
-    thinFilmHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(thinFilmHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Thin-Film Interference",
-            "<h3>Thin-Film Interference</h3>"
-            "<p><b>λ:</b> vacuum wavelength in nm.</p>"
-            "<p><b>n:</b> film index; <b>n₂:</b> substrate index. n > n₂ gives one phase reversal at the top surface only.</p>"
-            "<p><b>t:</b> film thickness. Optical path difference = 2nt.</p>"
-            "<p><b>θ:</b> incidence angle; 0° = normal.</p>"
-            "<p>Reflection: bright at 2nt = (q + ½)λ. Transmission: bright at 2nt = qλ.</p>"
-            "<p>Presets for soap/oil films and transmission view.</p>");
-    });
+    auto* thinFilmHelpBtn = helpButton(this, "How to use — Thin-Film Interference",
+        "<h3>Thin-Film Interference</h3>"
+        "<p><b>λ:</b> vacuum wavelength in nm.</p>"
+        "<p><b>n:</b> film index; <b>n₂:</b> substrate index. n > n₂ gives one phase reversal at the top surface only.</p>"
+        "<p><b>t:</b> film thickness. Optical path difference = 2nt.</p>"
+        "<p><b>θ:</b> incidence angle; 0° = normal.</p>"
+        "<p>Reflection: bright at 2nt = (q + ½)λ. Transmission: bright at 2nt = qλ.</p>"
+        "<p>Presets for soap/oil films and transmission view.</p>");
     m_diagram->addHeaderWidget(thinFilmHelpBtn);
     reset();
 }
@@ -802,6 +804,8 @@ ModelReport ThinFilmPage::compute(const ReportContext& ctx) {
     ThinFilmInput in;
     in.lambdaNm = m_lambda->value(); in.n = m_n->value(); in.n2 = m_n2->value();
     in.thicknessNm = m_t->value(); in.thetaDeg = m_theta->value();
+    in.sigmaLambdaNm = m_sigmaLambda->value(); in.sigmaN = m_sigmaN->value(); in.sigmaN2 = m_sigmaN2->value();
+    in.sigmaThicknessNm = m_sigmaT->value(); in.sigmaThetaDeg = m_sigmaTheta->value();
     in.transmission = m_tabs->current() == 1;
     in.colours = m_tabs->current() == 2;
     return WE::thinFilm(in, ctx);
@@ -832,10 +836,13 @@ void ThinFilmPage::updateCanvas() {
         }
     }
 }
-void ThinFilmPage::resetFields() { m_lambda->setValue(600, 2); m_n->setValue(1.5, 4); m_n2->setValue(1.5, 4); m_t->setValue(100, 2); m_theta->setValue(0.0, 2); m_tabs->setCurrent(0); }
+void ThinFilmPage::resetFields() { m_lambda->setValue(600, 2); m_n->setValue(1.5, 4); m_n2->setValue(1.5, 4); m_t->setValue(100, 2); m_theta->setValue(0.0, 2);
+    m_sigmaLambda->setValue(0.0, 4); m_sigmaN->setValue(0.0, 4); m_sigmaN2->setValue(0.0, 4); m_sigmaT->setValue(0.0, 4); m_sigmaTheta->setValue(0.0, 4);
+    m_tabs->setCurrent(0); }
 // (the Colours tab keeps the same three inputs: λ marks a point, n and t decide the swatch)
 QString ThinFilmPage::runDescription() const {
-    return QString("t %1 nm · n %2 · n₂ %3 · θ %4° · %5").arg(m_t->text(), m_n->text(), m_n2->text(), m_theta->text(), m_tabs->current() == 1 ? "transmission" : "reflection");
+    return QString("t %1 nm · n %2 · n₂ %3 · θ %4° · %5").arg(m_t->text(), m_n->text(), m_n2->text(), m_theta->text(),
+                                                               LanguageManager::instance().text(m_tabs->current() == 1 ? "transmission" : "reflection"));
 }
 
 // ============================================================================ diffraction grating
@@ -854,6 +861,15 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_slits->setToolTip("Number M of illuminated slits. Resolution R = m·M; peak width ∝ 1/M.");
     m_incidence = addCombo("Incidence", {"Normal · 0.00°", "15.00°", "30.00°"}, {0, 15, 30});
     m_incidence->setToolTip("Angle of incidence; shifts all orders via the grating equation.");
+    // 1σ measurement uncertainties, 0 meaning exact, the same row the six experiments that already
+    // carry one use. They ride on the selected order angle only: that is the number a student reports.
+    m_sigmaDensity = new UnitField; m_sigmaLambda = new UnitField("nm"); m_sigmaIncidence = new UnitField("°");
+    m_sigmaDensity->setObjectName(FieldIds::sigmaGratingDensity);
+    m_sigmaLambda->setObjectName(FieldIds::sigmaGratingWavelength);
+    m_sigmaIncidence->setObjectName(FieldIds::sigmaGratingIncidence);
+    bind(QString::fromLatin1(FieldIds::sigmaGratingDensity), m_sigmaDensity);
+    bind(QString::fromLatin1(FieldIds::sigmaGratingWavelength), m_sigmaLambda);
+    bind(QString::fromLatin1(FieldIds::sigmaGratingIncidence), m_sigmaIncidence);
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
@@ -862,12 +878,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double density, double lambda, int order, int slits, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, density, lambda, order, slits, tabIdx] {
             m_syncing = true;
             m_density->setValue(density, 0);
@@ -885,46 +896,71 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_presetStandard = makePreset("5000 /cm · m=1", 5000.0, 600.0, 1, 20, 0);
     m_presetHighDensity = makePreset("600 /mm · m=2", 6000.0, 532.0, 2, 20, 0);
     m_presetResolution = makePreset("Resolution tab", 5000.0, 600.0, 1, 20, 2);
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(N)", m_sigmaDensity}, {"σ(λ)", m_sigmaLambda}, {"σ(θᵢ)", m_sigmaIncidence}}));
+    m_sigmaDensity->setToolTip("Standard uncertainty (1σ) on N. Enter 0 to treat the density as exact.");
+    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on λ₁ in nm. Enter 0 to treat the wavelength as exact.");
+    m_sigmaIncidence->setToolTip("Standard uncertainty (1σ) on the incidence angle in degrees.");
+    for (auto* field : {m_sigmaDensity, m_sigmaLambda, m_sigmaIncidence})
+        connect(field, &UnitField::edited, this, [this] { apply(false); });
+    // The Resolution tab reports δλ = λ/(mM) and FSR = λ/m, and neither depends on the incidence angle, so
+    // it gets its own pair rather than borrowing the Transmission tab's. N is here because the density is
+    // the one measured quantity behind M = B/d; m and M themselves are counts and stay exact.
+    m_sigmaResDensity = new UnitField; m_sigmaResLambda = new UnitField("nm");
+    m_sigmaResDensity->setObjectName(FieldIds::sigmaGratingResolutionDensity);
+    m_sigmaResLambda->setObjectName(FieldIds::sigmaGratingResolutionLambda);
+    bind(QString::fromLatin1(FieldIds::sigmaGratingResolutionDensity), m_sigmaResDensity);
+    bind(QString::fromLatin1(FieldIds::sigmaGratingResolutionLambda), m_sigmaResLambda);
+    for (UnitField* sigma : {m_sigmaResDensity, m_sigmaResLambda})
+        sigma->setToolTip("Standard uncertainty (1σ) on this measurement. Enter 0 to treat it as exact.");
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(N) res.", m_sigmaResDensity}, {"σ(λ) res.", m_sigmaResLambda}}));
+    for (UnitField* field : {m_sigmaResDensity, m_sigmaResLambda})
+        connect(field, &UnitField::edited, this, [this] { apply(false); });
     m_canvas = new GratingCanvas;
     build("Grating / angular observation screen", m_canvas, "Diffracted intensity vs angle", "N is line density, not slit count. Transmission: intensity fan. Orders: every peak with its angle. Resolution: R = m·M — raise M to split closer lines.");
-    auto* gratingHelpBtn = new QToolButton;
-    gratingHelpBtn->setText("?");
-    gratingHelpBtn->setMinimumSize(24, 24);
-    gratingHelpBtn->setToolTip("How to use — Diffraction Grating");
-    gratingHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(gratingHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Diffraction Grating",
-            "<h3>Diffraction Grating</h3>"
-            "<p><b>N:</b> line density in lines/cm. Grating spacing d = 1/N; maxima at d·sin θ = mλ.</p>"
-            "<p><b>λ₁ / λ₂:</b> wavelength(s) in nm. Two wavelengths show separate order fans.</p>"
-            "<p><b>m:</b> selected diffraction order.</p>"
-            "<p><b>M:</b> illuminated slit count. Resolution R = m·M; peak width ∝ 1/M.</p>"
-            "<p>Presets for standard/high-density gratings and the resolution tab.</p>");
-    });
+    auto* gratingHelpBtn = helpButton(this, "How to use — Diffraction Grating",
+        "<h3>Diffraction Grating</h3>"
+        "<p><b>N:</b> line density in lines/cm. Grating spacing d = 1/N; maxima at d·sin θ = mλ.</p>"
+        "<p><b>λ₁ / λ₂:</b> wavelength(s) in nm. Two wavelengths show separate order fans.</p>"
+        "<p><b>m:</b> selected diffraction order.</p>"
+        "<p><b>M:</b> illuminated slit count. Resolution R = m·M; peak width ∝ 1/M.</p>"
+        "<p>Presets for standard/high-density gratings and the resolution tab.</p>");
     m_diagram->addHeaderWidget(gratingHelpBtn);
     reset();
 }
 ModelReport GratingPage::compute(const ReportContext& ctx) {
-    if (m_tabs->current() == 2)                                        // the third tab: R = mN, δλ and the FSR
-        return WE::gratingResolution({m_density->value(), m_lambda->value(), std::max(1.0, m_order->value()), m_slits->value()}, ctx);
+    if (m_tabs->current() == 2) {                                      // the third tab: R = mN, δλ and the FSR
+        GratingResolutionInput res;
+        res.linesPerCm = m_density->value(); res.lambdaNm = m_lambda->value();
+        res.order = std::max(1.0, m_order->value()); res.slits = m_slits->value();
+        res.sigmaLinesPerCm = m_sigmaResDensity->value();
+        res.sigmaLambdaNm = m_sigmaResLambda->value();
+        return WE::gratingResolution(res, ctx);
+    }
     return WE::grating({m_density->value(), m_lambda->value(), m_lambda2->value(), m_order->value(), m_slits->value(),
-                        m_incidence->currentData().toDouble(), m_tabs->current() == 1}, ctx);
+                        m_incidence->currentData().toDouble(),
+                        m_sigmaDensity->value(), m_sigmaLambda->value(), m_sigmaIncidence->value(),
+                        m_tabs->current() == 1}, ctx);
 }
 void GratingPage::updateCanvas() {
     const int tab = m_tabs->current();
     const bool orders = tab == 1;
+    // Every field up to `orderList` has to be present, in order: a short list silently shifts `orders`
+    // into the first sigma, which the compiler accepts because bool -> double is a conversion.
     m_canvas->setInput({m_density->value(), m_lambda->value(), m_lambda2->value(), m_order->value(), m_slits->value(),
-                        m_incidence->currentData().toDouble(), orders});
+                        m_incidence->currentData().toDouble(),
+                        m_sigmaDensity->value(), m_sigmaLambda->value(), m_sigmaIncidence->value(), orders});
     retitle(tab == 2 ? "Grating / two lines one Rayleigh step apart" : orders ? "Grating / every propagating order" : "Grating / angular observation screen",
             tab == 2 ? "Single line and a just-resolved pair" : orders ? "Order angles and where every peak sits" : "Diffracted intensity vs angle");
 }
-void GratingPage::resetFields() { m_density->setValue(5000, 0); m_lambda->setValue(600, 2); m_lambda2->setValue(0.0, 2); m_order->setValue(1, 0); m_slits->setValue(20, 0); m_incidence->setCurrentIndex(0); m_tabs->setCurrent(0); }
+void GratingPage::resetFields() { m_density->setValue(5000, 0); m_lambda->setValue(600, 2); m_lambda2->setValue(0.0, 2); m_order->setValue(1, 0); m_slits->setValue(20, 0); m_incidence->setCurrentIndex(0);
+    m_sigmaDensity->setValue(0.0, 4); m_sigmaLambda->setValue(0.0, 4); m_sigmaIncidence->setValue(0.0, 4);
+    m_sigmaResDensity->setValue(0.0, 4); m_sigmaResLambda->setValue(0.0, 4); m_tabs->setCurrent(0); }
 QString GratingPage::runDescription() const {
     const int tab = m_tabs->current();
-    return QString("order %1 · N %2 /cm · λ₁ %3 nm · λ₂ %4 nm · %5").arg(m_order->text(), m_density->text(),
-                                                   m_lambda->text(), m_lambda2->text(),
-                                                   tab == 2 ? "resolution" : tab == 1 ? "orders" : "transmission");
+    return QString("%1 %2 · N %3 /cm · λ₁ %4 nm · λ₂ %5 nm · %6").arg(LanguageManager::instance().text("order"),
+                                                   m_order->text(), m_density->text(), m_lambda->text(), m_lambda2->text(),
+                                                   LanguageManager::instance().text(tab == 2 ? "resolution" : tab == 1 ? "orders" : "transmission"));
 }
 
 // ============================================================================ single slit
@@ -947,12 +983,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double width, double lambda, double screen, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(32));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(32), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, width, lambda, screen, tabIdx] {
             m_syncing = true;
             m_width->setValue(width, 4);
@@ -973,7 +1004,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_presetStandard = makePreset("a = 0.1 mm", 0.1, 500.0, 1.0, 0);
     m_presetGeometry = makePreset("Geometry", 0.1, 500.0, 1.0, 1);
     m_presetEnvelope = makePreset("Envelope", 0.1, 500.0, 1.0, 2);
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     // Item 11: real-time updates are built into addField() (edited → apply(false))
     m_wave = addCombo("Incident wave", {"Plane · coherent"}, {0});
     m_wave->setToolTip("Incident wave type. Plane coherent wave illuminates the slit(s).");
@@ -983,6 +1014,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_exactGeom->setToolTip("Geometry model: exact sin/cos vs small-angle approximation for fringe positions.");
     m_showEnvelopeOnly = new QCheckBox("Show sinc² envelope only");
     m_showEnvelopeOnly->setObjectName("showEnvelopeOnly");
+    m_showEnvelopeOnly->setProperty("persistentStateKey", QStringLiteral("Show sinc² envelope only"));
     m_showEnvelopeOnly->setToolTip("On the Envelope tab, show only the single-slit sinc² envelope without double-slit fringes.");
     m_showEnvelopeOnly->setChecked(false);
     m_showEnvelopeOnly->setVisible(false);
@@ -996,23 +1028,25 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
         m_exactGeom->setEnabled(!envelopeTab);
     });
     connect(m_showEnvelopeOnly, &QCheckBox::toggled, this, [this](bool) { apply(false); });
+    // 1σ measurement uncertainties on a and λ, 0 meaning exact - the row the other experiments carry.
+    // They ride on the first dark angle, which is the number a student reports, and not on the screen
+    // distance L, which the angle does not depend on.
+    m_sigmaWidth = new UnitField("mm"); m_sigmaLambda = new UnitField("nm");
+    m_sigmaWidth->setObjectName(FieldIds::sigmaSlitWidth);
+    m_sigmaLambda->setObjectName(FieldIds::sigmaSingleSlitLambda);
+    bind(QString::fromLatin1(FieldIds::sigmaSlitWidth), m_sigmaWidth);
+    bind(QString::fromLatin1(FieldIds::sigmaSingleSlitLambda), m_sigmaLambda);
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(a)", m_sigmaWidth}, {"σ(λ)", m_sigmaLambda}}));
     m_canvas = new SingleSlitCanvas;
     build("Slit / screen diffraction pattern", m_canvas, "Single-slit intensity vs angle", "Minima: a sin θ = mλ. Intensity: the envelope. Geometry: where each minimum lands. Envelope: two slits of width a — fringes inside the envelope, missing orders at d/a.");
-    auto* slitHelpBtn = new QToolButton;
-    slitHelpBtn->setText("?");
-    slitHelpBtn->setMinimumSize(24, 24);
-    slitHelpBtn->setToolTip("How to use — Single-Slit Diffraction");
-    slitHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(slitHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Single-Slit Diffraction",
-            "<h3>Single-Slit Diffraction</h3>"
-            "<p><b>a:</b> slit width in mm. First minimum at sin θ = λ/a; central width ∝ λ/a.</p>"
-            "<p><b>λ:</b> wavelength in nm.</p>"
-            "<p><b>L:</b> screen distance in m. Linear spacing ≈ L·λ/a.</p>"
-            "<p><b>d:</b> second slit separation (envelope tab). Missing orders when d/a is integer.</p>"
-            "<p>Tabs: Intensity, Geometry, Envelope (two-slit finite-width). Exact/small-angle selection applies to the first two tabs; the Envelope tab uses the angular model.</p>"
-            "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views.</p>");
-    });
+    auto* slitHelpBtn = helpButton(this, "How to use — Single-Slit Diffraction",
+        "<h3>Single-Slit Diffraction</h3>"
+        "<p><b>a:</b> slit width in mm. First minimum at sin θ = λ/a; central width ∝ λ/a.</p>"
+        "<p><b>λ:</b> wavelength in nm.</p>"
+        "<p><b>L:</b> screen distance in m. Linear spacing ≈ L·λ/a.</p>"
+        "<p><b>d:</b> second slit separation (envelope tab). Missing orders when d/a is integer.</p>"
+        "<p>Tabs: Intensity, Geometry, Envelope (two-slit finite-width). Exact/small-angle selection applies to the first two tabs; the Envelope tab uses the angular model.</p>"
+        "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views.</p>");
     m_diagram->addHeaderWidget(slitHelpBtn);
     reset();
 }
@@ -1033,8 +1067,16 @@ ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
         }
         return WE::doubleSlitEnvelope(in, ctx);
     }
-    return WE::singleSlit({m_width->value(), m_lambda->value(), m_screen->value(), m_tabs->current() == 1, false, m_separation->value(),
-                           m_exactGeom->currentData().toInt() == 1}, ctx);
+    // Named members rather than positional: the input carries two uncertainties between its lengths
+    // and its view flags, and an aggregate here would silently shift every flag by two on the day one
+    // was added - which is exactly what happened when they were.
+    SingleSlitInput in;
+    in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
+    in.geometry = m_tabs->current() == 1; in.envelope = false; in.separationMm = m_separation->value();
+    in.exactGeometry = m_exactGeom->currentData().toInt() == 1;
+    in.sigmaWidthMm = m_sigmaWidth ? m_sigmaWidth->value() : 0.0;
+    in.sigmaLambdaNm = m_sigmaLambda ? m_sigmaLambda->value() : 0.0;
+    return WE::singleSlit(in, ctx);
 }
 void SingleSlitPage::updateCanvas() {
     const int tab = m_tabs->current();
@@ -1053,6 +1095,8 @@ void SingleSlitPage::resetFields() {
     m_lambda->setValue(500, 2);
     m_screen->setValue(1.0, 4);
     m_separation->setValue(0.4, 4);
+    if (m_sigmaWidth) m_sigmaWidth->setValue(0.0, 4);
+    if (m_sigmaLambda) m_sigmaLambda->setValue(0.0, 4);
     m_wave->setCurrentIndex(0);
     m_scale->setCurrentIndex(0);
     m_exactGeom->setCurrentIndex(0);
@@ -1063,14 +1107,18 @@ void SingleSlitPage::resetFields() {
     m_exactGeom->setEnabled(true);
 }
 QString SingleSlitPage::runDescription() const {
+    // The record is read back in the language it was written in, so the words that describe the tab
+    // and the geometry are translated here instead of being stored in English: "small-angle
+    // geometry" would otherwise reach the word fallback and come back as "small-الزاوية geometry".
     const int tab = m_tabs->current();
+    const auto& language = LanguageManager::instance();
     QString description = QString("a %1 mm · λ %2 nm · L %3 m · %4")
         .arg(m_width->text(), m_lambda->text(), m_screen->text(),
-             tab == 2 ? "envelope" : tab == 1 ? "geometry" : "intensity");
+             language.text(tab == 2 ? "envelope" : tab == 1 ? "geometry" : "intensity"));
     if (tab == 2)
         description += QString(" · d %1 mm · %2").arg(m_separation->text(),
-            m_showEnvelopeOnly->isChecked() ? "sinc² only" : "double-slit fringes");
-    description += QString(" · %1 geometry").arg(m_exactGeom->currentData().toInt() == 1 ? "exact" : "small-angle");
+            language.text(m_showEnvelopeOnly->isChecked() ? "sinc² only" : "double-slit fringes"));
+    description += QString(" · ") + language.text(m_exactGeom->currentData().toInt() == 1 ? "exact geometry" : "small-angle geometry");
     return description;
 }
 
@@ -1088,6 +1136,17 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     m_n1->setToolTip("Incident medium index n₁ (air ≈ 1.0). Brewster: tan θ_B = n₂/n₁.");
     m_n2 = addField(QString::fromLatin1(FieldIds::refractiveIndex2), "Transmitted index · n₂", "", 1.5, 4, false, true, 0.01);
     m_n2->setToolTip("Transmitted medium index n₂. Brewster angle θ_B = atan(n₂/n₁), where R_p = 0.");
+    // 1σ measurement uncertainties. Each tab reports the one its own number depends on: σ(θ) moves the
+    // analyzer output through Malus' law, and σ(n₁)/σ(n₂) move the Brewster angle - while σ(θ) has no
+    // bearing on θB, which is a property of the media alone.
+    m_sigmaAngle = new UnitField("°"); m_sigmaN1 = new UnitField; m_sigmaN2 = new UnitField;
+    m_sigmaAngle->setObjectName(FieldIds::sigmaPolarAngle);
+    m_sigmaN1->setObjectName(FieldIds::sigmaPolarIndex1);
+    m_sigmaN2->setObjectName(FieldIds::sigmaPolarIndex2);
+    bind(QString::fromLatin1(FieldIds::sigmaPolarAngle), m_sigmaAngle);
+    bind(QString::fromLatin1(FieldIds::sigmaPolarIndex1), m_sigmaN1);
+    bind(QString::fromLatin1(FieldIds::sigmaPolarIndex2), m_sigmaN2);
+    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(θ)", m_sigmaAngle}, {"σ(n₁)", m_sigmaN1}, {"σ(n₂)", m_sigmaN2}}));
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
@@ -1096,12 +1155,7 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
     auto makePreset = [&](const QString& label, double intensity, double angle, double n1, double n2, bool unpolarized, int tabIdx) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, intensity, angle, n1, n2, unpolarized, tabIdx] {
             m_syncing = true;
             m_intensity->setValue(intensity, 2);
@@ -1119,116 +1173,48 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     };
     m_presetMalus = makePreset("Malus · θ=60°", 100.0, 60.0, 1.0, 1.5, true, 0);
     m_presetBrewster = makePreset("Brewster · air→glass", 100.0, 0.0, 1.0, 1.5, true, 1);
-    addFoldout(m_fieldLayout, "Presets", presetGrid);
+    foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new PolarizationCanvas;
     build("Two polarizers / independent Brewster reference", m_canvas, "Intensity vs relative angle", "Malus: θ range 0–90°, the first polarizer transmits half of unpolarized light. Brewster: tan θB = n₂/n₁, R_p = 0 at θB.");
-    auto* polHelpBtn = new QToolButton;
-    polHelpBtn->setText("?");
-    polHelpBtn->setMinimumSize(24, 24);
-    polHelpBtn->setToolTip("How to use — Polarization");
-    polHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(polHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Polarization",
-            "<h3>Polarization (Malus &amp; Brewster)</h3>"
-            "<p><b>Beam:</b> unpolarized (half through first polarizer) or polarized.</p>"
-            "<p><b>I_in:</b> incident intensity in W/m² before the first polarizer.</p>"
-            "<p><b>θ:</b> relative axis angle in °. Malus: I = I₀·cos²θ for polarized input.</p>"
-            "<p><b>n₁ / n₂:</b> incident and transmitted indices. Brewster: tan θ_B = n₂/n₁, R_p = 0 at θ_B.</p>"
-            "<p>Tabs: Malus law, Brewster interface.</p>"
-            "<p>Presets for Malus θ=60° and Brewster air→glass.</p>");
-    });
+    auto* polHelpBtn = helpButton(this, "How to use — Polarization",
+        "<h3>Polarization (Malus &amp; Brewster)</h3>"
+        "<p><b>Beam:</b> unpolarized (half through first polarizer) or polarized.</p>"
+        "<p><b>I_in:</b> incident intensity in W/m² before the first polarizer.</p>"
+        "<p><b>θ:</b> relative axis angle in °. Malus: I = I₀·cos²θ for polarized input.</p>"
+        "<p><b>n₁ / n₂:</b> incident and transmitted indices. Brewster: tan θ_B = n₂/n₁, R_p = 0 at θ_B.</p>"
+        "<p>Tabs: Malus law, Brewster interface.</p>"
+        "<p>Presets for Malus θ=60° and Brewster air→glass.</p>");
     m_diagram->addHeaderWidget(polHelpBtn);
     reset();
 }
 ModelReport PolarizationPage::compute(const ReportContext& ctx) {
-    return WE::polarization({m_intensity->value(), m_angle->value(), m_n1->value(), m_n2->value(), m_beam->currentData().toDouble() > 0.5,
-                             m_tabs->current() == 1}, ctx);
+    // Named members, not a positional aggregate: the three uncertainties sit between the indices and
+    // the two flags, and an aggregate would shift both flags by three without a word from the compiler.
+    PolarizationInput in;
+    in.incidentIntensity = m_intensity->value(); in.angleDeg = m_angle->value();
+    in.n1 = m_n1->value(); in.n2 = m_n2->value();
+    in.sigmaAngleDeg = m_sigmaAngle->value(); in.sigmaN1 = m_sigmaN1->value(); in.sigmaN2 = m_sigmaN2->value();
+    in.unpolarized = m_beam->currentData().toDouble() > 0.5;
+    in.brewster = m_tabs->current() == 1;
+    return WE::polarization(in, ctx);
 }
 void PolarizationPage::updateCanvas() {
     const bool brewster = m_tabs->current() == 1;
-    m_canvas->setInput({m_intensity->value(), m_angle->value(), m_n1->value(), m_n2->value(), m_beam->currentData().toDouble() > 0.5, brewster});
+    PolarizationInput in;
+    in.incidentIntensity = m_intensity->value(); in.angleDeg = m_angle->value();
+    in.n1 = m_n1->value(); in.n2 = m_n2->value();
+    in.unpolarized = m_beam->currentData().toDouble() > 0.5;
+    in.brewster = brewster;
+    in.sigmaAngleDeg = m_sigmaAngle->value(); in.sigmaN1 = m_sigmaN1->value(); in.sigmaN2 = m_sigmaN2->value();
+    m_canvas->setInput(in);
     retitle(brewster ? "Interface at Brewster / reflected beam s-polarized" : "Two polarizers / independent Brewster reference",
             brewster ? "p-polarized reflectance vs incidence" : "Intensity vs relative angle");
 }
-void PolarizationPage::resetFields() { m_beam->setCurrentIndex(0); m_intensity->setValue(100, 2); m_angle->setValue(60, 2); m_n1->setValue(1.0, 4); m_n2->setValue(1.5, 4); m_tabs->setCurrent(0); }
+void PolarizationPage::resetFields() { m_beam->setCurrentIndex(0); m_intensity->setValue(100, 2); m_angle->setValue(60, 2); m_n1->setValue(1.0, 4); m_n2->setValue(1.5, 4);
+    m_sigmaAngle->setValue(0.0, 4); m_sigmaN1->setValue(0.0, 4); m_sigmaN2->setValue(0.0, 4); m_tabs->setCurrent(0); }
 QString PolarizationPage::runDescription() const {
-    return QString("θ %1° · Iᵢₙ %2 W/m² · %3").arg(m_angle->text(), m_intensity->text(), m_tabs->current() == 1 ? "brewster" : "malus");
-}
-
-// ============================================================================ Photometry
-PhotometryPage::PhotometryPage(AppContext* ctx, QWidget* parent)
-    : ModelPage("Photometry & Inverse-Square Law", "Illuminance from a point source at a tilted detector", "Photometry & Inverse-Square Law", ctx, parent) {
-    m_intensity = addField(QStringLiteral("photometry.intensity"), "Luminous intensity · I", "cd", 100.0, 3, false, true, 1.0);
-    m_intensity->setToolTip("Luminous intensity I toward the detector, in candela (cd). Range: 0 to 1,000,000 cd.");
-    m_distance = addField(QStringLiteral("photometry.distance"), "Source-to-detector distance · r", "m", 2.0, 3, false, true, 0.1);
-    m_distance->setToolTip("Distance r from the point source to the detector, in metres. Valid range: 0.01 to 10,000 m.");
-    m_angle = addField(QStringLiteral("photometry.angle"), "Incidence from detector normal · θ", "°", 0.0, 2, false, true, 1.0);
-    m_angle->setToolTip("Angle θ between the incoming ray and the detector normal. Valid range: 0° to 90°.");
-    m_ambient = addField(QStringLiteral("photometry.ambient"), "Ambient illuminance · Eₐ", "lx", 0.0, 3, false, true, 0.5);
-    m_ambient->setToolTip("Ambient illuminance already measured at the detector plane; it is added after the source contribution. Range: 0 to 1,000,000 lx.");
-
-    auto* presets = new QGridLayout;
-    presets->setHorizontalSpacing(6);
-    presets->setVerticalSpacing(6);
-    presets->setColumnStretch(0, 1);
-    presets->setColumnStretch(1, 1);
-    const auto makePreset = [this, presets](const QString& label, double intensity, double distance, double angle, double ambient, int index) {
-        auto* button = new QPushButton(label);
-        button->setObjectName("presetBtn");
-        button->setToolTip(label);
-        button->setCursor(Qt::PointingHandCursor);
-        button->setMinimumHeight(ThemeManager::scaled(30));
-        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        connect(button, &QPushButton::clicked, this, [this, intensity, distance, angle, ambient] {
-            m_intensity->setValue(intensity, 3);
-            m_distance->setValue(distance, 3);
-            m_angle->setValue(angle, 2);
-            m_ambient->setValue(ambient, 3);
-            apply(false);
-        });
-        presets->addWidget(button, index / 2, index % 2);
-    };
-    makePreset("Inverse square · normal", 100.0, 1.0, 0.0, 0.0, 0);
-    makePreset("Tilt + ambient", 120.0, 2.0, 30.0, 5.0, 1);
-    addFoldout(m_fieldLayout, "Presets", presets);
-
-    m_canvas = new PhotometryCanvas;
-    build("Point source / detector geometry", m_canvas, "Illuminance vs source distance",
-          "Esource = I cos(θ)/r²; total detector reading E = Esource + Ea. θ is measured from the detector normal. Doubling distance quarters only the source contribution.");
-    useNativeResultCards();
-
-    auto* helpButton = new QToolButton;
-    helpButton->setText("?");
-    helpButton->setMinimumSize(24, 24);
-    helpButton->setToolTip("How to use — Photometry");
-    helpButton->setCursor(Qt::PointingHandCursor);
-    connect(helpButton, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Photometry",
-            "<h3>Photometry &amp; inverse-square law</h3>"
-            "<p>Model a point source and a detector. <b>I</b> is the source's luminous intensity toward the detector, in candela. <b>r</b> is their separation in metres.</p>"
-            "<p><b>θ</b> is the incidence angle between the incoming ray and the detector normal (0° is head-on). The source contribution is <b>Esource = I cos(θ)/r²</b>, in lux.</p>"
-            "<p><b>Ea</b> is ambient illuminance already measured at the detector plane. The total reading is <b>E = Esource + Ea</b>; ambient light does not follow the source's inverse-square law.</p>"
-            "<p>The chart sweeps distance at the current intensity, angle, and ambient level. Presets demonstrate normal incidence and the combined tilt/background case.</p>");
-    });
-    m_diagram->addHeaderWidget(helpButton);
-    reset();
-}
-ModelReport PhotometryPage::compute(const ReportContext& ctx) {
-    return WE::photometry({m_intensity->value(), m_distance->value(), m_angle->value(), m_ambient->value()}, ctx);
-}
-void PhotometryPage::updateCanvas() {
-    m_canvas->setInput({m_intensity->value(), m_distance->value(), m_angle->value(), m_ambient->value()});
-    retitle("Point source / detector geometry", "Illuminance vs source distance");
-}
-void PhotometryPage::resetFields() {
-    m_intensity->setValue(100.0, 3);
-    m_distance->setValue(2.0, 3);
-    m_angle->setValue(0.0, 2);
-    m_ambient->setValue(0.0, 3);
-}
-QString PhotometryPage::runDescription() const {
-    return QString("I %1 cd · r %2 m · θ %3° · Eₐ %4 lx")
-        .arg(m_intensity->text(), m_distance->text(), m_angle->text(), m_ambient->text());
+    return QString("θ %1° · Iᵢₙ %2 W/m² · %3").arg(m_angle->text(), m_intensity->text(),
+                                                   LanguageManager::instance().text(m_tabs->current() == 1 ? "Brewster" : "Malus"));
 }
 
 } // namespace phy104

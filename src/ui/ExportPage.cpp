@@ -1,8 +1,10 @@
 #include "ExportPage.h"
 #include "AppContext.h"
+#include "Busy.h"
 #include "Components.h"
 #include "DataExport.h"
 #include "ExportService.h"
+#include "LanguageManager.h"
 #include "RecentExportPanel.h"
 #include "ReportPage.h"
 #include "ThemeManager.h"
@@ -72,8 +74,15 @@ ExportPage::ExportPage(AppContext* ctx, QWidget* parent)
     m_table = ui.previewTable;
     m_table->verticalHeader()->hide();
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_table->setSelectionMode(QAbstractItemView::NoSelection);
-    m_table->setFocusPolicy(Qt::NoFocus);
+    // Selectable and focusable on purpose. This is the whole dataset the export will contain, and it
+    // used to be shown but not reachable: NoSelection plus NoFocus meant a keyboard user could not
+    // move through it or copy a value, and a screen reader had nothing to read, because a table with
+    // no focus has no current cell. Reading is not editing - the edit triggers are still off.
+    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_table->setSelectionBehavior(QAbstractItemView::SelectItems);
+    m_table->setFocusPolicy(Qt::StrongFocus);
+    m_table->setTabKeyNavigation(false);            // the arrows move inside it; Tab leaves for the next control
+    m_table->setAccessibleName(QStringLiteral("Export preview"));
     m_previewFoot = ui.previewFoot;
     m_previewFoot->setObjectName("caption");
 
@@ -112,7 +121,11 @@ ExportPage::ExportPage(AppContext* ctx, QWidget* parent)
     connect(m_folder, &QComboBox::activated, this, [this](int index) {
         if (m_folder->itemData(index).toString().isEmpty()) {
             const QString dir = QFileDialog::getExistingDirectory(this, "Destination folder");
-            if (!dir.isEmpty()) { m_folder->insertItem(index, dir, dir); m_folder->setCurrentIndex(index); }
+            if (!dir.isEmpty()) {
+                m_folder->insertItem(index, dir, dir);
+                LanguageManager::setUserContent(m_folder, index);   // a path the student chose, not a label
+                m_folder->setCurrentIndex(index);
+            }
             else m_folder->setCurrentIndex(0);
         }
     });
@@ -242,7 +255,8 @@ void ExportPage::refreshPreview() {
     m_descColumns->setText(QString("\n") + columns.join(" · "));
 
     // ---- every row, full width
-    m_previewTitle->setText(QString(" ") + QString::fromStdString(s.id));
+    m_previewTitle->setText(QString(" ") + QString::fromStdString(s.id));   // the series id, an identifier
+    LanguageManager::setVerbatim(m_previewTitle);
     m_previewMeta->setText(QString("%1 ROWS × %2 COLUMNS").arg(s.rows.size()).arg(s.headers.size()));
     const int rows = static_cast<int>(s.rows.size());
     const int cols = static_cast<int>(s.headers.size());
@@ -303,6 +317,8 @@ void ExportPage::onFormatChanged() {
 }
 
 bool ExportPage::exportAs(bool excel) {
+    // Writing the file blocks this thread, so the wait state has to be raised before the work starts.
+    const Busy busy(m_primary);
     const Snapshot* snap = currentSnapshot();
     if (!snap || snap->series.rows.empty()) { emit m_ctx->message("Nothing to export yet"); return false; }
     const DataSeries& s = snap->series;
@@ -317,7 +333,7 @@ bool ExportPage::exportAs(bool excel) {
     const auto format = excel ? SeriesExportFormat::Workbook : SeriesExportFormat::Csv;
     QString error;
     if (!ExportService::writeSeriesFile(path, m_ctx->log, s, format, options, &error)) {
-        emit m_ctx->message(error);
+        emit m_ctx->userMessage(error);   // the path and the file-system error, verbatim
         return false;
     }
 
@@ -327,6 +343,29 @@ bool ExportPage::exportAs(bool excel) {
     m_ctx->recordExport(rec);
     refreshRecent();
     return true;
+}
+
+QString printableTableHtml(const DataSeries& series) {
+    QString html = QString("<h2>") + QString::fromStdString(series.name).toHtmlEscaped() + "</h2><p>"
+                 + QString::fromStdString(series.description).toHtmlEscaped() + "</p>";
+    if (!series.note.empty()) html += QString("<p>") + QString::fromStdString(series.note).toHtmlEscaped() + "</p>";
+    if (!series.analysis.empty()) {
+        html += "<h3>Analysis and uncertainty</h3><table border='1' cellspacing='0' cellpadding='4'>";
+        for (const auto& [name, value] : series.analysis)
+            html += QString("<tr><th>") + QString::fromStdString(name).toHtmlEscaped() + "</th><td>" +
+                    QString::fromStdString(value).toHtmlEscaped() + "</td></tr>";
+        html += "</table>";
+    }
+    html += "<table border='1' cellspacing='0' cellpadding='4'><tr>";
+    for (const std::string& h : series.headers) html += QString("<th>") + QString::fromStdString(h).toHtmlEscaped() + "</th>";
+    html += "</tr>";
+    for (const auto& row : series.rows) {
+        html += "<tr>";
+        for (double v : row) html += QString("<td>") + (std::isnan(v) ? QString("—") : QString::number(v, 'g', 6)) + QString("</td>");
+        html += "</tr>";
+    }
+    html += "</table>";
+    return html;
 }
 
 void ExportPage::printTable() {
@@ -339,30 +378,10 @@ void ExportPage::printTable() {
     if (dialog.exec() != QDialog::Accepted) return;
 
     // the same table as the preview, as simple HTML (no CSS tricks: Qt's rich text engine prints it as it is shown)
-    const DataSeries& series = snap->series;
-    QString html = QString(">") + QString::fromStdString(series.name).toHtmlEscaped() + "</h2><p>"
-                 + QString::fromStdString(series.description).toHtmlEscaped() + "</p>";
-    if (!series.note.empty()) html += QString(">") + QString::fromStdString(series.note).toHtmlEscaped() + "</p>";
-    if (!series.analysis.empty()) {
-        html += "<h3>Analysis and uncertainty</h3><table border='1' cellspacing='0' cellpadding='4'>";
-        for (const auto& [name, value] : series.analysis)
-            html += QString(">") + QString::fromStdString(name).toHtmlEscaped() + "</th><td>" +
-                    QString::fromStdString(value).toHtmlEscaped() + "</td></tr>";
-        html += "</table>";
-    }
-    html += "<table border='1' cellspacing='0' cellpadding='4'><tr>";
-    for (const std::string& h : series.headers) html += QString(">") + QString::fromStdString(h).toHtmlEscaped() + "</th>";
-    html += "</tr>";
-    for (const auto& row : snap->series.rows) {
-        html += "<tr>";
-        for (double v : row) html += QString("<td>") + (std::isnan(v) ? QString("—") : QString::number(v, 'g', 6)) + QString("</td>");
-        html += "</tr>";
-    }
-    html += "</table>";
     QTextDocument doc;
-    doc.setHtml(html);
+    doc.setHtml(printableTableHtml(snap->series));
     doc.print(&printer);
-    emit m_ctx->message(QString(" ") + QString::fromStdString(snap->series.name));
+    emit m_ctx->message(QString(" ") + QString::fromStdString(snap->series.name));   // the experiment's own series name
 }
 
 void ExportPage::exportPrimary() { exportAs(m_format->current() == 0); }

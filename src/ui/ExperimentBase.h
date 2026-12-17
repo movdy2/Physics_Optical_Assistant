@@ -1,8 +1,9 @@
 #pragma once
 #include "BasePage.h"
 #include "ExperimentReports.h"
+#include "data/Preferences.h"
 
-#include "SqliteSettings.h"
+#include <QStringList>
 #include <vector>
 
 class QLabel;
@@ -16,7 +17,7 @@ class Panel;
 class RegisterView;
 class UnitField;
 
-/// Abstract base shared by all 12 experiment modules.
+/// Abstract base shared by the experiment modules.
 ///
 /// ExperimentBase is a QWidget subclass (via BasePage) and owns everything that is
 /// identical across the experiment screens:
@@ -25,10 +26,10 @@ class UnitField;
 ///   * bound input fields with the paused / last-valid pattern
 ///   * the right-side Results Panel and its two formatted result cards
 ///   * shared logic: send-to-notes, result-card updates, apply-issues
-///   * per-module field persistence via SQLite preferences (saveState / restoreState)
+///   * per-module field persistence via the preferences store (saveState / restoreState)
 ///
 /// Concrete modules (Refraction, Lenses, Prisms, Wave, Newton's Rings, Michelson,
-/// Thin-Film, Grating, Single-Slit, Polarization, Thick Lens, Photometry) inherit from it —
+/// Thin-Film, Grating, Single-Slit, Polarization, Thick Lens) inherit from it —
 /// directly or via ExperimentPage / ModelPage — and implement apply() / reset().
 class ExperimentBase : public BasePage {
     Q_OBJECT
@@ -37,14 +38,26 @@ public:
                    AppContext* context, QWidget* parent = nullptr);
 
     /// Persist every bound input field's current value under
-    /// `ui/experimentState/<experiment>/<fieldId>`.
-    void saveState(SqliteSettings& settings) const;
-    /// Restore every bound input field from SQLite preferences. Only takes effect the first
+    /// `ui/experimentState/<experiment>/<fieldId>`, in one transaction.
+    /// Returns whether that transaction committed: false means the values on screen were not
+    /// written to disk, which is the only moment the user can still be told so.
+    [[nodiscard]] bool saveState(IPreferences& settings) const;
+    /// Restore every bound input field from the preferences. Only takes effect the first
     /// time it is called for a given page instance (in-session edits are never
     /// clobbered by a later restore).
-    void restoreState(SqliteSettings& settings);
+    void restoreState(IPreferences& settings);
     /// True once restoreState() has been applied for this instance.
     bool stateRestored() const { return m_stateRestored; }
+    /// The preference keys saveState() writes for this page, relative to its
+    /// `ui/experimentState/<experiment>` group: `stateVersion`, the id of every bound input field
+    /// and one `control/<type>/<key>` per keyed control. The tests compare this list with
+    /// tests/experiment_state_keys.txt and with the keys the pages really write, so a key can
+    /// never be added, renamed or dropped unnoticed.
+    QStringList stateKeys() const;
+
+    /// Layout version of the per-page state written by saveState(). Bump it whenever a key
+    /// changes meaning: controls are only read back from state written with the current version.
+    static constexpr int kStateVersion = 2;
 
     /// The experiment name the session uses ("Thin-Film Interference", ...).
     QString experimentName() const { return m_experiment; }

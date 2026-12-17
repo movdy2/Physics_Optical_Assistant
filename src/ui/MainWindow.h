@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QList>
 #include <QMainWindow>
 #include <QStringList>
@@ -19,12 +20,18 @@ namespace phy104 {
 
 class AppContext;
 class ExperimentBase;
+class IPreferences;
 
 /// Figma shell: single-page navigation sidebar | active page | status bar.
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
+    /// The sentence shown when a preference write is lost. It is a catalog key: the Arabic build
+    /// looks it up in data/content.sqlite3 like every other label, so the string lives in one place.
+    static constexpr const char* kStateNotSavedText =
+        "Your settings and experiment values could not be saved. Check that the data folder is writable and that the disk is not full.";
     explicit MainWindow(AppContext* context, QWidget* parent = nullptr);
+    ~MainWindow() override;
 
     /// Adds a page to the stack and the single v2.3 navigation list. Returns the stack index.
     int addPage(const QString& title, const QString& icon, QWidget* page);
@@ -42,21 +49,35 @@ public:
     QToolButton* settingsButton() const { return m_settingsButton; }
     QListWidget* activityLog() const { return m_activityLog; }
     QString statusLeftText() const;
+    /// Drop the status bar's transient message now instead of when its timer fires. The screenshot
+    /// helper calls it so a capture depends on the page and not on how long the run has taken.
+    void clearTransientMessage();
     /// Writes a privacy-conscious support report without user notes, inputs, or filesystem paths.
     bool writeDiagnosticReport(const QString& path) const;
+    /// Settings ▸ "Back up user data…": flushes what is still on screen (Equation Lab text waiting
+    /// for its pause, Study Hub note edits, the field values of every experiment page) and writes a
+    /// validated snapshot of the user database to destinationPath, which is never overwritten.
+    bool backupUserData(const QString& destinationPath);
 
     /// "Ctrl+S", "Ctrl+P", "Ctrl+Return", "Ctrl+1".."Ctrl+9", "Ctrl+Tab": what the window listens to.
     QStringList shortcutKeys() const { return m_shortcutKeys; }
+    /// Opens the reference dialog that lists every keyboard shortcut with what it does. The list is
+    /// generated from the real registrations in installShortcuts(), so it cannot drift from them.
+    void showKeyboardShortcuts();
 
 public slots:
     void setCurrentPage(int index);
-    /// Restore the last-used page index from SQLite preferences. Call once, after all pages
+    /// Restore the last-used page index from the preferences. Call once, after all pages
     /// have been added to the stack (from App.cpp).
     void restoreLastPage();
     /// Ctrl+Enter: the main action of the page that is showing ("Calculate & Simulate", "Solve", ...).
     void triggerPrimaryAction();
     /// Ctrl+P: open the PDF report mode on the unified Export page.
     void openReportPage();
+    /// Maximized-or-not, restored after the window is shown normally. The composition root decides
+    /// whether to open maximized, so it calls this between showNormal() and showMaximized().
+    /// Returns false when nothing has been saved yet, which is a first run.
+    bool restoreSavedWindowState();
 
 private:
     void addNavButton(const QString& title, const QString& icon, int pageIndex);
@@ -65,8 +86,22 @@ private:
     void closeEvent(QCloseEvent* event) override;
     void refreshStatus();
     void saveDiagnosticReport();
-    void showMessage(const QString& text);
-    void addActivity(const QString& action, const QString& detail = QString());
+    /// The window geometry stored when the window last closed. A file that predates the key, or one
+    /// written for another display, leaves the window as the platform opened it.
+    void applySavedGeometry(IPreferences& settings);
+    /// The state the window had before F11, so leaving full screen restores it exactly.
+    QByteArray m_windowedState;
+    void chooseBackupDestination();
+    /// Writes every experiment page's state. Returns false if any page failed to commit; the
+    /// caller decides whether that is worth telling the user.
+    bool saveExperimentState(IPreferences& settings) const;
+    /// Tells the user that the preferences could not be written. A modal box rather than the status
+    /// line: it is also called while the window is closing, when the status line goes away.
+    void reportStateNotSaved();
+    /// The same message on the status line, for the live failures where the window stays open.
+    void reportStateNotSavedInStatus();
+    void showMessage(const QString& text, bool userText = false);
+    void addActivity(const QString& action, const QString& detail = QString(), bool detailIsUserText = false);
     void refreshActivityLog();
     QString pageName(int index) const;
 
@@ -79,14 +114,18 @@ private:
     std::vector<NavEntry> m_nav;
     QLabel *m_statusLeft = nullptr, *m_statusMid = nullptr, *m_statusRight = nullptr;
     QString m_transient;
+    bool m_transientIsUserText = false;
     QTimer* m_messageTimer = nullptr;
-    struct ActivityEntry { QString action; QString detail; QString time; };
+    struct ActivityEntry { QString action; QString detail; QString time; bool detailIsUserText = false; };
     QListWidget* m_activityLog;
     std::vector<ActivityEntry> m_activityEntries;
     int m_lastRunCount = 0;
     QPushButton* m_diagnosticsButton;
     QToolButton* m_settingsButton = nullptr;
     QStringList m_shortcutKeys;
+    /// What each shortcut does, in the order installShortcuts() registered it. Shown beside the key
+    /// in the reference dialog and translated when the dialog opens, never stored translated.
+    QStringList m_shortcutActions;
 };
 
 } // namespace phy104

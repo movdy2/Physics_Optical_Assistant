@@ -49,9 +49,7 @@ private:
     void refreshRecent();
     void showFormula(const Formula& formula);
     void setStatus(const QString& kind, const QString& text);   // kind: Ok | Warn | Error | "" (hide)
-    void updateVariableHelp();                                   // rebuild the variable help panel
     void addToRecent(const std::string& id);
-    void showEmptyState(bool show);
 
     std::shared_ptr<FormulaEngine> m_engine;
     std::shared_ptr<FormulaManager> m_manager;
@@ -79,6 +77,7 @@ private:
     LatexWidget* m_formulaLatex;
     QFormLayout* m_form;
     std::map<std::string, QLineEdit*> m_edits;
+    std::map<std::string, QComboBox*> m_units;
     QLabel* m_status;
     LatexWidget* m_answer;
 };

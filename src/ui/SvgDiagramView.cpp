@@ -2,6 +2,7 @@
 #include "LanguageManager.h"
 #include "ThemeManager.h"
 
+#include <QApplication>
 #include <QFile>
 #include <QImage>
 #include <QRegularExpression>
@@ -28,8 +29,10 @@ QString encodeXmlText(QString text) {
 }
 
 QSizeF svgSize(const QSvgRenderer& renderer) {
-    QSizeF size = renderer.defaultSize();
-    if (size.width() <= 0 || size.height() <= 0) size = renderer.viewBoxF().size();
+    // The viewBox describes the vector geometry; intrinsic pixel dimensions may have
+    // a different ratio and would otherwise stretch the drawing.
+    QSizeF size = renderer.viewBoxF().size();
+    if (size.width() <= 0 || size.height() <= 0) size = renderer.defaultSize();
     return size;
 }
 
@@ -70,8 +73,11 @@ SvgDiagramView::SvgDiagramView(QWidget* parent) : QWidget(parent) {
 QByteArray SvgDiagramView::applyTheme(QByteArray svg) {
     const Theme& t = ThemeManager::instance().theme();
     const std::pair<const char*, QColor> tokens[] = {
-        {"@fg@", t.text},   {"@muted@", t.muted}, {"@red@", t.red},     {"@green@", t.green},
-        {"@yellow@", t.yellow}, {"@orange@", t.orange}, {"@blue@", t.blue}, {"@aqua@", t.aqua},
+        // The diagram inks are derived colours: each clears 3:1 against the card the drawing sits on,
+        // because a faint ray is a missing ray.
+        {"@fg@", t.text},   {"@muted@", t.muted}, {"@red@", t.diagramRed}, {"@green@", t.diagramGreen},
+        {"@yellow@", t.diagramYellow}, {"@orange@", t.diagramOrange}, {"@blue@", t.diagramBlue},
+        {"@aqua@", t.diagramAqua},
         {"@card@", t.card}};
     for (const auto& [token, color] : tokens) svg.replace(token, color.name().toUtf8());
 
@@ -79,7 +85,8 @@ QByteArray SvgDiagramView::applyTheme(QByteArray svg) {
     // different serif/sans font declarations from older generated SVG files.
     QString normalized = QString::fromUtf8(svg);
     const QRegularExpression fontFamily(QStringLiteral("font-family\\s*=\\s*(['\\\"])[^'\\\"]*\\1"));
-    normalized.replace(fontFamily, QStringLiteral("font-family=\"Inter, Noto Sans Arabic, DejaVu Sans, Arial, sans-serif\""));
+    const QString family = QApplication::font().family().toHtmlEscaped();
+    normalized.replace(fontFamily, QStringLiteral("font-family=\"") + family + QStringLiteral("\""));
     return normalized.toUtf8();
 }
 

@@ -3,11 +3,13 @@
   stdenv,
   cmake,
   ninja,
+  sqlite,
   qt6,
   copyDesktopItems,
   makeDesktopItem,
 }: let
-  metaData = builtins.fromJSON (builtins.readFile ../../version.json);
+  # version/name/description live in data/content.sqlite3 (meta table); this file is the copy Nix can import.
+  metaData = import ./version.nix;
 in
   stdenv.mkDerivation (finalAttrs: {
     pname = "physics-optical-assistant";
@@ -18,6 +20,7 @@ in
     nativeBuildInputs = [
       cmake
       ninja
+      sqlite # CMake reads the release metadata from data/content.sqlite3 at configure time
       qt6.wrapQtAppsHook
       copyDesktopItems
     ];
@@ -55,6 +58,7 @@ in
       homepage = "https://github.com/movdy2/Physics_Optical_Assistant";
       changelog = "https://github.com/movdy2/Physics_Optical_Assistant/releases/";
       mainProgram = "PHY104OpticalAssistant";
+      license = lib.licenses.gpl3Only;
       platforms = lib.platforms.linux;
     };
   })

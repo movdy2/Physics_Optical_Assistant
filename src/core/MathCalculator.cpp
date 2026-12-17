@@ -1,17 +1,18 @@
 #include "MathCalculator.h"
 
+#include "NumberFormat.h"
+
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <stdexcept>
 
 namespace phy104 {
 
 std::string MathCalculator::formatResult(double value) {
     if (value == 0.0) return "0";                      // also removes "-0"
-    char buffer[64];
-    std::snprintf(buffer, sizeof buffer, "%.10g", value);
-    return buffer;
+    // Ten significant digits, without printf's LC_NUMERIC: the calculator's own answer is parsed
+    // again by the "use this result" path, so a comma-decimal locale would feed it "1,5".
+    return NumberFormat::general(value, 10);
 }
 
 CalcEntry MathCalculator::evaluate(const std::string& expression) {
@@ -25,7 +26,9 @@ CalcEntry MathCalculator::evaluate(const std::string& expression) {
         m_ans = value;
     } catch (const std::exception& e) {
         const std::string message = e.what();
-        entry.error = message.rfind("Math error", 0) == 0 ? message : "Math error: " + message;
+        // " · " keeps the two halves apart: the interface translates each one on its own, so
+        // whatever the evaluator quotes from the typed expression stays verbatim.
+        entry.error = message.rfind("Math error", 0) == 0 ? message : "Math error · " + message;
     }
     m_history.push_back(entry);
     trim();

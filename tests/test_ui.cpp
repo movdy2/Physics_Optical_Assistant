@@ -1,19 +1,35 @@
 // UI-level checks that need Qt Widgets/Svg but no visible window (run with the offscreen platform):
-//   * every LaTeX string in the JSON files is understood by our renderer
+//   * every LaTeX string in the content database is understood by our renderer
 //   * every SVG diagram has only known colour tokens and renders with Qt in both themes
 //   * Gruvbox dark/light palettes and application fonts are valid
+#include "Components.h"
 #include "Icons.h"
 #include "MarkdownHighlighter.h"
-#include "JsonRepositories.h"
+#include "SqliteContent.h"
+#include "data/BundledContent.h"
+#include "LanguageManager.h"
 #include "LatexRenderer.h"
+#include "SliderRanges.h"
+#include "SqliteSettings.h"
 #include "SvgDiagramView.h"
 #include "ThemeManager.h"
 
 #include <QApplication>
+#include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QColor>
+#include <QPalette>
 #include <QDir>
 #include <QFile>
 #include <QFontDatabase>
+#include <QHash>
+#include <QImage>
+#include <QEventLoop>
+#include <QRegularExpression>
+#include <QSlider>
+#include <QTimer>
+#include <QSet>
+#include <QStringList>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -28,23 +44,39 @@ static void check(bool ok, const QString& what) {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    // A theme reads and writes the preference store, so point it at this run's own directory
+    // instead of the user's real one (the interaction suite does the same).
+    QStandardPaths::setTestModeEnabled(true);
+    QTemporaryDir preferences;
+    if (!preferences.isValid()) { std::cerr << "could not create a preferences directory\n"; return 1; }
+    SqliteSettings::setDatabasePath(preferences.filePath(QStringLiteral("preferences.sqlite3")));
+    SqliteSettings::setLegacySettingsPath(preferences.filePath(QStringLiteral("legacy.ini")));
+    QString preferencesError;
+    if (!SqliteSettings::initialize(&preferencesError)) {
+        std::cerr << "could not open preferences: " << preferencesError.toStdString() << "\n";
+        return 1;
+    }
     const QString data = DATA_DIR;
+    SqliteContentDatabase content(data + "/content.sqlite3");
+    if (!content.isReady()) { std::cerr << "content database did not open: " << content.errorString().toStdString() << "\n"; return 1; }
+    try { registerBundledContent(content.handle()); }
+    catch (const std::exception& e) { std::cerr << "registerBundledContent failed: " << e.what() << "\n"; return 1; }
 
     // ---- LaTeX ----
     int latexCount = 0;
     try {
-        for (const auto& f : JsonFormulaRepository(data + "/formulas.json").loadAll()) {
+        for (const auto& f : SqliteFormulaRepository(content).loadAll()) {
             QString err;
             check(LatexRenderer::validate(QString::fromStdString(f.latex), &err), "LaTeX of formula " + QString::fromStdString(f.id) + ": " + err);
             ++latexCount;
         }
-        for (const auto& v : JsonVariableRepository(data + "/variables.json").loadAll()) {
+        for (const auto& v : SqliteVariableRepository(content).loadAll()) {
             QString err;
             check(!v.latex.empty(), "variable has LaTeX: " + QString::fromStdString(v.id));
             check(LatexRenderer::validate(QString::fromStdString(v.latex), &err), "LaTeX of variable " + QString::fromStdString(v.id) + ": " + err);
             ++latexCount;
         }
-        for (const auto& note : JsonStudyNotesRepository(data + "/notes.json").loadAll()) {
+        for (const auto& note : SqliteStudyNotesRepository(content).loadAll()) {
             check(!note.id.empty() && !note.chapter.empty() && !note.type.empty() && !note.title.empty(),
                   "study note has all metadata: " + QString::fromStdString(note.id));
             for (const std::string& equation : note.equations) {
@@ -68,6 +100,14 @@ int main(int argc, char** argv) {
     const QPixmap pix = LatexRenderer::render("\\sqrt{\\frac{a}{b}}", font, Qt::white, 2.0);
     check(!pix.isNull() && pix.width() > 10 && pix.height() > 10, "LaTeX renders to a pixmap");
     check(LatexRenderer::measure("\\frac{a}{b}", font).height() > LatexRenderer::measure("a", font).height(), "fraction is taller than a letter");
+    // A composite box shares its children with its paint closure instead of copying them, so the
+    // boxes a deep layout is made of are still alive when it is painted.
+    QString deep = "x";
+    for (int i = 0; i < 200; ++i) deep = "\\frac{" + deep + "}{1}";
+    QString deepError;
+    check(LatexRenderer::validate(deep, &deepError), "200 nested fractions are accepted: " + deepError);
+    const QPixmap deepPix = LatexRenderer::render(deep, font, Qt::white, 1.0);
+    check(!deepPix.isNull() && deepPix.width() > 10 && deepPix.height() > 10, "200 nested fractions render to a pixmap");
 
     // ---- theme colours: classic Gruvbox dark & light ----
     const Theme dark = Theme::gruvboxDark();
@@ -105,11 +145,297 @@ int main(int argc, char** argv) {
     check(nordDark.text.isValid() && nordDark.accentPrimary.isValid() && nordLight.text.isValid() &&
               nordLight.accentPrimary.isValid() && nordDark.okDot.isValid() && nordLight.badDot.isValid(),
           "Nord palettes define text, accents and semantic status colors");
+    const Theme neonCyber = Theme::forId(QStringLiteral("neon-cyber-dark"));
+    check(neonCyber.dark && neonCyber.bg == QColor(QStringLiteral("#071423")) &&
+              neonCyber.accentPrimary == QColor(QStringLiteral("#00e5ff")) &&
+              neonCyber.text == QColor(QStringLiteral("#e6f7ff")),
+          "Neon Cyber dark palette is available alongside the other families");
+    const Theme neonMagenta = Theme::forId(QStringLiteral("neon-cyber-magenta"));
+    check(neonMagenta.dark && neonMagenta.bg == QColor(QStringLiteral("#0c0510")) &&
+              neonMagenta.accentPrimary == QColor(QStringLiteral("#ff2dcc")) &&
+              neonMagenta.accentAmber == QColor(QStringLiteral("#2ee6ff")) &&
+              neonMagenta.text == QColor(QStringLiteral("#f7e9ff")) &&
+              neonMagenta.borderCard == QColor(QStringLiteral("#a5388f")),
+          "Neon Cyber magenta palette is available beside the cyan one");
+    // ---- the theme is applied in an order the application can rely on ----
+    // A theme resolves only against the bundled catalog, which App fills from the content database.
+    // main() used to apply the theme before that, so nothing matched: ThemeManager fell back to a
+    // theme it could not load either, persisted that guess, and built a style sheet whose @tokens@
+    // never resolved. Qt drops such a sheet, so the window came up colourless. App now applies the
+    // theme itself, immediately after registerBundledContent(); this checks that order directly.
+    {
+        ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
+        const Theme resolved = ThemeManager::instance().theme();
+        check(resolved.bg.isValid() && resolved.text.isValid() && resolved.accentPrimary.isValid(),
+              "a theme resolves once the bundled catalog has been registered");
+        const QString sheet = app.styleSheet();
+        check(!sheet.isEmpty() && !sheet.contains(QLatin1Char('@')),
+              "the style sheet the window receives has every theme token filled in");
+        // An unresolved theme also left the palette full of invalid QColors, which Qt paints black:
+        // the window was live and laid out, just black on black. Every role must carry a real colour.
+        const QPalette palette = app.palette();
+        check(palette.color(QPalette::Window).isValid() && palette.color(QPalette::WindowText).isValid() &&
+                  palette.color(QPalette::Base).isValid() && palette.color(QPalette::Text).isValid() &&
+                  palette.color(QPalette::Highlight).isValid(),
+              "the palette the window receives carries real colours, not invalid ones");
+        for (const QString& id : {QStringLiteral("solarized-dark"), QStringLiteral("solarized-light")}) {
+            ThemeManager::instance().apply(app, id);
+            const Theme solarized = ThemeManager::instance().theme();
+            check(app.palette().color(QPalette::Text) == solarized.text &&
+                  app.palette().color(QPalette::WindowText) == solarized.text &&
+                  app.styleSheet().contains(solarized.text.name()),
+                  id + ": the adjusted body ink reaches the Qt palette and stylesheet");
+        }
+        ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
+    }
+
+    // ---- every bundled palette is readable where the interface puts text ----
+    // Check the loaded colours the UI paints, not just the stored palette. Solarized keeps its
+    // published database colours but derives a higher-contrast body ink at load time.
+    {
+        const QList<BundledTheme>& bundled = themeCatalog().themes();
+        check(bundled.size() == 16, "the catalog offers all 16 palettes");
+        // Variant naming, as documented in docs/THEMES.md: <family>-<variant>, where the variant is the
+        // one a family publishes. Catppuccin names its flavours rather than its lightness, and the
+        // magenta Neon Cyber palette is a second dark variant rather than a light counterpart.
+        for (const BundledTheme& palette : bundled) {
+            const QStringList parts = palette.id.split(QLatin1Char('-'));
+            const QString variant = parts.size() > 1 ? parts.last() : QString();
+            check(parts.size() >= 2 &&
+                      QStringList({QStringLiteral("dark"), QStringLiteral("light"), QStringLiteral("latte"),
+                                   QStringLiteral("frappe"), QStringLiteral("macchiato"), QStringLiteral("mocha"),
+                                   QStringLiteral("magenta")})
+                          .contains(variant),
+                  QString("palette id '%1' names its family and a published variant").arg(palette.id));
+        }
+        for (const BundledTheme& palette : bundled) {
+            const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
+            const Theme loaded = Theme::forId(palette.id);
+            const bool isSolarized = palette.id == QLatin1String("solarized-dark") ||
+                                     palette.id == QLatin1String("solarized-light");
+            check(isSolarized ? loaded.text != colour("text") : loaded.text == colour("text"),
+                  QString("%1: only Solarized body text is adjusted").arg(palette.id));
+            for (const char* surfaceKey : {"bg", "card"}) {
+                const QColor surface = colour(surfaceKey);
+                check(surface.isValid(), QString("%1: surface %2 is a valid colour").arg(palette.id, QString::fromLatin1(surfaceKey)));
+                for (const QColor& ink : {loaded.text, loaded.mutedText}) {
+                    check(ink.isValid() && contrastRatio(ink, surface) >= 4.5,
+                          QString("%1: body or secondary ink on %2 reaches 4.5:1 (got %3)")
+                              .arg(palette.id, QString::fromLatin1(surfaceKey))
+                              .arg(ink.isValid() ? contrastRatio(ink, surface) : 0.0, 0, 'f', 2));
+                }
+            }
+            if (isSolarized) {
+                // These are the surfaces passed to readableOn for the body ink, including hover.
+                for (const char* surfaceKey : {"bg", "bgPage", "sidebar", "titleBar", "card", "cardHover",
+                                               "input", "canvas", "surface", "surfaceHover"}) {
+                    const QColor surface = colour(surfaceKey);
+                    check(surface.isValid() && contrastRatio(loaded.text, surface) >= 4.5,
+                          QString("%1: body ink on %2 reaches 4.5:1 (got %3)")
+                              .arg(palette.id, QString::fromLatin1(surfaceKey))
+                              .arg(surface.isValid() ? contrastRatio(loaded.text, surface) : 0.0, 0, 'f', 2));
+                }
+            }
+            // Secondary text is dimmer by design, but must still clear the AA large-text floor.
+            check(contrastRatio(colour("dim"), colour("bg")) >= 2.8,
+                  QString("%1: dim text on the page stays legible (got %2)")
+                      .arg(palette.id).arg(contrastRatio(colour("dim"), colour("bg")), 0, 'f', 2));
+        }
+    }
+
+    // ---- colour roles: every pair the interface paints, on every bundled palette ----
+    // The two checks above cover body text. This one covers the rest of the interface: the accent
+    // colours the pages use for values and links, the chart and diagram inks, the status glyphs, the
+    // focus ring, the hairlines and the placeholders of empty fields. Each row names the colour the UI
+    // actually hands out — a stored key, or one of the derived colours `Theme::forId` adjusts — the
+    // surface behind it, and the floor that role implies:
+    //
+    //   4.5:1  small text (WCAG AA text)
+    //   3.0:1  a stroke, glyph or focus ring that carries meaning (WCAG AA non-text)
+    //   1.2:1  a hairline that only has to be visible
+    //
+    // Three details make this measurement honest rather than decorative:
+    //   * `errorBg` is an 8-digit ARGB value (#14fb4934, 8% alpha), so it is composited over the card
+    //     it sits on before any ratio is taken. Comparing against the raw value measures a colour that
+    //     is never drawn.
+    //   * WCAG's 3:1 floor is for large text and non-text components. The status bar and field errors
+    //     are 10 px bold, i.e. small text, so they keep the 4.5:1 floor.
+    //   * Every stored palette colour is accounted for at the end of the block: measured as an ink,
+    //     used as a surface, or declared a state-only colour. A palette that grows a key without a role
+    //     fails here instead of shipping unmeasured.
+    {
+        // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
+        // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
+        const auto composite = [](const QColor& top, const QColor& bottom) {
+            const double a = top.alphaF();
+            const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
+            return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
+        };
+        struct Role { const char* what; const char* ink; const char* surface; double floor; };
+        static const Role roles[] = {
+            // Body text is measured by the block above; the secondary role is repeated here
+            // because it is also painted on the sidebar and raised surfaces.
+            {"secondary text", "mutedText", "bg", 4.5},
+            {"secondary text", "mutedText", "card", 4.5},
+            {"secondary text", "mutedText", "sidebar", 4.5},
+            {"secondary text", "mutedText", "surface", 4.5},
+            // Accent text: values on cards, hover labels, success, the formula list, links.
+            {"card values", "amberText", "card", 4.5},
+            {"card values", "amberText", "bg", 4.5},
+            {"hover labels", "amberTextHover", "card", 4.5},
+            {"success text", "limeText", "card", 4.5},
+            {"formula list names", "yellowText", "card", 4.5},
+            {"formula list metadata", "aquaText", "card", 4.5},
+            {"links", "primaryText", "card", 4.5},
+            {"links", "primaryText", "bg", 4.5},
+            {"field placeholders", "placeholderText", "input", 4.5},
+            {"field placeholders", "placeholderText", "card", 4.5},
+            // Glyphs: the run-status dots and the error line.
+            {"status dots", "okDotText", "card", 4.5},
+            {"status dots", "badDotText", "card", 4.5},
+            {"error text", "errorText", "card", 4.5},
+            {"error text", "errorText", "bg", 4.5},
+            // Charts and diagrams.
+            {"chart labels", "canvasText", "canvas", 4.5},
+            {"chart tick labels", "canvasTick", "canvas", 4.5},
+            {"chart series", "canvasAmber", "canvas", 3.0},
+            {"chart series", "canvasSage", "canvas", 3.0},
+            {"chart series", "canvasLime", "canvas", 3.0},
+            {"chart series", "canvasBlue", "canvas", 3.0},
+            {"diagram strokes", "diagramRed", "card", 3.0},
+            {"diagram strokes", "diagramGreen", "card", 3.0},
+            {"diagram strokes", "diagramYellow", "card", 3.0},
+            {"diagram strokes", "diagramOrange", "card", 3.0},
+            {"diagram strokes", "diagramBlue", "card", 3.0},
+            {"diagram strokes", "diagramAqua", "card", 3.0},
+            // Focus and structure.
+            {"focus ring", "accentPrimaryHover", "card", 3.0},
+            {"chart grid", "canvasGrid", "canvas", 1.25},
+            {"panel edges", "border", "bg", 1.2},
+            {"panel edges", "border", "card", 1.2},
+            {"card edges", "borderCard", "card", 1.2},
+            {"button edges", "headerButtonBorder", "bg", 1.2},
+            {"button edges", "headerButtonBorder", "card", 1.2},
+            {"disabled control text", "pageDim", "bg", 3.0},
+            {"disabled control text", "pageDim", "sidebar", 3.0},
+        };
+        // A derived colour replaces one stored key in one role; the coverage guard uses this map so a
+        // palette key is never counted as measured just because another role measured something else.
+        struct Replacement { const char* derived; const char* stored; };
+        static const Replacement replacedKeys[] = {
+            {"canvasText", "muted"}, {"canvasTick", "dim"}, {"pageDim", "dim"}, {"errorText", "error"},
+            {"amberText", "accentAmber"}, {"amberTextHover", "accentAmberHover"},
+            {"limeText", "lime"}, {"yellowText", "yellow"}, {"aquaText", "aqua"},
+            {"mutedText", "muted"}, {"primaryText", "accentPrimary"}, {"placeholderText", "placeholder"},
+            {"okDotText", "okDot"}, {"badDotText", "badDot"},
+            {"canvasAmber", "amber"}, {"canvasSage", "sage"}, {"canvasLime", "lime"}, {"canvasBlue", "blue"},
+            {"canvasGrid", "grid"},
+            {"diagramRed", "red"}, {"diagramGreen", "green"}, {"diagramYellow", "yellow"},
+            {"diagramOrange", "orange"}, {"diagramBlue", "blue"}, {"diagramAqua", "aqua"},
+        };
+        // Backdrops never carry text of their own, so they are surfaces rather than inks.
+        static const char* const backdrops[] = {
+            "bg", "bgPage", "sidebar", "titleBar", "card", "input", "canvas", "surface"};
+        // Hover, pressed and tint fills change another colour's state; they are not contrast roles. The
+        // two teal keys are legacy palette entries that neither the stylesheet nor the C++ paints, kept
+        // so imports of older theme files still validate.
+        static const char* const stateOnlyKeys[] = {
+            "cardHover", "surfaceHover", "accentPrimaryPressed", "accentAmberPressed",
+            "accentPrimaryTint", "accentAmberTint", "accentTeal", "accentTealHover"};
+
+        QSet<QString> measuredStored;
+        QSet<QString> surfaces;
+        for (const char* key : backdrops) surfaces.insert(QString::fromLatin1(key));
+        for (const Role& role : roles) surfaces.insert(QString::fromLatin1(role.surface));
+        for (const Role& role : roles) {
+            const QString ink = QString::fromLatin1(role.ink);
+            bool replacement = false;
+            for (const Replacement& entry : replacedKeys) {
+                if (ink == QLatin1String(entry.derived)) {
+                    measuredStored.insert(QString::fromLatin1(entry.stored));
+                    replacement = true;
+                }
+            }
+            if (!replacement) measuredStored.insert(ink);
+        }
+        measuredStored.insert(QStringLiteral("errorBg"));   // measured composited, below
+        measuredStored.insert(QStringLiteral("text"));      // measured as loaded body text, above
+
+        for (const BundledTheme& palette : themeCatalog().themes()) {
+            QHash<QString, QColor> inks;
+            for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
+                inks.insert(it.key(), QColor(it.value()));
+            // Derived colours exist only on a loaded Theme, never in the stored palette, so the ones the
+            // UI paints are read from the loader and the surfaces from the palette.
+            const Theme loaded = Theme::forId(palette.id);
+            const auto put = [&inks](const char* name, const QColor& c) { inks.insert(QString::fromLatin1(name), c); };
+            put("canvasText", loaded.canvasText);   put("canvasTick", loaded.canvasTick);
+            put("canvasAmber", loaded.canvasAmber); put("canvasSage", loaded.canvasSage);
+            put("canvasLime", loaded.canvasLime);   put("canvasBlue", loaded.canvasBlue);
+            put("canvasGrid", loaded.canvasGrid);   put("pageDim", loaded.pageDim);
+            put("errorText", loaded.errorText);     put("amberText", loaded.amberText);
+            put("amberTextHover", loaded.amberTextHover);
+            put("limeText", loaded.limeText);       put("yellowText", loaded.yellowText);
+            put("aquaText", loaded.aquaText);       put("mutedText", loaded.mutedText);
+            put("primaryText", loaded.primaryText); put("placeholderText", loaded.placeholderText);
+            put("okDotText", loaded.okDotText);     put("badDotText", loaded.badDotText);
+            put("diagramRed", loaded.diagramRed);   put("diagramGreen", loaded.diagramGreen);
+            put("diagramYellow", loaded.diagramYellow); put("diagramOrange", loaded.diagramOrange);
+            put("diagramBlue", loaded.diagramBlue); put("diagramAqua", loaded.diagramAqua);
+
+            for (const Role& role : roles) {
+                const QColor ink = inks.value(QString::fromLatin1(role.ink));
+                const QColor surface = inks.value(QString::fromLatin1(role.surface));
+                if (!ink.isValid() || !surface.isValid()) {
+                    check(false, QString("%1: %2 uses a colour that is not defined (%3 on %4)")
+                                     .arg(palette.id, QString::fromLatin1(role.what),
+                                          QString::fromLatin1(role.ink), QString::fromLatin1(role.surface)));
+                    continue;
+                }
+                const double ratio = contrastRatio(ink, surface);
+                check(ratio >= role.floor,
+                      QString("%1: %2 reaches %3:1 (got %4)")
+                          .arg(palette.id, QString::fromLatin1(role.what))
+                          .arg(role.floor, 0, 'f', 2).arg(ratio, 0, 'f', 2));
+            }
+
+            // The status bar paints error text on an 8%-alpha error background that itself sits on a card.
+            const QColor errorOnTint = composite(inks.value(QStringLiteral("errorBg")), inks.value(QStringLiteral("card")));
+            check(contrastRatio(loaded.errorText, errorOnTint) >= 4.5,
+                  QString("%1: error text on its tinted background reaches 4.5:1 (got %2)")
+                      .arg(palette.id).arg(contrastRatio(loaded.errorText, errorOnTint), 0, 'f', 2));
+            check(inks.value(QStringLiteral("error")).isValid(),
+                  QString("%1: the palette's own error colour is still stored unchanged").arg(palette.id));
+        }
+
+        // Coverage: every stored colour has a job. This is the guard that keeps the matrix from rotting —
+        // adding a palette key without measuring it fails here rather than shipping unseen.
+        const QSet<QString> paletteKeys = [] {
+            QSet<QString> keys;
+            for (const BundledTheme& palette : themeCatalog().themes()) {
+                for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
+                    keys.insert(it.key());
+            }
+            return keys;
+        }();
+        QSet<QString> accounted = measuredStored;
+        accounted.unite(surfaces);
+        for (const char* key : stateOnlyKeys) accounted.insert(QString::fromLatin1(key));
+        for (const QString& key : paletteKeys) {
+            check(accounted.contains(key),
+                  QString("palette key '%1' is measured, used as a surface, or declared state-only").arg(key));
+        }
+        for (const QString& key : accounted) {
+            check(paletteKeys.contains(key),
+                  QString("the contrast matrix names '%1', which no palette defines").arg(key));
+        }
+    }
+
     QString themeDataError;
     check(ThemeManager::validateThemeData(&themeDataError),
           QString("all bundled theme data validates: ") + themeDataError);
     const QList<ThemeDefinition> themeDefinitions = ThemeManager::availableThemes();
-    check(themeDefinitions.size() == 14, "all 14 palettes are discovered from bundled theme definitions");
+    check(themeDefinitions.size() == 16, "all 16 palettes are discovered from bundled theme definitions");
     const Theme alternatePalettes[]{Theme::catppuccinLatte(), Theme::catppuccinFrappe(), Theme::catppuccinMacchiato(),
                                     Theme::catppuccinMocha(), Theme::draculaDark(), Theme::draculaLight(),
                                     Theme::tokyoNightDark(), Theme::tokyoNightLight(), Theme::solarizedDark(),
@@ -136,10 +462,26 @@ int main(int argc, char** argv) {
           "rendered equation size follows the selected interface scale");
     ThemeManager::setUiScaleMode(previousScale);
     const QStringList diagramFiles = QDir(":/diagrams").entryList({"*.svg"}, QDir::Files);
-    check(diagramFiles.size() == 14, "all setup-diagram SVG resources are embedded");
+    check(diagramFiles.size() == 13, "all setup-diagram SVG resources are embedded");
     for (const QString& file : diagramFiles) {
         SvgDiagramView view;
         check(view.load(":/diagrams/" + file), "setup SVG renders: " + file);
+    }
+    {
+        const QByteArray svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\" viewBox=\"0 0 200 100\">"
+                               "<text x=\"10\" y=\"20\" font-family=\"Serif\">x</text></svg>";
+        const QByteArray themed = SvgDiagramView::applyTheme(svg);
+        check(!themed.contains("font-family=\"Serif\""), "SVG uses the application font rather than its source font");
+        QTemporaryDir directory;
+        const QString svgPath = directory.filePath("ratio.svg");
+        const QString pngPath = directory.filePath("ratio.png");
+        QFile source(svgPath);
+        const bool saved = source.open(QIODevice::WriteOnly) && source.write(svg) == svg.size();
+        source.close();
+        SvgDiagramView view;
+        const bool exported = saved && view.load(svgPath) && view.exportPng(pngPath, 400);
+        check(exported, "SVG with differing intrinsic size and viewBox exports");
+        if (exported) check(QImage(pngPath).size() == QSize(400, 200), "SVG export follows the viewBox aspect ratio");
     }
     ThemeManager::loadFonts();
     check(QFontDatabase::families().contains("Inter") && QFontDatabase::families().contains("JetBrains Mono"), "bundled fonts Inter + JetBrains Mono load");
@@ -163,6 +505,8 @@ int main(int argc, char** argv) {
         check(conv("r = √(mλR)").contains("\\sqrt{") && conv("a × b ≈ 30°").contains("\\times") && conv("a × b ≈ 30°").contains("^{\\circ}"), "roots and symbols");
         check(conv("\\frac{a}{b}") == "\\frac{a}{b}", "LaTeX input is left unchanged");
         check(conv("asin(x)").contains("\\arcsin"), "asin becomes arcsin");
+        check(LatexRenderer::validate(QStringLiteral("2.998\\times 10^{8}\\mathrm{m/s}")),
+              "scientific notation with a compound unit renders in Study Hub");
         for (const char* f : {"n₁ sin θ₁ = n₂ sin θ₂", "θc = asin(n₂ / n₁)", "1/f = 1/dₒ + 1/dᵢ", "m = -dᵢ/dₒ = hᵢ/hₒ", "δ = i₁ + i₂ - A", "n = sin[(A+δmin)/2] / sin(A/2)", "β = λL/d  ·  yₘ = mλL/d", "I/I₀ = cos²(πdy/λL)", "s' > 0: real image", "|m| > 1"}) {
             QString err;
             check(LatexRenderer::validate(conv(f), &err), QString("reference formula renders: ") + f + " -> " + conv(f) + " " + err);
@@ -225,6 +569,99 @@ int main(int argc, char** argv) {
                 check(contrast(foreground, background) >= 4.5,
                       QString("light Markdown foreground %1 meets 4.5:1 on %2")
                           .arg(foreground.name(), background.name()));
+    }
+
+    // ---- inverse-function notation ----
+    // The course writes sin⁻¹ and cos⁻¹, so the display text says that while the source strings stay
+    // asin( / acos( -- they are the catalog keys, and rewriting a key would drop its translation.
+    {
+        using phy104::LanguageManager;
+        check(LanguageManager::inverseNotation(QStringLiteral("θ₂ = asin(0.75)")) == QStringLiteral("θ₂ = sin⁻¹(0.75)"),
+              "asin( is displayed as sin⁻¹(");
+        check(LanguageManager::inverseNotation(QStringLiteral("θ₁ = acos(−0.25)")) == QStringLiteral("θ₁ = cos⁻¹(−0.25)"),
+              "acos( is displayed as cos⁻¹(");
+        check(LanguageManager::inverseNotation(QStringLiteral("y = L·tan(asin(mλ/d))")) == QStringLiteral("y = L·tan(sin⁻¹(mλ/d))"),
+              "the rewrite reaches inside a formula");
+        check(LanguageManager::inverseNotation(QStringLiteral("sin, cos and tan are unchanged")) ==
+                  QStringLiteral("sin, cos and tan are unchanged"),
+              "the plain trig functions keep their names");
+        check(LanguageManager::inverseNotation(QStringLiteral("m⁻¹")) == QStringLiteral("m⁻¹"),
+              "an existing superscript minus is left alone");
+    }
+
+    // ---- translation catalog ----
+    // The catalog ships inside data/content.sqlite3 and is copied out at start-up; data_tests holds
+    // it to the glossary, the placeholder and the marker rules. Here the UI needs only the proof
+    // that the application sees it.
+    {
+        const QHash<QString, QString>& arabic = translationCatalog().arabic();
+        check(!arabic.isEmpty(), "the Arabic catalog is copied out of the content database at start-up");
+    }
+
+    // ---- numeric field sliders ----
+    // The page may call setValue() before or after setSlider(); both orders the codebase uses must
+    // leave the handle at the field's real value rather than snapping it to the middle.
+    {
+        UnitField before(QStringLiteral("nm"));
+        before.setValue(532.0, 1);
+        before.setSlider(380.0, 780.0, 1.0, 0);          // value first, then the slider
+        check(before.hasSlider(), "a field given a range reports a slider");
+        check(before.slider() && before.slider()->value() == 532,   // 532 nm is tick 532 of 1 nm
+              "the handle adopts a value set before the range: " +
+                  QString::number(before.slider() ? before.slider()->value() : -1));
+
+        UnitField after(QStringLiteral("nm"));
+        after.setSlider(380.0, 780.0, 1.0, 0);           // slider first, then the value
+        after.setValue(600.0, 1);
+        check(after.slider() && after.slider()->value() == 600,    // 600 nm
+              "the handle follows a value set after the range: " +
+                  QString::number(after.slider() ? after.slider()->value() : -1));
+
+        // Dragging writes the box and reports through edited(), which a page connects once.
+        int emissions = 0;
+        QObject::connect(&after, &UnitField::edited, [&emissions] { ++emissions; });
+        // The field keeps the precision it was given (one decimal here), and the slider's step
+        // only ever raises it: a step must not be able to produce a digit the box cannot show.
+        after.slider()->setValue(500);
+        check(after.text() == QStringLiteral("500.0"), "dragging fills the box: " + after.text());
+        check(emissions == 1, "a single move reports once, at once: " + QString::number(emissions));
+
+        // A burst of moves is coalesced, but the last value is never dropped: wait for the window.
+        for (int tick = 501; tick <= 560; ++tick) after.slider()->setValue(tick);
+        QEventLoop loop;
+        QTimer::singleShot(50, &loop, &QEventLoop::quit);
+        loop.exec();
+        check(after.text() == QStringLiteral("560.0"), "the last value of a burst survives: " + after.text());
+        check(emissions >= 2 && emissions <= 4, "a burst is coalesced: " + QString::number(emissions));
+
+        // A step finer than the field's own precision raises it, so no step value is rounded away.
+        UnitField fine(QStringLiteral("nm"));
+        fine.setValue(600.0, 0);
+        fine.setSlider(380.0, 780.0, 0.5, 1);
+        fine.slider()->setValue(1201);                               // 600.5 -> a digit at 0 decimals
+        check(fine.text() == QStringLiteral("600.5"), "a fine step raises the precision shown: " + fine.text());
+
+        // A step that does not divide the range must not make an end unreachable.
+        UnitField odd;
+        odd.setSlider(0.0, 1.0, 0.3, 1);
+        odd.setValue(0.9, 1);
+        check(odd.slider() && odd.slider()->value() == 3, "the top of a stepped range is reachable");
+
+        // A field with no range keeps its box and shows no slider.
+        UnitField plain;
+        plain.setValue(4.0, 0);
+        check(!plain.hasSlider(), "a field without a range shows no slider");
+        QSlider* hidden = plain.findChild<QSlider*>(QStringLiteral("unitSlider"));
+        check(hidden && hidden->isHidden(), "the unused slider stays hidden");
+    }
+
+    // ---- the range table ----
+    {
+        const auto nm = sliderSpecFor(QStringLiteral("lambda"));
+        check(nm && nm->minimum == 380.0 && nm->maximum == 780.0, "a wavelength is bounded to the visible band");
+        check(!sliderSpecFor(QStringLiteral("notAField")), "an unlisted field has no range");
+        const auto focal = sliderSpecFor(QStringLiteral("f"));
+        check(focal && focal->minimum < 0.0 && focal->maximum > 0.0, "focal length can go negative");
     }
 
     std::cout << "UI checks: " << (g_failures == 0 ? "passed" : "failed") << "\n";

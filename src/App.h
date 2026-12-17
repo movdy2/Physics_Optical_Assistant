@@ -17,8 +17,8 @@ class GratingPage;
 class MichelsonPage;
 class NewtonRingsPage;
 class PolarizationPage;
-class PhotometryPage;
 class SingleSlitPage;
+class SphericalRefractionPage;
 class ThickLensPage;
 class ThinFilmPage;
 class FormulaEngine;
@@ -37,11 +37,14 @@ class WavePage;
 class App {
 public:
     struct Paths {
-        QString dataDir;          // folder with the JSON files
-        QString sessionFile;      // legacy .phy import path; the database is created beside it
+        QString contentDatabaseFile;  // data/content.sqlite3 shipped with the application; opened read-only
+        QString sessionFile;          // legacy .phy import path; the user database is created beside it
     };
 
-    /// Throws std::runtime_error when a data file is missing or invalid.
+    /// Throws std::runtime_error when a data file is missing or invalid. Constructing one applies
+    /// the saved theme, so a QApplication must already exist: the theme is resolved only against the
+    /// bundled catalog this constructor registers, and the pages below read those colours as they
+    /// are built. That ordering is what keeps the window from coming up unstyled.
     explicit App(const Paths& paths);
     ~App();
 
@@ -59,7 +62,7 @@ public:
     GratingPage* grating = nullptr;
     ThinFilmPage* thinFilm = nullptr;
     ThickLensPage* thickLens = nullptr;
-    PhotometryPage* photometry = nullptr;
+    SphericalRefractionPage* sphericalRefraction = nullptr;
     MichelsonPage* michelson = nullptr;
     NewtonRingsPage* newton = nullptr;
     EquationLabPage* equationLab = nullptr;
@@ -73,6 +76,10 @@ public:
 
     /// Warnings found while loading the data files (shown once at start-up).
     QStringList dataWarnings;
+
+    /// True when `dataWarnings` includes a formula that cannot be used at all, as opposed to content
+    /// that is merely incomplete. Only this decides whether start-up stops for the student.
+    bool dataErrors = false;
 
 private:
     std::unique_ptr<AppContext> m_context;

@@ -155,7 +155,10 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_constants->setHorizontalHeaderLabels({"Name", "Value"});
     m_constants->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_constants->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_constants->horizontalHeader()->setStretchLastSection(true);
+    m_constants->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_constants->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_constants->setWordWrap(true);
+    m_constants->verticalHeader()->setDefaultSectionSize(34);
     m_constants->verticalHeader()->hide();
 
     m_noteViews = new ModeTabs({"Study material", "My notes"});
@@ -203,6 +206,21 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.noteChapterLabel->setObjectName("fieldLabel");
     ui.notesEditorLabel->setObjectName("fieldLabel");
     ui.noteSummaryLabel->setObjectName("fieldLabel");
+    // The caption is drawn above each control, so without a buddy the association is only visual:
+    // a screen reader reaches the chapter box and the two editors and announces "combo box" and
+    // "text" with no indication of which note field it is.
+    //
+    // The buddy is the part that carries the caption. It matters most for the chapter box, because
+    // what Qt reports as a combo box's accessible name is not dependable across platforms: on Linux
+    // it is the current item (the topic title), on Windows the name set on the widget. Neither
+    // replaces a caption, so the label is bound to the box directly rather than relying on the name.
+    // The two editors are plain text controls, where the name set below is read as given.
+    ui.noteChapterLabel->setBuddy(ui.studyHubNoteChapter);
+    ui.notesEditorLabel->setBuddy(ui.studyHubNoteEditor);
+    ui.noteSummaryLabel->setBuddy(ui.studyHubNoteSummaryEditor);
+    ui.studyHubNoteChapter->setAccessibleName(ui.noteChapterLabel->text());
+    ui.studyHubNoteEditor->setAccessibleName(ui.notesEditorLabel->text());
+    ui.studyHubNoteSummaryEditor->setAccessibleName(ui.noteSummaryLabel->text());
     m_noteChapter = ui.studyHubNoteChapter;
     m_noteChapter->setObjectName("studyHubNoteChapter");
     for (const StudyTopic& topic : m_topics)
@@ -240,7 +258,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     });
     const auto queueStudyNoteSave = [this] {
         if (m_loadingNote || m_notesLoadFailed) return;
-        m_noteStatus->setText(QString(" ") + QFileInfo(m_notesFilePath).fileName());
+        setNoteStatus(QString(" ") + QFileInfo(m_notesFilePath).fileName(), true);
         m_noteSaveTimer->start();
     };
     connect(m_notesEditor, &QPlainTextEdit::textChanged, this, queueStudyNoteSave);
@@ -253,7 +271,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     });
     loadCurrentNote();
     if (m_notesLoadFailed)
-        m_noteStatus->setText(QString(" ") + m_notesLoadError);
+        setNoteStatus(QString(" ") + m_notesLoadError, true);
 
     connect(m_noteViews, &ModeTabs::currentChanged, m_noteStack, &QStackedWidget::setCurrentIndex);
     connect(m_studyMaterialSearch, &QLineEdit::textChanged, this, [this](const QString&) { filterStudyMaterials(); });
@@ -406,9 +424,14 @@ void StudyHubPage::loadCurrentNote() {
     m_noteSummaryEditor->setPlainText(QString::fromStdString(note.summary));
     m_loadedNoteKey = key;
     m_loadingNote = false;
-    if (key.isEmpty()) m_noteStatus->setText("Select a chapter to write its notes.");
-    else if (m_notesDirty) m_noteStatus->setText(QString(" ") + QFileInfo(m_notesFilePath).fileName());
-    else m_noteStatus->setText(QString(" ") + QFileInfo(m_notesFilePath).fileName());
+    if (key.isEmpty()) setNoteStatus("Select a chapter to write its notes.");
+    else setNoteStatus(QString(" ") + QFileInfo(m_notesFilePath).fileName(), true);
+}
+
+void StudyHubPage::setNoteStatus(const QString& text, bool verbatim) {
+    if (!m_noteStatus) return;
+    m_noteStatus->setProperty("i18nSkip", verbatim);
+    m_noteStatus->setText(text);
 }
 
 void StudyHubPage::saveCurrentNote() {
@@ -429,11 +452,12 @@ void StudyHubPage::saveCurrentNote() {
     std::string error;
     if (m_notesStore && m_notesStore->save(m_studyNotes, error)) {
         m_notesDirty = false;
-        m_noteStatus->setText(QString("Saved notes ") + QFileInfo(m_notesFilePath).fileName());
+        // The file name is the %1 of a catalog pattern, so it is never passed through the word fallback.
+        setNoteStatus(LanguageManager::instance().text("Saved notes %1").arg(QFileInfo(m_notesFilePath).fileName()));
     } else {
         const QString message = QString::fromStdString(error);
-        m_noteStatus->setText(QString(" ") + message);
-        emit m_ctx->message(QString(" ") + message);
+        setNoteStatus(QString(" ") + message, true);
+        emit m_ctx->userMessage(QString(" ") + message);
     }
 }
 
@@ -482,12 +506,45 @@ void StudyHubPage::selectTopic(int row) {
     }
     m_rules->addStretch(1);
 
+    // Clear the previous chapter's cell widgets as well as its items before reusing rows.
+    m_constants->setRowCount(0);
     m_constants->setRowCount(int(topic.constants.size()));
+    static const QRegularExpression simpleNumber(QStringLiteral("^[≈±+−-]?\\s*\\d+(?:\\.\\d+)?°?$"));
+    static const QRegularExpression scientificNumber(
+        QStringLiteral("^([+-]?\\d+(?:\\.\\d+)?)[eE]([+-]?\\d+)\\s+([A-Za-z]+/[A-Za-z]+)$"));
     for (int r = 0; r < int(topic.constants.size()); ++r) {
-        m_constants->setItem(r, 0, new QTableWidgetItem(QString::fromStdString(topic.constants[std::size_t(r)].name)));
-        m_constants->setItem(r, 1, new QTableWidgetItem(QString::fromStdString(topic.constants[std::size_t(r)].value)));
+        const QString name = QString::fromStdString(topic.constants[std::size_t(r)].name);
+        const QString value = QString::fromStdString(topic.constants[std::size_t(r)].value);
+        auto* nameItem = new QTableWidgetItem(name);
+        auto* valueItem = new QTableWidgetItem(value);
+        nameItem->setToolTip(name);
+        valueItem->setToolTip(value);
+        m_constants->setItem(r, 0, nameItem);
+        m_constants->setItem(r, 1, valueItem);
+        // Convert only unambiguous numbers and scientific notation with simple compound
+        // units. Leave prose and other localized values unchanged, and retain the original
+        // table item as the accessible, selectable and copyable value.
+        QString latex;
+        const QString trimmed = value.trimmed();
+        const auto scientific = scientificNumber.match(trimmed);
+        if (simpleNumber.match(trimmed).hasMatch()) {
+            latex = LatexRenderer::fromPlainMath(trimmed);
+        } else if (scientific.hasMatch()) {
+            latex = scientific.captured(1) + QStringLiteral("\\times 10^{") + scientific.captured(2)
+                  + QStringLiteral("}\\mathrm{") + scientific.captured(3) + QLatin1Char('}');
+        }
+        if (!latex.isEmpty() && LatexRenderer::validate(latex)) {
+            auto* math = new LatexWidget(m_constants);
+            math->setObjectName("studyConstantMath");
+            math->setPointSize(12);
+            math->setAlignLeft(true);
+            math->setAccessibleName(value);
+            math->setToolTip(value);
+            math->setAttribute(Qt::WA_TransparentForMouseEvents);
+            math->setLatex(latex);
+            m_constants->setCellWidget(r, 1, math);
+        }
     }
-    m_constants->resizeColumnToContents(0);
 }
 
 } // namespace phy104

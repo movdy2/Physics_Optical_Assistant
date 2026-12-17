@@ -7,6 +7,7 @@
 #include <QList>
 #include <QString>
 
+class QEvent;
 class QMouseEvent;
 
 namespace phy104 {
@@ -17,11 +18,26 @@ class RefractionCanvas : public GridCanvas {
 public:
     explicit RefractionCanvas(QWidget* parent = nullptr);
     void setInput(const RefractionInput& in, const QString& medium1, const QString& medium2);
+
+signals:
+    void incidenceAngleChanged(double angleDegrees);
+
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
+
 private:
+    QPointF pivot() const;
+    double incidentRayLength() const;
+    bool isNearIncidentRay(const QPointF& point) const;
+    void updateCursor(const QPointF& point);
+
     RefractionInput m_in;
     QString m_m1 = "Glass", m_m2 = "Air";
+    bool m_draggingIncidentRay = false;
 };
 
 /// The single-case screen of the TIR mode: one large ray diagram with all annotations.
@@ -30,10 +46,25 @@ class TirCanvas : public GridCanvas {
 public:
     explicit TirCanvas(QWidget* parent = nullptr);
     void setInput(const RefractionInput& in) { m_in = in; update(); }
+
+signals:
+    void incidenceAngleChanged(double angleDegrees);
+
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
+
 private:
+    QPointF pivot() const;
+    double incidentRayLength() const;
+    bool isNearIncidentRay(const QPointF& point) const;
+    void updateCursor(const QPointF& point);
+
     RefractionInput m_in;
+    bool m_draggingIncidentRay = false;
 };
 
 /// Thin lens with the three principal rays.
@@ -81,6 +112,13 @@ private:
     bool m_showCenterRay   = true;
 };
 
+/// The colour of one wavelength on the current theme's canvas: red at 700 nm, green at 550 nm, violet at 400 nm.
+/// Dark themes use the observer fit almost as-is; light themes pull it down so a yellow line stays visible on
+/// white. Outside 380..780 nm there is no colour, and the theme's lime is returned instead. `darken` is how far a
+/// light theme moves toward black - a thin ray needs more than a wide fill. Every diagram that draws light should
+/// take its colour from here rather than from a fixed palette.
+QColor spectralInk(double wavelengthNm, double darken = 0.62);
+
 /// One wavelength through the prism; one path per visible spectral colour is drawn in dispersion mode.
 struct PrismPath {
     QColor color;
@@ -99,7 +137,6 @@ public:
     void setShowNormals(bool on) { m_showNormals = on; update(); }
     bool showNormals() const { return m_showNormals; }
     void setShowBends(bool on) { m_showBends = on; update(); }
-    bool showBends() const { return m_showBends; }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
 private:
@@ -116,7 +153,6 @@ public:
     explicit WaveCanvas(QWidget* parent = nullptr);
     void setInput(const SlitInput& in, bool wavefronts);
     const SlitInput& input() const { return m_in; }
-    bool showsWavefronts() const { return m_wavefronts; }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
 private:
@@ -212,18 +248,6 @@ private:
     PolarizationInput m_in;
 };
 
-/// Point-source illuminance geometry: source-to-detector range and angle from the detector normal.
-class PhotometryCanvas : public GridCanvas {
-    Q_OBJECT
-public:
-    explicit PhotometryCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
-    void setInput(const PhotometryInput& in) { m_in = in; update(); }
-protected:
-    void paintDiagram(QPainter& p, const QRectF& area) override;
-private:
-    PhotometryInput m_in;
-};
-
 /// Thick lens: the real glass shape with both vertices, the principal planes H1/H2, the focal points and
 /// the marginal-ray spherical aberration (the paraxial focus and the marginal crossing are both marked).
 class ThickLensCanvas : public GridCanvas {
@@ -238,14 +262,21 @@ private:
 };
 
 /// Small amber line drawing for the dashboard cards.
+///
+/// The artwork is drawn on a fixed 130x132 canvas and scaled to fit the widget, so the
+/// card decides how much room the preview gets. The featured cards are narrow enough at
+/// 1280x800 that a fixed 130px preview left the text column about 40px and Qt painted the
+/// title on top of the drawing; the preview has to be able to give width back.
 class PreviewIcon : public QWidget {
     Q_OBJECT
 public:
     enum Kind { Refraction, Lens, Prism, Waves };
+    static constexpr int ArtWidth = 130;
+    static constexpr int ArtHeight = 132;
     explicit PreviewIcon(Kind kind, QWidget* parent = nullptr);
 protected:
     void paintEvent(QPaintEvent*) override;
-    QSize sizeHint() const override { return QSize(130, 132); }
+    QSize sizeHint() const override { return QSize(ArtWidth, ArtHeight); }
 private:
     Kind m_kind;
 };

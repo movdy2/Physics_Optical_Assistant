@@ -4,10 +4,16 @@
 
 #include <QFrame>
 #include <QList>
+#include <QPair>
+#include <QSizePolicy>
+#include <QString>
 
 class QButtonGroup;
 class QEvent;
+class QSlider;
+class QTimer;
 class QHBoxLayout;
+class QLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -49,10 +55,23 @@ public:
     QString unit() const;
     void setSpinner(bool enabled, double step = 1.0);   // ▲▼ arrows
     void setPasteButtonVisible(bool visible);
+    /// Give the field a slider under the box, sharing its value.
+    ///
+    /// The slider moves in whole steps of `step` across [minimum, maximum], in the field's own
+    /// unit. Typing in the box moves the handle, dragging the handle fills the box, and both emit
+    /// edited(), so a page only has to connect that one signal. Either call order works: a value
+    /// set before the range is adopted, and setValue() afterwards keeps the handle in step.
+    void setSlider(double minimum, double maximum, double step, int decimals);
+    bool hasSlider() const { return m_sliderReady; }
+    QSlider* slider() const { return m_slider; }
     void setShowPlus(bool on) { m_plus = on; }
     bool showsPlus() const { return m_plus; }          // "+30.00" for signed quantities
     void setError(bool on, const QString& message = QString());
     bool hasError() const { return m_error; }
+    /// The caption the form built this field with. `setError` speaks through it, so a screen reader
+    /// hears the reason a field is refused instead of only the field's name.
+    void setLabel(const QString& label);
+    QString label() const { return m_label; }
     int decimals() const { return m_decimals; }
     QLineEdit* edit() const { return m_edit; }
 
@@ -62,20 +81,37 @@ signals:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void showEvent(QShowEvent* event) override;     // gives the slider its accessible name last
 
 private:
     void repolish();
     void step(int direction);
+    void syncSliderFromValue();
+    void applySliderValue(int ticks);
+    void nameSlider();
 
     QLineEdit* m_edit;
     QFrame* m_shell;
     QLabel* m_unit;
     QWidget* m_arrows;
     QPushButton* m_pasteBtn;
-    class QTimer* m_liveTimer;
+    QTimer* m_liveTimer;
+    QSlider* m_slider = nullptr;
+    bool m_sliderReady = false;      // set by setSlider(): true once a range is in force
+    double m_sliderStep = 0.01;
+    QTimer* m_sliderEmitTimer = nullptr;     // coalesces the edits a drag produces
+    bool m_sliderEmitPending = false;        // a value arrived inside the open window
     bool m_spinnerOn = false;
     bool m_plus = false;
     bool m_error = false;
+    /// The caption the form gave this field, so an error can be read out with it. An accessible name
+    /// is the only thing a screen reader announces for the box, and setError() used to change the
+    /// border and the text under the field only - so an invalid field and a valid one sounded alike.
+    QString m_label;
+    /// The unit symbol this field measures in ("nm", "lines/cm"), kept untranslated. It is spoken as
+    /// part of the accessible name: the caption alone does not say whether the box wants nanometres or
+    /// micrometres, and every uncertainty field carries a caption like "σ(λ)".
+    QString m_unitText;
     double m_step = 1.0;
     int m_decimals = 4;
 };
@@ -152,6 +188,45 @@ QWidget* labeled(const QString& label, QWidget* field);
 
 /// Consistent sidebar group for controls that change what a diagram displays.
 QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent = nullptr);
+
+/// A collapsible section of the controls column: a full-width chevron button that reveals `contents`.
+/// Returns the body widget (hidden until the user expands it). Used for Presets, Advanced settings and
+/// Measurement uncertainties so all three read as the same control.
+QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, const QString& objectName);
+
+/// The "?" button every experiment puts in its diagram header, wired to `showHelpDialog`.
+/// `title` is the dialog title ("How to use — …") and `html` its body. Eleven pages built this by hand
+/// with byte-identical geometry, cursor and tooltip, so it lives here instead.
+QToolButton* helpButton(QWidget* owner, const QString& title, const QString& html);
+
+/// The "Measurement uncertainties · 1σ" foldout: one UnitField per input, all defaulting to 0 ("exact").
+/// Every experiment that propagates uncertainty builds it through here, so the control looks and
+/// behaves identically from page to page.
+QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs);
+
+/// One button in a page's "Presets" foldout. All eleven pages built it by hand with the same
+/// object name, cursor and size policy, differing only in the caption, the tooltip, the height
+/// and what the click sets — so this builds the button and the caller connects the rest.
+/// `tooltip` is usually the caption; the pages that need a longer explanation pass one.
+///
+/// `minHeight`, `verticalPolicy` and `minWidth` stay arguments because the pages genuinely
+/// differ: the four ExperimentPage screens use a 30/32 px height, Qt::Preferred and a zero
+/// minimum width, while the six model screens and ThickLens use Qt::Fixed and no minimum
+/// width. Those differences are load-bearing, not incidental — collapsing them would resize
+/// buttons in two of the three families — so each call site states its own values and this
+/// helper only does what they all had in common.
+/// `minWidth` is -1 for "leave the default", 0 where the page pins the minimum width to 0.
+/// `handCursor` is false for the one preset that never had a pointing hand (the Michelson
+/// wavelength example); passing false there keeps this a pure de-duplication rather than a
+/// cursor change nobody asked for.
+QPushButton* presetButton(const QString& label, const QString& tooltip, int minHeight,
+                          QSizePolicy::Policy verticalPolicy, int minWidth = -1,
+                          bool handCursor = true);
+
+/// Wraps a Panel's body in a scrolling area so a tall controls column never pushes the
+/// footer buttons out of view. `objectName` names the QScrollArea, which the interaction
+/// tests look up, so it stays a per-page argument.
+void makePanelScrollable(Panel* panel, const QString& objectName);
 
 /// Removes and deletes every child item of a layout.
 void clearLayout(QLayout* layout);

@@ -2,18 +2,18 @@
 
 #include "AppContext.h"
 #include "Components.h"
+#include "FieldIds.h"
+#include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "Plots.h"
 #include "ThemeManager.h"
 #include "ThickLens.h"
 
-#include <QBoxLayout>
 #include <QComboBox>
 #include <QFrame>
 #include <QLabel>
 #include <QHBoxLayout>
 #include <QPushButton>
-#include <QScrollArea>
 #include <QSizePolicy>
 #include <QSignalBlocker>
 #include <QStringList>
@@ -29,38 +29,6 @@ namespace TL = ThickLens;
 namespace {
 QString q(const std::string& s) { return QString::fromStdString(s); }
 
-void makePanelBodyScrollable(Panel* panel, const QString& objectName) {
-    QWidget* body = panel->body()->parentWidget();
-    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
-    Q_ASSERT(body && panelLayout);
-    panelLayout->removeWidget(body);
-    auto* scroll = new QScrollArea(panel);
-    scroll->setObjectName(objectName);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidget(body);
-    panelLayout->addWidget(scroll, 1);
-}
-
-void addFoldout(QVBoxLayout* parent, const QString& title, QLayout* contents) {
-    auto* toggle = new QToolButton;
-    toggle->setObjectName("experimentFoldout");
-    toggle->setText(title);
-    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    toggle->setArrowType(Qt::RightArrow);
-    toggle->setCheckable(true);
-    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* body = new QWidget;
-    body->setLayout(contents);
-    body->hide();
-    parent->addWidget(toggle);
-    parent->addWidget(body);
-    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
-        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-        body->setVisible(expanded);
-    });
-}
 }
 
 ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
@@ -69,10 +37,11 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     controls->body()->setSpacing(10);
-    makePanelBodyScrollable(controls, "thickLensControlsScroll");
+    makePanelScrollable(controls, "thickLensControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_tabs = new ModeTabs({"Thick lens", "Spectrum"});
+    m_tabs->setProperty("persistentStateKey", QStringLiteral("Mode"));
     m_type = new QComboBox;
     m_type->setAccessibleName("Element type");
     m_type->setProperty("persistentStateKey", QStringLiteral("Element type"));
@@ -115,18 +84,34 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     f->addWidget(labeled("Centre thickness · t", m_thickness));
     f->addWidget(labeled("Clear aperture · D", m_diameter));
     f->addWidget(labeled("Object distance · dₒ (from V₁)", m_object));
+    // 1σ measurement uncertainties on the five inputs the reported focal length depends on, 0 meaning
+    // exact - the row the other experiments carry. D and dₒ are excluded: neither enters f.
+    m_sigmaN = new UnitField;        m_sigmaN->setSpinner(true, 0.01);
+    m_sigmaNMedium = new UnitField;  m_sigmaNMedium->setSpinner(true, 0.01);
+    m_sigmaR1 = new UnitField("cm"); m_sigmaR1->setSpinner(true, 0.1);
+    m_sigmaR2 = new UnitField("cm"); m_sigmaR2->setSpinner(true, 0.1);
+    m_sigmaThickness = new UnitField("cm"); m_sigmaThickness->setSpinner(true, 0.1);
+    m_sigmaN->setObjectName(FieldIds::sigmaThickLensIndex);
+    m_sigmaNMedium->setObjectName(FieldIds::sigmaThickLensMedium);
+    m_sigmaR1->setObjectName(FieldIds::sigmaThickLensR1);
+    m_sigmaR2->setObjectName(FieldIds::sigmaThickLensR2);
+    m_sigmaThickness->setObjectName(FieldIds::sigmaThickLensThickness);
+    bind(QString::fromLatin1(FieldIds::sigmaThickLensIndex), m_sigmaN);
+    bind(QString::fromLatin1(FieldIds::sigmaThickLensMedium), m_sigmaNMedium);
+    bind(QString::fromLatin1(FieldIds::sigmaThickLensR1), m_sigmaR1);
+    bind(QString::fromLatin1(FieldIds::sigmaThickLensR2), m_sigmaR2);
+    bind(QString::fromLatin1(FieldIds::sigmaThickLensThickness), m_sigmaThickness);
+    for (UnitField* sigma : {m_sigmaN, m_sigmaNMedium, m_sigmaR1, m_sigmaR2, m_sigmaThickness})
+        sigma->setToolTip("Standard uncertainty (1σ) on this measurement. Enter 0 to treat it as exact.");
+    f->addWidget(uncertaintyInputs({{"σ(n)", m_sigmaN}, {"σ(n₀)", m_sigmaNMedium}, {"σ(R₁)", m_sigmaR1},
+                                    {"σ(R₂)", m_sigmaR2}, {"σ(t)", m_sigmaThickness}}));
     buildButtons(f, "Signed radii: positive is convex towards the light. Power, principal planes and the third-order aberration.");
 
     // ---- Preset scenarios (complete working setups) ----
     auto* presetRow = new QHBoxLayout;
     presetRow->setSpacing(4);
     auto makePreset = [&](const QString& label, int typeIdx, double n, double n0, double r1, double r2, double t, double D, double do_) {
-        auto* b = new QPushButton(label);
-        b->setObjectName("presetBtn");
-        b->setToolTip(label);
-        b->setCursor(Qt::PointingHandCursor);
-        b->setMinimumHeight(ThemeManager::scaled(30));
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, typeIdx, n, n0, r1, r2, t, D, do_] {
             m_type->setCurrentIndex(typeIdx);
             m_n->setValue(n, 4);
@@ -147,26 +132,19 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Plano-convex", 2, 1.5, 1.0, +10.0, 0.0, 2.0, 5.0, 30.0);
     (void)makePreset("Magnifier · f≈5 cm", 0, 1.5, 1.0, +5.0, -5.0, 2.0, 5.0, 6.0);
     presetRow->addStretch(1);
-    addFoldout(f, "Presets", presetRow);
+    foldout(f, "Presets", presetRow, QStringLiteral("experimentFoldout"));
 
     m_canvas = new ThickLensCanvas;
     m_diagram = new Panel("Thick element / principal planes", "SCALE: cm");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
-    auto* thickLensHelpBtn = new QToolButton;
-    thickLensHelpBtn->setText("?");
-    thickLensHelpBtn->setMinimumSize(24, 24);
-    thickLensHelpBtn->setToolTip("How to use — Thick Lens & Aberration");
-    thickLensHelpBtn->setCursor(Qt::PointingHandCursor);
-    connect(thickLensHelpBtn, &QToolButton::clicked, this, [this] {
-        phy104::showHelpDialog(this, "How to use — Thick Lens & Aberration",
-            "<h3>Thick Lens &amp; Aberration</h3>"
-            "<p><b>R₁ / R₂:</b> radii in cm. Positive = convex towards the incoming light (signed radii).</p>"
-            "<p><b>n / n₀:</b> lens and surrounding indices. Power scales with (n − n₀).</p>"
-            "<p><b>t:</b> centre thickness in cm; shifts the principal planes H₁, H₂.</p>"
-            "<p><b>D:</b> clear aperture in cm; limits accepted beam / marginal rays.</p>"
-            "<p><b>dₒ:</b> object distance from V₁. Chart shows image distance vs object distance.</p>"
-            "<p>Presets for biconvex / biconcave / plano-convex and a magnifier setup.</p>");
-    });
+    auto* thickLensHelpBtn = helpButton(this, "How to use — Thick Lens & Aberration",
+        "<h3>Thick Lens &amp; Aberration</h3>"
+        "<p><b>R₁ / R₂:</b> radii in cm. Positive = convex towards the incoming light (signed radii).</p>"
+        "<p><b>n / n₀:</b> lens and surrounding indices. Power scales with (n − n₀).</p>"
+        "<p><b>t:</b> centre thickness in cm; shifts the principal planes H₁, H₂.</p>"
+        "<p><b>D:</b> clear aperture in cm; limits accepted beam / marginal rays.</p>"
+        "<p><b>dₒ:</b> object distance from V₁. Chart shows image distance vs object distance.</p>"
+        "<p>Presets for biconvex / biconcave / plano-convex and a magnifier setup.</p>");
     auto* thickLensHelpBar = new QHBoxLayout;
     thickLensHelpBar->setContentsMargins(0, 0, 0, 0);
     thickLensHelpBar->addStretch(1);
@@ -254,6 +232,11 @@ void ThickLensPage::reset() {
     m_thickness->setValue(2.0, 2);
     m_diameter->setValue(5.0, 2);
     m_object->setValue(30.0, 2);
+    m_sigmaN->setValue(0.0, 4);
+    m_sigmaNMedium->setValue(0.0, 4);
+    m_sigmaR1->setValue(0.0, 4);
+    m_sigmaR2->setValue(0.0, 4);
+    m_sigmaThickness->setValue(0.0, 4);
     m_haveLast = false;
     apply(false);
 }
@@ -265,12 +248,15 @@ void ThickLensPage::apply(bool record) {
     in.r1 = m_r1->value(); in.r2 = m_r2->value();
     in.thickness = m_thickness->value(); in.diameter = m_diameter->value();
     in.objectDistance = m_object->value();
+    in.sigmaN = m_sigmaN->value(); in.sigmaNMedium = m_sigmaNMedium->value();
+    in.sigmaR1 = m_sigmaR1->value(); in.sigmaR2 = m_sigmaR2->value();
+    in.sigmaThickness = m_sigmaThickness->value();
     in.spectrum = m_tabs->current() == 1;
 
     const Report r = ER::thickLens(in, reportContext());
     showRegisters(m_reg1, m_reg2, r);
     if (!r.notices.empty()) m_notice->setNotice(r.notices[0]);
-    m_caption->setText(q(r.footnote));
+    m_caption->setText(q(r.footnote).isEmpty() ? QString() : LanguageManager::instance().text(q(r.footnote)));
     m_caption->setVisible(!r.footnote.empty());
     applyIssues(r);
     if (r.paused) return;
@@ -285,12 +271,13 @@ void ThickLensPage::apply(bool record) {
     const Theme& t = ThemeManager::instance().theme();
     m_chart->clearAnnotations();
     if (in.spectrum) {
-        // three markers: the focal length in the red, green and blue line (same Cauchy pairs as the report)
+        // Three markers: the focal length in the red, green and blue line (same Cauchy pairs as the report). The
+        // swatches come from the observer fit, so the 486 nm marker is the blue the eye actually sees at 486 nm.
         struct Line { const char* name; double nm; QColor colour; };
         const Line lines[] = {
-            {"Red 656 nm", 656.3, t.dark ? QColor("#fb4934") : QColor("#9d0006")},
-            {"Green 588 nm", 587.6, t.dark ? QColor("#b8bb26") : QColor("#79740e")},
-            {"Blue 486 nm", 486.1, t.dark ? QColor("#8ec07c") : QColor("#076678")}
+            {"Red 656 nm", 656.3, spectralInk(656.3)},
+            {"Green 588 nm", 587.6, spectralInk(587.6)},
+            {"Blue 486 nm", 486.1, spectralInk(486.1)}
         };
         const auto cauchy = [&] {
             if (in.n < 1.45) return std::pair<double, double>{1.4750, 0.0140};

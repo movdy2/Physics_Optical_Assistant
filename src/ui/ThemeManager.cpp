@@ -5,17 +5,15 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QLineEdit>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonParseError>
-#include <QDir>
 #include <QSet>
 #include <algorithm>
+#include <cmath>
 #include <QList>
 #include <QPair>
 #include <QPalette>
 #include <QRegularExpression>
-#include "SqliteSettings.h"
+#include "data/BundledContent.h"
+#include "data/Preferences.h"
 #include <QStringList>
 #include <QWidget>
 #include <QStyleFactory>
@@ -33,55 +31,81 @@ const QStringList& themeColorKeys() {
     return keys;
 }
 
-bool readThemeJson(const QString& id, QJsonObject* object, QString* error = nullptr) {
-    QFile file(QStringLiteral(":/themes/%1.json").arg(id));
-    if (!file.open(QIODevice::ReadOnly)) {
-        if (error) *error = QStringLiteral("Could not open theme resource %1").arg(file.fileName());
+/// The catalog copy of one theme, or nullptr when the id is not bundled.
+const BundledTheme* lookupTheme(const QString& id) {
+    const QList<BundledTheme>& themes = themeCatalog().themes();
+    for (const BundledTheme& theme : themes)
+        if (theme.id == id) return &theme;
+    return nullptr;
+}
+
+/// The catalog rows are copied and checked at start-up (registerBundledContent); these are the
+/// same checks the resources used to run, kept so a hand-built catalog cannot slip through.
+bool validateTheme(const BundledTheme& theme, QString* error = nullptr) {
+    if (theme.family.isEmpty() || theme.label.isEmpty()) {
+        if (error) *error = QStringLiteral("Theme %1 has invalid metadata").arg(theme.id);
         return false;
     }
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        if (error) *error = QStringLiteral("Invalid JSON in %1: %2").arg(file.fileName(), parseError.errorString());
-        return false;
-    }
-    *object = document.object();
-    if (object->value(QStringLiteral("id")).toString() != id ||
-        !object->value(QStringLiteral("family")).isString() || object->value(QStringLiteral("family")).toString().isEmpty() ||
-        !object->value(QStringLiteral("label")).isString() || object->value(QStringLiteral("label")).toString().isEmpty() ||
-        !object->value(QStringLiteral("order")).isDouble() || !object->value(QStringLiteral("dark")).isBool() ||
-        object->value(QStringLiteral("mode")).toString() != QStringLiteral("full")) {
-        if (error) *error = QStringLiteral("Theme %1 has invalid metadata").arg(id);
-        return false;
-    }
-    const QJsonValue colorsValue = object->value(QStringLiteral("colors"));
-    if (!colorsValue.isObject()) {
-        if (error) *error = QStringLiteral("Theme %1 has no colors object").arg(id);
-        return false;
-    }
-    const QJsonObject colors = colorsValue.toObject();
     for (const QString& key : themeColorKeys()) {
-        const QJsonValue value = colors.value(key);
-        const QColor color(value.toString());
-        if (!value.isString() || !color.isValid()) {
-            if (error) *error = QStringLiteral("Theme %1 has missing or invalid color '%2'").arg(id, key);
+        const QString value = theme.colors.value(key);
+        const QColor color(value);
+        if (value.isEmpty() || !color.isValid()) {
+            if (error) *error = QStringLiteral("Theme %1 has missing or invalid color '%2'").arg(theme.id, key);
             return false;
         }
     }
-    if (colors.size() != themeColorKeys().size()) {
-        if (error) *error = QStringLiteral("Theme %1 contains unknown color fields").arg(id);
+    if (theme.colors.size() != themeColorKeys().size()) {
+        if (error) *error = QStringLiteral("Theme %1 contains unknown color fields").arg(theme.id);
         return false;
     }
     return true;
 }
 
+namespace {
+double srgbLuminance(const QColor& c) {
+    const auto channel = [](int value) {
+        const double v = value / 255.0;
+        return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(c.red()) + 0.7152 * channel(c.green()) + 0.0722 * channel(c.blue());
+}
+double contrastRatio(const QColor& a, const QColor& b) {
+    const double la = srgbLuminance(a), lb = srgbLuminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+/// `colour` moved along a ladder toward white, then toward black, until it clears `floor` against *every*
+/// backdrop. The stylesheet paints small text in the error colour (a 10 px field hint, and the status bar
+/// on its 8 % tint), and which surface a field hint lands on depends on the page, so the tightest constraint
+/// has to hold for all of them. Dark palettes are lifted and light ones deepened; a palette that already
+/// passes is returned unchanged.
+QColor readableOn(const QColor& colour, const QList<QColor>& backdrops, double floor) {
+    const auto clears = [&](const QColor& candidate) {
+        for (const QColor& backdrop : backdrops)
+            if (contrastRatio(candidate, backdrop) < floor) return false;
+        return true;
+    };
+    if (clears(colour)) return colour;
+    for (const float target : {1.0f, 0.0f}) {                     // toward white first, then toward black
+        for (int step = 1; step <= 20; ++step) {
+            // fromRgbF takes floats, so the mix stays in float and cannot narrow on the way in.
+            const float amount = static_cast<float>(step) * 0.05f;
+            const QColor candidate = QColor::fromRgbF(colour.redF() + (target - colour.redF()) * amount,
+                                                      colour.greenF() + (target - colour.greenF()) * amount,
+                                                      colour.blueF() + (target - colour.blueF()) * amount);
+            if (clears(candidate)) return candidate;
+        }
+    }
+    return colour;
+}
+} // namespace
+
 Theme loadThemeData(const QString& id, QString* error = nullptr) {
-    QJsonObject object;
-    if (!readThemeJson(id, &object, error)) return Theme{};
-    const QJsonObject c = object.value(QStringLiteral("colors")).toObject();
-    auto color = [&c](const char* name) { return QColor(c.value(QLatin1String(name)).toString()); };
+    const BundledTheme* theme = lookupTheme(id);
+    if (!theme || !validateTheme(*theme, error)) return Theme{};
+    const QHash<QString, QString>& c = theme->colors;
+    auto color = [&c](const char* name) { return QColor(c.value(QString::fromLatin1(name))); };
     Theme t;
-    t.dark = object.value(QStringLiteral("dark")).toBool();
+    t.dark = theme->dark;
     t.bg = color("bg"); t.bgPage = color("bgPage"); t.sidebar = color("sidebar"); t.titleBar = color("titleBar");
     t.card = color("card"); t.cardHover = color("cardHover"); t.input = color("input"); t.canvas = color("canvas");
     t.grid = color("grid"); t.border = color("border"); t.borderCard = color("borderCard"); t.surface = color("surface");
@@ -96,6 +120,53 @@ Theme loadThemeData(const QString& id, QString* error = nullptr) {
     t.lime = color("lime"); t.error = color("error"); t.errorBg = color("errorBg");
     t.yellow = color("yellow"); t.green = color("green"); t.red = color("red"); t.orange = color("orange");
     t.blue = color("blue"); t.aqua = color("aqua"); t.amber = color("amber"); t.sage = color("sage");
+
+    // Solarized's published body ink is below WCAG AA on a card. Adjust the displayed ink,
+    // not the stored palette; the same text colour is used on raised and hovered surfaces too.
+    if (id == QLatin1String("solarized-dark") || id == QLatin1String("solarized-light")) {
+        t.text = readableOn(t.text, {t.bg, t.bgPage, t.sidebar, t.titleBar, t.card, t.cardHover,
+                                     t.input, t.canvas, t.surface, t.surfaceHover}, 4.5);
+    }
+
+    // Every source colour is assigned before this point. The status bar draws error text on errorBg
+    // composited over a card and a field error can land on the bare page, so errorText has to clear the
+    // tightest of the three surfaces; the rest each have a single fixed backdrop.
+    const QColor tintOnCard = [&] {
+        const double a = t.errorBg.alphaF();
+        const auto blend = [a](int top, int bottom) { return int(std::lround(top * a + bottom * (1.0 - a))); };
+        return QColor(blend(t.errorBg.red(), t.card.red()), blend(t.errorBg.green(), t.card.green()),
+                      blend(t.errorBg.blue(), t.card.blue()));
+    }();
+    t.errorText = readableOn(t.error, {tintOnCard, t.card, t.bg}, 4.5);
+    t.canvasText = readableOn(t.muted, {t.canvas}, 4.5);
+    t.canvasTick = readableOn(t.dim, {t.canvas}, 4.5);
+    t.canvasAmber = readableOn(t.amber, {t.canvas}, 3.0);
+    t.canvasSage = readableOn(t.sage, {t.canvas}, 3.0);
+    t.pageDim = readableOn(t.dim, {t.bg, t.sidebar}, 3.0);   // the sidebar paints disabled and caption text
+    // Accent colours carry text in several places (card values, hover labels, the Equation Lab
+    // status), so they need the text floor on both surfaces they can land on, not just a stroke.
+    t.amberText = readableOn(t.accentAmber, {t.card, t.bg}, 4.5);
+    t.amberTextHover = readableOn(t.accentAmberHover, {t.card, t.bg}, 4.5);
+    t.limeText = readableOn(t.lime, {t.card, t.bg}, 4.5);
+    t.yellowText = readableOn(t.yellow, {t.card, t.bg}, 4.5);
+    t.aquaText = readableOn(t.aqua, {t.card, t.bg}, 4.5);
+    t.mutedText = readableOn(t.muted, {t.bg, t.card, t.sidebar, t.surface}, 4.5);
+    t.primaryText = readableOn(t.accentPrimary, {t.bg, t.card}, 4.5);
+    t.okDotText = readableOn(t.okDot, {t.card, t.bg}, 4.5);
+    t.badDotText = readableOn(t.badDot, {t.card, t.bg}, 4.5);
+    t.placeholderText = readableOn(t.placeholder, {t.input, t.card, t.bg}, 4.5);
+    // Chart series and grid lines are non-text components on the canvas.
+    t.canvasLime = readableOn(t.lime, {t.canvas}, 3.0);
+    t.canvasBlue = readableOn(t.blue, {t.canvas}, 3.0);
+    t.canvasGrid = readableOn(t.grid, {t.canvas}, 1.25);
+    // The SVG optical setups are drawn on a card; their strokes are the illustration itself, so they
+    // take the 3:1 non-text floor the same way the painted diagrams do.
+    t.diagramRed = readableOn(t.red, {t.card}, 3.0);
+    t.diagramGreen = readableOn(t.green, {t.card}, 3.0);
+    t.diagramYellow = readableOn(t.yellow, {t.card}, 3.0);
+    t.diagramOrange = readableOn(t.orange, {t.card}, 3.0);
+    t.diagramBlue = readableOn(t.blue, {t.card}, 3.0);
+    t.diagramAqua = readableOn(t.aqua, {t.card}, 3.0);
     return t;
 }
 }
@@ -115,6 +186,8 @@ Theme Theme::tokyoNightLight() { return loadThemeData(QStringLiteral("tokyo-nigh
 Theme Theme::solarizedDark() { return loadThemeData(QStringLiteral("solarized-dark")); }
 Theme Theme::solarizedLight() { return loadThemeData(QStringLiteral("solarized-light")); }
 
+Theme Theme::forId(const QString& id) { return loadThemeData(id); }
+
 // ============================================================================
 // ThemeManager
 // ============================================================================
@@ -126,15 +199,9 @@ ThemeManager& ThemeManager::instance() {
 
 QList<ThemeDefinition> ThemeManager::availableThemes() {
     QList<ThemeDefinition> definitions;
-    const QDir directory(QStringLiteral(":/themes"));
-    for (const QString& fileName : directory.entryList({QStringLiteral("*.json")}, QDir::Files)) {
-        const QString id = fileName.left(fileName.size() - 5);
-        QJsonObject object;
-        if (!readThemeJson(id, &object)) continue;
-        definitions.push_back({id, object.value(QStringLiteral("family")).toString(),
-                               object.value(QStringLiteral("label")).toString(),
-                               object.value(QStringLiteral("order")).toInt(),
-                               object.value(QStringLiteral("dark")).toBool()});
+    for (const BundledTheme& theme : themeCatalog().themes()) {
+        if (!validateTheme(theme)) continue;
+        definitions.push_back({theme.id, theme.family, theme.label, theme.order, theme.dark});
     }
     std::sort(definitions.begin(), definitions.end(), [](const ThemeDefinition& left, const ThemeDefinition& right) {
         return left.order < right.order;
@@ -143,29 +210,25 @@ QList<ThemeDefinition> ThemeManager::availableThemes() {
 }
 
 bool ThemeManager::validateThemeData(QString* error) {
-    const QDir directory(QStringLiteral(":/themes"));
-    const QStringList files = directory.entryList({QStringLiteral("*.json")}, QDir::Files);
-    if (files.isEmpty()) {
+    const QList<BundledTheme>& bundled = themeCatalog().themes();
+    if (bundled.isEmpty()) {
         if (error) *error = QStringLiteral("No bundled theme data found");
         return false;
     }
     QSet<QString> ids;
     QSet<int> orders;
-    for (const QString& fileName : files) {
-        const QString id = fileName.left(fileName.size() - 5);
-        QJsonObject object;
+    for (const BundledTheme& theme : bundled) {
         QString reason;
-        if (!readThemeJson(id, &object, &reason)) {
+        if (!validateTheme(theme, &reason)) {
             if (error) *error = reason;
             return false;
         }
-        const int order = object.value(QStringLiteral("order")).toInt(-1);
-        if (ids.contains(id) || orders.contains(order)) {
-            if (error) *error = QStringLiteral("Duplicate theme ID or order in %1").arg(fileName);
+        if (ids.contains(theme.id) || orders.contains(theme.order)) {
+            if (error) *error = QStringLiteral("Duplicate theme ID or order at theme %1").arg(theme.id);
             return false;
         }
-        ids.insert(id);
-        orders.insert(order);
+        ids.insert(theme.id);
+        orders.insert(theme.order);
     }
     return true;
 }
@@ -178,11 +241,6 @@ void ThemeManager::loadFonts() {
 }
 
 namespace {
-SqliteSettings* settingsScope() {
-    static SqliteSettings settings;
-    return &settings;
-}
-
 QString scaleStyleSheet(QString qss, qreal scale) {
     if (qFuzzyCompare(scale, 1.0)) return qss;
     static const QRegularExpression pixels(R"((\d+(?:\.\d+)?)px\b)");
@@ -201,29 +259,29 @@ QString scaleStyleSheet(QString qss, qreal scale) {
 }
 
 bool isDarkThemeId(const QString& id) {
-    QJsonObject object;
-    return readThemeJson(id, &object) && object.value(QStringLiteral("dark")).toBool();
+    const BundledTheme* theme = lookupTheme(id);
+    return theme && theme->dark;
 }
 }
 
 QString ThemeManager::themeId() {
-    const QString saved = settingsScope()->value("ui/theme").toString().toLower();
+    const QString saved = preferences().value("ui/theme").toString().toLower();
     for (const ThemeDefinition& definition : availableThemes())
         if (definition.id == saved) return saved;
-    return settingsScope()->value("ui/dark", true).toBool() ? QStringLiteral("gruvbox-dark")
+    return preferences().value("ui/dark", true).toBool() ? QStringLiteral("gruvbox-dark")
                                                               : QStringLiteral("gruvbox-light");
 }
 
 bool ThemeManager::storedDarkTheme() { return isDarkThemeId(themeId()); }
 
 QString ThemeManager::uiScaleMode() {
-    const QString mode = settingsScope()->value("ui/scale", QStringLiteral("auto")).toString().toLower();
+    const QString mode = preferences().value("ui/scale", QStringLiteral("auto")).toString().toLower();
     return QStringList{"auto", "100", "125", "150"}.contains(mode) ? mode : QStringLiteral("auto");
 }
 
 void ThemeManager::setUiScaleMode(const QString& mode) {
     const QString normalized = mode.toLower();
-    settingsScope()->setValue("ui/scale", QStringList{"auto", "100", "125", "150"}.contains(normalized)
+    preferences().setValue("ui/scale", QStringList{"auto", "100", "125", "150"}.contains(normalized)
         ? normalized : QStringLiteral("auto"));
 }
 
@@ -276,9 +334,25 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
         id = QStringLiteral("gruvbox-dark");
         m_theme = loadThemeData(id);
     }
-    settingsScope()->setValue("ui/theme", id);
-    const bool dark = m_theme.dark;
-    settingsScope()->setValue("ui/dark", dark);
+    // The catalog is empty until App has copied the bundled themes out of the content database, and
+    // then nothing resolves -- not even the Gruvbox fallback above. Two things go wrong if that is
+    // ignored: the style sheet keeps its @tokens@ and Qt drops the whole sheet, leaving a colourless
+    // window, and writing the fallback id would overwrite the user's choice with a guess. So keep
+    // the current appearance and remember nothing.
+    if (!m_theme.bg.isValid()) {
+        qWarning("ThemeManager: no theme is available yet; keeping the current appearance");
+        return;
+    }
+    // Persist only a theme that actually resolved: this is where the user's choice is remembered.
+    bool persisted = false;
+    {
+        IPreferences& settings = preferences();
+        const auto transaction = settings.transaction();   // the theme and its dark flag are written together
+        settings.setValue("ui/theme", id);
+        const bool dark = m_theme.dark;
+        settings.setValue("ui/dark", dark);
+        persisted = transaction->commit();
+    }
     const Theme& t = m_theme;
 
     app.setStyle(QStyleFactory::create("Fusion"));
@@ -300,27 +374,33 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     p.setColor(QPalette::HighlightedText, t.bg);
     p.setColor(QPalette::ToolTipBase, t.card);
     p.setColor(QPalette::ToolTipText, t.text);
-    p.setColor(QPalette::PlaceholderText, t.placeholder);
-    p.setColor(QPalette::Link, t.accentPrimary);
-    p.setColor(QPalette::Disabled, QPalette::Text, t.dim);
-    p.setColor(QPalette::Disabled, QPalette::ButtonText, t.dim);
+    p.setColor(QPalette::PlaceholderText, t.placeholderText);          // see Theme::placeholderText
+    p.setColor(QPalette::Link, t.primaryText);                       // links are text; see Theme::primaryText
+    p.setColor(QPalette::Disabled, QPalette::Text, t.pageDim);
+    p.setColor(QPalette::Disabled, QPalette::ButtonText, t.pageDim);
     app.setPalette(p);
 
     QString qss = scaleStyleSheet(loadQssFromResource(), scale);
 
     const std::pair<const char*, QColor> tokens[] = {
-        {"@bg@", t.bg}, {"@pageBg@", t.bgPage}, {"@placeholder@", t.placeholder},
+        {"@bg@", t.bg}, {"@pageBg@", t.bgPage}, {"@placeholder@", t.placeholderText},
         {"@okDot@", t.okDot}, {"@badDot@", t.badDot},
-        {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
+        {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@cardHover@", t.cardHover},
+        {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
         {"@border@", t.border}, {"@borderCard@", t.borderCard}, {"@headerButtonBorder@", t.headerButtonBorder},
         {"@text@", t.text}, {"@muted@", t.muted},
+        {"@dimText@", t.pageDim},                        // must precede @dim@: it is a superstring of it
         {"@dim@", t.dim},
         {"@accentPrimary@", t.accentPrimary}, {"@accentPrimaryHover@", t.accentPrimaryHover},
         {"@accentPrimaryPressed@", t.accentPrimaryPressed},
         {"@accentAmber@", t.accentAmber}, {"@accentAmberHover@", t.accentAmberHover},
         {"@accentAmberPressed@", t.accentAmberPressed},
         {"@accentTeal@", t.accentTeal}, {"@accentTealHover@", t.accentTealHover},
-        {"@lime@", t.lime}, {"@error@", t.error},
+        {"@mutedText@", t.mutedText}, {"@okDotText@", t.okDotText}, {"@badDotText@", t.badDotText},
+        {"@primaryText@", t.primaryText},
+        {"@amberText@", t.amberText}, {"@amberTextHover@", t.amberTextHover},
+        {"@limeText@", t.limeText},
+        {"@lime@", t.lime}, {"@error@", t.errorText},   // text and borders only; see Theme::errorText
         {"@canvas@", t.canvas},
         {"@calcDim@", t.dark ? QColor(Qt::white) : t.text}};
     for (const auto& [token, color] : tokens) qss.replace(token, color.name());
@@ -348,7 +428,7 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
                                     : ":/icons/chevron-down-light.svg");
 
     app.setStyleSheet(qss);
-    emit themeChanged();
+    emit themeChanged(persisted);   // the window says so when the choice did not reach the disk
 }
 
 } // namespace phy104

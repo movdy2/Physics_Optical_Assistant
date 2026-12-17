@@ -112,9 +112,9 @@ void GridCanvas::paintEvent(QPaintEvent*) {
             path.moveTo(0, y + 0.5);
             path.lineTo(width(), y + 0.5);
         }
-        QColor minor = t.grid;
+        QColor minor = t.canvasGrid;
         minor.setAlpha(t.dark ? 92 : 112);
-        QColor major = t.grid;
+        QColor major = t.canvasGrid;
         major.setAlpha(t.dark ? 145 : 160);
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(minor, 0.8));
@@ -232,7 +232,7 @@ void LineChart::paintEvent(QPaintEvent*) {
     for (int i = 0; i <= xDivisions; ++i) {                               // thin tick labels to prevent overlap
         if (i % xStride != 0 && i != xDivisions) continue;
         const double value = m_xMin + (m_xMax - m_xMin) * i / xDivisions;
-        p.setPen(t.dim);
+        p.setPen(t.canvasTick);                                          // dim, adjusted for canvas contrast
         const QString label = QString::number(value, 'f', m_xDec);
         drawIsolatedText(p, QPointF(X(value) - fm.horizontalAdvance(label) / 2.0, plot.bottom() + 14), label);
     }
@@ -242,7 +242,7 @@ void LineChart::paintEvent(QPaintEvent*) {
     for (int i = 0; i <= yDivisions; ++i) {                               // thin tick labels to prevent overlap
         if (i % yStride != 0 && i != yDivisions) continue;
         const double value = m_yMin + (m_yMax - m_yMin) * i / yDivisions;
-        p.setPen(t.dim);
+        p.setPen(t.canvasTick);
         const QString label = QString::number(value, 'f', m_yDec);
         drawIsolatedText(p, QPointF(plot.left() - 6 - fm.horizontalAdvance(label), Y(value) + 3), label);
     }
@@ -263,9 +263,9 @@ void LineChart::paintEvent(QPaintEvent*) {
             path.moveTo(plot.left(), y + 0.5);
             path.lineTo(plot.right(), y + 0.5);
         }
-        QColor minorColor = t.grid;
+        QColor minorColor = t.canvasGrid;
         minorColor.setAlpha(t.dark ? 58 : 78);
-        QColor majorColor = t.grid;
+        QColor majorColor = t.canvasGrid;
         majorColor.setAlpha(t.dark ? 106 : 128);
         p.setPen(QPen(minorColor, 0.8));
         p.drawPath(minorGrid);

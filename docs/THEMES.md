@@ -1,0 +1,63 @@
+# Themes
+PHY104 ships sixteen palettes. They live in `data/content.sqlite3` (`themes` and `theme_colors`), are loaded by `src/ui/ThemeManager.cpp`, and are named by the ids in `tests/test_ui.cpp`. The stylesheet `assets/styles/phy104.qss` never contains a literal colour: it uses `@token@` placeholders that `Theme::tokens()` fills in.
+
+## What the loader guarantees
+
+`Theme::forId` reads the stored palette verbatim, then derives a second set of colours for the roles where the published palette would not be readable. A derivation never edits the stored value: if the stored colour already clears its floor on every surface the role is painted on, it is handed back unchanged. Otherwise the loader steps it 5% at a time toward white, then toward black, and stops at the first step that clears the floor on *all* of those surfaces (`readableOn` in `ThemeManager.cpp`).
+
+| Derived colour | Replaces | Floor | Surfaces |
+| --- | --- | --- | --- |
+| `text` (Solarized only) | stored `text` | 4.5:1 | page, card, sidebar, input, canvas and raised/hover surfaces |
+| `amberText` | `accentAmber` | 4.5:1 | card, page |
+| `amberTextHover` | `accentAmberHover` | 4.5:1 | card, page |
+| `limeText` | `lime` | 4.5:1 | card, page |
+| `yellowText` | `yellow` | 4.5:1 | card, page |
+| `aquaText` | `aqua` | 4.5:1 | card, page |
+| `mutedText` | `muted` | 4.5:1 | page, card, sidebar, raised surfaces |
+| `primaryText` | `accentPrimary` | 4.5:1 | page, card |
+| `placeholderText` | `placeholder` | 4.5:1 | input, card, page |
+| `okDotText / badDotText` | `okDot / badDot` | 4.5:1 | card, page |
+| `errorText` | `error` | 4.5:1 | error tint over card, card, page |
+| `canvasText` | `muted` | 4.5:1 | chart canvas |
+| `canvasTick` | `dim` | 4.5:1 | chart canvas |
+| `pageDim` | `dim` | 3.0:1 | page, sidebar |
+| `canvasAmber / canvasSage / canvasLime / canvasBlue` | `amber / sage / lime / blue` | 3.0:1 | chart canvas |
+| `canvasGrid` | `grid` | 1.25:1 | chart canvas |
+| `diagramRed / Green / Yellow / Orange / Blue / Aqua` | `red / green / yellow / orange / blue / aqua` | 3.0:1 | diagram card |
+
+Hover, pressed and tint fills are *states*, not roles: they are stored as designed and are not derived. Some palettes use the same colour for a control's resting and hover state (Gruvbox dark's amber, both Catppuccin accents); that is a palette choice, not a contrast failure, and `tests/test_ui.cpp` measures the labels that sit on them instead.
+
+## Measured contrast
+
+The table records previous measurements of the loaded palettes. Solarized body text has since been adjusted; its new values are shown as targets until measured with the Qt UI test. `tests/test_ui.cpp` checks the loaded colours and fails if a palette grows a colour key that no role measures.
+
+| Palette | Body on card | Secondary on card | Values on card | Error on tint | Focus ring on card | Grid on canvas |
+| --- | --- | --- | --- | --- | --- | --- |
+| gruvbox-dark | 8.45 | 6.76 | 6.84 | 4.64 | 6.84 | 1.41 |
+| gruvbox-light | 14.68 | 8.05 | 5.72 | 6.14 | 7.66 | 1.32 |
+| catppuccin-latte | 7.59 | 5.94 | 5.31 | 4.78 | 5.81 | 1.27 |
+| catppuccin-frappe | 6.19 | 5.19 | 5.85 | 4.51 | 4.70 | 1.46 |
+| catppuccin-macchiato | 7.55 | 6.22 | 7.76 | 4.54 | 5.46 | 1.44 |
+| catppuccin-mocha | 8.69 | 7.10 | 9.89 | 4.65 | 6.24 | 1.40 |
+| nord-dark | 8.73 | 7.45 | 6.44 | 4.52 | 4.83 | 1.45 |
+| nord-light | 11.86 | 9.55 | 5.51 | 5.40 | 6.23 | 1.38 |
+| dracula-dark | 11.06 | 9.07 | 6.92 | 4.65 | 5.15 | 1.34 |
+| dracula-light | 14.24 | 9.15 | 5.18 | 4.81 | 8.14 | 1.28 |
+| tokyo-night-dark | 9.02 | 6.90 | 7.28 | 4.79 | 6.14 | 1.43 |
+| tokyo-night-light | 10.17 | 7.43 | 6.33 | 5.64 | 8.32 | 1.29 |
+| solarized-dark | ≥4.5 (target) | 4.86 | 4.61 | 4.54 | 4.59 | 1.43 |
+| solarized-light | ≥4.5 (target) | 5.40 | 4.90 | 4.91 | 4.34 | 1.41 |
+| neon-cyber-dark | 13.36 | 8.27 | 9.54 | 4.62 | 10.64 | 1.54 |
+| neon-cyber-magenta | 16.40 | 10.45 | 12.61 | 5.08 | 7.60 | 1.42 |
+
+Solarized’s stored body-text colours are below 4.5:1 on a card. The loader now adjusts the displayed body ink against the listed surfaces without changing the stored palette; the UI test enforces 4.5:1 and no longer grants a Solarized exception.
+
+## Adding or changing a palette
+
+1. Add the row to `themes` and its keys to `theme_colors`; `ThemeManager::validateThemeData` rejects a theme that is missing a key or has a malformed colour.
+2. Keep the grid literal in `assets/styles/phy104.qss` — no hex values, only `@token@`.
+3. Run `ctest` (or the `ui` job in CI). A key without a measured role, or a pair under its floor, fails there, not in a screenshot.
+
+## Variant naming
+
+Ids are `<family>-<variant>`, where `<family>` is a published palette family (gruvbox, catppuccin, nord, dracula, tokyo-night, solarized, neon-cyber) and `<variant>` is `dark` or `light` — except Catppuccin, which uses its own published flavour names (`latte`, `frappe`, `macchiato`, `mocha`) because those *are* the variant names upstream. A new family must ship both variants; the two Neon Cyber palettes are the deliberate exception, since the magenta one is a re-tint of the cyan rather than a light counterpart.

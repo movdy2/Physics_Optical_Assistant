@@ -1,15 +1,18 @@
 #include "ExperimentBase.h"
+#include "SliderRanges.h"
 
 #include "AppContext.h"
 #include "Components.h"
 #include "LanguageManager.h"
+#include "data/Preferences.h"
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QHash>
+#include <QDebug>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
+#include <QSet>
 #include <QSlider>
 #include <QSizePolicy>
 #include <QStringList>
@@ -23,9 +26,13 @@ namespace {
 enum class StatefulKind { Mode, Combo, Check, Slider };
 struct StatefulControl { QWidget* widget; QString key; StatefulKind kind; };
 
-QList<StatefulControl> statefulControls(QWidget* root) {
+// A control is persisted under `control/<type>/<persistentStateKey>`, and only when the page
+// gave it that key (labeled(), compactLabeled() and the pages themselves set it). Object names,
+// accessible names and the order of the controls are not stable: they change with the layout,
+// with the interface language and whenever a control is added, so they are never used as keys.
+QList<StatefulControl> statefulControls(const QWidget* root) {
     QList<StatefulControl> controls;
-    QHash<QString, int> occurrences;
+    QSet<QString> used;
     for (QWidget* widget : root->findChildren<QWidget*>()) {
         StatefulKind kind;
         QString type;
@@ -35,19 +42,16 @@ QList<StatefulControl> statefulControls(QWidget* root) {
         else if (qobject_cast<QSlider*>(widget)) { kind = StatefulKind::Slider; type = QStringLiteral("slider"); }
         else continue;
 
-        QString id = widget->property("persistentStateKey").toString();
-        if (id.isEmpty()) id = widget->objectName();
-        if (id.isEmpty()) id = widget->property("i18nSource_accessibleName").toString();
-        if (id.isEmpty()) id = widget->accessibleName();
-        if (id.isEmpty()) {
-            if (auto* check = qobject_cast<QCheckBox*>(widget)) id = check->property("i18nSource_text").toString();
-            if (id.isEmpty()) if (auto* check = qobject_cast<QCheckBox*>(widget)) id = check->text();
+        const QString id = widget->property("persistentStateKey").toString().trimmed();
+        if (id.isEmpty()) continue;                       // no stable key: the page does not persist it
+        const QString key = QStringLiteral("control/%1/%2").arg(type, id);
+        if (used.contains(key)) {
+            qWarning("ExperimentBase: two %s controls share the persistentStateKey \"%s\"; only the first is persisted",
+                     qPrintable(type), qPrintable(id));
+            continue;
         }
-        if (id.isEmpty()) id = QStringLiteral("unnamed");
-        const QString prefix = type + QLatin1Char('/') + id;
-        const int occurrence = occurrences.value(prefix, 0);
-        occurrences.insert(prefix, occurrence + 1);
-        controls.push_back({widget, QStringLiteral("control/%1/%2").arg(prefix).arg(occurrence), kind});
+        used.insert(key);
+        controls.push_back({widget, key, kind});
     }
     return controls;
 }
@@ -56,10 +60,25 @@ QList<StatefulControl> statefulControls(QWidget* root) {
 // ============================================================================ ExperimentBase (shared)
 ExperimentBase::ExperimentBase(const QString& title, const QString& subtitle, const QString& experiment,
                                AppContext* ctx, QWidget* parent)
-    : BasePage(title, subtitle, ctx, parent), m_experiment(experiment) {}
+    : BasePage(title, subtitle, ctx, parent), m_experiment(experiment) {
+    // A page the student has opened keeps text that apply() assembles from several pieces (register
+    // lines, chart legends side by side with their numbers). The generic language walk cannot rebuild
+    // those, so such a page recalculates itself after a language change. A page that was never shown
+    // holds only the constructor text, which the walk translates; recalculating it would publish
+    // default values as if a run had produced them. record = false, so the saved runs do not grow,
+    // and an invalid field keeps the last valid diagram, exactly as an ordinary recalculation does.
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
+        if (m_stateRestored) apply(false);
+    });
+}
 
 void ExperimentBase::bind(const QString& id, UnitField* field) {
     field->setPasteButtonVisible(false);
+    // One place decides whether a numeric input gets a slider, so a new field only has to be bound.
+    // No entry means no slider: that covers a quantity with no meaningful range and the ids the
+    // Michelson page drives from its own sliders.
+    if (const auto spec = sliderSpecFor(id))
+        field->setSlider(spec->minimum, spec->maximum, spec->step, spec->decimals);
     m_bindings.push_back({id, field, 0, false});
 }
 
@@ -68,15 +87,19 @@ ExperimentBase::Binding* ExperimentBase::find(const QString& id) {
     return nullptr;
 }
 
-void ExperimentBase::saveState(SqliteSettings& settings) const {
+bool ExperimentBase::saveState(IPreferences& settings) const {
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
+    // The version, every bound field and every control are one transaction: one commit for the
+    // page instead of one per key, and a page is never left half-saved.
+    const auto transaction = settings.transaction();
     settings.beginGroup(group);
+    settings.setValue(QStringLiteral("stateVersion"), kStateVersion);
     for (const Binding& b : m_bindings) {
         bool ok = false;
         const double v = b.field->value(&ok);
         if (ok) settings.setValue(b.id, v);
     }
-    for (const StatefulControl& control : statefulControls(const_cast<ExperimentBase*>(this))) {
+    for (const StatefulControl& control : statefulControls(this)) {
         switch (control.kind) {
         case StatefulKind::Mode:
             settings.setValue(control.key, qobject_cast<ModeTabs*>(control.widget)->current());
@@ -93,9 +116,17 @@ void ExperimentBase::saveState(SqliteSettings& settings) const {
         }
     }
     settings.endGroup();
+    return transaction->commit();   // the caller decides whether a lost write is worth reporting
 }
 
-void ExperimentBase::restoreState(SqliteSettings& settings) {
+QStringList ExperimentBase::stateKeys() const {
+    QStringList keys{QStringLiteral("stateVersion")};
+    for (const Binding& b : m_bindings) keys << b.id;
+    for (const StatefulControl& control : statefulControls(this)) keys << control.key;
+    return keys;
+}
+
+void ExperimentBase::restoreState(IPreferences& settings) {
     if (m_stateRestored) return;
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
     settings.beginGroup(group);
@@ -107,7 +138,13 @@ void ExperimentBase::restoreState(SqliteSettings& settings) {
         restoredAny = true;
     }
 
-    const auto controls = statefulControls(this);
+    // Controls are read back only from state written with the current layout. Older state keyed
+    // them by name and position (`control/<type>/<name or "unnamed">/<index>`), which points at
+    // whichever control sits in that position now, so it is ignored and the controls keep their
+    // defaults. Bound fields have always used stable ids and are restored from every version.
+    const QVariant storedVersion = settings.value(QStringLiteral("stateVersion"));
+    const bool controlsRestorable = storedVersion.isValid() && storedVersion.toInt() == kStateVersion;
+    const auto controls = controlsRestorable ? statefulControls(this) : QList<StatefulControl>{};
     // Restore sliders first; their value handlers may select a Custom combo entry.
     // Restore combo indices afterward so the user's explicitly saved preset is retained.
     for (const StatefulControl& control : controls) {
@@ -174,7 +211,7 @@ bool ExperimentBase::readFields() {
         const bool canRestore = firstInvalid && firstInvalid->hasValid;
         m_reset->setVisible(false);
         m_restore->setVisible(canRestore);
-        if (canRestore) m_restore->setText("Restore last valid value");
+        if (canRestore) m_restore->setText(LanguageManager::instance().text("Restore last valid value"));
         const QString noticeTitle = LanguageManager::instance().text("Invalid input");
         const QString noticeBody = LanguageManager::instance().text(
             "Enter a number or expression, such as 1.5 or 0.5*mm. The last valid diagram and result remain visible until corrected.");
@@ -235,7 +272,7 @@ void ExperimentBase::refreshMetas(bool paused) {
 
 void ExperimentBase::setNormalHint(const QString& text) {
     m_hintText = text;
-    if (!m_restore->isVisible()) m_hint->setText(text);
+    if (!m_restore->isVisible()) m_hint->setText(LanguageManager::instance().text(text));
 }
 
 QWidget* ExperimentBase::diagramCanvas() const {
@@ -302,8 +339,10 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     connect(m_calc, &QPushButton::clicked, this, [this] { apply(true); });
     connect(m_reset, &QPushButton::clicked, this, [this] {
         reset();                                 // defaults for this module
-        SqliteSettings settings;
-        saveState(settings);                     // remember the reset state
+        if (!saveState(preferences())) {         // remember the reset state
+            emit m_ctx->message(LanguageManager::instance().text(
+                "The reset values could not be saved; they will be back to the previous ones next time."));
+        }
     });
     connect(m_restore, &QPushButton::clicked, this, [this] {
         for (Binding& b : m_bindings)
@@ -313,14 +352,18 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
 }
 
 void ExperimentBase::applyIssues(const Report& r) {
+    auto& language = LanguageManager::instance();
+    const auto translate = [&language](const std::string& source) {
+        return source.empty() ? QString() : language.text(QString::fromStdString(source));
+    };
     for (Binding& b : m_bindings) b.field->setError(false);
     const bool paused = r.paused;
     Binding* firstWithValue = nullptr;
-    QString restoreLabel;
+    QString restoreSource;
     for (const FieldIssue& issue : r.issues)
         if (Binding* b = find(q(issue.field))) {
-            b->field->setError(true, q(issue.message));
-            if (!firstWithValue && b->hasValid) { firstWithValue = b; restoreLabel = q(issue.label); }
+            b->field->setError(true, translate(issue.message));
+            if (!firstWithValue && b->hasValid) { firstWithValue = b; restoreSource = translate(issue.label); }
         }
     m_calc->setEnabled(!paused);
     m_reset->setVisible(!paused);
@@ -333,9 +376,9 @@ void ExperimentBase::applyIssues(const Report& r) {
             (firstWithValue->field->showsPlus() && v > 0 ? QString("+") : QString()) +
             QString::number(v, 'f', firstWithValue->field->decimals()) +
             (unit.isEmpty() ? QString() : QString(" ") + unit) + QChar(0x2069);
-        m_restore->setText(restoreLabel + QString(" ") + value);
+        m_restore->setText(restoreSource + QString(" ") + value);
     }
-    m_hint->setText(LanguageManager::instance().text(paused
+    m_hint->setText(language.text(paused
         ? (firstWithValue ? "Restore the last-valid value, then calculate again." : "Edit the highlighted field to continue.")
         : m_hintText));
 
@@ -344,27 +387,43 @@ void ExperimentBase::applyIssues(const Report& r) {
         const QString text = q(r.statusText);
         QString tail = text.section(" · ", 1);
         if (!tail.isEmpty()) tail[0] = tail[0].toUpper();
-        info = {LanguageManager::instance().text("Paused"),
-                LanguageManager::instance().text(text.section(" · ", 0, 0)),
-                LanguageManager::instance().text(tail), true};
+        info = {language.text("Paused"),
+                language.text(text.section(" · ", 0, 0)),
+                language.text(tail), true};
     } else if (!r.statusText.empty()) {
-        info.mid = q(r.statusText);
+        // "Real image · positive distances" and "Converging element · UNDER-CORRECTED" are authored
+        // sentences with a key of their own, so the whole line is looked up first. Only a line
+        // without one is split, and then each half is looked up by itself.
+        const QString text = q(r.statusText);
+        const QString whole = language.text(text);
+        if (whole != text) {
+            info.mid = whole;
+        } else {
+            const QString head = text.section(" · ", 0, 0);
+            const QString tail = text.section(" · ", 1);
+            info.mid = tail.isEmpty() ? whole : language.text(head) + QStringLiteral(" · ") + language.text(tail);
+        }
     }
     setStatusInfo(info, paused);
     refreshMetas(paused);
 }
 
 void ExperimentBase::sendToNotes() {
-    if (!m_haveLast) { emit m_ctx->message("Nothing to send yet: calculate first"); return; }
-    QString md = QString("### ") + m_experiment + "\n\n" + q(m_last.headline) + "\n";
+    auto& language = LanguageManager::instance();
+    if (!m_haveLast) { emit m_ctx->message(language.text("Nothing to send yet: calculate first")); return; }
+    // The note is written in the language of the moment: the student reads it, and text that was
+    // translated at display time only would otherwise go into the notes in English.
+    const auto translated = [&language](const std::string& source) { return language.text(q(source)); };
+    QString md = QString("### ") + language.text(m_experiment) + "\n\n" + translated(m_last.headline) + "\n";
     for (const auto& [name, value] : m_last.parameters)
-        md += QString("- ") + q(name) + " = " + q(value) + "\n";
+        md += QString("- ") + translated(name) + " = " + q(value) + "\n";
     for (const LcdRegister& r : m_last.registers) {
-        md += QString("- **") + q(r.title) + "**: ";
+        md += QString("- **") + translated(r.title) + "**: ";
         QStringList parts;
-        for (const auto& l : r.lines) parts << q(l).trimmed();
+        for (const auto& l : r.lines) parts << translated(l).trimmed();
         md += parts.join("; ");
-        if (!r.resultValue.empty()) md += QString(" ") + q(r.resultLabel) + QString(" ") + q(r.resultValue);
+        if (!r.resultValue.empty()) md += QString(" ") + translated(r.resultLabel) + QString(" ") + q(r.resultValue);
+        for (const auto& line : r.extraLines) md += QString("; ") + translated(line).trimmed();
         md += "\n";
     }
     m_ctx->appendNotes(md);

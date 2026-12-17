@@ -1,3 +1,6 @@
+# The Arabic catalog ships in data/content.sqlite3 (translations table); data_tests holds every
+# catalog, glossary and theme invariant. There is no generator to run anymore.
+
 add_executable(test_core test_core.cpp)
 target_link_libraries(test_core PRIVATE phy104_core)
 phy104_enable_warnings(test_core)
@@ -10,12 +13,66 @@ target_link_libraries(test_physics PRIVATE phy104_core)
 phy104_enable_warnings(test_physics)
 add_test(NAME physics_tests COMMAND test_physics)
 
+# Layering guard: no Qt, no widgets. Reads the tracked sources and fails when src/ui names a
+# SQL type or src/core reaches for Qt or another layer. The build only implies these
+# boundaries (see docs/ARCHITECTURE.md, "What is genuinely enforced"), so this test is what
+# actually enforces them — and it names the offending file and line.
+add_executable(test_layering test_layering.cpp)
+phy104_enable_warnings(test_layering)
+add_test(NAME layering_tests COMMAND test_layering "${CMAKE_SOURCE_DIR}")
+
+# The Pages source also works without Node; when available, check guide links and the language switcher.
+find_program(PHY104_NODE_EXECUTABLE NAMES node nodejs)
+if(PHY104_NODE_EXECUTABLE)
+    add_test(NAME site_tests COMMAND "${PHY104_NODE_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_site.js")
+endif()
+
+# Citation guard: the docs cite the source by `path:line`, and those numbers drift whenever the
+# file above them changes. A stale citation reads as verified and sends the next reader to a line
+# that says something else, which this repository has shipped twice. Skipped when configure found
+# no Lua, so a machine without one still builds and tests rather than failing for a doc check.
+if(PHY104_LUA_EXECUTABLE)
+    add_test(NAME citation_tests
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/verify_doc_citations.lua"
+                     --root "${CMAKE_SOURCE_DIR}" --name)
+
+    # Symbol groups, line lists, commit prefixes and git responses, including Lua 5.1 on Windows.
+    add_test(NAME citation_guard_tests
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_doc_citations.lua"
+                     --root "${CMAKE_SOURCE_DIR}")
+
+    # A shallow checkout cannot distinguish an unknown commit from an old one it has not fetched.
+    # Such a checkout reports an explicit CTest skip (77), never a false pass. The Linux Qt 6
+    # job uses fetch-depth: 0 and runs it before compiling, so its green run always includes it.
+    add_test(NAME commit_citation_tests
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/verify_doc_citations.lua"
+                     --root "${CMAKE_SOURCE_DIR}" --commits)
+    set_tests_properties(commit_citation_tests PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The metadata reader CMake uses when the sqlite3 CLI is absent. `data_tests` checks the same
+    # rows through Qt's SQL driver, so this pins the other half: that the file-format reader used at
+    # configure time agrees with a real SQL parser. It reads the whole meta table and compares it to
+    # a snapshot taken from the database, so a schema or format change that broke the reader would
+    # fail here instead of surfacing as a release built with the wrong version.
+    add_test(NAME sqlite_meta_reader_tests
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_sqlite_meta_reader.lua"
+                     --root "${CMAKE_SOURCE_DIR}")
+
+    # Every unit string the content database ships must be one `phy104::Units::toSI` converts (or
+    # the named optics-only D exception). A former `value_or(1.0)` made unknown SI-looking words
+    # silently convert as 1; Equation Lab now caches validated factors, while this reads the live
+    # database so a new spelling still fails on the day it lands rather than drifting from the table.
+    add_test(NAME shipped_units_tests
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_shipped_units.lua"
+                     --root "${CMAKE_SOURCE_DIR}")
+endif()
+
 # Real JSON files + round-trip test of every formula (needs the Qt data layer)
 if(TARGET phy104_data)
     add_executable(test_data test_data.cpp)
     target_link_libraries(test_data PRIVATE phy104_data phy104_core)
     phy104_enable_warnings(test_data)
-    target_compile_definitions(test_data PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+    target_compile_definitions(test_data PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME data_tests COMMAND test_data)
 endif()
 
@@ -27,7 +84,7 @@ if(TARGET phy104_ui)
     target_link_libraries(test_ui PRIVATE phy104_ui)
     phy104_enable_warnings(test_ui)
     target_compile_definitions(test_ui PRIVATE
-        DATA_DIR="${CMAKE_SOURCE_DIR}/data" ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
+        DATA_DIR="${CMAKE_SOURCE_DIR}/data" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME ui_tests COMMAND test_ui)
     set_tests_properties(ui_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
@@ -39,14 +96,19 @@ if(TARGET phy104_ui)
     set_target_properties(test_interaction PROPERTIES AUTOMOC ON AUTORCC ON)
     target_link_libraries(test_interaction PRIVATE phy104_ui Qt6::Test)
     phy104_enable_warnings(test_interaction)
-    target_compile_definitions(test_interaction PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+    target_compile_definitions(test_interaction PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME interaction_tests COMMAND test_interaction)
     # Real-window interactions are slowest under ASan/UBSan; allow the instrumented suite to complete.
     set(interaction_test_timeout 600)
     if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
         set(interaction_test_timeout 1800)
     endif()
+    # Qt gives every test function its own 300 s watchdog, and one function that crosses it aborts
+    # the whole binary — so a runner that is merely slow fails the suite without naming an assertion.
+    # That has happened twice on this suite (arabicInterfaceHasNoUnlistedUntranslatedLabels and
+    # chapterFilterIsLocalized, each at 301 s on a run where the same binary finished in 258 s).
+    # The CTest timeout above is the budget that matters; let a single slow function spend it.
     set_tests_properties(interaction_tests PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_test_timeout}000"
         TIMEOUT ${interaction_test_timeout})
 endif()

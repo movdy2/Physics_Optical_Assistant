@@ -65,11 +65,33 @@ struct ReportContent {
     std::vector<RunRecord> runs;
 };
 
-/// Print-ready HTML. Pictures are referenced as `img://<key>`; the UI adds them as document resources.
-std::string reportHtml(const ReportContent& content, const ReportOptions& options);
+/// Formulas and pictures found in the notes. The HTML references them as `img://latex-<n>` and
+/// `img://note-<n>` in this order; the UI renders each one and adds it as a document resource.
+struct NoteResources {
+    std::vector<std::string> formulas;                     // source of every $…$, $$…$$ and \(…\)
+    std::vector<std::string> imageAlts;                    // alt text of every ![alt](target)
+    std::vector<std::string> imageSources;                 // target of every ![alt](target)
 
-/// Minimal Markdown for the notes block: #/##/### headings, `-` bullets, **bold**, `code`, paragraphs.
-std::string markdownToHtml(const std::string& markdown);
+    static std::string formulaKey(std::size_t index);      // "img://latex-<index>"
+    static std::string imageKey(std::size_t index);        // "img://note-<index>"
+
+    /// The `<img>` tag the HTML holds for formula `index`; with a size in document pixels once it is rendered.
+    std::string formulaTag(std::size_t index, int width = 0, int height = 0) const;
+    /// The `<img>` tag the HTML holds for picture `index`; with a size in document pixels once it is loaded.
+    std::string imageTag(std::size_t index, int width = 0, int height = 0) const;
+    /// Print-ready text for a formula the renderer rejects, and for a picture that cannot be loaded.
+    std::string formulaText(std::size_t index) const;
+    std::string imageText(std::size_t index) const;
+};
+
+/// Print-ready HTML. Pictures are referenced as `img://<key>`; the UI adds them as document resources.
+/// The notes' formulas and pictures are collected in `noteResources` when it is given.
+std::string reportHtml(const ReportContent& content, const ReportOptions& options, NoteResources* noteResources = nullptr);
+
+/// Markdown for the notes block: #/##/### headings, `-`/`*` and `1.` lists, **bold**, `code`,
+/// ```fenced code```, ![alt](src) pictures and $…$ / $$…$$ / \(…\) formulas (the same three the Notes
+/// preview renders). Formulas and pictures become images when `resources` is given; without it they stay as written.
+std::string markdownToHtml(const std::string& markdown, NoteResources* resources = nullptr);
 
 /// "PHY104_report_2026-11-13" from an ISO date (empty date -> "PHY104_report").
 std::string reportFileStem(const std::string& isoDate);

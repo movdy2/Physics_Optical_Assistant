@@ -17,6 +17,8 @@ protected:
     ModelPage(const QString& title, const QString& subtitle, const QString& experiment, AppContext* context, QWidget* parent);
 
     UnitField* addField(const QString& id, const QString& label, const QString& unit, double value, int decimals, bool signedValue = false, bool spinner = false, double step = 1);
+    /// Creates and binds a field but does not place it, for pages that put it inside a foldout.
+    UnitField* makeField(const QString& id, const QString& unit, double value, int decimals, bool signedValue = false);
     /// Dropdown whose items carry a number (item data).
     QComboBox* addCombo(const QString& label, const QStringList& items, const QList<double>& values);
     ModeTabs* addTabs(const QStringList& tabs);
@@ -32,6 +34,8 @@ protected:
     virtual void updateCanvas() = 0;
     virtual void resetFields() = 0;
     virtual QString runDescription() const = 0;
+    /// Override when an experiment needs export data beyond the first displayed curve.
+    virtual DataSeries exportSeries(const ModelReport& model) const;
 
     /// Calculate and repaint, with optional slider debounce (default: immediate).
     void apply(bool record) override;
@@ -52,7 +56,6 @@ private:
     ResultCard *m_resultCard1, *m_resultCard2;
     NoticeCard *m_interpretation, *m_guard;
     bool m_useNativeResultCards = false;
-    QString m_diagramTitle;
     QList<QWidget*> m_pending;                 // controls added before build()
     QTimer* m_debounceTimer = nullptr;         // 16 ms slider debounce
 };
@@ -90,6 +93,7 @@ private:
 
     UnitField *m_lambda, *m_dx, *m_coherenceLength, *m_plateThickness, *m_plateIndex;
     UnitField *m_fringeCount, *m_viewAngle;
+    UnitField *m_sigmaLambda = nullptr, *m_sigmaDx = nullptr, *m_sigmaN = nullptr, *m_sigmaFringeCount = nullptr;
     QComboBox* m_solveFor;
     QSlider* m_dxSlider;
     QSlider* m_nSlider;
@@ -113,6 +117,7 @@ protected:
     QString runDescription() const override;
 private:
     UnitField *m_lambda, *m_n, *m_n2, *m_t, *m_theta;
+    UnitField *m_sigmaLambda, *m_sigmaN, *m_sigmaN2, *m_sigmaT, *m_sigmaTheta;
     QPushButton *m_presetSoap, *m_presetOil, *m_presetTransmission;
     bool m_syncing = false;
     QLabel* m_swatch = nullptr;
@@ -130,6 +135,8 @@ protected:
     QString runDescription() const override;
 private:
     UnitField *m_density, *m_lambda, *m_lambda2, *m_order, *m_slits;
+    UnitField *m_sigmaDensity, *m_sigmaLambda, *m_sigmaIncidence;   // 1σ on N, λ and θᵢ
+    UnitField *m_sigmaResDensity, *m_sigmaResLambda;                // 1σ on the Resolution tab's N and λ
     QComboBox* m_incidence;
     QPushButton *m_presetStandard, *m_presetHighDensity, *m_presetResolution;
     bool m_syncing = false;
@@ -147,6 +154,7 @@ protected:
     QString runDescription() const override;
 private:
     UnitField *m_width, *m_lambda, *m_screen, *m_separation;
+    UnitField *m_sigmaWidth = nullptr, *m_sigmaLambda = nullptr;
     QComboBox *m_wave, *m_scale, *m_exactGeom;
     QCheckBox *m_showEnvelopeOnly;
     QWidget* m_envelopeDiagramOptions = nullptr;
@@ -166,24 +174,11 @@ protected:
     QString runDescription() const override;
 private:
     UnitField *m_intensity, *m_angle, *m_n1, *m_n2;
+    UnitField *m_sigmaAngle, *m_sigmaN1, *m_sigmaN2;
     QComboBox* m_beam;
     QPushButton *m_presetMalus, *m_presetBrewster;
     bool m_syncing = false;
     class PolarizationCanvas* m_canvas;
-};
-
-class PhotometryPage : public ModelPage {
-    Q_OBJECT
-public:
-    explicit PhotometryPage(AppContext* ctx, QWidget* parent = nullptr);
-protected:
-    ModelReport compute(const ReportContext& ctx) override;
-    void updateCanvas() override;
-    void resetFields() override;
-    QString runDescription() const override;
-private:
-    UnitField *m_intensity, *m_distance, *m_angle, *m_ambient;
-    class PhotometryCanvas* m_canvas;
 };
 
 } // namespace phy104

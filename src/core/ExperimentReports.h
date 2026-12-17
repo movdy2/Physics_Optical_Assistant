@@ -6,6 +6,8 @@
 #include <utility>
 #include <vector>
 
+#include "SphericalRefraction.h"
+
 namespace phy104 {
 
 /// One formatted calculation register.
@@ -41,7 +43,14 @@ struct Report {
     std::vector<LcdRegister> registers;
     std::vector<Notice> notices;
     std::vector<FieldIssue> issues;
-    std::string headline;               // "θ₂ = 48.5904°"
+    /// The one-line answer: "θ₂ = 48.5904°", "δmin = 42.13°", "ΔN = +2.37 fringes".
+    /// The core's to set, not the page's. Every report function in this file and in
+    /// WaveExperiments sets it; a page may relabel its chart axes and canvas but must not
+    /// decide what the answer is. ReportSupport copies it onto a paused report, so the
+    /// student still sees the last good answer while the current input is being fixed.
+    /// `test_physics`' "headline owned by the core" section pins this for all eleven
+    /// experiments, in both states.
+    std::string headline;
     std::string footnote;
     std::string statusText;             // status bar: "Valid outcome: TIR"
     LcdRegister retained;               // compact summary used as the "LAST VALID" register later
@@ -83,6 +92,9 @@ struct PrismInput {
 /// `spectrum` is the third tab: the same lens for red / green / blue (Fraunhofer lines through Cauchy's law).
 struct ThickLensInput {
     double n = 1.5, nMedium = 1.0, r1 = 10.0, r2 = -10.0, thickness = 2.0, diameter = 5.0, objectDistance = 30.0;
+    // Measured 1σ uncertainties, before the view flags as everywhere else. f is a function of n, n₀,
+    // R₁, R₂ and t only, so those five carry a σ; D and dₒ do not enter the reported focal length.
+    double sigmaN = 0.0, sigmaNMedium = 0.0, sigmaR1 = 0.0, sigmaR2 = 0.0, sigmaThickness = 0.0;
     bool spectrum = false;              // chromatic focal shift instead of the aberration readout
 };
 struct SlitInput {
@@ -103,6 +115,15 @@ struct ReportContext {
 
 namespace ExperimentReports {
 
+/// Paraxial refraction at one spherical interface; distances in metres.
+Report sphericalRefraction(const SphericalRefraction::Input& in, const ReportContext& ctx = {});
+/// Finite samples of image distance against object distance. Separate series never bridge a focal
+/// pole or invalid sample. The interval must be finite, increasing and entirely on one side of zero.
+std::vector<DataSeries> sphericalRefractionSweep(const SphericalRefraction::Input& in,
+                                                double minimum, double maximum, int samples = 201);
+/// Export all sweep segments in one table, with a segment column to mark discontinuities.
+DataSeries sphericalRefractionExport(const SphericalRefraction::Input& in,
+                                    double minimum, double maximum, int samples = 201);
 Report refraction(const RefractionInput& in, const ReportContext& ctx = {});     // both modes
 Report imaging(const ImagingInput& in, const ReportContext& ctx = {});
 Report prism(const PrismInput& in, const ReportContext& ctx = {});
@@ -123,6 +144,7 @@ DataSeries thickLensSweep(const ThickLensInput& in);        // dₒ, dᵢ, m (pr
 struct LinearFit {
     double slope = 0, intercept = 0, r2 = 0;
     double slopeUncertainty = 0, interceptUncertainty = 0, chiSquared = 0; // OLS stores the residual sum of squares
+    double reducedChiSquared = std::numeric_limits<double>::quiet_NaN();  // χ²/ν of a weighted fit; NaN for OLS and for ν ≤ 0
     int degreesOfFreedom = 0;
     bool weighted = false;
     bool ok = false;

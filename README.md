@@ -1,20 +1,24 @@
 # PHY104 Optical Assistant
 
-المشروع كان اهداء الى  🦤🧢 ولكنه انقرض في ظروف غامضه  نتمنه له كل خير
+**A free, open-source, offline optics lab and study companion for PHY104.** Built with C++20 and Qt 6 for Windows and Linux, with a full Arabic interface.
 
-**A free, open-source, offline optics lab and study companion for PHY104.** Built with C++20 and Qt 6 for Windows and Linux.
 
+<a id="بالعربية"></a>
 ## عن المشروع
 
-<div dir="rtl" align="right">
-<p>مشروع <strong> محاكه ماده فيزياء 104</strong> أعدّه <strong>Movdy2</strong> بمساهمة <strong>أحمد سمير</strong> لمقرر فيزياء 104 في جامعة زويل للعلوم والتكنولوجيا، بإشراف علمي ومراجعة من الدكتور أشرف، مدرّس المقرر.</p>
 
-<p>يهدف البرنامج إلى مساعدة الطلاب والمدرّسين وأعضاء هيئة التدريس على تطبيق قوانين المقرر واستكشاف تجاربه. وهو بيئة تعليمية متكاملة، لا مجرد أداة واحدة، ويضم:</p>
+المشروع كان اهداء الى  🦤🧢 ولكنه انقرض في ظروف غامضه  ونمتنه له كل خير 
+
+<div dir="rtl" align="right">
+<p><strong>محاكاة لمادة فيزياء 104</strong> أعدّها <strong>Movdy2</strong> بمساهمة <strong>أحمد سمير</strong> لمقرر فيزياء 104 في جامعة زويل للعلوم والتكنولوجيا، بإشراف علمي ومراجعة من الدكتور أشرف، مدرّس المقرر.</p>
+
+<p>يساعد البرنامج الطلاب والمدرّسين وأعضاء هيئة التدريس على تطبيق قوانين المقرر واستكشاف تجاربه. وهو بيئة تعليمية متكاملة لا مجرّد أداة واحدة، ويضم:</p>
 
 <ul>
-<li><strong>محلّل المعادلات (Formula Solver):</strong> يضم قوانين المقرر ويساعد على حل المسائل بإدخال المعطيات والتعويض بها.</li>
-<li><strong>12 تجربة فيزيائية</strong> مستمدة من المقرر، منها تجربة قياس الضوء وقانون التربيع العكسي.</li>
-<li>أدوات لتدوين الملاحظات والعمل على المسائل، وملخصات أُعدّت يدويًا للمراجعة.</li>
+<li><strong>محلّل القوانين:</strong> يجمع قوانين المقرر (47 قانونًا) ويحلّ المسائل بعد إدخال المعطيات والتعويض بها، مع اختيار الوحدات وتحويلها تلقائيًا.</li>
+<li><strong>12 تجربة فيزيائية تفاعلية</strong> تتضمن رسوماً توضيحية ونتائج مسجّلة وتقارير قابلة للتصدير.</li>
+<li>أدوات لتدوين الملاحظات بمعاينة LaTeX حيّة، ولوحة مفاتيح علمية، ومختبر المعادلات، ومكتبة دراسية مُرتَّبة بحسب الفصول، وآلة حاسبة علمية.</li>
+<li>واجهة عربية كاملة بتخطيط من اليمين إلى اليسار، مع بقاء المعادلات والرموز والمدخلات الرقمية من اليسار إلى اليمين.</li>
 </ul>
 
 </div>
@@ -23,6 +27,21 @@
 [![Latest release](https://img.shields.io/github/v/release/movdy2/Physics_Optical_Assistant?display_name=tag)](https://github.com/movdy2/Physics_Optical_Assistant/releases/latest)
 
 ![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/dashboard.png)
+
+## Version 5.0.0
+
+Version 5 adds spherical-surface refraction, draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. The v4 links below remain available unchanged.
+
+| Version 5 target | Download or recipe |
+|---|---|
+| Windows x64 installer | [Setup `.exe`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe) |
+| Windows x64 portable | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip) |
+| Linux x86_64 | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage) |
+| Ubuntu 24.04 x86_64 | [Debian package](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/phy104-optical-assistant_5.0.0-1_amd64.deb) |
+| Arch Linux | [PKGBUILD source recipe](packaging/aur/PKGBUILD) |
+| Flatpak | [Manifest and build instructions](packaging/README.md#flatpak) |
+
+Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. Flatpak passed an offscreen CI build and launch check; real-desktop integration and Nix remain unverified.
 
 ## Download v4.0.0
 
@@ -34,6 +53,8 @@
 
 See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v4.0.0) for release notes, downloads, and the generated SHA-256 manifest. Verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
 
+The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.0 files above. It uses Ubuntu's Qt 6 rather than bundling Qt, so it is tied to the release it was built on (see [`packaging/README.md`](packaging/README.md)).
+
 **Updates are manual:** the app does not check for updates or download them in the background. When you decide to update, download and install the full package for your platform from the release page. No update data is used unless you choose to download a release.
 
 ### Installation
@@ -43,8 +64,8 @@ See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistan
 - **Linux:** download the AppImage, make it executable, and run it:
 
   ```sh
-  chmod +x PHY104OpticalAssistant-4.0.0-Linux-x86_64.AppImage
-  ./PHY104OpticalAssistant-4.0.0-Linux-x86_64.AppImage
+  chmod +x PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage
+  ./PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage
   ```
 
   The AppImage is smoke-tested on Arch Linux. For normal AppImage mounting on Arch, install FUSE 2 and the runtime libraries if needed:
@@ -53,6 +74,15 @@ See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistan
   sudo pacman -S --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon
   ```
 
+- **Linux (Ubuntu 24.04, `.deb`):** the v5 Debian package (x86_64) installs the application into `/usr/bin` and fetches its Qt 6 dependencies from Ubuntu's archive:
+
+  ```sh
+  sudo apt-get install ./phy104-optical-assistant_5.0.0-1_amd64.deb
+  PHY104OpticalAssistant
+  ```
+
+- **Arch Linux:** from a checkout of the desired tagged version, run `cd packaging/aur && makepkg -si`. The recipe is not a published AUR listing and needs the corresponding release tag.
+- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). This recipe has not yet been verified for v5.
 - **Nix:** build or run from the repository root using the flake in `packaging/nix/`:
 
   ```sh
@@ -64,17 +94,20 @@ See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistan
 
 ## Features
 
-- **12 interactive optics experiments:** refraction and total internal reflection, lenses and mirrors, prisms, double-slit interference, polarization, single-slit diffraction, diffraction gratings, thin films, Michelson interferometry, Newton's rings, thick lenses with aberration, and point-source photometry with the inverse-square law.
-- **Study tools:** Markdown notes with live LaTeX preview and a scientific keyboard; Equation Lab; a chapter-based Study Hub; a 42-formula solver; and a scientific calculator.
+- **12 interactive optics experiments:** refraction and total internal reflection, spherical-surface refraction, lenses and mirrors, prisms, double-slit interference, polarization, single-slit diffraction, diffraction gratings, thin films, Michelson interferometry, Newton's rings, and thick lenses with aberration.
+- **Study tools:** Markdown notes with live LaTeX preview and a scientific keyboard; Equation Lab; a chapter-based Study Hub; a 47-formula solver with selectable units; and a scientific calculator.
 - **Save and export:** calculations and notes save locally. Export measurements to CSV or Excel-compatible `.xls`, or create and print a PDF lab report. A privacy-conscious diagnostic report can be saved for bug reports without including notes, inputs, or file paths.
-- **English and Arabic:** switch languages in the app, with right-to-left Arabic layout and bundled Arabic-capable fonts. Equations and numeric entry remain left-to-right.
+- **English and العربية:** switch languages from Settings, with a right-to-left Arabic layout and a bundled Arabic font. Equations, symbols and numeric entry stay left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
+
+Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has Qt interaction coverage, but still needs independent visual, RTL and accessibility review. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
 ## Known limitations
 
 - The Windows installer is unsigned; Microsoft Defender SmartScreen may show a warning. Check its published SHA-256 before running it.
 - Prebuilt downloads currently target x86_64 Windows and Linux only.
 - On some Linux distributions, the AppImage may need FUSE 2 or host runtime libraries; see the installation notes above.
+- The Debian package is built against Ubuntu 24.04's Qt 6 and names that release's library packages; other Debian or Ubuntu releases should use the AppImage or build from source.
 
 ## Screenshots
 
@@ -90,11 +123,13 @@ More captures are in [`docs/screenshots/`](docs/screenshots/)
 
 ## Build from source
 
+The release metadata lives in `data/content.sqlite3` (its `meta` table); CMake reads the version from it and refuses to configure when `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO`, `packaging/nix/version.nix` or `docs/releases/<version>.md` declare a different one, so bump them together.
+
 ### Requirements
 
 - CMake 3.21 or newer
 - A C++20 compiler
-- Qt 6 with **Widgets**, **Svg**, and **PrintSupport**
+- Qt 6 with **Widgets**, **Svg**, **PrintSupport**, and **Sql** (the SQLite driver is needed for the bundled content database and the local session database)
 - Ninja (recommended)
 - Lua 5.4 (optional; only needed to regenerate the checked-in SVG diagrams)
 
@@ -115,6 +150,14 @@ ctest --test-dir build --output-on-failure
 
 For a Windows build, configure CMake with a Qt 6 MSVC installation, for example `-DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64`. To build and test only the Qt-free core, configure with `-DPHY104_BUILD_GUI=OFF`.
 
+On Linux the same build directory can produce the Debian/Ubuntu package with CPack, which needs `dpkg-dev` and `file` beside the Qt packages (on Ubuntu: `sudo apt-get install dpkg-dev file`):
+
+```sh
+cpack --config build/CPackConfig.cmake -G DEB -B build/cpack
+```
+
+See [`packaging/README.md`](packaging/README.md) for what the package installs and how it is versioned.
+
 To capture screenshots after building, run:
 
 ```sh
@@ -132,20 +175,46 @@ cmake --build build --target generate_diagrams
 # or write to another directory directly:
 mkdir -p /tmp/diagrams
 lua5.4 tools/make_diagrams.lua /tmp/diagrams
+lua5.4 tools/check_diagrams.lua /tmp/diagrams   # the files must be the ones in assets/diagrams
 ```
+
+The Arabic catalog ships in the same database: the `translations` table of `data/content.sqlite3`. Edit the rows with `sqlite3` (the `owner` column says which domain each entry came from: `ui`, `content`, `lessons` or `core`); `data_tests` checks that every entry is English-keyed, Arabic-valued, placeholder-preserving, marker-free and in the glossary of `docs/ARABIC_GLOSSARY.md`.
+
+```sh
+sqlite3 -readonly data/content.sqlite3 ".tables"
+sqlite3 -readonly data/content.sqlite3 "SELECT count(*) FROM translations;"
+sqlite3 -readonly data/content.sqlite3 "SELECT key, translation FROM translations WHERE owner = 'ui' LIMIT 5;"
+```
+
+Every tool in `tools/` is Lua and uses the standard library alone. `tools/read_sqlite_meta.lua <database> <key>` reads the release metadata straight out of `data/content.sqlite3` when the `sqlite3` CLI is not installed, which is how CMake configures on a machine with no SQLite client; `sqlite_meta_reader_tests` checks it against the real table. `tools/annotate_warnings.lua <build.log>` turns compiler warnings into a CI annotation, `tools/compare_screenshots.lua --check <dir>` compares captures with the committed baselines, `tools/verify_doc_citations.lua --name` fails when a `path:line` in the docs points past the end of a file or at a line that does not name the cited symbol, while `--commits` resolves backticked commit IDs against full reachable history (enforced by the full-history Linux CI job), and the two diagram tools regenerate and verify `assets/diagrams/`. Python remains only as the host of `aqtinstall`, which installs Qt on the Windows CI runners; the one shell script, `packaging/aur/build.sh`, is part of the Arch packaging rather than of `tools/`.
 
 ## Project layout
 
 - `src/ui/` — Qt application, pages, diagrams, plots, themes, and language handling
 - `src/core/` — physics, calculations, reports, and export logic
-- `src/data/` — bundled JSON repositories, legacy session codec, and SQLite user-state persistence
-- `data/` — built-in study and experiment data
-- `assets/` — translations, diagrams, bundled fonts, and icons
-- `packaging/` — Windows installer, Nix, Arch PKGBUILD, and Flatpak definitions
-- `tests/` — core, data, UI, and interaction tests
+- `src/data/` — the SQLite stores for the bundled course content and the user data, and the read-only importers of the legacy JSON files
+- `data/` — `content.sqlite3`: the built-in study and experiment course content, the bundled themes, the Arabic catalog and the release metadata (read-only)
+- `assets/` — diagrams, bundled fonts, and icons
+- `packaging/` — Windows installer, Nix, Arch PKGBUILD and build script, Flatpak definitions, and the CPack settings for the Debian/Ubuntu package
+- `tools/` — the repository tools: diagram generation and verification, the screenshot comparison, and the CI warning annotator (all Lua)
+- `tests/` — core, data, UI, and interaction tests, plus `test_layering` which enforces the boundaries above
+- `docs/` — architecture, content, user-data and packaging-reference notes, the palette rules
+  ([`docs/THEMES.md`](docs/THEMES.md)), the interface audit ([`docs/UI_AUDIT.md`](docs/UI_AUDIT.md)),
+  the project to-do list ([`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md)), and the record of fixed
+  defects and what each taught ([`docs/LESSONS.md`](docs/LESSONS.md))
 
-The built-in formulas, constants, chapters, keyboard definitions, and optics presets are in `data/` and remain read-only JSON. Session state is stored in `user_data.sqlite3` in the app's per-user data directory. On first launch after upgrading, existing `optics_lab.phy` and `study_hub_notes.json` data are imported only after validation; the legacy sources are retained unchanged and are not silently rewritten. Preferences are imported from QSettings, whose original backend is also left untouched. If legacy data cannot be validated, startup fails rather than replacing it with an empty database. These retained sources are point-in-time migration inputs, not ongoing backups. The storage layer exposes a consistent, validated SQLite snapshot API that does not overwrite existing files; a user-facing restore workflow remains future work. Until then, close the application before manually copying `user_data.sqlite3` from the per-user data directory. The database uses normalized session tables with a compatibility JSON shadow. See [`docs/SQLITE_MIGRATION_PLAN.md`](docs/SQLITE_MIGRATION_PLAN.md) for schema and migration details. Font and icon notices are in [`assets/fonts/LICENSES.txt`](assets/fonts/LICENSES.txt) and alongside the bundled Noto Sans Arabic font.
+How the layers depend on each other, which of those boundaries the build actually checks, and the findings behind the incremental plan are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/ARCHITECTURE_PLAN.md`](docs/ARCHITECTURE_PLAN.md).
+
+The built-in formulas, constants, chapters, keyboard definitions, optics presets, reference topics, Study Hub content and study notes are in `data/content.sqlite3` (see [`docs/CONTENT.md`](docs/CONTENT.md)) and are read-only; the application never writes it and course maintainers edit it with the `sqlite3` tool. Session state is stored in `user_data.sqlite3` in the app's per-user data directory. On first launch after upgrading, existing `optics_lab.phy` and `study_hub_notes.json` data are imported only after validation; the legacy sources are retained unchanged and are not silently rewritten. Preferences are imported from QSettings, whose original backend is also left untouched. If legacy data cannot be validated, startup fails rather than replacing it with an empty database. These retained sources are point-in-time migration inputs, not ongoing backups. Settings ▸ **Back up user data…** writes a consistent, validated snapshot of the whole database and never overwrites an existing file; restoring is a manual copy, described in [`docs/USER_DATA.md`](docs/USER_DATA.md) together with the location of the database and the meaning of its `-wal`/`-shm` sidecars. The database uses normalized session tables with a compatibility JSON shadow. See [`docs/SQLITE_MIGRATION_PLAN.md`](docs/SQLITE_MIGRATION_PLAN.md) for schema and migration details. Font and icon notices are in [`assets/fonts/LICENSES.txt`](assets/fonts/LICENSES.txt) and alongside the bundled Noto Sans Arabic font.
 
 ## Project credits
 
-Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. The current project checklist is in [`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md).
+Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See [AUTHORS.md](AUTHORS.md) for the human contributors recorded in the project history and the current project checklist in [`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md).
+
+## License
+
+Copyright (c) 2026 Movdy2.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License version 3 as published by the Free Software Foundation.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [GNU General Public License](LICENSE) for the full text. SPDX-License-Identifier: `GPL-3.0-only`.

@@ -4,8 +4,11 @@
 
 #include <QObject>
 #include <QString>
+#include <QTimer>
 #include <map>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace phy104 {
 
@@ -30,12 +33,20 @@ public:
     /// Dashboard: drops a saved calculation (and its sweep). Returns false when the id is unknown.
     bool deleteRun(int id);
     void setNotes(const QString& markdown);      // autosaves
+    /// Equation Lab: replaces the written equations (LaTeX, in order) and writes the session after a typing pause.
+    void setEquations(std::vector<std::string> equations);
+    /// True while the debounced write of the equations is still pending.
+    bool equationsSavePending() const { return m_equationsTimer.isActive(); }
     /// "Send to Notes": appends a Markdown block to the session notes, saves, and tells the notes page to reload.
     void appendNotes(const QString& markdown);
     /// Export modes share the latest file record in SQLite and report it here.
     void recordExport(const ExportRecord& record);
     /// Writes the session to the configured persistence store. Returns false (and emits message) on failure.
     bool saveSession();
+    /// "Back up user data…": writes a validated snapshot of the whole user database (session, personal
+    /// Study Hub notes and preferences) without overwriting an existing file. The caller flushes what
+    /// is still on screen first. Returns false and describes the reason on failure.
+    bool backupUserData(const QString& destinationPath, QString* error = nullptr) const;
     QString lastSavedTime() const { return m_lastSaved; }
     /// "RUN 014": the number the next saved calculation will get.
     QString nextRunLabel() const;
@@ -47,11 +58,13 @@ signals:
     void notesAppended();                        // the notes text was changed from outside the editor
     void exportRecorded();                       // a file was exported: the "recent export" card refreshes
     void message(const QString& text);           // shown in the status bar
+    void userMessage(const QString& text);       // a path or file name for the status bar: never translated
 
 private:
     std::map<std::string, DataSeries> m_lastSeries;            // the sweep each screen published last
     std::unique_ptr<ISessionStore> m_store;
     QString m_lastSaved = "--:--";
+    QTimer m_equationsTimer;                                 // debounced write of the Equation Lab text
 };
 
 } // namespace phy104

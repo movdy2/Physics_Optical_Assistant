@@ -1,6 +1,6 @@
 #pragma once
 // The seven model screens of the second Figma batch: Newton's rings, Michelson interferometer,
-// thin film, diffraction grating, single slit, Malus / Brewster and photometry. Pure C++: registers, notices and chart
+// thin film, diffraction grating, single slit and Malus / Brewster. Pure C++: registers, notices and chart
 // data are returned as plain structs; the pages only paint them.
 #include "ExperimentReports.h"
 
@@ -39,6 +39,10 @@ struct NewtonInput    {
 /// `tiltMrad` is the M2 tilt in milliradians; `plateThicknessUm` / `plateIndex` model legacy glass insertion.
 struct MichelsonInput {
     double lambdaNm = 632.8, displacementUm = 0.75, n = 1.0, visibility = 1.0;
+    /// Independent 1σ measurement uncertainties; 0 means "exact". The number each tab reports gets the
+    /// propagation: the fringe shift ΔN on the displacement tab, the fringe spacing and the fringe count
+    /// on the fringe tab, and - in the wavelength mode - the quantity the tab solves for.
+    double sigmaLambdaNm = 0.0, sigmaDisplacementUm = 0.0, sigmaIndex = 0.0, sigmaFringeCount = 0.0;
     bool fringes = false, piezo = false;
     double coherenceLengthUm = 0.0, tiltMrad = 0.0, plateThicknessUm = 0.0, plateIndex = 1.5;
     bool wavelengthMode = false;       // solve the laser wavelength from mirror travel and counted fringes
@@ -63,7 +67,11 @@ struct MichelsonDisplayData {
 /// `colours` is the third tab: every wavelength at once - the perceived colour of the film.
 /// `n2` is the substrate index; phase reversal depends on n₀ < n vs n vs n₂ relations.
 /// `thetaDeg` is the angle of incidence from normal; OPD becomes 2nt·cos(θₜ) via Snell's law.
-struct ThinFilmInput  { double lambdaNm = 600, n = 1.5, thicknessNm = 100, n2 = 1.5, thetaDeg = 0.0; bool transmission = false; bool colours = false; };
+struct ThinFilmInput  {
+    double lambdaNm = 600, n = 1.5, thicknessNm = 100, n2 = 1.5, thetaDeg = 0.0;
+    double sigmaLambdaNm = 0.0, sigmaN = 0.0, sigmaThicknessNm = 0.0, sigmaN2 = 0.0, sigmaThetaDeg = 0.0;
+    bool transmission = false, colours = false;
+};
 
 /// One entry of the colour tab's readout: a spectral line, its local reflectance and its swatch.
 struct FilmColourSample {
@@ -92,21 +100,34 @@ FilmColour thinFilmColour(double thicknessNm, double n);
 FilmColour thinFilmColour(double thicknessNm, double n, double n2);
 /// `orderList` is the second tab: every propagating order with its angle instead of the intensity fan.
 /// `lambda2Nm` is the second wavelength for spectral separation (item 12); when > 0, both λ₁ and λ₂ are shown.
-struct GratingInput   { double linesPerCm = 5000, lambdaNm = 600, lambda2Nm = 0.0, order = 1, slits = 20, incidenceDeg = 0; bool orderList = false; };
+struct GratingInput   { double linesPerCm = 5000, lambdaNm = 600, lambda2Nm = 0.0, order = 1, slits = 20, incidenceDeg = 0;
+                        /// Independent 1σ measurement uncertainties; 0 means "exact". The propagated
+                        /// uncertainty on the selected order angle is reported when any of them is non-zero.
+                        double sigmaLinesPerCm = 0.0, sigmaLambdaNm = 0.0, sigmaIncidenceDeg = 0.0;
+                        bool orderList = false; };
 /// `geometry` is the second tab: where the minima land on the screen instead of the intensity envelope.
 /// `envelope` is the third tab: this slit multiplied by a double-slit pattern (finite slit separation).
 /// `exactGeometry` selects exact w = 2L·tan(asin(λ/a)) vs small-angle w ≈ 2L·λ/a (item 13).
-struct SingleSlitInput{ double widthMm = 0.1, lambdaNm = 500, screenM = 1.0; bool geometry = false; bool envelope = false; double separationMm = 0.4; bool exactGeometry = true; bool envelopeOnly = false; };
+struct SingleSlitInput{ double widthMm = 0.1, lambdaNm = 500, screenM = 1.0;
+                        /// Independent 1σ measurement uncertainties; 0 means "exact". The propagated
+                        /// uncertainty on the first dark angle is reported when any is non-zero. The
+                        /// screen distance is deliberately not among them: the angle does not depend on L.
+                        double sigmaWidthMm = 0.0, sigmaLambdaNm = 0.0;
+                        bool geometry = false; bool envelope = false; double separationMm = 0.4; bool exactGeometry = true; bool envelopeOnly = false; };
 /// `slitWidthMm > 0` adds the single-slit envelope  sinc²(π a sin θ / λ)  to the N-slit interference pattern.
-struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order = 1, slits = 120; double slitWidthMm = 0.0; };
+struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order = 1, slits = 120; double slitWidthMm = 0.0;
+                                /// Independent 1σ measurement uncertainties; 0 means "exact". `order` and `slits`
+                                /// are counts, not measurements: a fractional σ on an integer is not a thing a
+                                /// student can enter, and the derivative in M is large (δλ ∝ 1/M), so a σ(M) of
+                                /// half a line would claim a precision the count does not have. They are exact.
+                                double sigmaLinesPerCm = 0.0, sigmaLambdaNm = 0.0; };
 /// `brewster` is the second tab: the interface at θB with the Fresnel reflectances instead of Malus' law.
-struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, n1 = 1.0, n2 = 1.5; bool unpolarized = true; bool brewster = false; };
-
-/// Point-source photometry at a plane detector. `angleDeg` is between the source ray and detector normal;
-/// ambientLux is an independently measured background at the detector plane.
-struct PhotometryInput { double intensityCd = 100.0, distanceM = 2.0, angleDeg = 0.0, ambientLux = 0.0; };
-/// Derived illuminance components used by the report and the ray diagram.
-struct PhotometryDisplayData { double sourceLux = 0.0, totalLux = 0.0, cosineFactor = 1.0; };
+struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, n1 = 1.0, n2 = 1.5;
+                          /// Independent 1σ measurement uncertainties; 0 means "exact". σ(θ) propagates
+                          /// to the analyzer output on the Malus tab, and σ(n₁)/σ(n₂) to the Brewster
+                          /// angle; each tab reports the one its own number depends on.
+                          double sigmaAngleDeg = 0.0, sigmaN1 = 0.0, sigmaN2 = 0.0;
+                          bool unpolarized = true; bool brewster = false; };
 
 namespace WaveExperiments {
 
@@ -117,8 +138,6 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx = {});
 ModelReport grating(const GratingInput& in, const ReportContext& ctx = {});
 ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx = {});
 ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx = {});
-ModelReport photometry(const PhotometryInput& in, const ReportContext& ctx = {});
-PhotometryDisplayData photometryDisplayData(const PhotometryInput& in);
 /// Third tab of the single slit: two slits of finite width - the double-slit fringes inside the slit envelope.
 ModelReport doubleSlitEnvelope(const SingleSlitInput& in, const ReportContext& ctx = {});
 /// Third tab of the grating: resolving power R = mN, the Rayleigh separation and the free spectral range.

@@ -1,4 +1,5 @@
 #include "Components.h"
+#include <QAccessible>
 #include "ExpressionEvaluator.h"
 #include "Icons.h"
 #include "LanguageManager.h"
@@ -11,6 +12,8 @@
 #include "ui_ResultCard.h"
 #include "ui_UnitField.h"
 
+#include <algorithm>
+
 #include <QButtonGroup>
 #include <QDialog>
 #include <QEvent>
@@ -19,6 +22,9 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QShowEvent>
+#include <QSlider>
+#include <QScrollArea>
 #include <QLocale>
 #include <QTextBrowser>
 #include <QTimer>
@@ -59,6 +65,95 @@ QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& option
     return group;
 }
 
+QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, const QString& objectName) {
+    auto* toggle = new QToolButton;
+    toggle->setObjectName(objectName);
+    toggle->setText(title);
+    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    toggle->setArrowType(Qt::RightArrow);
+    toggle->setCheckable(true);
+    toggle->setCursor(Qt::PointingHandCursor);
+    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* body = new QWidget;
+    body->setLayout(contents);
+    body->hide();
+    parent->addWidget(toggle);
+    parent->addWidget(body);
+    QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
+        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        body->setVisible(expanded);
+    });
+    return body;
+}
+
+QToolButton* helpButton(QWidget* owner, const QString& title, const QString& html) {
+    auto* button = new QToolButton;
+    button->setText("?");
+    // Literal 24, matching the eleven call sites this replaced. Sizing it with
+    // ThemeManager::scaled(24) would be the modern convention (44 other uses), but that is a
+    // visible change at 125 %/150 % and belongs in its own commit, not inside a de-duplication
+    // that is meant to be provably behaviour-preserving.
+    button->setMinimumSize(24, 24);
+    button->setToolTip(title);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setAccessibleName(title);
+    QObject::connect(button, &QToolButton::clicked, owner, [owner, title, html] {
+        showHelpDialog(owner, title, html);
+    });
+    return button;
+}
+
+QPushButton* presetButton(const QString& label, const QString& tooltip, int minHeight,
+                         QSizePolicy::Policy verticalPolicy, int minWidth, bool handCursor) {
+    auto* b = new QPushButton(label);
+    b->setObjectName("presetBtn");                  // the interaction tests find presets by this
+    b->setToolTip(tooltip);
+    if (handCursor) b->setCursor(Qt::PointingHandCursor);
+    b->setMinimumHeight(minHeight);
+    if (minWidth >= 0) b->setMinimumWidth(minWidth);
+    b->setSizePolicy(QSizePolicy::Expanding, verticalPolicy);
+    return b;
+}
+
+void makePanelScrollable(Panel* panel, const QString& objectName) {
+    QWidget* body = panel->body()->parentWidget();
+    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
+    Q_ASSERT(body && panelLayout);
+    panelLayout->removeWidget(body);
+
+    auto* scroll = new QScrollArea(panel);
+    scroll->setObjectName(objectName);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(body);
+    panelLayout->addWidget(scroll, 1);
+}
+
+QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs) {
+    auto* root = new QWidget;
+    auto* layout = new QVBoxLayout(root);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(5);
+
+    auto* fields = new QVBoxLayout;
+    fields->setContentsMargins(12, 2, 0, 0);
+    fields->setSpacing(6);
+    auto* hint = new QLabel("Independent standard uncertainties; enter 0 when a value is treated as exact.");
+    hint->setObjectName("hint");
+    hint->setWordWrap(true);
+    fields->addWidget(hint);
+    for (const auto& [label, field] : inputs) {
+        field->setToolTip("Standard uncertainty (1σ). Enter 0 to treat this quantity as exact.");
+        fields->addWidget(labeled(label, field));
+    }
+    QWidget* editor = foldout(layout, "Measurement uncertainties · 1σ", fields, QStringLiteral("uncertaintyToggle"));
+    editor->setObjectName("uncertaintyInputs");
+    if (auto* toggle = root->findChild<QToolButton*>(QStringLiteral("uncertaintyToggle")))
+        toggle->setToolTip("Expand to enter independent 1σ measurement uncertainties. Leave at 0 to treat inputs as exact.");
+    return root;
+}
+
 QWidget* labeled(const QString& label, QWidget* field) {
     if (auto* unitField = qobject_cast<UnitField*>(field)) unitField->setPasteButtonVisible(false);
     field->setProperty("persistentStateKey", label);
@@ -71,7 +166,19 @@ QWidget* labeled(const QString& label, QWidget* field) {
     cap->setObjectName("fieldLabel");
     field->setAccessibleName(label);
     if (auto* unitField = qobject_cast<UnitField*>(field)) {
-        unitField->edit()->setAccessibleName(label);
+        // Caption and unit together, so the name is complete before the first apply() runs; setError()
+        // rebuilds it afterwards with the same composition. A field with no unit keeps the bare caption.
+        // Read from the edit, which is where the constructor put it - a QFrame-ancestor lookup would
+        // find nothing, because the property is set on the QLineEdit that actually receives focus.
+        const QString unit = unitField->edit()->property("accessibleUnitText").toString();
+        const QString spoken = unit.isEmpty() ? label : label + QStringLiteral(" · ") + unit;
+        unitField->edit()->setAccessibleName(spoken);
+        // The caption key travels with the edit, not only with the frame around it: the language walk
+        // visits the edit, and without a key there it would have to treat the composed name as a key
+        // of its own ("σ(λ) · nm"), which no source writes.
+        unitField->edit()->setProperty("accessibleNameSourceKey", label);
+        unitField->edit()->setProperty("accessibleUnitText", unit);
+        unitField->setLabel(label);
         cap->setBuddy(unitField->edit());
     } else {
         cap->setBuddy(field);
@@ -85,11 +192,26 @@ QWidget* labeled(const QString& label, QWidget* field) {
         auto* err = new QLabel;
         err->setObjectName("fieldError");
         err->setWordWrap(true);
+        // A label that merely appears is invisible to a screen reader: nothing announces a new
+        // StaticText. The message is also part of the field's accessible name (see
+        // UnitField::setError), and this event is the second half - it makes the platform announce
+        // the change at the moment it happens rather than only when the field is next focused.
+        err->setFocusPolicy(Qt::NoFocus);
         err->hide();
         l->addWidget(err);
         QObject::connect(unitField, &UnitField::errorTextChanged, err, [err](const QString& msg) {
             err->setText(msg);
             err->setVisible(!msg.isEmpty());
+            if (!msg.isEmpty()) {
+                // `Alert` is the event Qt offers for a change the user should be told about at the
+                // moment it happens, and it is the only one of the two that exists here: Qt 6.8 has no
+                // `QAccessible::Announcement` (it arrives in a later release), so asking for it does
+                // not compile against the version this project targets. The message is also part of
+                // the field's accessible name, so this does not replace reading on focus - it is the
+                // "it just happened" half.
+                QAccessibleEvent announced(err, QAccessible::Alert);
+                QAccessible::updateAccessibility(&announced);
+            }
         });
     }
     return w;
@@ -146,14 +268,26 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     m_edit->setMinimumWidth(100);
     m_unit = form.unitLabel;
     m_unit->setObjectName("unit");
+    LanguageManager::setVerbatim(m_unit);   // a unit is a symbol (nm, lines/cm, integer), never a sentence
     m_unit->setVisible(!unit.isEmpty());
     m_arrows = form.spinnerControls;
     m_pasteBtn = form.pasteButton;
     m_unit->setText(unit);
+    // The unit is drawn beside the box but was never spoken: the accessible name is the caption alone,
+    // so a screen reader read "σ(λ)" for a field measured in nm and the same words for one in µm. A
+    // sighted reader takes the unit from the label to the right; the spoken name has to carry it too, or
+    // the one number that matters most - the one with an uncertainty attached - is the ambiguous one.
+    // The symbol is kept untranslated in the member and on the widget: `labeled()` reads the property to
+    // build the name, and `setError()` rebuilds it from the member after a language walk.
+    m_unitText = unit;
+    m_edit->setProperty("accessibleUnitText", unit);
 
     m_edit->installEventFilter(this);
     installEventFilter(this);
     m_arrows->hide();
+    // uic does not reliably apply a "visible" property to a child, so hide it here; setSlider()
+    // shows it for the fields that have a range.
+    if (QSlider* track = findChild<QSlider*>(QStringLiteral("unitSlider"))) track->hide();
     m_pasteBtn->setCursor(Qt::PointingHandCursor);
     m_pasteBtn->setEnabled(false);
 
@@ -219,6 +353,7 @@ void UnitField::setValue(double v, int decimals) {
     QString text = QString::number(v, 'f', decimals);
     if (m_plus && v > 0) text.prepend('+');
     m_edit->setText(text);
+    syncSliderFromValue();
 }
 QString UnitField::text() const { return m_edit->text(); }
 void UnitField::setText(const QString& t) { m_edit->setText(t); }
@@ -238,6 +373,81 @@ void UnitField::setPasteButtonVisible(bool visible) {
     m_pasteBtn->setVisible(visible);
 }
 
+void UnitField::setSlider(double minimum, double maximum, double stepSize, int decimals) {
+    if (m_slider || !(stepSize > 0.0) || !(maximum > minimum)) return;   // once, and only for a real range
+    m_slider = findChild<QSlider*>(QStringLiteral("unitSlider"));
+    if (!m_slider) return;
+    m_sliderStep = stepSize;
+    m_decimals = std::max(m_decimals, decimals);   // the step is a floor on the precision shown
+    // The handle's number is the value divided by the step, so the slider's own range already
+    // carries the offset: a 380..780 nm field remembers the handle at 380, not at 0. A whole
+    // number of steps has to cover the range, or an end would be unreachable.
+    const int low = static_cast<int>(std::lround(minimum / stepSize));
+    const int high = static_cast<int>(std::lround(maximum / stepSize));
+    m_slider->setRange(low, std::max(low, high));
+    m_slider->setSingleStep(1);
+    m_slider->setPageStep(std::max(1, (high - low) / 20));
+    nameSlider();
+    m_slider->setVisible(true);
+    m_sliderReady = true;
+    // The value may already be set: setValue() ran before setSlider(), which is the other order
+    // pages tend to use. Adopt it rather than letting the handle snap to the middle of the range.
+    bool ok = false;
+    value(&ok);
+    if (ok) syncSliderFromValue();
+    else m_slider->setValue(0);
+
+    m_sliderEmitTimer = new QTimer(this);
+    m_sliderEmitTimer->setSingleShot(true);
+    m_sliderEmitTimer->setInterval(16);
+    // Trailing edge: only report if a value arrived while the window was open, so a single move
+    // does not produce a second, identical edit 16 ms later.
+    connect(m_sliderEmitTimer, &QTimer::timeout, this, [this] {
+        if (!m_sliderEmitPending) return;
+        m_sliderEmitPending = false;
+        emit edited();
+    });
+
+    connect(m_slider, &QSlider::valueChanged, this, [this](int ticks) { applySliderValue(ticks); });
+}
+
+void UnitField::showEvent(QShowEvent* event) {
+    QFrame::showEvent(event);
+    // bind() runs before the page sets a caption, so this is the last point at which the slider
+    // can be told what it controls before it is on screen.
+    nameSlider();
+}
+
+void UnitField::nameSlider() {
+    if (!m_slider) return;
+    const QString name = accessibleName();
+    m_slider->setAccessibleName(name.isEmpty() ? QStringLiteral("Value") : name);
+    m_slider->setToolTip(toolTip());
+}
+
+void UnitField::syncSliderFromValue() {
+    if (!m_slider || !m_sliderReady) return;
+    bool ok = false;
+    const double current = value(&ok);
+    if (!ok) return;                       // half-typed text: leave the handle where it is
+    const int ticks = static_cast<int>(std::lround(current / m_sliderStep));
+    if (m_slider->value() == ticks) return;
+    const QSignalBlocker blocker(m_slider);
+    m_slider->setValue(std::clamp(ticks, m_slider->minimum(), m_slider->maximum()));
+}
+
+void UnitField::applySliderValue(int ticks) {
+    // Dragging the handle is the same edit as typing: write the box, then tell the page. A drag
+    // produces a tick per pixel and pages recompute on edited(), so the signal is coalesced: the
+    // field reports immediately, then at most once per 16 ms, and a trailing timer delivers the
+    // final value so letting go of the handle is never lost.
+    const double v = ticks * m_sliderStep;
+    setValue(v, m_decimals);
+    if (m_sliderEmitTimer->isActive()) { m_sliderEmitPending = true; return; }
+    emit edited();
+    m_sliderEmitTimer->start();
+}
+
 void UnitField::step(int direction) {
     bool ok = false;
     const double v = value(&ok);
@@ -246,12 +456,48 @@ void UnitField::step(int direction) {
     emit edited();
 }
 
+void UnitField::setLabel(const QString& label) {
+    // Only remembered. `labeled()` has already set the accessible name, and re-setting it here would
+    // put the English key back after a language switch, because this is the untranslated caption.
+    m_label = label;
+}
+
 void UnitField::setError(bool on, const QString& message) {
     const bool changed = on != m_error;
     m_error = on;
     setProperty("error", on);
     m_shell->setProperty("error", on);
     if (changed) repolish();
+    // The colour and the caption under the field are the sighted signal; this is the spoken one. A
+    // screen reader announces the accessible name and nothing else about the box, so without the
+    // message here an invalid field sounds exactly like a valid one - and the red border is no help
+    // to a colour-blind reader either.
+    //
+    // The caption comes from `accessibleNameSourceKey`, which `labeled()` sets once and the language
+    // walk leaves alone. Reading the current accessible name instead would work only until the first
+    // error: it would then already hold "caption · message" and the next error would append to that.
+    const QString source = property("accessibleNameSourceKey").toString();
+    const QString caption = !m_label.isEmpty() ? m_label
+                            : !source.isEmpty() ? source
+                            : m_edit->accessibleName();
+    // Both halves go through the language walk's memory rather than `text()` on the caption alone.
+    // The caption is handed over as the key it was written as, which is what `text()` expects, and
+    // the reason is already translated by the caller. Composing from a bare `text(caption)` would
+    // put the English caption back under Arabic whenever an error cleared.
+    // `m_edit`, not `this`: the walk visits every widget, and the properties it remembers a name by
+    // live on the widget whose name it wrote, which is the QLineEdit - not the frame around it.
+    const auto& language = LanguageManager::instance();
+    const QString spokenCaption = language.accessibleText(m_edit, caption);
+    // The unit, spoken: the caption is only half of what the box means. "σ(λ)" alone does not say
+    // whether the number typed into it is nanometres or micrometres, and that caption is exactly the
+    // one every experiment now shows. `accessibleUnitText` is the untranslated symbol set once by the
+    // constructor; it is not a sentence key, so it is placed rather than looked up.
+    const QString unit = m_unitText;
+    const QString spokenCaptionWithUnit = unit.isEmpty() ? spokenCaption
+                                                         : spokenCaption + QStringLiteral(" · ") + unit;
+    const QString spoken = on && !message.isEmpty() ? spokenCaptionWithUnit + QStringLiteral(" · ") + message
+                                                    : spokenCaptionWithUnit;
+    m_edit->setAccessibleName(spoken);
     emit errorTextChanged(on ? message : QString());
 }
 
@@ -291,7 +537,7 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
         setObjectName(QStringLiteral("modeTabs_%1").arg(stateId));
     }
     setAccessibleName(labels.join(QStringLiteral(" / ")));
-    setProperty("accessibleNameSourceKey", accessibleName());
+    setProperty("accessibleNameParts", labels);   // the language walk translates the tabs one by one
     Ui::ModeTabs form;
     form.setupUi(this);
     auto* l = form.tabsLayout;
@@ -390,8 +636,9 @@ void RegisterView::setRegister(const LcdRegister& reg) {
         label->setTextFormat(Qt::PlainText);
     };
 
+    auto& language = LanguageManager::instance();
     auto* top = new QHBoxLayout;
-    auto* title = new QLabel(displayResultTitle(reg.title));
+    auto* title = new QLabel(language.text(displayResultTitle(reg.title)));
     title->setObjectName("regTitle");
     title->setWordWrap(true);
     title->setMinimumWidth(0);
@@ -409,7 +656,7 @@ void RegisterView::setRegister(const LcdRegister& reg) {
     // Lead with the answer: the calculation trail stays available, but no longer competes
     // visually with the result when the Results panel first opens.
     if (!reg.resultLabel.empty()) {
-        auto* caption = new QLabel(QString::fromStdString(reg.resultLabel));
+        auto* caption = new QLabel(language.text(QString::fromStdString(reg.resultLabel)));
         caption->setObjectName("regCaption");
         prepareText(caption);
         m_layout->addWidget(caption);
@@ -429,20 +676,20 @@ void RegisterView::setRegister(const LcdRegister& reg) {
     detailLayout->setContentsMargins(0, 2, 0, 0);
     detailLayout->setSpacing(2);
     for (const std::string& line : reg.lines) {
-        auto* label = new QLabel(QString::fromStdString(line));
+        auto* label = new QLabel(language.text(QString::fromStdString(line)));
         label->setObjectName("regLine");
         prepareText(label);
         detailLayout->addWidget(label);
     }
     for (const std::string& line : reg.extraLines) {
-        auto* label = new QLabel(QString::fromStdString(line));
+        auto* label = new QLabel(language.text(QString::fromStdString(line)));
         label->setObjectName("regExtra");
         prepareText(label);
         detailLayout->addWidget(label);
     }
     constexpr auto defaultFooter = "MEM: 01        PREC: 4 DP";
     if (!reg.footer.empty() && reg.footer != defaultFooter) {
-        auto* footer = new QLabel(QString::fromStdString(reg.footer));
+        auto* footer = new QLabel(language.text(QString::fromStdString(reg.footer)));
         footer->setObjectName("regFoot");
         prepareText(footer);
         detailLayout->addWidget(footer);
@@ -500,16 +747,17 @@ ResultCard::ResultCard(QWidget* parent) : QFrame(parent) {
 }
 
 void ResultCard::setRegister(const LcdRegister& result) {
-    m_title->setText(displayResultTitle(result.title));
-    m_caption->setText(QString::fromStdString(result.resultLabel));
+    auto& language = LanguageManager::instance();
+    m_title->setText(language.text(displayResultTitle(result.title)));
+    m_caption->setText(language.text(QString::fromStdString(result.resultLabel)));
     m_value->setText(QString::fromStdString(result.resultValue));
     m_value->setVisible(!result.resultValue.empty());
     QStringList details;
-    for (const auto& line : result.lines) details << QString::fromStdString(line);
-    for (const auto& line : result.extraLines) details << QString::fromStdString(line);
+    for (const auto& line : result.lines) details << language.text(QString::fromStdString(line));
+    for (const auto& line : result.extraLines) details << language.text(QString::fromStdString(line));
     constexpr auto defaultFooter = "MEM: 01        PREC: 4 DP";
     if (!result.footer.empty() && result.footer != defaultFooter)
-        details << QString::fromStdString(result.footer);
+        details << language.text(QString::fromStdString(result.footer));
     m_details->setText(details.join(QLatin1Char('\n')));
     m_caption->setVisible(!result.resultLabel.empty());
     const bool hasDetails = !details.isEmpty();
@@ -550,7 +798,9 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
     const Key rows[7][8] = {
         {{"sin", "sin(", "calcScientific"}, {"cos", "cos(", "calcScientific"}, {"tan", "tan(", "calcScientific"},
          {"sec", "sec(", "calcScientific"}, {"csc", "csc(", "calcScientific"}, {"cot", "cot(", "calcScientific"},
-         {"asin", "asin(", "calcScientific"}, {"acos", "acos(", "calcScientific"}},
+         // The key reads sin⁻¹ / cos⁻¹ (the notation the course uses); it still types asin( / acos(,
+         // which is what the expression parser accepts.
+         {"sin⁻¹", "asin(", "calcScientific"}, {"cos⁻¹", "acos(", "calcScientific"}},
         {{"atan", "atan(", "calcScientific"}, {"√", "sqrt(", "calcScientific"}, {"abs", "abs(", "calcScientific"},
          {"ln", "ln(", "calcScientific"}, {"log", "log(", "calcScientific"}, {"sinh", "sinh(", "calcScientific"},
          {"cosh", "cosh(", "calcScientific"}, {"tanh", "tanh(", "calcScientific"}},
@@ -579,6 +829,11 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
             b->setObjectName(k.kind);
             b->setMaximumHeight(36);
             b->setCursor(Qt::PointingHandCursor);
+            // The label comes from this table, not from the Designer file. The .ui is hand-kept and
+            // only exists so the grid geometry can be edited visually; letting it own the text let
+            // the two drift, and the keypad kept reading asin/acos after the notation changed here.
+            b->setText(k.label);
+            LanguageManager::setVerbatim(b);   // digits, symbols and function names are typed as they are
             const QString label = k.label, text = k.insert;
             connect(b, &QPushButton::clicked, this, [this, label, text] {
                 if (label == "DEL") emit backspace();
@@ -590,16 +845,43 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
     }
 }
 
+namespace {
+/// The help body is HTML, which the language walk never visits, so it is translated here. Only the
+/// text between two tags is looked up — never a tag or an attribute value — so the markup stays as
+/// written and the word-level fallback never sees a tag name. "<b>d:</b> slit separation…" splits
+/// into the label "d:" and the sentence after the tag, and each is a catalog key of its own.
+QString translatedHtml(const QString& html) {
+    auto& language = LanguageManager::instance();
+    QString out;
+    qsizetype pos = 0;
+    while (pos < html.size()) {
+        const qsizetype tag = html.indexOf(QLatin1Char('<'), pos);
+        const qsizetype textEnd = tag < 0 ? html.size() : tag;
+        const QString run = html.mid(pos, textEnd - pos);
+        // Only the text between tags is rewritten: a tag or an attribute may legitimately spell
+        // asin( too, and rewriting it there would corrupt the markup.
+        out += run.trimmed().isEmpty() ? run : LanguageManager::inverseNotation(language.text(run));
+        if (tag < 0) break;
+        const qsizetype end = html.indexOf(QLatin1Char('>'), tag);
+        if (end < 0) { out += html.mid(tag); break; }
+        out += html.mid(tag, end - tag + 1);
+        pos = end + 1;
+    }
+    return out;
+}
+} // namespace
+
 void showHelpDialog(QWidget* parent, const QString& title, const QString& html) {
+    auto& language = LanguageManager::instance();
     auto* dlg = new QDialog(parent);
-    dlg->setWindowTitle(title);
+    dlg->setWindowTitle(language.text(title));
     dlg->setMinimumSize(520, 400);
     auto* lay = new QVBoxLayout(dlg);
     auto* browser = new QTextBrowser;
     browser->setOpenExternalLinks(false);
-    browser->setHtml(html);
+    browser->setHtml(translatedHtml(html));
     lay->addWidget(browser, 1);
-    auto* btn = new QPushButton("Got it");
+    auto* btn = new QPushButton(language.text("Got it"));
     btn->setObjectName("primary");
     btn->setDefault(true);
     QObject::connect(btn, &QPushButton::clicked, dlg, &QDialog::accept);

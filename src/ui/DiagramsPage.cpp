@@ -1,4 +1,6 @@
+#include "Busy.h"
 #include "DiagramsPage.h"
+#include "LanguageManager.h"
 #include "LatexRenderer.h"
 #include "SvgDiagramView.h"
 #include "ui_DiagramsPage.h"
@@ -89,11 +91,6 @@ const QList<DiagramInfo>& diagrams() {
             {"Thick Lens & Spherical Aberration", ":/diagrams/thick_lens.svg",
              "A thick lens has separated principal planes. Marginal and paraxial rays may focus at different points, producing spherical aberration.",
              {"\\frac{1}{f}=(n-1)\\left(\\frac{1}{R_1}-\\frac{1}{R_2}+\\frac{(n-1)d}{nR_1R_2}\\right)"}}
-        }},
-        {"Photometry & Inverse-Square Law", {
-            {"Point Source and Detector", ":/diagrams/photometry.svg",
-             "A point source illuminates a detector. Illuminance falls with the square of range and with the cosine of the incidence angle; ambient light is added separately.",
-             {"E_s=\\frac{I\\cos\\theta}{r^2}", "E=E_s+E_a", "E_s(2r)=\\frac{E_s(r)}{4}"}}
         }}
     };
     return list;
@@ -112,6 +109,7 @@ DiagramsPage::DiagramsPage(QWidget* parent) : QWidget(parent) {
     m_view = new SvgDiagramView(this);
     form.diagramViewLayout->addWidget(m_view);
 
+    // The items keep the English title; the language walk translates them and remembers the source.
     for (const auto& d : diagrams()) m_list->addItem(d.title);
     connect(form.exportDiagramButton, &QPushButton::clicked, this, &DiagramsPage::exportPng);
 
@@ -126,6 +124,8 @@ void DiagramsPage::showDiagram(int row) {
     const DiagramInfo& d = diagrams()[row];
     const QSignalBlocker blocker(m_viewSelector);
     m_viewSelector->clear();
+    // The items keep the English title: the language walk translates them and remembers the source,
+    // so the index that currentIndexChanged reports stays the index into d.views.
     for (const auto& view : d.views) m_viewSelector->addItem(view.title);
     m_viewSelector->setVisible(d.views.size() > 1);
     showDiagramView(0);
@@ -137,8 +137,11 @@ void DiagramsPage::showDiagramView(int index) {
     if (index < 0 || index >= d.views.size()) return;
     const DiagramViewInfo& view = d.views[index];
     m_view->load(view.resource);
-    m_title->setText(view.title);
-    m_caption->setText(view.caption);
+    // The heading and the caption are plain labels that are rewritten whenever the gallery moves,
+    // so each is looked up at the point of display instead of being stored translated.
+    auto& language = LanguageManager::instance();
+    m_title->setText(language.text(view.title));
+    m_caption->setText(language.text(view.caption));
 
     auto* layout = qobject_cast<QHBoxLayout*>(m_equations->layout());
     while (QLayoutItem* item = layout->takeAt(0)) {
@@ -159,8 +162,14 @@ void DiagramsPage::exportPng() {
     const QString name = m_title->text().toLower().replace(" ", "_").replace("&", "and");
     const QString file = QFileDialog::getSaveFileName(this, "Export diagram", name + ".png", "PNG image (*.png)");
     if (file.isEmpty()) return;
-    if (!m_view->exportPng(file, 2400))
-        QMessageBox::warning(this, "Export", QString(" ") + file);
+    const Busy busy(findChild<QPushButton*>(QStringLiteral("exportDiagramButton")));
+    // Rendering a 2400 px diagram takes long enough that an unresponsive window looks like a crash.
+    if (!m_view->exportPng(file, 2400)) {
+        // The message is the path the student chose: the language walk must not rewrite a word in it.
+        QMessageBox box(QMessageBox::Warning, "Export", QString(" ") + file, QMessageBox::Ok, this);
+        if (auto* label = box.findChild<QLabel*>(QStringLiteral("qt_msgbox_label"))) LanguageManager::setUserContent(label);
+        box.exec();
+    }
 }
 
 } // namespace phy104
