@@ -20,9 +20,10 @@ quietly.
 | Long writes | every path that blocks the GUI thread: export, diagram render, diagnostic report, user-data backup | `tests/test_interaction.cpp` |
 | Result reading, notes, export preview | read end to end at 1280×720 in both directions, with and without a mouse | `tests/test_interaction.cpp` |
 
-The last full run of `build` on this branch — Linux Qt 6 + ctest, Linux ASan + UBSan, Windows MSVC +
-ctest, and the core suite without Qt — is green for all four jobs, including the 57-screen screenshot
-comparison against a baseline re-rendered on the runner for the new text colours.
+The latest full `build` workflow on this branch passed the Linux Qt 6 test suite, Linux ASan + UBSan,
+Windows MSVC + ctest, and the core g++ tests. The Linux screenshot comparison failed: 41 of the 59
+screenshots differ from the tracked baseline. Review the generated images before refreshing the
+baselines; visual sign-off remains open.
 
 ## What was wrong, and what changed
 
