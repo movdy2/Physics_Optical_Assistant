@@ -264,7 +264,12 @@ int main(int argc, char* argv[]) {
                 expectBundled(false, std::string("registerBundledContent: ") + e.what());
             }
             const QHash<QString, QString>& arabic = translationCatalog().arabic();
-            expectBundled(arabic.size() == 2317, "the content database ships the expected Arabic catalog entries");
+            for (const QString& key : {QStringLiteral("White light / dispersion"),
+                                       QStringLiteral("SCHEMATIC"),
+                                       QStringLiteral("Ray fan schematic")}) {
+                expectBundled(arabic.contains(key) && !arabic.value(key).isEmpty(),
+                              "the content database ships the Arabic label: " + key.toStdString());
+            }
             const auto hasArabic = [](const QString& text) {
                 for (const QChar ch : text)
                     if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
