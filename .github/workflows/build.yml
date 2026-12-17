@@ -210,8 +210,8 @@ jobs:
             build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
             libgl1-mesa-dev libegl1-mesa-dev
 
-      # This is the slowest job in the matrix at twenty-six minutes, and almost all of it is compiling
-      # instrumented objects that only change when their own translation unit does. ccache keys on the
+      # This is the slowest job in the matrix at roughly half an hour; on a cold cache most of it is
+      # compiling instrumented objects that only change when their own translation unit does. ccache keys on the
       # preprocessed source, so it is safe with the sanitizer flags - a change to them is a miss,
       # which is what should happen.
       - name: Restore compiler cache
@@ -538,8 +538,6 @@ jobs:
 
       - name: Write the baseline and push it
         run: |
-          # Temporary PR #296 review path: never write any branch except this session's branch.
-          test "$GITHUB_REF_NAME" = "arena/e308cf19-physics-optical-assistant"
           lua5.4 tools/compare_screenshots.lua --update build/screenshots
           # porcelain, not `git diff`: a baseline written for the first time is untracked, and
           # `git diff` reports no change for untracked files — which silently skipped the push.
@@ -549,7 +547,8 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --force-create screenshot-baseline
           git add tests/screenshots/baseline
           git commit -m "Render the screenshot baseline on the runner"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-          echo "::notice title=baseline::pushed runner-rendered captures back to the active PR branch"
+          git push --force origin screenshot-baseline
+          echo "::notice title=baseline::pushed to the screenshot-baseline branch — open a pull request from it"

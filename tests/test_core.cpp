@@ -136,6 +136,13 @@ int main() {
         result = SR::analyse(in);
         CHECK(result.status == SR::Status::OutOfRange);
         CHECK(std::isfinite(result.power) && std::isfinite(result.imageDistance) && std::isfinite(result.magnification));
+        // MSVC evaluates long double as double: na / nb underflows even though m does not.
+        in = {1e-200, 1e200, 1e200, 1.0};
+        result = SR::analyse(in);
+        CHECK(result.status == SR::Status::Image);
+        CHECK(near(result.power, 1.0, 1e-12));
+        CHECK(near(result.imageDistance / 1e200, 1.0, 1e-12));
+        CHECK(near(result.magnification / -1e-200, 1.0, 1e-12));
 
         in = {};
         const Report good = ExperimentReports::sphericalRefraction(in);

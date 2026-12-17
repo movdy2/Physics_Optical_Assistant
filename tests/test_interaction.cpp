@@ -2296,14 +2296,19 @@ private slots:
         QVERIFY(labels[2]->isVisibleTo(status) && separators[1]->isVisibleTo(status));
         QCOMPARE(brandMeta->text(), LanguageManager::instance().text(QStringLiteral("COMPUTATIONAL OPTICS / v%1")).arg(version));
         QVERIFY(brandMeta->text().contains(version) && !brandMeta->text().contains(QStringLiteral("%1")));
+
+        // Keep the Arabic pass on spherical too: one round trip covers both page-specific statuses
+        // and the release metadata without another whole-window language application.
+        goTo(m_app->sphericalRefraction);
+        QCOMPARE(labels[1]->text(), LanguageManager::instance().text(QStringLiteral("Real image")) +
+                 QStringLiteral(" · ") + LanguageManager::instance().text(QStringLiteral("Paraxial approximation")));
+        QVERIFY(labels[2]->text().isEmpty());
+        QVERIFY(!labels[2]->isVisibleTo(status) && !separators[1]->isVisibleTo(status));
         toggleLanguage();
         QCOMPARE(brandMeta->text(), QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(version));
-
-        goTo(m_app->sphericalRefraction);
         QCOMPARE(labels[1]->text(), QStringLiteral("Real image · Paraxial approximation"));
         QVERIFY(labels[2]->text().isEmpty());
         QVERIFY(!labels[2]->isVisibleTo(status) && !separators[1]->isVisibleTo(status));
-
         auto* object = m_app->sphericalRefraction->findChild<UnitField*>(QStringLiteral("s"));
         QVERIFY(object);
         typeInto(object, QStringLiteral("0.18"));
