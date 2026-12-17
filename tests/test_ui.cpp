@@ -23,6 +23,7 @@
 #include <QFile>
 #include <QFontDatabase>
 #include <QHash>
+#include <QImage>
 #include <QEventLoop>
 #include <QRegularExpression>
 #include <QSlider>
@@ -466,6 +467,22 @@ int main(int argc, char** argv) {
         SvgDiagramView view;
         check(view.load(":/diagrams/" + file), "setup SVG renders: " + file);
     }
+    {
+        const QByteArray svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\" viewBox=\"0 0 200 100\">"
+                               "<text x=\"10\" y=\"20\" font-family=\"Serif\">x</text></svg>";
+        const QByteArray themed = SvgDiagramView::applyTheme(svg);
+        check(!themed.contains("font-family=\"Serif\""), "SVG uses the application font rather than its source font");
+        QTemporaryDir directory;
+        const QString svgPath = directory.filePath("ratio.svg");
+        const QString pngPath = directory.filePath("ratio.png");
+        QFile source(svgPath);
+        const bool saved = source.open(QIODevice::WriteOnly) && source.write(svg) == svg.size();
+        source.close();
+        SvgDiagramView view;
+        const bool exported = saved && view.load(svgPath) && view.exportPng(pngPath, 400);
+        check(exported, "SVG with differing intrinsic size and viewBox exports");
+        if (exported) check(QImage(pngPath).size() == QSize(400, 200), "SVG export follows the viewBox aspect ratio");
+    }
     ThemeManager::loadFonts();
     check(QFontDatabase::families().contains("Inter") && QFontDatabase::families().contains("JetBrains Mono"), "bundled fonts Inter + JetBrains Mono load");
     QFontDatabase fontDatabase;
@@ -488,6 +505,8 @@ int main(int argc, char** argv) {
         check(conv("r = √(mλR)").contains("\\sqrt{") && conv("a × b ≈ 30°").contains("\\times") && conv("a × b ≈ 30°").contains("^{\\circ}"), "roots and symbols");
         check(conv("\\frac{a}{b}") == "\\frac{a}{b}", "LaTeX input is left unchanged");
         check(conv("asin(x)").contains("\\arcsin"), "asin becomes arcsin");
+        check(LatexRenderer::validate(QStringLiteral("2.998\\times 10^{8}\\mathrm{m/s}")),
+              "scientific notation with a compound unit renders in Study Hub");
         for (const char* f : {"n₁ sin θ₁ = n₂ sin θ₂", "θc = asin(n₂ / n₁)", "1/f = 1/dₒ + 1/dᵢ", "m = -dᵢ/dₒ = hᵢ/hₒ", "δ = i₁ + i₂ - A", "n = sin[(A+δmin)/2] / sin(A/2)", "β = λL/d  ·  yₘ = mλL/d", "I/I₀ = cos²(πdy/λL)", "s' > 0: real image", "|m| > 1"}) {
             QString err;
             check(LatexRenderer::validate(conv(f), &err), QString("reference formula renders: ") + f + " -> " + conv(f) + " " + err);

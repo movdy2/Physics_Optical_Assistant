@@ -388,7 +388,12 @@ void TirCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, O + unit(QPointF(0, -1) + refl) * 78, QString::number(m_in.theta1, 'g', 5) + "°", t.text, 10, Qt::AlignHCenter);
 
     if (res.totalInternalReflection) {
-        text(p, O + QPointF(24, 74), "No propagating transmitted ray", t.text, 10);
+        // Keep the explanation inside narrow canvases instead of clipping it at the right edge.
+        p.setFont(monoFont(10));
+        p.setPen(onCanvas(t.text));
+        const QRectF message(a.left() + 14, O.y() + 60, std::max(1.0, a.width() - 28), 32);
+        p.drawText(message, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
+                   LanguageManager::instance().text("No propagating transmitted ray"));
     } else {
         const double t2 = res.refractedDeg * kDeg;
         const QPointF rd(std::sin(t2), std::cos(t2));
@@ -403,7 +408,8 @@ void TirCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     legendItem(p, QPointF(14, ly), "Incident", t.amber);
     legendItem(p, QPointF(14 + 90, ly), "Reflected", t.text);
     legendItem(p, QPointF(14 + 190, ly), "Normal", t.dim, true);
-    text(p, QPointF(14 + 270, ly), "/   angles from normal", t.muted, 10);
+    // The page already states that angles are measured from the normal. Repeating that
+    // sentence after the legend clipped it on the normal-width experiment panel.
 }
 
 // ============================================================================ thin lens
@@ -905,14 +911,21 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(gx + 6, plate.top() - gap / 2), "t(r)", t.muted, 10);
 
     // ring pattern: m(r) = (r/r₁)², I = sin²(π m) reflected (dark centre) / cos²(π m) transmitted (bright centre)
-    const int size = static_cast<int>(std::min(220.0, a.height() * 0.52));
+    const int size = std::max(1, static_cast<int>(std::min(220.0, a.height() * 0.52)));
     const double rs = 0.82 * (size / 2.0) / std::sqrt(std::max(1.0, order));
     // The rings take the colour of the light being used, so changing the wavelength changes both the spacing and
     // the hue -- a 750 nm laser is red, a 380 nm one violet, as on a real bench.
-    const QImage img = fringeImage(size, spectralInk(m_in.lambdaNm), [rs, transmitted](double dx, double dy) {
-        const double mm = (dx * dx + dy * dy) / (rs * rs);
+    // Render the continuous intensity pattern at the screen's physical resolution rather
+    // than enlarging a logical-pixel image on high-DPI displays. The SVG guide uses vector
+    // circles separately; this simulation retains its continuous interference intensity.
+    const qreal dpr = std::clamp(devicePixelRatioF(), 1.0, 3.0);
+    const int physicalSize = std::max(1, qRound(size * dpr));
+    const double physicalRs = rs * (double(physicalSize) / size);
+    QImage img = fringeImage(physicalSize, spectralInk(m_in.lambdaNm), [physicalRs, transmitted](double dx, double dy) {
+        const double mm = (dx * dx + dy * dy) / (physicalRs * physicalRs);
         return transmitted ? std::pow(std::cos(std::numbers::pi * mm), 2) : std::pow(std::sin(std::numbers::pi * mm), 2);
     });
+    img.setDevicePixelRatio(double(physicalSize) / size);
     const QPointF c(a.right() - size / 2.0 - 40, a.bottom() - size / 2.0 - 28);
     p.drawImage(QPointF(c.x() - size / 2.0, c.y() - size / 2.0), img);
     p.setPen(QPen(t.amber, 1.2)); p.setBrush(Qt::NoBrush);
@@ -1229,7 +1242,7 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     } else {
         text(p, QPointF(g.x() + 40, g.y() - 50), "θₘ: no real angle", t.muted, 9);
     }
-    text(p, QPointF(a.center().x(), g.y() + 108), "Ray fan schematic · not to scale", t.muted, 10, Qt::AlignHCenter);
+    text(p, QPointF(a.center().x(), g.y() + 108), "Ray fan schematic", t.muted, 10, Qt::AlignHCenter);
     // angular screen: one sharp bar per allowed order
     const double by = a.bottom() - 70, bw = a.width() - 120, bx = a.left() + 60;
     text(p, QPointF(14, by - 26), "ANGULAR SCREEN · SHARP ALLOWED ORDERS", t.amber, 10);
