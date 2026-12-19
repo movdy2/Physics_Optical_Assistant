@@ -28,6 +28,8 @@ function Invoke-PackagedSmoke([string] $Executable, [string] $PackageRoot, [stri
     $oldPlatformPluginPath = $env:QT_QPA_PLATFORM_PLUGIN_PATH
     $oldPluginPath = $env:QT_PLUGIN_PATH
     $oldFatalWarnings = $env:QT_FATAL_WARNINGS
+    $oldLoggingToConsole = $env:QT_LOGGING_TO_CONSOLE
+    $oldDebugPlugins = $env:QT_DEBUG_PLUGINS
     try {
         # Run from the extracted/installed folder, without C:/Qt on PATH. This makes a missing
         # deployed DLL or plugin fail instead of being silently borrowed from the build machine.
@@ -35,15 +37,39 @@ function Invoke-PackagedSmoke([string] $Executable, [string] $PackageRoot, [stri
         $env:QT_QPA_PLATFORM = "offscreen"
         $env:QT_QPA_PLATFORM_PLUGIN_PATH = Join-Path $PackageRoot "platforms"
         $env:QT_FATAL_WARNINGS = "1" # Qt warnings fail the app smoke instead of disappearing in captured stderr.
+        $env:QT_LOGGING_TO_CONSOLE = "1" # GUI-subsystem apps otherwise send Qt diagnostics only to the debugger on Windows.
+        $env:QT_DEBUG_PLUGINS = "1" # Include plugin discovery and load failures in the captured stderr.
         Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
 
-        $log = Join-Path $screenshotDir "launch.log"
-        & $Executable --screenshots $screenshotDir 2>&1 | Tee-Object -FilePath $log
-        $exitCode = $LASTEXITCODE
+        $stdoutLog = Join-Path $screenshotDir "launch.stdout.log"
+        $stderrLog = Join-Path $screenshotDir "launch.stderr.log"
+        $launchStarted = Get-Date
+        $process = Start-Process -FilePath $Executable `
+            -ArgumentList @("--screenshots", $screenshotDir) `
+            -WorkingDirectory $PackageRoot `
+            -Wait -PassThru -NoNewWindow `
+            -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
+        $exitCode = $process.ExitCode
         if ($exitCode -ne 0) {
-            $tail = (Get-Content -LiteralPath $log -Tail 20 -ErrorAction SilentlyContinue) -join " | "
+            $outputTail = @()
+            foreach ($stream in @(@{ Name = "stdout"; Path = $stdoutLog }, @{ Name = "stderr"; Path = $stderrLog })) {
+                $lines = @(Get-Content -LiteralPath $stream.Path -Tail 20 -ErrorAction SilentlyContinue)
+                if ($lines.Count -eq 0) { $lines = @("<empty>") }
+                $outputTail += "$($stream.Name): $($lines -join ' | ')"
+            }
+            $tail = $outputTail -join " | "
             if ($tail.Length -gt 3000) { $tail = $tail.Substring($tail.Length - 3000) }
-            throw "$Label application exited with code $exitCode; see $log. Output tail: $tail"
+
+            # Windows Error Reporting often records the faulting module even when the GUI process
+            # exits without writing to stdout or stderr (for example, on a native runtime failure).
+            $faults = @(Get-WinEvent -FilterHashtable @{
+                LogName = "Application"; Id = @(1000, 1001); StartTime = $launchStarted
+            } -MaxEvents 20 -ErrorAction SilentlyContinue |
+                Where-Object { $_.Message -match [regex]::Escape([IO.Path]::GetFileName($Executable)) } |
+                Select-Object -First 2 -ExpandProperty Message)
+            $faultDetails = ($faults -join " | ")
+            if ($faultDetails.Length -gt 3000) { $faultDetails = $faultDetails.Substring($faultDetails.Length - 3000) }
+            throw "$Label application exited with code $exitCode; logs: $stdoutLog and $stderrLog. Output tail: $tail. Windows application events: $faultDetails"
         }
         Assert-Path (Join-Path $screenshotDir "dashboard_arabic.png") "$Label Arabic dashboard screenshot"
     }
@@ -56,6 +82,16 @@ function Invoke-PackagedSmoke([string] $Executable, [string] $PackageRoot, [stri
             Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
         } else {
             $env:QT_PLUGIN_PATH = $oldPluginPath
+        }
+        if ($null -eq $oldLoggingToConsole) {
+            Remove-Item Env:QT_LOGGING_TO_CONSOLE -ErrorAction SilentlyContinue
+        } else {
+            $env:QT_LOGGING_TO_CONSOLE = $oldLoggingToConsole
+        }
+        if ($null -eq $oldDebugPlugins) {
+            Remove-Item Env:QT_DEBUG_PLUGINS -ErrorAction SilentlyContinue
+        } else {
+            $env:QT_DEBUG_PLUGINS = $oldDebugPlugins
         }
     }
 }
