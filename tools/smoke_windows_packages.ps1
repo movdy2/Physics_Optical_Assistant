@@ -56,40 +56,47 @@ function Invoke-PackagedSmoke([string] $Executable, [string] $PackageRoot, [stri
     }
 }
 
-$installer = (Resolve-Path -LiteralPath $InstallerPath).Path
-$portableArchive = (Resolve-Path -LiteralPath $PortableZipPath).Path
-$installDir = Join-Path $env:RUNNER_TEMP "phy104-installed"
-$portableDir = Join-Path $env:RUNNER_TEMP "phy104-portable"
+try {
+    $installer = (Resolve-Path -LiteralPath $InstallerPath).Path
+    $portableArchive = (Resolve-Path -LiteralPath $PortableZipPath).Path
+    $installDir = Join-Path $env:RUNNER_TEMP "phy104-installed"
+    $portableDir = Join-Path $env:RUNNER_TEMP "phy104-portable"
 
-# NSIS supports a silent install into a test-only directory; /D must remain the final argument.
-if (Test-Path -LiteralPath $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
-$install = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru -NoNewWindow
-if ($install.ExitCode -ne 0) { throw "Windows installer exited with code $($install.ExitCode)" }
-$installedExe = Join-Path $installDir $application
-Invoke-PackagedSmoke $installedExe $installDir "installer"
+    # NSIS supports a silent install into a test-only directory; /D must remain the final argument.
+    if (Test-Path -LiteralPath $installDir) { Remove-Item -LiteralPath $installDir -Recurse -Force }
+    $install = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru -NoNewWindow
+    if ($install.ExitCode -ne 0) { throw "Windows installer exited with code $($install.ExitCode)" }
+    $installedExe = Join-Path $installDir $application
+    Invoke-PackagedSmoke $installedExe $installDir "installer"
 
-# Reinstall over the same version to exercise the installer's overwrite/repair path without
-# modifying a release tag or requiring a second historical binary.
-$upgrade = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru -NoNewWindow
-if ($upgrade.ExitCode -ne 0) { throw "Windows installer re-run exited with code $($upgrade.ExitCode)" }
-Invoke-PackagedSmoke $installedExe $installDir "installer-reinstall"
+    # Reinstall over the same version to exercise the installer's overwrite/repair path without
+    # modifying a release tag or requiring a second historical binary.
+    $upgrade = Start-Process -FilePath $installer -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru -NoNewWindow
+    if ($upgrade.ExitCode -ne 0) { throw "Windows installer re-run exited with code $($upgrade.ExitCode)" }
+    Invoke-PackagedSmoke $installedExe $installDir "installer-reinstall"
 
-$uninstaller = Join-Path $installDir "Uninstall.exe"
-Assert-Path $uninstaller "uninstaller"
-$remove = Start-Process -FilePath $uninstaller -ArgumentList @("/S") -Wait -PassThru -NoNewWindow
-if ($remove.ExitCode -ne 0) { throw "Windows uninstaller exited with code $($remove.ExitCode)" }
-if (Test-Path -LiteralPath $installDir) { throw "Uninstaller left its installation directory behind: $installDir" }
-if (Test-Path -LiteralPath "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PHY104OpticalAssistant") {
-    throw "Uninstaller left the application registry entry behind"
+    $uninstaller = Join-Path $installDir "Uninstall.exe"
+    Assert-Path $uninstaller "uninstaller"
+    $remove = Start-Process -FilePath $uninstaller -ArgumentList @("/S") -Wait -PassThru -NoNewWindow
+    if ($remove.ExitCode -ne 0) { throw "Windows uninstaller exited with code $($remove.ExitCode)" }
+    if (Test-Path -LiteralPath $installDir) { throw "Uninstaller left its installation directory behind: $installDir" }
+    if (Test-Path -LiteralPath "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PHY104OpticalAssistant") {
+        throw "Uninstaller left the application registry entry behind"
+    }
+    $startMenuShortcut = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\PHY104 Optical Assistant\PHY104 Optical Assistant.lnk"
+    $desktopShortcut = Join-Path $env:PUBLIC "Desktop\PHY104 Optical Assistant.lnk"
+    if (Test-Path -LiteralPath $startMenuShortcut) { throw "Uninstaller left the Start Menu shortcut behind" }
+    if (Test-Path -LiteralPath $desktopShortcut) { throw "Uninstaller left the desktop shortcut behind" }
+
+    if (Test-Path -LiteralPath $portableDir) { Remove-Item -LiteralPath $portableDir -Recurse -Force }
+    Expand-Archive -LiteralPath $portableArchive -DestinationPath $portableDir -Force
+    $portableExe = Join-Path $portableDir $application
+    Invoke-PackagedSmoke $portableExe $portableDir "portable"
+
+    Write-Host "Windows installer (including reinstall/uninstall) and portable ZIP passed packaged launch smoke tests."
+} catch {
+    $details = "$($_.Exception.Message) | $($_.ScriptStackTrace)"
+    $details = $details.Replace("%", "%25").Replace("`r", "%0D").Replace("`n", "%0A")
+    Write-Host "::error title=Windows packaged smoke::$details"
+    throw
 }
-$startMenuShortcut = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\PHY104 Optical Assistant\PHY104 Optical Assistant.lnk"
-$desktopShortcut = Join-Path $env:PUBLIC "Desktop\PHY104 Optical Assistant.lnk"
-if (Test-Path -LiteralPath $startMenuShortcut) { throw "Uninstaller left the Start Menu shortcut behind" }
-if (Test-Path -LiteralPath $desktopShortcut) { throw "Uninstaller left the desktop shortcut behind" }
-
-if (Test-Path -LiteralPath $portableDir) { Remove-Item -LiteralPath $portableDir -Recurse -Force }
-Expand-Archive -LiteralPath $portableArchive -DestinationPath $portableDir -Force
-$portableExe = Join-Path $portableDir $application
-Invoke-PackagedSmoke $portableExe $portableDir "portable"
-
-Write-Host "Windows installer (including reinstall/uninstall) and portable ZIP passed packaged launch smoke tests."
