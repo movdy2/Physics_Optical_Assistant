@@ -28,8 +28,9 @@ std::optional<double> convert(const std::string& unitIn) {
     // a bare SI compound and therefore invisible. "1/cm" is the one that was visibly wrong: the same
     // optical power written "2.5 1/m" gave a 0.4 m focal length and "0.025 1/cm" gave 40 m, because
     // the prefix could not attach to anything behind the "1/".
-    // D (dioptre) is deliberately absent: 1 D = 1 m⁻¹ is the optics reading, but D is also the debye,
-    // and picking one is a content decision. See docs/PROJECT_TODO.md.
+    // D (dioptre) is deliberately absent from free-text conversion: it is also the debye, so the
+    // general converter keeps rejecting it. SolverEngine handles D only for variables declared as
+    // optical power; Equation Lab uses this table and therefore rejects plain D. See docs/LESSONS.md.
     static const char* siCompounds[] = {"1/m", "F/m", "H/m", "V/m", "J·s", "J*s", "m/s", "N/m", "N·m", "N*m",
                                         "V·A", "W·s", "J/K", "mol/L"};
     for (const char* compound : siCompounds)

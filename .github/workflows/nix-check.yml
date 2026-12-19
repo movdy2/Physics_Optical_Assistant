@@ -1,0 +1,66 @@
+name: Nix package check
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/nix-check.yml"
+      - "CMakeLists.txt"
+      - "src/**"
+      - "data/**"
+      - "assets/**"
+      - "docs/releases/**"
+      - "packaging/aur/**"
+      - "packaging/nix/**"
+      - "tools/read_sqlite_meta.lua"
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  nix-package:
+    name: Nix · ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            system: x86_64-linux
+          - runner: ubuntu-24.04-arm
+            system: aarch64-linux
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: DeterminateSystems/nix-installer-action@c8249a3f7a40404c74628cf4686960563414c544
+        with:
+          determinate: false
+          diagnostic-endpoint: ""
+
+      # Run from the repository root with the flake in packaging/nix. This also verifies that the
+      # derivation's ../../. source path is accepted when the flake is a subdirectory.
+      - name: Build the package
+        run: nix build --print-build-logs ./packaging/nix
+
+      - name: Launch the package offscreen
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_FATAL_WARNINGS: "1"
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/phy104-qt-runtime
+        run: |
+          set -euo pipefail
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          smoke="$RUNNER_TEMP/phy104-nix-smoke"
+          mkdir -p "$smoke"
+          timeout --signal=TERM --kill-after=10s 180s \
+            nix run --print-build-logs ./packaging/nix -- --screenshots "$smoke"
+          test -s "$smoke/dashboard_arabic.png"

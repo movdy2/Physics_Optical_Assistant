@@ -28,4 +28,4 @@ jobs:
         run: |
           flatpak install --user --noninteractive --bundle PHY104OpticalAssistant-flatpak-test.flatpak
           timeout 180 flatpak run --command=sh io.github.movdy2.PhysicsOpticalAssistant -c \
-            'mkdir -p /tmp/phy104-smoke && QT_QPA_PLATFORM=offscreen /app/bin/PHY104OpticalAssistant --screenshots /tmp/phy104-smoke && test -s /tmp/phy104-smoke/dashboard_arabic.png'
+            'mkdir -p /tmp/phy104-smoke && QT_QPA_PLATFORM=offscreen QT_FATAL_WARNINGS=1 /app/bin/PHY104OpticalAssistant --screenshots /tmp/phy104-smoke && test -s /tmp/phy104-smoke/dashboard_arabic.png'

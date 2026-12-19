@@ -133,6 +133,25 @@ links, placeholders, hover labels and disabled text were unmeasured, which is ho
 keys: each one is measured as an ink, used as a surface, or declared a state-only colour with a
 written reason.
 
+### 7. Progress tracks and inline confirmation alignment
+
+The desktop application currently has no EXP/experience mechanic and does not instantiate a
+`QProgressBar`. The requested existing bar is the dashboard's destructive-action confirmation, not
+an experience or progress meter; that confirmation now has the requested rounded, borderless surface
+and message/actions in separate layout-managed rows. The shared stylesheet also provides a dormant,
+theme-token-based pill rule for a future `QProgressBar`: borderless track and fill, a consistent 10 px
+height, and a sibling-label convention so text does not float over the fill. Existing slider tracks
+and scroll handles also use borderless capsule geometry.
+
+The old single-row layout forced a wrapped warning to compete with two buttons in the narrow
+activity column; the regression test `dashboardComparesAndDeletesSavedRuns` now checks that the
+message, action row and buttons remain inside the bar, do not overlap, and stay contained
+at the window's 1080 × 700 minimum size. `ui_tests` checks the theme tokens and border/radius rules.
+Offscreen application-smoke steps now set `QT_FATAL_WARNINGS=1`, so Qt warnings abort the run rather
+than disappearing in captured stderr; review the CI logs when those jobs run. These are layout and
+style regressions; rendered screenshot review is still separate, and no fresh post-change captures
+have been reviewed in this environment.
+
 ## Deliberately left open
 
 - **A screen reader has never been run against the application.** Orca on Linux and Narrator on
@@ -150,8 +169,9 @@ written reason.
   so the risk is that a derived colour loses the contrast the matrix proves; verifying it needs a
   Windows or GNOME high-contrast session.
 - **Solarized body text:** the published pairs measured 4.11:1 and 4.13:1 on a card. The loader now
-  adjusts the displayed body ink toward the 4.5:1 target without changing the stored palette; this
-  change still needs the Qt UI test and a visual review.
+  adjusts the displayed body ink toward the 4.5:1 target without changing the stored palette, and
+  `tests/test_ui.cpp` enforces that floor on the loaded theme roles. A rendered review of both
+  Solarized variants is still needed; the Qt test has not been run in this environment.
 - **Hover and pressed fills are not derived.** Several palettes give a control the same colour at
   rest and under the pointer. That is a palette choice, not a contrast failure, and forcing a
   difference would be a redesign of somebody else's palette.
