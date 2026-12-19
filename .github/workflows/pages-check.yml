@@ -16,10 +16,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
-          ruby-version: '3.1'
-      - name: Install GitHub Pages dependencies
-        run: gem install github-pages --no-document
-      - name: Build and check project-subpath links
+          ruby-version: '3.3'
+      - name: Install the pinned GitHub Pages gem
+        env:
+          BUNDLE_GEMFILE: docs/Gemfile
         run: |
-          jekyll build --source docs --destination "$RUNNER_TEMP/phy104-site" --baseurl /Physics_Optical_Assistant
+          gem install bundler --no-document
+          bundle install
+      - name: Build and check project-subpath links
+        env:
+          BUNDLE_GEMFILE: docs/Gemfile
+        run: |
+          bundle exec jekyll build --source docs --destination "$RUNNER_TEMP/phy104-site" --baseurl /Physics_Optical_Assistant
           node tests/test_built_site.js "$RUNNER_TEMP/phy104-site"

@@ -171,6 +171,36 @@ int main(int argc, char** argv) {
         const QString sheet = app.styleSheet();
         check(!sheet.isEmpty() && !sheet.contains(QLatin1Char('@')),
               "the style sheet the window receives has every theme token filled in");
+        const auto ruleBlock = [&sheet](const QString& selector) {
+            const QRegularExpression expression(QRegularExpression::escape(selector) + QStringLiteral("\\s*\\{([^}]*)\\}"));
+            const auto match = expression.match(sheet);
+            return match.hasMatch() ? match.captured(1) : QString();
+        };
+        const QString progressTrack = ruleBlock(QStringLiteral("QProgressBar"));
+        const QString progressFill = ruleBlock(QStringLiteral("QProgressBar::chunk"));
+        check(progressTrack.contains(QStringLiteral("border: none;")) &&
+                  progressTrack.contains(QStringLiteral("border-radius: 999px;")) &&
+                  progressTrack.contains(resolved.surfaceHover.name()) &&
+                  progressTrack.contains(QStringLiteral("min-height: 10px;")) &&
+                  progressFill.contains(QStringLiteral("border: none;")) &&
+                  progressFill.contains(QStringLiteral("border-radius: 999px;")) &&
+                  progressFill.contains(resolved.accentPrimary.name()),
+              "progress tracks and fills are borderless, theme-colored pills with a fixed shared height");
+        const QString sliderGroove = ruleBlock(QStringLiteral("QSlider::groove:horizontal"));
+        const QString sliderFill = ruleBlock(QStringLiteral("QSlider::sub-page:horizontal"));
+        const QString scrollHandle = ruleBlock(QStringLiteral("QScrollBar::handle:vertical"));
+        check(sliderGroove.contains(QStringLiteral("border: none;")) &&
+                  sliderGroove.contains(QStringLiteral("border-radius: 999px;")) &&
+                  sliderFill.contains(QStringLiteral("border: none;")) &&
+                  sliderFill.contains(QStringLiteral("border-radius: 999px;")) &&
+                  scrollHandle.contains(QStringLiteral("border: none;")) &&
+                  scrollHandle.contains(QStringLiteral("border-radius: 999px;")),
+              "slider tracks and scroll handles are borderless capsules with no square ends");
+        const QString confirmBar = ruleBlock(QStringLiteral("QFrame#confirmBar"));
+        check(confirmBar.contains(QStringLiteral("border: none;")) &&
+                  confirmBar.contains(QStringLiteral("border-radius: 999px;")) &&
+                  confirmBar.contains(resolved.surfaceHover.name()),
+              "dashboard confirmation uses a borderless palette capsule");
         // An unresolved theme also left the palette full of invalid QColors, which Qt paints black:
         // the window was live and laid out, just black on black. Every role must carry a real colour.
         const QPalette palette = app.palette();

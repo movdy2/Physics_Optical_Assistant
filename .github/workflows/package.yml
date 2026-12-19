@@ -11,6 +11,7 @@ on:
       - "packaging/**"
       - "docs/releases/**"
       - "README.md"
+      - "tools/smoke_windows_packages.ps1"
   push:
     tags:
       - "v*"
@@ -104,7 +105,11 @@ jobs:
       - name: Smoke-test the native build
         env:
           QT_QPA_PLATFORM: offscreen
+          QT_FATAL_WARNINGS: "1"
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/phy104-qt-runtime
         run: |
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
           mkdir -p build/smoke-native
           set +e
           output="$(timeout --signal=TERM --kill-after=10s 180s ./build/src/PHY104OpticalAssistant --screenshots build/smoke-native 2>&1)"
@@ -117,6 +122,7 @@ jobs:
             done
             exit "$status"
           fi
+          if [ -n "$output" ]; then printf '%s\n' "$output"; fi
           if [ ! -s build/smoke-native/dashboard_arabic.png ]; then
             echo "::error title=Native Linux smoke::Application launched but produced no Arabic dashboard screenshot"
             exit 1
@@ -186,7 +192,11 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           QT_QPA_PLATFORM: offscreen
+          QT_FATAL_WARNINGS: "1"
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/phy104-qt-runtime
         run: |
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
           mkdir -p build/smoke-appimage
           set +e
           output="$(timeout --signal=TERM --kill-after=10s 180s ./dist/PHY104OpticalAssistant-${APP_VERSION}-Linux-x86_64.AppImage --screenshots build/smoke-appimage 2>&1)"
@@ -199,6 +209,7 @@ jobs:
             done
             exit "$status"
           fi
+          if [ -n "$output" ]; then printf '%s\n' "$output"; fi
           if [ ! -s build/smoke-appimage/dashboard_arabic.png ]; then
             echo "::error title=AppImage smoke::AppImage launched but produced no Arabic dashboard screenshot"
             exit 1
@@ -359,8 +370,12 @@ jobs:
       - name: Install the .deb and launch the installed application
         env:
           QT_QPA_PLATFORM: offscreen
+          QT_FATAL_WARNINGS: "1"
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/phy104-qt-runtime
         run: |
           set -euo pipefail
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
           sudo apt-get install -y "$DEB_FILE"
           dpkg -s phy104-optical-assistant
           # The application must be the one apt installed, not the build tree's copy.
@@ -384,6 +399,7 @@ jobs:
             done
             exit "$launch_status"
           fi
+          if [[ -n "$launch_output" ]]; then printf '%s\n' "$launch_output"; fi
           if [[ ! -s build/smoke-deb/dashboard_arabic.png ]]; then
             echo "::error title=deb smoke::The installed application did not create the Arabic dashboard screenshot"
             ls -la build/smoke-deb
@@ -445,6 +461,7 @@ jobs:
       - name: Unpack package and launch the packaged app
         env:
           QT_QPA_PLATFORM: offscreen
+          QT_FATAL_WARNINGS: "1"
         run: |
           set -Eeuox pipefail
           trap 'status=$?; echo "::error title=Arch package smoke failed::line ${LINENO}: ${BASH_COMMAND} (exit ${status})"; exit "$status"' ERR
@@ -471,8 +488,9 @@ jobs:
             exit 1
           fi
           install -d -o builder -g builder /tmp/phy104-arch-smoke
+          install -d -m 700 -o builder -g builder /tmp/phy104-qt-runtime
           set +e
-          launch_output="$(su builder -c "QT_QPA_PLATFORM=offscreen '$app' --screenshots /tmp/phy104-arch-smoke" 2>&1)"
+          launch_output="$(su builder -c "QT_QPA_PLATFORM=offscreen QT_FATAL_WARNINGS=1 XDG_RUNTIME_DIR=/tmp/phy104-qt-runtime '$app' --screenshots /tmp/phy104-arch-smoke" 2>&1)"
           launch_status=$?
           set -e
           if [ "$launch_status" -ne 0 ]; then
@@ -483,6 +501,7 @@ jobs:
             done <<< "$launch_output"
             exit "$launch_status"
           fi
+          if [ -n "$launch_output" ]; then printf '%s\n' "$launch_output"; fi
           if [ ! -s /tmp/phy104-arch-smoke/dashboard_arabic.png ]; then
             echo "::error title=Arch package smoke::The packaged app did not create the Arabic dashboard screenshot."
             ls -la /tmp/phy104-arch-smoke
@@ -509,7 +528,11 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           QT_QPA_PLATFORM: offscreen
+          QT_FATAL_WARNINGS: "1"
+          XDG_RUNTIME_DIR: /tmp/phy104-qt-runtime
         run: |
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
           shopt -s nullglob
           appimages=(dist/*.AppImage)
           if [ "${#appimages[@]}" -ne 1 ]; then
@@ -532,6 +555,7 @@ jobs:
             echo "::error title=Arch smoke::AppImage exited with status $status"
             exit "$status"
           fi
+          if [ -n "$output" ]; then printf '%s\n' "$output"; fi
           if [ ! -s build/smoke-arch/dashboard_arabic.png ]; then
             echo "::error title=Arch smoke::AppImage did not create the Arabic dashboard screenshot"
             ls -la build/smoke-arch
@@ -541,6 +565,7 @@ jobs:
   windows-installer:
     name: Windows · x64 · installer and portable ZIP
     runs-on: windows-2022
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -638,6 +663,7 @@ jobs:
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
+          QT_FATAL_WARNINGS: "1"
         run: |
           & "build/src/Release/PHY104OpticalAssistant.exe" --screenshots "build/windows-smoke"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -656,6 +682,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path (Join-Path $stage "Qt6Widgets.dll"))) { throw "Qt runtime was not deployed" }
           if (!(Test-Path (Join-Path $stage "platforms\qwindows.dll"))) { throw "Windows Qt platform plugin was not deployed" }
+          $offscreen = Join-Path $env:QT_ROOT_DIR "plugins\platforms\qoffscreen.dll"
+          if (!(Test-Path $offscreen)) { throw "Qt offscreen platform plugin was not found at $offscreen" }
+          Copy-Item $offscreen (Join-Path $stage "platforms") -Force
           if (!(Test-Path (Join-Path $stage "data\content.sqlite3"))) { throw "Application data was not staged" }
 
       - name: Create Windows installer and portable ZIP
@@ -682,6 +711,14 @@ jobs:
           if (!(Test-Path "dist/PHY104OpticalAssistant-$($env:APP_VERSION)-Windows-x64-Setup.exe")) {
             throw "Windows installer was not created"
           }
+
+      - name: Install and smoke-test packaged Windows artifacts
+        shell: pwsh
+        run: |
+          & "tools/smoke_windows_packages.ps1" `
+            -InstallerPath "dist/PHY104OpticalAssistant-$($env:APP_VERSION)-Windows-x64-Setup.exe" `
+            -PortableZipPath "dist/PHY104OpticalAssistant-$($env:APP_VERSION)-Windows-x64-portable.zip"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

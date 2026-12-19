@@ -1113,6 +1113,27 @@ private slots:
         QVERIFY(confirmBar && confirmDelete && confirmCancel);
         QVERIFY(confirmBar->isVisible());
         QCOMPARE(confirmDelete->text(), LanguageManager::instance().text("Delete selected"));
+        auto* confirmMessage = confirmBar->findChild<QLabel*>(QStringLiteral("caption"));
+        auto* confirmActions = confirmBar->findChild<QWidget*>(QStringLiteral("confirmActionRow"));
+        QVERIFY(confirmMessage && confirmActions);
+        const auto confirmControlsFit = [&] {
+            QApplication::processEvents();
+            const QRect bounds = confirmBar->rect();
+            for (QWidget* control : {static_cast<QWidget*>(confirmMessage), confirmActions,
+                                     static_cast<QWidget*>(confirmDelete), static_cast<QWidget*>(confirmCancel)}) {
+                const QRect mapped(control->mapTo(confirmBar, QPoint(0, 0)), control->size());
+                if (!bounds.contains(mapped)) return false;
+            }
+            return !confirmDelete->geometry().intersects(confirmCancel->geometry()) &&
+                   confirmMessage->geometry().bottom() < confirmActions->geometry().top();
+        };
+        QVERIFY2(confirmControlsFit(), "confirmation text and actions should have separate rows wholly inside the pill");
+        win().resize(1080, 700); // MainWindow's declared minimum size is the narrow layout target.
+        QApplication::processEvents();
+        QCOMPARE(win().size(), QSize(1080, 700));
+        QVERIFY2(confirmControlsFit(), "confirmation controls should remain contained at the compact minimum window size");
+        win().resize(1280, 800);
+        QApplication::processEvents();
         click(confirmCancel);                                        // a misclick stays reversible
         QApplication::processEvents();
         QCOMPARE(ctx.log.savedCalculations(), before + 2);
