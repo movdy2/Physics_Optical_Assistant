@@ -17,11 +17,49 @@ std::string full(double v) {
     return NumberFormat::general(v, 10);
 }
 
-std::string csvField(const std::string& s) {
-    if (s.find_first_of(",\"\r\n") == std::string::npos) return s;   // a bare carriage return ends a record as well
+bool spreadsheetFormulaLike(const std::string& value) {
+    // Spreadsheet programs may evaluate a cell whose first non-whitespace character is one of
+    // these operators. Numeric measurements bypass this string path and remain numeric cells.
+    const auto first = std::find_if_not(value.begin(), value.end(), [](char raw) {
+        const auto c = static_cast<unsigned char>(raw);
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
+    });
+    return first != value.end() && (*first == '=' || *first == '+' || *first == '-' || *first == '@');
+}
+
+std::string csvField(const std::string& value) {
+    // CSV quoting alone does not stop Excel-like programs from evaluating formulas. Prefix an
+    // apostrophe for text cells only; numeric samples use NumberFormat directly below.
+    const std::string safe = spreadsheetFormulaLike(value) ? "'" + value : value;
+    if (safe.find_first_of(",\"\r\n") == std::string::npos) return safe;
     std::string out = "\"";
-    for (char c : s) { if (c == '"') out += '"'; out += c; }
+    for (char c : safe) { if (c == '"') out += '"'; out += c; }
     return out + "\"";
+}
+
+std::string csvMetadataValue(const std::string& value) {
+    // Metadata is a one-record comment line, not a multi-line CSV cell. Make control characters
+    // visible and reversible, and escape backslashes first so a literal "\\n" stays distinct.
+    std::string escaped;
+    escaped.reserve(value.size());
+    for (char c : value) {
+        switch (c) {
+        case '\\': escaped += "\\\\"; break;
+        case '\r': escaped += "\\r"; break;
+        case '\n': escaped += "\\n"; break;
+        case '\t': escaped += "\\t"; break;
+        default: escaped += c; break;
+        }
+    }
+    return escaped;
+}
+
+void appendCsvMetadata(std::string& out, const std::string& key, const std::string& value) {
+    // Quote the complete comment record when it contains a CSV delimiter or quote, not just its
+    // value (RFC 4180 recognizes quotes only at the start of a field). This keeps metadata in one
+    // cell for ordinary CSV readers while retaining the familiar leading '# ' marker.
+    out += csvField("# " + csvMetadataValue(key) + ": " + csvMetadataValue(value));
+    out.push_back('\n');
 }
 
 std::string seriesPrefix(const DataSeries& s) {
@@ -51,10 +89,10 @@ std::vector<const Snapshot*> orderedSnapshots(const SessionLog& log) {
 
 std::string toCsv(const DataSeries& series) {
     std::string out;
-    if (!series.name.empty()) out += std::string("# PHY104 series: ") + series.name + "\n";
-    if (!series.description.empty()) out += std::string("# Description: ") + series.description + "\n";
-    if (!series.note.empty()) out += std::string("# Note: ") + series.note + "\n";
-    for (const auto& [name, value] : series.analysis) out += std::string("# ") + name + std::string(": ") + value + "\n";
+    if (!series.name.empty()) appendCsvMetadata(out, "PHY104 series", series.name);
+    if (!series.description.empty()) appendCsvMetadata(out, "Description", series.description);
+    if (!series.note.empty()) appendCsvMetadata(out, "Note", series.note);
+    for (const auto& [name, value] : series.analysis) appendCsvMetadata(out, name, value);
     for (std::size_t i = 0; i < series.headers.size(); ++i) {
         if (i) out.push_back(',');
         out += csvField(series.headers[i]);
