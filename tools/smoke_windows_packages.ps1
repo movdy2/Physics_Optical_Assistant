@@ -40,7 +40,11 @@ function Invoke-PackagedSmoke([string] $Executable, [string] $PackageRoot, [stri
         $log = Join-Path $screenshotDir "launch.log"
         & $Executable --screenshots $screenshotDir 2>&1 | Tee-Object -FilePath $log
         $exitCode = $LASTEXITCODE
-        if ($exitCode -ne 0) { throw "$Label application exited with code $exitCode; see $log" }
+        if ($exitCode -ne 0) {
+            $tail = (Get-Content -LiteralPath $log -Tail 20 -ErrorAction SilentlyContinue) -join " | "
+            if ($tail.Length -gt 3000) { $tail = $tail.Substring($tail.Length - 3000) }
+            throw "$Label application exited with code $exitCode; see $log. Output tail: $tail"
+        }
         Assert-Path (Join-Path $screenshotDir "dashboard_arabic.png") "$Label Arabic dashboard screenshot"
     }
     finally {
