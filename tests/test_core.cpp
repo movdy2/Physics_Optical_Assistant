@@ -782,10 +782,10 @@ int main() {
         // "kg is the SI unit" is worth stating in a test rather than discovering later.
         CHECK(Units::toSI("kg").value_or(-1) == 1.0);
         CHECK(Units::toSI("g").value_or(-1) == 1e-3 && Units::toSI("mg").value_or(-1) == 1e-6);
-        // An unknown unit is reported, not guessed. "D" is deliberately absent from the table: it is
-        // the dioptre, which this project uses, but it is also the symbol for the debye, and picking one
-        // is a content decision rather than a conversion one (see docs/PROJECT_TODO.md). With "D" as the
-        // one exception, every unit string the formula database ships now resolves - checked below.
+        // An unknown unit is reported, not guessed. Plain-text "D" stays out of the general table
+        // because it can mean debye as well as dioptre; SolverEngine handles it only for variables
+        // declared in optical power (see docs/LESSONS.md). With that scoped exception, every unit
+        // string the formula database ships now resolves - checked below.
         CHECK(!Units::toSI("furlong").has_value() && !Units::toSI("W/m2/s").has_value());
         CHECK(!Units::toSI("D").has_value());
         // The compounds that are SI already, and the reciprocal length a prefix can attach to. Before
@@ -1053,6 +1053,28 @@ int main() {
         const std::string csvTir = DataExport::toCsv(ER::refractionSweep(dense));
         CHECK(csvTir.find("30,,0.5,1.2,,0,0\n") != std::string::npos);         // TIR row: empty angle/σ, not "nan"
         CHECK(csvTir.find("nan") == std::string::npos);
+
+        // Free-text metadata is serialized as one escaped, quoted comment record per field. Quotes,
+        // commas and CR/LF cannot create extra rows, and formula-like text headers are neutralized
+        // without changing numeric measurement cells.
+        DataSeries untrustedCsv;
+        untrustedCsv.name = "Lab, \"A\"\r\n=1+1";
+        untrustedCsv.description = "line one\rline two, \"quoted\"";
+        untrustedCsv.note = "tab\tand literal \\n";
+        untrustedCsv.analysis = {{"fit,\nmethod", "=HYPERLINK(\"x\",\"open\")\r\nnext"}};
+        untrustedCsv.headers = {" =HYPERLINK(\"https://example.invalid\",\"open\")", "Header, \"quoted\""};
+        untrustedCsv.rows = {{-1.5, 2.0}};
+        const std::string safeCsv = DataExport::toCsv(untrustedCsv);
+        CHECK(safeCsv.find('\r') == std::string::npos);                           // only LF record endings remain
+        CHECK(std::count(safeCsv.begin(), safeCsv.end(), '\n') == 6);              // 4 metadata + header + data row
+        CHECK(safeCsv.starts_with("\"# PHY104 series: Lab, \"\"A\"\"\\r\\n=1+1\"\n"));
+        CHECK(safeCsv.find(R"(\r\n=1+1)") != std::string::npos);
+        CHECK(safeCsv.find(R"(\rline two)") != std::string::npos);
+        CHECK(safeCsv.find(R"(\tand literal \\n)") != std::string::npos);
+        CHECK(safeCsv.find(R"(fit,\nmethod: =HYPERLINK)") != std::string::npos);
+        CHECK(safeCsv.find(R"(""A"")") != std::string::npos);                  // embedded CSV quotes are doubled
+        CHECK(safeCsv.find("' =HYPERLINK(") != std::string::npos);               // text formula gets a marker
+        CHECK(safeCsv.find("-1.5,2\n") != std::string::npos);                    // numbers stay numbers
 
         SessionLog log;
         log.setNotes("line one\nline two");

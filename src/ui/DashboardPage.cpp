@@ -329,20 +329,31 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     m_confirm = new QFrame(activityForm.panelBody);
     m_confirm->setObjectName("confirmBar");
     m_confirm->setVisible(false);
-    auto* confirmLayout = new QHBoxLayout(m_confirm);
+    auto* confirmLayout = new QVBoxLayout(m_confirm);
     confirmLayout->setContentsMargins(0, 0, 0, 0);
     confirmLayout->setSpacing(6);
     m_confirmText = new QLabel(m_confirm);
     m_confirmText->setObjectName("caption");
+    m_confirmText->setMinimumWidth(0);
     m_confirmText->setWordWrap(true);
-    m_confirmYes = new QPushButton(m_confirm);
+    confirmLayout->addWidget(m_confirmText);
+
+    // Keep the prompt and its controls on separate, layout-managed rows. The old single HBox forced
+    // a wrapped warning to compete with two buttons in the narrow activity column, especially in RTL.
+    auto* confirmActions = new QWidget(m_confirm);
+    confirmActions->setObjectName("confirmActionRow");
+    auto* confirmActionLayout = new QHBoxLayout(confirmActions);
+    confirmActionLayout->setContentsMargins(0, 0, 0, 0);
+    confirmActionLayout->setSpacing(6);
+    m_confirmYes = new QPushButton(confirmActions);
     m_confirmYes->setObjectName("confirmDelete");
     m_confirmYes->setProperty("destructive", true);
-    m_confirmNo = new QPushButton(m_confirm);
+    m_confirmNo = new QPushButton(confirmActions);
     m_confirmNo->setObjectName("confirmCancel");
-    confirmLayout->addWidget(m_confirmText, 1);
-    confirmLayout->addWidget(m_confirmYes);
-    confirmLayout->addWidget(m_confirmNo);
+    confirmActionLayout->addStretch(1);
+    confirmActionLayout->addWidget(m_confirmYes);
+    confirmActionLayout->addWidget(m_confirmNo);
+    confirmLayout->addWidget(confirmActions);
     if (auto* body = qobject_cast<QVBoxLayout*>(activityForm.panelBody->layout())) body->addWidget(m_confirm);
     connect(m_confirmNo, &QPushButton::clicked, this, &DashboardPage::hideConfirm);
     connect(m_confirmYes, &QPushButton::clicked, this, [this] {
