@@ -23,7 +23,7 @@ on:
         type: string
         default: ""
       replace_existing_release_assets:
-        description: "Replace the existing v5.0.0 assets and notes when manually rebuilding its tag"
+        description: "Replace the existing v5.0.0 release assets only when manually rebuilding its tag"
         required: false
         type: boolean
         default: false
@@ -571,6 +571,13 @@ jobs:
         with:
           ref: ${{ inputs.source_tag || github.ref }}
 
+      # A manual v5.0.0 asset rebuild checks out the tag for the app source, but that tag predates
+      # this packaged-app smoke helper. Get the helper from the workflow ref so the test still runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.ref }}
+          path: package-workflow-tools
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
@@ -715,7 +722,7 @@ jobs:
       - name: Install and smoke-test packaged Windows artifacts
         shell: pwsh
         run: |
-          & "tools/smoke_windows_packages.ps1" `
+          & "package-workflow-tools/tools/smoke_windows_packages.ps1" `
             -InstallerPath "dist/PHY104OpticalAssistant-$($env:APP_VERSION)-Windows-x64-Setup.exe" `
             -PortableZipPath "dist/PHY104OpticalAssistant-$($env:APP_VERSION)-Windows-x64-portable.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -781,7 +788,7 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Create release or explicitly update an existing release
+      - name: Create release or explicitly update existing release assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -813,7 +820,6 @@ jobs:
               exit 1
             fi
             gh release upload "$tag" release-assets/* --clobber
-            gh release edit "$tag" --title "$tag" --notes-file "$notes_file"
           else
             if [[ "$REPLACE_EXISTING_RELEASE_ASSETS" == "true" ]]; then
               echo "::error title=Missing release::Replacement was requested, but release $tag does not exist."
