@@ -6,7 +6,7 @@ The [package workflow](../.github/workflows/package.yml) is the maintained build
 
 For a tagged release the workflow expects `PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe`, `PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip`, `PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage`, and `phy104-optical-assistant_5.0.0-1_amd64.deb`, and produces `SHA256SUMS.txt`. These names describe planned v5 outputs, not proof that they have been built or published. The Arch job builds and smoke-tests a package from the checkout but does not upload it as a release asset. The Flatpak manifest builds locally; no Flatpak package or registry publication is provided by this workflow.
 
-Before a release, run the full build and package workflows on the intended commit, review their results and artifacts, verify the Flatpak and Nix builds separately, and obtain the scientific, language and accessibility reviews noted in the release checklist. Tagging can create a GitHub release through the package workflow. The publish job refuses to replace an existing release, protecting prior assets; do not reuse an existing tag.
+Before a release, run the full build and package workflows on the intended commit, review their results and artifacts, verify Flatpak on a real desktop, and obtain the scientific, language and accessibility reviews noted in the release checklist. The Nix workflow now builds and launches the flake offscreen for both declared Linux architectures; review its result, then verify desktop integration on a real system. Tagging can create a GitHub release through the package workflow. The publish job refuses to replace an existing release, protecting prior assets; do not reuse an existing tag.
 
 ## Arch Linux PKGBUILD
 
@@ -100,10 +100,11 @@ link it - so the module cleans itself out of the final image.
 | Arch PKGBUILD | Yes, in an Arch container | Yes: installed and launched with the offscreen platform |
 | Linux AppImage | Yes | Yes, on Arch |
 | Debian/Ubuntu `.deb` | Yes, on `ubuntu-24.04` against the distribution's Qt 6 | Yes: installed with `apt`, then launched with the offscreen platform |
-| Windows installer and portable ZIP | Yes | Yes: the application and its tests run |
+| Windows installer and portable ZIP | Yes | Package-level installer/portable launch, reinstall and uninstall checks are configured in `.github/workflows/package.yml`; check the run for the commit before treating them as verified |
 | Flatpak | Yes, in the [v5 preparation run](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/49589584793) | Yes: offscreen launch in that run |
+| Nix flake | Configured in `.github/workflows/nix-check.yml` for x86_64 and aarch64 Linux | Offscreen launch and Arabic dashboard screenshot; check the run for the commit |
 
-A separate Flatpak CI workflow is configured to build a bundle and launch it offscreen; consult its result for this commit before treating it as verified. Nix is not built by CI. Before each release, verify Flatpak on a real desktop and build and launch Nix on a suitable machine using the commands above and in the main README. Record any package that could not be verified; a passing CI run does not establish desktop integration or Nix support.
+The offscreen application smoke steps set `QT_FATAL_WARNINGS=1`, so a Qt warning aborts the launch instead of being lost in captured stderr; inspect each run's console and test output as well. They do not establish a warning-free interactive desktop session. Flatpak and Nix CI also do not cover real desktop integration: before each release, verify Flatpak's launcher, display, file dialogs and portals on a real desktop, and verify the Nix package's desktop entry and runtime on a supported system. Record any package that could not be verified; a passing offscreen run is not desktop sign-off.
 
 ## Qt Sql and the SQLite driver
 

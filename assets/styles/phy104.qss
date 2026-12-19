@@ -818,16 +818,38 @@ QCheckBox::indicator:checked {
     image: url(:/icons/check.svg);
 }
 
-/* ---------- Sliders (compact) ---------- */
+/* ---------- Sliders and progress tracks ---------- */
 QSlider::groove:horizontal {
     height: 6px;
     background: @border@;
-    border-radius: 3px;
+    border: none;
+    border-radius: 999px;
 }
 
 QSlider::sub-page:horizontal {
     background: @accentPrimary@;
-    border-radius: 3px;
+    border: none;
+    border-radius: 999px;
+}
+
+/* There is no XP mechanic in the current app. This common rule keeps any QProgressBar that is
+   added later theme-aware and pill-shaped; keep its value label as a sibling so labels across rows
+   share one layout grid instead of being painted over the fill. */
+QProgressBar {
+    background: @surfaceHover@;
+    color: transparent;
+    border: none;
+    border-radius: 999px;
+    min-height: 10px;
+    max-height: 10px;
+    padding: 0;
+}
+
+QProgressBar::chunk {
+    background: @accentPrimary@;
+    border: none;
+    border-radius: 999px;
+    margin: 0;
 }
 
 QSlider::handle:horizontal {
@@ -1011,7 +1033,8 @@ QScrollBar:vertical {
 
 QScrollBar::handle:vertical {
     background: @dim@;
-    border-radius: 4px;
+    border: none;
+    border-radius: 999px;
     min-height: 24px;
 }
 
@@ -1031,7 +1054,8 @@ QScrollBar:horizontal {
 
 QScrollBar::handle:horizontal {
     background: @dim@;
-    border-radius: 4px;
+    border: none;
+    border-radius: 999px;
     min-width: 24px;
 }
 
@@ -1132,13 +1156,12 @@ QSlider:focus::handle:horizontal {
 }
 
 /* ---------- Inline confirmation for destructive actions ---------- */
-/* Deleting a run cannot be undone, so the dashboard asks inside the panel instead of deleting on the */
-/* first click. The bar is outlined in the palette's error ink, which every theme measures for contrast. */
+/* A low-emphasis capsule carries the prompt; its text and actions stay in normal layout flow. */
 QFrame#confirmBar {
-    background: @surface@;
-    border: 1px solid @badDotText@;
-    border-radius: 6px;
-    padding: 6px;
+    background: @surfaceHover@;
+    border: none;
+    border-radius: 999px;
+    padding: 8px 10px;
 }
 QFrame#confirmBar QLabel {
     color: @text@;
@@ -1150,5 +1173,4 @@ QFrame#confirmBar QPushButton {
 }
 QFrame#confirmBar QPushButton[destructive="true"] {
     color: @badDotText@;
-    border: 1px solid @badDotText@;
 }

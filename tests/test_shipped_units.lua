@@ -19,8 +19,9 @@
 -- spelling added to one side and not the other fails here.
 --
 -- D (the dioptre) is the one deliberate exception, named in `allowed_missing` rather than skipped
--- quietly. 1 D = 1 m⁻¹ is the optics reading, but D is also the debye, and choosing is a content
--- decision recorded in docs/PROJECT_TODO.md.
+-- quietly. 1 D = 1 m⁻¹ is the optics reading, but D is also the debye, so free-text conversion keeps
+-- rejecting it. SolverEngine handles it only for an optical-power variable declared as D; see
+-- docs/LESSONS.md for the decision and rationale.
 --
 -- The database is read through tools/read_sqlite_meta.lua, loaded into this process, so a machine
 -- with neither the sqlite3 CLI nor Qt still runs this. No subprocess and only the standard library:
