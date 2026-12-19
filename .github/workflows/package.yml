@@ -727,6 +727,15 @@ jobs:
             -PortableZipPath "dist/PHY104OpticalAssistant-$($env:APP_VERSION)-Windows-x64-portable.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Upload Windows package smoke logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-package-smoke-logs
+          path: ${{ runner.temp }}/phy104-*-smoke/launch.*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-windows
