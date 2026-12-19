@@ -28,6 +28,7 @@ function Invoke-PackagedSmoke([string] $Executable, [string] $PackageRoot, [stri
     $oldPlatformPluginPath = $env:QT_QPA_PLATFORM_PLUGIN_PATH
     $oldPluginPath = $env:QT_PLUGIN_PATH
     $oldFatalWarnings = $env:QT_FATAL_WARNINGS
+    $oldQpaFontDir = $env:QT_QPA_FONTDIR
     $oldLoggingToConsole = $env:QT_LOGGING_TO_CONSOLE
     $oldDebugPlugins = $env:QT_DEBUG_PLUGINS
     try {
@@ -36,6 +37,7 @@ function Invoke-PackagedSmoke([string] $Executable, [string] $PackageRoot, [stri
         $env:PATH = "$PackageRoot;$env:WINDIR\System32;$env:WINDIR"
         $env:QT_QPA_PLATFORM = "offscreen"
         $env:QT_QPA_PLATFORM_PLUGIN_PATH = Join-Path $PackageRoot "platforms"
+        $env:QT_QPA_FONTDIR = Join-Path $env:WINDIR "Fonts" # The offscreen plugin uses FreeType; point it at the runner's installed fonts.
         $env:QT_FATAL_WARNINGS = "1" # Qt warnings fail the app smoke instead of disappearing in captured stderr.
         $env:QT_LOGGING_TO_CONSOLE = "1" # GUI-subsystem apps otherwise send Qt diagnostics only to the debugger on Windows.
         $env:QT_DEBUG_PLUGINS = "1" # Include plugin discovery and load failures in the captured stderr.
@@ -82,6 +84,11 @@ function Invoke-PackagedSmoke([string] $Executable, [string] $PackageRoot, [stri
             Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
         } else {
             $env:QT_PLUGIN_PATH = $oldPluginPath
+        }
+        if ($null -eq $oldQpaFontDir) {
+            Remove-Item Env:QT_QPA_FONTDIR -ErrorAction SilentlyContinue
+        } else {
+            $env:QT_QPA_FONTDIR = $oldQpaFontDir
         }
         if ($null -eq $oldLoggingToConsole) {
             Remove-Item Env:QT_LOGGING_TO_CONSOLE -ErrorAction SilentlyContinue
