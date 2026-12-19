@@ -41,7 +41,7 @@ Version 5 adds spherical-surface refraction, draft bilingual experiment guides, 
 | Arch Linux | [PKGBUILD source recipe](packaging/aur/PKGBUILD) |
 | Flatpak | [Manifest and build instructions](packaging/README.md#flatpak) |
 
-Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. Flatpak passed an offscreen CI build and launch check; real-desktop integration and Nix remain unverified.
+Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. Flatpak passed an offscreen CI build and launch check; real-desktop integration and Nix remain unverified. A Nix x86_64/aarch64 CI smoke check is configured, but its first run has not yet been reviewed.
 
 ## Download v4.0.0
 
@@ -130,8 +130,9 @@ The release metadata lives in `data/content.sqlite3` (its `meta` table); CMake r
 - CMake 3.21 or newer
 - A C++20 compiler
 - Qt 6 with **Widgets**, **Svg**, **PrintSupport**, and **Sql** (the SQLite driver is needed for the bundled content database and the local session database)
+- The `sqlite3` command-line client **or** Lua 5.1 or newer; CMake reads release metadata from the bundled SQLite database at configure time
 - Ninja (recommended)
-- Lua 5.4 (optional; only needed to regenerate the checked-in SVG diagrams)
+- Lua 5.4 for regenerating the checked-in SVG diagrams (otherwise unnecessary when `sqlite3` is available)
 
 On Arch Linux, install the build dependencies with:
 
@@ -157,6 +158,10 @@ cpack --config build/CPackConfig.cmake -G DEB -B build/cpack
 ```
 
 See [`packaging/README.md`](packaging/README.md) for what the package installs and how it is versioned.
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, focused tests, scientific/Arabic review expectations, privacy guidance and pull-request notes. The learning guides and translations are drafts awaiting independent specialist review.
 
 To capture screenshots after building, run:
 

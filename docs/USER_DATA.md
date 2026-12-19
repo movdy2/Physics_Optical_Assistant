@@ -115,6 +115,23 @@ the contents before and after the import: the session field for field, the notes
 with its type, and the number of rows in each table. If a first start was interrupted, the next
 start imports what is missing and keeps what is already there.
 
+## CSV export and spreadsheet safety
+
+CSV exports are UTF-8, comma-separated tables. Optional metadata appears before the column header
+as one comment record per value, with a leading `#` marker. Each complete comment record is quoted
+as a CSV field when it contains a comma or quote, so spreadsheet readers do not split it into extra
+columns. In metadata only, backslashes, carriage returns, line feeds and tabs are written as the
+visible sequences `\\`, `\r`, `\n` and `\t`; this keeps a pasted note or analysis value from
+creating new CSV records. A reader that wants the original metadata must decode those sequences in
+that order (backslash pairs first).
+
+A text header whose first ASCII-whitespace-trimmed character is `=`, `+`, `-` or `@` gets a leading apostrophe
+to reduce spreadsheet-formula injection risk. Numeric measurement cells are still exported as
+numbers and are not prefixed. CSV readers may retain that apostrophe as part of a header; this is a
+security/round-trip tradeoff, and CSV quoting by itself would not reliably prevent a spreadsheet
+from evaluating formula-like text. Always inspect files from untrusted sources before opening them
+in a spreadsheet program.
+
 ## Privacy
 
 Everything the application keeps for a user stays on that user's computer. The application makes

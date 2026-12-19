@@ -108,7 +108,11 @@ jobs:
         if: always() && steps.build.outcome == 'success'
         env:
           QT_QPA_PLATFORM: offscreen
+          QT_FATAL_WARNINGS: "1"
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/phy104-qt-runtime
         run: |
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
           ./build/src/PHY104OpticalAssistant --screenshots build/screenshots
           test -s build/screenshots/dashboard_updated_header.png
           test -s build/screenshots/dashboard_arabic.png
@@ -532,7 +536,11 @@ jobs:
       - name: Render every screen
         env:
           QT_QPA_PLATFORM: offscreen
+          QT_FATAL_WARNINGS: "1"
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/phy104-qt-runtime
         run: |
+          mkdir -p "$XDG_RUNTIME_DIR"
+          chmod 700 "$XDG_RUNTIME_DIR"
           ./build/src/PHY104OpticalAssistant --screenshots build/screenshots
           test -s build/screenshots/dashboard_updated_header.png
 
