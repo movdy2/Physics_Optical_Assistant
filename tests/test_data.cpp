@@ -124,8 +124,16 @@ int main(int argc, char* argv[]) {
                               "content database passes foreign_key_check");
                 QSqlQuery formulae(check);
                 expectContent(formulae.exec(QStringLiteral("SELECT COUNT(*) FROM formulas")) && formulae.next() &&
-                                  formulae.value(0).toInt() == 47,
-                              "content database holds the 47 shipped formulas");
+                                  formulae.value(0).toInt() == 62,
+                              "content database holds the 62 shipped formulas");
+                QSqlQuery variableCount(check);
+                expectContent(variableCount.exec(QStringLiteral("SELECT COUNT(*) FROM variables")) && variableCount.next() &&
+                                  variableCount.value(0).toInt() == 95,
+                              "content database holds the 95 shipped variables");
+                QSqlQuery translationCount(check);
+                expectContent(translationCount.exec(QStringLiteral("SELECT COUNT(*) FROM translations")) && translationCount.next() &&
+                                  translationCount.value(0).toInt() == 2435,
+                              "content database holds the 2435 bundled translations");
             }
             check.close();
             check = QSqlDatabase();
@@ -275,6 +283,33 @@ int main(int argc, char* argv[]) {
                     if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
                 return false;
             };
+            const QStringList newFormulaIds{
+                "mirror_rotation", "refraction_deviation", "thin_prism_approx", "lensmaker_medium",
+                "chromatic_focal_shift", "achromatic_doublet", "second_lens_object_distance", "total_magnification",
+                "separated_lenses_power", "magnifier_near_point", "magnifier_relaxed_eye", "microscope_relaxed_eye",
+                "microscope_near_point", "telescope_normal_magnification", "telescope_normal_length"};
+            const QSet<QString> newVariableIds{
+                "dtheta_mirror", "dtheta_reflected", "theta1_refraction", "theta2_refraction", "deviation",
+                "n_element", "n_medium", "f_red", "f_violet", "omega1", "omega2", "f1", "f2", "p2", "q1",
+                "separation", "M1", "M2", "Mtotal", "P1", "P2", "Psystem", "Dnear", "Mang", "fObjective",
+                "fEyepiece", "L_tube", "Ltel"};
+            for (const QString& id : newFormulaIds) {
+                const Formula* formula = engine.findById(id.toStdString());
+                expectBundled(formula != nullptr, "the new formula has a catalog record: " + id.toStdString());
+                if (!formula) continue;
+                const QString title = QString::fromStdString(formula->name);
+                expectBundled(arabic.contains(title) && hasArabic(arabic.value(title)),
+                              "the new formula title has an Arabic translation: " + title.toStdString());
+                for (const Variable& variable : formula->variables) {
+                    if (!newVariableIds.contains(QString::fromStdString(variable.id))) continue;
+                    const QString name = QString::fromStdString(variable.name);
+                    const QString description = QString::fromStdString(variable.description);
+                    expectBundled(arabic.contains(name) && hasArabic(arabic.value(name)),
+                                  "the new variable has an Arabic label: " + name.toStdString());
+                    expectBundled(arabic.contains(description) && hasArabic(arabic.value(description)),
+                                  "the new variable has an Arabic description: " + description.toStdString());
+                }
+            }
             const auto placeholders = [](const QString& text) {
                 QSet<int> indexes;
                 for (int i = 0; i + 1 < text.size(); ++i)
@@ -572,7 +607,7 @@ int main(int argc, char* argv[]) {
             auto expectNotesData = [&](bool ok, const std::string& what) {
                 if (!ok) { ++failures; std::cerr << "FAIL: " << what << "\n"; }
             };
-            expectNotesData(studyMaterials.size() == 20, "the study-note catalog contains all 20 records");
+            expectNotesData(studyMaterials.size() == 24, "the study-note catalog contains all 24 records");
             const std::vector<std::string> expectedChapters = {
                 "Ch1 Reflection & Refraction", "Ch2 Polarization & EM Waves", "Ch3 Mirrors & Lenses",
                 "Ch4 Wave Optics", "Ch5 Diffraction & Gratings"};
@@ -603,8 +638,40 @@ int main(int argc, char* argv[]) {
             expectNotesData(chapters == expectedChapters, "the catalog covers chapters 1 through 5 in order");
             expectNotesData(types == std::set<std::string>{"concept", "exam", "summary"},
                             "all three study-note types are retained");
-            expectNotesData(contentLines == 98 && equationLines == 57,
-                            "all 98 content points and 57 equations from the uploaded catalog are retained");
+            expectNotesData(contentLines == 138 && equationLines == 83,
+                            "all 138 content points and 83 equations from the bundled catalog are retained");
+            const auto planeMirrorNote = std::find_if(studyMaterials.begin(), studyMaterials.end(), [](const StudyNote& note) {
+                return note.id == "ch1_plane_mirrors_ray_limits";
+            });
+            expectNotesData(planeMirrorNote != studyMaterials.end(), "the plane-mirror note is retained");
+            if (planeMirrorNote != studyMaterials.end()) {
+                const auto hasContent = [&](const std::string& first, const std::string& second) {
+                    return std::any_of(planeMirrorNote->content.begin(), planeMirrorNote->content.end(),
+                                       [&](const std::string& line) {
+                                           return line.find(first) != std::string::npos &&
+                                                  line.find(second) != std::string::npos;
+                                       });
+                };
+                expectNotesData(hasContent("60°", "five images"),
+                                "the plane-mirror note keeps OpenStax's specific 60-degree ray construction");
+                expectNotesData(hasContent("off-center object", "unending"),
+                                "the parallel-mirror note states the source's off-center ideal case");
+                const bool noGeneralCountContent =
+                    std::none_of(planeMirrorNote->content.begin(), planeMirrorNote->content.end(),
+                                 [](const std::string& line) {
+                                     return line.find("floor(q)") != std::string::npos ||
+                                            line.find("q = 360°/θ") != std::string::npos;
+                                 });
+                const bool noGeneralCountEquation =
+                    std::none_of(planeMirrorNote->equations.begin(), planeMirrorNote->equations.end(),
+                                 [](const std::string& equation) {
+                                     return equation.find("360") != std::string::npos ||
+                                            equation.find("\\lfloor") != std::string::npos ||
+                                            equation.find("N=q") != std::string::npos;
+                                 });
+                expectNotesData(noGeneralCountContent && noGeneralCountEquation,
+                                "the unsourced general two-mirror image-count rule is not presented as fact");
+            }
         }
 
         // ---- the legacy Study Hub notes file: read-only import of schema 1 and 2 ----
@@ -702,10 +769,12 @@ int main(int argc, char* argv[]) {
         expect(everything.front()->chapter == "nature_of_light" && everything.back()->chapter == "diffraction", "chapter sort order");
         expect(manager.search("SNELL").size() == 1 && manager.search("snell_law").size() == 1, "search by name / id");
         expect(manager.search("", "diffraction").size() == 6, "diffraction chapter has 6 formulas");
-        expect(FormulaManager::paginate(everything, 0, 5).pageCount == 10, "47 formulas / 5 per page = 10 pages");
+        expect(FormulaManager::paginate(everything, 0, 5).pageCount == 13, "62 formulas / 5 per page = 13 pages");
         for (const auto& f : engine.formulas()) {
             expect(!f.latex.empty(), "formula has LaTeX: " + f.id);
             for (const auto& v : f.variables) {
+                if (v.id == "Dnear")
+                    expect(v.defaultValue == "0.25", "the near-point distance defaults to 0.25 m in " + f.id);
                 const auto unitOverride = f.unitOverrides.find(v.id);
                 const std::string& declared = unitOverride != f.unitOverrides.end() ? unitOverride->second : v.unit;
                 if (declared.empty()) continue;
@@ -717,6 +786,53 @@ int main(int argc, char* argv[]) {
                            "unit choice converts: " + f.id + " / " + v.id + " / " + choice);
             }
         }
+
+        // ---- newly added course-sheet relations: the worked examples in the Study Hub ----
+        const auto expectFormulaValue = [&](const std::string& id, const std::map<std::string, std::string>& inputs,
+                                            double expected, const std::string& unit) {
+            const Formula* formula = engine.findById(id);
+            expect(formula != nullptr, "new formula is present: " + id);
+            if (!formula) return;
+            const SolveResult result = solver.solve(*formula, inputs);
+            expect(result.ok, "new formula solves its worked example: " + id +
+                                  (result.ok ? std::string() : " (" + result.error + ")"));
+            if (!result.ok) return;
+            expect(std::fabs(result.value - expected) <= 1e-6,
+                   "new formula matches the worked example: " + id + " expected " + full(expected) +
+                       " got " + full(result.value));
+            expect(result.unit == unit, "new formula reports the declared unit: " + id);
+        };
+        expectFormulaValue("mirror_rotation", {{"dtheta_mirror", "4"}, {"dtheta_reflected", ""}}, 8.0, "deg");
+        expectFormulaValue("refraction_deviation", {{"theta1_refraction", "50"}, {"theta2_refraction", "30"},
+                                                      {"deviation", ""}}, 20.0, "deg");
+        expectFormulaValue("thin_prism_approx", {{"n_element", "1.52"}, {"n_medium", "1"}, {"A", "5"},
+                                                   {"delta", ""}}, 2.6, "deg");
+        expectFormulaValue("lensmaker_medium", {{"n_element", "1.5"}, {"n_medium", "1.33"}, {"R1", "0.10"},
+                                                  {"R2", "-0.10"}, {"f_lens", ""}}, 0.391176470588235, "m");
+        expectFormulaValue("chromatic_focal_shift", {{"f_red", ""}, {"f_violet", "0.10"}, {"f_lens", "0.20"},
+                                                       {"nV", "1.523"}, {"nR", "1.515"}, {"nY", "1.519"}},
+                           0.103082851637764, "m");
+        expectFormulaValue("achromatic_doublet", {{"omega1", "0.020"}, {"f1", "0.10"}, {"omega2", "0.040"},
+                                                    {"f2", ""}}, -0.20, "m");
+        expectFormulaValue("achromatic_doublet", {{"f2", "-0.20"}, {"omega1", "0.020"}, {"omega2", "0.040"},
+                                                    {"f1", ""}}, 0.10, "m");
+        expectFormulaValue("second_lens_object_distance", {{"p2", ""}, {"separation", "0.25"}, {"q1", "0.30"}},
+                           -0.05, "m");
+        expectFormulaValue("total_magnification", {{"Mtotal", ""}, {"M1", "-2"}, {"M2", "3"}}, -6.0, "");
+        expectFormulaValue("separated_lenses_power", {{"Psystem", ""}, {"P1", "10"}, {"P2", "5"},
+                                                       {"separation", "0.25"}}, 2.5, "D");
+        expectFormulaValue("magnifier_near_point", {{"Mang", ""}, {"Dnear", "0.25"}, {"f_lens", "0.05"}},
+                           6.0, "");
+        expectFormulaValue("magnifier_relaxed_eye", {{"Mang", ""}, {"Dnear", "0.25"}, {"f_lens", "0.05"}},
+                           5.0, "");
+        expectFormulaValue("microscope_relaxed_eye", {{"Mang", ""}, {"L_tube", "0.16"}, {"fObjective", "0.004"},
+                                                        {"Dnear", "0.25"}, {"fEyepiece", "0.025"}}, -400.0, "");
+        expectFormulaValue("microscope_near_point", {{"Mang", ""}, {"L_tube", "0.16"}, {"fObjective", "0.004"},
+                                                       {"Dnear", "0.25"}, {"fEyepiece", "0.025"}}, -440.0, "");
+        expectFormulaValue("telescope_normal_magnification", {{"Mang", ""}, {"fObjective", "1.0"},
+                                                               {"fEyepiece", "0.025"}}, -40.0, "");
+        expectFormulaValue("telescope_normal_length", {{"Ltel", ""}, {"fObjective", "1.0"},
+                                                        {"fEyepiece", "0.025"}}, 1.025, "m");
 
         // ---- presets used by the experiment pages
         const OpticsPresets presets = presetsRepo.load();
