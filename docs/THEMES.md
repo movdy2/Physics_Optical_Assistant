@@ -29,7 +29,7 @@ Hover, pressed and tint fills are *states*, not roles: they are stored as design
 
 ## Measured contrast
 
-The table records previous measurements of the loaded palettes. Solarized body text has since been adjusted; its new values are shown as targets until measured with the Qt UI test. `tests/test_ui.cpp` checks the loaded colours and fails if a palette grows a colour key that no role measures.
+The table records measurements of the loaded palettes. Solarized body text has since been adjusted; the Qt UI contrast check passed on base commit `824654b` for the ≥4.5:1 floor on every listed surface. The exact ratio is not printed by the test, so the table records the verified lower bound rather than an estimated value. `tests/test_ui.cpp` checks the loaded colours and fails if a palette grows a colour key that no role measures. A visual review of the adjusted ink is still open.
 
 | Palette | Body on card | Secondary on card | Values on card | Error on tint | Focus ring on card | Grid on canvas |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -45,8 +45,8 @@ The table records previous measurements of the loaded palettes. Solarized body t
 | dracula-light | 14.24 | 9.15 | 5.18 | 4.81 | 8.14 | 1.28 |
 | tokyo-night-dark | 9.02 | 6.90 | 7.28 | 4.79 | 6.14 | 1.43 |
 | tokyo-night-light | 10.17 | 7.43 | 6.33 | 5.64 | 8.32 | 1.29 |
-| solarized-dark | ≥4.5 (target) | 4.86 | 4.61 | 4.54 | 4.59 | 1.43 |
-| solarized-light | ≥4.5 (target) | 5.40 | 4.90 | 4.91 | 4.34 | 1.41 |
+| solarized-dark | ≥4.5 (Qt test on `824654b`) | 4.86 | 4.61 | 4.54 | 4.59 | 1.43 |
+| solarized-light | ≥4.5 (Qt test on `824654b`) | 5.40 | 4.90 | 4.91 | 4.34 | 1.41 |
 | neon-cyber-dark | 13.36 | 8.27 | 9.54 | 4.62 | 10.64 | 1.54 |
 | neon-cyber-magenta | 16.40 | 10.45 | 12.61 | 5.08 | 7.60 | 1.42 |
 
