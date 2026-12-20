@@ -22,6 +22,7 @@
 #include "ui/MathSolverPage.h"
 #include "ui/NotesPage.h"
 #include "ui/OpticsCanvases.h"
+#include "ui/Plots.h"
 #include "ui/ReportPage.h"
 #include "ui/SolverPage.h"
 #include "ui/StudyHubPage.h"
@@ -2213,6 +2214,79 @@ private slots:
         QVERIFY2(all.contains("Solved"), "Solve showed no success status");
     }
 
+    void formulaSolverLocalizesAndSolvesAnAddedLensmakerCase() {
+        chooseLanguage(UiLanguage::Arabic);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("lensmaker_medium");
+        QApplication::processEvents();
+
+        QLabel* title = nullptr;
+        for (QLabel* label : m_app->solver->findChildren<QLabel*>())
+            if (label->property("solverRole").toString() == QLatin1String("formulaName")) title = label;
+        QVERIFY(title);
+        const QHash<QString, QString>& arabic = translationCatalog().arabic();
+        const QString sourceTitle = QStringLiteral("Lensmaker Equation in a Medium");
+        QVERIFY(!arabic.value(sourceTitle).isEmpty());
+        QCOMPARE(title->text(), arabic.value(sourceTitle));
+
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>("lcdInput"))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        QLineEdit* focalLength = field("f_lens");
+        QLineEdit* elementIndex = field("n_element");
+        QLineEdit* mediumIndex = field("n_medium");
+        QLineEdit* radius1 = field("R1");
+        QLineEdit* radius2 = field("R2");
+        QVERIFY(focalLength && elementIndex && mediumIndex && radius1 && radius2);
+        QVERIFY(elementIndex->toolTip().contains(arabic.value("Refractive index of the lens or prism")));
+        QVERIFY(elementIndex->toolTip().contains(arabic.value("Index of the optical element at the wavelength being used.")));
+
+        auto* formula = m_app->solver->findChild<LatexWidget*>("formulaCard");
+        QVERIFY(formula);
+        QString renderError;
+        QVERIFY2(LatexRenderer::validate(formula->latex(), &renderError), qPrintable(renderError));
+        focalLength->clear();
+        elementIndex->setText("1.50");
+        mediumIndex->setText("1.33");
+        radius1->setText("0.10");
+        radius2->setText("-0.10");
+        QPushButton* solveButton = m_app->solver->findChild<QPushButton*>("primary");
+        QVERIFY(solveButton);
+        click(solveButton);
+        QApplication::processEvents();
+        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswer");
+        QVERIFY(answer && answer->isVisibleTo(&win()));
+        QVERIFY2(answer->latex().contains("0.391176"), qPrintable(answer->latex()));
+        chooseLanguage(UiLanguage::English);
+    }
+
+    void formulaSolverUsesTheConventionalNearPointDefault() {
+        chooseLanguage(UiLanguage::English);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("magnifier_near_point");
+        QApplication::processEvents();
+
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>("lcdInput"))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        QLineEdit* nearPoint = field("Dnear");
+        QLineEdit* focalLength = field("f_lens");
+        QVERIFY(nearPoint && focalLength);
+        QCOMPARE(nearPoint->text(), QStringLiteral("0.25"));
+        focalLength->setText(QStringLiteral("0.05"));
+
+        QPushButton* solveButton = m_app->solver->findChild<QPushButton*>("primary");
+        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswer");
+        QVERIFY(solveButton && answer);
+        click(solveButton);
+        QTRY_VERIFY(answer->isVisibleTo(&win()));
+        QVERIFY2(answer->latex().contains(QStringLiteral("=6")), qPrintable(answer->latex()));
+    }
+
     void formulaSolverConvertsSelectedUnitsAndInvalidatesStaleAnswers() {
         goTo(m_app->solver);
         m_app->solver->selectFormula("fringe_spacing");
@@ -3384,6 +3458,100 @@ private slots:
         QVERIFY(!lab->parsed());
         QVERIFY(lab->resultText().isEmpty());
     }
+    void equationLabConvertsCustomDensityAndMolarityUnits() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* units = lab->variablesTable();
+        const auto setColumn = [&](const QString& symbol, int column, const QString& text) {
+            for (int row = 0; row < units->rowCount(); ++row)
+                if (units->item(row, 0) && units->item(row, 0)->text() == symbol) {
+                    units->item(row, column)->setText(text);
+                    return true;
+                }
+            return false;
+        };
+        const auto setValue = [&](const QString& symbol, const QString& value) {
+            return setColumn(symbol, 1, value);
+        };
+        const auto setUnit = [&](const QString& symbol, const QString& unit) {
+            return setColumn(symbol, 2, unit);
+        };
+
+        lab->source()->setPlainText("d = \\frac{1}{N}");
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 2 && units->item(0, 0)->text() == "d" &&
+                                 units->item(1, 0)->text() == "N", 2000);
+        QVERIFY(setValue("N", "5000"));
+        QVERIFY(setUnit("N", "lines/cm"));
+        QVERIFY(setUnit("d", "mm"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QString("d = 0.0020 mm"));                // 5000 lines/cm = 500000 m⁻¹
+
+        lab->source()->setPlainText("c = q");
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 2 && units->item(0, 0)->text() == "c" &&
+                                 units->item(1, 0)->text() == "q", 2000);
+        QVERIFY(setValue("q", "1"));
+        QVERIFY(setUnit("q", "mol/L"));
+        QVERIFY(setUnit("c", "mol/m³"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QString("c = 1000.0000 mol/m³"));        // 1 mol/L = 1000 mol/m³
+    }
+    /// Equation Lab converts scale factors to SI but does not track physical dimensions. This pins
+    /// the documented contract: recognized, incompatible units are still evaluated numerically, so
+    /// the user remains responsible for ensuring every equation is dimensionally consistent.
+    void equationLabDoesNotValidatePhysicalDimensions() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* units = lab->variablesTable();
+        const auto setColumn = [&](const QString& symbol, int column, const QString& text) {
+            for (int row = 0; row < units->rowCount(); ++row)
+                if (units->item(row, 0) && units->item(row, 0)->text() == symbol) {
+                    units->item(row, column)->setText(text);
+                    return true;
+                }
+            return false;
+        };
+
+        lab->source()->setPlainText("x + y");
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 2 && units->item(0, 0)->text() == "x" &&
+                                 units->item(1, 0)->text() == "y", 2000);
+        QVERIFY(setColumn("x", 1, "2"));
+        QVERIFY(setColumn("x", 2, "cm"));
+        QVERIFY(setColumn("y", 1, "3"));
+        QVERIFY(setColumn("y", 2, "s"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY2(std::fabs(lab->resultText().trimmed().toDouble() - 3.02) < 1e-6,
+                 qPrintable(lab->resultText()));                           // 0.02 m + 3 s is not physically valid
+    }
+    void equationLabPlotUsesSelectedAngleUnit() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* units = lab->variablesTable();
+        lab->source()->setPlainText("sin(theta)");
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 1 && units->item(0, 0)->text() == "theta", 2000);
+        auto* chart = lab->findChild<LineChart*>();
+        QVERIFY(chart);
+
+        units->item(0, 2)->setText("deg");
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(chart->xAxisMinimum(), 0.0);
+        QCOMPARE(chart->xAxisMaximum(), 360.0);
+        QCOMPARE(chart->xAxisLabel(), QString("theta (°)"));
+        QVERIFY(chart->series().size() == 1 && chart->series().first().points.size() == 401);
+        QVERIFY(std::fabs(chart->series().first().points.at(100).y() - 1.0) < 1e-12); // x = 90° → π/2 rad
+
+        units->item(0, 2)->setText("rad");
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(chart->xAxisMinimum(), 0.0);
+        QVERIFY(std::fabs(chart->xAxisMaximum() - 2.0 * std::numbers::pi) < 1e-12);
+        QCOMPARE(chart->xAxisLabel(), QString("theta (rad)"));
+        QVERIFY(chart->series().size() == 1 && chart->series().first().points.size() == 401);
+        QVERIFY(std::fabs(chart->series().first().points.at(100).y() - 1.0) < 1e-12); // x = π/2 rad
+    }
     void equationLabSavesTypedEquationsAfterAPause() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
@@ -3728,7 +3896,7 @@ private slots:
         auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
         QVERIFY(noteViews && materialList);
         if (noteViews->currentIndex() != 0) click(modeTab(m_app->studyHub, "Study material"));
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(materialList->count(), 24);
         QVERIFY2(materialList->isVisibleTo(&win()), "the structured study-material catalog is not visible");
         click(modeTab(m_app->studyHub, "My notes"));
         QVERIFY2(m_app->studyHub->notesEditor() && m_app->studyHub->notesEditor()->isVisibleTo(&win()), "the chapter JSON notes editor is missing");
@@ -3770,21 +3938,24 @@ private slots:
         SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
         QVERIFY(interactionContent.isReady());
         const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
-        QCOMPARE(static_cast<int>(catalog.size()), 20);
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(static_cast<int>(catalog.size()), 24);
+        QCOMPARE(materialList->count(), 24);
         QCOMPARE(chapterFilter->count(), 6);             // all chapters plus the five supplied chapter labels
+        const std::vector<int> expectedNotesPerChapter{5, 4, 6, 5, 4};
         for (int chapterIndex = 1; chapterIndex < chapterFilter->count(); ++chapterIndex) {
             chapterFilter->setCurrentIndex(chapterIndex);
-            QCOMPARE(materialList->count(), 4);          // four notes in each chapter
+            QCOMPARE(materialList->count(), expectedNotesPerChapter[static_cast<std::size_t>(chapterIndex - 1)]);
         }
         chapterFilter->setCurrentIndex(0);
         search->setText("Brewster");
-        QVERIFY(materialList->count() > 0 && materialList->count() < 20); // search includes note body text
+        QVERIFY(materialList->count() > 0 && materialList->count() < 24); // search includes note body text
         search->clear();
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(materialList->count(), 24);
 
         auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
         QVERIFY(bodyLayout);
+        const QSet<QString> addedNoteIds{"ch1_plane_mirrors_ray_limits", "ch3_thin_prisms_lens_dispersion",
+                                         "ch3_lens_systems_instruments", "ch4_double_slit_medium_air_wedge"};
         for (int row = 0; row < static_cast<int>(catalog.size()); ++row) {
             materialList->setCurrentRow(row);
             QApplication::processEvents();
@@ -3809,7 +3980,16 @@ private slots:
             QStringList expectedContent;
             for (const std::string& line : expected.content) expectedContent.push_back(QString::fromStdString(line));
             QStringList expectedEquations;
-            for (const std::string& equation : expected.equations) expectedEquations.push_back(QString::fromStdString(equation));
+            for (const std::string& equation : expected.equations) {
+                const QString rawEquation = QString::fromStdString(equation);
+                if (addedNoteIds.contains(QString::fromStdString(expected.id))) {
+                    QString renderError;
+                    QVERIFY2(LatexRenderer::validate(rawEquation, &renderError),
+                             qPrintable(QStringLiteral("invalid added Study Hub equation: %1 (%2)")
+                                            .arg(rawEquation, renderError)));
+                }
+                expectedEquations.push_back(rawEquation);
+            }
             QCOMPARE(content, expectedContent);
             QCOMPARE(equations, expectedEquations);
         }
@@ -3846,7 +4026,7 @@ private slots:
         search->setText(QStringLiteral("cite:"));                         // the markers are not in the search index either
         QCOMPARE(materialList->count(), 0);
         search->clear();
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(materialList->count(), 24);
 
         // neither the English catalog nor the Arabic one keeps a marker
         const QHash<QString, QString>& arabicCatalog = translationCatalog().arabic();
@@ -3858,7 +4038,7 @@ private slots:
         SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
         QVERIFY(interactionContent.isReady());
         const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
-        QCOMPARE(static_cast<int>(catalog.size()), 20);
+        QCOMPARE(static_cast<int>(catalog.size()), 24);
         for (const StudyNote& note : catalog)
             for (const std::string& line : note.content)
                 QVERIFY2(line.find("[cite:") == std::string::npos, qPrintable(QString::fromStdString(line)));
@@ -3958,7 +4138,7 @@ private slots:
         SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
         QVERIFY(interactionContent.isReady());
         const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
-        QCOMPARE(static_cast<int>(catalog.size()), 20);
+        QCOMPARE(static_cast<int>(catalog.size()), 24);
 
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
@@ -3968,7 +4148,7 @@ private slots:
         auto* noteTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
         auto* noteMeta = m_app->studyHub->findChild<QLabel*>("studyMaterialMeta");
         QVERIFY(materialList && search && detailBody && noteTitle && noteMeta);
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(materialList->count(), 24);
         auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
         QVERIFY(bodyLayout);
 
@@ -4029,7 +4209,7 @@ private slots:
         search->setText(arabicSearch);
         QCOMPARE(materialList->count(), 1);                         // Arabic text is searchable too
         search->clear();
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(materialList->count(), 24);
 
         toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);

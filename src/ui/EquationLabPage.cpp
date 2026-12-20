@@ -329,10 +329,11 @@ void EquationLabPage::evaluate() {
             if (ids.size() == 1) {
                 const std::string& varName = ids[0];
                 const auto& vs = m_values[varName];
-                const bool isAngle = (vs.unit == "deg" || varName.find("theta") != std::string::npos ||
-                                      varName.find("phi") != std::string::npos ||
-                                      varName.find("alpha") != std::string::npos ||
-                                      varName.find("beta") != std::string::npos);
+                const QString selectedUnit = vs.unit.trimmed();
+                const bool angleInDegrees = selectedUnit == "deg" || selectedUnit == "°";
+                const bool angleInRadians = selectedUnit == "rad";
+                const bool isAngle = angleInDegrees || angleInRadians;
+                const double angleToSI = isAngle ? unitFactors.at(varName) : 1.0;
                 const int n = 400;
                 QList<ChartSeries> series;
                 ChartSeries s;
@@ -340,12 +341,12 @@ void EquationLabPage::evaluate() {
                 s.color = ThemeManager::instance().theme().amber;
                 s.points.reserve(n + 1);
                 double xMin = 0, xMax = 10;
-                if (isAngle) { xMin = 0; xMax = 360; }
+                if (angleInDegrees) xMax = 360;
+                else if (angleInRadians) xMax = 2.0 * std::numbers::pi;
                 for (int k = 0; k <= n; ++k) {
                     double x = xMin + (xMax - xMin) * k / n;
-                    constexpr double kDegToRad = std::numbers::pi / 180.0;
                     VariableMap cv = vars;
-                    cv[varName] = isAngle ? x * kDegToRad : x;
+                    cv[varName] = isAngle ? x * angleToSI : x;
                     // A sample that throws is outside the function's domain - sqrt(x) below zero,
                     // tan(90°), a division by zero - and a sample that comes back non-finite is the
                     // same thing reached by a different route. Both are dropped, so the curve keeps
@@ -366,8 +367,9 @@ void EquationLabPage::evaluate() {
                 }
                 series.append(s);
                 m_plot->setSeries(series);
-                m_plot->setAxes(xMin, xMax, 6, isAngle ? 0 : 2,
-                                QString::fromStdString(varName) + (isAngle ? " (°)" : ""),
+                const QString axisLabel = QString::fromStdString(varName) +
+                    (angleInDegrees ? " (°)" : angleInRadians ? " (rad)" : "");
+                m_plot->setAxes(xMin, xMax, 6, angleInDegrees ? 0 : 2, axisLabel,
                                 -10, 10, 4, 2, "y");
                 m_plot->show();
             } else {

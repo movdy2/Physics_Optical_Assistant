@@ -795,6 +795,11 @@ int main() {
         CHECK(Units::toSI("1/m").value_or(-1) == 1.0);
         CHECK(Units::toSI("1/cm").value_or(-1) == 100.0);
         CHECK(Units::toSI("1/mm").value_or(-1) == 1000.0);
+        // These customary density/concentration units are not SI prefixes: 1 line/cm = 100 lines/m,
+        // while 1 mol/L = 1000 mol/m³.
+        CHECK(Units::toSI("lines/cm").value_or(-1) == 100.0);
+        CHECK(Units::toSI("mol/L").value_or(-1) == 1000.0);
+        CHECK(Units::toSI("mol/m3").value_or(-1) == 1.0 && Units::toSI("mol/m³").value_or(-1) == 1.0);
         CHECK(Units::toSI("1/µm").value_or(-1) == 1e6 && Units::toSI("1/μm").value_or(-1) == 1e6);
         CHECK(near(Units::toSI("1/km").value_or(-1), 1e-3, 1e-15));
         CHECK(!Units::toSI("1/").has_value() && !Units::toSI("1/ ").has_value());

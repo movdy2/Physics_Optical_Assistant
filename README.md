@@ -15,7 +15,7 @@
 <p>يساعد البرنامج الطلاب والمدرّسين وأعضاء هيئة التدريس على تطبيق قوانين المقرر واستكشاف تجاربه. وهو بيئة تعليمية متكاملة لا مجرّد أداة واحدة، ويضم:</p>
 
 <ul>
-<li><strong>محلّل القوانين:</strong> يجمع قوانين المقرر (47 قانونًا) ويحلّ المسائل بعد إدخال المعطيات والتعويض بها، مع اختيار الوحدات وتحويلها تلقائيًا.</li>
+<li><strong>محلّل القوانين:</strong> يجمع قوانين المقرر (62 قانونًا) ويحلّ المسائل بعد إدخال المعطيات والتعويض بها، مع اختيار الوحدات وتحويلها تلقائيًا.</li>
 <li><strong>12 تجربة فيزيائية تفاعلية</strong> تتضمن رسوماً توضيحية ونتائج مسجّلة وتقارير قابلة للتصدير.</li>
 <li>أدوات لتدوين الملاحظات بمعاينة LaTeX حيّة، ولوحة مفاتيح علمية، ومختبر المعادلات، ومكتبة دراسية مُرتَّبة بحسب الفصول، وآلة حاسبة علمية.</li>
 <li>واجهة عربية كاملة بتخطيط من اليمين إلى اليسار، مع بقاء المعادلات والرموز والمدخلات الرقمية من اليسار إلى اليمين.</li>
@@ -41,7 +41,7 @@ Version 5 adds spherical-surface refraction, draft bilingual experiment guides, 
 | Arch Linux | [PKGBUILD source recipe](packaging/aur/PKGBUILD) |
 | Flatpak | [Manifest and build instructions](packaging/README.md#flatpak) |
 
-Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. Flatpak passed an offscreen CI build and launch check; real-desktop integration and Nix remain unverified. A Nix x86_64/aarch64 CI smoke check is configured, but its first run has not yet been reviewed.
+Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. On base commit `824654b`, Flatpak's offscreen build/launch and the Nix x86_64/aarch64 offscreen build/launch passed. These checks do not verify desktop integration or this uncommitted patch; no Actions run matches the active branch. Verify Flatpak portals/file dialogs and Nix desktop integration on real systems before release.
 
 ## Download v4.0.0
 
@@ -82,7 +82,7 @@ The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.
   ```
 
 - **Arch Linux:** from a checkout of the desired tagged version, run `cd packaging/aur && makepkg -si`. The recipe is not a published AUR listing and needs the corresponding release tag.
-- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). This recipe has not yet been verified for v5.
+- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). The offscreen build/launch passed on base commit `824654b`; verify portals, file dialogs, and the graphical launcher on a real desktop (and rerun CI for this patch).
 - **Nix:** build or run from the repository root using the flake in `packaging/nix/`:
 
   ```sh
@@ -95,12 +95,12 @@ The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.
 ## Features
 
 - **12 interactive optics experiments:** refraction and total internal reflection, spherical-surface refraction, lenses and mirrors, prisms, double-slit interference, polarization, single-slit diffraction, diffraction gratings, thin films, Michelson interferometry, Newton's rings, and thick lenses with aberration.
-- **Study tools:** Markdown notes with live LaTeX preview and a scientific keyboard; Equation Lab; a chapter-based Study Hub; a 47-formula solver with selectable units; and a scientific calculator.
+- **Study tools:** Markdown notes with live LaTeX preview and a scientific keyboard; Equation Lab; a chapter-based Study Hub; a 62-formula solver with selectable units; and a scientific calculator.
 - **Save and export:** calculations and notes save locally. Export measurements to CSV or Excel-compatible `.xls`, or create and print a PDF lab report. A privacy-conscious diagnostic report can be saved for bug reports without including notes, inputs, or file paths.
 - **English and العربية:** switch languages from Settings, with a right-to-left Arabic layout and a bundled Arabic font. Equations, symbols and numeric entry stay left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
 
-Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has Qt interaction coverage, but still needs independent visual, RTL and accessibility review. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
+Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has Qt interaction test coverage, but that suite could not be run here because CMake and Qt 6 are unavailable; visual, RTL and accessibility review also remain open. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
 ## Known limitations
 
@@ -108,6 +108,7 @@ Draft experiment guides are available in [English](docs/en/index.md) and [الع
 - Prebuilt downloads currently target x86_64 Windows and Linux only.
 - On some Linux distributions, the AppImage may need FUSE 2 or host runtime libraries; see the installation notes above.
 - The Debian package is built against Ubuntu 24.04's Qt 6 and names that release's library packages; other Debian or Ubuntu releases should use the AppImage or build from source.
+- Equation Lab converts recognized unit scales to SI and follows the selected `deg` or `rad` unit in angle plots, but it does not perform dimensional analysis. Users must ensure custom equations are dimensionally consistent.
 
 ## Screenshots
 
