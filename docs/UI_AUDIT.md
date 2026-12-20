@@ -20,10 +20,7 @@ quietly.
 | Long writes | every path that blocks the GUI thread: export, diagram render, diagnostic report, user-data backup | `tests/test_interaction.cpp` |
 | Result reading, notes, export preview | read end to end at 1280×720 in both directions, with and without a mouse | `tests/test_interaction.cpp` |
 
-The latest full `build` workflow on this branch passed the Linux Qt 6 test suite, Linux ASan + UBSan,
-Windows MSVC + ctest, and the core g++ tests. The Linux screenshot comparison failed: 41 of the 59
-screenshots differ from the tracked baseline. Review the generated images before refreshing the
-baselines; visual sign-off remains open.
+On base commit `824654b`, build run [50495048210](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50495048210) passed the Linux Qt 6 tests, Linux ASan + UBSan, Windows MSVC + CTest, and core g++ tests. Its Linux screenshot comparison failed: 41 of 59 captures differ from the tracked baseline. No Actions run matches the active branch, and the current working-tree patch has not been built or tested here because CMake and Qt 6 are unavailable. The `ui-screenshots` artifact was not visually reviewed: `gh run download` returned EOF. Obtain the captures through a working CI-artifact download before refreshing baselines. Visual sign-off remains open.
 
 ## What was wrong, and what changed
 
@@ -170,8 +167,9 @@ have been reviewed in this environment.
   Windows or GNOME high-contrast session.
 - **Solarized body text:** the published pairs measured 4.11:1 and 4.13:1 on a card. The loader now
   adjusts the displayed body ink toward the 4.5:1 target without changing the stored palette, and
-  `tests/test_ui.cpp` enforces that floor on the loaded theme roles. A rendered review of both
-  Solarized variants is still needed; the Qt test has not been run in this environment.
+  `tests/test_ui.cpp` enforces that floor on the loaded theme roles. The Qt contrast test passed in
+  CI on base commit `824654b`; it has not been run locally against this working-tree patch. A rendered
+  review of both Solarized variants is still needed.
 - **Hover and pressed fills are not derived.** Several palettes give a control the same colour at
   rest and under the pointer. That is a palette choice, not a contrast failure, and forcing a
   difference would be a redesign of somebody else's palette.
@@ -182,9 +180,11 @@ This review covers the images in `docs/screenshots`, not screenshots attached by
 represent different application revisions, so the observations below need verification in a fresh
 build at narrow and wide sizes, with keyboard navigation, Arabic and high-DPI scaling.
 
-- **Dashboard:** card category labels and summary counts are cut off, and the large empty activity
-  panel competes with the experiment cards. Allow headings to wrap or elide with full tooltips,
-  adjust column priorities at narrow widths, and make the empty state explain the next action.
+- **Dashboard:** experiment-card category headings are visibly truncated in the checked-in 1280×800
+  capture (for example, “GEOMETRICAL O...” and “IMAGE FORMATI...”); the summary counts 12, 00 and 04
+  remain readable in this image. The large empty activity panel competes with the experiment cards.
+  Allow headings to wrap or elide with full tooltips, adjust column priorities at narrow widths, and
+  make the empty state explain the next action.
 - **Refraction and TIR:** the TIR explanation and trailing legend text run past the drawing edge.
   Keep the explanation within a wrapping rectangle, omit redundant legend text, and check long Arabic
   labels at multiple widths. The canvas remains interactive, so layout changes must preserve the
@@ -198,6 +198,14 @@ build at narrow and wide sizes, with keyboard navigation, Arabic and high-DPI sc
   to communicate the equals and destructive actions.
 - **Notes:** the symbol toolbar is dense and split view makes each editor narrow. Confirm the toolbar
   remains scrollable and the edit/preview modes remain clear at high zoom and in RTL layouts.
+
+**Static screenshot inventory (not a fresh build):** all five checked-in PNGs have valid PNG headers;
+four are 1280×800 and the Arabic Study Hub capture is 1920×1080. Their sizes range from 100,821 to
+170,295 bytes, and README embeds all five with descriptive alt text. The existing captures visibly
+confirm the Dashboard heading truncation and Refraction/TIR legend clipping, and show ellipsized
+Study Hub constants. They are old pixels: they do not establish behavior on the current patch,
+responsive widths, high-DPI, screen readers, or privacy in a release candidate. No images or
+baselines were changed.
 
 The static Newton-rings guide is already vector geometry. The interactive interference field is a
 sampled intensity image, not an SVG: it is now rendered at device pixel ratio, but sharpness and

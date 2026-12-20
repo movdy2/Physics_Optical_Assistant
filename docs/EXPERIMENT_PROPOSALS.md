@@ -29,7 +29,7 @@ external course outline.
 | # | Study Hub chapter | Experiment page(s) | Status |
 |---|---|---|---|
 | 1 | Geometrical optics | Refraction & TIR | covered |
-| 2 | Imaging | Lenses & Mirrors; Spherical Surface Refraction | **covered** (new page awaiting Qt and scientific review; see P1) |
+| 2 | Imaging | Lenses & Mirrors; Spherical Surface Refraction | **covered in the current source** (page registered; local Qt tests, visual/accessibility/RTL review and independent scientific review remain open; see P1) |
 | 3 | Dispersion | Prisms | covered |
 | 4 | Interference | Wave Interference (double slit) | covered |
 | 5 | Diffraction | Single-Slit Diffraction | covered |
@@ -39,8 +39,8 @@ external course outline.
 | 9 | Interferometry | Michelson Interferometry | covered |
 | 10 | **Light sources** | *none* | **gap — deliberately** |
 
-The application has **ten Study Hub topics and twelve experiment pages**, including the new,
-not-yet-verified spherical-interface page. The Study Hub comparison is a proxy for course coverage,
+The application has **ten Study Hub topics and twelve experiment pages**, including the implemented,
+not-yet-independently-reviewed spherical-interface page. The Study Hub comparison is a proxy for course coverage,
 not verification against an external syllabus.
 
 ---
@@ -49,29 +49,32 @@ not verification against an external syllabus.
 
 ### P1 — Refraction at a single spherical surface
 
-**Priority: 1 (recommended).**
+**Original priority: 1 (recommended).**
 
-**In progress:** `src/core/SphericalRefraction.h` and `.cpp` implement the paraxial numerical model;
-`src/core/SphericalRefractionReport.cpp` adapts it to the existing `Report` format, with core regression
-and report HTML tests. A numerical object-distance sweep returns separate finite data segments on
-opposite sides of an image-at-infinity pole. The new page connects these results to a schematic,
-chart, session data and report sources; it includes an interaction test and initial Arabic strings.
-The Qt build, interaction test, screenshots, accessibility and Arabic review have not been run in this
-environment. Scientific review remains open. The schematic is not a ray construction, and no ray-angle
-control has been added.
+**Implementation status: present in the current source; verification and review remain open.**
+`src/core/SphericalRefraction.h` and `.cpp` implement the paraxial numerical model;
+`src/core/SphericalRefractionReport.cpp` adapts it to the existing `Report` format. The model and report
+have core regression tests, and the object-distance sweep returns separate finite data segments on
+opposite sides of an image-at-infinity pole. `src/ui/SphericalRefractionPage.cpp` exposes the model in
+a page with four inputs (`n₁`, `n₂`, signed `R` in metres, and `s` in metres), a conceptual schematic,
+a marker for finite current results and a sweep chart; `src/App.cpp` registers it and includes it among the report
+sources. The result includes `s′`, magnification, image description and surface power; the sweep is
+available to session data and export. Core and interaction test source is present. CMake and Qt 6 are
+unavailable in this environment, so the Qt build and interaction/export suite were not run here;
+screenshots, accessibility, Arabic/RTL and independent scientific review also remain open. The
+schematic is explicitly not a ray construction or scale drawing, and no ray-angle control is present.
 
-* **Learning objective.** Track a ray across one *curved* refracting surface and find where it images,
-  which is the step between a flat interface (Refraction & TIR) and a thin lens (Lenses & Mirrors).
-  Students meet this as "the cornea", "the water drop", or the first surface of a thick lens.
-* **Why it is a real gap (verified).** The catalog defines the imaging relation
+* **Learning objective.** Determine where an object images at one *curved* refracting surface under
+  the paraxial approximation, bridging the flat interface (Refraction & TIR) and a thin lens (Lenses
+  & Mirrors). Students encounter curved interfaces in the cornea, a water drop or the first surface of
+  a thick lens.
+* **Why it was a real gap when proposed (verified).** The catalog defines the imaging relation
   `na/s + nb/s' = (nb − na)/R` and the special case `s' = −(nb/na)s` (apparent depth) under
-  `mirrors_lenses`, but:
-  * `RefractionInput` is `{n₁, n₂, θ₁}` — it has **no curvature and no object distance**, so no
-    interface page can express this;
-  * Lenses & Mirrors has exactly two modes, *Thin lens* and *Mirror*, and works from a focal length,
-    so it never shows the surface itself;
-  * before the new standalone core model, no dedicated experiment implemented these formulas; the
-    model is not yet connected to a page.
+  `mirrors_lenses`, but the existing `RefractionInput` is `{n₁, n₂, θ₁}` — it has **no curvature and
+  no object distance** — while Lenses & Mirrors has only *Thin lens* and *Mirror* modes based on focal
+  length. Those pages could not represent imaging at the curved interface. P1 closed that gap in the
+  current source: the standalone model is now connected to the registered `SphericalRefractionPage`
+  (implementation and remaining verification are summarized above).
 * **Equations.**
   * `n_a/s + n_b/s' = (n_b − n_a)/R` (signed R, positive when the centre of curvature is on the
     outgoing side)
@@ -85,19 +88,21 @@ control has been added.
 * **Assumptions.** Paraxial (small angles to the normal); spherical surface; homogeneous isotropic
   media; real refractive indices; light travelling left to right with the standard sign convention
   already used by the app (`real-is-positive`, documented in the reference topics).
-* **Inputs.** `n_a`, `n_b` (unitless, > 0, presets from `optics_media`), radius of curvature R (m or
-  cm, signed, default +0.10 m), object distance s (m, default 0.30), object height h (cm) to draw the
-  image, and a small ray-fan angle for the diagram. A scientifically reviewed limit is still needed:
-  the previously suggested 40° is not generally a paraxial angle.
-* **Ranges / guards.** `n > 0`; `R ≠ 0` (zero radius is degenerate, not a flat surface; a flat
-  interface is the `|R| → ∞` limit); `s ≠ 0`; the image is at infinity when the denominator
-  `(n_b − n_a)/R − n_a/s` vanishes — for air→glass with `R = +0.10 m` that is `s = +0.20 m`, the
-  surface's front focal point — and the model must say so instead of returning `inf`; a virtual image
-  gets a negative `s'` and a dashed construction — no sign is silently clamped.
-* **Outputs.** Image distance `s'`, transverse magnification `m`, the image type (real/virtual,
-  upright/inverted, enlarged/reduced), the surface power `Φ = (n_b − n_a)/R` (D) for cross-checking
-  against the thick-lens page, and the apparent-depth limit as a sanity row. Chart: `s'` versus `s`
-  sweeping the object, with the marker at the current `s` — the same presentation as Lenses & Mirrors.
+* **Inputs (implemented).** `n₁`, `n₂` (unitless, > 0), signed radius R in metres (default +0.10 m),
+  and object distance s in metres (default +0.30 m). The proposed object height and ray-fan controls
+  were not added: the page's schematic is conceptual, not a ray construction, and arbitrary-angle
+  rays would overstate the paraxial model. Revisit that scope only after independent scientific review.
+* **Ranges / guards.** Finite `n₁,n₂ > 0`; finite `R ≠ 0` (zero radius is degenerate, not a flat
+  surface; a flat interface is the `|R| → ∞` limit); finite `s ≠ 0`; the image is at infinity when the denominator
+  `(n₂ − n₁)/R − n₁/s` vanishes — for air→glass with `R = +0.10 m` that is `s = +0.20 m`, the
+  surface's front focal point — and the model reports that state instead of returning `inf`; a virtual
+  image gets a negative `s′` and is described as virtual, with no sign silently clamped. The chart also
+  declines sweeps outside its finite numeric range.
+* **Outputs (implemented).** Image distance `s′`, transverse magnification `m`, image description
+  (real/virtual, upright/inverted, enlarged/reduced), and surface power `Φ = (n₂ − n₁)/R` (D) for
+  cross-checking against the thick-lens page. The chart sweeps `s′` versus `s`, marks the current
+  object distance, and keeps the finite branches separate at an image-at-infinity pole. The
+  apparent-depth limit remains a guide/validation example, not a live result row.
 * **Validation.** The paraxial imaging equation, sign convention, focal limit and magnification
   were compared with [UC Davis spherical refractors](https://phys.libretexts.org/Courses/University_of_California_Davis/UCD:_Physics_9B__Waves_Sound_Optics_Thermodynamics_and_Fluids/04:_Geometrical_Optics/4.04:_Spherical_Refractors)
   and the plane-interface worked example with [University of Tennessee single interface](http://labman.phys.utk.edu/phys222core/modules/m8/images_refraction.html).
@@ -114,12 +119,15 @@ control has been added.
 
   `R → ∞` must reproduce the flat interface exactly; that is the invariant tying this page to the
   existing Refraction page.
-* **Tests.** `pausedWith` for `n_a`, `n_b ∈ {0, −1, NaN, inf}`; `R = 0`; `s = 0`; the infinity case;
-  `allFinite` on every report; the `R → ∞` limit reproduces flat-interface `s'` to 1e-9; `m` sign
-  behaviour across real/virtual.
-* **Cost.** New core model and input struct, canvas, page, tests and screenshot baselines. Any new
-  labels, explanations and validation messages need Arabic translations and review; existing symbols
-  in the `variables` catalog include `s`, `s'`, `R`, `n₁`, `n₂`, `m` and `P`.
+* **Tests in source.** `tests/test_core.cpp` covers valid and invalid indices/distances, the focal
+  state, finite reports, signed images, the plane-interface limit, sweeps and exports. The
+  `sphericalRefractionInputsAndExport` interaction case in `tests/test_interaction.cpp` exercises the
+  registered page and its changing sweep/export data. These suites were not run in this environment:
+  CMake and Qt 6 are unavailable. Their presence is not evidence of a passing build.
+* **Implementation scope.** The Qt-free model, report adapter, page, app/report-source registration,
+  core regression source and interaction source are present. Screenshot review, accessibility,
+  Arabic/RTL review and independent scientific review are still work, not deliverables inferred from
+  the code or tests.
 
 ### P2 — Inverse-square law for a point source *(needs a decision)*
 
@@ -150,17 +158,19 @@ control has been added.
 
 ## 4. Implementation order and checklist
 
-One experiment at a time. Per experiment:
+One experiment at a time. For each proposal accepted for implementation, tailor this checklist to the
+current architecture; it is a guide, not a requirement that every page use `ModelPage` or live in
+`ModelExperimentPages.cpp` (P1 uses a dedicated `SphericalRefractionPage`).
 
-- [ ] core model + input struct in `src/core/` (Qt-free, so `test_core` can reach it)
-- [ ] `ModelReport` with registers, issues and guards in the house style
-- [ ] canvas in `OpticsCanvases.cpp`, light drawn with `spectralInk` where a wavelength applies
-- [ ] page in `ModelExperimentPages.cpp` on `ModelPage`, fields bound to existing `FieldIds`
-- [ ] registration in `src/App.cpp` (page + `setSources` for report export)
-- [ ] unit tests: valid, invalid, limiting cases, `allFinite`
-- [ ] interaction test: the page opens, the register shows the expected value, the chart responds
-- [ ] baselines re-rendered; README experiment list updated
-- [ ] translate and review any new user-facing strings in the content database
+- [ ] Qt-free core model + input struct in `src/core/` where a numerical model is needed
+- [ ] Report adapter with registers, issues and guards in the house style
+- [ ] Diagram/canvas where it teaches the model; use `spectralInk` when a wavelength applies
+- [ ] Page using the closest existing UI pattern, with fields bound to existing `FieldIds`
+- [ ] Registration in `src/App.cpp`, including report-source wiring for export
+- [ ] Unit tests for valid, invalid and limiting cases; check finite results where applicable
+- [ ] Interaction test: the page opens, the register shows expected values and the chart responds
+- [ ] Review screenshots, then update baselines only for intentional and reviewed changes; update the README experiment list
+- [ ] Translate new user-facing strings and obtain the appropriate language/scientific review
 
 ---
 

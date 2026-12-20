@@ -11,7 +11,7 @@ This is a different database from `user_data.sqlite3`:
 
 | | `content.sqlite3` | `user_data.sqlite3` |
 | --- | --- | --- |
-| Holds | The course: 47 formulas, 67 variables, constants, chapters, … | The user: session, notes, preferences |
+| Holds | The course: 62 formulas, 95 variables, constants, chapters, … | The user: session, notes, preferences |
 | Written by the app | Never — opened read-only | Yes (saves) |
 | Touched by app updates | Yes, replaced wholesale | Never |
 | Edited by | Course maintainers, with `sqlite3` | The application UI |
@@ -75,7 +75,7 @@ Rules that keep the application healthy:
   sqlite3 data/content.sqlite3 "PRAGMA application_id = 1346918723; PRAGMA user_version = 2;"
   ```
 - After editing, run the test suite. `tests/test_data.cpp` re-reads the shipped database and
-  checks the counts (7 chapters / 47 formulas / 67 variables / 20 study notes / 10 Study Hub
+  checks the counts (7 chapters / 62 formulas / 95 variables / 24 study notes / 10 Study Hub
   topics / 6 reference topics / 4 scientific keyboard pages), every foreign key, `quick_check`,
   the application id and the schema version, that every formula parses, and that it can be
   solved back from its variables. `tests/test_interaction.cpp` drives the running application
@@ -86,14 +86,30 @@ release. Do not edit it on a user's machine; the next update would replace it an
 
 ## What ships in the file today
 
-`chapters` (7) · `variables` (67) · `formulas` (47) · `formula_unit_overrides` (6, e.g. Malus' law
+`chapters` (7) · `variables` (95) · `formulas` (62) · `formula_unit_overrides` (6, e.g. Malus' law
 `phi` in degrees) · `constants` (6) · `optics_media` (6) · `light_sources` (6) ·
 `reference_topics` (6) + `reference_equations` (11) · `unit_discipline` (1) · `study_topics` (10) +
-`study_rules` (30) + `study_topic_constants` (27) · `study_notes` (20) + `study_note_content` (98) +
-`study_note_equations` (57) · `keyboard_groups` (5) + `keyboard_group_keys` (47) ·
+`study_rules` (30) + `study_topic_constants` (27) · `study_notes` (24) + `study_note_content` (138) +
+`study_note_equations` (83) · `keyboard_groups` (5) + `keyboard_group_keys` (47) ·
 `scientific_pages` (4) + `scientific_keys` (94) · `meta` (14) · `themes` (16) + `theme_colors`
-(656) · `translations` (2283)
+(656) · `translations` (2435)
 
-`variables.default_value` (always `''` today) exists for completeness: constants pre-fill the
-calculator through a different path, but a hand-edited variable can carry a pre-filled value and
-the loader already reads it.
+The formula-sheet additions were cross-checked against OpenStax *University Physics, Volume 3*
+(CC BY-NC-SA 4.0): [Images Formed by Plane Mirrors](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58527/index.cnxml),
+[Images Formed by Refraction](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58529/index.cnxml),
+[Thin Lenses](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58530/index.cnxml),
+[Simple Magnifier](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58533/index.cnxml),
+[Microscopes and Telescopes](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58534/index.cnxml),
+[Young’s Double-Slit Interference](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58537/index.cnxml),
+[Thin-Film Interference](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58540/index.cnxml),
+and [Dispersion](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58512/index.cnxml).
+Relations not stated there as stand-alone formulae (including mirror rotation and small-angle
+specializations) are derived from reflection/refraction geometry. The Study Hub retains the source’s
+specific 60° angle-bisector ray construction and the ideal parallel-mirror example, but deliberately
+omits a general piecewise two-mirror image-count rule because its conditions were not verified by the
+cited material. The notes state the relevant sign conventions, regimes, approximations, and
+final-image conditions.
+
+`variables.default_value` is usually `''`; the near-point distance `Dnear` defaults to the
+conventional 0.25 m, which users may change for their own vision. Constants pre-fill the calculator
+through a different path, and the loader also reads any pre-filled variable value.
