@@ -29,6 +29,7 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 
 #### Thin-Film Interference
 - [ ] Verify phase reversals at both film boundaries and consistent reflection/transmission phase and energy conventions.
+- [ ] Commit checklist (rough estimates): (1) physics derivation and regression tests, 1–2 h; (2) bilingual assumptions, 45–90 min; (3) diagram labels/layout, 1–2 h; (4) spectrum chart/swatch, 1–2 h; (5) modes/controls/feedback, 2–3 h. Work in this order, one commit at a time; commits 4–5 are optional if time runs short.
 - [ ] State assumptions, including incidence, coherence, and treatment of multiple internal reflections.
 - [ ] Improve ray, layer, thickness, refractive-index, boundary, and phase-reversal labels.
 - [ ] Improve spectrum axes, wavelength marker, reflectance readout, and swatch size.
