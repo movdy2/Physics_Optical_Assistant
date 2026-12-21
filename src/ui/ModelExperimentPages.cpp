@@ -166,7 +166,7 @@ void ModelPage::showChart(const ChartData& c) {
     marker.markers = true;
     marker.color = QColor();                                            // theme sage
     for (const auto& [x, y] : c.marker) marker.points << QPointF(x, y);
-    if (!c.markerLabel.empty() && c.marker.size() == 1) {
+    if (!c.markerLabel.empty() && !c.marker.empty()) {   // label through the first marker; any further markers stay bare dots
         // Readout line through the marker: current position and value, so the marker does not
         // have to be found by eye. Reports that leave markerLabel empty keep the bare dot.
         ChartVLine line;
@@ -1034,14 +1034,22 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_presetStandard = makePreset("a = 0.1 mm", 0.1, 500.0, 1.0, 0);
     m_presetGeometry = makePreset("Geometry", 0.1, 500.0, 1.0, 1);
     m_presetEnvelope = makePreset("Envelope", 0.1, 500.0, 1.0, 2);
+    (void)makePreset("Narrow slit · wide pattern", 0.02, 500.0, 1.0, 0);
+    (void)makePreset("Wide slit · narrow pattern", 0.5, 500.0, 1.0, 0);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     // Item 11: real-time updates are built into addField() (edited → apply(false))
     m_wave = addCombo("Incident wave", {"Plane · coherent"}, {0});
-    m_wave->setToolTip("Incident wave type. Plane coherent wave illuminates the slit(s).");
+    m_wave->setToolTip("Incident wave. Only a monochromatic plane wave is modelled: it locks the phase across the slit, which is what produces the sinc² Fraunhofer pattern with true zeros. A curved or incoherent wave would wash the minima out.");
     m_scale = addCombo("Intensity scale", {"Normalized · I/I₀"}, {0});
-    m_scale->setToolTip("Intensity scale. Normalized divides by the central maximum I₀.");
+    m_scale->setToolTip("Intensity scale. The pattern is normalised to the central maximum (I₀ = 1), so side lobes read as fractions of the peak — the first side lobe is only about 4.7%. No absolute intensity is modelled.");
     m_exactGeom = addCombo("Geometry model", {"Exact · tan(asin(λ/a))", "Small-angle · ≈ 2Lλ/a"}, {1, 0});
-    m_exactGeom->setToolTip("Geometry model: exact sin/cos vs small-angle approximation for fringe positions.");
+    m_exactGeom->setToolTip("Geometry model. Exact places minima at y = L·tan(asin(mλ/a)); small-angle uses y ≈ mLλ/a. The approximation is trustworthy while θ₁ stays below about 10° (λ/a ≲ 0.17) — compare the two widths on the Geometry tab to see the drift.");
+    m_centralZoom = new QCheckBox("Central-lobe zoom");
+    m_centralZoom->setObjectName("singleSlitCentralZoom");
+    m_centralZoom->setProperty("persistentStateKey", QStringLiteral("Central-lobe zoom"));
+    m_centralZoom->setToolTip("Zoom the intensity/envelope chart to ±1.6θ₁ so the central maximum fills the plot; side lobes fall outside the frame. Off spans ±4.2θ₁ (Intensity) or ±3.2θ₁ (Envelope) so the side lobes stay visible.");
+    m_fieldLayout->addWidget(m_centralZoom);
+    connect(m_centralZoom, &QCheckBox::toggled, this, [this](bool) { apply(false); });
     m_showEnvelopeOnly = new QCheckBox("Show sinc² envelope only");
     m_showEnvelopeOnly->setObjectName("showEnvelopeOnly");
     m_showEnvelopeOnly->setProperty("persistentStateKey", QStringLiteral("Show sinc² envelope only"));
@@ -1056,6 +1064,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
         m_envelopeDiagramOptions->setVisible(envelopeTab);
         m_showEnvelopeOnly->setVisible(envelopeTab);
         m_exactGeom->setEnabled(!envelopeTab);
+        m_centralZoom->setEnabled(m_tabs->current() != 1);
         // d only enters the two-slit envelope model; on the single-slit tabs it was a stray
         // "second slit" control with no effect on the picture or the numbers.
         m_separation->parentWidget()->setVisible(envelopeTab);
@@ -1069,6 +1078,8 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_sigmaLambda->setObjectName(FieldIds::sigmaSingleSlitLambda);
     bind(QString::fromLatin1(FieldIds::sigmaSlitWidth), m_sigmaWidth);
     bind(QString::fromLatin1(FieldIds::sigmaSingleSlitLambda), m_sigmaLambda);
+    m_sigmaWidth->setToolTip("Standard uncertainty (1σ) on the slit width a (mm). It propagates into θ₁. Enter 0 to treat it as exact.");
+    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on the wavelength λ (nm). It propagates into θ₁. Enter 0 to treat it as exact.");
     m_fieldLayout->addWidget(uncertaintyInputs({{"σ(a)", m_sigmaWidth}, {"σ(λ)", m_sigmaLambda}}));
     m_canvas = new SingleSlitCanvas;
     build("Slit / screen diffraction pattern", m_canvas, "Single-slit intensity vs angle", "Minima: a sin θ = mλ. Intensity: the envelope. Geometry: where each minimum lands. Envelope: two slits of width a — fringes inside the envelope, missing orders at d/a.");
@@ -1079,7 +1090,8 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
         "<p><b>L:</b> screen distance in m. Linear spacing ≈ L·λ/a.</p>"
         "<p><b>d:</b> second slit separation (envelope tab). Missing orders when d/a is integer.</p>"
         "<p>Tabs: Intensity, Geometry, Envelope (two-slit finite-width). Exact/small-angle selection applies to the first two tabs; the Envelope tab uses the angular model.</p>"
-        "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views.</p>");
+        "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views. "
+        "Model: Fraunhofer far-field diffraction (a ≪ L), monochromatic plane wave, ideal slit, scalar theory — intensity normalised to I₀ = 1.</p>");
     m_diagram->addHeaderWidget(slitHelpBtn);
     reset();
 }
@@ -1089,6 +1101,7 @@ ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
         in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
         in.separationMm = m_separation->value(); in.envelope = true;
         in.exactGeometry = m_exactGeom->currentData().toInt() == 1;
+        in.centralZoom = m_centralZoom->isChecked();
         in.envelopeOnly = m_showEnvelopeOnly->isChecked();
         if (in.envelopeOnly) {
             ModelReport envelope = WE::singleSlit(in, ctx);
@@ -1107,6 +1120,7 @@ ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
     in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
     in.geometry = m_tabs->current() == 1; in.envelope = false; in.separationMm = m_separation->value();
     in.exactGeometry = m_exactGeom->currentData().toInt() == 1;
+    in.centralZoom = m_centralZoom->isChecked();
     in.sigmaWidthMm = m_sigmaWidth ? m_sigmaWidth->value() : 0.0;
     in.sigmaLambdaNm = m_sigmaLambda ? m_sigmaLambda->value() : 0.0;
     return WE::singleSlit(in, ctx);
@@ -1118,6 +1132,7 @@ void SingleSlitPage::updateCanvas() {
     SingleSlitInput in;
     in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
     in.geometry = geometry; in.envelope = tab == 2; in.separationMm = m_separation->value(); in.exactGeometry = exact;
+    in.centralZoom = m_centralZoom->isChecked();
     in.envelopeOnly = in.envelope && m_showEnvelopeOnly->isChecked();
     m_canvas->setInput(in);
     retitle(tab == 2 ? "Two slits / fringes inside the envelope" : geometry ? "Slit / where the minima land" : "Slit / screen diffraction pattern",
@@ -1134,6 +1149,8 @@ void SingleSlitPage::resetFields() {
     m_scale->setCurrentIndex(0);
     m_exactGeom->setCurrentIndex(0);
     m_showEnvelopeOnly->setChecked(false);
+    { const QSignalBlocker blockZoom(m_centralZoom); m_centralZoom->setChecked(false); }
+    m_centralZoom->setEnabled(true);
     m_tabs->setCurrent(0);
     m_envelopeDiagramOptions->setVisible(false);
     m_showEnvelopeOnly->setVisible(false);
