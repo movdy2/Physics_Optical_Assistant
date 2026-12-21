@@ -1122,6 +1122,7 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(a.left() + 12, a.top() + 16),
          m_display.wavelengthMode ? "MICHELSON · LASER WAVELENGTH" : "MICHELSON · INTERFEROMETER",
          theme.amber, 10, Qt::AlignLeft, true);
+    text(p, QPointF(a.right() - 12, a.top() + 16), "Schematic · not to scale", theme.muted, 8, Qt::AlignRight);
 
     // Two perpendicular arms recombine at the beam splitter; all optical labels occupy fixed callout zones.
     ray(p, source + QPointF(8, 0), QPointF(splitter.x() - 14, splitter.y()), beam, 1.8);
@@ -1155,10 +1156,12 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.drawLine(QPointF(m2HomeX, splitter.y() - 24), QPointF(m2HomeX, splitter.y() + 24));
 
     text(p, QPointF(source.x(), source.y() - 18), "S · laser", theme.text, 9, Qt::AlignHCenter);
-    text(p, QPointF(splitter.x(), splitter.y() + 26), "BS", theme.text, 9, Qt::AlignHCenter);
-    text(p, QPointF(splitter.x() + 20, cpY + 3), "CP", theme.blue, 9);
+    text(p, QPointF(splitter.x(), splitter.y() + 26), "BS · beam splitter", theme.text, 9, Qt::AlignHCenter);
+    text(p, QPointF(splitter.x() + 20, cpY + 3), "CP · compensator", theme.blue, 9);
+    text(p, QPointF(splitter.x() - 10, (splitter.y() + m1.y()) / 2), "M1 arm", theme.muted, 8, Qt::AlignRight);
+    text(p, QPointF((splitter.x() + m2.x()) / 2, splitter.y() - 12), "M2 arm", theme.muted, 8, Qt::AlignHCenter);
     text(p, QPointF(m1.x() - 24, m1.y() + (m_display.wavelengthMode ? 18.0 : -11.0)),
-         m_display.wavelengthMode ? "M1 · movable" : "M1",
+         m_display.wavelengthMode ? "M1 · movable" : "M1 · fixed",
          m_display.wavelengthMode ? theme.amber : theme.muted, 9, Qt::AlignRight);
     text(p, QPointF(m2.x() - 7, m2.y() - 27), m_display.wavelengthMode ? "M2 · fixed" : "M2 · movable",
          m_display.wavelengthMode ? theme.muted : theme.amber, 9, Qt::AlignRight);
@@ -1213,6 +1216,27 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setBrush(Qt::NoBrush);
     p.drawEllipse(QRectF(fieldTopLeft, QSizeF(imageSize, imageSize)));
     text(p, QPointF(fieldTopLeft.x() + imageSize / 2.0, fieldTopLeft.y() - 7), "FRINGE VIEW", theme.amber, 8, Qt::AlignHCenter);
+
+    // Detector response: the same sampled phase as a one-dimensional trace in the band between
+    // the Detector label and the metrics row (drawn only when the canvas has room for it).
+    if (!m_display.detectorIntensity.empty() && a.height() > 240.0) {
+        const double stripW = std::min(96.0, a.width() * 0.26);
+        const double stripH = 10.0;
+        const QRectF strip(detector.x() - stripW / 2, a.bottom() - 52.0, stripW, stripH);
+        p.setPen(QPen(theme.border, 1));
+        p.setBrush(theme.card);
+        p.drawRoundedRect(strip, 3, 3);
+        QPainterPath trace;
+        const qsizetype count = m_display.detectorIntensity.size();
+        for (qsizetype i = 0; i < count; ++i) {
+            const QPointF pt(strip.left() + 2 + (strip.width() - 4) * i / std::max<qsizetype>(1, count - 1),
+                             strip.bottom() - 1 - std::clamp(m_display.detectorIntensity[static_cast<std::size_t>(i)], 0.0, 1.0) * (stripH - 2));
+            if (i == 0) trace.moveTo(pt); else trace.lineTo(pt);
+        }
+        p.setPen(QPen(beam, 1.2));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(trace);
+    }
 
     // Live measurements are laid out in fixed-width cells, with no overlap against the fringe inset.
     const double metricsY = a.bottom() - 10.0;
@@ -1478,23 +1502,31 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         text(p, QPointF(14, a.bottom() - 10), QString("unpolarized reflected = ") + num((rsB / 2) * 100, 3) + "%", t.muted, 10);
         return;
     }
-    const double i0 = m_in.unpolarized ? m_in.incidentIntensity / 2 : m_in.incidentIntensity;
-    const double iOut = i0 * std::pow(std::cos(m_in.angleDeg * std::numbers::pi / 180), 2);
+    // Three polarizers in a row; the middle axis sits θ₂ from P₁ so crossed P₁/P₂ still pass light at 45°.
+    const double i1 = m_in.unpolarized ? m_in.incidentIntensity / 2 : m_in.incidentIntensity;
+    const double mid = m_in.middleAngleDeg * std::numbers::pi / 180;
+    const double i2 = i1 * std::pow(std::cos(mid), 2);
+    const double ang = m_in.angleDeg * std::numbers::pi / 180;
+    const double iOut = i2 * std::pow(std::cos(ang - mid), 2);
     const double iOutDisp = iOut < 1e-12 ? 0.0 : iOut;   // clamp tiny residual at θ = 90°
+    const double i2Disp = i2 < 1e-12 ? 0.0 : i2;
     const double half = a.top() + a.height() * 0.50;
     text(p, QPointF(14, a.top() + 18), "A / MALUS · AXIS ROTATION", t.amber, 10);
     const double cy = a.top() + a.height() * 0.22;
-    const QPointF p1(a.left() + a.width() * 0.34, cy), p2(a.left() + a.width() * 0.70, cy);
+    const QPointF p1(a.left() + a.width() * 0.26, cy), pM(a.left() + a.width() * 0.52, cy), p2(a.left() + a.width() * 0.78, cy);
     ray(p, QPointF(a.left() + 14, cy), p1 - QPointF(28, 0), t.sage, 1.4);
-    ray(p, p1 + QPointF(28, 0), p2 - QPointF(28, 0), t.sage, 1.4);
+    ray(p, p1 + QPointF(28, 0), pM - QPointF(28, 0), t.sage, 1.4);
+    ray(p, pM + QPointF(28, 0), p2 - QPointF(28, 0), t.sage, 1.4);
     ray(p, p2 + QPointF(28, 0), QPointF(a.right() - 10, cy), t.amber, 1.4);
     p.setBrush(Qt::NoBrush);
     p.setPen(QPen(t.sage, 1.6)); p.drawEllipse(p1, 22, 38); p.drawLine(p1 + QPointF(0, -34), p1 + QPointF(0, 34));
-    const double ang = m_in.angleDeg * std::numbers::pi / 180;
+    p.setPen(QPen(t.sage, 1.6)); p.drawEllipse(pM, 22, 38);
+    p.drawLine(pM + QPointF(-std::sin(mid) * 34, -std::cos(mid) * 34), pM + QPointF(std::sin(mid) * 34, std::cos(mid) * 34));
     p.setPen(QPen(t.amber, 1.6)); p.drawEllipse(p2, 22, 38);
     p.drawLine(p2 + QPointF(-std::sin(ang) * 34, -std::cos(ang) * 34), p2 + QPointF(std::sin(ang) * 34, std::cos(ang) * 34));
     text(p, QPointF(a.left() + 14, cy - 22), QString("Iin = ") + num(m_in.incidentIntensity, 4) + " W/m²", t.muted, 9);
-    text(p, QPointF(p1.x() + 34, cy - 22), QString("I₁ = ") + num(i0, 4) + " W/m²" + (m_in.unpolarized ? " (½ Iin)" : ""), t.muted, 9);
+    text(p, QPointF(p1.x() + 30, cy - 52), QString("I₁ = ") + num(i1, 4) + " W/m²" + (m_in.unpolarized ? " (½ Iin)" : ""), t.muted, 9);
+    text(p, QPointF(pM.x() + 30, cy - 52), QString("I₂ = ") + num(i2Disp, 4) + " W/m²", t.muted, 9);
     if (m_in.unpolarized) {
         // star / mixed arrows showing multiple polarization directions before P1
         p.setPen(QPen(t.muted, 1.2));
@@ -1507,8 +1539,9 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
     text(p, QPointF(a.right() - 10, cy - 22), QString("Iout = ") + num(iOutDisp, 5) + " W/m²", t.amber, 9, Qt::AlignRight);
     text(p, p1 + QPointF(0, 54), "P₁ axis 0°", t.muted, 9, Qt::AlignHCenter);
+    text(p, pM + QPointF(0, 54), QString("θ₂ = ") + num(m_in.middleAngleDeg, 4) + "°", t.muted, 9, Qt::AlignHCenter);
     text(p, p2 + QPointF(0, 54), QString("θ = ") + num(m_in.angleDeg, 4) + "°", t.muted, 9, Qt::AlignHCenter);
-    text(p, QPointF(a.center().x(), cy + 76), QString("θ = ") + num(m_in.angleDeg, 4) + "° between transmission axes", t.text, 10, Qt::AlignHCenter);
+    text(p, QPointF(a.center().x(), cy + 76), QString("θ₂ = ") + num(m_in.middleAngleDeg, 4) + "° · θ = " + num(m_in.angleDeg, 4) + "° from P₁", t.text, 10, Qt::AlignHCenter);
 
     text(p, QPointF(14, half + 14), "B / BREWSTER · INTERFACE ANGLE", t.amber, 10);
     const double thB = std::atan(m_in.n2 / m_in.n1), o_y = half + (a.bottom() - half) * 0.58;
