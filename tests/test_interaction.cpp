@@ -4946,14 +4946,23 @@ private slots:
 
         auto* constants = m_app->studyHub->constantTable();
         QVERIFY(constants);
-        QCOMPARE(constants->rowCount(), 2);
+        QApplication::processEvents();
+        QVERIFY2(constants->rowCount() == 2,
+                 qPrintable(QStringLiteral("expected two Brewster-angle constants, found %1").arg(constants->rowCount())));
         for (int row = 0; row < constants->rowCount(); ++row) {
             auto* valueItem = constants->item(row, 1);
             auto* formula = qobject_cast<LatexWidget*>(constants->cellWidget(row, 1));
             QVERIFY(valueItem);
             QVERIFY2(formula, "Brewster angles should use the math renderer");
-            QCOMPARE(valueItem->text(), formula->accessibleName());
-            QCOMPARE(valueItem->foreground().color().alpha(), 0);
+            const QString valueText = valueItem->text();
+            const QString accessibleValue = formula->accessibleName();
+            QVERIFY2(valueText == accessibleValue,
+                     qPrintable(QStringLiteral("constant value '%1' differs from its spoken math value '%2'")
+                                    .arg(valueText, accessibleValue)));
+            const int textAlpha = valueItem->foreground().color().alpha();
+            QVERIFY2(textAlpha == 0,
+                     qPrintable(QStringLiteral("the overlaid table value must be transparent, alpha=%1")
+                                    .arg(textAlpha)));
         }
     }
 
