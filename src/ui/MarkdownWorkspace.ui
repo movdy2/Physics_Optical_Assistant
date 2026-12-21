@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MarkdownWorkspace</class>
+ <widget class="QWidget" name="MarkdownWorkspace">
+  <layout class="QVBoxLayout" name="workspaceLayout">
+   <property name="spacing"><number>8</number></property>
+   <property name="leftMargin"><number>0</number></property>
+   <property name="topMargin"><number>0</number></property>
+   <property name="rightMargin"><number>0</number></property>
+   <property name="bottomMargin"><number>0</number></property>
+   <item>
+    <layout class="QHBoxLayout" name="workspaceHeaderLayout">
+     <property name="spacing"><number>0</number></property>
+     <property name="leftMargin"><number>0</number></property>
+     <property name="topMargin"><number>0</number></property>
+     <property name="rightMargin"><number>0</number></property>
+     <property name="bottomMargin"><number>0</number></property>
+     <item><widget class="QLabel" name="workspaceTitle"><property name="text"><string>MARKDOWN · FORMULA JOTTER</string></property></widget></item>
+     <item><spacer name="workspaceHeaderSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
+     <item>
+      <widget class="QWidget" name="modeTabsHost">
+       <layout class="QHBoxLayout" name="modeTabsLayout">
+        <property name="spacing"><number>0</number></property>
+        <property name="leftMargin"><number>0</number></property>
+        <property name="topMargin"><number>0</number></property>
+        <property name="rightMargin"><number>0</number></property>
+        <property name="bottomMargin"><number>0</number></property>
+       </layout>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QScrollArea" name="markdownToolbarScroll">
+     <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
+     <property name="widgetResizable"><bool>true</bool></property>
+     <property name="verticalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property>
+     <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarAsNeeded</enum></property>
+     <widget class="QWidget" name="markdownToolbarContents">
+      <property name="geometry"><rect><x>0</x><y>0</y><width>600</width><height>42</height></rect></property>
+      <layout class="QHBoxLayout" name="markdownToolbarLayout">
+       <property name="spacing"><number>4</number></property>
+       <property name="leftMargin"><number>2</number></property>
+       <property name="topMargin"><number>1</number></property>
+       <property name="rightMargin"><number>2</number></property>
+       <property name="bottomMargin"><number>1</number></property>
+       <item><widget class="QToolButton" name="markdownThetaKey"><property name="text"><string>θ</string></property><property name="toolTip"><string>theta - angle</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property></widget></item>
+       <item><widget class="QToolButton" name="markdownLambdaKey"><property name="text"><string>λ</string></property><property name="toolTip"><string>lambda - wavelength</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property></widget></item>
+       <item><widget class="QToolButton" name="markdownN1Key"><property name="text"><string>n₁</string></property><property name="toolTip"><string>refractive index 1</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property></widget></item>
+       <item><widget class="QToolButton" name="markdownN2Key"><property name="text"><string>n₂</string></property><property name="toolTip"><string>refractive index 2</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property></widget></item>
+       <item><widget class="QToolButton" name="markdownSymbolsButton"><property name="text"><string>θ …</string></property><property name="toolTip"><string>Symbols</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property><property name="popupMode"><enum>QToolButton::InstantPopup</enum></property></widget></item>
+       <item><widget class="QFrame" name="markdownSeparator1"><property name="minimumSize"><size><width>1</width><height>18</height></size></property><property name="maximumSize"><size><width>1</width><height>18</height></size></property><property name="frameShape"><enum>QFrame::VLine</enum></property><property name="frameShadow"><enum>QFrame::Plain</enum></property></widget></item>
+       <item><widget class="QToolButton" name="markdownFunctionsButton"><property name="text"><string>f(x)</string></property><property name="toolTip"><string>Functions</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property><property name="popupMode"><enum>QToolButton::InstantPopup</enum></property></widget></item>
+       <item><widget class="QToolButton" name="markdownInlineFormulaButton"><property name="text"><string>$ $</string></property><property name="toolTip"><string>Inline formula</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property></widget></item>
+       <item><widget class="QFrame" name="markdownSeparator2"><property name="minimumSize"><size><width>1</width><height>18</height></size></property><property name="maximumSize"><size><width>1</width><height>18</height></size></property><property name="frameShape"><enum>QFrame::VLine</enum></property><property name="frameShadow"><enum>QFrame::Plain</enum></property></widget></item>
+       <item><widget class="QToolButton" name="markdownFormulaMenu"><property name="text"><string>Formulas</string></property><property name="toolTip"><string>Insert a standard optics formula</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property><property name="popupMode"><enum>QToolButton::InstantPopup</enum></property></widget></item>
+       <item><widget class="QToolButton" name="markdownHeadingsButton"><property name="text"><string>H1–4</string></property><property name="toolTip"><string>Heading levels</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property><property name="popupMode"><enum>QToolButton::InstantPopup</enum></property></widget></item>
+       <item><widget class="QToolButton" name="markdownBulletButton"><property name="text"><string>•</string></property><property name="toolTip"><string>Bullet list</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property></widget></item>
+       <item><widget class="QToolButton" name="markdownTemplateButton"><property name="text"><string>Problem template</string></property><property name="toolTip"><string>Problem template</string></property><property name="focusPolicy"><enum>Qt::StrongFocus</enum></property></widget></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item>
+    <widget class="QSplitter" name="markdownSplitter">
+     <property name="orientation"><enum>Qt::Horizontal</enum></property>
+     <property name="childrenCollapsible"><bool>false</bool></property>
+     <widget class="QWidget" name="markdownEditorSlot">
+      <layout class="QVBoxLayout" name="markdownEditorSlotLayout">
+       <property name="spacing"><number>0</number></property>
+       <property name="leftMargin"><number>0</number></property>
+       <property name="topMargin"><number>0</number></property>
+       <property name="rightMargin"><number>0</number></property>
+       <property name="bottomMargin"><number>0</number></property>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="markdownPreviewSlot">
+      <layout class="QVBoxLayout" name="markdownPreviewSlotLayout">
+       <property name="spacing"><number>0</number></property>
+       <property name="leftMargin"><number>0</number></property>
+       <property name="topMargin"><number>0</number></property>
+       <property name="rightMargin"><number>0</number></property>
+       <property name="bottomMargin"><number>0</number></property>
+       <item><widget class="QTextBrowser" name="mdPreview"/></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="workspaceFooterLayout">
+     <property name="spacing"><number>0</number></property>
+     <property name="leftMargin"><number>0</number></property>
+     <property name="topMargin"><number>0</number></property>
+     <property name="rightMargin"><number>0</number></property>
+     <property name="bottomMargin"><number>0</number></property>
+     <item><widget class="QLabel" name="workspaceStats"><property name="text"><string/></property></widget></item>
+     <item><spacer name="workspaceFooterSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
+     <item><widget class="QLabel" name="workspaceSaved"><property name="text"><string>Autosave on</string></property></widget></item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

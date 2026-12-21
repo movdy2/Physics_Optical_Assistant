@@ -49,6 +49,7 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QHash>
+#include <QHeaderView>
 #include <QMetaType>
 #include <QStringList>
 #include <QDir>
@@ -369,6 +370,40 @@ private slots:
                  QStringLiteral("Show diffraction envelope"));
         QCOMPARE(m_app->wave->findChild<QComboBox*>()->property("persistentStateKey").toString(),
                  QStringLiteral("Source preset"));
+    }
+
+    void experimentPagesShareTheSameControlComponents() {
+        const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
+            m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
+            m_app->newton, m_app->thickLens, m_app->sphericalRefraction};
+        for (ExperimentBase* page : pages) {
+            bool foundControls = false;
+            for (Panel* panel : page->findChildren<Panel*>()) {
+                auto* title = panel->findChild<QLabel*>(QStringLiteral("panelTitle"));
+                if (!title || title->text() != QStringLiteral("Experiment controls")) continue;
+                foundControls = true;
+                QVERIFY2(panel->property("experimentControlsPanel").toBool(),
+                         qPrintable(page->experimentName() + QStringLiteral(" bypasses the shared controls-panel setup")));
+                QCOMPARE(panel->body()->spacing(), 8);
+            }
+            QVERIFY2(foundControls, qPrintable(page->experimentName() + QStringLiteral(" has no Experiment controls panel")));
+
+            for (ModeTabs* tabs : page->findChildren<ModeTabs*>()) {
+                QVERIFY2(tabs->property("segmentedControl").toBool(),
+                         qPrintable(page->experimentName() + QStringLiteral(" has an unsegmented mode selector")));
+                QVERIFY(tabs->layout());
+                QCOMPARE(tabs->layout()->spacing(), 2);
+            }
+            for (QCheckBox* option : page->findChildren<QCheckBox*>())
+                QVERIFY2(option->property("compactOption").toBool(),
+                         qPrintable(page->experimentName() + QStringLiteral(" has a checkbox outside the shared diagram-options component")));
+            for (QToolButton* foldout : page->findChildren<QToolButton*>()) {
+                if (foldout->objectName() != QStringLiteral("experimentFoldout") &&
+                    foldout->objectName() != QStringLiteral("uncertaintyToggle")) continue;
+                QVERIFY(foldout->property("foldoutControl").toBool());
+                QCOMPARE(foldout->arrowType(), foldout->isChecked() ? Qt::DownArrow : Qt::RightArrow);
+            }
+        }
     }
 
     /// The dynamic experiment-state keys (docs/SQLITE_MIGRATION_PLAN.md, item 6): the inventory in
@@ -841,15 +876,79 @@ private slots:
         QCOMPARE(win().currentPage(), 0);
     }
 
+    void sidebarCollapsesIntoAnAccessiblePersistentIconRail() {
+        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("sidebar"));
+        auto* toggle = win().findChild<QToolButton*>(QStringLiteral("sidebarToggle"));
+        auto* brandName = win().findChild<QLabel*>(QStringLiteral("brandName"));
+        QVERIFY(sidebar && toggle && brandName);
+        QVERIFY(!win().sidebarCollapsed());
+        const int expandedMinimumWidth = win().minimumWidth();
+        const int collapsedMinimumWidth = expandedMinimumWidth - ThemeManager::scaled(224) + ThemeManager::scaled(72);
+        QCOMPARE(sidebar->width(), ThemeManager::scaled(224));
+        QCOMPARE(toggle->text(), QStringLiteral("‹"));
+        QCOMPARE(toggle->accessibleName(), QStringLiteral("Collapse navigation"));
+        QVERIFY(toggle->focusPolicy() & Qt::StrongFocus);
+
+        const QList<QPushButton*> navigation = win().navButtons();
+        QVERIFY(!navigation.isEmpty());
+        const QString firstName = navigation.front()->accessibleName();
+        toggle->setFocus(Qt::TabFocusReason);
+        QApplication::processEvents();
+        QVERIFY(toggle->hasFocus());
+        QTest::keyClick(toggle, Qt::Key_Space);
+        QTRY_VERIFY(win().sidebarCollapsed());
+        QTRY_COMPARE(sidebar->width(), ThemeManager::scaled(72));
+        QCOMPARE(win().minimumWidth(), collapsedMinimumWidth);
+        win().resize(collapsedMinimumWidth, win().height());
+        QTRY_COMPARE_WITH_TIMEOUT(win().width(), collapsedMinimumWidth, 1500);
+        QCOMPARE(preferences().value(QStringLiteral("ui/sidebarCollapsed")).toBool(), true);
+        QCOMPARE(toggle->text(), QStringLiteral("›"));
+        QCOMPARE(toggle->accessibleName(), QStringLiteral("Expand navigation"));
+        QVERIFY(brandName->isHidden());
+        QVERIFY(navigation.front()->property("collapsed").toBool());
+        QVERIFY(navigation.front()->height() >= ThemeManager::scaled(44));
+        QCOMPARE(navigation.front()->accessibleName(), firstName);
+        QCOMPARE(win().settingsButton()->toolButtonStyle(), Qt::ToolButtonIconOnly);
+
+        chooseLanguage(UiLanguage::Arabic);
+        QTRY_COMPARE_WITH_TIMEOUT(toggle->accessibleName(), QStringLiteral("توسيع شريط التنقل"), 1500);
+        QCOMPARE(toggle->text(), QStringLiteral("‹"));
+        QCOMPARE(navigation.front()->accessibleName(), QStringLiteral("لوحة التحكم"));
+        click(toggle);
+        QTRY_VERIFY(!win().sidebarCollapsed());
+        QCOMPARE(toggle->text(), QStringLiteral("›"));
+        QCOMPARE(win().minimumWidth(), expandedMinimumWidth);
+        QTRY_VERIFY_WITH_TIMEOUT(win().width() >= expandedMinimumWidth, 1500);
+        QCOMPARE(preferences().value(QStringLiteral("ui/sidebarCollapsed")).toBool(), false);
+        QCOMPARE(win().settingsButton()->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+        chooseLanguage(UiLanguage::English);
+
+        click(toggle);
+        QTRY_VERIFY(win().sidebarCollapsed());
+        m_app.reset();
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
+        win().resize(1280, 800);
+        win().show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        QVERIFY(win().sidebarCollapsed());
+        QCOMPARE(win().minimumWidth(), collapsedMinimumWidth);
+        QCOMPARE(win().findChild<QFrame*>(QStringLiteral("sidebar"))->width(), ThemeManager::scaled(72));
+    }
+
     void shellUsesSingleV23SidebarAndKeepsActivityData() {
         QVERIFY(win().windowTitle().isEmpty());
         const QStringList labels = allLabelTexts(&win());
         for (const QString& expected : {QStringLiteral("PHY104"), QStringLiteral("Optical Assistant"),
                                         QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)), QStringLiteral("PAGES"),
-                                        QStringLiteral("LAB SESSION"), QStringLiteral("ENGINE READY")}) {
+                                        QStringLiteral("LAB SESSION")}) {
             bool found = false;
             for (const QString& label : labels) found |= label.contains(expected, Qt::CaseInsensitive);
             QVERIFY2(found, qPrintable("missing v2.3 sidebar label: " + expected));
+        }
+        QVERIFY(!win().findChild<QLabel*>(QStringLiteral("engineStatusIndicator")));
+        for (const QString& label : labels) {
+            QVERIFY2(!label.contains(QStringLiteral("ENGINE READY"), Qt::CaseInsensitive),
+                     qPrintable(QStringLiteral("stale engine-ready indicator remains: ") + label));
         }
         for (const QString& label : labels) {
             QVERIFY2(!label.contains("TOOLS", Qt::CaseInsensitive), qPrintable("extra Tools group remains: " + label));
@@ -894,6 +993,46 @@ private slots:
         QVERIFY2(metricsTop <= 12, qPrintable(QStringLiteral("dashboard metrics begin %1 px below dashboard content top").arg(metricsTop)));
     }
 
+    void dashboardOnlyAllocatesHistorySpaceWhenRunsExist() {
+        QCOMPARE(m_app->context().log.savedCalculations(), 0);
+        auto* activityColumn = m_app->dashboard->findChild<QWidget*>(QStringLiteral("dashboardActivityColumn"));
+        QVERIFY(activityColumn);
+        QVERIFY(activityColumn->isHidden());
+
+        goTo(m_app->refraction);
+        click(findControl(m_app->refraction, "calculate"));
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->context().log.savedCalculations(), 1, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(!activityColumn->isHidden(), 1500);
+        goTo(m_app->dashboard);
+        QVERIFY(activityColumn->isVisibleTo(&win()));
+    }
+
+    void dashboardCategoryHeadingsWrapAtNarrowAndRtlWidths() {
+        goTo(m_app->dashboard);
+        const bool startedArabic = LanguageManager::instance().isArabic();
+        if (!startedArabic) chooseLanguage(UiLanguage::Arabic);
+        for (const auto& [logicalWidth, logicalHeight] : {QPair<int, int>{1080, 700}, {1280, 800}, {1536, 864}}) {
+            const int width = ThemeManager::scaled(logicalWidth);
+            win().resize(width, ThemeManager::scaled(logicalHeight));
+            QApplication::processEvents();
+            for (int i = 1; i <= 4; ++i) {
+                auto* kicker = m_app->dashboard->findChild<QLabel*>(QStringLiteral("featureKicker%1").arg(i));
+                QVERIFY(kicker);
+                QVERIFY(kicker->wordWrap());
+                QVERIFY(kicker->hasHeightForWidth());
+                QVERIFY(kicker->width() > 0);
+                QCOMPARE(kicker->toolTip(), kicker->text());
+                const QFontMetrics metrics(kicker->font());
+                const QRect wrapped = metrics.boundingRect(
+                    QRect(0, 0, kicker->contentsRect().width(), 1000), Qt::TextWordWrap, kicker->text());
+                QVERIFY2(kicker->contentsRect().height() >= wrapped.height(),
+                         qPrintable(QStringLiteral("dashboard kicker %1 needs %2 px but has %3 px at window width %4")
+                                        .arg(i).arg(wrapped.height()).arg(kicker->contentsRect().height()).arg(width)));
+            }
+        }
+        if (!startedArabic) chooseLanguage(UiLanguage::English);
+    }
+
     void dashboardRowsKeepMetricsCompactAndBrowseAtTheBottom() {
         win().resize(1536, 864);
         go(0);
@@ -936,7 +1075,9 @@ private slots:
         QVERIFY(notebookTitle);
         auto* notebookPanel = qobject_cast<QFrame*>(notebookTitle->parentWidget()->parentWidget());
         QVERIFY(notebookPanel);
-        QCOMPARE(notebookPanel->height(), ThemeManager::scaled(200));
+        QTRY_VERIFY(notebookPanel->height() >= ThemeManager::scaled(180));
+        QVERIFY(notebookPanel->maximumHeight() > notebookPanel->minimumHeight());
+        QCOMPARE(notebookPanel->sizePolicy().verticalPolicy(), QSizePolicy::Preferred);
         QVERIFY(qApp->styleSheet().contains(QStringLiteral("QFrame#card")));
     }
 
@@ -1310,8 +1451,9 @@ private slots:
                                             control->objectName());
                 if (control->focusPolicy() == Qt::NoFocus) {
                     // Qt's interactive widgets default to a Tab-reachable policy, so an opt-out is a
-                    // deliberate choice (a keyboard that must not steal the caret, an editor toolbar).
-                    // Counted rather than failed: the guard below proves no page is keyboard-dead.
+                    // deliberate input helper (a keypad or unit-field stepper that must leave the caret
+                    // in the field it types into). Counted rather than failed: the guard below proves
+                    // no page is keyboard-dead.
                     ++optOuts;
                     continue;   // a control that is not a tab stop is not announced either
                 }
@@ -1582,6 +1724,63 @@ private slots:
         ThemeManager::instance().apply(*qApp, true);
         QCOMPARE(ThemeManager::storedDarkTheme(), true);
     }
+    void equationLabAliasesRevealNourElAinThemesWithoutApplyingOne() {
+        auto* settings = win().settingsButton();
+        QVERIFY(settings && settings->menu());
+        auto* themeMenu = settings->menu()->findChild<QMenu*>(QStringLiteral("settingsThemeMenu"));
+        QVERIFY(themeMenu);
+        QCOMPARE(ThemeManager::availableThemes().size(), 16);
+        const auto actionWithData = [](QMenu* root, const QString& data) -> QAction* {
+            QList<QMenu*> pending{root};
+            while (!pending.isEmpty()) {
+                QMenu* current = pending.takeFirst();
+                for (QAction* action : current->actions()) {
+                    if (action->data().toString() == data) return action;
+                    if (action->menu()) pending.push_back(action->menu());
+                }
+            }
+            return nullptr;
+        };
+        QVERIFY(!actionWithData(themeMenu, QStringLiteral("nour-el-ain-light")));
+        const QString activeBeforeUnlock = ThemeManager::themeId();
+        QSignalSpy themesChanged(&ThemeManager::instance(), &ThemeManager::availableThemesChanged);
+
+        m_app->equationLab->source()->setPlainText(QStringLiteral("Nour"));
+        QTRY_VERIFY_WITH_TIMEOUT(ThemeManager::isNourElAinUnlocked(), 2000);
+        QCOMPARE(themesChanged.count(), 1);
+        QCOMPARE(ThemeManager::themeId(), activeBeforeUnlock); // entering the alias only unlocks; it does not apply
+        QTRY_COMPARE_WITH_TIMEOUT(ThemeManager::availableThemes().size(), 18, 1000);
+        QAction* light = actionWithData(themeMenu, QStringLiteral("nour-el-ain-light"));
+        QAction* darkOcean = actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean"));
+        QVERIFY(light && darkOcean);
+
+        light->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
+        QVERIFY(!ThemeManager::storedDarkTheme());
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#F2EEE7")));
+        darkOcean->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-dark-ocean"));
+        QVERIFY(ThemeManager::storedDarkTheme());
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#102737")));
+        ThemeManager::instance().apply(*qApp, false);
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
+
+        // The unlock and selected hidden theme survive a restart in this test's isolated preferences DB.
+        m_app.reset();
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
+        win().resize(1280, 800);
+        win().show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        QVERIFY(ThemeManager::isNourElAinUnlocked());
+        QCOMPARE(ThemeManager::availableThemes().size(), 18);
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
+        settings = win().settingsButton();
+        QVERIFY(settings && settings->menu());
+        themeMenu = settings->menu()->findChild<QMenu*>(QStringLiteral("settingsThemeMenu"));
+        QVERIFY(themeMenu);
+        QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-light")));
+        QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean")));
+    }
     void sidebarSettingsMenuChangesLanguageScaleAndPalette() {
         auto* settings = win().settingsButton();
         QVERIFY(settings && settings->isVisibleTo(&win()));
@@ -1774,6 +1973,45 @@ private slots:
         QTest::qWait(50);
         click(findButton(m_app->lenses, "Thin lens"));
     }
+    void refractionAndTirAnnotationsStayInsideNarrowCanvases() {
+        RefractionInput input;
+        input.n1 = 1.5;
+        input.n2 = 1.0;
+        input.theta1 = 50.0;
+        const bool startedArabic = LanguageManager::instance().isArabic();
+        const auto hasClearSideMargins = [](GridCanvas* canvas) {
+            canvas->setBackgroundGrid(false);
+            QApplication::processEvents();
+            QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            shot.fill(Qt::transparent);
+            canvas->render(&shot);
+            const QColor background = ThemeManager::instance().theme().canvas;
+            for (int y = 0; y < shot.height(); ++y) {
+                for (int x : {0, 1, 2, 3, shot.width() - 4, shot.width() - 3, shot.width() - 2, shot.width() - 1})
+                    if (shot.pixelColor(x, y) != background) return false;
+            }
+            return true;
+        };
+        for (UiLanguage language : {UiLanguage::English, UiLanguage::Arabic}) {
+            chooseLanguage(language);
+            RefractionCanvas refraction;
+            refraction.resize(220, 300);
+            refraction.setInput(input, QStringLiteral("Crown glass"), QStringLiteral("Air"));
+            refraction.show();
+            QApplication::processEvents();
+            QCOMPARE(refraction.width(), 220);
+            QVERIFY2(hasClearSideMargins(&refraction), "Refraction text or legend touched the narrow canvas edge");
+
+            TirCanvas tir;
+            tir.resize(220, 300);
+            tir.setInput(input);
+            tir.show();
+            QApplication::processEvents();
+            QCOMPARE(tir.width(), 220);
+            QVERIFY2(hasClearSideMargins(&tir), "TIR annotation or adaptive legend touched the narrow canvas edge");
+        }
+        chooseLanguage(startedArabic ? UiLanguage::Arabic : UiLanguage::English);
+    }
     void experimentActionsStayPinnedOutsideControlScrollAreas() {
         win().resize(1280, 720);
         goTo(m_app->wave);
@@ -1787,7 +2025,7 @@ private slots:
         QVERIFY(!waveScroll->widget()->isAncestorOf(waveCalculate));
         QVERIFY(!waveScroll->widget()->isAncestorOf(waveNotes));
         QVERIFY(!waveScroll->widget()->isAncestorOf(waveReset));
-        QVERIFY(!waveScroll->widget()->isAncestorOf(waveTabs));
+        QVERIFY(waveScroll->widget()->isAncestorOf(waveTabs));
         QVERIFY(waveFooter->isAncestorOf(waveCalculate) && waveFooter->isAncestorOf(waveNotes));
         QVERIFY(waveFooter->isAncestorOf(waveReset));
         waveScroll->verticalScrollBar()->setValue(waveScroll->verticalScrollBar()->maximum());
@@ -2009,6 +2247,20 @@ private slots:
         }
         click(modeTab(m_app->lenses, "Mirror"));
         QApplication::processEvents();
+        // Mirror mode now gives the diagram the whole center workspace; the old distance chart is gone.
+        auto* lensMirrorStack = m_app->lenses->findChild<QStackedWidget*>(QStringLiteral("lensMirrorStack"));
+        QVERIFY(lensMirrorStack);
+        QCOMPARE(lensMirrorStack->currentIndex(), 1);
+        QVERIFY(!m_app->lenses->chartWidget());
+        QVERIFY(m_app->lenses->findChildren<LineChart*>().isEmpty());
+        auto* mirrorModeLayout = qobject_cast<QVBoxLayout*>(lensMirrorStack->currentWidget()->layout());
+        QVERIFY(mirrorModeLayout);
+        QCOMPARE(mirrorModeLayout->count(), 1);
+        QCOMPARE(mirrorModeLayout->stretch(0), 1);
+        auto* mirrorPanelLayout = lensMirrorStack->currentWidget()->findChild<QVBoxLayout*>(QStringLiteral("mirrorPanelLayout"));
+        QVERIFY(mirrorPanelLayout);
+        QCOMPARE(mirrorPanelLayout->count(), 1);
+        QCOMPARE(mirrorPanelLayout->stretch(0), 1);
         QVERIFY(mirrorRayControls->isVisibleTo(m_app->lenses));
         bool testedDetailedMirrorToggle = false;
         for (MirrorCanvas* mirror : mirrors) {
@@ -2418,14 +2670,28 @@ private slots:
         QVERIFY(!meta->geometry().intersects(help->geometry()));
     }
     MarkdownWorkspace* workspace() { goTo(m_app->notes); return m_app->notes->findChild<MarkdownWorkspace*>(); }
+    QAction* toolbarAction(MarkdownWorkspace* w, const QString& text) {
+        for (QMenu* menu : w->findChildren<QMenu*>())
+            for (QAction* action : menu->actions())
+                if (action->text() == text) return action;
+        return nullptr;
+    }
     QToolButton* tool(MarkdownWorkspace* w, const QString& text) {
-        for (auto* b : w->findChildren<QToolButton*>()) if (b->text() == text && b->isVisibleTo(w->window())) return b;
+        for (QToolButton* button : w->findChildren<QToolButton*>()) {
+            if (!button->isVisibleTo(w->window())) continue;
+            if (button->text() == text) return button;
+            if (button->menu())
+                for (QAction* action : button->menu()->actions())
+                    if (action->text() == text) return button;
+        }
         return nullptr;
     }
     void clickTool(MarkdownWorkspace* w, const QString& text) {
-        QToolButton* b = tool(w, text);
-        QVERIFY2(b, qPrintable("toolbar button not found: " + text));
-        click(b);
+        for (QToolButton* button : w->findChildren<QToolButton*>())
+            if (button->text() == text && button->isVisibleTo(w->window())) { click(button); return; }
+        QAction* action = toolbarAction(w, text);
+        QVERIFY2(action, qPrintable("toolbar action not found: " + text));
+        action->trigger();
     }
     void builtinStarterNotesTranslateButUserContentStaysUntouched() {
         auto* w = workspace();
@@ -2458,13 +2724,65 @@ private slots:
         QVERIFY2(w->markdown() == authored,
                  qPrintable(QStringLiteral("user notes changed on English switch: ") + w->markdown()));
     }
-    void workspaceHasSnippetToolbar() {
+    void workspaceHasCompactAccessibleSnippetGroups() {
         auto* w = workspace();
         QVERIFY(w);
         w->setMode(MarkdownWorkspace::Split);
-        for (const char* label : {"θ", "λ", "δ", "n₁", "n₂", "sin", "arcsin", "$ $", "H1", "H2", "H3", "H4 ⚠", "•", "Problem template", "Formulas ▾"})
+        for (const char* label : {"θ", "λ", "δ", "n₁", "n₂", "sin", "arcsin", "$ $", "H1", "H2", "H3", "H4 ⚠", "•", "Problem template", "Formulas"})
             QVERIFY2(tool(w, label), label);
+        auto* symbols = w->findChild<QToolButton*>(QStringLiteral("markdownSymbolsButton"));
+        auto* functions = w->findChild<QToolButton*>(QStringLiteral("markdownFunctionsButton"));
+        auto* headings = w->findChild<QToolButton*>(QStringLiteral("markdownHeadingsButton"));
+        auto* toolbar = w->findChild<QScrollArea*>(QStringLiteral("markdownToolbarScroll"));
+        QVERIFY(symbols && functions && headings && toolbar);
+        QVERIFY(symbols->menu() && toolbarAction(w, QStringLiteral("δ")));
+        QVERIFY(functions->menu() && toolbarAction(w, QStringLiteral("arcsin")));
+        QCOMPARE(headings->menu()->actions().size(), 4);
+        QCOMPARE(toolbar->horizontalScrollBarPolicy(), Qt::ScrollBarAsNeeded);
+        QCOMPARE(toolbar->verticalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+        QCOMPARE(toolbar->height(), ThemeManager::scaled(48));
+        QVERIFY(symbols->focusPolicy() & Qt::StrongFocus);
+        QCOMPARE(symbols->accessibleName(), QStringLiteral("Symbols"));
+        auto* inlineFormula = w->findChild<QToolButton*>(QStringLiteral("markdownInlineFormulaButton"));
+        auto* bullet = w->findChild<QToolButton*>(QStringLiteral("markdownBulletButton"));
+        QVERIFY(inlineFormula && bullet);
+        const bool startedArabic = LanguageManager::instance().isArabic();
+        if (!startedArabic) chooseLanguage(UiLanguage::Arabic);
+        QCOMPARE(symbols->accessibleName(), QString::fromUtf8("الرموز"));
+        QCOMPARE(headings->accessibleName(), QString::fromUtf8("مستويات العناوين"));
+        QCOMPARE(inlineFormula->accessibleName(), QString::fromUtf8("معادلة ضمن السطر"));
+        QCOMPARE(bullet->accessibleName(), QString::fromUtf8("قائمة نقطية"));
+        if (!startedArabic) chooseLanguage(UiLanguage::English);
     }
+    void notesSplitReflowsVerticallyWhenNarrow() {
+        MarkdownWorkspace workspace;
+        workspace.resize(ThemeManager::scaled(760), ThemeManager::scaled(520));
+        workspace.show();
+        QApplication::processEvents();
+        auto* splitter = workspace.findChild<QSplitter*>(QStringLiteral("markdownSplitter"));
+        QVERIFY(splitter);
+        QCOMPARE(splitter->orientation(), Qt::Vertical);
+        QVERIFY(workspace.editor()->isVisible() && workspace.preview()->isVisible());
+
+        workspace.resize(ThemeManager::scaled(1040), ThemeManager::scaled(520));
+        QApplication::processEvents();
+        QCOMPARE(splitter->orientation(), Qt::Horizontal);
+        QVERIFY(workspace.editor()->isVisible() && workspace.preview()->isVisible());
+        workspace.close();
+    }
+    void notesToolbarActionsCanBeUsedFromTheKeyboard() {
+        auto* w = workspace();
+        QVERIFY(w);
+        w->setMarkdown("");
+        auto* theta = tool(w, "θ");
+        QVERIFY(theta);
+        theta->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(theta->hasFocus());
+        QTest::keyClick(theta, Qt::Key_Space);
+        QTRY_COMPARE(w->markdown(), QStringLiteral("θ"));
+        QTRY_VERIFY(w->editor()->hasFocus());
+    }
+
     void snippetButtonsInsertAtTheCursor() {
         auto* w = workspace();
         w->setMarkdown("");
@@ -3325,7 +3643,7 @@ private slots:
         auto* restore = findControl(m_app->newton, "restoreInput");
         QVERIFY2(restore, "no Restore button");
         QVERIFY(m_app->newton->isPaused());
-        QVERIFY(!win().findChild<QLabel*>("engineReady"));
+        QVERIFY(!win().findChild<QLabel*>("engineStatusIndicator"));
         auto* pausedStatus = win().statusBar()->findChild<QLabel*>(QStringLiteral("statusText"));
         QVERIFY(pausedStatus);
         QCOMPARE(pausedStatus->text(), QStringLiteral("Paused"));
@@ -3333,7 +3651,7 @@ private slots:
         click(restore);
         QTRY_VERIFY_WITH_TIMEOUT(calculate->isEnabled(), 1500);
         QCOMPARE(fields[2]->text(), QString("4"));
-        QVERIFY(!win().findChild<QLabel*>("engineReady"));
+        QVERIFY(!win().findChild<QLabel*>("engineStatusIndicator"));
 
         goTo(m_app->grating);
         click(findControl(m_app->grating, "resetParameters"));
@@ -3741,24 +4059,46 @@ private slots:
         kb->setFocus();
         QTest::keyClick(kb, Qt::Key_Escape);                                           // Esc closes without inserting
         QVERIFY(!kb->isVisible() && !toggle->isChecked());
+        QVERIFY2(lab->source()->hasFocus(), "Esc returns focus to the active equation editor");
     }
 
-    void equationLabKeyboardFitsNarrowPage() {
-        win().resize(800, 620);
+    void equationLabKeyboardStaysDockedBesideVariablesAtNarrowWidths() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
         auto* keyboard = lab->keyboard();
         auto* toggle = lab->findChild<QToolButton*>("fmtAccent");
-        QVERIFY(keyboard && toggle);
+        auto* source = lab->source();
+        auto* variables = lab->variablesTable();
+        QVERIFY(keyboard && toggle && source && variables);
+
+        const auto dockedLayoutIsUsable = [&] {
+            QApplication::processEvents();
+            const QRect keyboardRect(keyboard->mapTo(lab, QPoint(0, 0)), keyboard->size());
+            const QRect sourceRect(source->mapTo(lab, QPoint(0, 0)), source->size());
+            const QRect variablesRect(variables->mapTo(lab, QPoint(0, 0)), variables->size());
+            return keyboard->isVisibleTo(lab) && source->isVisibleTo(lab) && variables->isVisibleTo(lab) &&
+                   source->height() >= ThemeManager::scaled(100) && variables->height() >= ThemeManager::scaled(100) &&
+                   !keyboardRect.intersects(sourceRect) && !keyboardRect.intersects(variablesRect) &&
+                   keyboardRect.left() >= 0 && keyboardRect.top() >= 0 &&
+                   keyboardRect.right() < lab->width() && keyboardRect.bottom() < lab->height();
+        };
+
+        win().resize(ThemeManager::scaled(1280), ThemeManager::scaled(800));
         click(toggle);
-        QApplication::processEvents();
-        QVERIFY(keyboard->isVisible());
-        QVERIFY(keyboard->width() <= lab->width());
-        QVERIFY(keyboard->height() <= lab->height());
-        QVERIFY(keyboard->geometry().left() >= 0);
-        QVERIFY(keyboard->geometry().top() >= 0);
-        QVERIFY(keyboard->geometry().right() < lab->width());
-        QVERIFY(keyboard->geometry().bottom() < lab->height());
+        QVERIFY2(dockedLayoutIsUsable(), "the open keyboard obscures Equation Lab's source or variable table at standard size");
+        QVERIFY(keyboard->hasFocus());
+        QTest::keyClick(keyboard, Qt::Key_Escape);
+        QTRY_VERIFY(!keyboard->isVisible());
+        QVERIFY(!toggle->isChecked());
+        QVERIFY(source->hasFocus());
+
+        auto* sidebarToggle = win().findChild<QToolButton*>(QStringLiteral("sidebarToggle"));
+        QVERIFY(sidebarToggle);
+        if (!win().sidebarCollapsed()) click(sidebarToggle);
+        win().resize(win().minimumWidth(), win().minimumHeight());
+        QTRY_COMPARE_WITH_TIMEOUT(win().width(), win().minimumWidth(), 1500);
+        click(toggle);
+        QVERIFY2(dockedLayoutIsUsable(), "the docked keyboard obscures the active work area at the narrow window minimum");
     }
 
     // ------------------------------------------------------------------ the export icon of the header (PDF / Excel / CSV)
@@ -3872,6 +4212,9 @@ private slots:
         QVERIFY(!m_app->studyHub->summaryLabel()->text().isEmpty());
         QVERIFY2(m_app->studyHub->constantTable()->rowCount() > 0, "no constants for the first chapter");
         auto* constants = m_app->studyHub->constantTable();
+        QCOMPARE(constants->textElideMode(), Qt::ElideNone);
+        QCOMPARE(constants->verticalHeader()->sectionResizeMode(0), QHeaderView::ResizeToContents);
+        QCOMPARE(constants->item(0, 0)->toolTip(), constants->item(0, 0)->text());
         auto* numericConstant = qobject_cast<LatexWidget*>(constants->cellWidget(1, 1));
         QVERIFY2(numericConstant, "numeric constants should use the formula renderer");
         QCOMPARE(numericConstant->accessibleName(), constants->item(1, 1)->text());
@@ -4434,8 +4777,11 @@ private slots:
         QVERIFY2(gap <= ThemeManager::scaled(16), qPrintable(QStringLiteral("keypad gap above is %1 px").arg(gap)));
         QVERIFY2(keypad->findChildren<QPushButton*>().size() == 52,
                  qPrintable(QStringLiteral("calculator key count: %1").arg(keypad->findChildren<QPushButton*>().size())));
-        for (QPushButton* key : keypad->findChildren<QPushButton*>())
-            QVERIFY2(key->maximumHeight() <= 36, qPrintable("calculator key is still oversized: " + key->text()));
+        const int keypadKeyHeight = std::min(ThemeManager::scaled(36), 45);
+        for (QPushButton* key : keypad->findChildren<QPushButton*>()) {
+            QCOMPARE(key->minimumHeight(), keypadKeyHeight);
+            QCOMPARE(key->maximumHeight(), keypadKeyHeight);
+        }
 
         // The inverse-function keys read sin⁻¹ / cos⁻¹, the notation the course uses, while still
         // typing asin( / acos( for the parser. They come from the keypad's own label table: the
@@ -4507,8 +4853,11 @@ private slots:
         QVERIFY2(keyboard->isVisibleTo(&win()), "the keyboard did not open");
         // opening the keyboard puts the caret inside a formula:  $…$
         QCOMPARE(workspace->markdown().size(), before + 2);
-        click(toggle);
-        QVERIFY2(!keyboard->isVisibleTo(&win()), "the keyboard did not close");
+        QVERIFY(keyboard->hasFocus());
+        QTest::keyClick(keyboard, Qt::Key_Escape);
+        QTRY_VERIFY(!keyboard->isVisibleTo(&win()));
+        QVERIFY(!toggle->isChecked());
+        QVERIFY2(workspace->editor()->hasFocus(), "Esc should return focus to the note editor");
     }
     void scientificKeyboardSharesItsControlsAndTrimsDuplicateKeys() {
         goTo(m_app->notes);
@@ -4535,6 +4884,7 @@ private slots:
     }
 
     void notesPageIsOnlyTheMarkdownWorkspace() {
+        win().resize(ThemeManager::scaled(1280), ThemeManager::scaled(800));
         goTo(m_app->notes);
         auto* workspace = m_app->notes->findChild<MarkdownWorkspace*>();
         QVERIFY(workspace);
