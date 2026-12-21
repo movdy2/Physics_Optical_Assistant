@@ -39,7 +39,7 @@ At normal incidence, n = 1.5 and t = 100 nm give Δ = 300 nm before reflection p
 
 ## Assumptions and limits
 
-Reflection phase reversals depend on the three indices. The model assumes equal-amplitude interface reflections.
+The model assumes coherent light at one incidence angle and equal amplitudes for the two interfering reflected rays. It omits further internal reflections, Fresnel amplitude differences and absorption. Reflection and transmission are complementary normalized intensities in this approximation, not absolute energy values. A reflected ray gains a π phase shift when it reflects toward a higher-index medium; both film boundaries determine the net shift.
 
 ## Source and review
 
