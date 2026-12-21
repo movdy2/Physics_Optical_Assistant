@@ -20,7 +20,7 @@ quietly.
 | Long writes | every path that blocks the GUI thread: export, diagram render, diagnostic report, user-data backup | `tests/test_interaction.cpp` |
 | Result reading, notes, export preview | read end to end at 1280×720 in both directions, with and without a mouse | `tests/test_interaction.cpp` |
 
-On base commit `824654b`, build run [50495048210](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50495048210) passed the Linux Qt 6 tests, Linux ASan + UBSan, Windows MSVC + CTest, and core g++ tests. Its Linux screenshot comparison failed: 41 of 59 captures differ from the tracked baseline. CMake 4.5.1 was installed temporarily from PyPI for a GUI-disabled build of this patch; compilation and all 12 CTest checks passed after full Git history was fetched. Qt data/UI/interaction targets and the new C++ interaction tests remain unbuilt locally because Qt 6 development components are unavailable; validate the exact PR revision with CI. The `ui-screenshots` artifact was not visually reviewed: `gh run download` returned EOF. Obtain the captures through a working CI-artifact download before refreshing baselines. Visual sign-off remains open.
+On base commit `824654b`, build run [50495048210](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50495048210) passed the Linux Qt 6 tests, Linux ASan + UBSan, Windows MSVC + CTest, and core g++ tests. Its Linux screenshot comparison failed: 41 of 59 captures differ from the tracked baseline. For this working tree, the existing GUI-disabled CMake build was rebuilt after the UI edits and completed successfully; all four available CTests (`core_tests`, `physics_tests`, `layering_tests`, and `site_tests`) passed. That build does not compile the changed Qt GUI sources or UI/interaction test targets. A GUI-enabled configure confirms Qt 6 development components are missing, so validate the exact PR revision with Qt-enabled CI. The `ui-screenshots` artifact was not visually reviewed: `gh run download` returned EOF. Obtain the captures through a working CI-artifact download before refreshing baselines. Visual sign-off remains open.
 
 ## What was wrong, and what changed
 
@@ -138,9 +138,9 @@ The desktop application currently has no EXP/experience mechanic and does not in
 `QProgressBar`. The requested existing bar is the dashboard's destructive-action confirmation, not
 an experience or progress meter; that confirmation now has the requested rounded, borderless surface
 and message/actions in separate layout-managed rows. The shared stylesheet also provides a dormant,
-theme-token-based pill rule for a future `QProgressBar`: borderless track and fill, a consistent 10 px
-height, and a sibling-label convention so text does not float over the fill. Existing slider tracks
-and scroll handles also use borderless capsule geometry.
+theme-token-based pill rule for a future `QProgressBar`: borderless track and fill, a consistent 8 px
+height, and a sibling-label convention so text does not float over the fill. Slider tracks now use a
+4 px capsule with a 14 px thumb; scroll handles are 8 px wide with hover/pressed feedback.
 
 The old single-row layout forced a wrapped warning to compete with two buttons in the narrow
 activity column; the regression test `dashboardComparesAndDeletesSavedRuns` now checks that the
@@ -158,13 +158,15 @@ content, detached notices and captions appeared below them, and other pages spli
 height between a Results panel and an empty stretch. The attached examples show the resulting abrupt
 panel edge or unused dark column space.
 
-**Fixed in source.** All experiment families now add one shared Results surface with the same body
-spacing and vertical expansion. Related notices and captions live inside that panel, and it is the
-only stretched item in its right column. Calculations and register contents are unchanged.
-**Pinned by** `experimentResultsPanelsUseTheFullHeightSharedTemplate`, which checks every experiment
-page for a single full-height Results panel and retained visible answers, registers and notices. The
-Qt interaction test has not run in this environment; validate it on the exact PR revision in CI and
-review fresh screenshots before sign-off.
+**Fixed in source.** Every experiment now uses the same Controls / Diagram / Results order: controls
+on the left and Results on the right in LTR, mirrored in RTL. Control fields scroll in the shared
+panel while Calculate, Send to Notes and Reset remain in a fixed footer. All Results panels use the
+same title, `RegisterView` answer hierarchy, body spacing and full-height surface; notices and
+captions stay inside. Calculations and register contents are unchanged.
+**Pinned by** `experimentPagesShareTheSameControlComponents`,
+`experimentResultsPanelsUseTheFullHeightSharedTemplate`, and the common action-row checks in
+`allTwelveExperimentsShareLayoutAndSendToNotes`. The Qt interaction test has not run in this
+environment; validate it on the exact PR revision in CI and review fresh screenshots before sign-off.
 
 ### 9. Cohesive visual system and experiment controls
 
@@ -175,10 +177,12 @@ consistent rounded geometry and palette-aware hierarchy. The window and sidebar 
 bundled aperture icon, tinted from the active theme. Experiment labels are quieter than primary
 actions, metadata and kicker labels have a 10 px minimum, button and selection text use
 contrast-adjusted foregrounds for each accent state, numeric fields retain their monospace treatment,
-sliders use a slim 2 px track with a 12 px thumb, and genuine on/off options remain checkboxes.
-Decorative shell, toolbar and study-content separator rules are removed; panel and input boundaries
-remain where they convey grouping or focus.
-No experiment ranges, defaults, calculations or interactions were changed for this refresh.
+sliders and scrollbars use larger, rounded tracks and handles, and on/off toggles remain
+keyboard- and screen-reader-compatible `QCheckBox` controls. The expanded sidebar has a themed active
+rail, brand divider, session-count badge and mirrored edge separator; the collapsed icon rail keeps
+its own selected marker. The status bar separates its primary message from lower-emphasis context
+with a thin theme border. No experiment ranges, defaults, calculations or domain-control logic changed;
+control fields now scroll independently of the shared sticky action footer.
 
 `tests/test_ui.cpp` now pins the typography, selected navigation accent, panel surface, shell rules
 and simplified slider geometry; `tests/test_interaction.cpp` checks that the themed application mark
@@ -194,10 +198,12 @@ still needs CI validation and visual review in English/Arabic and light/dark pal
 - **The Arabic catalogue needs a fluent reader.** The three strings this change adds were written by
   the same pass that wrote the code, in formal MSA. They follow the existing glossary
   (`docs/ARABIC_GLOSSARY.md`) but have not been reviewed by a native speaker.
-- **Spacing tokens remain implicit.** The visual refresh standardizes panel and control margins and
-  scales the constructed experiment layouts through `ThemeManager`, but QSS still spells spacing as
-  pixel values instead of referencing a centralized token set. A token-only cleanup would be a
-  follow-up that should preserve the current rendered rhythm.
+- **Spacing tokens cover layout rhythm; stylesheet geometry remains explicit.** Shared C++ shell,
+  component and experiment layout gaps/insets now use `UiSpace` through `ThemeManager::space()`;
+  `tests/test_ui.cpp` checks that the vocabulary scales at 125%. Component-specific padding and
+  control geometry remain pixel declarations in the centralized QSS, which `ThemeManager` scales
+  before applying. Replacing those declarations with stylesheet placeholders is a separate cleanup;
+  visual review at 100%, 125% and 150% is still open.
 - **Dense chart and canvas annotations remain intentionally smaller than UI labels.** The shared QSS
   has no text below 10 px, but plot axes use a 9 px scaled font and some optical-diagram annotations
   use 8–9 px to fit beside rays and measurements. Review them at 100%, 125% and 150% before changing

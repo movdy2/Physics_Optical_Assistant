@@ -85,8 +85,10 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
 
         auto* pageContents = new QWidget;
         auto* grid = new QGridLayout(pageContents);
-        grid->setContentsMargins(0, 0, 0, 0);
-        grid->setSpacing(ThemeManager::scaled(roomyKeys ? 6 : 4));
+        grid->setContentsMargins(
+            0, 0,
+            0, 0);
+        grid->setSpacing(ThemeManager::space(roomyKeys ? UiSpace::Compact : UiSpace::Tight));
         const bool useLatex = page.name == "Variables";
         for (std::size_t r = 0; r < page.rows.size(); ++r) {
             const auto& row = page.rows[r];
