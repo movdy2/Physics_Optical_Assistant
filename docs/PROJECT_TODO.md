@@ -37,7 +37,7 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 
 #### Thick Lens & Aberration
 - [ ] Verify lens shape, radius signs, ray diagram, focal length, and convergence status stay synchronized; check thick-lens formulas against known examples.
-- [ ] Define principal-plane references and units; improve lens/ray visibility, labels, zoom/pan, and scale/not-to-scale indication.
+- [ ] Visually review lens/ray visibility, labels, zoom/pan, and scale/not-to-scale indication across supported window sizes.
 - [ ] Improve graph axes, curve explanation, current-point marker, limits, and live updates.
 - [ ] Make controls accessible while scrolling; synchronize sliders/numeric inputs and clarify radius signs/ranges.
 - [ ] Test supported lens types and parameter changes; compare against hand-calculated examples.

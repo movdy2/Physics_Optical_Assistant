@@ -29,6 +29,7 @@
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
 #include "ui/SphericalRefractionPage.h"
+#include "ui/SvgDiagramView.h"
 #include "version.h"
 #include "SqliteContent.h"
 #include "data/BundledContent.h"
@@ -101,6 +102,7 @@
 #include <QTest>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
+#include <QWheelEvent>
 #include <QTextCursor>
 #include <QTextCharFormat>
 #include <QTextDocument>
@@ -3700,6 +3702,33 @@ private slots:
         click(findControl(m_app->thickLens, "resetParameters"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens) == QString("+10.3448 cm"), 1500);
     }
+
+    void thickLensCanvasZoomsPansAndResets() {
+        goTo(m_app->thickLens);
+        auto* canvas = m_app->thickLens->findChild<ThickLensCanvas*>();
+        QVERIFY(canvas);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 220 && canvas->height() > 180, 1500);
+        const QImage original = canvas->grab().toImage();
+        QVERIFY(!original.isNull());
+
+        const QPoint center = canvas->rect().center();
+        QWheelEvent zoomEvent(QPointF(center), QPointF(canvas->mapToGlobal(center)), QPoint(), QPoint(0, 120),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(canvas, &zoomEvent);
+        QVERIFY(zoomEvent.isAccepted());
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != original, 1500);
+        const QImage zoomed = canvas->grab().toImage();
+
+        const QPoint panEnd = center + QPoint(32, 18);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, center);
+        QTest::mouseMove(canvas, panEnd);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, panEnd);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != zoomed, 1500);
+
+        QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, center);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() == original, 1500);
+    }
+
     void filmColoursTabPaintsTheSwatchOfThePhysics() {
         goTo(m_app->thinFilm);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thinFilm) == QString("1.0000"), 1500);

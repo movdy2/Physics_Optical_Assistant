@@ -132,6 +132,14 @@ int main(int argc, char** argv) {
         const double lb = 0.2126 * channelLuminance(b.red()) + 0.7152 * channelLuminance(b.green()) + 0.0722 * channelLuminance(b.blue());
         return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
     };
+    const auto composite = [](const QColor& top, const QColor& bottom) {
+        const double alpha = top.alphaF();
+        const auto blend = [alpha](int foreground, int background) {
+            return int(std::lround(foreground * alpha + background * (1.0 - alpha)));
+        };
+        return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()),
+                      blend(top.blue(), bottom.blue()));
+    };
     check(contrastRatio(light.text, light.bg) >= 4.5 && contrastRatio(light.text, light.card) >= 4.5 &&
           contrastRatio(light.accentPrimary, light.card) >= 4.5,
           "white theme body and amber text colors meet WCAG AA contrast");
@@ -437,11 +445,6 @@ int main(int argc, char** argv) {
     {
         // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
         // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
-        const auto composite = [](const QColor& top, const QColor& bottom) {
-            const double a = top.alphaF();
-            const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
-            return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
-        };
         struct Role { const char* what; const char* ink; const char* surface; double floor; };
         static const Role roles[] = {
             // Body text is measured by the block above; the secondary role is repeated here

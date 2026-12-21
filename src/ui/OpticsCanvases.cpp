@@ -2254,4 +2254,86 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.restore();
 }
 
+void ThickLensCanvas::wheelEvent(QWheelEvent* event) {
+    const QPoint angleDelta = event->angleDelta();
+    const QPoint pixelDelta = event->pixelDelta();
+    const double steps = angleDelta.y() != 0 ? angleDelta.y() / 120.0 : pixelDelta.y() / 120.0;
+    if (steps == 0.0) {
+        event->ignore();
+        return;
+    }
+
+    const double oldZoom = m_zoom;
+    const double factor = std::pow(1.2, std::clamp(steps, -8.0, 8.0));
+    const double newZoom = std::clamp(oldZoom * factor, 0.5, 4.0);
+    if (std::abs(newZoom - oldZoom) < 1.0e-9) {
+        event->accept();
+        return;
+    }
+
+    // Keep the point under the pointer fixed as the user zooms in or out.
+    const QPointF centre = rect().center();
+    const QPointF offset = event->position() - centre;
+    m_pan = offset - (offset - m_pan) * (newZoom / oldZoom);
+    m_zoom = newZoom;
+    update();
+    event->accept();
+}
+
+void ThickLensCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        m_panning = true;
+        m_lastPanPoint = event->position();
+        setCursor(Qt::ClosedHandCursor);
+        event->accept();
+        return;
+    }
+    GridCanvas::mousePressEvent(event);
+}
+
+void ThickLensCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_panning) {
+        m_pan += event->position() - m_lastPanPoint;
+        m_lastPanPoint = event->position();
+        update();
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseMoveEvent(event);
+}
+
+void ThickLensCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_panning) {
+        m_panning = false;
+        m_lastPanPoint = {};
+        setCursor(Qt::OpenHandCursor);
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseReleaseEvent(event);
+}
+
+void ThickLensCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        m_panning = false;
+        m_lastPanPoint = {};
+        m_zoom = 1.0;
+        m_pan = {};
+        setCursor(Qt::OpenHandCursor);
+        update();
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseDoubleClickEvent(event);
+}
+
+bool ThickLensCanvas::event(QEvent* event) {
+    if (event->type() == QEvent::UngrabMouse && m_panning) {
+        m_panning = false;
+        m_lastPanPoint = {};
+        setCursor(Qt::OpenHandCursor);
+    }
+    return GridCanvas::event(event);
+}
+
 } // namespace phy104
