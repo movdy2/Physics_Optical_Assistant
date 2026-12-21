@@ -22,7 +22,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Independently validate existing and new experiment calculations, the formula solver, and reports. Check equations, units, signs, angle conventions, assumptions, input limits, and boundary/limiting cases against trusted sources or independent derivations.
 - [ ] Document model limitations, correct confirmed physics errors, and add regression tests before release.
 - [ ] Add unit, regression, and interaction tests for each new experiment, including invalid inputs and limiting cases.
-- [ ] Review the spherical-surface experiment for chart/schematic clarity, keyboard and screen-reader usability, Arabic/RTL, and independent scientific accuracy. Qt interaction/export review remains open if no Qt-equipped environment is available.
 - [ ] Keep experiment controls, plots, diagrams, reports, and terminology consistent across the app.
 
 ### Experiment-specific follow-up from screenshot reviews
@@ -125,11 +124,9 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 
 ## 12. Repository review findings
 
-- [ ] Run remaining unit and Equation Lab regressions in an equipped Qt build environment. Locally, GUI-disabled core build/tests and Qt-free formula harness have passed, but local `interaction_tests`, `data_tests`, and `ui_tests` remain unrun without Qt 6 development components. CI passed on the cited patch; do not present that as a local equipped run.
+- [ ] Run remaining unit and Equation Lab regressions in an equipped Qt build environment. The current GUI-disabled core build and four CTest checks pass locally; `interaction_tests`, `data_tests`, and `ui_tests` remain unavailable without Qt 6 development components. The last Qt run, workflow `50865799112` on `d131e4a`, failed UI/interaction checks and screenshot comparison; it predates the current worktree and does not validate it. Re-run Qt CI on the exact updated PR revision.
 - [ ] Verify Windows release artifacts and startup on a clean Windows machine.
 - [ ] Verify Nix CI and desktop integration on a real system.
-- [ ] Obtain independent scientific and Arabic review of `src/core/SphericalRefraction.cpp`, `docs/en/spherical-surface.md`, and `docs/ar/spherical-surface.md`; add regressions for any corrections.
-- [ ] Perform screen-reader, keyboard, forced-color, Arabic/RTL, and narrow-window review of `src/ui/SphericalRefractionPage.cpp`; add reproducible tests for findings.
 - [ ] Verify Flatpak desktop integration using `packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml`; record results in packaging docs.
 - [ ] Verify GitHub Pages settings and published site in a real browser. CI passed, but available GitHub integration returned 404 for the Pages API.
 - [ ] Re-run Qt-backed data/UI/interaction tests and screenshot baseline review on the exact release candidate; historical test results do not certify later changes.

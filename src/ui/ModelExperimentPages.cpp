@@ -1335,6 +1335,17 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     m_n1->setToolTip("Incident medium index n₁ (air ≈ 1.0). Brewster: tan θ_B = n₂/n₁.");
     m_n2 = addField(QString::fromLatin1(FieldIds::refractiveIndex2), "Transmitted index · n₂", "", 1.5, 4, false, true, 0.01);
     m_n2->setToolTip("Transmitted medium index n₂. Brewster angle θ_B = atan(n₂/n₁), where R_p = 0.");
+    m_brewsterIncidence = new UnitField("°");
+    m_brewsterIncidence->setObjectName(QString::fromLatin1(FieldIds::polarIncidenceAngle));
+    m_brewsterIncidence->setSpinner(true, 1.0);
+    m_brewsterIncidence->setValue(std::atan(1.5) * 180.0 / std::numbers::pi, 2);
+    m_brewsterIncidence->setSlider(0.0, 90.0, 0.1, 2);
+    m_brewsterIncidence->setToolTip("Incidence angle θᵢ from the normal. Drag the incident or reflected ray to explore reflectance away from Brewster's angle.");
+    bind(QString::fromLatin1(FieldIds::polarIncidenceAngle), m_brewsterIncidence);
+    connect(m_brewsterIncidence, &UnitField::edited, this, [this] { apply(false); });
+    m_brewsterIncidenceControl = labeled("Incidence angle · θᵢ", m_brewsterIncidence);
+    m_fieldLayout->addWidget(m_brewsterIncidenceControl);
+    m_brewsterIncidenceControl->hide();
     // 1σ measurement uncertainties. Each tab reports the one its own number depends on: σ(θ) moves the
     // analyzer output through Malus' law, and σ(n₁)/σ(n₂) move the Brewster angle - while σ(θ) has no
     // bearing on θB, which is a property of the media alone.
@@ -1345,7 +1356,9 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::sigmaPolarAngle), m_sigmaAngle);
     bind(QString::fromLatin1(FieldIds::sigmaPolarIndex1), m_sigmaN1);
     bind(QString::fromLatin1(FieldIds::sigmaPolarIndex2), m_sigmaN2);
-    m_fieldLayout->addWidget(uncertaintyInputs({{"σ(θ)", m_sigmaAngle}, {"σ(n₁)", m_sigmaN1}, {"σ(n₂)", m_sigmaN2}}));
+    QWidget* uncertaintyControl = uncertaintyInputs({{"σ(θ)", m_sigmaAngle}, {"σ(n₁)", m_sigmaN1}, {"σ(n₂)", m_sigmaN2}});
+    m_sigmaAngleRow = m_sigmaAngle->parentWidget();
+    m_fieldLayout->addWidget(uncertaintyControl);
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
@@ -1356,15 +1369,15 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     auto makePreset = [&](const QString& label, double intensity, double angle, double middleAngle, double n1, double n2, bool unpolarized, int tabIdx) {
         auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, intensity, angle, middleAngle, n1, n2, unpolarized, tabIdx] {
-            m_syncing = true;
             m_intensity->setValue(intensity, 2);
             m_angle->setValue(angle, 2);
             m_middleAngle->setValue(middleAngle, 2);
             m_n1->setValue(n1, 4);
             m_n2->setValue(n2, 4);
+            if (tabIdx == 1)
+                m_brewsterIncidence->setValue(std::atan(n2 / n1) * 180.0 / std::numbers::pi, 2);
             m_beam->setCurrentIndex(unpolarized ? 0 : 1);
             m_tabs->setCurrent(tabIdx);
-            m_syncing = false;
             apply(false);
         });
         presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
@@ -1384,6 +1397,11 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
         m_angle->setValue(std::clamp(deg, 0.0, 90.0), 2);
         apply(false);
     });
+    connect(m_canvas, &PolarizationCanvas::brewsterIncidenceAngleChanged, this, [this](double deg) {
+        m_brewsterIncidence->setValue(std::clamp(deg, 0.0, 90.0), 2);
+        apply(false);
+    });
+    connect(m_tabs, &ModeTabs::currentChanged, this, [this](int) { syncPolarizationControls(); });
     build("Three polarizers / independent Brewster reference", m_canvas, "Intensity vs relative angle", "Malus with three polarizers: θ₂ rotates the middle one, θ the analyzer, both from P₁. Unpolarized light halves at P₁. Brewster: tan θB = n₂/n₁, R_p = 0 at θB.");
     auto* polHelpBtn = helpButton(this, "How to use — Polarization",
         "<h3>Polarization (Malus &amp; Brewster)</h3>"
@@ -1392,38 +1410,70 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
         "<p><b>θ₂:</b> middle polarizer axis angle from P₁. <b>θ:</b> analyzer axis angle from P₁. Three-polarizer Malus: I₁ = I₀·cos²θ₂, I = I₁·cos²(θ − θ₂). Crossed polarizers (θ = 90°) with θ₂ = 45° still pass light.</p>"
         "<p><b>n₁ / n₂:</b> incident and transmitted indices. Brewster: tan θ_B = n₂/n₁, R_p = 0 at θ_B.</p>"
         "<p>Tabs: Malus law (three polarizers), Brewster interface.</p>"
+        "<p>On the Brewster tab, drag the incident or reflected ray to vary θᵢ; the chart marks θB as the zero-Rp reference.</p>"
         "<p>Presets for Malus θ=60°, Brewster air→glass, and three crossed polarizers with the middle at 45°.</p>");
     m_diagram->addHeaderWidget(polHelpBtn);
     reset();
 }
 ModelReport PolarizationPage::compute(const ReportContext& ctx) {
-    // Named members, not a positional aggregate: the three uncertainties sit between the indices and
-    // the two flags, and an aggregate would shift both flags by three without a word from the compiler.
+    // Named members, not a positional aggregate: the uncertainties and Brewster incidence input
+    // sit between the principal indices and mode flags.
     PolarizationInput in;
     in.incidentIntensity = m_intensity->value(); in.angleDeg = m_angle->value(); in.middleAngleDeg = m_middleAngle->value();
+    in.incidenceAngleDeg = m_brewsterIncidence->value();
     in.n1 = m_n1->value(); in.n2 = m_n2->value();
     in.sigmaAngleDeg = m_sigmaAngle->value(); in.sigmaN1 = m_sigmaN1->value(); in.sigmaN2 = m_sigmaN2->value();
     in.unpolarized = m_beam->currentData().toDouble() > 0.5;
     in.brewster = m_tabs->current() == 1;
     return WE::polarization(in, ctx);
 }
+void PolarizationPage::syncPolarizationControls() {
+    const bool brewster = m_tabs && m_tabs->current() == 1;
+    if (m_beam) m_beam->parentWidget()->setVisible(!brewster);
+    if (m_angle) m_angle->parentWidget()->setVisible(!brewster);
+    if (m_middleAngle) m_middleAngle->parentWidget()->setVisible(!brewster);
+    if (m_sigmaAngleRow) m_sigmaAngleRow->setVisible(!brewster);
+    if (m_brewsterIncidenceControl) m_brewsterIncidenceControl->setVisible(brewster);
+}
+
 void PolarizationPage::updateCanvas() {
     const bool brewster = m_tabs->current() == 1;
+    syncPolarizationControls();
     PolarizationInput in;
     in.incidentIntensity = m_intensity->value(); in.angleDeg = m_angle->value(); in.middleAngleDeg = m_middleAngle->value();
+    in.incidenceAngleDeg = m_brewsterIncidence->value();
     in.n1 = m_n1->value(); in.n2 = m_n2->value();
     in.unpolarized = m_beam->currentData().toDouble() > 0.5;
     in.brewster = brewster;
     in.sigmaAngleDeg = m_sigmaAngle->value(); in.sigmaN1 = m_sigmaN1->value(); in.sigmaN2 = m_sigmaN2->value();
     m_canvas->setInput(in);
-    retitle(brewster ? "Interface at Brewster / reflected beam s-polarized" : "Three polarizers / independent Brewster reference",
+    retitle(brewster ? "Fresnel interface / Brewster reference" : "Three polarizers / independent Brewster reference",
             brewster ? "p-polarized reflectance vs incidence" : "Intensity vs relative angle");
 }
-void PolarizationPage::resetFields() { m_beam->setCurrentIndex(0); m_intensity->setValue(100, 2); m_angle->setValue(60, 2); m_middleAngle->setValue(0.0, 2); m_n1->setValue(1.0, 4); m_n2->setValue(1.5, 4);
-    m_sigmaAngle->setValue(0.0, 4); m_sigmaN1->setValue(0.0, 4); m_sigmaN2->setValue(0.0, 4); m_tabs->setCurrent(0); }
+void PolarizationPage::resetFields() {
+    m_beam->setCurrentIndex(0);
+    m_intensity->setValue(100, 2);
+    m_angle->setValue(60, 2);
+    m_middleAngle->setValue(0.0, 2);
+    m_n1->setValue(1.0, 4);
+    m_n2->setValue(1.5, 4);
+    m_brewsterIncidence->setValue(std::atan(1.5) * 180.0 / std::numbers::pi, 2);
+    m_sigmaAngle->setValue(0.0, 4);
+    m_sigmaN1->setValue(0.0, 4);
+    m_sigmaN2->setValue(0.0, 4);
+    m_tabs->setCurrent(0);
+    syncPolarizationControls();
+}
 QString PolarizationPage::runDescription() const {
+    if (m_tabs->current() == 1) {
+        const QString source = QStringLiteral("θᵢ %1° · n₁ %2 · n₂ %3 · Brewster")
+                                   .arg(m_brewsterIncidence->text())
+                                   .arg(m_n1->text())
+                                   .arg(m_n2->text());
+        return LanguageManager::instance().text(source);
+    }
     return QString("θ %1° · θ₂ %2° · Iᵢₙ %3 W/m² · %4").arg(m_angle->text(), m_middleAngle->text(), m_intensity->text(),
-                                                   LanguageManager::instance().text(m_tabs->current() == 1 ? "Brewster" : "Malus"));
+                                                   LanguageManager::instance().text("Malus"));
 }
 
 } // namespace phy104

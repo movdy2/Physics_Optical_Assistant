@@ -1,6 +1,7 @@
 // Drives the REAL application with simulated mouse clicks and key presses (QtTest) and checks
 // that every control does something. This is the regression test for "a button does not work".
 #include "App.h"
+#include "FieldIds.h"
 #include "ui/Accessibility.h"
 #include "ui/Busy.h"
 #include "ui/AppContext.h"
@@ -28,7 +29,6 @@
 #include "ui/SolverPage.h"
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
-#include "ui/SphericalRefractionPage.h"
 #include "ui/SvgDiagramView.h"
 #include "version.h"
 #include "SqliteContent.h"
@@ -344,8 +344,8 @@ private slots:
         // persistentStateKey: the persisted key is control/<type>/<key>, never a name or a position.
         const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
             m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-            m_app->newton, m_app->thickLens, m_app->sphericalRefraction};
-        QCOMPARE(pages.size(), 12);
+            m_app->newton, m_app->thickLens};
+        QCOMPARE(pages.size(), 11);
         int keyed = 0;
         for (ExperimentBase* page : pages) {
             QSet<QString> keys;
@@ -385,7 +385,7 @@ private slots:
     void experimentPagesShareTheSameControlComponents() {
         const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
             m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-            m_app->newton, m_app->thickLens, m_app->sphericalRefraction};
+            m_app->newton, m_app->thickLens};
         for (ExperimentBase* page : pages) {
             bool foundControls = false;
             for (Panel* panel : page->findChildren<Panel*>()) {
@@ -437,8 +437,8 @@ private slots:
             QVector<ExperimentStateKeys::Entry> entries;
             const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
                 m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-                m_app->newton, m_app->thickLens, m_app->sphericalRefraction};
-            if (pages.size() != 12) problems << QStringLiteral("the app has %1 experiment pages, not 12").arg(pages.size());
+                m_app->newton, m_app->thickLens};
+            if (pages.size() != 11) problems << QStringLiteral("the app has %1 experiment pages, not 11").arg(pages.size());
             for (ExperimentBase* page : pages) {
                 const QStringList keys = page->stateKeys();
                 QSet<QString> seen;
@@ -794,9 +794,8 @@ private slots:
         QVERIFY(settings.value(QStringLiteral("ui/experimentState/Refraction & TIR/stateVersion")).isValid());
     }
 
-    /// A last-page index saved while Photometry was page 12 is moved to the page it meant: Notes and
-    /// the later tools keep their destination, and the removed page itself opens the dashboard.
-    void lastPageIndexSurvivesTheRemovedPhotometryPage() {
+    /// Migrate saved navigation indices across the removed Photometry and spherical-refraction pages.
+    void lastPageIndexMigrationsSkipRemovedExperimentPages() {
         const auto restartWith = [this](int lastPage, int schema) {
             m_app.reset();
             {
@@ -808,6 +807,8 @@ private slots:
             win().resize(1280, 800);
             win().show();
             QVERIFY(QTest::qWaitForWindowExposed(&win()));
+            SqliteSettings settings;
+            QCOMPARE(settings.value(QStringLiteral("ui/lastPageSchema")).toInt(), 3);
         };
         restartWith(14, 1);                                   // Equation Lab in the layout with Photometry
         QCOMPARE(win().currentPage(), idx(m_app->equationLab));
@@ -815,7 +816,11 @@ private slots:
         QCOMPARE(win().currentPage(), idx(m_app->dashboard));
         restartWith(12, 0);                                   // Notes in the layout before Photometry
         QCOMPARE(win().currentPage(), idx(m_app->notes));
-        restartWith(13, 2);                                   // Equation Lab in the current layout
+        restartWith(13, 2);                                   // Equation Lab before the appended experiment was removed
+        QCOMPARE(win().currentPage(), idx(m_app->equationLab));
+        restartWith(18, 2);                                   // removed spherical-refraction page opens the dashboard
+        QCOMPARE(win().currentPage(), idx(m_app->dashboard));
+        restartWith(13, 3);                                   // current schema preserves later-tool indexes
         QCOMPARE(win().currentPage(), idx(m_app->equationLab));
     }
 
@@ -1243,50 +1248,21 @@ private slots:
         QVERIFY(exportModes);
         QCOMPARE(exportModes->current(), 0);
     }
-    void sphericalRefractionInputsAndExport() {
-        auto* page = m_app->sphericalRefraction;
-        goTo(page);
-        auto* object = page->findChild<UnitField*>("s");
-        auto* radius = page->findChild<UnitField*>("R");
-        QVERIFY(object && radius && page->diagramCanvas() && page->chartWidget());
-        QCOMPARE(bigValue(page), QStringLiteral("0.9 m"));
-        QCOMPARE(allLabelTexts(page).count(QStringLiteral("Paraxial approximation")), 1);
-        m_app->context().setNotes("");
-        click(findButton(page, "Send to Notes"));
-        const QString notes = QString::fromStdString(m_app->context().log.notes());
-        QVERIFY(notes.contains("m = −n₁s′/(n₂s)") && notes.contains("Real · inverted"));
-        const Snapshot* snapshot = m_app->context().log.snapshot("Spherical Surface Refraction");
-        QVERIFY(snapshot);
-        QVERIFY(!snapshot->series.rows.empty());
-        const double firstX = snapshot->series.rows.front()[0];
-        typeInto(object, "0.18");
-        QTRY_COMPARE(bigValue(page), QStringLiteral("-2.7 m"));
-        snapshot = m_app->context().log.snapshot("Spherical Surface Refraction");
-        QVERIFY(snapshot && !snapshot->series.rows.empty());
-        QVERIFY(snapshot->series.rows.front()[0] != firstX);
-        typeInto(object, "0.2");
-        QTRY_COMPARE(bigValue(page), QStringLiteral("At infinity"));
-        typeInto(radius, "0");
-        QTRY_COMPARE(bigValue(page), QStringLiteral("E_INPUT_RANGE"));
-        typeInto(radius, "0.1");
-        QTRY_COMPARE(bigValue(page), QStringLiteral("At infinity"));
-    }
-
-    void dashboardBrowseListsAllTwelveExperiments() {
+    void dashboardBrowseListsAllElevenExperiments() {
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
-        QCOMPARE(browse->text(), QStringLiteral("Browse all 12"));
-        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 12 experiment screens"));
+        QCOMPARE(browse->text(), QStringLiteral("Browse all 11"));
+        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 11 experiment screens"));
         const auto actions = browse->menu()->actions();
-        QCOMPARE(actions.size(), 12);
-        QVERIFY(actions.back()->text().contains("Spherical Surface Refraction"));
+        QCOMPARE(actions.size(), 11);
+        QVERIFY(actions.back()->text().contains("Thick Lens & Aberration"));
         auto* count = m_app->dashboard->findChild<QLabel*>("experimentCount");
         QVERIFY(count);
-        QCOMPARE(count->text(), QString("12"));
+        QCOMPARE(count->text(), QString("11"));
         QVERIFY(allLabelTexts(m_app->dashboard).contains("EXPERIMENTS"));
         actions.back()->trigger();
-        QCOMPARE(win().currentPage(), idx(m_app->sphericalRefraction));
+        QCOMPARE(win().currentPage(), idx(m_app->thickLens));
     }
 
     void dashboardActivityRowsShowFullTextAndStatusColours() {
@@ -2043,6 +2019,14 @@ private slots:
     }
     void activeThemeReachesMarkdownAndApplicationSemanticStates() {
         const QString originalTheme = ThemeManager::themeId();
+        struct RestoreTheme {
+            QString id;
+            ~RestoreTheme() { if (qApp) ThemeManager::instance().apply(*qApp, id); }
+        } restoreTheme{originalTheme};
+        // Include the code-defined palettes in the same sweep as the catalog themes. They are
+        // intentionally absent from the appearance menu until unlocked, so unlock them here.
+        ThemeManager::instance().revealNourElAin();
+        QVERIFY(ThemeManager::isNourElAinUnlocked());
         MarkdownWorkspace workspace;
         workspace.setMarkdown(QStringLiteral("# Theme heading\n$E=mc^2$"));
         QApplication::processEvents();
@@ -2091,7 +2075,6 @@ private slots:
             QVERIFY(styleRule(sheet, QStringLiteral("QLabel#fieldError")).contains(theme.errorText.name()));
             QVERIFY(styleRule(sheet, QStringLiteral("QPushButton#modeTab:checked")).contains(theme.accentPrimary.name()));
         }
-        ThemeManager::instance().apply(*qApp, originalTheme);
     }
 
     void saveSessionButtonWritesToTheDatabase() {
@@ -3124,6 +3107,8 @@ private slots:
         QCOMPARE(w->markdown(), QString("- first\n- second\n"));
     }
     void editorIsColourCoded() {
+        ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
+        const Theme& palette = ThemeManager::instance().theme();
         auto* w = workspace();
         w->setMarkdown("# Title\n## Chapter\n### Section\n#### Warning\n- item with $x$\n");
         QApplication::processEvents();
@@ -3133,21 +3118,22 @@ private slots:
             for (const auto& r : formats) if (r.start <= column && column < r.start + r.length) return r.format.foreground().color();
             return QColor();
         };
-        QCOMPARE(colorOf(0), QColor("#d79921"));
-        QCOMPARE(colorOf(1), QColor("#e78a4e"));
-        QCOMPARE(colorOf(2), QColor("#a9b665"));
-        QCOMPARE(colorOf(3), QColor("#ea696c"));
-        QCOMPARE(colorOf(4, 2), QColor("#ebdbb2"));                                  // bullet text
-        QCOMPARE(colorOf(4, 14), QColor("#b8bb26"));                                 // the formula inside the bullet
+        QCOMPARE(colorOf(0), palette.primaryText);
+        QCOMPARE(colorOf(1), palette.amberText);
+        QCOMPARE(colorOf(2), palette.limeText);
+        QCOMPARE(colorOf(3), palette.errorText);
+        QCOMPARE(colorOf(4, 2), palette.text);                                        // bullet text
+        QCOMPARE(colorOf(4, 14), palette.aquaText);                                    // formula ink
     }
     void previewShowsHeadingsAndFormulas() {
+        const QColor headingInk = ThemeManager::instance().theme().primaryText;
         auto* w = workspace();
         w->setMarkdown("# Optics notes\n\n- see $n₁ sin θ₁ = n₂ sin θ₂$\n");
         click(findButton(w, "Preview"));
         QVERIFY(w->preview()->isVisible() && !w->editor()->isVisible());
         QTextBlock heading = w->preview()->document()->begin();
         QCOMPARE(heading.blockFormat().headingLevel(), 1);
-        QCOMPARE(heading.begin().fragment().charFormat().foreground().color(), QColor("#d79921"));
+        QCOMPARE(heading.begin().fragment().charFormat().foreground().color(), headingInk);
         QCOMPARE(heading.begin().fragment().charFormat().fontPointSize(), 18.0);
         bool formulaImage = false;                                                   // the formula is a LaTeX image, not code text
         for (QTextBlock b = w->preview()->document()->begin(); b.isValid(); b = b.next())
@@ -3328,6 +3314,72 @@ private slots:
                  qPrintable(QStringLiteral("Arabic TIR drag did not update θ₁: ") + thetaField->text()));
         QCOMPARE(thetaSlider->value(), qRound(thetaField->value() * 100.0));
         chooseLanguage(UiLanguage::English);
+    }
+
+    void polarizationBrewsterRayCanBeDraggedWithTheMouse() {
+        goTo(m_app->polarization);
+        click(modeTab(m_app->polarization, QStringLiteral("Brewster")));
+        auto* canvas = m_app->polarization->findChild<PolarizationCanvas*>();
+        auto* incidence = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarIncidenceAngle));
+        QVERIFY(canvas && incidence);
+        QVERIFY(incidence->isVisibleTo(&win()));
+        QVERIFY(canvas->accessibleDescription().contains(QStringLiteral("Drag the incident or reflected ray")));
+        auto* intensity = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidentIntensity));
+        auto* analyzerAngle = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::relativeAngle));
+        auto* middleAngle = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarMiddleAngle));
+        auto* sigmaAngle = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::sigmaPolarAngle));
+        auto* sigmaN1 = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::sigmaPolarIndex1));
+        QVERIFY(intensity && analyzerAngle && middleAngle && sigmaAngle && sigmaN1);
+        QVERIFY(intensity->parentWidget()->isHidden());
+        QVERIFY(analyzerAngle->parentWidget()->isHidden());
+        QVERIFY(middleAngle->parentWidget()->isHidden());
+        QVERIFY(sigmaAngle->parentWidget()->isHidden());
+        QVERIFY(!sigmaN1->parentWidget()->isHidden());
+        click(modeTab(m_app->polarization, QStringLiteral("Malus")));
+        QVERIFY(!intensity->parentWidget()->isHidden());
+        QVERIFY(!sigmaAngle->parentWidget()->isHidden());
+        QVERIFY(incidence->parentWidget()->isHidden());
+        click(modeTab(m_app->polarization, QStringLiteral("Brewster")));
+        QVERIFY(incidence->isVisibleTo(&win()));
+        const double beforeReflectance = bigValue(m_app->polarization, 1).toDouble();
+        QVERIFY(std::fabs(incidence->value() - 56.31) < 0.02);
+
+        const QPointF pivot(canvas->width() / 2.0, canvas->height() * 0.42);
+        const double rayLength = std::min(canvas->height() * 0.30, 110.0) * 0.75;
+        const auto incidentPoint = [&](double angleDegrees) {
+            const double radians = angleDegrees * std::numbers::pi / 180.0;
+            return (pivot + QPointF(-std::sin(radians), -std::cos(radians)) * rayLength).toPoint();
+        };
+        const QPoint press = incidentPoint(incidence->value());
+        const QPoint target = incidentPoint(35.0);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseMove(canvas, target);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, target);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(incidence->value() - 35.0) < 0.6, 1000);
+        QVERIFY(std::fabs(bigValue(m_app->polarization, 1).toDouble() - beforeReflectance) > 1e-4);
+        QCOMPARE(bigValue(m_app->polarization), QStringLiteral("56.3099°"));
+        const int runs = m_app->context().log.savedCalculations();
+        click(findControl(m_app->polarization, "calculate"));
+        QCOMPARE(m_app->context().log.savedCalculations(), runs + 1);
+        const QString description = QString::fromStdString(m_app->context().log.runs().back().description);
+        QVERIFY(description.contains(QStringLiteral("θᵢ")) && description.contains(QStringLiteral("n₁")));
+        QVERIFY(!description.contains(QStringLiteral("Iᵢₙ")));
+    }
+
+    void polarizationMatchedIndicesHaveNoUniqueBrewsterAngle() {
+        goTo(m_app->polarization);
+        click(findControl(m_app->polarization, "resetParameters"));
+        click(modeTab(m_app->polarization, QStringLiteral("Brewster")));
+        auto* n2 = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::refractiveIndex2));
+        auto* canvas = m_app->polarization->findChild<PolarizationCanvas*>();
+        QVERIFY(n2 && canvas);
+        typeInto(n2, "1.0");
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->polarization), QStringLiteral("not unique"), 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->polarization, 1), QStringLiteral("0.0000"), 1500);
+        QVERIFY(allLabelTexts(m_app->polarization).contains(QStringLiteral("MATCHED MEDIA / NO INTERFACE")));
+        QVERIFY(canvas->toolTip().contains(QStringLiteral("Matched indices give zero reflection")));
+        click(findControl(m_app->polarization, "resetParameters"));
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->polarization), QStringLiteral("12.5000 W/m²"), 1500);
     }
 
     void secondTabsAndDropdownsDriveTheDiagram() {
@@ -3795,9 +3847,9 @@ private slots:
         click(modeTab(m_app->polarization, "Brewster"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("56.3099°"), 1500);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization, 1) == QString("0.1479"), 1500);
-        QVERIFY(allLabelTexts(m_app->polarization).contains("Interface at Brewster / reflected beam s-polarized"));
-        auto fields = m_app->polarization->findChildren<UnitField*>();   // Iᵢₙ, θ, θ₂, n₁, n₂ then the three σ
-        QCOMPARE(fields.size(), 8);
+        QVERIFY(allLabelTexts(m_app->polarization).contains("Fresnel interface / Brewster reference"));
+        auto fields = m_app->polarization->findChildren<UnitField*>();   // Iᵢₙ, θ, θ₂, n₁, n₂, θᵢ, then the three σ
+        QCOMPARE(fields.size(), 9);
         typeInto(fields[4], "1.333");                                                        // water instead of glass
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("53.1232°"), 1500);
         click(findControl(m_app->polarization, "resetParameters"));
@@ -4104,15 +4156,14 @@ private slots:
         QCOMPARE(workspace()->markdown(), notes);                                  // the notes page reloaded the appended text
     }
 
-    void allTwelveExperimentsShareLayoutAndSendToNotes() {
+    void allElevenExperimentsShareLayoutAndSendToNotes() {
         const std::vector<std::pair<QWidget*, QString>> experiments{
             {m_app->refraction, "Refraction & TIR"}, {m_app->lenses, "Lenses & Mirrors"},
             {m_app->prisms, "Prisms"}, {m_app->wave, "Wave Interference"},
             {m_app->polarization, "Polarization (Malus & Brewster)"},
             {m_app->singleSlit, "Single-Slit Diffraction"}, {m_app->grating, "Diffraction Grating"},
             {m_app->thinFilm, "Thin-Film Interference"}, {m_app->michelson, "Michelson Interferometry"},
-            {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"},
-            {m_app->sphericalRefraction, "Spherical Surface Refraction"}
+            {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"}
         };
         AppContext& context = m_app->context();
         const QString previousNotes = QString::fromStdString(context.log.notes());
@@ -4940,9 +4991,16 @@ private slots:
         m_app->studyHub->selectSection(0);
         auto* topics = m_app->studyHub->topicList();
         QVERIFY(topics);
-        const auto polarizationRows = topics->findItems(QStringLiteral("Polarization"), Qt::MatchExactly);
-        QCOMPARE(polarizationRows.size(), 1);
-        topics->setCurrentItem(polarizationRows.front());
+        QListWidgetItem* polarizationRow = nullptr;
+        for (int row = 0; row < topics->count(); ++row) {
+            QListWidgetItem* candidate = topics->item(row);
+            if (candidate && candidate->text().section(QLatin1Char('\n'), -1).trimmed() == QStringLiteral("Polarization")) {
+                polarizationRow = candidate;
+                break;
+            }
+        }
+        QVERIFY2(polarizationRow, "the Polarization chapter should be selectable by its title line");
+        topics->setCurrentItem(polarizationRow);
 
         auto* constants = m_app->studyHub->constantTable();
         QVERIFY(constants);
