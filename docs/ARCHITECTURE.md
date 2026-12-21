@@ -78,13 +78,13 @@ register lines. Test source covers the model and page interactions. A temporary 
 GUI-disabled build compiled the current core changes; all 12 CTest checks passed after full Git
 history was fetched. Qt data/UI/interaction targets remain unbuilt because Qt 6 development
 components are unavailable. This patch still needs its own Qt CI run. On run 50495048210 for base
-commit `824654b`, Qt functional test steps passed but screenshot comparison failed for 41 of 59
+commit `824654b`, Qt functional test steps passed but screenshot comparison failed for 43 of 59
 captures; the differences remain unreviewed. Keyboard/screen-reader, Arabic/RTL and independent
 scientific reviews also remain open. See `docs/EXPERIMENT_PROPOSALS.md`.
 
 ```
                     ┌─────────────────────────────────────────────┐
-                    │  src/ui          17,592 lines   74 sources │
+                    │  src/ui          17,594 lines   74 sources │
                     │                                  + 36 .ui   │
                     │  widgets, canvases, charts, pages, App.cpp  │
                     │  Qt6 Widgets · Svg · PrintSupport           │
@@ -265,9 +265,9 @@ helper landed — see the comment there.
 | File | Lines |
 |---|---|
 | `OpticsCanvases.cpp` | 1,666 |
-| `ExperimentPages.cpp` | 1,246 |
-| `ModelExperimentPages.cpp` | 1,220 |
-| `Components.cpp` | 904 |
+| `ExperimentPages.cpp` | 1,127 |
+| `ModelExperimentPages.cpp` | 1,188 |
+| `Components.cpp` | 954 |
 
 (`ExperimentPages.cpp` and `ModelExperimentPages.cpp` shrank when `presetButton()` and
 `helpButton()` were factored out; `Components.cpp` grew by the same helpers.)
@@ -313,13 +313,13 @@ no longer matches the prose, update the prose from the measured result.
 # ---- tracked C++ source counts and page-constructor lengths ----
 # Counts use Git-tracked file names with current working-tree contents; this helper needs Lua 5.1+ and Git.
 lua tools/architecture_metrics.lua
-# expect core 8358 / 50, data 2277 / 13, ui 17592 / 74 + 36 .ui
-# expect family A 5 / 634 / 126.8 average; family B 7 / 564 / 80.6 average
+# expect core 8358 / 50, data 2277 / 13, ui 17594 / 74 + 36 .ui
+# expect family A 5 / 635 / 127.0 average; family B 7 / 564 / 80.6 average
 
 # ---- large UI translation units ----
 wc -l src/ui/OpticsCanvases.cpp src/ui/ExperimentPages.cpp \
   src/ui/ModelExperimentPages.cpp src/ui/Components.cpp
-# expect 1666, 1228, 1201, 954 respectively
+# expect 1666, 1127, 1188, 954 respectively
 
 # ---- boundaries ----
 grep -rn "#include <Q" src/core/ | wc -l                        # expect 0
