@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QImage>
 #include <QRegularExpression>
+#include <QSizePolicy>
 #include <QPainter>
 #include <QSizeF>
 
@@ -66,7 +67,8 @@ QByteArray localizeSvgText(const QByteArray& svg) {
 } // namespace
 
 SvgDiagramView::SvgDiagramView(QWidget* parent) : QWidget(parent) {
-    setMinimumSize(360, 240);
+    setMinimumSize(0, 220);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { reload(); });
 }
 
