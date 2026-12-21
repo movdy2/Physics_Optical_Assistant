@@ -71,7 +71,7 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
         auto* w = new QWidget;
         auto* grid = new QGridLayout(w);
         grid->setContentsMargins(0, 0, 0, 0);
-        grid->setSpacing(3);
+        grid->setSpacing(ThemeManager::scaled(4));
         const bool useLatex = page.name == "Variables";
         for (std::size_t r = 0; r < page.rows.size(); ++r) {
             for (std::size_t c = 0; c < page.rows[r].size(); ++c) {
@@ -82,7 +82,7 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
                 b->setObjectName("rkey");
                 b->setFocusPolicy(Qt::NoFocus);                       // the source editor keeps the caret
                 b->setCursor(Qt::PointingHandCursor);
-                b->setMinimumHeight(22);
+                b->setMinimumHeight(ThemeManager::scaled(26));
                 b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
                 b->setProperty("legend", QString::fromStdString(key.legend));
                 b->setProperty("latex", QString::fromStdString(key.latex));
@@ -122,7 +122,7 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
         button->setProperty("control", command);
         button->setFocusPolicy(Qt::NoFocus);
         button->setCursor(Qt::PointingHandCursor);
-        button->setMinimumSize(width, 22);
+        button->setMinimumSize(width, ThemeManager::scaled(26));
         button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
         button->setToolTip(tip);
         controls->addWidget(button);
