@@ -34,7 +34,6 @@ constexpr SliderSpec screenDistance{0.05, 10.0, 0.01, 2};       // m
 constexpr SliderSpec sigmaSlitGap{0.0, 0.5, 0.001, 3};          // mm, one fringe spacing
 constexpr SliderSpec sigmaDistance{0.0, 0.5, 0.001, 3};         // m, the screen distance
 constexpr SliderSpec order{-20.0, 20.0, 1.0, 0};                // signed, integer
-constexpr SliderSpec positiveOrder{0.0, 50.0, 1.0, 0};          // Newton's rings count upwards
 constexpr SliderSpec slitWidth{0.0, 0.5, 0.001, 3};             // mm
 constexpr SliderSpec gratingDensity{100.0, 6000.0, 10.0, 0};    // lines per cm
 constexpr SliderSpec sigmaGratingDensitySpec{0.0, 100.0, 1.0, 0}; // lines per cm, a resolution measurement
@@ -43,6 +42,7 @@ constexpr SliderSpec ratio{0.0, 1.0, 0.01, 2};                  // 0..1
 constexpr SliderSpec filmThickness{0.0, 2000.0, 1.0, 0};        // nm
 constexpr SliderSpec intensity{0.1, 1000.0, 0.1, 1};            // W/m²
 constexpr SliderSpec mirrorTravel{0.0, 2000.0, 1.0, 0};         // µm
+constexpr SliderSpec coherenceLength{0.0, 300.0, 0.1, 1};      // µm; 0 = infinite, white-light preset = 1.5 µm
 constexpr SliderSpec tilt{0.0, 50.0, 0.01, 2};                  // mrad
 constexpr SliderSpec viewingAngle{0.0, 89.0, 0.1, 1};           // degrees from the axis
 
@@ -135,12 +135,10 @@ constexpr Entry kTable[] = {
     {FI::sigmaThickLensThickness, sigmaLength},
 
     // Michelson
-    {FI::michelsonFringeCount, positiveOrder},      // central fringes counted while the mirror moves
-    // mirrorDisplacement and refractiveIndex on the Michelson page keep the page's own sliders:
-    // their range switches with the mode and they are wired to the canvas, so a field slider
-    // underneath would be a second control for the same value.
+    // Michelson mirror position, wavelength and fringe count are paired with page-owned slider/counter
+    // controls, so no generic UnitField slider is attached to those fields.
     {FI::michelsonViewAngle, viewingAngle},
-    {FI::michelsonCoherenceLength, mirrorTravel},
+    {FI::michelsonCoherenceLength, coherenceLength},
     {FI::sigmaMichelsonLambda, sigmaWavelength},
     {FI::sigmaMichelsonDisplacement, sigmaLength},
     {FI::sigmaMichelsonIndex, sigmaIndex},

@@ -152,8 +152,27 @@ Theme loadThemeData(const QString& id, QString* error = nullptr) {
     t.limeText = readableOn(t.lime, {t.card, t.bg, t.input}, 4.5);
     t.yellowText = readableOn(t.yellow, {t.card, t.bg}, 4.5);
     t.aquaText = readableOn(t.aqua, {t.card, t.bg, t.input}, 4.5);
-    t.mutedText = readableOn(t.muted, {t.bg, t.card, t.sidebar, t.surface, t.input}, 4.5);
-    t.primaryText = readableOn(t.accentPrimary, {t.bg, t.card, t.input}, 4.5);
+    t.mutedText = readableOn(t.muted, {t.bg, t.card, t.sidebar, t.surface, t.surfaceHover, t.input}, 4.5);
+    // Primary ink is used on plain surfaces and on translucent active-navigation/foldout/key tints.
+    // Calculate the composed surfaces rather than contrast-testing the raw tint color.
+    const auto compositeOver = [](const QColor& top, const QColor& bottom) {
+        const double alpha = top.alphaF();
+        const auto blend = [alpha](int foreground, int background) {
+            return int(std::lround(foreground * alpha + background * (1.0 - alpha)));
+        };
+        return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()),
+                      blend(top.blue(), bottom.blue()));
+    };
+    const QList<QColor> primaryTextSurfaces{
+        t.bg, t.bgPage, t.card, t.sidebar, t.surface, t.surfaceHover, t.input,
+        compositeOver(t.accentPrimaryTint, t.sidebar),
+        compositeOver(t.accentPrimaryTint, t.surface),
+        compositeOver(t.accentPrimaryTint, t.surfaceHover),
+        compositeOver(t.accentPrimaryTint, t.bg)};
+    t.primaryText = readableOn(t.accentPrimary, primaryTextSurfaces, 4.5);
+    t.primaryOnAccent = readableOn(t.bg, {t.accentPrimary}, 4.5);
+    t.primaryOnAccentHover = readableOn(t.bg, {t.accentPrimaryHover}, 4.5);
+    t.primaryOnAccentPressed = readableOn(t.bg, {t.accentPrimaryPressed}, 4.5);
     t.okDotText = readableOn(t.okDot, {t.card, t.bg}, 4.5);
     t.badDotText = readableOn(t.badDot, {t.card, t.bg}, 4.5);
     t.placeholderText = readableOn(t.placeholder, {t.input, t.card, t.bg}, 4.5);
@@ -396,7 +415,7 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     const qreal scale = uiScaleFactor();
     QFont font(uiFont());
     font.setFamilies(uiFontFamilies());
-    font.setPixelSize(qRound(12 * scale));
+    font.setPixelSize(qRound(13 * scale));
     app.setFont(font);
 
     QPalette p;
@@ -408,7 +427,7 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     p.setColor(QPalette::Button, t.card);
     p.setColor(QPalette::ButtonText, t.text);
     p.setColor(QPalette::Highlight, t.accentPrimary);
-    p.setColor(QPalette::HighlightedText, t.bg);
+    p.setColor(QPalette::HighlightedText, t.primaryOnAccent);
     p.setColor(QPalette::ToolTipBase, t.card);
     p.setColor(QPalette::ToolTipText, t.text);
     p.setColor(QPalette::PlaceholderText, t.placeholderText);          // see Theme::placeholderText
@@ -435,6 +454,9 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
         {"@accentTeal@", t.accentTeal}, {"@accentTealHover@", t.accentTealHover},
         {"@mutedText@", t.mutedText}, {"@okDotText@", t.okDotText}, {"@badDotText@", t.badDotText},
         {"@primaryText@", t.primaryText},
+        {"@primaryOnAccent@", t.primaryOnAccent},
+        {"@primaryOnAccentHover@", t.primaryOnAccentHover},
+        {"@primaryOnAccentPressed@", t.primaryOnAccentPressed},
         {"@amberText@", t.amberText}, {"@amberTextHover@", t.amberTextHover},
         {"@limeText@", t.limeText},
         {"@lime@", t.lime}, {"@error@", t.errorText},   // text and borders only; see Theme::errorText
@@ -454,6 +476,8 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
                     .arg(t.accentPrimaryTint.green())
                     .arg(t.accentPrimaryTint.blue())
                     .arg(t.accentPrimaryTint.alpha()));
+    qss.replace("@checkIcon@", t.dark ? QStringLiteral(":/icons/check.svg")
+                                         : QStringLiteral(":/icons/check-light.svg"));
     qss.replace("@accentAmberTint@",
                 QString("rgba(%1,%2,%3,%4)")
                     .arg(t.accentAmberTint.red())
