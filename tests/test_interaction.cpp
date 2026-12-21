@@ -3205,6 +3205,9 @@ private slots:
     // ------------------------------------------------------------------ v2.8 experiment extras
     void thickLensScreenShowsThePrincipalPlanesAndTheAberration() {
         goTo(m_app->thickLens);
+        auto* typeLabel = m_app->thickLens->findChild<QLabel*>(QStringLiteral("thickLensTypeLabel"));
+        QVERIFY(typeLabel);
+        QVERIFY(!typeLabel->text().trimmed().isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens) == QString("+10.3448 cm"), 1500);   // the focal length register
         // the magnification register (the second LCD card of the page, the first invisible one is skipped)
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens, 1) == QString("-0.5085"), 1500);    // the magnification register
