@@ -410,7 +410,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_fringeZoom->setObjectName("michelsonFringeZoom");
     m_fringeZoom->setProperty("persistentStateKey", QStringLiteral("Fringe zoom"));
     m_fringeZoom->setToolTip("Zoom the chart to ±1¼ fringe periods around the current mirror position.");
-    m_fieldLayout->addWidget(m_fringeZoom);
+    m_fieldLayout->addWidget(diagramOptions("michelsonDiagramOptions", {m_fringeZoom}));
     connect(m_fringeZoom, &QCheckBox::toggled, this, [this](bool) { apply(false); });
 
     m_dxFineSlider = new QSlider(Qt::Horizontal);
