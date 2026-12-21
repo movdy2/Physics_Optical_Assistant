@@ -36,8 +36,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
                      "Thick Lens & Aberration", ctx, parent) {
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
-    configureExperimentControls(controls);
-    makePanelScrollable(controls, "thickLensControlsScroll");
+    const ExperimentControlLayouts controlLayouts = createExperimentControls(controls, "thickLensControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_tabs = new ModeTabs({"Thick lens", "Spectrum"});
@@ -72,7 +71,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_diameter->setToolTip("Clear aperture D in cm. Limits the accepted beam / marginal rays.");
     m_object->setToolTip("Object distance dₒ in cm, measured from the first vertex V₁.");
 
-    auto* f = controls->body();
+    QVBoxLayout* f = controlLayouts.fields;
     f->addWidget(m_tabs);
     f->addWidget(typeBox);
     f->addWidget(labeled("First radius · R₁ (signed cm)", m_r1));
@@ -106,11 +105,11 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_sigmaThickness->setToolTip("Standard uncertainty (1σ) on the centre thickness t (cm). It propagates into f. Enter 0 to treat it as exact.");
     f->addWidget(uncertaintyInputs({{"σ(n)", m_sigmaN}, {"σ(n₀)", m_sigmaNMedium}, {"σ(R₁)", m_sigmaR1},
                                     {"σ(R₂)", m_sigmaR2}, {"σ(t)", m_sigmaThickness}}));
-    buildButtons(f, "Radius sign: positive means the centre of curvature is to the right (light travels left to right); negative means left. dₒ is measured from V₁; image distance is measured from H₂.");
+    buildButtons(f, "Radius sign: positive means the centre of curvature is to the right (light travels left to right); negative means left. dₒ is measured from V₁; image distance is measured from H₂.", controlLayouts.actions);
 
     // ---- Preset scenarios (complete working setups) ----
     auto* presetRow = new QHBoxLayout;
-    presetRow->setSpacing(4);
+    presetRow->setSpacing(ThemeManager::space(UiSpace::Tight));
     auto makePreset = [&](const QString& label, int typeIdx, double n, double n0, double r1, double r2, double t, double D, double do_) {
         auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
         connect(b, &QPushButton::clicked, this, [this, typeIdx, n, n0, r1, r2, t, D, do_] {
@@ -141,7 +140,9 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_diagram = new Panel("Thick element / principal planes", "AXIAL DISTANCES: CM · BODY SCHEMATIC");
     m_canvas->setToolTip("Axial focal and principal-plane distances are scaled in cm; the glass outline is schematic. Wheel: zoom. Drag: pan. Double-click: reset view.");
     m_canvas->setAccessibleDescription("Thick-lens ray diagram. Principal-plane and focus distances are scaled in centimetres; the lens body outline is not to scale. Use the mouse wheel to zoom, drag to pan, and double-click to reset.");
-    m_diagram->body()->setContentsMargins(0, 0, 0, 0);
+    m_diagram->body()->setContentsMargins(
+        0, 0,
+        0, 0);
     auto* thickLensHelpBtn = helpButton(this, "How to use — Thick Lens & Aberration",
         "<h3>Thick Lens &amp; Aberration</h3>"
         "<p><b>R₁ / R₂:</b> signed radii in cm from V₁ / V₂. Positive places the centre of curvature to the right (light travels left to right); negative places it to the left.</p>"
@@ -152,19 +153,23 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
         "<p>Diagram focus distances are scaled in cm, but the glass outline is schematic. Wheel to zoom, drag to pan, double-click to reset.</p>"
         "<p>Presets for biconvex / biconcave / plano-convex / meniscus elements and a magnifier setup.</p>");
     auto* thickLensHelpBar = new QHBoxLayout;
-    thickLensHelpBar->setContentsMargins(0, 0, 0, 0);
+    thickLensHelpBar->setContentsMargins(
+        0, 0,
+        0, 0);
     thickLensHelpBar->addStretch(1);
     thickLensHelpBar->addWidget(thickLensHelpBtn);
     m_diagram->body()->addLayout(thickLensHelpBar);
     m_diagram->body()->addWidget(m_canvas);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Image distance vs object distance", "");
-    m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
+    m_chartPanel->body()->setContentsMargins(
+        0, 0,
+        0, 0);
     m_chartPanel->body()->addWidget(m_chart);
     cols.center->addWidget(m_diagram, 3);
     cols.center->addWidget(m_chartPanel, 2);
 
-    m_results = new Panel("Thick-lens calculation", ctx->nextRunLabel());
+    m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg1 = new RegisterView;
     m_reg2 = new RegisterView;
     m_results->body()->addWidget(m_reg1);

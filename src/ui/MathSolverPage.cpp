@@ -8,16 +8,13 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
-#include <QColor>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QListWidgetItem>
-#include <QPalette>
 #include <QPushButton>
 #include <QSize>
 #include <QSizePolicy>
-#include <QShowEvent>
 #include <QSplitter>
 
 namespace phy104 {
@@ -74,10 +71,7 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     m_historyClear->setObjectName("calcHistoryClear");
     ui.historyHint->setObjectName("calcHint");
 
-    refreshInputPlaceholderPalette();
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged,
-            this, &MathSolverPage::refreshInputPlaceholderPalette);
-
+    // ThemeManager's application palette supplies the shared, contrast-resolved placeholder role.
     connect(m_input, &QLineEdit::returnPressed, this, &MathSolverPage::calculate);
     connect(m_keypad, &CalculatorKeypad::equals, this, &MathSolverPage::calculate);
     connect(m_keypad, &CalculatorKeypad::clearAll, this, &MathSolverPage::clearAll);
@@ -123,19 +117,6 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
         m_input->setFocus();
     });
     refreshHistory();
-}
-
-void MathSolverPage::showEvent(QShowEvent* event) {
-    BasePage::showEvent(event);
-    refreshInputPlaceholderPalette(); // QSS polishing can reapply the application palette on each page show
-}
-
-void MathSolverPage::refreshInputPlaceholderPalette() {
-    if (!m_input) return;
-    QPalette palette = m_input->palette();
-    const Theme& theme = ThemeManager::instance().theme();
-    palette.setColor(QPalette::PlaceholderText, theme.placeholder);
-    m_input->setPalette(palette);
 }
 
 void MathSolverPage::calculate() {
