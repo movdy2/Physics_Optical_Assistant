@@ -1425,6 +1425,22 @@ int main() {
         SingleSlitInput longL; longL.widthMm = 0.1; longL.lambdaNm = 700; longL.screenM = 1.0;
         auto sl = WE::singleSlit(longL);
         CHECK(near(std::stod(sl.report.registers[1].resultValue), 14.0003, 0.001));
+        // --- chart markers: both first minima and the central-maximum peak, labelled through +theta1
+        CHECK(s.chart.marker.size() == 3 && near(s.chart.marker[0].first, 0.28648, 1e-4) && near(s.chart.marker[0].second, 0.0)
+              && near(s.chart.marker[1].first, -0.28648, 1e-4) && near(s.chart.marker[2].first, 0.0) && near(s.chart.marker[2].second, 1.0));
+        CHECK(s.chart.markerLabel.find("first minimum") != std::string::npos);
+        CHECK(sparseGeometry.chart.markerLabel.find("first minimum") != std::string::npos);
+        // --- first side lobe: the tan(beta) = beta root beta = 4.4934 gives I/I0 = 0.04719 (the "about 4.7%" of the notices)
+        {
+            const double sinPeak = (4.493409457909064 / std::numbers::pi) * 500e-9 / 1e-4;
+            CHECK(near(WE::singleSlitIntensity(std::asin(sinPeak) * 180.0 / std::numbers::pi, 0.1, 500), 0.04719, 2e-4));
+        }
+        // --- central-lobe zoom narrows the angular frame; the frame never leaves |theta| <= 90 deg however grazing theta1 gets
+        SingleSlitInput zoomed; zoomed.centralZoom = true;
+        CHECK(near(WE::singleSlit(zoomed).chart.xMax, 0.5, 1e-9));
+        SingleSlitInput grazingFrame; grazingFrame.widthMm = 500.0 / 0.9 * 1e-6;          // lambda/a = 0.9, theta1 = 64.2 deg
+        const auto gf = WE::singleSlit(grazingFrame);
+        CHECK(!gf.report.paused && near(gf.chart.xMax, 90.0, 1e-9) && gf.chart.marker.size() == 3);
         // --- Malus + Brewster: Iin = 100 W/m² unpolarized, θ = 60°, θ₂ = 0° (middle polarizer aligned
         // with P1, so the three-polarizer result is the two-polarizer one), air -> glass
         auto p = WE::polarization({});
@@ -1854,6 +1870,10 @@ int main() {
         const ModelReport er = WE::doubleSlitEnvelope(env);
         CHECK(er.report.headline == "θ_env = 0.2865°" && er.report.registers[1].resultLabel == "FRINGES INSIDE THE ENVELOPE");
         CHECK(er.report.registers[1].resultValue == "7 bright" && er.report.parameters.back().second == "envelope");
+        CHECK(er.chart.marker.size() == 2 && er.chart.markerLabel.find("first slit minimum") != std::string::npos);
+        SingleSlitInput envGrazing = env; envGrazing.widthMm = 500.0 / 0.9 * 1e-6;      // lambda/a = 0.9 on the envelope too
+        const auto eg = WE::doubleSlitEnvelope(envGrazing);
+        CHECK(!eg.report.paused && near(eg.chart.xMax, 90.0, 1e-9));
         CHECK(er.report.notices[0].body.find("m = 4 is missing") != std::string::npos);      // d/a = 4: the 4th fringe vanishes
         SingleSlitInput fractionalEnvelope; fractionalEnvelope.envelope = true; fractionalEnvelope.separationMm = 0.42;
         const ModelReport fractional = WE::doubleSlitEnvelope(fractionalEnvelope);
