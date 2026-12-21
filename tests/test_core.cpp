@@ -2149,6 +2149,61 @@ int main() {
         auto r7 = WE::michelson(m7);
         CHECK(near(std::stod(r7.report.registers[1].resultValue), 0.0, 1e-3));
 
+        // Independent values across wavelengths and indices: ΔOPD = 2nΔx, ΔN = ΔOPD/λ,
+        // I = (1 + cos 2πΔN)/2. Hand-derived, not read off the implementation.
+        MichelsonInput g1; g1.lambdaNm = 532; g1.displacementUm = 0.2; g1.n = 1.333;        // ΔOPD = 533.2 nm → ΔN = 1.0023
+        const auto g1r = WE::michelson(g1);
+        CHECK(near(std::stod(g1r.report.registers[0].resultValue), 1.0023, 1e-3));
+        CHECK(near(std::stod(g1r.report.registers[1].resultValue), 1.0, 1e-3));
+        CHECK(g1r.chart.markerLabel.find("Δx = 0.2000 µm") != std::string::npos);
+        MichelsonInput g2; g2.lambdaNm = 450; g2.displacementUm = -0.1; g2.n = 1.62;        // ΔOPD = −324 nm → ΔN = −0.72, I ≈ 0.4063
+        const auto g2r = WE::michelson(g2);
+        CHECK(near(std::stod(g2r.report.registers[0].resultValue), -0.72, 1e-3));
+        CHECK(near(std::stod(g2r.report.registers[1].resultValue), 0.4063, 1e-3));
+        CHECK(near(g2r.chart.marker[0].first, -0.1, 1e-9));
+        MichelsonInput g3; g3.lambdaNm = 589.3; g3.displacementUm = 0.0; g3.n = 1.5;        // zero travel: no shift, bright
+        const auto g3r = WE::michelson(g3);
+        CHECK(near(std::stod(g3r.report.registers[0].resultValue), 0.0, 1e-9));
+        CHECK(near(std::stod(g3r.report.registers[1].resultValue), 1.0, 1e-9));
+        CHECK(g3r.chart.markerLabel == "Δx = 0.0000 µm · I/Imax = 1.0000");
+        MichelsonInput g4; g4.lambdaNm = 589.3; g4.displacementUm = -589.3 / 3000.0; g4.n = 1.5;  // Δx = −λ/(2n): negative full fringe
+        const auto g4r = WE::michelson(g4);
+        CHECK(near(std::stod(g4r.report.registers[0].resultValue), -1.0, 1e-3));
+        CHECK(near(std::stod(g4r.report.registers[1].resultValue), 1.0, 1e-3));
+        MichelsonInput g5; g5.lambdaNm = 632.8; g5.displacementUm = 0.0; g5.plateThicknessUm = 50; g5.plateIndex = 1.5;
+        const auto g5r = WE::michelson(g5);                                                  // ΔOPD_plate = 2(n_p−1)t = 50 000 nm → ΔN = 79.0139
+        CHECK(near(std::stod(g5r.report.registers[0].resultValue), 79.0139, 1e-3));
+        CHECK(near(std::stod(g5r.report.registers[1].resultValue), 0.9981, 1e-3));
+        MichelsonInput g6; g6.lambdaNm = 632.8; g6.displacementUm = 0.1582; g6.coherenceLengthUm = 1.5;
+        const auto g6r = WE::michelson(g6);                                                  // half fringe, V_eff = e^(−0.3164/1.5) → I ≈ 0.1051
+        CHECK(near(std::stod(g6r.report.registers[1].resultValue), 0.1051, 1e-3));
+        g6.coherenceLengthUm = 0.0;
+        CHECK(near(std::stod(WE::michelson(g6).report.registers[1].resultValue), 0.0, 1e-9));
+        // Fringe zoom: ±1¼ periods of λ/(2n) travel around the marker; marker stays on the curve.
+        MichelsonInput z1; z1.lambdaNm = 632.8; z1.displacementUm = 0.75; z1.fringeZoom = true;
+        const auto z1r = WE::michelson(z1);
+        CHECK(near(z1r.chart.xMin, 0.3545, 1e-9) && near(z1r.chart.xMax, 1.1455, 1e-9));
+        CHECK(z1r.chart.curve.size() == 801 && near(z1r.chart.marker[0].first, 0.75, 1e-9));
+        CHECK(z1r.chart.markerLabel.find("Δx = 0.7500 µm") != std::string::npos);
+        MichelsonInput z2; z2.lambdaNm = 632.8; z2.displacementUm = 0.0; z2.n = 1.5; z2.fringeZoom = true;
+        const auto z2r = WE::michelson(z2);                                                  // half-width 1.25·632.8/(2000·1.5) = 0.26367 µm
+        CHECK(near(z2r.chart.xMin, -0.2636666667, 1e-9) && near(z2r.chart.xMax, 0.2636666667, 1e-9));
+        MichelsonInput zf; zf.fringes = true; zf.displacementUm = 0.0; zf.fringeZoom = true;
+        const auto zfr = WE::michelson(zf);
+        CHECK(near(zfr.chart.xMin, -0.3955, 1e-9) && near(zfr.chart.xMax, 0.3955, 1e-9) && zfr.chart.curve.size() == 601);
+        MichelsonInput z3; z3.wavelengthMode = true; z3.displacementUm = 1.582; z3.fringeCount = 5.0; z3.fringeZoom = true;
+        const auto z3r = WE::michelson(z3);                                                  // Δ = 2d + λ/2 = 3480.4 nm = 5.5λ → dark centre
+        CHECK(near(z3r.chart.xMin, 1.1865, 1e-9) && near(z3r.chart.xMax, 1.9775, 1e-9));
+        CHECK(z3r.chart.curve.size() == 201 && z3r.chart.markerLabel == "d = 1.5820 µm · I/Imax = 0.0000");
+        CHECK(z3r.report.headline == "632.8000 nm");
+        // Wavelength mode at another line and a tilted view: λ = 2d/N, Δ = 2d cos θ + λ/2.
+        MichelsonInput w2; w2.wavelengthMode = true; w2.lambdaNm = 532; w2.displacementUm = 1.064; w2.fringeCount = 4.0;
+        const auto w2r = WE::michelson(w2);
+        CHECK(w2r.report.headline == "532.0000 nm" && w2r.report.registers[1].resultValue == "2394.0000 nm");
+        w2.viewAngleDeg = 30;
+        const auto w2t = WE::michelsonDisplayData(w2);
+        CHECK(near(w2t.pathDifferenceNm, 2108.9021, 0.05));
+
         // Range guard: displacement beyond ±2 µm is rejected.
         MichelsonInput mBad; mBad.lambdaNm = 632.8; mBad.displacementUm = 3.0; mBad.n = 1.0;
         CHECK(WE::michelson(mBad).report.paused);

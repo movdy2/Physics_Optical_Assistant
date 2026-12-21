@@ -166,7 +166,16 @@ void ModelPage::showChart(const ChartData& c) {
     marker.markers = true;
     marker.color = QColor();                                            // theme sage
     for (const auto& [x, y] : c.marker) marker.points << QPointF(x, y);
-    m_chart->clearAnnotations();
+    if (!c.markerLabel.empty() && c.marker.size() == 1) {
+        // Readout line through the marker: current position and value, so the marker does not
+        // have to be found by eye. Reports that leave markerLabel empty keep the bare dot.
+        ChartVLine line;
+        line.x = c.marker[0].first;
+        line.label = q(c.markerLabel);
+        m_chart->setAnnotations({line}, {}, {}, {});
+    } else {
+        m_chart->clearAnnotations();
+    }
     m_chart->setAxes(c.xMin, c.xMax, c.xTicks, c.xDecimals, q(c.xLabel), c.yMin, c.yMax, c.yTicks, c.yDecimals, q(c.yLabel));
     QList<ChartSeries> series = {curve, marker};
     if (!c.curve2.empty()) series.insert(1, curve2);                    // second curve between curve and marker
@@ -339,7 +348,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_source->setToolTip("Choose a standard light source preset, or Custom to enter λ manually.");
 
     m_dx = addField(QString::fromLatin1(FieldIds::mirrorDisplacement), "Movable mirror shift · d / Δx", "µm", 0.75, 4, true, true, 0.05);
-    m_dx->setToolTip("Laser wavelength mode: M1 displacement d in µm. Legacy modes: M2 travel Δx.");
+    m_dx->setToolTip("Mirror travel for this run. The light goes down the arm and back, so the path difference changes by ΔOPD = 2nΔx — twice the travel, scaled by the arm index n — not by Δx itself. Laser wavelength mode: M1 travel d in µm.");
 
     m_dxSlider = new QSlider(Qt::Horizontal);
     m_dxSlider->setObjectName("michelsonMirrorSlider");
@@ -352,6 +361,13 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_dxSlider->setAccessibleName("Movable mirror displacement in micrometres");
     m_dxSlider->setToolTip("Laser wavelength mode moves M1 vertically from 0 to 2 µm; legacy modes move M2 horizontally.");
     m_fieldLayout->addWidget(labeled("Mirror travel · d/Δx", m_dxSlider));
+
+    m_fringeZoom = new QCheckBox("Fringe zoom");
+    m_fringeZoom->setObjectName("michelsonFringeZoom");
+    m_fringeZoom->setProperty("persistentStateKey", QStringLiteral("Fringe zoom"));
+    m_fringeZoom->setToolTip("Zoom the chart to ±1¼ fringe periods around the current mirror position.");
+    m_fieldLayout->addWidget(m_fringeZoom);
+    connect(m_fringeZoom, &QCheckBox::toggled, this, [this](bool) { apply(false); });
 
     m_fringeCount = addField(QString::fromLatin1(FieldIds::michelsonFringeCount), "Counted central fringes · N", "fringes", 2.3704, 4);
     m_fringeCount->setToolTip("Count the central fringes that pass while M1 moves. λ = 2d/N in air.");
@@ -393,8 +409,10 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::sigmaMichelsonDisplacement), m_sigmaDx);
     bind(QString::fromLatin1(FieldIds::sigmaMichelsonIndex), m_sigmaN);
     bind(QString::fromLatin1(FieldIds::sigmaMichelsonFringeCount), m_sigmaFringeCount);
-    for (UnitField* sigma : {m_sigmaLambda, m_sigmaDx, m_sigmaN, m_sigmaFringeCount})
-        sigma->setToolTip("Standard uncertainty (1σ) on this measurement. Enter 0 to treat it as exact.");
+    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on λ (nm). In Laser λ mode it propagates into the solved λ (or N and d). Enter 0 to treat it as exact.");
+    m_sigmaDx->setToolTip("Standard uncertainty (1σ) on mirror travel (µm). The path change is uncertain by 2n·σ(Δx), which is 2n·σ(Δx)/λ fringes. Enter 0 to treat it as exact.");
+    m_sigmaN->setToolTip("Standard uncertainty (1σ) on the arm index n. No effect in air (n = 1); it scales ΔN directly in a medium. Enter 0 to treat it as exact.");
+    m_sigmaFringeCount->setToolTip("Standard uncertainty (1σ) on the counted fringes N (Laser λ mode). It propagates into λ = 2d/N. Enter 0 to treat it as exact.");
     m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(Δx)", m_sigmaDx},
                                                 {"σ(n)", m_sigmaN}, {"σ(N)", m_sigmaFringeCount}}));
 
@@ -409,7 +427,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
 
     // Item 13: coherence length / source linewidth
     m_coherenceLength = addField(QString::fromLatin1(FieldIds::michelsonCoherenceLength), "Coherence length · Lc", "µm", 0.0, 2, false, true, 1);
-    m_coherenceLength->setToolTip("Coherence length Lc. Fringes fade when |2·Δx| approaches Lc.");
+    m_coherenceLength->setToolTip("Coherence length Lc. Fringes fade when |ΔOPD| = |2nΔx + plate| approaches Lc.");
     // Item 14: mirror tilt
     m_tiltSlider = new QSlider(Qt::Horizontal);
     m_tiltSlider->setObjectName("michelsonTiltSlider");
@@ -422,7 +440,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(labeled("Mirror tilt · mrad", m_tiltSlider));
     // Item 15: glass plate in one arm
     m_plateThickness = addField(QString::fromLatin1(FieldIds::michelsonPlateThickness), "Plate thickness · t", "µm", 0.0, 2, false, true, 1);
-    m_plateThickness->setToolTip("Plate thickness in µm inserted in one arm. Adds optical path (n_p−1)·t.");
+    m_plateThickness->setToolTip("Plate thickness in µm inserted in one arm. Round trip adds ΔOPD_plate = 2(n_p − 1)t.");
     m_plateIndex = addField(QString::fromLatin1(FieldIds::michelsonPlateIndex), "Plate index · n_p", "", 1.5, 4, false, true, 0.01);
     m_plateIndex->setToolTip("Refractive index of the plate material.");
     m_fieldLayout = primaryFields;
@@ -451,13 +469,14 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_presetAir = makePreset("Air · Δx 0.75", 632.8, 0.75, 0, false);
     m_presetCrown = makePreset("Crown · Δx 0.75", 632.8, 0.75, 1, false);
     m_presetFlint = makePreset("Flint · Δx 0.75", 632.8, 0.75, 2, false);
+    m_presetWater = makePreset("Water · Δx 0.75", 632.8, 0.75, 4, false);
     m_presetFringes = makePreset("Fringes tab", 632.8, 0.75, 0, true);
     // Spans both grid columns, so it is not part of the makePreset family above; it also never
     // had a pointing-hand cursor, hence handCursor = false.
     auto* wavelengthPreset = presetButton("Laser · 632.8 nm · 5 fringes",
                                           "Load a wavelength-measurement example: d = 1.582 µm, N = 5.",
                                           ThemeManager::scaled(32), QSizePolicy::Fixed, -1, false);
-    presetGrid->addWidget(wavelengthPreset, presetIndex / 2, 0, 1, 2);
+    presetGrid->addWidget(wavelengthPreset, (presetIndex + 1) / 2, 0, 1, 2);
     connect(wavelengthPreset, &QPushButton::clicked, this, [this] {
         m_lambda->setValue(632.8, 2);
         m_dx->setValue(1.582, 4);
@@ -589,6 +608,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         "<p><b>Wavelength:</b> count N central fringes while M1 moves by d, then solve λ = 2d/N. The mode also solves N or d when λ is known.</p>"
         "<p><b>Total path difference:</b> Δ = 2d cos θ + λ/2. Bright (constructive) fringes satisfy Δ = 2d cos θ + λ/2 = mλ, and dark (destructive) fringes satisfy Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ, for m = 0, 1, 2, …</p>"
         "<p>Moving M1 by λ/4 changes the round-trip path difference by λ/2.</p>"
+        "<p><b>Displacement vs path difference:</b> in the Shift and Fringes tabs the mirror travel Δx moves once, but the light travels its arm twice, so the round-trip path change is ΔOPD = 2nΔx. Filling the arm with a medium of index n multiplies the fringe shift by n for the same travel: water (n = 1.333) shifts a third more fringes than air.</p>"
         "<p>The Displacement and Fringes tabs retain the existing medium, visibility, coherence and actuator demonstrations.</p>");
     m_diagram->addHeaderWidget(michelsonHelpBtn);
     reset();
@@ -611,6 +631,7 @@ MichelsonInput MichelsonPage::currentInput() const {
     input.fringeCount = m_fringeCount->value();
     input.solveFor = m_solveFor->currentData().toInt();
     input.viewAngleDeg = m_viewAngle->value();
+    input.fringeZoom = m_fringeZoom->isChecked();
     input.sigmaLambdaNm = m_sigmaLambda->value();
     input.sigmaDisplacementUm = m_sigmaDx->value();
     input.sigmaIndex = m_sigmaN->value();
@@ -674,6 +695,7 @@ void MichelsonPage::resetFields() {
     m_reference->setCurrentIndex(0);
     m_balance->setCurrentIndex(0);
     m_tabs->setCurrent(0);
+    { const QSignalBlocker blockZoom(m_fringeZoom); m_fringeZoom->setChecked(false); }
     QSignalBlocker blockerDx(m_dxSlider);
     m_dxSlider->setValue(7500);
     // Items 13-15: reset new parameters to defaults
