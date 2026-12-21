@@ -338,6 +338,22 @@ private:
         if (isDigit(c) || c == '.') {
             std::size_t start = m_i;
             while (m_i < m_s.size() && (isDigit(m_s[m_i]) || m_s[m_i] == '.')) ++m_i;
+            // Scientific notation ("6e-07", "1.5E3"): the solver's substituted-value steps are
+            // built from NumberFormat output, which uses exponents for very small or large SI
+            // values (a wavelength entered in nm becomes 6e-07). Without this the 'e' starts a
+            // new primary here and the enclosing call reports a missing ')'.
+            if (m_i < m_s.size() && (m_s[m_i] == 'e' || m_s[m_i] == 'E')) {
+                std::size_t j = m_i + 1;
+                if (j < m_s.size() && (m_s[j] == '+' || m_s[j] == '-')) ++j;
+                if (j < m_s.size() && isDigit(m_s[j])) {
+                    const std::string mantissa = m_s.substr(start, m_i - start);
+                    std::string exponent;
+                    if (m_s[m_i + 1] == '-') exponent = "-";
+                    m_i = j;
+                    while (m_i < m_s.size() && isDigit(m_s[m_i])) exponent += m_s[m_i++];
+                    return {mantissa + "\\times 10^{" + exponent + "}", false};
+                }
+            }
             return {m_s.substr(start, m_i - start), true};
         }
         if (isAlpha(c) || c == '_') {

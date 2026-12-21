@@ -379,10 +379,13 @@ void ThemeManager::apply(QApplication& app, bool dark) {
 
 void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     const QString normalized = requestedThemeId.toLower();
+    // Resolve against the whole bundled catalog, including the hidden Nour El Ain palettes:
+    // availableThemes() gates what the menus offer, but a programmatic apply of a valid bundled
+    // id (a persisted choice, a test) must reach that palette or the id silently becomes
+    // Gruvbox dark here and contradicts itself everywhere it was saved.
     QString id = QStringLiteral("gruvbox-dark");
-    for (const ThemeDefinition& definition : availableThemes()) {
-        if (definition.id == normalized) { id = normalized; break; }
-    }
+    if (const BundledTheme* bundled = lookupTheme(normalized); bundled && validateTheme(*bundled))
+        id = normalized;
     QString loadError;
     m_theme = loadThemeData(id, &loadError);
     if (!m_theme.bg.isValid()) {
