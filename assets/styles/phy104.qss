@@ -454,7 +454,7 @@ QLabel#panelTitle {
     color: @text@;
 }
 
-QLabel#panelMeta {
+QLabel#panelMeta, QLabel#constantsMeta {
     font-family: 'JetBrains Mono';
     font-size: 10px;
     color: @dimText@;
@@ -1761,4 +1761,6 @@ QTableCornerButton::section {
 QSizeGrip {
     background: transparent;
     border: none;
+}
+ne;
 }
