@@ -39,6 +39,10 @@ public:
     SolveResult solve(const Formula& formula, const std::map<std::string, std::string>& inputs,
                       const std::map<std::string, std::string>& selectedUnits = {}) const;
 
+    /// Returns whether a non-empty field expression can be evaluated to a finite value.
+    /// Uses the same constants, symbol aliases, and degree-mark handling as solve().
+    bool isValidInputValue(const std::string& text, const std::string& unit = {}) const;
+
     /// Number formatting used everywhere (6 significant digits).
     static std::string formatNumber(double value);
 

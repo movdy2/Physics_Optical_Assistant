@@ -93,9 +93,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Test all tabs, long titles/equations/constants, window sizes, and unintended scrolling.
 
 ### Formula Solver
-- [ ] Remove Recent Formulas UI and functionality; use the space for easier formula browsing.
-- [ ] Make the unknown explicit with a Solve-for selector or clear empty-field guidance; disable Solve until valid.
-- [ ] Show the result prominently with unit, rearranged formula, substituted values, and steps.
 - [ ] Standardize value/unit fields, placeholders, and inline validation; verify unit conversions.
 - [ ] Add formula descriptions/categories, define symbols such as `ΔOPD`, and align equation symbols with field labels.
 - [ ] Improve helper-text contrast, selected-formula state, and primary/secondary action hierarchy.
