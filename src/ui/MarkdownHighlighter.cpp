@@ -50,36 +50,32 @@ void add(QList<QTextLayout::FormatRange>& out, int start, int length, const QTex
 
 } // namespace
 
-MarkdownPalette MarkdownPalette::darkSet() {
-    MarkdownPalette p;
-    p.h1 = "#d79921"; p.h2 = "#e78a4e"; p.h3 = "#a9b665"; p.h4 = "#ea696c";
-    p.math = "#b8bb26"; p.bullet = "#ebdbb2";
-    p.quote = "#a89984"; p.dim = "#928374"; p.text = "#ebdbb2";
-    p.dark = true;
-    return p;
-}
-
-MarkdownPalette MarkdownPalette::lightSet() {
-    MarkdownPalette p;
-    p.h1 = "#8f5b0a"; p.h2 = "#af3a03"; p.h3 = "#66620b"; p.h4 = "#9d0006";
-    p.math = "#076678"; p.bullet = "#282828";
-    p.quote = "#665c54"; p.dim = "#665c54"; p.text = "#282828";
-    p.dark = false;
-    return p;
-}
-
 MarkdownPalette MarkdownPalette::forCurrentTheme() {
-    return ThemeManager::instance().isDark() ? darkSet() : lightSet();
+    const Theme& theme = ThemeManager::instance().theme();
+    MarkdownPalette palette;
+    // Every role comes from the selected palette, not a parallel Gruvbox-only light/dark pair.
+    // The text variants are the contrast-checked semantic colours exposed by Theme.
+    palette.h1 = theme.primaryText;
+    palette.h2 = theme.amberText;
+    palette.h3 = theme.limeText;
+    palette.h4 = theme.errorText;
+    palette.math = theme.aquaText;
+    palette.bullet = theme.text;
+    palette.quote = theme.mutedText;
+    palette.dim = theme.mutedText;
+    palette.text = theme.text;
+    palette.dark = theme.dark;
+    return palette;
 }
 
-int GruvboxMarkdownHighlighter::headingLevel(const QString& line) {
+int MarkdownHighlighter::headingLevel(const QString& line) {
     const auto m = reHeading().match(line);
     return m.hasMatch() ? std::min<int>(4, static_cast<int>(m.captured(1).size())) : 0;
 }
 
-bool GruvboxMarkdownHighlighter::isBulletLine(const QString& line) { return reBullet().match(line).hasMatch(); }
+bool MarkdownHighlighter::isBulletLine(const QString& line) { return reBullet().match(line).hasMatch(); }
 
-QList<QTextLayout::FormatRange> GruvboxMarkdownHighlighter::analyze(const QString& block, int previousState, int* newState,
+QList<QTextLayout::FormatRange> MarkdownHighlighter::analyze(const QString& block, int previousState, int* newState,
                                                                     const MarkdownPalette& pal) {
     QList<QTextLayout::FormatRange> out;
     int state = previousState == 1 ? 1 : 0;
@@ -145,15 +141,15 @@ QList<QTextLayout::FormatRange> GruvboxMarkdownHighlighter::analyze(const QStrin
     return out;
 }
 
-GruvboxMarkdownHighlighter::GruvboxMarkdownHighlighter(QTextDocument* document)
+MarkdownHighlighter::MarkdownHighlighter(QTextDocument* document)
     : QSyntaxHighlighter(document), m_palette(MarkdownPalette::forCurrentTheme()) {}
 
-void GruvboxMarkdownHighlighter::setPalette(const MarkdownPalette& palette) {
+void MarkdownHighlighter::setPalette(const MarkdownPalette& palette) {
     m_palette = palette;
     rehighlight();
 }
 
-void GruvboxMarkdownHighlighter::highlightBlock(const QString& text) {
+void MarkdownHighlighter::highlightBlock(const QString& text) {
     int state = 0;
     const auto ranges = analyze(text, previousBlockState(), &state, m_palette);
     for (const auto& r : ranges) setFormat(r.start, r.length, r.format);   // later ranges override earlier ones

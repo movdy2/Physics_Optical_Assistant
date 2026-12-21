@@ -7,6 +7,12 @@
 
 #include <QComboBox>
 #include <QFileDialog>
+#include <QFrame>
+#include <QBoxLayout>
+#include <QResizeEvent>
+#include <QScrollArea>
+#include <QSizePolicy>
+#include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -102,20 +108,67 @@ DiagramsPage::DiagramsPage(QWidget* parent) : QWidget(parent) {
     Ui::DiagramsPage form;
     form.setupUi(this);
     m_list = form.diagramList;
+    m_list->setWordWrap(true);
+    m_list->setTextElideMode(Qt::ElideNone);
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_viewSelector = form.diagramVariantSelector;
+    m_viewSelector->setAccessibleName(QStringLiteral("Diagram view"));
     m_title = form.sectionTitle;
+    m_title->setObjectName("sectionTitle");
+    m_title->setProperty("diagramTitle", true);
     m_caption = form.diagramCaption;
+    m_caption->setObjectName("diagramCaption");
     m_equations = form.equationsContainer;
+    m_equations->setObjectName("diagramEquations");
+    m_bodyLayout = qobject_cast<QBoxLayout*>(form.bodyLayout);
+    m_content = form.diagramContent;
+    form.galleryPrompt->setObjectName("diagramGalleryPrompt");
+    form.diagramExplanation->setObjectName("diagramExplanation");
     m_view = new SvgDiagramView(this);
     form.diagramViewLayout->addWidget(m_view);
 
     // The items keep the English title; the language walk translates them and remembers the source.
-    for (const auto& d : diagrams()) m_list->addItem(d.title);
+    m_list->setAccessibleName(QStringLiteral("Optical setups"));
+    for (const auto& d : diagrams()) {
+        auto* item = new QListWidgetItem(d.title);
+        item->setData(Qt::AccessibleTextRole, d.title);
+        item->setToolTip(d.title);
+        m_list->addItem(item);
+    }
+    form.exportDiagramButton->setAccessibleName(QStringLiteral("Export setup diagram as PNG"));
     connect(form.exportDiagramButton, &QPushButton::clicked, this, &DiagramsPage::exportPng);
 
     connect(m_list, &QListWidget::currentRowChanged, this, &DiagramsPage::showDiagram);
     connect(m_viewSelector, qOverload<int>(&QComboBox::currentIndexChanged), this, &DiagramsPage::showDiagramView);
     m_list->setCurrentRow(0);
+    updateResponsiveLayout();
+}
+
+void DiagramsPage::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    updateResponsiveLayout();
+}
+
+void DiagramsPage::updateResponsiveLayout() {
+    if (!m_bodyLayout || !m_list) return;
+    const bool stacked = width() < ThemeManager::scaled(900);
+    if (m_content) m_content->setMinimumWidth(0);
+    m_bodyLayout->setDirection(stacked ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    m_bodyLayout->setStretch(0, 0);
+    m_bodyLayout->setStretch(1, 1);
+    if (stacked) {
+        m_list->setMinimumWidth(0);
+        m_list->setMaximumWidth(QWIDGETSIZE_MAX);
+        m_list->setMinimumHeight(ThemeManager::scaled(110));
+        m_list->setMaximumHeight(ThemeManager::scaled(190));
+    } else {
+        m_list->setMinimumWidth(ThemeManager::scaled(220));
+        m_list->setMaximumWidth(ThemeManager::scaled(300));
+        m_list->setMinimumHeight(0);
+        m_list->setMaximumHeight(QWIDGETSIZE_MAX);
+    }
+    if (m_view) m_view->setMinimumSize(0, ThemeManager::scaled(220));
+    if (m_viewSelector) m_viewSelector->setMaximumWidth(stacked ? QWIDGETSIZE_MAX : ThemeManager::scaled(360));
 }
 
 void DiagramsPage::showDiagram(int row) {
@@ -143,19 +196,30 @@ void DiagramsPage::showDiagramView(int index) {
     m_title->setText(language.text(view.title));
     m_caption->setText(language.text(view.caption));
 
-    auto* layout = qobject_cast<QHBoxLayout*>(m_equations->layout());
+    auto* layout = qobject_cast<QVBoxLayout*>(m_equations->layout());
     while (QLayoutItem* item = layout->takeAt(0)) {
         delete item->widget();
         delete item;
     }
     for (const QString& tex : view.equations) {
-        auto* w = new LatexWidget;
-        w->setLatex(tex);
-        w->setPointSize(17);
-        w->setCardStyle(true);
-        layout->addWidget(w);
+        auto* equationScroll = new QScrollArea(m_equations);
+        equationScroll->setObjectName("diagramEquationScroll");
+        equationScroll->setAccessibleName(QStringLiteral("Reference equation"));
+        equationScroll->setFrameShape(QFrame::NoFrame);
+        equationScroll->setWidgetResizable(false);
+        equationScroll->setMinimumWidth(0);
+        equationScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        equationScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        auto* equation = new LatexWidget;
+        equation->setObjectName("diagramEquation");
+        equation->setAccessibleName(tex);
+        equation->setPointSize(15);
+        equation->setCardStyle(true);
+        equation->setLatex(tex);
+        equationScroll->setWidget(equation);
+        equationScroll->setFixedHeight(qMax(58, equation->sizeHint().height() + 12));
+        layout->addWidget(equationScroll);
     }
-    layout->addStretch();
 }
 
 void DiagramsPage::exportPng() {

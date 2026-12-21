@@ -1,5 +1,5 @@
 # Themes
-PHY104 ships sixteen standard palettes in `data/content.sqlite3` (`themes` and `theme_colors`) and two code-defined, hidden Nour El Ain variants in `src/ui/NourElAin.cpp`. The hidden variants become selectable after a complete alias (`nour`, `NourElAin`, `nourelAin`, or `Nour`) is entered in Equation Lab; that reveals them under Settings → Appearance but does not apply one automatically. The unlock is saved in preferences. Both code-defined variants use the same 41 semantic keys, shared loader and contrast derivations as the database palettes. The stylesheet `assets/styles/phy104.qss` uses `@token@` placeholders that `ThemeManager` fills in.
+PHY104 ships sixteen standard palettes in `data/content.sqlite3` (`themes` and `theme_colors`) and two code-defined, hidden Nour El Ain variants in `src/ui/NourElAin.cpp`. The hidden variants become selectable after a complete alias (`nour`, `NourElAin`, `nourelAin`, or `Nour`) is entered in Equation Lab; that reveals them under Settings → Appearance but does not apply one automatically. The unlock is saved in preferences. Both code-defined variants use the same 41 semantic keys, shared loader and contrast derivations as the database palettes. The stylesheet `assets/styles/phy104.qss` uses `@token@` placeholders that `ThemeManager` fills in. Every theme owns its complete palette; no theme's colors are generated from Gruvbox or another theme. Markdown syntax uses semantic colors from the active palette and refreshes whenever the selected theme changes.
 
 ## What the loader guarantees
 
@@ -8,16 +8,16 @@ PHY104 ships sixteen standard palettes in `data/content.sqlite3` (`themes` and `
 | Derived colour | Replaces | Floor | Surfaces |
 | --- | --- | --- | --- |
 | `text` (Solarized only) | stored `text` | 4.5:1 | page, card, sidebar, input, canvas and raised/hover surfaces |
-| `amberText` | `accentAmber` | 4.5:1 | card, page |
-| `amberTextHover` | `accentAmberHover` | 4.5:1 | card, page |
-| `limeText` | `lime` | 4.5:1 | card, page |
+| `amberText` | `accentAmber` | 4.5:1 | card, page, input |
+| `amberTextHover` | `accentAmberHover` | 4.5:1 | card, page, input |
+| `limeText` | `lime` | 4.5:1 | card, page, input |
 | `yellowText` | `yellow` | 4.5:1 | card, page |
-| `aquaText` | `aqua` | 4.5:1 | card, page |
-| `mutedText` | `muted` | 4.5:1 | page, card, sidebar, raised surfaces |
-| `primaryText` | `accentPrimary` | 4.5:1 | page, card |
+| `aquaText` | `aqua` | 4.5:1 | card, page, input |
+| `mutedText` | `muted` | 4.5:1 | page, card, sidebar, raised surfaces, input |
+| `primaryText` | `accentPrimary` | 4.5:1 | page, card, input |
 | `placeholderText` | `placeholder` | 4.5:1 | input, card, page |
 | `okDotText / badDotText` | `okDot / badDot` | 4.5:1 | card, page |
-| `errorText` | `error` | 4.5:1 | error tint over card, card, page |
+| `errorText` | `error` | 4.5:1 | error tint over card, card, page, input |
 | `canvasText` | `muted` | 4.5:1 | chart canvas |
 | `canvasTick` | `dim` | 4.5:1 | chart canvas |
 | `pageDim` | `dim` | 3.0:1 | page, sidebar |
