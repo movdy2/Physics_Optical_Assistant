@@ -318,6 +318,13 @@ int main(int argc, char** argv) {
                           .contains(variant),
                   QString("palette id '%1' names its family and a published variant").arg(palette.id));
         }
+        // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
+        // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
+        const auto composite = [](const QColor& top, const QColor& bottom) {
+            const double a = top.alphaF();
+            const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
+            return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
+        };
         for (const BundledTheme& palette : palettesForContrast) {
             const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
             const Theme loaded = Theme::forId(palette.id);
@@ -395,13 +402,6 @@ int main(int argc, char** argv) {
     //     used as a surface, or declared a state-only colour. A palette that grows a key without a role
     //     fails here instead of shipping unmeasured.
     {
-        // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
-        // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
-        const auto composite = [](const QColor& top, const QColor& bottom) {
-            const double a = top.alphaF();
-            const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
-            return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
-        };
         struct Role { const char* what; const char* ink; const char* surface; double floor; };
         static const Role roles[] = {
             // Body text is measured by the block above; the secondary role is repeated here
