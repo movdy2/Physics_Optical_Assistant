@@ -10,6 +10,7 @@
 #include "ui_StudyHubPage.h"
 
 #include <QAbstractItemView>
+#include <QBrush>
 #include <QComboBox>
 #include <QFileInfo>
 #include <QFrame>
@@ -490,10 +491,6 @@ void StudyHubPage::showStudyMaterial(int row) {
     }
 
     if (!note.equations.empty()) {
-        auto* divider = new QFrame;
-        divider->setObjectName("studyMaterialEquationDivider");
-        divider->setFrameShape(QFrame::HLine);
-        m_studyMaterialBody->addWidget(divider);
         auto* equationsHeading = new QLabel(LanguageManager::instance().text("Equations"));
         equationsHeading->setObjectName("studyMaterialSectionHeading");
         equationsHeading->setProperty("studyMaterialSection", "equations");
@@ -603,14 +600,7 @@ void StudyHubPage::selectTopic(int row) {
     m_rulesPanelTitle->setText(QString(" ") + QString::fromStdString(topic.title));
 
     clearLayout(m_rules);
-    int index = 0;
     for (const StudyRule& rule : topic.rules) {
-        if (index > 0) {
-            auto* line = new QFrame;
-            line->setObjectName("ruleLine");
-            line->setFrameShape(QFrame::HLine);
-            m_rules->addWidget(line);
-        }
         auto* formula = new LatexWidget;
         formula->setAlignLeft(true);
         formula->setLatex(LatexRenderer::fromPlainMath(QString::fromStdString(rule.formula)));
@@ -621,7 +611,6 @@ void StudyHubPage::selectTopic(int row) {
             explain->setWordWrap(true);
             m_rules->addWidget(explain);
         }
-        ++index;
     }
     m_rules->addStretch(1);
 
@@ -657,6 +646,9 @@ void StudyHubPage::selectTopic(int row) {
                   + QStringLiteral("}\\mathrm{") + scientific.captured(3) + QLatin1Char('}');
         }
         if (!latex.isEmpty() && LatexRenderer::validate(latex)) {
+            // LatexWidget paints a transparent formula over this table cell. Keep the raw
+            // item text for selection/accessibility, but hide its duplicate visual rendering.
+            valueItem->setForeground(QBrush(Qt::transparent));
             auto* math = new LatexWidget(m_constants);
             math->setObjectName("studyConstantMath");
             math->setPointSize(12);

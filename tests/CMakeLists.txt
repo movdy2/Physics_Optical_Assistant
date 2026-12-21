@@ -138,4 +138,37 @@ if(TARGET phy104_ui)
     set_tests_properties(interaction_language_fallback_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
         TIMEOUT ${interaction_suite_timeout})
+
+    # Keep the Study Hub math-cell overlap regression visible even if a later interaction test fails.
+    add_test(NAME interaction_study_hub_constants_tests COMMAND test_interaction
+        studyHubBrewsterConstantsDoNotDoublePaintTheirValues)
+    set_tests_properties(interaction_study_hub_constants_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    # Pin the shared full-height Results surface on every traditional and model experiment page.
+    add_test(NAME interaction_results_surface_tests COMMAND test_interaction
+        experimentResultsPanelsUseTheFullHeightSharedTemplate)
+    set_tests_properties(interaction_results_surface_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    # Keep the redesigned responsive dashboard and wavelength-colored Michelson inset independently runnable.
+    add_test(NAME interaction_dashboard_layout_tests COMMAND test_interaction
+        dashboardOverviewStartsAtTheTopOfItsScrollableWorkspace
+        dashboardUsesAResponsiveExperimentGridAndSessionWorkspace
+        dashboardCardsAndButtonsNavigate
+        dashboardBrowseListsAllTwelveExperiments
+        dashboardActivityRowsShowFullTextAndStatusColours
+        arabicLayoutMirrorsShellAndBundledFontCoversArabic
+        dashboardComparesAndDeletesSavedRuns)
+    set_tests_properties(interaction_dashboard_layout_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    add_test(NAME interaction_michelson_fringe_view_tests COMMAND test_interaction
+        michelsonCircularFringeInsetScalesAndFollowsWavelength)
+    set_tests_properties(interaction_michelson_fringe_view_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
 endif()
