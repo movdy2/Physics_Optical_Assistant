@@ -1431,14 +1431,27 @@ int main() {
         SingleSlitInput longL; longL.widthMm = 0.1; longL.lambdaNm = 700; longL.screenM = 1.0;
         auto sl = WE::singleSlit(longL);
         CHECK(near(std::stod(sl.report.registers[1].resultValue), 14.0003, 0.001));
-        // --- Malus + Brewster: Iin = 100 W/m² unpolarized, θ = 60°, air -> glass
+        // --- Malus + Brewster: Iin = 100 W/m² unpolarized, θ = 60°, θ₂ = 0° (middle polarizer aligned
+        // with P1, so the three-polarizer result is the two-polarizer one), air -> glass
         auto p = WE::polarization({});
-        CHECK(has(p.report.registers[0], "I₀ = Iᵢₙ / 2 = 50 W/m²") && has(p.report.registers[0], "I = I₀ cos²θ") && has(p.report.registers[0], "  = 50 × cos²(60°)") && has(p.report.registers[0], "  = 50 × 0.2500"));
+        CHECK(has(p.report.registers[0], "I₀ = Iᵢₙ / 2 = 50 W/m²") && has(p.report.registers[0], "I₁ = I₀ cos²θ₂ = 50 × cos²(0°) = 50 W/m²") && has(p.report.registers[0], "I = I₁ cos²(θ − θ₂)") && has(p.report.registers[0], "  = 50 × cos²(60°)") && has(p.report.registers[0], "  = 50 × 0.2500"));
         CHECK(p.report.registers[0].resultLabel == "ANALYZER OUTPUT" && p.report.registers[0].resultValue == "12.5000 W/m²");
         CHECK(p.report.registers[1].title == "BREWSTER / AIR → GLASS" && has(p.report.registers[1], "θB = atan(1.5 / 1.0)") && p.report.registers[1].resultValue == "56.3099°");
-        CHECK(p.report.notices[0].body.find("passes 25% of I₀, or 12.5% of the original beam") != std::string::npos);
+        CHECK(p.report.notices[0].body.find("passes 100% of I₀ and the analyzer passes 25% of that, or 12.5% of the original beam") != std::string::npos);
         PolarizationInput pp; pp.unpolarized = false;
         CHECK(WE::polarization(pp).report.registers[0].resultValue == "25.0000 W/m²");
+        // --- three polarizers: crossed P1/analyzer with the middle one at 45° still passes light,
+        // where the same crossed pair without it passes none. I = (100/2)·cos²45°·cos²45° = 12.5.
+        PolarizationInput three; three.angleDeg = 90; three.middleAngleDeg = 45;
+        CHECK(WE::polarization(three).report.registers[0].resultValue == "12.5000 W/m²");
+        PolarizationInput crossed; crossed.angleDeg = 90;                    // middle aligned: fully blocked
+        CHECK(WE::polarization(crossed).report.registers[0].resultValue == "0.0000 W/m²");
+        // I = I₁ cos²(θ − θ₂) with I₁ = 50·cos²30° = 37.5 and θ − θ₂ = 30°: 37.5 × 0.75 = 28.125.
+        PolarizationInput mid; mid.angleDeg = 60; mid.middleAngleDeg = 30;
+        CHECK(near(std::stod(WE::polarization(mid).report.registers[0].resultValue), 28.125, 1e-4));
+        CHECK(near(WE::polarization(mid).chart.marker[0].second, 28.125, 1e-9));   // chart marker is the same number
+        PolarizationInput badMid; badMid.middleAngleDeg = 120;
+        CHECK(WE::polarization(badMid).report.paused);
         // --- Michelson (values derived from the physics; the frame was not read number by number)
         MichelsonInput mi; mi.displacementUm = 0.31640;                                                    // ≈ λ/(2n): one fringe
         auto mm = WE::michelson(mi);
@@ -1447,6 +1460,26 @@ int main() {
         CHECK(near(std::stod(WE::michelson(half).report.registers[1].resultValue), 0.0, 1e-3));
         MichelsonInput badm; badm.n = 0.5;
         CHECK(WE::michelson(badm).report.paused);
+        // The chart marker must sit ON the curve at the current displacement, on every tab and at
+        // negative displacement too: mirror shift Δx, round-trip OPD 2nΔx, phase and intensity all
+        // share that one reference (a marker parked near zero while Δx ≠ 0 was the reported defect).
+        const auto markerOnCurve = [](const ChartData& chart) {
+            if (chart.marker.empty() || chart.curve.empty()) return false;
+            double bestDist = 1e18, bestY = 0;
+            for (const auto& [x, y] : chart.curve)
+                if (std::fabs(x - chart.marker[0].first) < bestDist) { bestDist = std::fabs(x - chart.marker[0].first); bestY = y; }
+            return near(chart.marker[0].second, bestY, 0.01);
+        };
+        CHECK(near(mm.chart.marker[0].first, 0.3164, 1e-9) && markerOnCurve(mm.chart));
+        MichelsonInput neg; neg.displacementUm = -1.25;
+        const auto negRep = WE::michelson(neg);
+        CHECK(near(negRep.chart.marker[0].first, -1.25, 1e-9) && markerOnCurve(negRep.chart));
+        MichelsonInput zeroShift; zeroShift.displacementUm = 0.0;
+        CHECK(markerOnCurve(WE::michelson(zeroShift).chart));
+        MichelsonInput wlMode; wlMode.wavelengthMode = true; wlMode.displacementUm = 1.582; wlMode.fringeCount = 5.0;
+        const auto wlRep = WE::michelson(wlMode);
+        CHECK(near(wlRep.chart.marker[0].first, 1.582, 1e-9) && markerOnCurve(wlRep.chart));
+        CHECK(wlRep.report.headline == "632.8000 nm");
         // --- second mode tabs: Newton transmitted, Michelson fringe count, thin-film transmission
         NewtonInput nt; nt.transmitted = true;
         auto ntr = WE::newtonRings(nt);
@@ -1728,7 +1761,19 @@ int main() {
         CHECK(gold.lines.size() == 7 && near(gold.lines[4].reflectance, 1.0, 1e-9));         // 600 nm is a maximum
         const FilmColour pale = thinFilmColour(2000.0, 1.5);
         CHECK(pale.hueNm == 0.0 && thinFilmColourVisibility(2000.0, 1.5) < 0.01);            // thick film: grey
+        CHECK(pale.dominantName.empty());                                                    // no wavelength is named for a grey film
         CHECK(thinFilmColourVisibility(100.0, 1.5) > 0.9);                                   // thin film: saturated
+        // The named wavelength and the swatch must not contradict each other. A borderline film
+        // (visibility just above the old 0.35 cut) used to be labelled by its peak wavelength -
+        // "560 nm dominant" - beside a half-desaturated pale swatch. Below the prominence cut no
+        // wavelength is named at all; above it, dominantName names the hue's own wavelength and
+        // every sample row keeps the name of the wavelength its reflectance was taken at.
+        const FilmColour washed = thinFilmColour(525.0, 1.333, 1.333);
+        CHECK(thinFilmColourVisibility(525.0, 1.333) < 0.5 && washed.hueNm == 0.0 && washed.dominantName.empty());
+        const FilmColour violet = thinFilmColour(200.0, 1.5, 1.5);                            // peak at 400 nm
+        CHECK(violet.hueNm == 400.0 && violet.dominantName == "Violet 400 nm");
+        CHECK(violet.lines[4].name == "Orange 600 nm");                                      // the 600 nm row is still the 600 nm row
+        CHECK(gold.dominantName == "Orange 600 nm");
         CHECK(near(thinFilmReflectance(200.0, 1.0, 400.0), 0.0, 1e-12));                     // 2nt = λ: dark
         ThinFilmInput colours; colours.colours = true;
         const ModelReport cr = WE::thinFilm(colours);
@@ -2124,6 +2169,61 @@ int main() {
         MichelsonInput m7; m7.lambdaNm = 632.8; m7.displacementUm = 0.1582; m7.n = 1.0; m7.visibility = 1.0;
         auto r7 = WE::michelson(m7);
         CHECK(near(std::stod(r7.report.registers[1].resultValue), 0.0, 1e-3));
+
+        // Independent values across wavelengths and indices: ΔOPD = 2nΔx, ΔN = ΔOPD/λ,
+        // I = (1 + cos 2πΔN)/2. Hand-derived, not read off the implementation.
+        MichelsonInput g1; g1.lambdaNm = 532; g1.displacementUm = 0.2; g1.n = 1.333;        // ΔOPD = 533.2 nm → ΔN = 1.0023
+        const auto g1r = WE::michelson(g1);
+        CHECK(near(std::stod(g1r.report.registers[0].resultValue), 1.0023, 1e-3));
+        CHECK(near(std::stod(g1r.report.registers[1].resultValue), 1.0, 1e-3));
+        CHECK(g1r.chart.markerLabel.find("Δx = 0.2000 µm") != std::string::npos);
+        MichelsonInput g2; g2.lambdaNm = 450; g2.displacementUm = -0.1; g2.n = 1.62;        // ΔOPD = −324 nm → ΔN = −0.72, I ≈ 0.4063
+        const auto g2r = WE::michelson(g2);
+        CHECK(near(std::stod(g2r.report.registers[0].resultValue), -0.72, 1e-3));
+        CHECK(near(std::stod(g2r.report.registers[1].resultValue), 0.4063, 1e-3));
+        CHECK(near(g2r.chart.marker[0].first, -0.1, 1e-9));
+        MichelsonInput g3; g3.lambdaNm = 589.3; g3.displacementUm = 0.0; g3.n = 1.5;        // zero travel: no shift, bright
+        const auto g3r = WE::michelson(g3);
+        CHECK(near(std::stod(g3r.report.registers[0].resultValue), 0.0, 1e-9));
+        CHECK(near(std::stod(g3r.report.registers[1].resultValue), 1.0, 1e-9));
+        CHECK(g3r.chart.markerLabel == "Δx = 0.0000 µm · I/Imax = 1.0000");
+        MichelsonInput g4; g4.lambdaNm = 589.3; g4.displacementUm = -589.3 / 3000.0; g4.n = 1.5;  // Δx = −λ/(2n): negative full fringe
+        const auto g4r = WE::michelson(g4);
+        CHECK(near(std::stod(g4r.report.registers[0].resultValue), -1.0, 1e-3));
+        CHECK(near(std::stod(g4r.report.registers[1].resultValue), 1.0, 1e-3));
+        MichelsonInput g5; g5.lambdaNm = 632.8; g5.displacementUm = 0.0; g5.plateThicknessUm = 50; g5.plateIndex = 1.5;
+        const auto g5r = WE::michelson(g5);                                                  // ΔOPD_plate = 2(n_p−1)t = 50 000 nm → ΔN = 79.0139
+        CHECK(near(std::stod(g5r.report.registers[0].resultValue), 79.0139, 1e-3));
+        CHECK(near(std::stod(g5r.report.registers[1].resultValue), 0.9981, 1e-3));
+        MichelsonInput g6; g6.lambdaNm = 632.8; g6.displacementUm = 0.1582; g6.coherenceLengthUm = 1.5;
+        const auto g6r = WE::michelson(g6);                                                  // half fringe, V_eff = e^(−0.3164/1.5) → I ≈ 0.1051
+        CHECK(near(std::stod(g6r.report.registers[1].resultValue), 0.1051, 1e-3));
+        g6.coherenceLengthUm = 0.0;
+        CHECK(near(std::stod(WE::michelson(g6).report.registers[1].resultValue), 0.0, 1e-9));
+        // Fringe zoom: ±1¼ periods of λ/(2n) travel around the marker; marker stays on the curve.
+        MichelsonInput z1; z1.lambdaNm = 632.8; z1.displacementUm = 0.75; z1.fringeZoom = true;
+        const auto z1r = WE::michelson(z1);
+        CHECK(near(z1r.chart.xMin, 0.3545, 1e-9) && near(z1r.chart.xMax, 1.1455, 1e-9));
+        CHECK(z1r.chart.curve.size() == 801 && near(z1r.chart.marker[0].first, 0.75, 1e-9));
+        CHECK(z1r.chart.markerLabel.find("Δx = 0.7500 µm") != std::string::npos);
+        MichelsonInput z2; z2.lambdaNm = 632.8; z2.displacementUm = 0.0; z2.n = 1.5; z2.fringeZoom = true;
+        const auto z2r = WE::michelson(z2);                                                  // half-width 1.25·632.8/(2000·1.5) = 0.26367 µm
+        CHECK(near(z2r.chart.xMin, -0.2636666667, 1e-9) && near(z2r.chart.xMax, 0.2636666667, 1e-9));
+        MichelsonInput zf; zf.fringes = true; zf.displacementUm = 0.0; zf.fringeZoom = true;
+        const auto zfr = WE::michelson(zf);
+        CHECK(near(zfr.chart.xMin, -0.3955, 1e-9) && near(zfr.chart.xMax, 0.3955, 1e-9) && zfr.chart.curve.size() == 601);
+        MichelsonInput z3; z3.wavelengthMode = true; z3.displacementUm = 1.582; z3.fringeCount = 5.0; z3.fringeZoom = true;
+        const auto z3r = WE::michelson(z3);                                                  // Δ = 2d + λ/2 = 3480.4 nm = 5.5λ → dark centre
+        CHECK(near(z3r.chart.xMin, 1.1865, 1e-9) && near(z3r.chart.xMax, 1.9775, 1e-9));
+        CHECK(z3r.chart.curve.size() == 201 && z3r.chart.markerLabel == "d = 1.5820 µm · I/Imax = 0.0000");
+        CHECK(z3r.report.headline == "632.8000 nm");
+        // Wavelength mode at another line and a tilted view: λ = 2d/N, Δ = 2d cos θ + λ/2.
+        MichelsonInput w2; w2.wavelengthMode = true; w2.lambdaNm = 532; w2.displacementUm = 1.064; w2.fringeCount = 4.0;
+        const auto w2r = WE::michelson(w2);
+        CHECK(w2r.report.headline == "532.0000 nm" && w2r.report.registers[1].resultValue == "2394.0000 nm");
+        w2.viewAngleDeg = 30;
+        const auto w2t = WE::michelsonDisplayData(w2);
+        CHECK(near(w2t.pathDifferenceNm, 2108.9021, 0.05));
 
         // Range guard: displacement beyond ±2 µm is rejected.
         MichelsonInput mBad; mBad.lambdaNm = 632.8; mBad.displacementUm = 3.0; mBad.n = 1.0;
