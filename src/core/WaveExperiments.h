@@ -83,8 +83,12 @@ struct FilmColourSample {
 /// The perceived colour of a film for a given thickness (reflectance mode).
 struct FilmColour {
     std::string hex;                    // "#...", the swatch to paint
-    double hueNm = 0;                   // wavelength of the dominant reflected colour
+    double hueNm = 0;                   // wavelength of the strongest reflected peak, or 0 when no
+                                        // single wavelength stands out enough to name (broad or
+                                        // washed-out spectrum: the swatch then shows the integrated
+                                        // pale/grey colour and must not be labelled by one wavelength)
     double meanReflectance = 0;         // 0..1 over 400..700 nm
+    std::string dominantName;           // colour name of hueNm ("Orange 600 nm"), "" when hueNm == 0
     std::vector<FilmColourSample> lines;// 400/450/.../700 nm, for the readout
 };
 
@@ -122,7 +126,11 @@ struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order 
                                 /// half a line would claim a precision the count does not have. They are exact.
                                 double sigmaLinesPerCm = 0.0, sigmaLambdaNm = 0.0; };
 /// `brewster` is the second tab: the interface at θB with the Fresnel reflectances instead of Malus' law.
-struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, n1 = 1.0, n2 = 1.5;
+/// The Malus tab is three polarizers: P1 (axis 0°), a middle polarizer P2 at `middleAngleDeg` (θ₂) to P1,
+/// and the analyzer at `angleDeg` (θ) to P1, so I = I₀·cos²θ₂·cos²(θ − θ₂). θ₂ = 0 keeps P2 aligned with
+/// P1 and reproduces the two-polarizer result; θ = 90° with θ₂ = 45° is the classic crossed-polarizer
+/// demonstration (light passes where two crossed polarizers alone would block it).
+struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, middleAngleDeg = 0.0, n1 = 1.0, n2 = 1.5;
                           /// Independent 1σ measurement uncertainties; 0 means "exact". σ(θ) propagates
                           /// to the analyzer output on the Malus tab, and σ(n₁)/σ(n₂) to the Brewster
                           /// angle; each tab reports the one its own number depends on.

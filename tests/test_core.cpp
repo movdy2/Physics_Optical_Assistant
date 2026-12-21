@@ -1425,14 +1425,27 @@ int main() {
         SingleSlitInput longL; longL.widthMm = 0.1; longL.lambdaNm = 700; longL.screenM = 1.0;
         auto sl = WE::singleSlit(longL);
         CHECK(near(std::stod(sl.report.registers[1].resultValue), 14.0003, 0.001));
-        // --- Malus + Brewster: Iin = 100 W/m² unpolarized, θ = 60°, air -> glass
+        // --- Malus + Brewster: Iin = 100 W/m² unpolarized, θ = 60°, θ₂ = 0° (middle polarizer aligned
+        // with P1, so the three-polarizer result is the two-polarizer one), air -> glass
         auto p = WE::polarization({});
-        CHECK(has(p.report.registers[0], "I₀ = Iᵢₙ / 2 = 50 W/m²") && has(p.report.registers[0], "I = I₀ cos²θ") && has(p.report.registers[0], "  = 50 × cos²(60°)") && has(p.report.registers[0], "  = 50 × 0.2500"));
+        CHECK(has(p.report.registers[0], "I₀ = Iᵢₙ / 2 = 50 W/m²") && has(p.report.registers[0], "I₁ = I₀ cos²θ₂ = 50 × cos²(0°) = 50 W/m²") && has(p.report.registers[0], "I = I₁ cos²(θ − θ₂)") && has(p.report.registers[0], "  = 50 × cos²(60°)") && has(p.report.registers[0], "  = 50 × 0.2500"));
         CHECK(p.report.registers[0].resultLabel == "ANALYZER OUTPUT" && p.report.registers[0].resultValue == "12.5000 W/m²");
         CHECK(p.report.registers[1].title == "BREWSTER / AIR → GLASS" && has(p.report.registers[1], "θB = atan(1.5 / 1.0)") && p.report.registers[1].resultValue == "56.3099°");
-        CHECK(p.report.notices[0].body.find("passes 25% of I₀, or 12.5% of the original beam") != std::string::npos);
+        CHECK(p.report.notices[0].body.find("passes 100% of I₀ and the analyzer passes 25% of that, or 12.5% of the original beam") != std::string::npos);
         PolarizationInput pp; pp.unpolarized = false;
         CHECK(WE::polarization(pp).report.registers[0].resultValue == "25.0000 W/m²");
+        // --- three polarizers: crossed P1/analyzer with the middle one at 45° still passes light,
+        // where the same crossed pair without it passes none. I = (100/2)·cos²45°·cos²45° = 12.5.
+        PolarizationInput three; three.angleDeg = 90; three.middleAngleDeg = 45;
+        CHECK(WE::polarization(three).report.registers[0].resultValue == "12.5000 W/m²");
+        PolarizationInput crossed; crossed.angleDeg = 90;                    // middle aligned: fully blocked
+        CHECK(WE::polarization(crossed).report.registers[0].resultValue == "0.0000 W/m²");
+        // I = I₁ cos²(θ − θ₂) with I₁ = 50·cos²30° = 37.5 and θ − θ₂ = 30°: 37.5 × 0.75 = 28.125.
+        PolarizationInput mid; mid.angleDeg = 60; mid.middleAngleDeg = 30;
+        CHECK(near(std::stod(WE::polarization(mid).report.registers[0].resultValue), 28.125, 1e-4));
+        CHECK(near(WE::polarization(mid).chart.marker[0].second, 28.125, 1e-9));   // chart marker is the same number
+        PolarizationInput badMid; badMid.middleAngleDeg = 120;
+        CHECK(WE::polarization(badMid).report.paused);
         // --- Michelson (values derived from the physics; the frame was not read number by number)
         MichelsonInput mi; mi.displacementUm = 0.31640;                                                    // ≈ λ/(2n): one fringe
         auto mm = WE::michelson(mi);
@@ -1441,6 +1454,26 @@ int main() {
         CHECK(near(std::stod(WE::michelson(half).report.registers[1].resultValue), 0.0, 1e-3));
         MichelsonInput badm; badm.n = 0.5;
         CHECK(WE::michelson(badm).report.paused);
+        // The chart marker must sit ON the curve at the current displacement, on every tab and at
+        // negative displacement too: mirror shift Δx, round-trip OPD 2nΔx, phase and intensity all
+        // share that one reference (a marker parked near zero while Δx ≠ 0 was the reported defect).
+        const auto markerOnCurve = [](const ChartData& chart) {
+            if (chart.marker.empty() || chart.curve.empty()) return false;
+            double bestDist = 1e18, bestY = 0;
+            for (const auto& [x, y] : chart.curve)
+                if (std::fabs(x - chart.marker[0].first) < bestDist) { bestDist = std::fabs(x - chart.marker[0].first); bestY = y; }
+            return near(chart.marker[0].second, bestY, 0.01);
+        };
+        CHECK(near(mm.chart.marker[0].first, 0.3164, 1e-9) && markerOnCurve(mm.chart));
+        MichelsonInput neg; neg.displacementUm = -1.25;
+        const auto negRep = WE::michelson(neg);
+        CHECK(near(negRep.chart.marker[0].first, -1.25, 1e-9) && markerOnCurve(negRep.chart));
+        MichelsonInput zeroShift; zeroShift.displacementUm = 0.0;
+        CHECK(markerOnCurve(WE::michelson(zeroShift).chart));
+        MichelsonInput wlMode; wlMode.wavelengthMode = true; wlMode.displacementUm = 1.582; wlMode.fringeCount = 5.0;
+        const auto wlRep = WE::michelson(wlMode);
+        CHECK(near(wlRep.chart.marker[0].first, 1.582, 1e-9) && markerOnCurve(wlRep.chart));
+        CHECK(wlRep.report.headline == "632.8000 nm");
         // --- second mode tabs: Newton transmitted, Michelson fringe count, thin-film transmission
         NewtonInput nt; nt.transmitted = true;
         auto ntr = WE::newtonRings(nt);
@@ -1707,7 +1740,19 @@ int main() {
         CHECK(gold.lines.size() == 7 && near(gold.lines[4].reflectance, 1.0, 1e-9));         // 600 nm is a maximum
         const FilmColour pale = thinFilmColour(2000.0, 1.5);
         CHECK(pale.hueNm == 0.0 && thinFilmColourVisibility(2000.0, 1.5) < 0.01);            // thick film: grey
+        CHECK(pale.dominantName.empty());                                                    // no wavelength is named for a grey film
         CHECK(thinFilmColourVisibility(100.0, 1.5) > 0.9);                                   // thin film: saturated
+        // The named wavelength and the swatch must not contradict each other. A borderline film
+        // (visibility just above the old 0.35 cut) used to be labelled by its peak wavelength -
+        // "560 nm dominant" - beside a half-desaturated pale swatch. Below the prominence cut no
+        // wavelength is named at all; above it, dominantName names the hue's own wavelength and
+        // every sample row keeps the name of the wavelength its reflectance was taken at.
+        const FilmColour washed = thinFilmColour(525.0, 1.333, 1.333);
+        CHECK(thinFilmColourVisibility(525.0, 1.333) < 0.5 && washed.hueNm == 0.0 && washed.dominantName.empty());
+        const FilmColour violet = thinFilmColour(200.0, 1.5, 1.5);                            // peak at 400 nm
+        CHECK(violet.hueNm == 400.0 && violet.dominantName == "Violet 400 nm");
+        CHECK(violet.lines[4].name == "Orange 600 nm");                                      // the 600 nm row is still the 600 nm row
+        CHECK(gold.dominantName == "Orange 600 nm");
         CHECK(near(thinFilmReflectance(200.0, 1.0, 400.0), 0.0, 1e-12));                     // 2nt = λ: dark
         ThinFilmInput colours; colours.colours = true;
         const ModelReport cr = WE::thinFilm(colours);
