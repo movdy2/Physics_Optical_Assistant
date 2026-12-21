@@ -644,10 +644,10 @@ QWidget#calculatorKeypad {
 }
 
 QSplitter#calculatorSplitter::handle:vertical {
-    height: 10px;
+    height: 8px;
     background: @border@;
     border-radius: 4px;
-    margin: 2px 80px;
+    margin: 2px 12px;
 }
 
 QSplitter#calculatorSplitter::handle:vertical:hover {
@@ -1062,7 +1062,7 @@ QPushButton#rkey {
     border-bottom: 3px solid @border@;
     border-radius: 4px;
     padding: 1px 4px;
-    min-height: 24px;
+    min-height: 26px;
     font-family: 'JetBrains Mono';
     font-size: 12px;
     font-weight: 600;
@@ -1076,7 +1076,7 @@ QPushButton#rkeyCtl {
     border-bottom: 3px solid @border@;
     border-radius: 4px;
     padding: 1px 5px;
-    min-height: 24px;
+    min-height: 26px;
     font-size: 10px;
     font-weight: 700;
 }
