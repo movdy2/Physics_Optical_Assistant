@@ -6148,8 +6148,10 @@ private slots:
                 << added.size() << "new," << removed.size() << "translated since the list was written";
         // One short failure per string: build.yml annotates each of these lines separately, so the
         // whole list reaches the PR page instead of being truncated inside one combined annotation.
-        for (const QString& text : added)
-            QVERIFY2(false, qPrintable(text));
+        // QVERIFY2 returns from the enclosing function on failure, so the check runs inside a
+        // lambda: the return leaves the lambda and the loop still reports every label.
+        const auto reportLabel = [](const QString& text) { QVERIFY2(false, qPrintable(text)); };
+        for (const QString& text : added) reportLabel(text);
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
                      "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
                      "tests/arabic_gaps.txt (see the per-label failures above)")
