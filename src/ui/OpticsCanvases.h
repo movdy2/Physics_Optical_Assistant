@@ -5,10 +5,12 @@
 
 #include <QColor>
 #include <QList>
+#include <QPoint>
 #include <QString>
 
 class QEvent;
 class QMouseEvent;
+class QWheelEvent;
 
 namespace phy104 {
 
@@ -257,8 +259,17 @@ public:
     void setInput(const ThickLensInput& in) { m_in = in; update(); }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void wheelEvent(QWheelEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
 private:
     ThickLensInput m_in;
+    double m_zoom = 1.0;
+    QPointF m_pan;
+    QPoint m_lastPanPoint;
+    bool m_panning = false;
 };
 
 /// Small amber line drawing for the dashboard cards.
