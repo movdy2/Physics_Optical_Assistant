@@ -4,6 +4,7 @@
 #include "Plots.h"
 
 #include <QColor>
+#include <QCursor>
 #include <QList>
 #include <QPair>
 #include <QPoint>
@@ -316,7 +317,10 @@ private:
 class ThickLensCanvas : public GridCanvas {
     Q_OBJECT
 public:
-    explicit ThickLensCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
+    explicit ThickLensCanvas(QWidget* p = nullptr) : GridCanvas(p) {
+        setMinimumSize(220, 230);
+        setCursor(Qt::OpenHandCursor);
+    }
     void setInput(const ThickLensInput& in) { m_in = in; update(); }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
@@ -325,11 +329,12 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
 private:
     ThickLensInput m_in;
     double m_zoom = 1.0;
     QPointF m_pan;
-    QPoint m_lastPanPoint;
+    QPointF m_lastPanPoint;
     bool m_panning = false;
 };
 
