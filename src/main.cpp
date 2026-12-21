@@ -41,7 +41,11 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     // is what lets two runs be compared pixel for pixel.
     auto stabilise = [&] {
         window.clearTransientMessage();
-        app.processEvents();
+        // Several widgets defer their real layout work to a zero timer (RegisterView's wrapped-label
+        // heights, the dashboard comparison refresh). One processEvents() can photograph the layout
+        // before that deferred pass lands, which made state_tir differ between two identical renders:
+        // settle through a few event turns so the capture is the finished layout either way.
+        for (int i = 0; i < 5; ++i) app.processEvents();
     };
     auto grab = [&](const QString& name) { stabilise(); window.grab().save(folder + "/" + name + ".png"); };
     window.setCurrentPage(0);
