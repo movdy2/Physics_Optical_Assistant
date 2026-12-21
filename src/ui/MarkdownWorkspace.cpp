@@ -290,15 +290,6 @@ void MarkdownWorkspace::buildToolbar(Ui::MarkdownWorkspace& form) {
         b->setPopupMode(QToolButton::InstantPopup);
         return b;
     };
-    auto separator = [this](QFrame* line) {
-        line->setFrameShape(QFrame::VLine);
-        line->setFixedSize(1, ThemeManager::scaled(18));
-        line->setStyleSheet(QString("background-color: %1; border: none;")
-                                .arg(ThemeManager::instance().theme().border.name()));
-    };
-    separator(form.markdownSeparator1);
-    separator(form.markdownSeparator2);
-
     struct Sym { const char* label; const char* insertion; const char* tip; };
     const Sym quickSymbols[] = {{"θ", "θ", "theta - angle"}, {"λ", "λ", "lambda - wavelength"},
                                 {"n₁", "n₁", "refractive index 1"}, {"n₂", "n₂", "refractive index 2"}};

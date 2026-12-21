@@ -72,8 +72,9 @@ void configureExperimentControls(Panel* panel) {
     if (!panel) return;
     panel->setProperty("experimentControlsPanel", true);
     repolishStyle(panel);
-    panel->body()->setContentsMargins(12, 8, 12, 8);
-    panel->body()->setSpacing(8);
+    panel->body()->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(12),
+                                      ThemeManager::scaled(16), ThemeManager::scaled(12));
+    panel->body()->setSpacing(ThemeManager::scaled(10));
 }
 
 QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent) {
@@ -115,6 +116,9 @@ QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, c
     toggle->setFocusPolicy(Qt::StrongFocus);
     toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     body->setProperty("foldoutBody", true);
+    if (auto* bodyLayout = qobject_cast<QVBoxLayout*>(body->layout()))
+        bodyLayout->setContentsMargins(ThemeManager::scaled(10), ThemeManager::scaled(8),
+                                       ThemeManager::scaled(10), ThemeManager::scaled(10));
     if (contents) {
         if (auto* bodyLayout = qobject_cast<QVBoxLayout*>(body->layout()))
             bodyLayout->addLayout(contents);
@@ -176,6 +180,9 @@ QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs) {
     auto* root = new QWidget;
     Ui::UncertaintyInputs form;
     form.setupUi(root);
+    form.uncertaintyFieldsLayout->setSpacing(ThemeManager::scaled(6));
+    form.uncertaintyFieldsLayout->setContentsMargins(ThemeManager::scaled(10), ThemeManager::scaled(8),
+                                                       ThemeManager::scaled(10), ThemeManager::scaled(8));
     auto* toggle = form.uncertaintyToggle;
     auto* editor = form.uncertaintyInputs;
     toggle->setProperty("foldoutControl", true);
@@ -224,6 +231,7 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
     auto* w = new QWidget;
     Ui::LabeledControl form;
     form.setupUi(w);
+    form.labeledControlLayout->setSpacing(ThemeManager::scaled(5));
     w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     cap->setObjectName("fieldLabel");
     cap->setMinimumWidth(0);
@@ -296,14 +304,25 @@ Panel::Panel(const QString& title, const QString& meta, QWidget* parent) : QFram
     m_meta->setWordWrap(false);
     m_meta->setMinimumWidth(0);
     m_meta->setToolTip(meta);
+    if (m_title->parentWidget()) {
+        if (auto* header = qobject_cast<QHBoxLayout*>(m_title->parentWidget()->layout())) {
+            const int horizontal = ThemeManager::scaled(16);
+            header->setContentsMargins(horizontal, ThemeManager::scaled(6), horizontal, ThemeManager::scaled(6));
+            header->setSpacing(ThemeManager::scaled(8));
+        }
+    }
+    m_body->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(16),
+                               ThemeManager::scaled(16), ThemeManager::scaled(16));
+    m_body->setSpacing(ThemeManager::scaled(14));
 }
 QVBoxLayout* Panel::body() const {
     if (!m_body) {
         qWarning("Panel::body(): m_body was null, reinitializing lazily");
     auto* holder = new QWidget(const_cast<Panel*>(this));
     m_body = new QVBoxLayout(holder);
-    m_body->setContentsMargins(12, 12, 12, 12);
-    m_body->setSpacing(12);
+    m_body->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(16),
+                               ThemeManager::scaled(16), ThemeManager::scaled(16));
+    m_body->setSpacing(ThemeManager::scaled(14));
         if (auto* root = layout())
             root->addWidget(holder);
     }

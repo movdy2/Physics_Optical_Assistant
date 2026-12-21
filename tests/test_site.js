@@ -20,7 +20,9 @@ for (const slug of slugs) {
     assert(guide.startsWith('---\n') && guide.includes('\nlayout: guide\n'));
     assert(guide.includes(`\nlang: ${language}\n`));
     assert(guide.includes(`\nother_url: /${other}/${slug}.html\n`));
-    assert.equal((guide.match(/\$\$/g) || []).length, 2, `${language}/${slug}: math block`);
+    const mathBlockDelimiters = guide.match(/^\$\$\s*$/gm) || [];
+    assert(mathBlockDelimiters.length >= 2 && mathBlockDelimiters.length % 2 === 0,
+      `${language}/${slug}: balanced display-math blocks`);
     const source = guide.match(/`(src\/core\/[^`]+)`/);
     assert(source && fs.existsSync(path.join(root, source[1])), `${language}/${slug}: source path`);
     assert(read(`${language}/index.md`).includes(`](${slug}.html)`));

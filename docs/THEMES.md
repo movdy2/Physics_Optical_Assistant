@@ -14,7 +14,10 @@ PHY104 ships sixteen standard palettes in `data/content.sqlite3` (`themes` and `
 | `yellowText` | `yellow` | 4.5:1 | card, page |
 | `aquaText` | `aqua` | 4.5:1 | card, page, input |
 | `mutedText` | `muted` | 4.5:1 | page, card, sidebar, raised surfaces, input |
-| `primaryText` | `accentPrimary` | 4.5:1 | page, card, input |
+| `primaryText` | `accentPrimary` | 4.5:1 | page, card, input, controls and translucent accent tints |
+| `primaryOnAccent` | `bg` | 4.5:1 | primary fill |
+| `primaryOnAccentHover` | `bg` | 4.5:1 | primary hover fill |
+| `primaryOnAccentPressed` | `bg` | 4.5:1 | primary pressed fill |
 | `placeholderText` | `placeholder` | 4.5:1 | input, card, page |
 | `okDotText / badDotText` | `okDot / badDot` | 4.5:1 | card, page |
 | `errorText` | `error` | 4.5:1 | error tint over card, card, page, input |
@@ -25,7 +28,7 @@ PHY104 ships sixteen standard palettes in `data/content.sqlite3` (`themes` and `
 | `canvasGrid` | `grid` | 1.25:1 | chart canvas |
 | `diagramRed / Green / Yellow / Orange / Blue / Aqua` | `red / green / yellow / orange / blue / aqua` | 3.0:1 | diagram card |
 
-Hover, pressed and tint fills are *states*, not roles: they are stored as designed and are not derived. Some palettes use the same colour for a control's resting and hover state (Gruvbox dark's amber, both Catppuccin accents); that is a palette choice, not a contrast failure, and `tests/test_ui.cpp` measures the labels that sit on them instead.
+The checked-checkbox tick is also palette-aware: dark palettes use the charcoal SVG and light palettes use its white counterpart, with the 3:1 non-text floor pinned across the database and hidden palettes. Hover, pressed and tint fills are *states*, not roles: they are stored as designed and are not derived. Some palettes use the same colour for a control's resting and hover state (Gruvbox dark's amber, both Catppuccin accents); that is a palette choice, not a contrast failure, and `tests/test_ui.cpp` measures the labels that sit on them instead.
 
 ## Measured contrast
 

@@ -53,26 +53,38 @@
       </item>
       <item>
        <widget class="QWidget" name="comparisonBody">
-        <layout class="QVBoxLayout" name="comparisonBodyLayout" stretch="0,0,0,1,1"><property name="spacing"><number>8</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
-         <item><widget class="QLabel" name="experimentFilterLabel"><property name="text"><string>Experiment</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
-         <item><widget class="QComboBox" name="comparisonFilter" /></item>
-         <item><widget class="QLabel" name="runSelectionHint"><property name="text"><string>Select runs to overlay</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+        <layout class="QHBoxLayout" name="comparisonBodyLayout" stretch="0,1">
+         <property name="spacing"><number>10</number></property>
+         <property name="leftMargin"><number>12</number></property><property name="topMargin"><number>8</number></property><property name="rightMargin"><number>12</number></property><property name="bottomMargin"><number>12</number></property>
          <item>
-          <widget class="QScrollArea" name="runListScroll">
-           <property name="maximumSize"><size><width>16777215</width><height>150</height></size></property>
-           <property name="frameShape"><enum>QFrame::NoFrame</enum></property><property name="widgetResizable"><bool>true</bool></property><property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property>
-           <widget class="QWidget" name="runListContainer"><property name="geometry"><rect><x>0</x><y>0</y><width>240</width><height>90</height></rect></property><layout class="QVBoxLayout" name="runListLayout"><property name="spacing"><number>2</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property></layout></widget>
+          <widget class="QWidget" name="comparisonControls">
+           <property name="minimumSize"><size><width>170</width><height>0</height></size></property>
+           <property name="sizePolicy"><sizepolicy hsizetype="Preferred" vsizetype="Expanding"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
+           <layout class="QVBoxLayout" name="comparisonControlsLayout" stretch="0,0,0,1">
+            <property name="spacing"><number>6</number></property>
+            <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+            <item><widget class="QLabel" name="experimentFilterLabel"><property name="text"><string>Experiment</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+            <item><widget class="QComboBox" name="comparisonFilter" /></item>
+            <item><widget class="QLabel" name="runSelectionHint"><property name="text"><string>Select runs to overlay</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
+            <item>
+             <widget class="QScrollArea" name="runListScroll">
+              <property name="maximumSize"><size><width>16777215</width><height>150</height></size></property>
+              <property name="frameShape"><enum>QFrame::NoFrame</enum></property><property name="widgetResizable"><bool>true</bool></property><property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property>
+              <widget class="QWidget" name="runListContainer"><property name="geometry"><rect><x>0</x><y>0</y><width>240</width><height>90</height></rect></property><layout class="QVBoxLayout" name="runListLayout"><property name="spacing"><number>2</number></property><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property></layout></widget>
+             </widget>
+            </item>
+           </layout>
           </widget>
-
          </item>
          <item>
           <widget class="QWidget" name="comparisonChartHost">
+           <property name="minimumSize"><size><width>220</width><height>180</height></size></property>
+           <property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Expanding"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
            <layout class="QVBoxLayout" name="comparisonChartLayout"><property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property></layout>
           </widget>
-
          </item>
         </layout>
-        </widget>
+       </widget>
 
        </item>
      </layout>
