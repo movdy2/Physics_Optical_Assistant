@@ -1430,6 +1430,7 @@ ModelReport PolarizationPage::compute(const ReportContext& ctx) {
 void PolarizationPage::syncPolarizationControls() {
     const bool brewster = m_tabs && m_tabs->current() == 1;
     if (m_beam) m_beam->parentWidget()->setVisible(!brewster);
+    if (m_intensity) m_intensity->parentWidget()->setVisible(!brewster);
     if (m_angle) m_angle->parentWidget()->setVisible(!brewster);
     if (m_middleAngle) m_middleAngle->parentWidget()->setVisible(!brewster);
     if (m_sigmaAngleRow) m_sigmaAngleRow->setVisible(!brewster);
