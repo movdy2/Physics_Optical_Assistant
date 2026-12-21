@@ -4875,9 +4875,16 @@ private slots:
         m_app->studyHub->selectSection(0);
         auto* topics = m_app->studyHub->topicList();
         QVERIFY(topics);
-        const auto polarizationRows = topics->findItems(QStringLiteral("Polarization"), Qt::MatchExactly);
-        QCOMPARE(polarizationRows.size(), 1);
-        topics->setCurrentItem(polarizationRows.front());
+        // Topic rows read "<chapter>\n<title>", so match on the accessible name, which joins
+        // them with an em dash, rather than on the row text.
+        QListWidgetItem* polarizationRow = nullptr;
+        for (int i = 0; i < topics->count(); ++i) {
+            auto* item = topics->item(i);
+            if (item->data(Qt::AccessibleTextRole).toString().endsWith(QStringLiteral("— Polarization")))
+                polarizationRow = item;
+        }
+        QVERIFY(polarizationRow);
+        topics->setCurrentItem(polarizationRow);
 
         auto* constants = m_app->studyHub->constantTable();
         QVERIFY(constants);

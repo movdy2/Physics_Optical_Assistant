@@ -389,7 +389,6 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
 
     toolsForm.comparisonPanel->setObjectName(QStringLiteral("panel"));
     toolsForm.comparisonHeader->setObjectName(QStringLiteral("panelHeader"));
-    toolsForm.comparisonBody->setObjectName(QStringLiteral("panelBody"));
     toolsForm.comparisonControls->setMinimumWidth(ThemeManager::scaled(170));
     toolsForm.comparisonTitle->setObjectName(QStringLiteral("panelTitle"));
     toolsForm.comparisonMeta->setObjectName(QStringLiteral("panelMeta"));

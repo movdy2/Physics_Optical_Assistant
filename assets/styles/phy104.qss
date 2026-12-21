@@ -301,7 +301,7 @@ QLabel#studyBody {
 QLabel#studyMaterialMeta {
     color: @mutedText@;
     font-family: 'JetBrains Mono';
-    font-size: 9px;
+    font-size: 11px;
     padding: 4px 0;
 }
 
