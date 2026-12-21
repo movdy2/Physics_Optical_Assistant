@@ -137,6 +137,9 @@ protected:
     QString runDescription() const override;
 private:
     UnitField *m_density, *m_lambda, *m_lambda2, *m_order, *m_slits;
+    QCheckBox* m_lambda2On = nullptr;                               // master switch for the λ₂ field (off forces λ₂ = 0)
+    QWidget* m_uncertaintyPanel = nullptr;                          // Transmission/Orders σ foldout
+    QWidget* m_resolutionUncertaintyPanel = nullptr;                // Resolution σ foldout (shown only on that tab)
     UnitField *m_sigmaDensity, *m_sigmaLambda, *m_sigmaIncidence;   // 1σ on N, λ and θᵢ
     UnitField *m_sigmaResDensity, *m_sigmaResLambda;                // 1σ on the Resolution tab's N and λ
     QComboBox* m_incidence;
@@ -175,10 +178,10 @@ protected:
     void resetFields() override;
     QString runDescription() const override;
 private:
-    UnitField *m_intensity, *m_angle, *m_n1, *m_n2;
+    UnitField *m_intensity, *m_angle, *m_middleAngle, *m_n1, *m_n2;
     UnitField *m_sigmaAngle, *m_sigmaN1, *m_sigmaN2;
     QComboBox* m_beam;
-    QPushButton *m_presetMalus, *m_presetBrewster;
+    QPushButton *m_presetMalus, *m_presetBrewster, *m_presetThreePolarizers;
     bool m_syncing = false;
     class PolarizationCanvas* m_canvas;
 };
