@@ -916,9 +916,9 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
         ++presetIndex;
         return b;
     };
-    m_presetSoap = makePreset("Soap · n=1.333", 600.0, 1.333, 1.333, 100.0, 0);
-    m_presetOil = makePreset("Oil · n=1.500", 600.0, 1.500, 1.500, 100.0, 0);
-    m_presetTransmission = makePreset("Transmission", 600.0, 1.500, 1.500, 100.0, 1);
+    m_presetSoap = makePreset("Soap · n=1.333", 600.0, 1.333, 1.000, 100.0, 0);
+    m_presetOil = makePreset("Oil · n=1.500", 600.0, 1.500, 1.000, 100.0, 0);
+    m_presetTransmission = makePreset("Transmission", 600.0, 1.500, 1.000, 100.0, 1);
     m_presetSoapColours = makePreset("Soap colours", 600.0, 1.333, 1.000, 300.0, 2);
     m_presetOilColours = makePreset("Oil colours", 600.0, 1.500, 1.520, 200.0, 2);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
@@ -936,7 +936,8 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
         "<p><b>t:</b> film thickness. Round-trip optical path difference = 2nt·cosθₜ, with θₜ the refracted angle inside the film.</p>"
         "<p><b>θ:</b> incidence angle in air; 0° = normal.</p>"
         "<p><b>Phase reversals:</b> reflecting from a higher index adds π. Top surface: π when n > n₀ = 1. Bottom surface: π when n₂ > n. One net reversal → bright reflection at 2nt·cosθₜ = (q + ½)λ; two (or none) → qλ. Transmission is the complement, T = 1 − R, so its bright condition swaps.</p>"
-        "<p><b>Assumptions:</b> equal-amplitude two-beam interference — multiple internal reflections are neglected and the film does not absorb. The Colours swatch integrates R(λ) over 400–700 nm at the chosen angle.</p>"
+        "<p><b>Assumptions:</b> coherent light at a single incidence angle and "
+            "equal-amplitude two-beam interference — multiple internal reflections are neglected and the film does not absorb. The Colours swatch integrates R(λ) over 400–700 nm at the chosen angle.</p>"
         "<p>Presets for soap/oil films, transmission and colour views. On the Colours tab, λ only marks a point on the spectrum; n, n₂, t and θ decide the swatch.</p>");
     m_diagram->addHeaderWidget(thinFilmHelpBtn);
     reset();

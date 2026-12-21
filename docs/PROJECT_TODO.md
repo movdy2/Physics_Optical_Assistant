@@ -28,12 +28,9 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 ### Experiment-specific follow-up from screenshot reviews
 
 #### Thin-Film Interference
-- [ ] Verify phase reversals at both film boundaries and consistent reflection/transmission phase and energy conventions.
-- [ ] State assumptions, including incidence, coherence, and treatment of multiple internal reflections.
 - [ ] Improve ray, layer, thickness, refractive-index, boundary, and phase-reversal labels.
 - [ ] Improve spectrum axes, wavelength marker, reflectance readout, and swatch size.
 - [ ] Ensure Reflection, Transmission, and Colours modes have clear selected states; improve controls/presets/uncertainty layout and action feedback.
-- [ ] Test phase-reversal cases and visible wavelengths/thicknesses; confirm diagram, plot, results, and color agree.
 
 #### Thick Lens & Aberration
 - [ ] Verify lens shape, radius signs, ray diagram, focal length, and convergence status stay synchronized; check thick-lens formulas against known examples.
