@@ -1,7 +1,7 @@
 # Architecture
 
 What the application is made of, where the seams are, and which of those seams the build
-actually enforces. Written for item 7 of `PHY104_PROJECT_TODO.md`; it maps the code as it exists,
+actually enforces. Written for item 7 of `PROJECT_TODO.md`; it maps the code as it exists,
 not as it should be.
 
 The layer counts below were re-measured from tracked C++ sources in this checkout, using
@@ -64,7 +64,7 @@ unverified build steps and review limitations are recorded in `docs/PUBLISHING.m
 LCD-style registers, amber as the primary accent, a dark canvas behind every diagram.
 `docs/screenshots/` holds a small set of representative captures; it is not a complete or
 release-current screen inventory. Screenshot refresh and visual review remain open in §9 of
-`docs/PHY104_PROJECT_TODO.md`.
+`docs/PROJECT_TODO.md`.
 
 ## 2. Layers
 
@@ -84,7 +84,7 @@ scientific reviews also remain open. See `docs/EXPERIMENT_PROPOSALS.md`.
 
 ```
                     ┌─────────────────────────────────────────────┐
-                    │  src/ui          17,669 lines   74 sources │
+                    │  src/ui          17,769 lines   74 sources │
                     │                                  + 36 .ui   │
                     │  widgets, canvases, charts, pages, App.cpp  │
                     │  Qt6 Widgets · Svg · PrintSupport           │
@@ -98,7 +98,7 @@ scientific reviews also remain open. See `docs/EXPERIMENT_PROPOSALS.md`.
                     └───────────────┬─────────────────────────────┘
                                     │ content rows only
                     ┌───────────────▼─────────────────────────────┐
-                    │  src/core         8,358 lines   50 sources  │
+                    │  src/core         8,425 lines   50 sources  │
                     │  physics models, reports, formatting        │
                     │  zero Qt · zero I/O · zero threads          │
                     └─────────────────────────────────────────────┘
@@ -215,7 +215,7 @@ dedicated file. `tools/architecture_metrics.lua` lists each constructor count an
 | | Pages | Total | Per page |
 |---|---|---|---|
 | Family A (`ExperimentPages.cpp` + `ThickLensPage.cpp`) | 5 | 685 | **137** |
-| Family B (`ModelExperimentPages.cpp` + `SphericalRefractionPage.cpp`) | 7 | 564 | **81** |
+| Family B (`ModelExperimentPages.cpp` + `SphericalRefractionPage.cpp`) | 7 | 601 | **86** |
 
 These are constructor-body source lines: blank and comment-only lines are excluded, and each
 count runs from the opening brace through its matching close. Six family-B constructors remain
@@ -313,8 +313,8 @@ no longer matches the prose, update the prose from the measured result.
 # ---- tracked C++ source counts and page-constructor lengths ----
 # Counts use Git-tracked file names with current working-tree contents; this helper needs Lua 5.1+ and Git.
 lua tools/architecture_metrics.lua
-# expect core 8358 / 50, data 2277 / 13, ui 17669 / 74 + 36 .ui
-# expect family A 5 / 635 / 127.0 average; family B 7 / 564 / 80.6 average
+# expect core 8425 / 50, data 2277 / 13, ui 17769 / 74 + 36 .ui
+# expect family A 5 / 635 / 127.0 average; family B 7 / 601 / 85.9 average
 
 # ---- large UI translation units ----
 wc -l src/ui/OpticsCanvases.cpp src/ui/ExperimentPages.cpp \
