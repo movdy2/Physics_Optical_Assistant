@@ -6,9 +6,6 @@
 <a id="بالعربية"></a>
 ## عن المشروع
 
-
-المشروع كان اهداء الى  🦤🧢 ولكنه انقرض في ظروف غامضه  ونمتنه له كل خير 
-
 <div dir="rtl" align="right">
 <p><strong>محاكاة لمادة فيزياء 104</strong> أعدّها <strong>Movdy2</strong> بمساهمة <strong>أحمد سمير</strong> لمقرر فيزياء 104 في جامعة زويل للعلوم والتكنولوجيا، بإشراف علمي ومراجعة من الدكتور أشرف، مدرّس المقرر.</p>
 
@@ -41,7 +38,7 @@ Version 5 adds spherical-surface refraction, draft bilingual experiment guides, 
 | Arch Linux | [PKGBUILD source recipe](packaging/aur/PKGBUILD) |
 | Flatpak | [Manifest and build instructions](packaging/README.md#flatpak) |
 
-Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. On base commit `824654b`, Flatpak's offscreen build/launch and the Nix x86_64/aarch64 offscreen build/launch passed. These offscreen checks do not verify desktop integration. Check the current PR's CI results for the source revision, then verify Flatpak portals/file dialogs and Nix desktop integration on real systems before release.
+Verify downloads against the matching filename in the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). For example, on Linux run `sha256sum PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage`; in PowerShell run `Get-FileHash .\PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe -Algorithm SHA256`. Compare the output with the matching manifest entry before installing. See the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes and [packaging/README.md](packaging/README.md) for package build details and platform limitations. The experiment guides are educational drafts awaiting independent scientific and Arabic-language review; passing CI does not replace real desktop-integration checks.
 
 ## Download v4.0.0
 
@@ -82,7 +79,7 @@ The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.
   ```
 
 - **Arch Linux:** from a checkout of the desired tagged version, run `cd packaging/aur && makepkg -si`. The recipe is not a published AUR listing and needs the corresponding release tag.
-- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). The offscreen build/launch passed on base commit `824654b`; verify portals, file dialogs, and the graphical launcher on a real desktop (and rerun CI for this patch).
+- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). A successful offscreen launch does not verify portals, file dialogs, or the graphical launcher on a real desktop; see the packaging guide for the remaining platform checks.
 - **Nix:** build or run from the repository root using the flake in `packaging/nix/`:
 
   ```sh
@@ -100,7 +97,11 @@ The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.
 - **English and العربية:** switch languages from Settings, with a right-to-left Arabic layout and a bundled Arabic font. Equations, symbols and numeric entry stay left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
 
-Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has Qt interaction test coverage; its core regression suite passed in a temporary GUI-disabled CMake build, but Qt interaction tests remain unrun because Qt 6 development components are unavailable. Visual, RTL and accessibility review also remain open. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
+## Feedback
+
+Feedback from PHY104 students, instructors, and physics educators is welcome. Please [report a reproducible bug](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=bug_report.yml), [suggest a learning need or feature](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=feature_request.yml), or [ask a usage question](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=question.yml). Search existing issues first; include the app version and platform, and use non-personal example values. Do not attach `user_data.sqlite3`, personal notes, or unreviewed diagnostics. Recurring needs are easier to address when described as a specific, testable issue.
+
+Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md); they await independent scientific and Arabic-language review. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
 ## Known limitations
 
@@ -212,7 +213,7 @@ The repository helper programs in `tools/` are implemented in Lua. `tools/read_s
 - `tests/` — core, data, UI, and interaction tests, plus `test_layering` which enforces the boundaries above
 - `docs/` — architecture, content, user-data and packaging-reference notes, the palette rules
   ([`docs/THEMES.md`](docs/THEMES.md)), the interface audit ([`docs/UI_AUDIT.md`](docs/UI_AUDIT.md)),
-  the project to-do list ([`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md)), and the record of fixed
+  the project to-do list ([`docs/PHY104_PROJECT_TODO.md`](docs/PHY104_PROJECT_TODO.md)), and the record of fixed
   defects and what each taught ([`docs/LESSONS.md`](docs/LESSONS.md))
 
 How the layers depend on each other, which of those boundaries the build actually checks, and the findings behind the incremental plan are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/ARCHITECTURE_PLAN.md`](docs/ARCHITECTURE_PLAN.md).
@@ -221,7 +222,7 @@ The built-in formulas, constants, chapters, keyboard definitions, optics presets
 
 ## Project credits
 
-Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See [AUTHORS.md](AUTHORS.md) for the human contributors recorded in the project history and the current project checklist in [`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md).
+Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See [AUTHORS.md](AUTHORS.md) for the human contributors recorded in the project history and the current project checklist in [`docs/PHY104_PROJECT_TODO.md`](docs/PHY104_PROJECT_TODO.md).
 
 ## License
 

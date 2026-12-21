@@ -6,7 +6,7 @@ namespace phy104 {
 
 /// Shows an SVG diagram scaled to the widget (aspect ratio kept, smooth at any size).
 /// The SVG files contain colour tokens (@red@, @fg@ ...). They are replaced with the active
-/// Gruvbox theme colours, so one file serves both dark and light mode.
+/// theme's semantic colors, so one file adapts to every palette.
 class SvgDiagramView : public QWidget {
     Q_OBJECT
 public:
