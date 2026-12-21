@@ -22,6 +22,7 @@ inline constexpr char sigmaWavelength[] = "sigmaLambda";
 inline constexpr char sigmaSlitSeparation[] = "sigmaD";
 inline constexpr char sigmaScreenDistance[] = "sigmaL";
 inline constexpr char relativeAngle[] = "theta";
+inline constexpr char polarMiddleAngle[] = "theta2Pol";
 inline constexpr char focalLength[] = "f";
 inline constexpr char objectDistance[] = "s";
 inline constexpr char objectHeight[] = "h";
