@@ -74,7 +74,7 @@ void configureExperimentControls(Panel* panel) {
     repolishStyle(panel);
     panel->body()->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(12),
                                       ThemeManager::scaled(16), ThemeManager::scaled(12));
-    panel->body()->setSpacing(ThemeManager::scaled(10));
+    panel->body()->setSpacing(ThemeManager::scaled(8));
 }
 
 QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent) {
