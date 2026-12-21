@@ -416,6 +416,9 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     m_liveTimer->setInterval(350);
     connect(m_liveTimer, &QTimer::timeout, this, &UnitField::edited);
     connect(m_edit, &QLineEdit::textEdited, m_liveTimer, qOverload<>(&QTimer::start));
+    // Keep an optional slider aligned with a valid value while the user types, not only when a
+    // slider move writes back into the field. Invalid intermediate text leaves the handle alone.
+    connect(m_edit, &QLineEdit::textEdited, this, [this] { syncSliderFromValue(); });
     connect(m_edit, &QLineEdit::editingFinished, this, [this] {
         if (m_liveTimer->isActive()) { m_liveTimer->stop(); emit edited(); }
     });

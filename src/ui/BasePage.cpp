@@ -203,6 +203,10 @@ void BasePage::setResponsiveColumns(bool compact) {
             QWidget* column = m_responsiveTabs->widget(0);
             m_responsiveTabs->removeTab(0);
             column->setParent(m_columnsHost);
+            // QTabWidget hides a page when it is removed, and setParent() preserves that hidden
+            // state. Re-show each column explicitly before restoring the desktop layout; otherwise
+            // the tabs disappear while their controls and results stay invisible.
+            column->show();
         }
         if (m_firstColumnWidth > 0) m_firstColumn->setFixedWidth(m_firstColumnWidth);
         else { m_firstColumn->setMinimumWidth(0); m_firstColumn->setMaximumWidth(QWIDGETSIZE_MAX); }

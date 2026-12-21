@@ -65,7 +65,7 @@ release-current screen inventory. Screenshot refresh and visual review remain op
 
 ```
                     ┌─────────────────────────────────────────────┐
-                    │  src/ui          19,790 lines   72 sources │
+                    │  src/ui          19,813 lines   72 sources │
                     │                                  + 36 .ui   │
                     │  widgets, canvases, charts, pages, App.cpp  │
                     │  Qt6 Widgets · Svg · PrintSupport           │
@@ -292,13 +292,13 @@ no longer matches the prose, update the prose from the measured result.
 # ---- tracked C++ source counts and page-constructor lengths ----
 # Counts use Git-tracked file names with current working-tree contents; this helper needs Lua 5.1+ and Git.
 lua tools/architecture_metrics.lua
-# expect core 8425 / 50, data 2277 / 13, ui 17769 / 74 + 36 .ui
-# expect family A 5 / 635 / 127.0 average; family B 7 / 601 / 85.9 average
+# expect core 8607 / 47, data 2277 / 13, ui 19813 / 72 + 36 .ui
+# expect family A 5 / 662 / 132.4 average; family B 6 / 665 / 110.8 average
 
 # ---- large UI translation units ----
 wc -l src/ui/OpticsCanvases.cpp src/ui/ExperimentPages.cpp \
   src/ui/ModelExperimentPages.cpp src/ui/Components.cpp
-# expect 1666, 1127, 1188, 954 respectively
+# expect 2408, 1141, 1480, 1086 respectively
 
 # ---- boundaries ----
 grep -rn "#include <Q" src/core/ | wc -l                        # expect 0
