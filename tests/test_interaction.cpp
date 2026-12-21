@@ -3151,8 +3151,15 @@ private slots:
         QVERIFY(w->preview()->isVisible() && !w->editor()->isVisible());
         QTextBlock heading = w->preview()->document()->begin();
         QCOMPARE(heading.blockFormat().headingLevel(), 1);
-        QCOMPARE(heading.begin().fragment().charFormat().foreground().color(), QColor("#d79921"));
-        QCOMPARE(heading.begin().fragment().charFormat().fontPointSize(), 18.0);
+        // H1 uses the theme's primary-text role: the accent lifted until it clears the contrast
+        // floor on every surface it can land on, so it is not necessarily the raw accent colour.
+        const QTextCharFormat h1 = heading.begin().fragment().charFormat();
+        const QColor expectedH1 = ThemeManager::instance().theme().primaryText;
+        QVERIFY2(h1.foreground().color() == expectedH1 && h1.fontPointSize() == 18.0,
+                 qPrintable(QStringLiteral("H1 actual colour=%1 size=%2, expected %3 at 18pt")
+                                .arg(h1.foreground().color().name())
+                                .arg(h1.fontPointSize())
+                                .arg(expectedH1.name())));
         bool formulaImage = false;                                                   // the formula is a LaTeX image, not code text
         for (QTextBlock b = w->preview()->document()->begin(); b.isValid(); b = b.next())
             for (auto it = b.begin(); !it.atEnd(); ++it)
@@ -3491,7 +3498,11 @@ private slots:
                  qPrintable(QStringLiteral("Michelson wavelength solve actual=%1, travel=%2")
                                 .arg(bigValue(m_app->michelson),
                                      m_app->michelson->findChild<QLabel*>(QStringLiteral("michelsonCounterReadout"))->text())));
-        QVERIFY(allLabelTexts(m_app->michelson).join(QStringLiteral(" ")).contains("Accumulated travel s = 1.2500 µm"));
+        auto* counterReadout = m_app->michelson->findChild<QLabel*>(QStringLiteral("michelsonCounterReadout"));
+        QVERIFY2(allLabelTexts(m_app->michelson).join(QStringLiteral(" ")).contains("Accumulated travel s = 1.2500 µm"),
+                 qPrintable(QStringLiteral("counter readout visible=%1 text=%2")
+                                .arg(counterReadout ? counterReadout->isVisibleTo(&win()) : false)
+                                .arg(counterReadout ? counterReadout->text() : QStringLiteral("<missing>"))));
 
         // Reversal still adds travel but makes λ recovery invalid; N and travel solves use the full accumulated path.
         coarseSlider->setValue(1000); // reverse 0.25 µm; accumulated s = 1.50 µm
@@ -5681,7 +5692,10 @@ private slots:
         auto* result = m_app->calculator->findChild<QLabel*>("lcdResult");
         QVERIFY(result);
         const QColor expectedPlaceholder = ThemeManager::instance().theme().placeholderText;
-        QCOMPARE(input->palette().color(QPalette::PlaceholderText), expectedPlaceholder);
+        QVERIFY2(input->palette().color(QPalette::PlaceholderText) == expectedPlaceholder,
+                 qPrintable(QStringLiteral("placeholder actual=%1 expected=%2")
+                                .arg(input->palette().color(QPalette::PlaceholderText).name(),
+                                     expectedPlaceholder.name())));
         auto* angle = findButton(m_app->calculator, "DEG");
         QVERIFY(angle);
         click(angle);
@@ -6132,17 +6146,23 @@ private slots:
         qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
                 << missing.size() << "static labels without a translation,"
                 << added.size() << "new," << removed.size() << "translated since the list was written";
-        // One line per failure, not one line per string: a CI annotation keeps only the first line of a
-        // message, so a list spread over several lines arrives empty - which is how two of these hid.
+        // One failure per string, not one joined list: a CI annotation truncates a long message, so a
+        // joined list arrives cut off and the labels at the end stay hidden - which is how several hid.
+        for (const QString& text : added)
+            QVERIFY2(false, qPrintable(QStringLiteral(
+                         "label shown in English or in mixed Arabic is not in the catalog and not listed in "
+                         "tests/arabic_gaps.txt; add it to the translations table of data/content.sqlite3 "
+                         "or list it: %1").arg(text)));
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
-                     "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
-                     "tests/arabic_gaps.txt. Add the translation to the translations table of "
-                     "data/content.sqlite3, or list the string: %2")
-                     .arg(added.size()).arg(added.join(" ; "))));
+                     "%1 label(s) listed above are not in the catalog and not in tests/arabic_gaps.txt")
+                     .arg(added.size())));
+        for (const QString& text : removed)
+            QVERIFY2(false, qPrintable(QStringLiteral(
+                        "string listed in tests/arabic_gaps.txt is translated now or no longer shown; "
+                        "delete it from the file: %1").arg(text)));
         QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
-                     "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
-                     "delete them from the file: %2")
-                     .arg(removed.size()).arg(removed.join(" ; "))));
+                     "%1 string(s) listed above should be deleted from tests/arabic_gaps.txt")
+                     .arg(removed.size())));
     }
 
     /// Every catalog key with a placeholder must keep its arguments verbatim: a variable name or a
@@ -6273,7 +6293,7 @@ private slots:
         QTest::qWait(400);
         QApplication::processEvents();
         QString parseError;
-        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("hint")))
+        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
             if (label->text().contains("Notes")) parseError = label->text();
         QVERIFY2(parseError.contains("\\Notes"), qPrintable("the error lost the typed command: " + parseError));
         QVERIFY2(parseError != QStringLiteral(" Unsupported LaTeX command \\Notes"),
