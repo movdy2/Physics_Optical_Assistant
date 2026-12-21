@@ -129,4 +129,13 @@ if(TARGET phy104_ui)
     set_tests_properties(interaction_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
         TIMEOUT ${interaction_suite_timeout})
+
+    # Keep the localization timeout and replacement-precedence regressions visible on their own,
+    # even if a later function in the full interaction suite fails or times out.
+    add_test(NAME interaction_language_fallback_tests COMMAND test_interaction
+        builtinStarterNotesTranslateButUserContentStaysUntouched
+        embeddedFallbackKeepsLongestOverlappingMatchFirst)
+    set_tests_properties(interaction_language_fallback_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT ${interaction_suite_timeout})
 endif()
