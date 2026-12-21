@@ -1,5 +1,5 @@
 #!/usr/bin/env lua
--- Keep docs/PHY104_PROJECT_TODO.md as a list of open work: completed checkboxes belong in Git history.
+-- Keep docs/PROJECT_TODO.md as a list of open work: completed checkboxes belong in Git history.
 --
 -- Usage: lua tests/test_project_todo.lua [--root DIR]
 
@@ -16,7 +16,7 @@ for index = 1, #arguments do
     if arguments[index] == "--root" and arguments[index + 1] then root = arguments[index + 1] end
 end
 
-local path = root .. "/docs/PHY104_PROJECT_TODO.md"
+local path = root .. "/docs/PROJECT_TODO.md"
 local file, message = io.open(path, "rb")
 if not file then
     io.stderr:write("cannot read ", path, ": ", tostring(message), "\n")
