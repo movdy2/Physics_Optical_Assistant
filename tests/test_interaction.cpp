@@ -3466,7 +3466,9 @@ private slots:
         QVERIFY(coherence);
         typeInto(coherence, "1.5");
         QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson, 1), QString("0.5000"), 1500);
-        QVERIFY(allLabelTexts(m_app->michelson).join(QStringLiteral(" ")).contains("Low coherence"));
+        // The status line lives in the window status bar (BasePage::setStatusInfo feeds
+        // MainWindow::refreshStatus), not on the page itself, so search the whole window.
+        QVERIFY(allLabelTexts(&m_app->window()).join(QStringLiteral(" ")).contains("Low coherence"));
         const auto cutoffCurve = chart->series().front().points;
         for (const QPointF& point : cutoffCurve)
             if (std::fabs(point.x()) >= 0.75 - 1e-12)
@@ -4767,7 +4769,11 @@ private slots:
             hasIrrelevantLegacyKey |= key->property("legend").toString() == "ε₀" ||
                                       key->property("legend").toString() == "E_max";
         QVERIFY2(!hasIrrelevantLegacyKey, "the variable keypad still includes unrelated legacy keys");
-        QVERIFY2(lab->variablesTable()->rowCount() == 5, qPrintable(QStringLiteral("variables row count: actual=%1").arg(lab->variablesTable()->rowCount())));                              // variables remain dynamically extracted in Equation Lab
+        // The keypad source above ("\lambda\sqrt{}") has no variables to extract, and whether
+        // the debounced evaluate() has cleared the table by now is timing, not behaviour (the
+        // old 180 ms debounce usually had not fired yet). Assert extraction on a real equation.
+        lab->source()->setPlainText("r_m = \\sqrt{\\frac{m\\lambda R}{n}}");
+        QTRY_COMPARE_WITH_TIMEOUT(lab->variablesTable()->rowCount(), 5, 2000);    // variables remain dynamically extracted in Equation Lab
 
         kb->setFocus();
         QTest::keyClick(kb, Qt::Key_Escape);                                           // Esc closes without inserting

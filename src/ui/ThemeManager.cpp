@@ -320,8 +320,10 @@ bool isDarkThemeId(const QString& id) {
 
 QString ThemeManager::themeId() {
     const QString saved = preferences().value("ui/theme").toString().toLower();
-    for (const ThemeDefinition& definition : availableThemes())
-        if (definition.id == saved) return saved;
+    // A saved id stays the current id even while its palette is gated out of the menus
+    // (the hidden Nour El Ain themes are menu-gated until unlocked): apply() persisted
+    // it and loaded that palette, so reporting a fallback here would contradict both.
+    if (!saved.isEmpty() && lookupTheme(saved)) return saved;
     return preferences().value("ui/dark", true).toBool() ? QStringLiteral("gruvbox-dark")
                                                               : QStringLiteral("gruvbox-light");
 }
