@@ -12,10 +12,9 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 ## 3. README and GitHub project landing page
 
 - [ ] Have a native speaker proofread the Arabic README; keep project naming, links, and release details current.
-- [ ] Update the GitHub repository description, topics, About links, and release links.
-- [ ] Suggested description: “Free, offline optics lab and study companion for PHY104 — 12 interactive experiments, a 62-formula solver, notes with LaTeX, PDF/Excel export, English and Arabic RTL. C++20 + Qt 6.”
-- [ ] Suggested topics: `physics`, `optics`, `education`, `qt6`, `cpp20`, `arabic`, `rtl`, `physics-simulation`, `desktop-application`.
-- [ ] Repository metadata must be edited by a person in repository settings if the integration continues returning HTTP 403.
+- [ ] Update the GitHub repository description, topics, About links, and release links. This needs a repository admin: an automated `gh repo edit` attempt returned HTTP 403 (“Resource not accessible by integration”). Ready-to-run form:
+  `gh repo edit movdy2/Physics_Optical_Assistant --description "PHY104 Optical Assistant — a free, offline optics lab & study companion (C++20 / Qt 6, Windows & Linux) with interactive wave/geometric-optics experiments, a formula solver and a full Arabic RTL interface." --add-topic qt6 --add-topic cpp20 --add-topic optics --add-topic wave-optics --add-topic interference --add-topic diffraction --add-topic polarization --add-topic simulation`
+- [ ] Suggested topics to complement the existing `cpp-programming`, `physics`, `physics-simulation`: `optics`, `education`, `qt6`, `cpp20`, `arabic`, `rtl`, `desktop-application`.
 
 ## 5. Experiments and scientific validation
 
@@ -29,16 +28,14 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 ### Experiment-specific follow-up from screenshot reviews
 
 #### Thin-Film Interference
-- [ ] Ensure the selected Colours mode, dominant wavelength, reflected spectrum, and swatch agree; resolve the observed 570 nm versus pale-swatch mismatch.
 - [ ] Verify phase reversals at both film boundaries and consistent reflection/transmission phase and energy conventions.
 - [ ] State assumptions, including incidence, coherence, and treatment of multiple internal reflections.
 - [ ] Improve ray, layer, thickness, refractive-index, boundary, and phase-reversal labels.
-- [ ] Improve spectrum axes, wavelength marker, reflectance readout, and swatch size; explain how a dominant wavelength is selected when the spectrum has broad or multiple peaks.
+- [ ] Improve spectrum axes, wavelength marker, reflectance readout, and swatch size.
 - [ ] Ensure Reflection, Transmission, and Colours modes have clear selected states; improve controls/presets/uncertainty layout and action feedback.
 - [ ] Test phase-reversal cases and visible wavelengths/thicknesses; confirm diagram, plot, results, and color agree.
 
 #### Thick Lens & Aberration
-- [ ] Fix the observed mismatch between the “Biconvex · converging” control and “BICONCAVE (DIVERGING)” diagram/result.
 - [ ] Verify lens shape, radius signs, ray diagram, focal length, and convergence status stay synchronized; check thick-lens formulas against known examples.
 - [ ] Define principal-plane references and units; improve lens/ray visibility, labels, zoom/pan, and scale/not-to-scale indication.
 - [ ] Improve graph axes, curve explanation, current-point marker, limits, and live updates.
@@ -46,7 +43,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Test supported lens types and parameter changes; compare against hand-calculated examples.
 
 #### Michelson Interferometry
-- [ ] Check that mirror shift, round-trip path difference, phase, fringe count, intensity, and graph marker use the same reference and sign convention. Investigate the screenshot discrepancy between nonzero mirror shift and a marker near zero.
 - [ ] Clearly distinguish mirror displacement from round-trip optical path change; explain the refractive-index effect.
 - [ ] Improve graph position marker, displacement/intensity readout, axis units/range, and zoom for individual fringes.
 - [ ] Improve beam-splitter, mirrors, compensator, detector, beam-path labels, and detector fringe response; identify schematic/not-to-scale elements.
@@ -54,15 +50,13 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Test positive/negative/zero movement and several wavelengths/refractive indices; compare phase, intensity, and fringe count with independent calculations.
 
 #### Diffraction Grating
-- [ ] Clarify whether the second-wavelength field is off; the screenshot displayed 263 nm beside “0 = off.”
 - [ ] Verify line-density-to-spacing conversion, angular separation, allowed-order count, incidence convention, and consistency between table, diagram, graph, and results.
 - [ ] Explain order capacity `d/λ` and make selected order clear everywhere.
-- [ ] Investigate the duplicate Measurement Uncertainties control; group and clarify right-panel controls and units/ranges.
+- [ ] Group and clarify right-panel controls and units/ranges.
 - [ ] Improve ray fan/angle/order labels and angular-screen distinction; keep graph readable as order count changes.
 - [ ] Test propagation limits, normal/oblique incidence, one/two wavelengths, and invalid inverse-trigonometric domains.
 
 #### Single-Slit Diffraction
-- [ ] Clarify or hide the “Second slit · d” control when it is not relevant to the single-slit model; explain the Envelope tab.
 - [ ] Improve slit/screen/axis/minimum labels and make the central maximum width clear. Ensure scale matches parameters or mark the drawing schematic.
 - [ ] Improve graph angle range/units and mark central maximum and first minima; provide a useful adjustable range for side lobes.
 - [ ] Explain Incident Wave, Intensity Scale, and Geometry Model options; synchronize numeric inputs, sliders, and units.
@@ -123,8 +117,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 ### Experiments controls and polarization
 - [ ] Replace experiment checkbox controls with bars where requested; apply to Total Internal Reflection and other applicable experiments.
 - [ ] Make applicable experiment lines draggable with the mouse.
-- [ ] Include Brewster’s law and Malus’s law in polarization; update Malus’s law to use three polarizers.
-- [ ] Remove the Surface Reflection experiment if still present.
 
 ### Themes
 - [ ] Give each theme its own complete, independent palette; do not derive theme colors from Gruvbox.
