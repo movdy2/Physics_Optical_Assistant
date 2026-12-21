@@ -217,6 +217,7 @@ int main(int argc, char** argv) {
         const QString toolButton = ruleBlock(QStringLiteral("QToolButton"));
         const QString spinnerToolButtons = ruleBlock(QStringLiteral("QWidget#spinnerControls QToolButton"));
         const QString tab = ruleBlock(QStringLiteral("QTabBar::tab"));
+        const QString tabSelected = ruleBlock(QStringLiteral("QTabBar::tab:selected"));
         const QString foldout = ruleBlock(QStringLiteral("QToolButton[foldoutControl=\"true\"]"));
         const QString formulaList = ruleBlock(QStringLiteral("QListWidget#formulaList"));
         const QString diagnosticError = ruleBlock(QStringLiteral("QLabel#equationParseDiagnostic[hasDiagnosticError=\"true\"]"));
@@ -258,6 +259,12 @@ int main(int argc, char** argv) {
                   segmentedShell.contains(QStringLiteral("border-radius: 10px;")) &&
                   segmentedActive.contains(resolved.accentPrimary.name()),
               "dropdown carets are triangular and mode tabs use a themed segmented selector");
+        // The tint tokens are substituted as rgba(r,g,b,alpha) strings, not hex colour names.
+        const QString accentTintRgba = QStringLiteral("rgba(%1,%2,%3,%4)")
+                                           .arg(resolved.accentPrimaryTint.red())
+                                           .arg(resolved.accentPrimaryTint.green())
+                                           .arg(resolved.accentPrimaryTint.blue())
+                                           .arg(resolved.accentPrimaryTint.alpha());
         check(baseWidget.contains(QStringLiteral("font-size: 13px;")) &&
                   !sheet.contains(QStringLiteral("font-size: 9px;")) &&
                   controlsPanel.contains(QStringLiteral("border-radius: 14px;")) &&
@@ -269,7 +276,7 @@ int main(int argc, char** argv) {
                   sidebarSeparator.contains(resolved.border.name()) &&
                   sidebarRtlSeparator.contains(QStringLiteral("border-left: 1px solid")) &&
                   sidebarRtlSeparator.contains(resolved.border.name()) &&
-                  sidebarCount.contains(resolved.accentPrimaryTint.name()) &&
+                  sidebarCount.contains(accentTintRgba) &&
                   themeSurface.contains(resolved.surface.name()) &&
                   statusBar.contains(QStringLiteral("border-top: 1px solid")) &&
                   statusLeft.contains(resolved.surface.name()) &&
@@ -284,7 +291,8 @@ int main(int argc, char** argv) {
                   spinnerToolButtons.contains(QStringLiteral("min-height: 0px;")) &&
                   spinnerToolButtons.contains(QStringLiteral("max-height: 13px;")) &&
                   spinnerToolButtons.contains(QStringLiteral("padding: 0;")) &&
-                  tab.contains(resolved.primaryText.name()) && tab.contains(resolved.accentPrimary.name()) &&
+                  tab.contains(resolved.surface.name()) && tab.contains(resolved.mutedText.name()) &&
+                  tabSelected.contains(resolved.primaryText.name()) && tabSelected.contains(resolved.accentPrimary.name()) &&
                   foldout.contains(QStringLiteral("border: none;")) &&
                   formulaList.contains(QStringLiteral("background: transparent;")) &&
                   diagnosticError.contains(resolved.errorText.name()),
