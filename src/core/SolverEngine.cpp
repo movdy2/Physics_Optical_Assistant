@@ -75,6 +75,15 @@ std::string SolverEngine::prepareInput(const std::string& text, const std::strin
     return t;
 }
 
+bool SolverEngine::isValidInputValue(const std::string& text, const std::string& unit) const {
+    if (isBlank(text)) return false;
+    try {
+        return std::isfinite(ExpressionEvaluator::evaluate(prepareInput(text, unit), m_constants));
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 SolveResult SolverEngine::solve(const Formula& formula,
                                 const std::map<std::string, std::string>& inputs,
                                 const std::map<std::string, std::string>& selectedUnits) const {
