@@ -165,7 +165,7 @@ same title, `RegisterView` answer hierarchy, body spacing and full-height surfac
 captions stay inside. Calculations and register contents are unchanged.
 **Pinned by** `experimentPagesShareTheSameControlComponents`,
 `experimentResultsPanelsUseTheFullHeightSharedTemplate`, and the common action-row checks in
-`allTwelveExperimentsShareLayoutAndSendToNotes`. The Qt interaction test has not run in this
+`allElevenExperimentsShareLayoutAndSendToNotes`. The Qt interaction test has not run in this
 environment; validate it on the exact PR revision in CI and review fresh screenshots before sign-off.
 
 ### 9. Cohesive visual system and experiment controls
