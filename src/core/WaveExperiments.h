@@ -100,10 +100,10 @@ double thinFilmReflectance(double thicknessNm, double n, double wavelengthNm);
 double thinFilmReflectance(double thicknessNm, double n0, double n, double n2, double wavelengthNm, double thetaDeg);
 /// Visibility of the interference colours: 1 when the order difference across the visible range is large
 /// (thin films), 0 when many orders overlap and the colours wash out to grey.
-double thinFilmColourVisibility(double thicknessNm, double n);
+double thinFilmColourVisibility(double thicknessNm, double n, double thetaDeg = 0.0);
 /// The film colour; `visibility = 0` returns the neutral grey of a washed-out film.
 FilmColour thinFilmColour(double thicknessNm, double n);
-FilmColour thinFilmColour(double thicknessNm, double n, double n2);
+FilmColour thinFilmColour(double thicknessNm, double n, double n2, double thetaDeg = 0.0);
 /// `orderList` is the second tab: every propagating order with its angle instead of the intensity fan.
 /// `lambda2Nm` is the second wavelength for spectral separation (item 12); when > 0, both λ₁ and λ₂ are shown.
 struct GratingInput   { double linesPerCm = 5000, lambdaNm = 600, lambda2Nm = 0.0, order = 1, slits = 20, incidenceDeg = 0;

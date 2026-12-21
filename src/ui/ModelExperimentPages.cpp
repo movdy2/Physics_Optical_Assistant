@@ -716,16 +716,16 @@ QString MichelsonPage::runDescription() const {
 
 // ============================================================================ thin film
 ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
-    : ModelPage("Thin-Film Interference", "Single film at normal incidence: reflection and transmission", "Thin-Film Interference", ctx, parent) {
+    : ModelPage("Thin-Film Interference", "One film, two boundaries: reflection, transmission and film colours", "Thin-Film Interference", ctx, parent) {
     addTabs({"Reflection", "Transmission", "Colours"});
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Vacuum wavelength · λ", "nm", 600, 2);
-    m_lambda->setToolTip("Vacuum wavelength in nm. Constructive reflection at 2nt = (q + ½)λ (one phase reversal).");
+    m_lambda->setToolTip("Vacuum wavelength in nm. Bright reflection at 2nt·cosθₜ = (q + ½)λ with one net phase reversal, qλ with two; transmission is the complement.");
     m_n = addField(QString::fromLatin1(FieldIds::refractiveIndex), "Film index · n", "", 1.5, 4, false, true, 0.01);
-    m_n->setToolTip("Film refractive index n. Sets optical thickness nt.");
+    m_n->setToolTip("Film refractive index n. Reflection at the top surface gains a π phase shift when n > n₀ = 1 (air side).");
     m_n2 = addField(QString::fromLatin1(FieldIds::filmSubstrateIndex), "Substrate index · n₂", "", 1.5, 4, false, true, 0.01);
-    m_n2->setToolTip("Substrate index n₂. n > n₂ gives one phase reversal at top only.");
+    m_n2->setToolTip("Substrate index n₂. The bottom reflection gains a π shift when n₂ > n; with n₂ < n there is no bottom reversal.");
     m_t = addField(QString::fromLatin1(FieldIds::thickness), "Film thickness · t", "nm", 100, 2, false, true, 5);
-    m_t->setToolTip("Physical film thickness in nm. Optical path difference = 2nt.");
+    m_t->setToolTip("Physical film thickness in nm. Round-trip optical path difference = 2nt·cosθₜ.");
     m_theta = addField(QString::fromLatin1(FieldIds::filmIncidenceAngle), "Incidence angle · θ", "°", 0.0, 2, false, true, 1);
     m_theta->setToolTip("Angle of incidence in degrees. 0° = normal incidence.");
     // Same foldout the Refraction / Lenses / Prisms / Wave / Newton pages use, so the σ inputs sit in
@@ -739,11 +739,11 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
                                                 {"σ(t)", m_sigmaT}, {"σ(θ)", m_sigmaTheta}}));
     // After the call: uncertaintyInputs() puts a generic tooltip on every field, so a specific one has to
     // be written over it (the Refraction / Lenses / Prisms / Wave pages do the same).
-    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
-    m_sigmaN->setToolTip("Standard uncertainty (1σ) on the film index. Enter 0 to treat as exact.");
-    m_sigmaN2->setToolTip("Standard uncertainty (1σ) on the substrate index. Enter 0 to treat as exact.");
-    m_sigmaT->setToolTip("Standard uncertainty (1σ) on film thickness. Enter 0 to treat as exact.");
-    m_sigmaTheta->setToolTip("Standard uncertainty (1σ) on the incidence angle, in degrees. Enter 0 to treat as exact.");
+    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on λ (nm). It propagates into R (and T = 1 − R). Enter 0 to treat it as exact.");
+    m_sigmaN->setToolTip("Standard uncertainty (1σ) on the film index n. It propagates into R through the optical thickness (and the π-reversal branch). Enter 0 to treat it as exact.");
+    m_sigmaN2->setToolTip("Standard uncertainty (1σ) on the substrate index n₂. R depends on n₂ only through which side of n it falls on, so this is usually ~0 unless n₂ ≈ n. Enter 0 to treat it as exact.");
+    m_sigmaT->setToolTip("Standard uncertainty (1σ) on film thickness t (nm). The path difference is uncertain by 2n·cosθₜ·σ(t). Enter 0 to treat it as exact.");
+    m_sigmaTheta->setToolTip("Standard uncertainty (1σ) on the incidence angle θ (°). It shifts R through cosθₜ; no effect at normal incidence. Enter 0 to treat it as exact.");
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
@@ -771,22 +771,25 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_presetSoap = makePreset("Soap · n=1.333", 600.0, 1.333, 1.333, 100.0, 0);
     m_presetOil = makePreset("Oil · n=1.500", 600.0, 1.500, 1.500, 100.0, 0);
     m_presetTransmission = makePreset("Transmission", 600.0, 1.500, 1.500, 100.0, 1);
+    m_presetSoapColours = makePreset("Soap colours", 600.0, 1.333, 1.000, 300.0, 2);
+    m_presetOilColours = makePreset("Oil colours", 600.0, 1.500, 1.520, 200.0, 2);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_swatch = new QLabel;
     m_swatch->setObjectName("colourSwatch");
-    m_swatch->setFixedHeight(34);
+    m_swatch->setFixedHeight(48);
     m_swatch->setVisible(false);
     m_fieldLayout->addWidget(m_swatch);
     m_canvas = new ThinFilmCanvas;
-    build("Film layers / two reflected rays", m_canvas, "Reflected intensity vs thickness", "Reflection: one phase reversal, bright at 2nt = (q + ½)λ. Transmission: no net reversal, bright at 2nt = qλ. Colours: the whole visible band at once.");
+    build("Film layers / two reflected rays", m_canvas, "Reflected intensity vs thickness", "Bright reflection at 2nt·cosθₜ = (q + ½)λ with one net π reversal (qλ with two); transmission is the complement. Colours integrates the whole visible band.");
     auto* thinFilmHelpBtn = helpButton(this, "How to use — Thin-Film Interference",
         "<h3>Thin-Film Interference</h3>"
         "<p><b>λ:</b> vacuum wavelength in nm.</p>"
-        "<p><b>n:</b> film index; <b>n₂:</b> substrate index. n > n₂ gives one phase reversal at the top surface only.</p>"
-        "<p><b>t:</b> film thickness. Optical path difference = 2nt.</p>"
-        "<p><b>θ:</b> incidence angle; 0° = normal.</p>"
-        "<p>Reflection: bright at 2nt = (q + ½)λ. Transmission: bright at 2nt = qλ.</p>"
-        "<p>Presets for soap/oil films and transmission view.</p>");
+        "<p><b>n:</b> film index; <b>n₂:</b> substrate index. Each boundary reverses the phase (π) only when the wave reflects toward a higher index.</p>"
+        "<p><b>t:</b> film thickness. Round-trip optical path difference = 2nt·cosθₜ, with θₜ the refracted angle inside the film.</p>"
+        "<p><b>θ:</b> incidence angle in air; 0° = normal.</p>"
+        "<p><b>Phase reversals:</b> reflecting from a higher index adds π. Top surface: π when n > n₀ = 1. Bottom surface: π when n₂ > n. One net reversal → bright reflection at 2nt·cosθₜ = (q + ½)λ; two (or none) → qλ. Transmission is the complement, T = 1 − R, so its bright condition swaps.</p>"
+        "<p><b>Assumptions:</b> equal-amplitude two-beam interference — multiple internal reflections are neglected and the film does not absorb. The Colours swatch integrates R(λ) over 400–700 nm at the chosen angle.</p>"
+        "<p>Presets for soap/oil films, transmission and colour views. On the Colours tab, λ only marks a point on the spectrum; n, n₂, t and θ decide the swatch.</p>");
     m_diagram->addHeaderWidget(thinFilmHelpBtn);
     reset();
 }
@@ -803,7 +806,7 @@ ModelReport ThinFilmPage::compute(const ReportContext& ctx) {
 
 QString ThinFilmPage::colourSwatch() {
     if (m_tabs->current() != 2) return QString();                    // the swatch only exists on the Colours tab
-    const FilmColour c = thinFilmColour(m_t->value(), m_n->value(), m_n2->value());
+    const FilmColour c = thinFilmColour(m_t->value(), m_n->value(), m_n2->value(), m_theta->value());
     return QString::fromStdString(c.hex);
 }
 void ThinFilmPage::updateCanvas() {
@@ -820,9 +823,10 @@ void ThinFilmPage::updateCanvas() {
         const bool colours = tab == 2;
         m_swatch->setVisible(colours);
         if (colours) {
-            const FilmColour c = thinFilmColour(in.thicknessNm, in.n, in.n2);
+            const FilmColour c = thinFilmColour(in.thicknessNm, in.n, in.n2, in.thetaDeg);
             m_swatch->setStyleSheet(QString("background: %1; border: 1px solid #00000055; border-radius: 4px;").arg(QString::fromStdString(c.hex)));
             m_swatch->setToolTip(c.hueNm > 0 ? QString("%1 nm dominant").arg(c.hueNm, 0, 'f', 0) : QString("neutral grey"));
+            m_swatch->setAccessibleName(c.hueNm > 0 ? QString::fromStdString(c.dominantName) : QString("neutral grey"));
         }
     }
 }
