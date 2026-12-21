@@ -6150,7 +6150,12 @@ private slots:
         // whole list reaches the PR page instead of being truncated inside one combined annotation.
         // QVERIFY2 returns from the enclosing function on failure, so the check runs inside a
         // lambda: the return leaves the lambda and the loop still reports every label.
-        const auto reportLabel = [](const QString& text) { QVERIFY2(false, qPrintable(text)); };
+        const auto reportLabel = [](const QString& text) {
+            // Keep the label on one log line: the workflow annotates whole lines only.
+            const QString oneLine = QString(text).replace(QLatin1Char('\n'), QStringLiteral("\\n"))
+                                                 .replace(QLatin1Char('\r'), QStringLiteral("\\r"));
+            QVERIFY2(false, qPrintable(oneLine));
+        };
         for (const QString& text : added) reportLabel(text);
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
                      "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
