@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IT Management System</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>University IT Management System</h1>
+        <p class="sub">Simulation runner</p>
+
+        <div class="panel">
+            <h2>Input</h2>
+            <div class="tabs">
+                <button class="tab active" onclick="switchTab('form')">Form</button>
+                <button class="tab" onclick="switchTab('raw')">Raw text</button>
+            </div>
+
+            <!-- FORM TAB -->
+            <div id="tab-form">
+                <fieldset>
+                    <legend>Locations</legend>
+                    <p class="hint">Space-separated location codes. Each one gets an ID starting from 1.</p>
+                    <label for="loc_codes">Codes</label>
+                    <input type="text" id="loc_codes" value="CSAI LAB1 ADMIN">
+                </fieldset>
+
+                <fieldset>
+                    <legend>Problem configs</legend>
+                    <p class="hint">Each config has a category (B = basic, H = heavy) and a service duration in minutes. Config 1 is the first row, config 2 is the second, etc.</p>
+                    <div id="pc-list">
+                        <div class="row">
+                            <label>Category</label>
+                            <select name="pc_cat"><option value="B">B</option><option value="H">H</option></select>
+                            <label>Duration (min)</label>
+                            <input type="number" name="pc_dur" value="3" min="1">
+                            <button type="button" class="btn-x" onclick="this.parentElement.remove()">x</button>
+                        </div>
+                        <div class="row">
+                            <label>Category</label>
+                            <select name="pc_cat"><option value="B">B</option><option value="H" selected>H</option></select>
+                            <label>Duration (min)</label>
+                            <input type="number" name="pc_dur" value="4" min="1">
+                            <button type="button" class="btn-x" onclick="this.parentElement.remove()">x</button>
+                        </div>
+                        <div class="row">
+                            <label>Category</label>
+                            <select name="pc_cat"><option value="B">B</option><option value="H" selected>H</option></select>
+                            <label>Duration (min)</label>
+                            <input type="number" name="pc_dur" value="5" min="1">
+                            <button type="button" class="btn-x" onclick="this.parentElement.remove()">x</button>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-add" onclick="addPC()">Add config</button>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Technicians</legend>
+                    <p class="hint">Specialists (ST) handle SR and can back up UR. General technicians (GT) handle NR and UR.</p>
+                    <div class="row">
+                        <label>Specialists (ST)</label>
+                        <input type="number" id="st_count" value="1" min="0">
+                        <label>General (GT)</label>
+                        <input type="number" id="gt_count" value="2" min="0">
+                    </div>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Requests</legend>
+                    <p class="hint">Each row is a ticket. NR = normal, SR = scheduled, UR = urgent (has a priority). QT = queue time (minute it arrives), RID = unique request ID, LID = location ID, PC = problem config number.</p>
+                    <table id="req-table">
+                        <thead>
+                            <tr>
+                                <th>Type</th>
+                                <th title="Queue time - minute the request arrives">QT</th>
+                                <th title="Request ID - unique number for this ticket">RID</th>
+                                <th title="Location ID - which location (1-based)">LID</th>
+                                <th title="Problem config number (1-based)">PC</th>
+                                <th title="Priority - only for UR requests">PR</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="req-body">
+                            <tr>
+                                <td><select name="r_type" onchange="togglePR(this)"><option value="NR">NR</option><option value="SR">SR</option><option value="UR">UR</option></select></td>
+                                <td><input type="number" name="r_qt" value="1" min="1"></td>
+                                <td><input type="number" name="r_rid" value="1" min="1"></td>
+                                <td><input type="number" name="r_lid" value="1" min="1"></td>
+                                <td><input type="number" name="r_pc" value="1" min="1"></td>
+                                <td><input type="number" name="r_pr" value="0" min="0" disabled></td>
+                                <td><button type="button" class="btn-x" onclick="this.closest('tr').remove()">x</button></td>
+                            </tr>
+                            <tr>
+                                <td><select name="r_type" onchange="togglePR(this)"><option value="NR">NR</option><option value="SR" selected>SR</option><option value="UR">UR</option></select></td>
+                                <td><input type="number" name="r_qt" value="1" min="1"></td>
+                                <td><input type="number" name="r_rid" value="2" min="1"></td>
+                                <td><input type="number" name="r_lid" value="2" min="1"></td>
+                                <td><input type="number" name="r_pc" value="3" min="1"></td>
+                                <td><input type="number" name="r_pr" value="0" min="0" disabled></td>
+                                <td><button type="button" class="btn-x" onclick="this.closest('tr').remove()">x</button></td>
+                            </tr>
+                            <tr>
+                                <td><select name="r_type" onchange="togglePR(this)"><option value="NR">NR</option><option value="SR">SR</option><option value="UR" selected>UR</option></select></td>
+                                <td><input type="number" name="r_qt" value="1" min="1"></td>
+                                <td><input type="number" name="r_rid" value="3" min="1"></td>
+                                <td><input type="number" name="r_lid" value="3" min="1"></td>
+                                <td><input type="number" name="r_pc" value="1" min="1"></td>
+                                <td><input type="number" name="r_pr" value="9" min="0"></td>
+                                <td><button type="button" class="btn-x" onclick="this.closest('tr').remove()">x</button></td>
+                            </tr>
+                            <tr>
+                                <td><select name="r_type" onchange="togglePR(this)"><option value="NR" selected>NR</option><option value="SR">SR</option><option value="UR">UR</option></select></td>
+                                <td><input type="number" name="r_qt" value="2" min="1"></td>
+                                <td><input type="number" name="r_rid" value="4" min="1"></td>
+                                <td><input type="number" name="r_lid" value="2" min="1"></td>
+                                <td><input type="number" name="r_pc" value="1" min="1"></td>
+                                <td><input type="number" name="r_pr" value="0" min="0" disabled></td>
+                                <td><button type="button" class="btn-x" onclick="this.closest('tr').remove()">x</button></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <button type="button" class="btn-add" onclick="addReq()">Add request</button>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Cancellations</legend>
+                    <p class="hint">Each row cancels a ticket. CT = the minute the cancellation happens, RID = the request ID to cancel. Only NR tickets can be cancelled.</p>
+                    <div id="cancel-list">
+                        <div class="row">
+                            <label>CT (minute)</label>
+                            <input type="number" name="c_ct" value="3" min="1">
+                            <label>RID to cancel</label>
+                            <input type="number" name="c_rid" value="4" min="1">
+                            <button type="button" class="btn-x" onclick="this.parentElement.remove()">x</button>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-add" onclick="addCancel()">Add cancellation</button>
+                </fieldset>
+            </div>
+
+            <!-- RAW TAB -->
+            <div id="tab-raw" style="display:none;">
+                <textarea id="raw_input" rows="14">{{ sample_input }}</textarea>
+            </div>
+
+            <div class="actions">
+                <select id="mode">
+                    <option value="interactive">Interactive (step by step)</option>
+                    <option value="silent">Silent (direct output)</option>
+                </select>
+                <button onclick="loadSample()">Load sample</button>
+                <button class="primary" id="btn-run" onclick="runSimulation()">Run</button>
+            </div>
+        </div>
+
+        <div class="panel" id="results" style="display:none;">
+            <h2>Results</h2>
+            <div id="error" style="display:none;" class="error"></div>
+            <div id="loading" style="display:none;">Running...</div>
+            <div id="output" style="display:none;">
+                <h3>Statistics</h3>
+                <div id="stats"></div>
+                <h3>Timeline</h3>
+                <div id="timeline"></div>
+                <h3>Completed tickets</h3>
+                <table id="results-table">
+                    <thead><tr><th>FT</th><th>RID</th><th>QT</th><th>WT</th><th>ST</th><th>AT</th><th>TID</th><th>LID</th></tr></thead>
+                    <tbody id="results-tbody"></tbody>
+                </table>
+                <h3>Raw output</h3>
+                <pre id="raw-out"></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        var activeTab = 'form';
+
+        function switchTab(t) {
+            activeTab = t;
+            document.getElementById('tab-form').style.display = t === 'form' ? 'block' : 'none';
+            document.getElementById('tab-raw').style.display = t === 'raw' ? 'block' : 'none';
+            document.querySelectorAll('.tab').forEach(function(el, i) {
+                el.classList.toggle('active', (i === 0 && t === 'form') || (i === 1 && t === 'raw'));
+            });
+        }
+
+        function togglePR(sel) {
+            var pr = sel.closest('tr').querySelector('[name="r_pr"]');
+            pr.disabled = sel.value !== 'UR';
+            if (sel.value !== 'UR') pr.value = '0';
+        }
+
+        function addPC() {
+            var d = document.createElement('div');
+            d.className = 'row';
+            d.innerHTML = '<label>Category</label><select name="pc_cat"><option value="B">B</option><option value="H">H</option></select><label>Duration (min)</label><input type="number" name="pc_dur" value="3" min="1"><button type="button" class="btn-x" onclick="this.parentElement.remove()">x</button>';
+            document.getElementById('pc-list').appendChild(d);
+        }
+
+        function addReq() {
+            var n = document.getElementById('req-body').children.length + 1;
+            var tr = document.createElement('tr');
+            tr.innerHTML = '<td><select name="r_type" onchange="togglePR(this)"><option value="NR">NR</option><option value="SR">SR</option><option value="UR">UR</option></select></td><td><input type="number" name="r_qt" value="1" min="1"></td><td><input type="number" name="r_rid" value="'+n+'" min="1"></td><td><input type="number" name="r_lid" value="1" min="1"></td><td><input type="number" name="r_pc" value="1" min="1"></td><td><input type="number" name="r_pr" value="0" min="0" disabled></td><td><button type="button" class="btn-x" onclick="this.closest(\'tr\').remove()">x</button></td>';
+            document.getElementById('req-body').appendChild(tr);
+        }
+
+        function addCancel() {
+            var d = document.createElement('div');
+            d.className = 'row';
+            d.innerHTML = '<label>CT (minute)</label><input type="number" name="c_ct" value="1" min="1"><label>RID to cancel</label><input type="number" name="c_rid" value="1" min="1"><button type="button" class="btn-x" onclick="this.parentElement.remove()">x</button>';
+            document.getElementById('cancel-list').appendChild(d);
+        }
+
+        function buildInputFromForm() {
+            var lines = [];
+            var codes = document.getElementById('loc_codes').value.trim().split(/\s+/);
+            lines.push(codes.length);
+            lines.push(codes.join(' '));
+
+            var pcRows = document.querySelectorAll('#pc-list .row');
+            lines.push(pcRows.length);
+            pcRows.forEach(function(r) {
+                lines.push(r.querySelector('[name="pc_cat"]').value + ' ' + r.querySelector('[name="pc_dur"]').value);
+            });
+
+            lines.push(document.getElementById('st_count').value + ' ' + document.getElementById('gt_count').value);
+
+            var reqRows = document.querySelectorAll('#req-body tr');
+            lines.push(reqRows.length);
+            reqRows.forEach(function(r) {
+                var type = r.querySelector('[name="r_type"]').value;
+                var s = type + ' ' + r.querySelector('[name="r_qt"]').value + ' ' + r.querySelector('[name="r_rid"]').value + ' ' + r.querySelector('[name="r_lid"]').value + ' ' + r.querySelector('[name="r_pc"]').value;
+                if (type === 'UR') s += ' ' + r.querySelector('[name="r_pr"]').value;
+                lines.push(s);
+            });
+
+            var cancelRows = document.querySelectorAll('#cancel-list .row');
+            lines.push(cancelRows.length);
+            cancelRows.forEach(function(r) {
+                lines.push(r.querySelector('[name="c_ct"]').value + ' ' + r.querySelector('[name="c_rid"]').value);
+            });
+
+            return lines.join('\n') + '\n';
+        }
+
+        function loadSample() {
+            fetch('/sample').then(function(r){ return r.json(); }).then(function(d) {
+                document.getElementById('raw_input').value = d.input;
+                switchTab('raw');
+            });
+        }
+
+        function runSimulation() {
+            var btn = document.getElementById('btn-run');
+            var results = document.getElementById('results');
+            var loading = document.getElementById('loading');
+            var error = document.getElementById('error');
+            var output = document.getElementById('output');
+
+            results.style.display = 'block';
+            loading.style.display = 'block';
+            error.style.display = 'none';
+            output.style.display = 'none';
+            btn.disabled = true;
+
+            var inputText = activeTab === 'raw' ? document.getElementById('raw_input').value : buildInputFromForm();
+
+            fetch('/run', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ input_text: inputText, mode: document.getElementById('mode').value })
+            })
+            .then(function(r){ return r.json(); })
+            .then(function(data) {
+                loading.style.display = 'none';
+                btn.disabled = false;
+                if (data.error) { error.textContent = data.error; error.style.display = 'block'; return; }
+                output.style.display = 'block';
+                render(data);
+            })
+            .catch(function(err) {
+                loading.style.display = 'none';
+                btn.disabled = false;
+                error.textContent = 'Error: ' + err.message;
+                error.style.display = 'block';
+            });
+        }
+
+        function render(data) {
+            var stats = document.getElementById('stats');
+            stats.innerHTML = '';
+            if (data.stats) {
+                var dl = document.createElement('dl');
+                for (var k in data.stats) {
+                    var dt = document.createElement('dt'); dt.textContent = k;
+                    var dd = document.createElement('dd'); dd.textContent = data.stats[k];
+                    dl.appendChild(dt); dl.appendChild(dd);
+                }
+                stats.appendChild(dl);
+            }
+
+            var timeline = document.getElementById('timeline');
+            timeline.innerHTML = '';
+            if (data.minutes && data.minutes.length) {
+                data.minutes.forEach(function(m) {
+                    var div = document.createElement('div');
+                    div.className = 'minute';
+                    div.innerHTML = '<strong>Minute ' + m.minute + '</strong><ul>' +
+                        '<li>Waiting UR: ' + (m.waiting_ur || 'none') + '</li>' +
+                        '<li>Waiting SR: ' + (m.waiting_sr || 'none') + '</li>' +
+                        '<li>Waiting NR: ' + (m.waiting_nr || 'none') + '</li>' +
+                        '<li>Available: ' + (m.available || '-') + '</li>' +
+                        '<li>Working: ' + (m.working || 'none') + '</li>' +
+                        '<li>Completed: ' + (m.completed || 'none') + '</li></ul>';
+                    timeline.appendChild(div);
+                });
+            }
+
+            var tbody = document.getElementById('results-tbody');
+            tbody.innerHTML = '';
+            if (data.table && data.table.length) {
+                data.table.forEach(function(r) {
+                    var tr = document.createElement('tr');
+                    tr.innerHTML = '<td>'+r.ft+'</td><td>'+r.rid+'</td><td>'+r.qt+'</td><td>'+r.wt+'</td><td>'+r.st+'</td><td>'+r.at+'</td><td>'+r.tid+'</td><td>'+r.lid+'</td>';
+                    tbody.appendChild(tr);
+                });
+            }
+
+            document.getElementById('raw-out').textContent = data.output || '';
+        }
+
+        document.querySelectorAll('[name="r_type"]').forEach(togglePR);
+    </script>
+</body>
+</html>

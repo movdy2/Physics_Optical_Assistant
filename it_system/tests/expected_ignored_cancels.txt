@@ -1,0 +1,16 @@
+FT RID QT WT ST AT TID LID
+3   2   1  0  1  1  2   1
+5   1   1  0  1  1  1   1
+
+Requests: 2 [NR: 0, SR: 1, UR: 1]
+Completed: 2 [NR: 0, SR: 1, UR: 1]
+Cancelled: 0
+Locations: 1
+Technicians: 2 [Specialist: 1, General: 1]
+Average waiting time: 0.00
+Average resolution time: 3.00
+Average busy time: 3.00
+Simulation time: 5
+Average utilisation: 60.00%
+
+Individual busy times: technician 1 = 4; technician 2 = 2. Total = 6 minutes.
