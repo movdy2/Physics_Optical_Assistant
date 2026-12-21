@@ -1256,6 +1256,7 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double thick = std::clamp(m_in.thicknessNm / 400.0, 0.12, 1.0) * 90;
     const double filmBot = filmTop + thick;
     const bool transmission = m_in.transmission;
+    const bool colours = m_in.colours;
     const bool topRev = m_in.n > 1.0;
     const bool botRev = m_in.n2 > m_in.n;
     const bool oneReversal = topRev != botRev;
@@ -1263,33 +1264,97 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double sinThetaT = std::sin(std::fabs(m_in.thetaDeg) * kDeg) / m_in.n;
     const double cosThetaT = std::sqrt(std::max(0.0, 1.0 - sinThetaT * sinThetaT));
     const double opd = 2.0 * m_in.n * m_in.thicknessNm * cosThetaT;
+    const auto reflectance = [&](double wavelength) {
+        return oneReversal ? std::pow(std::sin(std::numbers::pi * opd / wavelength), 2)
+                           : std::pow(std::cos(std::numbers::pi * opd / wavelength), 2);
+    };
 
     const bool oblique = std::fabs(m_in.thetaDeg) > 0.5;
     // The beam is the chosen wavelength; the film and substrate stay neutral so the light reads as light.
+    // In Colours mode the film instead carries the integrated swatch colour and the beam is white light.
     const QColor beam = spectralInk(m_in.lambdaNm);
-    text(p, QPointF(14, a.top() + 18), QString(oblique ? "OBLIQUE INCIDENCE" : "NORMAL INCIDENCE") +
-                                (transmission ? " · TRANSMITTED BEAM" : " · SINGLE FILM"), t.amber, 10);
+    const FilmColour fc = colours ? thinFilmColour(m_in.thicknessNm, m_in.n, m_in.n2, m_in.thetaDeg) : FilmColour{};
+    const QColor swatch = colours ? QColor(QString::fromStdString(fc.hex)) : QColor();
+    text(p, QPointF(14, a.top() + 18), QString(colours ? "FILM COLOUR · WHITE LIGHT" : oblique ? "OBLIQUE INCIDENCE" : "NORMAL INCIDENCE") +
+                                    (transmission ? " · TRANSMITTED BEAM" : colours ? "" : " · SINGLE FILM"), t.amber, 10);
     QColor film = t.blue; film.setAlpha(60);
+    if (colours) { film = swatch; film.setAlpha(235); }
     QColor sub = t.sage; sub.setAlpha(40);
     p.setPen(Qt::NoPen);
     p.setBrush(film); p.drawRect(QRectF(left, filmTop, right - left, thick));
     p.setBrush(sub); p.drawRect(QRectF(left, filmBot, right - left, a.bottom() - filmBot - 70));
     p.setPen(QPen(t.sage, 1.5)); p.drawLine(QPointF(left, filmTop), QPointF(right, filmTop)); p.drawLine(QPointF(left, filmBot), QPointF(right, filmBot));
     text(p, QPointF(left + 6, filmTop - 12), "Air · n₀ = 1.0000", t.muted, 10);
-    text(p, QPointF(left + 6, filmTop + thick / 2), QString(" ") + num(m_in.n), t.text, 10);
-    text(p, QPointF(left + 6, filmBot + 16), QString(" ") + num(m_in.n2), t.muted, 10);
+    text(p, QPointF(left + 6, filmTop + thick / 2), QString("Film · n = ") + num(m_in.n, 4), t.text, 10);
+    text(p, QPointF(left + 6, filmBot + 16), QString("Substrate · n₂ = ") + num(m_in.n2, 4), t.muted, 10);
     const double x0 = a.center().x() - 20;
     const double dy = oblique ? 24.0 : 0.0;
     const double dx = oblique ? 40.0 : 60.0;
-    ray(p, QPointF(x0 - dx, a.top() + 54 - dy), QPointF(x0, filmTop), beam, 1.8);                   // incident ray
     if (oblique) {
-        text(p, QPointF(x0 - dx - 40, a.top() + 44), QString(" ") + num(m_in.thetaDeg, 1) + "°", t.muted, 9);
+        p.setPen(QPen(t.dim, 1, Qt::DashLine));
+        p.drawLine(QPointF(x0, a.top() + 40), QPointF(x0, filmBot + 4));   // surface normal θ is measured from
+        text(p, QPointF(x0 - dx - 40, a.top() + 44), QString("θ = ") + num(m_in.thetaDeg, 1) + "°", t.muted, 9);
     }
+    // A π badge sits on each boundary where the reflected wave reverses (reflection off a higher index).
+    if (!colours) {
+        if (topRev) text(p, QPointF(x0 - 14, filmTop - 10), "π", t.amber, 11, Qt::AlignRight, true);
+        if (botRev) text(p, QPointF(x0 + 22, filmBot + 12), "π", t.amber, 11, Qt::AlignLeft, true);
+    }
+    if (colours) {
+        ray(p, QPointF(x0 - dx, a.top() + 54 - dy), QPointF(x0, filmTop), t.text, 1.8);   // white incident light
+        text(p, QPointF(x0 - dx, a.top() + 54 - dy + 16), "white light", t.muted, 9);
+        ray(p, QPointF(x0, filmTop), QPointF(x0 + dx, a.top() + 54 + dy), swatch, 2.2);    // reflected film colour
+        text(p, QPointF(a.right() - 12, a.top() + 54 + dy), "reflected light", t.text, 10, Qt::AlignRight);
+        if (a.width() > 380.0) {
+            const QRectF box(a.right() - 108, a.top() + 34, 96, 34);
+            p.setPen(QPen(t.border, 1));
+            p.setBrush(swatch);
+            p.drawRoundedRect(box, 4, 4);
+            text(p, QPointF(box.center().x(), box.bottom() + 14), "film colour", t.muted, 8, Qt::AlignHCenter);
+        }
+        // Reflected spectrum: every visible wavelength, bright where R(λ) is high, with the chosen λ marked.
+        const QRectF strip(left, a.bottom() - 118, right - left, 18);
+        const int stripSteps = 240;
+        for (int i = 0; i < stripSteps; ++i) {
+            const double w = 400.0 + 300.0 * i / (stripSteps - 1);
+            QColor band = spectralInk(w);
+            band.setAlpha(static_cast<int>(35 + 220 * reflectance(w)));
+            p.setPen(QPen(band, strip.width() / stripSteps + 0.5));
+            const double x = strip.left() + strip.width() * i / (stripSteps - 1);
+            p.drawLine(QPointF(x, strip.top()), QPointF(x, strip.bottom()));
+        }
+        p.setPen(QPen(t.border, 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(strip);
+        text(p, QPointF(strip.left(), strip.bottom() + 13), "400", t.muted, 8);
+        text(p, QPointF(strip.left() + strip.width() * 1.0 / 3.0, strip.bottom() + 13), "500", t.muted, 8, Qt::AlignHCenter);
+        text(p, QPointF(strip.left() + strip.width() * 2.0 / 3.0, strip.bottom() + 13), "600", t.muted, 8, Qt::AlignHCenter);
+        text(p, QPointF(strip.right(), strip.bottom() + 13), "700 nm", t.muted, 8, Qt::AlignRight);
+        text(p, QPointF(strip.left(), strip.top() - 16), "reflected spectrum R(λ)", t.muted, 9);
+        if (m_in.lambdaNm >= 400.0 && m_in.lambdaNm <= 700.0) {
+            const double mx = strip.left() + strip.width() * (m_in.lambdaNm - 400.0) / 300.0;
+            p.setPen(QPen(t.text, 1.5));
+            p.drawLine(QPointF(mx, strip.top() - 4), QPointF(mx, strip.bottom() + 4));
+            text(p, QPointF(mx, strip.top() - 16), "your λ", t.text, 9, Qt::AlignHCenter);
+        }
+        text(p, QPointF(14, a.bottom() - 46), QString("OPD = 2nt·cosθₜ = ") + num(opd) + " nm", t.muted, 10);
+        if (m_in.lambdaNm >= 400.0 && m_in.lambdaNm <= 700.0)
+            text(p, QPointF(14, a.bottom() - 30), QString("R(your λ) = ") + num(reflectance(m_in.lambdaNm), 4) + " at " + num(m_in.lambdaNm) + " nm", t.muted, 10);
+        else
+            text(p, QPointF(14, a.bottom() - 30), "your λ is outside the visible 400–700 nm band", t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 14),
+             fc.hueNm > 0 ? QString("Strongest: ") + QString::fromStdString(fc.dominantName)
+                          : QString("No dominant wavelength — pale/grey film"), t.muted, 10);
+        return;
+    }
+    ray(p, QPointF(x0 - dx, a.top() + 54 - dy), QPointF(x0, filmTop), beam, 1.8);                   // incident ray
+    text(p, QPointF(x0 - dx, a.top() + 54 - dy + 16), "incident", t.muted, 9);
     if (transmission) {
         ray(p, QPointF(x0, filmTop), QPointF(x0 + 20, filmBot), beam, 1.3);                     // T1 through the film
         ray(p, QPointF(x0 + 20, filmBot), QPointF(x0 + 34, a.bottom() - 80), beam, 1.8);         // T2 down through the substrate
-        text(p, QPointF(x0 + 38, a.bottom() - 80), QString(" ") + QString(oneReversal ? "one reversal" : "no net reversal"), beam, 10);
+        text(p, QPointF(x0 + 38, a.bottom() - 80), "T = 1 − R", beam, 10);
         ray(p, QPointF(x0 + 20, filmBot), QPointF(x0 + 6, filmTop), t.dim, 1.1, -1, Qt::DashLine);   // weak internal bounce
+        text(p, QPointF(x0 + 24, filmBot - 8), "higher-order bounces neglected", t.dim, 8);
     } else {
         ray(p, QPointF(x0, filmTop), QPointF(x0 + dx, a.top() + 54 + dy), beam, 1.6);                // R1: reflected at top
         text(p, QPointF(a.right() - 12, a.top() + 54 + dy),
@@ -1301,16 +1366,15 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
              QString("R2 · ") + (botRev ? "reversal" : "no reversal"), beam, 10, Qt::AlignRight);
     }
     p.setPen(QPen(t.text, 1)); p.drawLine(QPointF(right - 24, filmTop), QPointF(right - 24, filmBot));
-    text(p, QPointF(right - 30, filmTop + thick / 2), QString(" ") + num(m_in.thicknessNm) + " nm", t.text, 10, Qt::AlignRight);
-    text(p, QPointF(14, a.bottom() - 46), QString(" ") + num(opd) + " nm", t.muted, 10);
+    text(p, QPointF(right - 30, filmTop + thick / 2), QString("t = ") + num(m_in.thicknessNm) + " nm", t.text, 10, Qt::AlignRight);
+    text(p, QPointF(14, a.bottom() - 46), QString("OPD = 2nt·cosθₜ = ") + num(opd) + " nm", t.muted, 10);
     if (transmission) {
-        const double trans = 1.0 - (oneReversal ? std::pow(std::sin(std::numbers::pi * opd / m_in.lambdaNm), 2) :
-                                                std::pow(std::cos(std::numbers::pi * opd / m_in.lambdaNm), 2));
-        text(p, QPointF(14, a.bottom() - 30), QString("I_t/I_t,max = ") + (oneReversal ? "sin²" : "cos²") + QString(" ") + num(trans), t.muted, 10);
-        text(p, QPointF(14, a.bottom() - 14), QString(" ") + QString(oneReversal ? "(q + ½)λ" : "qλ"), t.muted, 10);
+        const double trans = 1.0 - reflectance(m_in.lambdaNm);
+        text(p, QPointF(14, a.bottom() - 30), QString("I_t/I_t,max = ") + (oneReversal ? "cos²" : "sin²") + " " + num(trans, 4), t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 14), QString("Bright: 2nt·cosθₜ = ") + QString(oneReversal ? "qλ" : "(q + ½)λ"), t.muted, 10);
     } else {
-        text(p, QPointF(14, a.bottom() - 30), QString(" ") + QString(oneReversal ? "+ π" : "") + QString("(") + (oneReversal ? "sin²" : "cos²") + ")", t.muted, 10);
-        text(p, QPointF(14, a.bottom() - 14), QString(" ") + QString(oneReversal ? "(q + ½)λ" : "qλ"), t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 30), QString("I_r/I_r,max = ") + (oneReversal ? "sin²" : "cos²") + " " + num(reflectance(m_in.lambdaNm), 4), t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 14), QString("Bright: 2nt·cosθₜ = ") + QString(oneReversal ? "(q + ½)λ" : "qλ"), t.muted, 10);
     }
 }
 
