@@ -203,6 +203,10 @@ void BasePage::setResponsiveColumns(bool compact) {
             QWidget* column = m_responsiveTabs->widget(0);
             m_responsiveTabs->removeTab(0);
             column->setParent(m_columnsHost);
+            // Leaving the stacked tab widget hides the page (and addWidget does not undo that), so a
+            // column restored after a compact excursion stayed invisible in the wide layout - along
+            // with its controls and results - until the page was rebuilt.
+            column->show();
         }
         if (m_firstColumnWidth > 0) m_firstColumn->setFixedWidth(m_firstColumnWidth);
         else { m_firstColumn->setMinimumWidth(0); m_firstColumn->setMaximumWidth(QWIDGETSIZE_MAX); }

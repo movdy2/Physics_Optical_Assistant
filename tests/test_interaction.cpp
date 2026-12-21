@@ -29,6 +29,7 @@
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
 #include "ui/SphericalRefractionPage.h"
+#include "ui/SvgDiagramView.h"
 #include "version.h"
 #include "SqliteContent.h"
 #include "data/BundledContent.h"
@@ -3122,6 +3123,11 @@ private slots:
         QCOMPARE(w->markdown(), QString("- first\n- second\n"));
     }
     void editorIsColourCoded() {
+        // Roles, not raw palette hexes: the highlighter paints the theme's derived semantic
+        // inks, whose exact values follow the contrast ladder in ThemeManager. Pinning hex
+        // literals here broke when the palette bases moved (#331 rework).
+        ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
+        const Theme theme = Theme::forId(QStringLiteral("gruvbox-dark"));
         auto* w = workspace();
         w->setMarkdown("# Title\n## Chapter\n### Section\n#### Warning\n- item with $x$\n");
         QApplication::processEvents();
@@ -3131,12 +3137,12 @@ private slots:
             for (const auto& r : formats) if (r.start <= column && column < r.start + r.length) return r.format.foreground().color();
             return QColor();
         };
-        QCOMPARE(colorOf(0), QColor("#d79921"));
-        QCOMPARE(colorOf(1), QColor("#e78a4e"));
-        QCOMPARE(colorOf(2), QColor("#a9b665"));
-        QCOMPARE(colorOf(3), QColor("#ea696c"));
-        QCOMPARE(colorOf(4, 2), QColor("#ebdbb2"));                                  // bullet text
-        QCOMPARE(colorOf(4, 14), QColor("#b8bb26"));                                 // the formula inside the bullet
+        QCOMPARE(colorOf(0), theme.primaryText);                                     // H1
+        QCOMPARE(colorOf(1), theme.amberText);                                       // H2
+        QCOMPARE(colorOf(2), theme.limeText);                                        // H3
+        QCOMPARE(colorOf(3), theme.errorText);                                       // H4
+        QCOMPARE(colorOf(4, 2), theme.text);                                         // bullet text
+        QCOMPARE(colorOf(4, 14), theme.aquaText);                                    // the formula inside the bullet
     }
     void previewShowsHeadingsAndFormulas() {
         auto* w = workspace();
@@ -3639,7 +3645,8 @@ private slots:
         QVERIFY2(m_app->thickLens->elementName() == "Biconvex (converging)", "the element type is wrong");
         auto* thickLensChart = m_app->thickLens->findChild<LineChart*>();
         QVERIFY(thickLensChart);
-        QCOMPARE(thickLensChart->xAxisLabel(), QString("dₒ from V₁ (cm)"));
+        QVERIFY2(thickLensChart->xAxisLabel() == QString("dₒ from V₁ (cm)"),
+                 qPrintable(QStringLiteral("thick-lens chart x label: actual=[%1]").arg(thickLensChart->xAxisLabel())));
         QVERIFY(!thickLensChart->series().isEmpty() && thickLensChart->series().first().line);
         auto* thickLensCanvas = m_app->thickLens->findChild<ThickLensCanvas*>();
         QVERIFY(thickLensCanvas);
@@ -3693,8 +3700,9 @@ private slots:
         QVERIFY(expandVisibleResultDetails(m_app->thickLens) > 0);
         QVERIFY(allLabelTexts(m_app->thickLens).join(" ").contains("+10.0628"));              // red focus at 656 nm
         QVERIFY2(allLabelTexts(m_app->thickLens).contains("Thick element / three colours"), "the spectrum title is missing");
-        QCOMPARE(thickLensChart->xAxisLabel(), QString("Wavelength λ (nm)"));
-        QCOMPARE(thickLensChart->series().size(), 1);
+        QVERIFY2(thickLensChart->xAxisLabel() == QString("Wavelength λ (nm)"),
+                 qPrintable(QStringLiteral("spectrum chart x label: actual=[%1]").arg(thickLensChart->xAxisLabel())));
+        QVERIFY2(thickLensChart->series().size() == 1, qPrintable(QStringLiteral("spectrum series count: actual=%1").arg(thickLensChart->series().size())));
         QVERIFY(thickLensChart->series().first().line && thickLensChart->series().first().points.size() == 61);
         click(modeTab(m_app->thickLens, "Thick lens"));
         click(findControl(m_app->thickLens, "resetParameters"));
@@ -4668,14 +4676,15 @@ private slots:
         QVERIFY(!shiftButton->isChecked());
         QAccessibleInterface* closeAccessible = QAccessible::queryAccessibleInterface(closeButton);
         QVERIFY(closeAccessible);
-        QCOMPARE(closeAccessible->text(QAccessible::Name), LanguageManager::instance().text(QStringLiteral("Close (Esc)")));
+        QVERIFY2(closeAccessible->text(QAccessible::Name) == LanguageManager::instance().text(QStringLiteral("Close (Esc)")),
+                 qPrintable(QStringLiteral("close accessible name: actual=[%1]").arg(closeAccessible->text(QAccessible::Name))));
         lab->source()->setPlainText("");
         QApplication::processEvents();
         click(sciKey(kb, "λ"));                                                       // Greek page is first
-        QCOMPARE(kb->pending(), QString("\\lambda"));
-        QCOMPARE(lab->source()->toPlainText(), QString());                            // nothing is inserted until INSERT
+        QVERIFY2(kb->pending() == QString("\\lambda"), qPrintable(QStringLiteral("pending after lambda key: actual=[%1]").arg(kb->pending())));
+        QVERIFY2(lab->source()->toPlainText().isEmpty(), qPrintable(QStringLiteral("source before INSERT: actual=[%1]").arg(lab->source()->toPlainText())));                            // nothing is inserted until INSERT
         click(findButton(kb, "INSERT / ENTER  ↵"));
-        QCOMPARE(lab->source()->toPlainText(), QString("\\lambda"));
+        QVERIFY2(lab->source()->toPlainText() == QString("\\lambda"), qPrintable(QStringLiteral("source after INSERT: actual=[%1]").arg(lab->source()->toPlainText())));
         QVERIFY(kb->pending().isEmpty());
         QVERIFY2(lab->source()->hasFocus(), "focus must stay in the source editor");
 
@@ -4688,31 +4697,35 @@ private slots:
         QVERIFY(fractionKey->minimumHeight() >= ThemeManager::scaled(30));
         click(sciKey(kb, "√"));
         click(findButton(kb, "INSERT / ENTER  ↵"));
-        QCOMPARE(lab->source()->toPlainText(), QString("\\lambda\\sqrt{}"));
-        QCOMPARE(lab->source()->textCursor().position(), lab->source()->toPlainText().size() - 1);
+        QVERIFY2(lab->source()->toPlainText() == QString("\\lambda\\sqrt{}"), qPrintable(QStringLiteral("source after sqrt INSERT: actual=[%1]").arg(lab->source()->toPlainText())));
+        QVERIFY2(lab->source()->textCursor().position() == lab->source()->toPlainText().size() - 1,
+                 qPrintable(QStringLiteral("caret after sqrt INSERT: pos=%1 size=%2").arg(lab->source()->textCursor().position()).arg(lab->source()->toPlainText().size())));
         QTest::keyClick(lab->source(), 'x');
-        QCOMPARE(lab->source()->toPlainText(), QString("\\lambda\\sqrt{x}"));
+        QVERIFY2(lab->source()->toPlainText() == QString("\\lambda\\sqrt{x}"), qPrintable(QStringLiteral("source after typing x: actual=[%1]").arg(lab->source()->toPlainText())));
         click(sciKey(kb, "/"));                                                       // fraction: caret in the numerator
-        QCOMPARE(kb->pending(), QString("\\frac{}{}"));
+        QVERIFY2(kb->pending() == QString("\\frac{}{}"), qPrintable(QStringLiteral("pending after fraction key: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "AC"));
         QVERIFY2(kb->pending().isEmpty() && lab->source()->toPlainText() == "\\lambda\\sqrt{x}", "AC clears the buffer, not the equation");
 
         click(sciKey(kb, "2"));
         click(sciKey(kb, "xʸ"));
-        QCOMPARE(kb->pending(), QString("2^{}"));
+        QVERIFY2(kb->pending() == QString("2^{}"), qPrintable(QStringLiteral("pending after 2 and superscript key: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "⌫"));                                                   // removes the last pending token
-        QCOMPARE(kb->pending(), QString("2"));
+        QVERIFY2(kb->pending() == QString("2"), qPrintable(QStringLiteral("pending after first backspace: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "⌫"));
         QVERIFY(kb->pending().isEmpty());
         const int before = lab->source()->toPlainText().size();
         click(findButton(kb, "⌫"));                                                   // empty buffer: deletes in the source
-        QCOMPARE(lab->source()->toPlainText().size(), before - 1);
+        QVERIFY2(lab->source()->toPlainText().size() == before - 1,
+                 qPrintable(QStringLiteral("source size after backspace with empty pending: actual=%1 before=%2").arg(lab->source()->toPlainText().size()).arg(before)));
 
         const int pos = lab->source()->textCursor().position();
         click(findButton(kb, "←"));
-        QCOMPARE(lab->source()->textCursor().position(), pos - 1);
+        QVERIFY2(lab->source()->textCursor().position() == pos - 1,
+                 qPrintable(QStringLiteral("caret after left arrow: actual=%1 expected=%2").arg(lab->source()->textCursor().position()).arg(pos - 1)));
         click(findButton(kb, "→"));
-        QCOMPARE(lab->source()->textCursor().position(), pos);
+        QVERIFY2(lab->source()->textCursor().position() == pos,
+                 qPrintable(QStringLiteral("caret after right arrow: actual=%1 expected=%2").arg(lab->source()->textCursor().position()).arg(pos)));
 
         click(findButton(kb, "Greek symbols"));                                       // SHIFT latches capital Greek
         click(shiftButton);
@@ -4720,12 +4733,12 @@ private slots:
         QVERIFY(shiftButton->isChecked());
         QPushButton* deltaKey = sciKey(kb, "δ");
         QVERIFY2(deltaKey && deltaKey->text() == "Δ", "SHIFT shows capital legends");
-        QCOMPARE(deltaKey->accessibleName(), QString::fromUtf8("Δ"));
+        QVERIFY2(deltaKey->accessibleName() == QString::fromUtf8("Δ"), qPrintable(QStringLiteral("shifted delta accessible name: actual=[%1]").arg(deltaKey->accessibleName())));
         click(deltaKey);
-        QCOMPARE(kb->pending(), QString::fromUtf8("Δ"));
+        QVERIFY2(kb->pending() == QString::fromUtf8("Δ"), qPrintable(QStringLiteral("pending after shifted delta: actual=[%1]").arg(kb->pending())));
         click(shiftButton);
         QVERIFY(!shiftButton->isChecked());
-        QCOMPARE(sciKey(kb, "δ")->accessibleName(), QString::fromUtf8("δ"));
+        QVERIFY2(sciKey(kb, "δ")->accessibleName() == QString::fromUtf8("δ"), qPrintable(QStringLiteral("unshifted delta accessible name: actual=[%1]").arg(sciKey(kb, "δ")->accessibleName())));
         click(findButton(kb, "AC"));
 
         click(findButton(kb, "Functions"));
@@ -4735,35 +4748,45 @@ private slots:
         QVERIFY2(hyperbolicSineKey->width() > sineKey->width() * 2,
                  "the short final function row should not leave most of the keypad empty");
         click(sciKey(kb, "sin"));
-        QCOMPARE(kb->pending(), QString("\\sin()"));
+        QVERIFY2(kb->pending() == QString("\\sin()"), qPrintable(QStringLiteral("pending after sin key: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "AC"));
         click(findButton(kb, "Variables"));
         auto* variableScroll = kb->findChild<QScrollArea*>(QStringLiteral("scientificKeyboardKeysScroll_variables"));
         QVERIFY(variableScroll);
-        QCOMPARE(variableScroll->accessibleName(), QStringLiteral("Variables"));
+        QVERIFY2(variableScroll->accessibleName() == QStringLiteral("Variables"), qPrintable(QStringLiteral("variables scroll accessible name: actual=[%1]").arg(variableScroll->accessibleName())));
         QPushButton* thetaOneKey = sciKey(kb, "θ₁");
         QVERIFY2(thetaOneKey && sciKey(kb, "λ₀") && sciKey(kb, "ΔOPD"),
                  "the curated PHY104 variable keys are missing common optics symbols");
-        QCOMPARE(thetaOneKey->accessibleName(), QString::fromUtf8("θ₁"));
-        QCOMPARE(thetaOneKey->toolTip(), QString::fromUtf8("θ₁"));
+        QVERIFY2(thetaOneKey->accessibleName() == QString::fromUtf8("θ₁"), qPrintable(QStringLiteral("theta1 accessible name: actual=[%1]").arg(thetaOneKey->accessibleName())));
+        QVERIFY2(thetaOneKey->toolTip() == QString::fromUtf8("θ₁"), qPrintable(QStringLiteral("theta1 tooltip: actual=[%1]").arg(thetaOneKey->toolTip())));
         QAccessibleInterface* variableKeyAccessible = QAccessible::queryAccessibleInterface(thetaOneKey);
         QVERIFY(variableKeyAccessible);
-        QCOMPARE(variableKeyAccessible->text(QAccessible::Name), QString::fromUtf8("θ₁"));
+        QVERIFY2(variableKeyAccessible->text(QAccessible::Name) == QString::fromUtf8("θ₁"), qPrintable(QStringLiteral("theta1 accessible interface name: actual=[%1]").arg(variableKeyAccessible->text(QAccessible::Name))));
         bool hasIrrelevantLegacyKey = false;
         for (auto* key : kb->findChildren<QPushButton*>("rkey"))
             hasIrrelevantLegacyKey |= key->property("legend").toString() == "ε₀" ||
                                       key->property("legend").toString() == "E_max";
         QVERIFY2(!hasIrrelevantLegacyKey, "the variable keypad still includes unrelated legacy keys");
-        QCOMPARE(lab->variablesTable()->rowCount(), 5);                              // variables remain dynamically extracted in Equation Lab
+        QVERIFY2(lab->variablesTable()->rowCount() == 5, qPrintable(QStringLiteral("variables row count: actual=%1").arg(lab->variablesTable()->rowCount())));                              // variables remain dynamically extracted in Equation Lab
 
         kb->setFocus();
         QTest::keyClick(kb, Qt::Key_Escape);                                           // Esc closes without inserting
         QVERIFY(!kb->isVisible() && !toggle->isChecked());
         QVERIFY2(lab->source()->hasFocus(), "Esc returns focus to the active equation editor");
         chooseLanguage(UiLanguage::Arabic);
-        QTRY_COMPARE(closeAccessible->text(QAccessible::Name), QString::fromUtf8("إغلاق (Esc)"));
+        for (int attempt = 0; attempt < 150 && closeAccessible->text(QAccessible::Name) != QString::fromUtf8("إغلاق (Esc)"); ++attempt) {
+            QApplication::processEvents();
+            QTest::qWait(10);
+        }
+        QVERIFY2(closeAccessible->text(QAccessible::Name) == QString::fromUtf8("إغلاق (Esc)"),
+                 qPrintable(QStringLiteral("close accessible name in Arabic: actual=[%1]").arg(closeAccessible->text(QAccessible::Name))));
         chooseLanguage(UiLanguage::English);
-        QTRY_COMPARE(closeAccessible->text(QAccessible::Name), QStringLiteral("Close (Esc)"));
+        for (int attempt = 0; attempt < 150 && closeAccessible->text(QAccessible::Name) != QStringLiteral("Close (Esc)"); ++attempt) {
+            QApplication::processEvents();
+            QTest::qWait(10);
+        }
+        QVERIFY2(closeAccessible->text(QAccessible::Name) == QStringLiteral("Close (Esc)"),
+                 qPrintable(QStringLiteral("close accessible name back in English: actual=[%1]").arg(closeAccessible->text(QAccessible::Name))));
     }
 
     void equationLabKeyboardStaysDockedBesideVariablesAtNarrowWidths() {
@@ -4911,9 +4934,16 @@ private slots:
         m_app->studyHub->selectSection(0);
         auto* topics = m_app->studyHub->topicList();
         QVERIFY(topics);
-        const auto polarizationRows = topics->findItems(QStringLiteral("Polarization"), Qt::MatchExactly);
-        QCOMPARE(polarizationRows.size(), 1);
-        topics->setCurrentItem(polarizationRows.front());
+        // Topic rows read "<chapter>\n<title>", so match on the accessible name, which joins
+        // them with an em dash, rather than on the row text.
+        QListWidgetItem* polarizationRow = nullptr;
+        for (int i = 0; i < topics->count(); ++i) {
+            auto* item = topics->item(i);
+            if (item->data(Qt::AccessibleTextRole).toString().endsWith(QStringLiteral("— Polarization")))
+                polarizationRow = item;
+        }
+        QVERIFY(polarizationRow);
+        topics->setCurrentItem(polarizationRow);
 
         auto* constants = m_app->studyHub->constantTable();
         QVERIFY(constants);

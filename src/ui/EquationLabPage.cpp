@@ -349,7 +349,7 @@ void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const st
 
         const VarState& state = m_values[id];
         const bool isOutput = id == output;
-        auto* value = new QTableWidgetItem(isOutput ? QString() : state.value);
+        auto* value = new QTableWidgetItem(state.value);
         auto* unit = new QTableWidgetItem(state.unit);
         value->setData(Qt::UserRole, isOutput);
         Qt::ItemFlags valueFlags = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
@@ -475,7 +475,10 @@ void EquationLabPage::evaluate() {
         const QString idText = symbol->data(Qt::UserRole).toString().isEmpty()
                                    ? symbol->text() : symbol->data(Qt::UserRole).toString();
         VarState& state = m_values[idText.toStdString()];
-        if (!value->data(Qt::UserRole).toBool()) state.value = value->text();
+        // The output row's value cell is read-only in the UI, but whatever text stands there is the
+        // student's and must survive a rebuild like every other cell (the language walk relies on
+        // the same rule): only the computed result is kept out of the known values below.
+        state.value = value->text();
         state.unit = unit->text();
     }
 
