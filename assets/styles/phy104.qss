@@ -1093,6 +1093,12 @@ QLabel#lcdKeyDisplay {
 
 QLabel#lcdCaption { color: @dimText@; font-family: 'JetBrains Mono'; font-size: 10px; }
 
+QScrollArea[scientificKeyboardKeysScroll="true"],
+QScrollArea[scientificKeyboardKeysScroll="true"] QWidget#qt_scrollarea_viewport {
+    background: transparent;
+    border: none;
+}
+
 QPushButton#rkey {
     background: @surfaceHover@;
     color: @text@;
@@ -1104,8 +1110,20 @@ QPushButton#rkey {
     font-size: 12px;
     font-weight: 600;
 }
+QPushButton#rkey[roomyKeys="true"] {
+    border-bottom: 3px solid @border@;
+    padding: 2px 6px;
+    min-height: 30px;
+    font-size: 13px;
+}
 QPushButton#rkey:hover { border-color: @accentAmber@; color: @amberTextHover@; }
-QPushButton#rkey:pressed { background: @accentPrimaryTint@; color: @text@; }
+QPushButton#rkey:pressed {
+    background: @accentPrimaryPressed@;
+    color: @primaryOnAccentPressed@;
+    border-color: @accentPrimary@;
+    padding-top: 3px;
+    padding-bottom: 0px;
+}
 QPushButton#rkeyCtl {
     background: @surface@;
     color: @primaryText@;
@@ -1117,6 +1135,19 @@ QPushButton#rkeyCtl {
     font-weight: 700;
 }
 QPushButton#rkeyCtl:hover { border-color: @accentPrimary@; color: @primaryText@; background: @accentPrimaryTint@; }
+QPushButton#rkeyCtl:checked {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+    border-color: @accentPrimary@;
+}
+QPushButton#rkeyCtl:checked:hover { background: @accentPrimaryTint@; }
+QPushButton#rkeyCtl:pressed {
+    background: @accentPrimaryPressed@;
+    color: @primaryOnAccentPressed@;
+    border-color: @accentPrimary@;
+    padding-top: 3px;
+    padding-bottom: 0px;
+}
 QToolButton#keyClose {
     background: transparent;
     color: @mutedText@;
