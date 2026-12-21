@@ -114,21 +114,28 @@ if(TARGET phy104_ui)
     phy104_enable_warnings(test_interaction)
     target_compile_definitions(test_interaction PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME interaction_tests COMMAND test_interaction)
-    # Real-window interactions are slowest under ASan/UBSan; allow the instrumented suite to complete.
-    # The suite's own measured time is over 500 s in CI (513 s serial on Windows, 526 s under
-    # parallel CTest on Linux), so the plain budget is 900 s rather than 600 s: a timeout should
-    # name a hang, not runner variance. Identical-tree sanitizer runs have taken 24-32 minutes,
-    # past a 1800 s budget, so the instrumented suite gets 2400 s.
-    set(interaction_test_timeout 900)
+    # Keep the QtTest per-function watchdog separate from CTest's whole-binary timeout. The
+    # interaction binary has several slow full-app sweeps; when both limits were 600 s, CTest
+    # killed the suite before QtTest could say whether one function had stalled or the full suite
+    # simply needed more time. Give the normal suite 20 minutes while capping any one function at
+    # 10 minutes. Sanitizer instrumentation needs a larger budget, with a 30-minute function cap
+    # and a 40-minute suite cap.
+    set(interaction_suite_timeout 1200)
+    set(interaction_function_timeout 600)
     if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
-        set(interaction_test_timeout 2400)
+        set(interaction_suite_timeout 2400)
+        set(interaction_function_timeout 1800)
     endif()
-    # Qt gives every test function its own 300 s watchdog, and one function that crosses it aborts
-    # the whole binary — so a runner that is merely slow fails the suite without naming an assertion.
-    # That has happened twice on this suite (arabicInterfaceHasNoUnlistedUntranslatedLabels and
-    # chapterFilterIsLocalized, each at 301 s on a run where the same binary finished in 258 s).
-    # The CTest timeout above is the budget that matters; let a single slow function spend it.
     set_tests_properties(interaction_tests PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_test_timeout}000"
-        TIMEOUT ${interaction_test_timeout})
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT ${interaction_suite_timeout})
+
+    # Keep the localization timeout and replacement-precedence regressions visible on their own,
+    # even if a later function in the full interaction suite fails or times out.
+    add_test(NAME interaction_language_fallback_tests COMMAND test_interaction
+        builtinStarterNotesTranslateButUserContentStaysUntouched
+        embeddedFallbackKeepsLongestOverlappingMatchFirst)
+    set_tests_properties(interaction_language_fallback_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT ${interaction_suite_timeout})
 endif()
