@@ -132,8 +132,8 @@ int main(int argc, char* argv[]) {
                               "content database holds the 95 shipped variables");
                 QSqlQuery translationCount(check);
                 expectContent(translationCount.exec(QStringLiteral("SELECT COUNT(*) FROM translations")) && translationCount.next() &&
-                                  translationCount.value(0).toInt() == 2623,
-                              "content database holds the 2623 bundled translations");
+                                  translationCount.value(0).toInt() == 2759,
+                              "content database holds the 2759 bundled translations");
             }
             check.close();
             check = QSqlDatabase();
@@ -321,7 +321,7 @@ int main(int argc, char* argv[]) {
                 "%1 (%2)", "= %1 × %2 / %3 + %4", "A4 · PDF", "CSV (.csv)", "Catppuccin", "Dracula",
                 "Excel (.xls)", "Excel + CSV", "FSR = λ / m", "Gruvbox", "I / Imax", "I = I₀ cos²θ",
                 "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Neon Cyber", "Nord", "R = |m| × N_used", "Solarized",
-                "Tokyo Night", "a sin θ₁ = λ", "d", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
+                "Tokyo Night", "a = 0.1 mm", "a sin θ₁ = λ", "d", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
                 "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ", "n = sin[(A) = %1°)",
                 "n = sin[(A+δmin)/2] / sin(A/2)", "sin θ₁ = %1", "tan θB = n₂ / n₁ = %1",
                 "w = 2L tan θ₁ = %1", "|m| ≤ floor(d/λ) = %1", "θB = atan(%1)", "θ_env = %1",

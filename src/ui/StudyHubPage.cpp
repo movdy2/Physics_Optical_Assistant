@@ -20,7 +20,6 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
-#include <QPalette>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QResizeEvent>
@@ -31,6 +30,7 @@
 #include <QStackedWidget>
 #include <QSplitter>
 #include <QSignalBlocker>
+#include <QStyle>
 #include <QTableWidget>
 #include <QTimer>
 #include <QVector>
@@ -183,9 +183,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.constantsHeader->setObjectName("panelHeader");
     ui.constantsBody->setObjectName("panelBody");
     ui.constantsTitle->setObjectName("panelTitle");
-    ui.constantsMeta->setObjectName("panelMeta");
     m_constantsMeta = ui.constantsMeta;
-    m_constantsMeta->setObjectName("panelMeta");
     m_constants = ui.chapterConstants;
     m_constants->setObjectName("chapterConstants");
     m_constants->setAccessibleName(QStringLiteral("Chapter constants"));
@@ -656,16 +654,13 @@ void StudyHubPage::selectTopic(int row) {
             math->setAccessibleName(value);
             math->setAccessibleDescription(QStringLiteral("%1: %2").arg(name, value));
             math->setToolTip(QStringLiteral("%1: %2").arg(name, value));
-            math->setBackgroundRole(QPalette::Window);
-            math->setAutoFillBackground(true);
-            const auto refreshCellSurface = [math] {
-                QPalette palette = math->palette();
-                palette.setColor(QPalette::Window, ThemeManager::instance().theme().surface);
-                math->setPalette(palette);
-            };
-            refreshCellSurface();
-            connect(&ThemeManager::instance(), &ThemeManager::themeChanged, math, refreshCellSurface);
+            math->setProperty("themeSurfaceRole", QStringLiteral("surface"));
+            math->setAttribute(Qt::WA_StyledBackground);
             math->setAttribute(Qt::WA_TransparentForMouseEvents);
+            if (math->style()) {
+                math->style()->unpolish(math);
+                math->style()->polish(math);
+            }
             math->setLatex(latex);
             m_constants->setCellWidget(r, 1, math);
         }

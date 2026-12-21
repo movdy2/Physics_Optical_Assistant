@@ -6,6 +6,7 @@
 #include "ThemeManager.h"
 #include "ui_CalculatorKeypad.h"
 #include "ui_DiagramOptions.h"
+#include "ui_ExperimentControlsPanel.h"
 #include "ui_Foldout.h"
 #include "ui_HelpDialog.h"
 #include "ui_LabeledControl.h"
@@ -33,7 +34,6 @@
 #include <QLineEdit>
 #include <QShowEvent>
 #include <QSlider>
-#include <QScrollArea>
 #include <QLocale>
 #include <QTextBrowser>
 #include <QTimer>
@@ -72,9 +72,30 @@ void configureExperimentControls(Panel* panel) {
     if (!panel) return;
     panel->setProperty("experimentControlsPanel", true);
     repolishStyle(panel);
-    panel->body()->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(12),
-                                      ThemeManager::scaled(16), ThemeManager::scaled(12));
-    panel->body()->setSpacing(ThemeManager::scaled(10));
+    panel->body()->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Section),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Section));
+    panel->body()->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+}
+
+ExperimentControlLayouts createExperimentControls(Panel* panel, const QString& scrollObjectName) {
+    if (!panel) return {};
+    configureExperimentControls(panel);
+
+    auto* content = new QWidget(panel);
+    Ui::ExperimentControlsPanel form;
+    form.setupUi(content);
+    if (!scrollObjectName.isEmpty()) form.controlsScroll->setObjectName(scrollObjectName);
+    form.controlsScroll->setFrameShape(QFrame::NoFrame);
+    form.controlsScroll->setWidgetResizable(true);
+    form.controlsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    form.controlsScroll->setProperty("experimentControlsScroll", true);
+    form.experimentControlsPanelLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+    form.experimentFieldsLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+    form.experimentActionFooterLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    panel->body()->addWidget(content, 1);
+    return {form.experimentFieldsLayout, form.experimentActionFooterLayout,
+            form.experimentControlsPanelLayout};
 }
 
 QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent) {
@@ -95,6 +116,7 @@ QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& option
         repolishStyle(option);
         form.diagramOptionLayout->addWidget(option);
     }
+    form.diagramOptionLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
     repolishStyle(group);
     return group;
 }
@@ -117,13 +139,15 @@ QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, c
     toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     body->setProperty("foldoutBody", true);
     if (auto* bodyLayout = qobject_cast<QVBoxLayout*>(body->layout()))
-        bodyLayout->setContentsMargins(ThemeManager::scaled(10), ThemeManager::scaled(8),
-                                       ThemeManager::scaled(10), ThemeManager::scaled(10));
+        bodyLayout->setContentsMargins(
+            ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Standard),
+            ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Comfortable));
     if (contents) {
         if (auto* bodyLayout = qobject_cast<QVBoxLayout*>(body->layout()))
             bodyLayout->addLayout(contents);
     }
     parent->addWidget(container);
+    repolishStyle(toggle);
     repolishStyle(body);
     QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
         toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
@@ -161,28 +185,14 @@ QPushButton* presetButton(const QString& label, const QString& tooltip, int minH
     return b;
 }
 
-void makePanelScrollable(Panel* panel, const QString& objectName) {
-    QWidget* body = panel->body()->parentWidget();
-    auto* panelLayout = qobject_cast<QBoxLayout*>(panel->layout());
-    Q_ASSERT(body && panelLayout);
-    panelLayout->removeWidget(body);
-
-    auto* scroll = new QScrollArea(panel);
-    scroll->setObjectName(objectName);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidget(body);
-    panelLayout->addWidget(scroll, 1);
-}
-
 QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs) {
     auto* root = new QWidget;
     Ui::UncertaintyInputs form;
     form.setupUi(root);
-    form.uncertaintyFieldsLayout->setSpacing(ThemeManager::scaled(6));
-    form.uncertaintyFieldsLayout->setContentsMargins(ThemeManager::scaled(10), ThemeManager::scaled(8),
-                                                       ThemeManager::scaled(10), ThemeManager::scaled(8));
+    form.uncertaintyFieldsLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    form.uncertaintyFieldsLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Standard),
+        ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Standard));
     auto* toggle = form.uncertaintyToggle;
     auto* editor = form.uncertaintyInputs;
     toggle->setProperty("foldoutControl", true);
@@ -190,6 +200,7 @@ QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs) {
     toggle->setCursor(Qt::PointingHandCursor);
     toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     editor->setProperty("foldoutBody", true);
+    repolishStyle(toggle);
     form.uncertaintyHint->setObjectName("hint");
     for (const auto& [label, field] : inputs) {
         field->setToolTip("Standard uncertainty (1σ). Enter 0 to treat this quantity as exact.");
@@ -231,7 +242,7 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
     auto* w = new QWidget;
     Ui::LabeledControl form;
     form.setupUi(w);
-    form.labeledControlLayout->setSpacing(ThemeManager::scaled(5));
+    form.labeledControlLayout->setSpacing(ThemeManager::space(UiSpace::LabelGap));
     w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     cap->setObjectName("fieldLabel");
     cap->setMinimumWidth(0);
@@ -306,23 +317,27 @@ Panel::Panel(const QString& title, const QString& meta, QWidget* parent) : QFram
     m_meta->setToolTip(meta);
     if (m_title->parentWidget()) {
         if (auto* header = qobject_cast<QHBoxLayout*>(m_title->parentWidget()->layout())) {
-            const int horizontal = ThemeManager::scaled(16);
-            header->setContentsMargins(horizontal, ThemeManager::scaled(6), horizontal, ThemeManager::scaled(6));
-            header->setSpacing(ThemeManager::scaled(8));
+            const int horizontal = ThemeManager::space(UiSpace::PanelInset);
+            header->setContentsMargins(
+                horizontal, ThemeManager::space(UiSpace::Compact),
+                horizontal, ThemeManager::space(UiSpace::Compact));
+            header->setSpacing(ThemeManager::space(UiSpace::Standard));
         }
     }
-    m_body->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(16),
-                               ThemeManager::scaled(16), ThemeManager::scaled(16));
-    m_body->setSpacing(ThemeManager::scaled(14));
+    m_body->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::PanelInset),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::PanelInset));
+    m_body->setSpacing(ThemeManager::space(UiSpace::CardGap));
 }
 QVBoxLayout* Panel::body() const {
     if (!m_body) {
         qWarning("Panel::body(): m_body was null, reinitializing lazily");
     auto* holder = new QWidget(const_cast<Panel*>(this));
     m_body = new QVBoxLayout(holder);
-    m_body->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(16),
-                               ThemeManager::scaled(16), ThemeManager::scaled(16));
-    m_body->setSpacing(ThemeManager::scaled(14));
+    m_body->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::PanelInset),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::PanelInset));
+    m_body->setSpacing(ThemeManager::space(UiSpace::CardGap));
         if (auto* root = layout())
             root->addWidget(holder);
     }
@@ -402,6 +417,9 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     m_liveTimer->setInterval(350);
     connect(m_liveTimer, &QTimer::timeout, this, &UnitField::edited);
     connect(m_edit, &QLineEdit::textEdited, m_liveTimer, qOverload<>(&QTimer::start));
+    // Typing moves the handle too: the slider and the box are two views of one value and must stay
+    // in sync in both directions (syncSliderFromValue leaves the handle alone for half-typed text).
+    connect(m_edit, &QLineEdit::textEdited, this, [this] { syncSliderFromValue(); });
     connect(m_edit, &QLineEdit::editingFinished, this, [this] {
         if (m_liveTimer->isActive()) { m_liveTimer->stop(); emit edited(); }
     });
@@ -629,6 +647,10 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
     Ui::ModeTabs form;
     form.setupUi(this);
     auto* l = form.tabsLayout;
+    l->setContentsMargins(
+        ThemeManager::space(UiSpace::Micro), ThemeManager::space(UiSpace::Micro),
+        ThemeManager::space(UiSpace::Micro), ThemeManager::space(UiSpace::Micro));
+    l->setSpacing(ThemeManager::space(UiSpace::Micro));
     int id = 0;
     for (const QString& label : labels) {
         auto* b = new QPushButton(QString(label).replace("&", "&&"), this);
@@ -659,6 +681,9 @@ void ModeTabs::setCurrent(int index, bool notify) {
 // ---------------------------------------------------------------------------- ToggleBar
 ToggleBar::ToggleBar(const QString& text, QWidget* parent)
     : QCheckBox(text, parent) {
+    // ToggleBar is the shared compact toggle: experiment pages must not carry a bare checkbox
+    // outside the diagram-options component, and every current use sits on one.
+    setProperty("compactOption", true);
     setMouseTracking(true);
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::StrongFocus);
@@ -670,7 +695,7 @@ ToggleBar::ToggleBar(const QString& text, QWidget* parent)
 }
 
 QRect ToggleBar::trackRect() const {
-    const int trackW = ThemeManager::scaled(46), trackH = ThemeManager::scaled(24);
+    const int trackW = ThemeManager::scaled(52), trackH = ThemeManager::scaled(28);
     const int y = (height() - trackH) / 2;
     return layoutDirection() == Qt::RightToLeft
                ? QRect(width() - trackW, y, trackW, trackH)
@@ -678,7 +703,7 @@ QRect ToggleBar::trackRect() const {
 }
 
 QSize ToggleBar::sizeHint() const {
-    const int trackW = ThemeManager::scaled(46), trackH = ThemeManager::scaled(24);
+    const int trackW = ThemeManager::scaled(52), trackH = ThemeManager::scaled(28);
     const QFontMetrics fm(font());
     const int textW = text().isEmpty() ? 0 : ThemeManager::scaled(10) + fm.horizontalAdvance(text());
     return {trackW + textW, std::max(trackH, fm.height()) + ThemeManager::scaled(4)};
@@ -686,7 +711,7 @@ QSize ToggleBar::sizeHint() const {
 
 QSize ToggleBar::minimumSizeHint() const {
     const QSize hint = sizeHint();
-    return {ThemeManager::scaled(46), hint.height()};
+    return {ThemeManager::scaled(52), hint.height()};
 }
 
 void ToggleBar::enterEvent(QEnterEvent* event) {
@@ -711,26 +736,25 @@ void ToggleBar::paintEvent(QPaintEvent*) {
     const bool on = isChecked();
     const int radius = track.height() / 2;
 
-    // Capsule track: accent fill when on, the input surface with a border when off.
-    p.setPen(QPen(m_hovered || hasFocus() ? t.accentPrimary : t.border, 1));
-    p.setBrush(on ? QBrush(t.accentPrimary) : QBrush(t.input));
+    // The selected track carries the primary accent; hover and focus are visible without a frame
+    // around the text row. The off state remains distinct from the card surface.
+    const QColor trackInk = on ? (m_hovered ? t.accentPrimaryHover : t.accentPrimary)
+                               : (m_hovered ? t.surfaceHover : t.input);
+    p.setPen(QPen(hasFocus() ? t.accentPrimary : (m_hovered ? t.accentPrimaryHover : t.border),
+                  hasFocus() ? 2 : 1));
+    p.setBrush(trackInk);
     p.drawRoundedRect(track, radius, radius);
 
-    // Sliding knob. It travels toward the reading direction when on, and back when off — in RTL
-    // the whole bar is mirrored, so "on" still reads as forward in the interface's direction.
+    // Sliding knob travels toward the reading direction when on; its ink contrasts with the
+    // palette's active track in both light and dark themes.
     const int knobD = track.height() - ThemeManager::scaled(4);
     const int inset = ThemeManager::scaled(2);
+    const int travel = track.width() - track.height();
     int knobX = rtl ? track.right() - inset - knobD : track.left() + inset;
-    if (on) knobX += rtl ? -ThemeManager::scaled(22) : ThemeManager::scaled(22);
-    p.setPen(QPen(t.border, 1));
-    p.setBrush(QColor(255, 255, 255));
+    if (on) knobX += rtl ? -travel : travel;
+    p.setPen(QPen(on ? t.accentPrimary : t.border, 1));
+    p.setBrush(on ? t.primaryOnAccent : t.surface);
     p.drawEllipse(QRectF(knobX, track.center().y() - knobD / 2.0, knobD, knobD));
-
-    if (hasFocus()) {
-        p.setPen(QPen(t.accentPrimary, 1, Qt::DashLine));
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(track.adjusted(-3, -3, 3, 3), radius + 3, radius + 3);
-    }
 
     if (!text().isEmpty()) {
         const int gap = ThemeManager::scaled(10);
@@ -959,7 +983,7 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
         const int keyHeight = qMin(ThemeManager::scaled(36), 45);
         for (QPushButton* key : findChildren<QPushButton*>()) key->setFixedHeight(keyHeight);
         if (auto* grid = findChild<QGridLayout*>(QStringLiteral("keypadGrid")))
-            grid->setSpacing(ThemeManager::scaled(8));
+            grid->setSpacing(ThemeManager::space(UiSpace::Standard));
     };
     refreshKeyGeometry();
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshKeyGeometry);

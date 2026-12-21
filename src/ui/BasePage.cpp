@@ -42,6 +42,13 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
     m_exportButton = showHeader ? form.exportMenu : nullptr;
     if (!showHeader) delete form.exportMenu;
 
+    // Every page, including workspaces without a title row, uses the same outer rhythm.
+    m_root->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Section),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Comfortable));
+    m_root->setSpacing(ThemeManager::space(UiSpace::Standard));
+    m_content->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+
     form.pageTitle->setObjectName("pageTitle");
     form.pageSubtitle->setObjectName("pageSubtitle");
     form.pageTitle->setText(title);
@@ -52,10 +59,6 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
     form.pageSubtitle->setMinimumWidth(0);
     form.pageSubtitle->setVisible(!subtitle.isEmpty());
     form.pageHeader->setVisible(showHeader);
-    if (!showHeader) {
-        m_root->setContentsMargins(0, 0, 0, 0);
-        m_root->setSpacing(0);
-    }
 
     m_saveButton->setCursor(Qt::PointingHandCursor);
     m_saveButton->setFixedHeight(ThemeManager::scaled(36));
@@ -84,13 +87,6 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
 
 }
 
-void BasePage::setCompactLayout() {
-    if (!m_root) return;
-    m_root->setContentsMargins(12, 10, 12, 8);
-    m_root->setSpacing(8);
-    m_content->setSpacing(8);
-}
-
 void BasePage::useSaveExportHeader() {
     // Retained for existing page constructors: every BasePage now has this same header by default.
     // Keep the header helper idempotent in case a derived page calls this more than once.
@@ -105,7 +101,7 @@ void BasePage::setStatusInfo(const StatusInfo& info, bool paused) {
     emit stateChanged();
 }
 
-BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool responsive, bool controlsOnRight) {
+BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool responsive) {
     Columns c;
     const bool rtl = (layoutDirection() == Qt::RightToLeft);
     const int firstWidth = rtl ? rightWidth : leftWidth;
@@ -120,6 +116,9 @@ BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool 
 
     setColumnWidth(m_firstColumn, firstWidth);
     setColumnWidth(m_lastColumn, lastWidth);
+    m_columnsLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    for (QVBoxLayout* column : {m_firstColumnLayout, m_centerColumnLayout, m_lastColumnLayout})
+        column->setSpacing(ThemeManager::space(UiSpace::Standard));
     m_columnsLayout->setStretch(0, firstWidth > 0 ? 0 : 1);
     m_columnsLayout->setStretch(1, 1);
     m_columnsLayout->setStretch(2, lastWidth > 0 ? 0 : 1);
@@ -139,12 +138,10 @@ BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool 
         m_responsiveEnabled = true;
         m_firstColumnWidth = firstWidth;
         m_lastColumnWidth = lastWidth;
-        // Most model pages put controls left and results right. A page may opt into the opposite
-        // composition without changing the shared shell; keep the compact-screen tab roles tied to
-        // the widgets actually placed in each column.
-        m_controlsColumn = (controlsOnRight ? c.right : c.left)->parentWidget();
+        // Desktop and compact layouts preserve the same semantic reading order on every page.
+        m_controlsColumn = c.left->parentWidget();
         m_diagramColumn = c.center->parentWidget();
-        m_resultsColumn = (controlsOnRight ? c.left : c.right)->parentWidget();
+        m_resultsColumn = c.right->parentWidget();
 
         m_responsiveTabs = new QTabWidget(this);
         m_responsiveTabs->setObjectName(QStringLiteral("responsiveExperimentTabs"));
@@ -206,6 +203,10 @@ void BasePage::setResponsiveColumns(bool compact) {
             QWidget* column = m_responsiveTabs->widget(0);
             m_responsiveTabs->removeTab(0);
             column->setParent(m_columnsHost);
+            // Leaving the stacked tab widget hides the page (and addWidget does not undo that), so a
+            // column restored after a compact excursion stayed invisible in the wide layout - along
+            // with its controls and results - until the page was rebuilt.
+            column->show();
         }
         if (m_firstColumnWidth > 0) m_firstColumn->setFixedWidth(m_firstColumnWidth);
         else { m_firstColumn->setMinimumWidth(0); m_firstColumn->setMaximumWidth(QWIDGETSIZE_MAX); }

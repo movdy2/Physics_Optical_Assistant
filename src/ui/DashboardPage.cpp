@@ -71,12 +71,16 @@ public:
         setObjectName("logRow");
         setCursor(Qt::PointingHandCursor);
         auto* rowLayout = new QVBoxLayout(this);
-        rowLayout->setContentsMargins(10, 6, 10, 6);
-        rowLayout->setSpacing(2);
+        rowLayout->setContentsMargins(
+            ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Compact),
+            ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Compact));
+        rowLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
 
         auto* header = new QHBoxLayout;
-        header->setContentsMargins(0, 0, 0, 0);
-        header->setSpacing(8);
+        header->setContentsMargins(
+            0, 0,
+            0, 0);
+        header->setSpacing(ThemeManager::space(UiSpace::Standard));
         m_run = new QLabel;
         m_run->setObjectName("logRun");
         m_run->setMinimumWidth(ThemeManager::scaled(34));
@@ -168,8 +172,10 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     dashboardBody->setMinimumWidth(0);
     dashboardBody->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     auto* dashboardLayout = new QVBoxLayout(dashboardBody);
-    dashboardLayout->setContentsMargins(0, 0, 0, 0);
-    dashboardLayout->setSpacing(ThemeManager::scaled(14));
+    dashboardLayout->setContentsMargins(
+        0, 0,
+        0, 0);
+    dashboardLayout->setSpacing(ThemeManager::space(UiSpace::CardGap));
     dashboardScroll->setWidget(dashboardBody);
     content()->addWidget(dashboardScroll, 1);
 
@@ -181,7 +187,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     dashboardCenter->setMinimumWidth(0);
     dashboardCenter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     if (auto* centerLayout = qobject_cast<QVBoxLayout*>(dashboardCenter->layout())) {
-        centerLayout->setSpacing(ThemeManager::scaled(12));
+        centerLayout->setSpacing(ThemeManager::space(UiSpace::Section));
         centerLayout->setStretch(0, 0);       // session metrics
         centerLayout->setStretch(1, 0);       // section title + Browse all
         centerLayout->setStretch(2, 0);       // featured experiment cards
@@ -224,9 +230,11 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     }
 
     m_featuredGrid = form.featuredGridLayout;
-    m_featuredGrid->setContentsMargins(0, 0, 0, 0);
-    m_featuredGrid->setHorizontalSpacing(ThemeManager::scaled(12));
-    m_featuredGrid->setVerticalSpacing(ThemeManager::scaled(12));
+    m_featuredGrid->setContentsMargins(
+        0, 0,
+        0, 0);
+    m_featuredGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Section));
+    m_featuredGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Section));
 
     QFrame* featureCards[] = {form.featureCard1, form.featureCard2, form.featureCard3, form.featureCard4};
     QVBoxLayout* previewLayouts[] = {form.previewIconLayout1, form.previewIconLayout2,
@@ -254,9 +262,10 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
             child->installEventFilter(this);
         }
         if (auto* cardLayout = qobject_cast<QHBoxLayout*>(card->layout())) {
-            cardLayout->setContentsMargins(ThemeManager::scaled(12), ThemeManager::scaled(12),
-                                           ThemeManager::scaled(12), ThemeManager::scaled(12));
-            cardLayout->setSpacing(ThemeManager::scaled(10));
+            cardLayout->setContentsMargins(
+                ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Section),
+                ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Section));
+            cardLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
         }
         kickers[i]->setObjectName(QStringLiteral("cardKicker"));
         kickers[i]->setWordWrap(true);
@@ -297,8 +306,10 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     sessionWorkspace->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto* sessionLayout = new QHBoxLayout(sessionWorkspace);
     sessionLayout->setObjectName(QStringLiteral("dashboardSessionLayout"));
-    sessionLayout->setContentsMargins(0, 0, 0, 0);
-    sessionLayout->setSpacing(ThemeManager::scaled(14));
+    sessionLayout->setContentsMargins(
+        0, 0,
+        0, 0);
+    sessionLayout->setSpacing(ThemeManager::space(UiSpace::CardGap));
     // QBoxLayout mirrors its horizontal order in RTL; in compact windows, stack the two panels
     // instead of squeezing the run list and comparison chart into narrow columns.
     m_sessionLayout = sessionLayout;
@@ -308,23 +319,27 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     activityColumn->setMinimumWidth(0);
     activityColumn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto* activityColumnLayout = new QVBoxLayout(activityColumn);
-    activityColumnLayout->setContentsMargins(0, 0, 0, 0);
+    activityColumnLayout->setContentsMargins(
+        0, 0,
+        0, 0);
     activityColumnLayout->setSpacing(0);
 
     auto* logPanel = new QFrame;
     Ui::DashboardActivity activityForm;
     activityForm.setupUi(logPanel);
     activityForm.panelHeader->setMinimumHeight(ThemeManager::scaled(44));
-    activityForm.headerLayout->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(6),
-                                                  ThemeManager::scaled(16), ThemeManager::scaled(6));
-    activityForm.headerLayout->setSpacing(ThemeManager::scaled(8));
-    activityForm.bodyLayout->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(16),
-                                                ThemeManager::scaled(16), ThemeManager::scaled(16));
-    activityForm.bodyLayout->setSpacing(ThemeManager::scaled(10));
-    activityForm.confirmLayout->setSpacing(ThemeManager::scaled(6));
-    activityForm.confirmActionLayout->setSpacing(ThemeManager::scaled(6));
-    activityForm.logButtonsLayout->setSpacing(ThemeManager::scaled(6));
-    activityForm.activityLogLayout->setSpacing(ThemeManager::scaled(2));
+    activityForm.headerLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact));
+    activityForm.headerLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    activityForm.bodyLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::PanelInset),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::PanelInset));
+    activityForm.bodyLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+    activityForm.confirmLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    activityForm.confirmActionLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    activityForm.logButtonsLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    activityForm.activityLogLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
     logPanel->setObjectName(QStringLiteral("panel"));
     activityForm.panelTitle->setObjectName(QStringLiteral("panelTitle"));
     activityForm.activitySessionMeta->setObjectName(QStringLiteral("panelMeta"));
@@ -346,25 +361,29 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     dashboardTools->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     Ui::DashboardTools toolsForm;
     toolsForm.setupUi(dashboardTools);
-    toolsForm.toolsColumnLayout->setSpacing(ThemeManager::scaled(10));
+    toolsForm.toolsColumnLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
     toolsForm.notebookHeader->setMinimumHeight(ThemeManager::scaled(44));
-    toolsForm.notebookHeaderLayout->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(6),
-                                                       ThemeManager::scaled(16), ThemeManager::scaled(6));
-    toolsForm.notebookHeaderLayout->setSpacing(ThemeManager::scaled(8));
-    toolsForm.notebookBodyLayout->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(14),
-                                                     ThemeManager::scaled(16), ThemeManager::scaled(14));
-    toolsForm.notebookBodyLayout->setSpacing(ThemeManager::scaled(10));
-    toolsForm.notebookButtonsLayout->setSpacing(ThemeManager::scaled(8));
+    toolsForm.notebookHeaderLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact));
+    toolsForm.notebookHeaderLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    toolsForm.notebookBodyLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::CardGap),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::CardGap));
+    toolsForm.notebookBodyLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+    toolsForm.notebookButtonsLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
     toolsForm.comparisonHeader->setMinimumHeight(ThemeManager::scaled(44));
-    toolsForm.comparisonHeaderLayout->setContentsMargins(ThemeManager::scaled(16), ThemeManager::scaled(6),
-                                                         ThemeManager::scaled(16), ThemeManager::scaled(6));
-    toolsForm.comparisonHeaderLayout->setSpacing(ThemeManager::scaled(8));
-    toolsForm.comparisonBodyLayout->setSpacing(ThemeManager::scaled(10));
-    toolsForm.comparisonBodyLayout->setContentsMargins(ThemeManager::scaled(12), ThemeManager::scaled(8),
-                                                       ThemeManager::scaled(12), ThemeManager::scaled(12));
-    toolsForm.comparisonControlsLayout->setSpacing(ThemeManager::scaled(6));
+    toolsForm.comparisonHeaderLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact));
+    toolsForm.comparisonHeaderLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    toolsForm.comparisonBodyLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+    toolsForm.comparisonBodyLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Standard),
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Section));
+    toolsForm.comparisonControlsLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
     toolsForm.runListScroll->setMaximumHeight(ThemeManager::scaled(150));
-    toolsForm.runListLayout->setSpacing(ThemeManager::scaled(2));
+    toolsForm.runListLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
     toolsForm.comparisonChartHost->setMinimumSize(ThemeManager::scaled(220), ThemeManager::scaled(180));
     toolsForm.toolsColumnLayout->setStretch(0, 0);
     toolsForm.toolsColumnLayout->setStretch(1, 1);
@@ -389,7 +408,6 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
 
     toolsForm.comparisonPanel->setObjectName(QStringLiteral("panel"));
     toolsForm.comparisonHeader->setObjectName(QStringLiteral("panelHeader"));
-    toolsForm.comparisonBody->setObjectName(QStringLiteral("panelBody"));
     toolsForm.comparisonControls->setMinimumWidth(ThemeManager::scaled(170));
     toolsForm.comparisonTitle->setObjectName(QStringLiteral("panelTitle"));
     toolsForm.comparisonMeta->setObjectName(QStringLiteral("panelMeta"));

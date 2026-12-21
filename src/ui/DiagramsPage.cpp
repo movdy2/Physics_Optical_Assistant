@@ -3,6 +3,7 @@
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
 #include "SvgDiagramView.h"
+#include "ThemeManager.h"
 #include "ui_DiagramsPage.h"
 
 #include <QComboBox>

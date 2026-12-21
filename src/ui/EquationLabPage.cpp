@@ -24,6 +24,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSizePolicy>
+#include <QStyle>
 #include <QTableWidget>
 #include <QTextBlock>
 #include <QTextCharFormat>
@@ -109,7 +110,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     form.setupUi(equationLabFormHost);
     form.equationLabColumns->setStretch(0, 6); // give the source and docked keyboard a little more working width
     form.equationLabColumns->setStretch(1, 5);
-    form.equationLabColumns->setSpacing(ThemeManager::scaled(12));
+    form.equationLabColumns->setSpacing(ThemeManager::space(UiSpace::Section));
     content()->addWidget(equationLabFormHost, 1);
 
     // The Designer form owns the two-column page structure; C++ supplies the live editor panels.
@@ -174,7 +175,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     m_position->setObjectName("equationSourcePosition");
     m_position->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_parse = sourceForm.sourceParse;
-    m_parse->setObjectName("hint");
+    m_parse->setObjectName("equationParseDiagnostic");
 
     // ---------------------------------------------------------------- right: source equation, substitutions and computed result stay visually distinct
     m_renderPanel = new Panel("Equation preview and result", "");
@@ -232,7 +233,9 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
                             QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
     m_vars->setShowGrid(false);
     m_vars->setToolTip("Edit known values and units directly. Units are converted to SI; dimensional compatibility is not inferred.");
-    m_varsPanel->body()->setContentsMargins(12, 0, 12, 8);
+    m_varsPanel->body()->setContentsMargins(
+        ThemeManager::space(UiSpace::Section), 0,
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Standard));
     m_varsPanel->body()->addWidget(m_vars);
     form.variablesPanelLayout->addWidget(m_varsPanel, 1);
 
@@ -346,7 +349,7 @@ void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const st
 
         const VarState& state = m_values[id];
         const bool isOutput = id == output;
-        auto* value = new QTableWidgetItem(isOutput ? QString() : state.value);
+        auto* value = new QTableWidgetItem(state.value);
         auto* unit = new QTableWidgetItem(state.unit);
         value->setData(Qt::UserRole, isOutput);
         Qt::ItemFlags valueFlags = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
@@ -420,7 +423,7 @@ void EquationLabPage::refreshSourceDecorations() {
     if (m_errorBlockNumber >= 0 && m_errorOffsetInBlock >= 0) {
         const QTextBlock block = m_source->document()->findBlockByNumber(m_errorBlockNumber);
         if (block.isValid()) {
-            const int lineLength = block.text().size();
+            const int lineLength = static_cast<int>(block.text().size());
             int start = block.position() + std::clamp(m_errorOffsetInBlock, 0, lineLength);
             int end = start;
             if (m_errorOffsetInBlock < lineLength) end = std::min(start + std::max(1, m_errorSpan), block.position() + lineLength);
@@ -451,10 +454,15 @@ void EquationLabPage::setParseDiagnostic(const QString& sourceMessage, const QSt
     m_parse->setProperty("i18nLast_text", paddedDisplay);
     m_parse->setProperty("i18nLanguage_text", LanguageManager::instance().isArabic() ? 1 : 0);
     m_parse->setText(paddedDisplay);
-    m_parse->setStyleSheet(error
-        ? QStringLiteral("color: %1;").arg(ThemeManager::instance().theme().errorText.name())
-        : QStringLiteral("color: %1;").arg(ThemeManager::instance().theme().mutedText.name()));
-    m_parse->setProperty("hasDiagnosticError", error);
+    if (!m_parse->property("hasDiagnosticError").isValid() ||
+        m_parse->property("hasDiagnosticError").toBool() != error) {
+        m_parse->setProperty("hasDiagnosticError", error);
+        if (m_parse->style()) {
+            m_parse->style()->unpolish(m_parse);
+            m_parse->style()->polish(m_parse);
+        }
+        m_parse->update();
+    }
 }
 
 void EquationLabPage::evaluate() {
@@ -467,7 +475,10 @@ void EquationLabPage::evaluate() {
         const QString idText = symbol->data(Qt::UserRole).toString().isEmpty()
                                    ? symbol->text() : symbol->data(Qt::UserRole).toString();
         VarState& state = m_values[idText.toStdString()];
-        if (!value->data(Qt::UserRole).toBool()) state.value = value->text();
+        // The output row's value cell is read-only in the UI, but whatever text stands there is the
+        // student's and must survive a rebuild like every other cell (the language walk relies on
+        // the same rule): only the computed result is kept out of the known values below.
+        state.value = value->text();
         state.unit = unit->text();
     }
 
@@ -514,7 +525,7 @@ void EquationLabPage::evaluate() {
         const QTextBlock block = activeEquationBlock();
         const std::size_t boundedOffset = std::min(byteOffset, static_cast<std::size_t>(sourceBytes.size()));
         const int byteCount = static_cast<int>(boundedOffset);
-        const int columnOffset = QString::fromUtf8(sourceBytes.constData(), byteCount).size();
+        const int columnOffset = static_cast<int>(QString::fromUtf8(sourceBytes.constData(), byteCount).size());
         const int lineNumber = block.isValid() ? block.blockNumber() + 1 : m_source->textCursor().blockNumber() + 1;
         const int columnNumber = columnOffset + 1;
         m_errorBlockNumber = block.isValid() ? block.blockNumber() : m_source->textCursor().blockNumber();
