@@ -13,7 +13,7 @@ namespace Ui { class MarkdownWorkspace; }
 
 namespace phy104 {
 
-class GruvboxMarkdownHighlighter;
+class MarkdownHighlighter;
 class ModeTabs;
 
 /// Plain-text editor for Markdown notes: list continuation on Enter, Tab inserts spaces,
@@ -34,7 +34,7 @@ protected:
 
 /// Study workspace (Notes & Formula Jotter): Markdown editor + live preview + physics snippet toolbar.
 ///  * modes: Edit | Split | Preview
-///  * Gruvbox colour-coded syntax highlighting (H1 yellow, H2 orange, H3 green, H4 red, formulas aqua, bullets light grey)
+///  * Theme-aware syntax highlighting uses the active palette's primary, amber, success, error and aqua text roles.
 ///  * autosave: `contentChanged()` is emitted ~0.7 s after the last keystroke (and on quit), the page stores it in the session
 class MarkdownWorkspace : public QWidget {
     Q_OBJECT
@@ -84,7 +84,7 @@ private:
     MarkdownEditor* m_editor = nullptr;
     QTextBrowser* m_preview = nullptr;
     QSplitter* m_splitter = nullptr;
-    GruvboxMarkdownHighlighter* m_highlighter;
+    MarkdownHighlighter* m_highlighter;
     ModeTabs* m_modeTabs;
     QLabel *m_stats, *m_saved;
     QTimer *m_saveTimer, *m_previewTimer, *m_statsTimer;
