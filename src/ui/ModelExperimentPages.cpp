@@ -916,9 +916,9 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
         ++presetIndex;
         return b;
     };
-    m_presetSoap = makePreset("Soap · n=1.333", 600.0, 1.333, 1.333, 100.0, 0);
-    m_presetOil = makePreset("Oil · n=1.500", 600.0, 1.500, 1.500, 100.0, 0);
-    m_presetTransmission = makePreset("Transmission", 600.0, 1.500, 1.500, 100.0, 1);
+    m_presetSoap = makePreset("Soap · n=1.333", 600.0, 1.333, 1.000, 100.0, 0);
+    m_presetOil = makePreset("Oil · n=1.500", 600.0, 1.500, 1.000, 100.0, 0);
+    m_presetTransmission = makePreset("Transmission", 600.0, 1.500, 1.000, 100.0, 1);
     m_presetSoapColours = makePreset("Soap colours", 600.0, 1.333, 1.000, 300.0, 2);
     m_presetOilColours = makePreset("Oil colours", 600.0, 1.500, 1.520, 200.0, 2);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
