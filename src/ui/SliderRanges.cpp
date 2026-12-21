@@ -118,11 +118,13 @@ constexpr Entry kTable[] = {
 
     // thick-lens page: it predates FieldIds and binds under plain names, so it needs its own
     // spellings for the same quantities. Renaming them would move its saved state.
+    // "nMedium" already resolves above (FI::surroundingIndex, the same spec), but plain "n" has
+    // no entry of its own in this table, so it keeps its literal spelling here. "t" must stay the
+    // thin-film entry (nm): a second insert here used to win and silently give the thin-film
+    // thickness a 0-100 cm slider. The page sets its own cm slider for t before bind() instead.
     {"n", refractiveIndex},
-    {"nMedium", refractiveIndex},
     {"r1", focalLength},        // cm, and the sign matters: the two surfaces curve opposite ways
     {"r2", focalLength},
-    {"t", positiveLength},      // thickness
     {"D", positiveLength},      // diameter
     {"do", positiveLength},     // object distance, measured forward from the first surface
     {FI::sigmaThickLensIndex, sigmaIndex},
