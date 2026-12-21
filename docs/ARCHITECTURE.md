@@ -84,7 +84,7 @@ scientific reviews also remain open. See `docs/EXPERIMENT_PROPOSALS.md`.
 
 ```
                     ┌─────────────────────────────────────────────┐
-                    │  src/ui          17,669 lines   74 sources │
+                    │  src/ui          17,769 lines   74 sources │
                     │                                  + 36 .ui   │
                     │  widgets, canvases, charts, pages, App.cpp  │
                     │  Qt6 Widgets · Svg · PrintSupport           │
@@ -98,7 +98,7 @@ scientific reviews also remain open. See `docs/EXPERIMENT_PROPOSALS.md`.
                     └───────────────┬─────────────────────────────┘
                                     │ content rows only
                     ┌───────────────▼─────────────────────────────┐
-                    │  src/core         8,358 lines   50 sources  │
+                    │  src/core         8,425 lines   50 sources  │
                     │  physics models, reports, formatting        │
                     │  zero Qt · zero I/O · zero threads          │
                     └─────────────────────────────────────────────┘
@@ -131,7 +131,7 @@ The metadata reader is `tools/read_sqlite_meta.lua` (`sqlite_meta_reader_tests`)
 
 The citation guard is `tools/verify_doc_citations.lua` (`citation_tests`). It exists because a
 stale `path:line` is worse than no citation: it reads as verified. The repository has shipped
-that failure twice — `PROJECT_TODO.md` cited `ThickLensInput` three lines off and `MichelsonInput`
+that failure twice — the project to-do cited `ThickLensInput` three lines off and `MichelsonInput`
 one line off, both after unrelated edits above the struct moved them. The check is mechanical and
 deliberately narrow: it proves the line is there and names the symbol, not that the sentence about
 it is true. A file the prose says was deleted is exempt, because that is a statement about history
@@ -139,7 +139,7 @@ rather than a broken reference, and that exemption is judged on the prose alone 
 itself is removed before the history words are looked for, so a file named `Gone.cpp` cannot
 excuse its own absence. An ordered enumeration is checked one symbol per line in reading order:
 for example, the guard checks `GratingInput`, `SingleSlitInput` and `PolarizationInput`
-(`src/core/WaveExperiments.h:103, 111, 125`) against their three respective declarations. Commas,
+(`src/core/WaveExperiments.h:109, 117, 135`) against their three respective declarations. Commas,
 `and`, `or` and `&` join a group; several symbols may share one cited line, while one symbol may
 cite extra context lines whose ranges are checked without inventing extra symbol claims. Any
 other symbol/line count mismatch or malformed list is an error, not a partial check. Qualified
@@ -215,7 +215,7 @@ dedicated file. `tools/architecture_metrics.lua` lists each constructor count an
 | | Pages | Total | Per page |
 |---|---|---|---|
 | Family A (`ExperimentPages.cpp` + `ThickLensPage.cpp`) | 5 | 685 | **137** |
-| Family B (`ModelExperimentPages.cpp` + `SphericalRefractionPage.cpp`) | 7 | 564 | **81** |
+| Family B (`ModelExperimentPages.cpp` + `SphericalRefractionPage.cpp`) | 7 | 601 | **86** |
 
 These are constructor-body source lines: blank and comment-only lines are excluded, and each
 count runs from the opening brace through its matching close. Six family-B constructors remain
@@ -313,8 +313,8 @@ no longer matches the prose, update the prose from the measured result.
 # ---- tracked C++ source counts and page-constructor lengths ----
 # Counts use Git-tracked file names with current working-tree contents; this helper needs Lua 5.1+ and Git.
 lua tools/architecture_metrics.lua
-# expect core 8358 / 50, data 2277 / 13, ui 17669 / 74 + 36 .ui
-# expect family A 5 / 635 / 127.0 average; family B 7 / 564 / 80.6 average
+# expect core 8425 / 50, data 2277 / 13, ui 17769 / 74 + 36 .ui
+# expect family A 5 / 635 / 127.0 average; family B 7 / 601 / 85.9 average
 
 # ---- large UI translation units ----
 wc -l src/ui/OpticsCanvases.cpp src/ui/ExperimentPages.cpp \

@@ -78,6 +78,8 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_solveButton = form.solveButton;
     m_solveButton->setEnabled(false);
 
+    // The paged formula list fills the browser column now that the recent-formulas panel is gone.
+    form.formulaBrowserLayout->setStretchFactor(m_list, 1);
     m_list->setItemDelegate(new FormulaListDelegate(m_list));
     m_list->setMouseTracking(true);
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -421,7 +423,23 @@ void SolverPage::setStatus(const QString& kind, const QString& text) {
 }
 
 void SolverPage::onSolve() {
-    if (!m_current || !m_solveButton->isEnabled()) return;
+    if (!m_current) return;
+    // Enter can reach this slot even when Solve is disabled; explain the required unknown count.
+    int blanks = 0;
+    for (const auto& entry : m_edits)
+        if (entry.second->text().trimmed().isEmpty()) ++blanks;
+    const auto& language = LanguageManager::instance();
+    if (blanks == 0) {
+        setStatus("Error", QStringLiteral(" ") +
+                  language.text(QStringLiteral("Leave exactly one field empty - that is the variable to calculate.")));
+        return;
+    }
+    if (blanks > 1) {
+        setStatus("Error", QStringLiteral(" ") +
+                  language.text(QStringLiteral("Too many empty fields. Fill all variables except the one you want to find.")));
+        return;
+    }
+    // Keep enter-key feedback for invalid known values; the solver returns the field-specific error.
     std::map<std::string, std::string> inputs;
     for (const auto& [id, edit] : m_edits) inputs[id] = edit->text().toStdString();
     std::map<std::string, std::string> units;

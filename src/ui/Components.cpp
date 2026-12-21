@@ -850,7 +850,7 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
         const int keyHeight = qMin(ThemeManager::scaled(36), 45);
         for (QPushButton* key : findChildren<QPushButton*>()) key->setFixedHeight(keyHeight);
         if (auto* grid = findChild<QGridLayout*>(QStringLiteral("keypadGrid")))
-            grid->setSpacing(ThemeManager::scaled(6));
+            grid->setSpacing(ThemeManager::scaled(8));
     };
     refreshKeyGeometry();
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshKeyGeometry);
