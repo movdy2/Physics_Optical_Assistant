@@ -82,6 +82,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     Ui::EquationSourcePanel sourceForm;
     sourceForm.setupUi(sourcePanelContent);
     m_sourcePanel->body()->addWidget(sourcePanelContent, 1);
+    form.sourcePanelLayout->addWidget(m_sourcePanel, 1);   // without this the panel (and its editor) never reaches the page tree
 
     auto* templates = sourceForm.insertTemplateButton;
     templates->setObjectName("fmt");
@@ -107,6 +108,9 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
 
     m_source = sourceForm.sourceEditor;
     m_source->setObjectName("mdEditor");
+    // The docked keyboard (300 px) is in the same column: without a floor here it squeezes the
+    // editor to under 100 px at the collapsed-sidebar minimum window size.
+    m_source->setMinimumHeight(ThemeManager::scaled(120));
     const auto refreshSourceFont = [this] {
         QFont sourceFont(ThemeManager::monoFont());
         sourceFont.setPixelSize(ThemeManager::scaled(16));
