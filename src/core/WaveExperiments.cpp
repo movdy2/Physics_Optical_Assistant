@@ -1410,18 +1410,37 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
 // ================================================================================ Malus' law and Brewster's angle
 ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) {
     std::vector<FieldIssue> issues;
-    if (!std::isfinite(in.incidentIntensity) || in.incidentIntensity < 0) issues.push_back({FieldIds::incidentIntensity, "Enter Iᵢₙ ≥ 0.", "Iᵢₙ"});
-    if (!std::isfinite(in.angleDeg) || in.angleDeg < 0 || in.angleDeg > 90) issues.push_back({FieldIds::relativeAngle, "Enter 0° ≤ θ ≤ 90°.", "θ"});
-    if (!std::isfinite(in.middleAngleDeg) || in.middleAngleDeg < 0 || in.middleAngleDeg > 90) issues.push_back({FieldIds::polarMiddleAngle, "Enter 0° ≤ θ₂ ≤ 90° for the middle polarizer.", "θ₂"});
+    if (in.brewster) {
+        if (!std::isfinite(in.incidenceAngleDeg) || in.incidenceAngleDeg < 0 || in.incidenceAngleDeg > 90)
+            issues.push_back({FieldIds::polarIncidenceAngle, "Enter 0° ≤ θᵢ ≤ 90°.", "θᵢ"});
+    } else {
+        if (!std::isfinite(in.incidentIntensity) || in.incidentIntensity < 0)
+            issues.push_back({FieldIds::incidentIntensity, "Enter Iᵢₙ ≥ 0.", "Iᵢₙ"});
+        if (!std::isfinite(in.angleDeg) || in.angleDeg < 0 || in.angleDeg > 90)
+            issues.push_back({FieldIds::relativeAngle, "Enter 0° ≤ θ ≤ 90°.", "θ"});
+        if (!std::isfinite(in.middleAngleDeg) || in.middleAngleDeg < 0 || in.middleAngleDeg > 90)
+            issues.push_back({FieldIds::polarMiddleAngle, "Enter 0° ≤ θ₂ ≤ 90° for the middle polarizer.", "θ₂"});
+    }
     if (!std::isfinite(in.n1) || in.n1 <= 0) issues.push_back({FieldIds::refractiveIndex1, "Enter n₁ > 0.", "n₁"});
     if (!std::isfinite(in.n2) || in.n2 <= 0) issues.push_back({FieldIds::refractiveIndex2, "Enter n₂ > 0.", "n₂"});
-    if (!std::isfinite(in.sigmaAngleDeg) || in.sigmaAngleDeg < 0) issues.push_back({FieldIds::sigmaPolarAngle, "Enter σ(θ) ≥ 0°.", "σ(θ)"});
+    if (!in.brewster && (!std::isfinite(in.sigmaAngleDeg) || in.sigmaAngleDeg < 0))
+        issues.push_back({FieldIds::sigmaPolarAngle, "Enter σ(θ) ≥ 0°.", "σ(θ)"});
     if (!std::isfinite(in.sigmaN1) || in.sigmaN1 < 0) issues.push_back({FieldIds::sigmaPolarIndex1, "Enter σ(n₁) ≥ 0.", "σ(n₁)"});
     if (!std::isfinite(in.sigmaN2) || in.sigmaN2 < 0) issues.push_back({FieldIds::sigmaPolarIndex2, "Enter σ(n₂) ≥ 0.", "σ(n₂)"});
-    const std::string guardText = "Require Iᵢₙ ≥ 0 and n₁, n₂ > 0. Brewster assumes transparent, nonmagnetic media.";
-    if (!issues.empty())
-        return paused(issues.front().label + " out of range", issues, {std::string("Iᵢₙ = ") + describe(in.incidentIntensity) + std::string(" W/m²   θ = ") + describe(in.angleDeg) + "°", std::string("n₁ = ") + describe(in.n1) + std::string("   n₂ = ") + describe(in.n2), std::string("ACTION: ") + issues.front().message},
+    const std::string guardText = in.brewster
+        ? "Require 0° ≤ θᵢ ≤ 90° and n₁, n₂ > 0. Brewster assumes transparent, nonmagnetic media."
+        : "Require Iᵢₙ ≥ 0, 0° ≤ θ, θ₂ ≤ 90°, and n₁, n₂ > 0. Brewster assumes transparent, nonmagnetic media.";
+    if (!issues.empty()) {
+        const std::vector<std::string> failedInputs = in.brewster
+            ? std::vector<std::string>{std::string("θᵢ = ") + describe(in.incidenceAngleDeg) + "°",
+                                      std::string("n₁ = ") + describe(in.n1) + std::string("   n₂ = ") + describe(in.n2),
+                                      std::string("ACTION: ") + issues.front().message}
+            : std::vector<std::string>{std::string("Iᵢₙ = ") + describe(in.incidentIntensity) + std::string(" W/m² · θ = ") + describe(in.angleDeg) + "°",
+                                      std::string("θ₂ = ") + describe(in.middleAngleDeg) + std::string("°   n₁ = ") + describe(in.n1) + std::string("   n₂ = ") + describe(in.n2),
+                                      std::string("ACTION: ") + issues.front().message};
+        return paused(issues.front().label + " out of range", issues, failedInputs,
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
+    }
 
     const double i0 = in.unpolarized ? in.incidentIntensity / 2 : in.incidentIntensity;
     // Three polarizers: P1 leaves I₀, the middle polarizer at θ₂ leaves I₁ = I₀ cos²θ₂, and the
@@ -1433,12 +1452,13 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     const double c2 = std::pow(std::cos(relAngleDeg * kDeg), 2);
     const double out2 = i1 * c2 < 1e-12 ? 0.0 : i1 * c2;   // clamp tiny floating-point residual at θ − θ₂ = 90°
     const double brewster = std::atan(in.n2 / in.n1) / kDeg;
+    const bool matchedMedia = in.n1 == in.n2;
 
     // Malus' law is I = I₁ cos²(θ − θ₂), so σ(I) = I₁·|sin 2(θ − θ₂)|·σθ (radians). θ is bounded to
     // the guarded [0°, 90°] range, so a σ larger than the distance to either end has no meaning:
     // outside that window the analyser angle is not something the model describes, and the estimate
     // is refused rather than clamped to an endpoint whose derivative is zero.
-    const UncertainEstimate analyzerEstimate = in.sigmaAngleDeg > 0.0
+    const UncertainEstimate analyzerEstimate = !in.brewster && in.sigmaAngleDeg > 0.0
         ? propagateUncertainty({in.angleDeg}, {in.sigmaAngleDeg},
                                [i1, middle = in.middleAngleDeg](const std::vector<double>& v) {
                                    return i1 * std::pow(std::cos((v[0] - middle) * kDeg), 2);
@@ -1451,7 +1471,7 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     // Brewster's angle is atan(n₂/n₁), which only needs both indices positive. Their ranges have to
     // stay positive: a σ that reaches zero takes the model through its singular point at n₁ = 0.
     const bool anyIndexSigma = in.sigmaN1 > 0.0 || in.sigmaN2 > 0.0;
-    const UncertainEstimate brewsterEstimate = anyIndexSigma
+    const UncertainEstimate brewsterEstimate = !matchedMedia && anyIndexSigma
         ? propagateUncertainty({in.n1, in.n2}, {in.sigmaN1, in.sigmaN2},
                                [](const std::vector<double>& v) {
                                    return v[0] > 0.0 && v[1] > 0.0 ? std::atan(v[1] / v[0]) / kDeg
@@ -1467,48 +1487,86 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     Report& rep = out.report;
     if (in.brewster) {
         // Second tab: the interface at Brewster, with Fresnel reflectances instead of Malus' law.
-        auto fresnel = [&](double th, double& rs, double& rp) {           // unpolarized light, n₁ → n₂
-            const double s2 = (in.n1 / in.n2) * std::sin(th);
-            const double ct = std::sqrt(std::max(0.0, 1 - s2 * s2));
-            const double c = std::cos(th);
+        struct FresnelValues { double rs = 0.0, rp = 0.0, thetaT = 0.0; bool totalInternalReflection = false; };
+        const auto fresnel = [&](double th) {                         // unpolarized light, n₁ → n₂
+            FresnelValues values;
+            if (in.n1 == in.n2) {
+                values.thetaT = th;
+                return values;                                        // no index discontinuity: no reflection or TIR
+            }
+            const double sinT = (in.n1 / in.n2) * std::sin(th);
+            const double criticalAngle = in.n1 > in.n2 ? std::asin(in.n2 / in.n1) : 0.0;
+            const double criticalTolerance = 8.0 * std::numeric_limits<double>::epsilon();
+            if (in.n1 > in.n2 && th > criticalAngle + criticalTolerance) {
+                values.rs = values.rp = 1.0;
+                values.totalInternalReflection = true;
+                return values;
+            }
+            values.thetaT = std::asin(std::clamp(sinT, -1.0, 1.0));
+            const double c = std::cos(th), ct = std::cos(values.thetaT);
             const double as = (in.n1 * c - in.n2 * ct) / (in.n1 * c + in.n2 * ct);
             const double ap = (in.n2 * c - in.n1 * ct) / (in.n2 * c + in.n1 * ct);
-            rs = as * as;
-            rp = ap * ap;
+            values.rs = as * as;
+            values.rp = ap * ap;
+            return values;
         };
         const double thB = std::atan(in.n2 / in.n1);
-        const double thR = std::numbers::pi / 2 - thB;
-        double rsB = 0, rpB = 0;
-        fresnel(thB, rsB, rpB);
+        const FresnelValues atBrewster = fresnel(thB);
+        const FresnelValues atIncidence = fresnel(in.incidenceAngleDeg * kDeg);
+        const double rsB = atBrewster.rs, rpB = atBrewster.rp;
         const double r0 = std::pow((in.n1 - in.n2) / (in.n1 + in.n2), 2);
         LcdRegister a;
-        a.title = std::string("BREWSTER / ") + medium(in.n1) + std::string(" → ") + medium(in.n2);
-        a.lines = {std::string("tan θB = n₂ / n₁ = ") + NF::fixed(in.n2, 4) + std::string(" / ") + NF::fixed(in.n1, 4),
-                   std::string("θB = atan(") + NF::fixed(in.n2 / in.n1, 6) + std::string(") = ") + fx(brewster) + "°",
-                   std::string("θr = 90° − θB = ") + fx(thR / kDeg) + "°",
-                   "reflected and refracted rays are perpendicular"};
-        a.resultLabel = "INCIDENCE FROM NORMAL";
-        a.resultValue = fx(brewster) + "°";
-        if (brewsterEstimate.valid) {
-            a.resultValue += std::string(" ± ") + num(brewsterEstimate.standardUncertainty) + "°";
-            a.extraLines.push_back(std::string("σ(θB) = ") + num(brewsterEstimate.standardUncertainty) + "° (1σ)");
+        if (matchedMedia) {
+            a.title = "MATCHED MEDIA / NO INTERFACE";
+            a.lines = {"n₁ = n₂: no refractive-index discontinuity",
+                       "R_p = R_s = 0 at every incidence",
+                       "θB is not unique for matched media"};
+            a.resultLabel = "BREWSTER ANGLE NOT UNIQUE";
+            a.resultValue = "not unique";
+        } else {
+            a.title = std::string("BREWSTER / ") + medium(in.n1) + std::string(" → ") + medium(in.n2);
+            a.lines = {std::string("tan θB = n₂ / n₁ = ") + NF::fixed(in.n2, 4) + std::string(" / ") + NF::fixed(in.n1, 4),
+                       std::string("θB = atan(") + NF::fixed(in.n2 / in.n1, 6) + std::string(") = ") + fx(brewster) + "°",
+                       std::string("θt at Brewster = ") + fx(atBrewster.thetaT / kDeg) + "°",
+                       "at θB, reflected and refracted rays are perpendicular"};
+            a.resultLabel = "INCIDENCE FROM NORMAL";
+            a.resultValue = fx(brewster) + "°";
+            if (brewsterEstimate.valid) {
+                a.resultValue += std::string(" ± ") + num(brewsterEstimate.standardUncertainty) + "°";
+                a.extraLines.push_back(std::string("σ(θB) = ") + num(brewsterEstimate.standardUncertainty) + "° (1σ)");
+            }
         }
         LcdRegister b;
-        b.title = "FRESNEL AT θB";
-        b.lines = {std::string("R_p = ") + fx(rpB) + "   (p-polarized, no reflection)",
-                   std::string("R_s = ") + fx(rsB) + "   (s-polarized)",
-                   std::string("R_unpolarized = (R_s) = ") + fx((rsB + rpB) / 2),
+        b.title = "FRESNEL AT θᵢ";
+        b.lines = {std::string("θᵢ = ") + fx(in.incidenceAngleDeg) + "°",
+                   std::string("R_p(θᵢ) = ") + fx(atIncidence.rp) + "   (p-polarized)",
+                   std::string("R_s(θᵢ) = ") + fx(atIncidence.rs) + "   (s-polarized)",
+                   std::string("R_unpolarized(θᵢ) = ") + fx((atIncidence.rs + atIncidence.rp) / 2),
+                   atIncidence.totalInternalReflection ? std::string("total internal reflection")
+                                                       : std::string("θt = ") + fx(atIncidence.thetaT / kDeg) + "°",
+                   matchedMedia ? std::string("matched media: R_p = R_s = 0 at every angle")
+                                : std::string("at θB: R_p = ") + fx(rpB) + " · R_s = " + fx(rsB),
                    std::string("at normal incidence R = ") + fx(r0)};
-        b.resultLabel = "s-POLARIZED REFLECTANCE · Rs";
-        b.resultValue = fx(rsB);
+        b.resultLabel = "s-POLARIZED REFLECTANCE · Rs(θᵢ)";
+        b.resultValue = fx(atIncidence.rs);
         rep.registers = {a, b};
-        rep.notices = {interpretation(std::string("At θB the reflected beam is purely s-polarized: R_p falls to ") + fx(rpB) + std::string(" while R_s stays at ") + fx(rsB) + std::string(", so ") + NF::general((rsB + rpB) / 2 * 100, 3) + std::string("% of an unpolarized beam is reflected. The refracted ray leaves at 90° − θB = ") + fx(thR / kDeg) + "°."),
-                       guard(guardText)};
-        rep.headline = std::string("θB = ") + fx(brewster) + std::string("° · R_p = ") + fx(rpB);
-        if (brewsterEstimate.valid) rep.headline += std::string(" · σ(θB) = ") + num(brewsterEstimate.standardUncertainty) + "°";
-        rep.retained = retained({std::string("n₁ = ") + num(in.n1) + std::string(" · n₂ = ") + num(in.n2), std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + " W/m²"},
-                                "RETAINED BREWSTER ANGLE", a.resultValue);
-        rep.parameters = {{"n₁", num(in.n1)}, {"n₂", num(in.n2)}, {"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"mode", "brewster"}};
+        const std::string interpretationText = matchedMedia
+            ? "Equal refractive indices mean there is no optical boundary: R_p = R_s = 0 for every incidence angle, so θB is not unique."
+            : std::string("The selected incidence is θᵢ = ") + fx(in.incidenceAngleDeg) + "°. At this angle R_p = " + fx(atIncidence.rp) + " and R_s = " + fx(atIncidence.rs) +
+                  ". At the Brewster reference θB = " + fx(brewster) + "°, R_p falls to " + fx(rpB) + " while R_s remains " + fx(rsB) +
+                  "; the reflected and refracted rays are perpendicular at θB.";
+        rep.notices = {interpretation(interpretationText), guard(guardText)};
+        rep.headline = matchedMedia
+            ? "Matched media · R_p = R_s = 0 at every incidence"
+            : std::string("θB = ") + fx(brewster) + std::string("° · R_p(θᵢ) = ") + fx(atIncidence.rp);
+        if (!matchedMedia && brewsterEstimate.valid)
+            rep.headline += std::string(" · σ(θB) = ") + num(brewsterEstimate.standardUncertainty) + "°";
+        rep.retained = retained({std::string("n₁ = ") + num(in.n1) + std::string(" · n₂ = ") + num(in.n2),
+                                 std::string("θᵢ = ") + num(in.incidenceAngleDeg) + "°"},
+                                matchedMedia ? "RETAINED INCIDENCE" : "RETAINED BREWSTER ANGLE",
+                                matchedMedia ? fx(in.incidenceAngleDeg) + "°" : a.resultValue);
+        rep.parameters = {{"n₁", num(in.n1)}, {"n₂", num(in.n2)}, {"θᵢ", num(in.incidenceAngleDeg)},
+                          {"mode", "brewster"}};
 
         ChartData& c = out.chart;
         c.xLabel = "θ (degrees)"; c.yLabel = "R";
@@ -1516,14 +1574,19 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
         c.curve.reserve(181);
         c.curve2.reserve(181);
         for (int k = 0; k <= 180; ++k) {
-            double rs = 0, rp = 0;
-            fresnel(k * 0.5 * kDeg, rs, rp);
-            c.curve.push_back({k * 0.5, rp});
-            c.curve2.push_back({k * 0.5, rs});
+            const FresnelValues values = fresnel(k * 0.5 * kDeg);
+            c.curve.push_back({k * 0.5, values.rp});
+            c.curve2.push_back({k * 0.5, values.rs});
         }
-        c.marker = {{brewster, rpB}};
-        c.legend = std::string("R_p(θ) reaches 0 at θB = ") + fx(brewster) + "°   ● p-pol";
-        c.legend2 = "R_s(θ) stays non-zero   ● s-pol";
+        if (matchedMedia) {
+            c.marker = {{in.incidenceAngleDeg, atIncidence.rp}};
+            c.legend = "Matched media: R_p(θ) = R_s(θ) = 0 at every incidence";
+            c.legend2 = "No unique Brewster angle when n₁ = n₂";
+        } else {
+            c.marker = {{brewster, rpB}, {in.incidenceAngleDeg, atIncidence.rp}};
+            c.legend = std::string("R_p(θ) reaches 0 at θB = ") + fx(brewster) + "°   ● p-pol · θᵢ = " + fx(in.incidenceAngleDeg) + "°";
+            c.legend2 = "R_s(θ) remains non-zero at Brewster   ● s-pol";
+        }
         return out;
     }
     LcdRegister a;

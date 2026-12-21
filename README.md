@@ -13,7 +13,7 @@
 
 <ul>
 <li><strong>محلّل القوانين:</strong> يجمع قوانين المقرر (62 قانونًا) ويحلّ المسائل بعد إدخال المعطيات والتعويض بها، مع اختيار الوحدات وتحويلها تلقائيًا.</li>
-<li><strong>12 تجربة فيزيائية تفاعلية</strong> تتضمن رسوماً توضيحية ونتائج مسجّلة وتقارير قابلة للتصدير.</li>
+<li><strong>11 تجربة فيزيائية تفاعلية</strong> تتضمن رسوماً توضيحية ونتائج مسجّلة وتقارير قابلة للتصدير.</li>
 <li>أدوات لتدوين الملاحظات بمعاينة LaTeX حيّة، ولوحة مفاتيح علمية، ومختبر المعادلات، ومكتبة دراسية مُرتَّبة بحسب الفصول، وآلة حاسبة علمية.</li>
 <li>واجهة عربية كاملة بتخطيط من اليمين إلى اليسار، مع بقاء المعادلات والرموز والمدخلات الرقمية من اليسار إلى اليمين.</li>
 </ul>
@@ -27,7 +27,7 @@
 
 ## Version 5.0.0
 
-Version 5 adds spherical-surface refraction, draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. The v4 links below remain available unchanged.
+Version 5 adds draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. The v4 links below remain available unchanged.
 
 | Version 5 target | Download or recipe |
 |---|---|
@@ -91,7 +91,7 @@ The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.
 
 ## Features
 
-- **12 interactive optics experiments:** refraction and total internal reflection, spherical-surface refraction, lenses and mirrors, prisms, double-slit interference, polarization, single-slit diffraction, diffraction gratings, thin films, Michelson interferometry, Newton's rings, and thick lenses with aberration.
+- **11 interactive optics experiments:** refraction and total internal reflection, lenses and mirrors, prisms, double-slit interference, polarization, single-slit diffraction, diffraction gratings, thin films, Michelson interferometry, Newton's rings, and thick lenses with aberration.
 - **Study tools:** Markdown notes with live LaTeX preview and a scientific keyboard; Equation Lab; a chapter-based Study Hub; a 62-formula solver with selectable units; and a scientific calculator.
 - **Save and export:** calculations and notes save locally. Export measurements to CSV or Excel-compatible `.xls`, or create and print a PDF lab report. A privacy-conscious diagnostic report can be saved for bug reports without including notes, inputs, or file paths.
 - **English and العربية:** switch languages from Settings, with a right-to-left Arabic layout and a bundled Arabic font. Equations, symbols and numeric entry stay left-to-right.

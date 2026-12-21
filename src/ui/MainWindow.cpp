@@ -909,20 +909,23 @@ void MainWindow::restoreLastPage() {
     IPreferences& settings = preferences();
     applySavedGeometry(settings);                       // the frame, before the page it was showing
     int last = settings.value(QStringLiteral("ui/lastPage"), 0).toInt();
-    // Photometry sat at index 12, between the 11 experiment pages and Notes, for a few releases
-    // and has since been removed. An index saved for that layout (schema 1) moves back by one when
-    // it pointed at Notes or a later tool, and the removed page itself opens the dashboard. An
-    // index saved before it (schema 0) or after it (schema 2) already fits the current layout.
-    constexpr int kRemovedPage = 12;
+    // Photometry used index 12 in schema 1; remove that offset before applying the later migration.
+    // Spherical Surface Refraction was appended at index 18 in schema 2 so existing pages stayed
+    // put. Schema 3 removes that trailing page; a saved index for it now opens the dashboard.
+    constexpr int kPhotometryPageIndex = 12;
+    constexpr int kRemovedSphericalRefractionPageIndex = 18;
     const int pageIndexSchema = settings.value(QStringLiteral("ui/lastPageSchema"), 0).toInt();
-    if (pageIndexSchema < 2) {
+    if (pageIndexSchema < 3) {
         const auto transaction = settings.transaction();   // the index and its schema marker move together
         if (pageIndexSchema == 1) {
-            if (last > kRemovedPage) --last;
-            else if (last == kRemovedPage) last = 0;
+            if (last > kPhotometryPageIndex) --last;
+            else if (last == kPhotometryPageIndex) last = 0;
+            settings.setValue(QStringLiteral("ui/lastPage"), last);
+        } else if (pageIndexSchema == 2 && last == kRemovedSphericalRefractionPageIndex) {
+            last = 0;
             settings.setValue(QStringLiteral("ui/lastPage"), last);
         }
-        settings.setValue(QStringLiteral("ui/lastPageSchema"), 2);
+        settings.setValue(QStringLiteral("ui/lastPageSchema"), 3);
         // A failed migration is not fatal: the next start retries it. Report it on the status line,
         // not in a box — this runs while App is still building the window, before it is on screen.
         if (!transaction->commit()) reportStateNotSavedInStatus();

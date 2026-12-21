@@ -326,7 +326,6 @@ local FAMILY_B = {
     { "src/ui/ModelExperimentPages.cpp", "GratingPage" },
     { "src/ui/ModelExperimentPages.cpp", "SingleSlitPage" },
     { "src/ui/ModelExperimentPages.cpp", "PolarizationPage" },
-    { "src/ui/SphericalRefractionPage.cpp", "SphericalRefractionPage" },
 }
 
 local function family_metrics(root, label, definitions)

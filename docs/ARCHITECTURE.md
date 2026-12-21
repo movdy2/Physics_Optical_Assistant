@@ -6,13 +6,7 @@ not as it should be.
 
 The layer counts below were re-measured from tracked C++ sources in this checkout, using
 working-tree contents (including local edits); the page-family constructor counts were also
-recomputed from the current page implementations. These are source-map snapshots, not full-application or release verification. CMake 4.5.1 was
-installed temporarily from PyPI for a GUI-disabled core build; the build passed, and all 12 CTest
-checks passed after full Git history was fetched. Qt 6 development components are unavailable here,
-so data/UI/interaction targets remain unbuilt locally. The historical Qt and package runs recorded
-in the TODO are for base commit `824654b`, not this patch; use CI for the exact PR revision when
-validating the GUI. Re-run the commands in [Appendix: measuring the
-claims](#appendix-measuring-the-claims) before relying on a number — they drift.
+recomputed from the current page implementations. These are source-map snapshots, not full-application or release verification. The current GUI-disabled core build passed, and all four locally configured CTest checks passed. Qt 6 development components are unavailable here, so data/UI/interaction targets remain unbuilt locally. The last Qt run, workflow run 50865799112 on `d131e4a`, failed UI/interaction checks and screenshot comparison; it predates the current worktree and does not validate it. Run Qt CI on the exact updated PR revision. Re-run the commands in [Appendix: measuring the claims](#appendix-measuring-the-claims) before relying on a number — they drift.
 
 ## 1. Product shape
 
@@ -68,23 +62,10 @@ release-current screen inventory. Screenshot refresh and visual review remain op
 
 ## 2. Layers
 
-**Implemented in source; release review remains open:** `src/core/SphericalRefraction` is a Qt-free
-paraxial single-interface calculation with explicit invalid, focal-infinity and numerical-range
-statuses. `SphericalRefractionReport.cpp` adapts it to the shared `Report` and paused-result pattern,
-and produces finite `DataSeries` segments separated at focal poles. The registered
-`SphericalRefractionPage` is a dedicated UI implementation deriving from `ModelPage`; it connects
-the model to the shared report, workbook and notes paths, including magnification and image-class
-register lines. Test source covers the model and page interactions. A temporary CMake 4.5.1
-GUI-disabled build compiled the current core changes; all 12 CTest checks passed after full Git
-history was fetched. Qt data/UI/interaction targets remain unbuilt because Qt 6 development
-components are unavailable. This patch still needs its own Qt CI run. On run 50495048210 for base
-commit `824654b`, Qt functional test steps passed but screenshot comparison failed for 43 of 59
-captures; the differences remain unreviewed. Keyboard/screen-reader, Arabic/RTL and independent
-scientific reviews also remain open. See `docs/EXPERIMENT_PROPOSALS.md`.
 
 ```
                     ┌─────────────────────────────────────────────┐
-                    │  src/ui          17,769 lines   74 sources │
+                    │  src/ui          19,813 lines   72 sources │
                     │                                  + 36 .ui   │
                     │  widgets, canvases, charts, pages, App.cpp  │
                     │  Qt6 Widgets · Svg · PrintSupport           │
@@ -98,7 +79,7 @@ scientific reviews also remain open. See `docs/EXPERIMENT_PROPOSALS.md`.
                     └───────────────┬─────────────────────────────┘
                                     │ content rows only
                     ┌───────────────▼─────────────────────────────┐
-                    │  src/core         8,425 lines   50 sources  │
+                    │  src/core         8,587 lines   47 sources  │
                     │  physics models, reports, formatting        │
                     │  zero Qt · zero I/O · zero threads          │
                     └─────────────────────────────────────────────┘
@@ -197,7 +178,7 @@ There are two base classes that do the same job:
 
 | | `ExperimentPage` (family A) | `ModelPage` (family B) |
 |---|---|---|
-| Pages | Refraction, Lenses, Prisms, Wave, Thick Lens (`ThickLensPage.cpp`) | Newton, Michelson, Thin-Film, Grating, Single-Slit, Polarization, Spherical Refraction (`SphericalRefractionPage.cpp`) |
+| Pages | Refraction, Lenses, Prisms, Wave, Thick Lens (`ThickLensPage.cpp`) | Newton, Michelson, Thin-Film, Grating, Single-Slit, Polarization |
 | Column layout | each page repeats the setup | `build()` does it once |
 | Controls placement | each page repeats it | `addField()`/`addCombo()` do it |
 | Sticky action footer | one page (Wave) hand-rolls it | `build()` always provides it |
@@ -209,19 +190,17 @@ Both derive from `ExperimentBase`, which is where the genuinely shared logic liv
 
 Measured by constructor length — each page's own constructor from its opening brace to the
 matching close, counting non-blank, non-comment lines. `ThickLensPage` is the fifth family-A
-page but lives in its own source file; the family-B spherical-refraction page is similarly in a
-dedicated file. `tools/architecture_metrics.lua` lists each constructor count and the family totals.
+page but lives in its own source file; all six family-B constructors are in
+`ModelExperimentPages.cpp`. `tools/architecture_metrics.lua` lists each constructor count and the family totals.
 
 | | Pages | Total | Per page |
 |---|---|---|---|
-| Family A (`ExperimentPages.cpp` + `ThickLensPage.cpp`) | 5 | 685 | **137** |
-| Family B (`ModelExperimentPages.cpp` + `SphericalRefractionPage.cpp`) | 7 | 601 | **86** |
+| Family A (`ExperimentPages.cpp` + `ThickLensPage.cpp`) | 5 | 662 | **132.4** |
+| Family B (`ModelExperimentPages.cpp`) | 6 | 665 | **110.8** |
 
 These are constructor-body source lines: blank and comment-only lines are excluded, and each
-count runs from the opening brace through its matching close. Six family-B constructors remain
-in `ModelExperimentPages.cpp`; the seventh is the dedicated spherical-refraction page, which
-inherits the shared `ModelPage` implementation. On this measure, a family-B page averages
-**0.59×** the family-A constructor length. The measurement excludes the shared base classes and
+count runs from the opening brace through its matching close. On this measure, a family-B page
+averages **0.84×** the family-A constructor length. The measurement excludes the shared base classes and
 is not a measure of total page complexity. `presetButton()` and `helpButton()` have been factored
 out of both families; the two families still integrate shared behaviors separately, including
 the uncertainty foldout, while only family B gets `build()`'s sticky footer for free (Wave
@@ -235,7 +214,7 @@ the problem is still instructive.
 | Pattern | Was | Now |
 |---|---|---|
 | Help `?` button (`setText`/`setMinimumSize`/`setToolTip`/`setCursor`/`connect`) | 11 copies × 5 lines, byte-identical except the title | **one** `helpButton()` in `Components.cpp`; the only remaining literal `setMinimumSize(24, 24)` is inside it |
-| Preset button chrome (`setObjectName`/tooltip/cursor/minimum size/size policy) | folded into each of 11 `makePreset` lambdas | **one** `presetButton()`, called 12 times (4 in `ExperimentPages.cpp`, 7 in `ModelExperimentPages.cpp`, 1 in `ThickLensPage.cpp`; spherical refraction has none) |
+| Preset button chrome (`setObjectName`/tooltip/cursor/minimum size/size policy) | folded into each of 11 `makePreset` lambdas | **one** `presetButton()`, called 12 times (4 in `ExperimentPages.cpp`, 7 in `ModelExperimentPages.cpp`, 1 in `ThickLensPage.cpp`) |
 | `makePanelBodyScrollable` | 2 files, byte-identical 12-line body | **one** `makePanelScrollable(panel, objectName)`; the old name no longer exists anywhere |
 | Diagram-options group | shared (`diagramOptions`) | unchanged |
 | Foldout | shared (`foldout`) | unchanged |
@@ -313,13 +292,13 @@ no longer matches the prose, update the prose from the measured result.
 # ---- tracked C++ source counts and page-constructor lengths ----
 # Counts use Git-tracked file names with current working-tree contents; this helper needs Lua 5.1+ and Git.
 lua tools/architecture_metrics.lua
-# expect core 8425 / 50, data 2277 / 13, ui 17769 / 74 + 36 .ui
-# expect family A 5 / 635 / 127.0 average; family B 7 / 601 / 85.9 average
+# expect core 8607 / 47, data 2277 / 13, ui 19813 / 72 + 36 .ui
+# expect family A 5 / 662 / 132.4 average; family B 6 / 665 / 110.8 average
 
 # ---- large UI translation units ----
 wc -l src/ui/OpticsCanvases.cpp src/ui/ExperimentPages.cpp \
   src/ui/ModelExperimentPages.cpp src/ui/Components.cpp
-# expect 1666, 1127, 1188, 954 respectively
+# expect 2408, 1141, 1480, 1086 respectively
 
 # ---- boundaries ----
 grep -rn "#include <Q" src/core/ | wc -l                        # expect 0

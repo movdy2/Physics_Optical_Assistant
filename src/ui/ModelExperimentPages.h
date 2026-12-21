@@ -7,6 +7,7 @@ class QLabel;
 class QSlider;
 class QTimer;
 class QVBoxLayout;
+class QWidget;
 
 namespace phy104 {
 /// Shared body of the model experiment screens: controls on the left, diagram + chart in the
@@ -191,11 +192,12 @@ protected:
     void resetFields() override;
     QString runDescription() const override;
 private:
-    UnitField *m_intensity, *m_angle, *m_middleAngle, *m_n1, *m_n2;
+    void syncPolarizationControls();
+    UnitField *m_intensity, *m_angle, *m_middleAngle, *m_n1, *m_n2, *m_brewsterIncidence;
     UnitField *m_sigmaAngle, *m_sigmaN1, *m_sigmaN2;
+    QWidget *m_brewsterIncidenceControl = nullptr, *m_sigmaAngleRow = nullptr;
     QComboBox* m_beam;
     QPushButton *m_presetMalus, *m_presetBrewster, *m_presetThreePolarizers;
-    bool m_syncing = false;
     class PolarizationCanvas* m_canvas;
 };
 
