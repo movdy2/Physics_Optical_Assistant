@@ -195,7 +195,7 @@ int main(int argc, char** argv) {
         check(progressTrack.contains(QStringLiteral("border: none;")) &&
                   progressTrack.contains(QStringLiteral("border-radius: 999px;")) &&
                   progressTrack.contains(resolved.surfaceHover.name()) &&
-                  progressTrack.contains(QStringLiteral("min-height: 10px;")) &&
+                  progressTrack.contains(QStringLiteral("min-height: 8px;")) &&
                   progressFill.contains(QStringLiteral("border: none;")) &&
                   progressFill.contains(QStringLiteral("border-radius: 999px;")) &&
                   progressFill.contains(resolved.accentPrimary.name()),
@@ -203,6 +203,7 @@ int main(int argc, char** argv) {
         const QString sliderGroove = ruleBlock(QStringLiteral("QSlider::groove:horizontal"));
         const QString sliderFill = ruleBlock(QStringLiteral("QSlider::sub-page:horizontal"));
         const QString scrollHandle = ruleBlock(QStringLiteral("QScrollBar::handle:vertical"));
+        const QString scrollTrack = ruleBlock(QStringLiteral("QScrollBar:vertical"));
         const QString sliderThumb = ruleBlock(QStringLiteral("QSlider::handle:horizontal"));
         const QString sliderFocus = ruleBlock(QStringLiteral("QSlider:focus"));
         const QString checkboxFocus = ruleBlock(QStringLiteral("QCheckBox:focus"));
@@ -212,24 +213,39 @@ int main(int argc, char** argv) {
         const QString segmentedShell = ruleBlock(QStringLiteral("QWidget[segmentedControl=\"true\"]"));
         const QString segmentedActive = ruleBlock(QStringLiteral("QPushButton#modeTab:checked"));
         const QString baseWidget = ruleBlock(QStringLiteral("QWidget"));
+        const QString dialogSurface = ruleBlock(QStringLiteral("QDialog, QMessageBox"));
+        const QString toolButton = ruleBlock(QStringLiteral("QToolButton"));
+        const QString spinnerToolButtons = ruleBlock(QStringLiteral("QWidget#spinnerControls QToolButton"));
+        const QString tab = ruleBlock(QStringLiteral("QTabBar::tab"));
+        const QString foldout = ruleBlock(QStringLiteral("QToolButton[foldoutControl=\"true\"]"));
+        const QString formulaList = ruleBlock(QStringLiteral("QListWidget#formulaList"));
+        const QString diagnosticError = ruleBlock(QStringLiteral("QLabel#equationParseDiagnostic[hasDiagnosticError=\"true\"]"));
         const QString controlsPanel = ruleBlock(QStringLiteral("QFrame#panel"));
         const QString statusBar = ruleBlock(QStringLiteral("QStatusBar"));
+        const QString statusLeft = ruleBlock(QStringLiteral("QStatusBar QLabel#statusText[statusRole=\"left\"]"));
         const QString actionFooter = ruleBlock(QStringLiteral("QFrame#experimentActionFooter"));
         const QString sidebar = ruleBlock(QStringLiteral("QFrame#sidebar"));
+        const QString sidebarSeparator = ruleBlock(QStringLiteral("QFrame#sidebar[separatorEdge=\"right\"]"));
+        const QString sidebarRtlSeparator = ruleBlock(QStringLiteral("QFrame#sidebar[separatorEdge=\"left\"]"));
+        const QString sidebarCount = ruleBlock(QStringLiteral("QLabel#sidebarCount"));
+        const QString themeSurface = ruleBlock(QStringLiteral("QWidget[themeSurfaceRole=\"surface\"]"));
+        const QString controlsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentControlsPanel=\"true\"]"));
+        const QString resultsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentResultsPanel=\"true\"]"));
         const QString activeNavigation = ruleBlock(QStringLiteral("QPushButton#navItem:checked"));
         const QString primaryButton = ruleBlock(QStringLiteral("QPushButton#primary"));
         const QString primaryButtonHover = ruleBlock(QStringLiteral("QPushButton#primary:hover"));
         const QString primaryButtonPressed = ruleBlock(QStringLiteral("QPushButton#primary:pressed"));
-        check(sliderGroove.contains(QStringLiteral("height: 2px;")) &&
+        check(sliderGroove.contains(QStringLiteral("height: 4px;")) &&
                   sliderGroove.contains(QStringLiteral("border: none;")) &&
                   sliderGroove.contains(QStringLiteral("border-radius: 999px;")) &&
                   sliderFill.contains(QStringLiteral("border: none;")) &&
                   sliderFill.contains(QStringLiteral("border-radius: 999px;")) &&
-                  sliderThumb.contains(QStringLiteral("width: 12px;")) &&
-                  sliderThumb.contains(QStringLiteral("border-radius: 6px;")) &&
-                  scrollHandle.contains(QStringLiteral("border: none;")) &&
+                  sliderThumb.contains(QStringLiteral("width: 14px;")) &&
+                  sliderThumb.contains(QStringLiteral("border-radius: 7px;")) &&
+                  scrollTrack.contains(QStringLiteral("width: 8px;")) &&
+                  scrollHandle.contains(QStringLiteral("border: 1px solid")) &&
                   scrollHandle.contains(QStringLiteral("border-radius: 999px;")),
-              "slider tracks and scroll handles are rounded and the thumb is circular");
+              "sliders and scrollbars use larger, rounded shared tracks and handles");
         check(sliderFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxIndicatorFocus.contains(QStringLiteral("border: 2px solid")),
@@ -246,14 +262,38 @@ int main(int argc, char** argv) {
                   !sheet.contains(QStringLiteral("font-size: 9px;")) &&
                   controlsPanel.contains(QStringLiteral("border-radius: 14px;")) &&
                   controlsPanel.contains(resolved.borderCard.name()) &&
+                  controlsSurface.contains(resolved.surface.name()) &&
+                  resultsSurface.contains(resolved.card.name()) &&
                   sidebar.contains(QStringLiteral("border: none;")) &&
-                  statusBar.contains(QStringLiteral("border: none;")) &&
-                  actionFooter.contains(QStringLiteral("border: none;")) &&
+                  sidebarSeparator.contains(QStringLiteral("border-right: 1px solid")) &&
+                  sidebarSeparator.contains(resolved.border.name()) &&
+                  sidebarRtlSeparator.contains(QStringLiteral("border-left: 1px solid")) &&
+                  sidebarRtlSeparator.contains(resolved.border.name()) &&
+                  sidebarCount.contains(resolved.accentPrimaryTint.name()) &&
+                  themeSurface.contains(resolved.surface.name()) &&
+                  statusBar.contains(QStringLiteral("border-top: 1px solid")) &&
+                  statusLeft.contains(resolved.surface.name()) &&
+                  actionFooter.contains(QStringLiteral("border-top: 1px solid")) &&
                   activeNavigation.contains(resolved.primaryText.name()) &&
                   primaryButton.contains(resolved.primaryOnAccent.name()) &&
                   primaryButtonHover.contains(resolved.primaryOnAccentHover.name()) &&
                   primaryButtonPressed.contains(resolved.primaryOnAccentPressed.name()),
-              "the shared layout uses readable type, palette-aware cards/navigation, and no shell separators");
+              "the sidebar, paired experiment surfaces, status strip and controls share themed visual states");
+        check(dialogSurface.contains(resolved.bgPage.name()) && dialogSurface.contains(resolved.text.name()) &&
+                  toolButton.contains(resolved.surface.name()) && toolButton.contains(resolved.border.name()) &&
+                  spinnerToolButtons.contains(QStringLiteral("min-height: 0px;")) &&
+                  spinnerToolButtons.contains(QStringLiteral("max-height: 13px;")) &&
+                  spinnerToolButtons.contains(QStringLiteral("padding: 0;")) &&
+                  tab.contains(resolved.primaryText.name()) && tab.contains(resolved.accentPrimary.name()) &&
+                  foldout.contains(QStringLiteral("border: none;")) &&
+                  formulaList.contains(QStringLiteral("background: transparent;")) &&
+                  diagnosticError.contains(resolved.errorText.name()),
+              "dialogs, tool buttons, tabs, foldouts, solver rows and diagnostics share the themed control system");
+        const QString scaleBefore = ThemeManager::uiScaleMode();
+        ThemeManager::setUiScaleMode(QStringLiteral("125"));
+        check(ThemeManager::space(UiSpace::Standard) == 10 && ThemeManager::space(UiSpace::Section) == 15,
+              "semantic UI spacing follows the selected scale factor");
+        ThemeManager::setUiScaleMode(scaleBefore);
         const QString confirmBar = ruleBlock(QStringLiteral("QFrame#confirmBar"));
         check(confirmBar.contains(QStringLiteral("border: none;")) &&
                   confirmBar.contains(QStringLiteral("border-radius: 999px;")) &&

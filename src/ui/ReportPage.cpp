@@ -24,7 +24,6 @@
 #include <QLabel>
 #include <QPageLayout>
 #include <QPageSize>
-#include <QPalette>
 #include <QPainter>
 #include <QPen>
 #include <QPixmap>
@@ -130,19 +129,7 @@ ReportPage::ReportPage(AppContext* ctx, QWidget* parent)
     ui.previewTitle->setObjectName("panelTitle");
     ui.previewMeta->setObjectName("panelMeta");
     m_previewMeta = ui.previewMeta;
-    m_preview = ui.reportPreview;
-    const auto applyPreviewTheme = [this] {
-        const Theme& theme = ThemeManager::instance().theme();
-        m_preview->setStyleSheet(QStringLiteral(
-            "QTextBrowser#reportPreview { background: %1; color: %2; border: 1px solid %3; }")
-            .arg(theme.surface.name(), theme.text.name(), theme.border.name()));
-        QPalette palette = m_preview->palette();
-        palette.setColor(QPalette::Base, theme.surface);
-        palette.setColor(QPalette::Text, theme.text);
-        m_preview->setPalette(palette);
-    };
-    applyPreviewTheme();
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, applyPreviewTheme);
+    m_preview = ui.reportPreview; // The shared QTextBrowser rule supplies the active PHY104 surface.
 
     ui.exportPanel->setObjectName("panel");
     ui.exportHeader->setObjectName("panelHeader");

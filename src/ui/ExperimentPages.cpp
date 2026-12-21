@@ -6,7 +6,6 @@
 #include "OpticsCanvases.h"
 #include "ThemeManager.h"
 #include "PhysicsCalculator.h"
-#include "ui_ExperimentControlsPanel.h"
 #include "ui_LensMirrorCenter.h"
 #include "Uncertainty.h"
 
@@ -18,7 +17,6 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QSizePolicy>
-#include <QScrollArea>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -51,8 +49,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Refraction & TIR", "Snell's law and the critical angle", "Refraction & TIR", ctx, parent) {
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
-    configureExperimentControls(controls);
-    makePanelScrollable(controls, "refractionControlsScroll");
+    const ExperimentControlLayouts controlLayouts = createExperimentControls(controls, "refractionControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Refraction", "TIR"});
@@ -69,7 +66,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::refractiveIndex1), m_n1); bind(QString::fromLatin1(FieldIds::refractiveIndex2), m_n2); bind(QString::fromLatin1(FieldIds::incidentAngle), m_theta);
     bind(QString::fromLatin1(FieldIds::sigmaRefractiveIndex1), m_sigmaN1); bind(QString::fromLatin1(FieldIds::sigmaRefractiveIndex2), m_sigmaN2);
     bind(QString::fromLatin1(FieldIds::sigmaIncidentAngle), m_sigmaTheta);
-    auto* f = controls->body();
+    QVBoxLayout* f = controlLayouts.fields;
     f->addWidget(m_mode);
     m_mode->setToolTip("Refraction: Snell's law with two media.  TIR: total internal reflection (requires n₁ > n₂).");
     f->addWidget(labeled("Incident medium", m_med1));
@@ -86,12 +83,12 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     m_sigmaN1->setToolTip("Standard uncertainty (1σ) on n₁. Enter 0 to treat as exact.");
     m_sigmaN2->setToolTip("Standard uncertainty (1σ) on n₂. Enter 0 to treat as exact.");
     m_sigmaTheta->setToolTip("Standard uncertainty (1σ) on θ₁ in degrees. Enter 0 to treat as exact.");
-    buildButtons(f, "SI units · angles in degrees");
+    buildButtons(f, "SI units · angles in degrees", controlLayouts.actions);
 
     // ---- Preset scenarios ---
     auto* presetGrid = new QGridLayout;
-    presetGrid->setHorizontalSpacing(6);
-    presetGrid->setVerticalSpacing(6);
+    presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
+    presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
@@ -120,7 +117,9 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     m_canvasStack->addWidget(m_canvas);
     m_canvasStack->addWidget(m_tirCanvas);
     m_diagram = new Panel("Ray diagram / two incidence cases");
-    m_diagram->body()->setContentsMargins(0, 0, 0, 0);
+    m_diagram->body()->setContentsMargins(
+        0, 0,
+        0, 0);
     auto* refrHelpBtn = helpButton(this, "How to use — Refraction & TIR",
         "<h3>Refraction &amp; TIR</h3>"
         "<p><b>n₁ / n₂:</b> refractive indices of the two media. Light bends toward the normal when entering a denser medium (n₂ &gt; n₁), away when entering a rarer medium (n₂ &lt; n₁).</p>"
@@ -132,12 +131,14 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     m_diagram->body()->addWidget(m_canvasStack);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Regression analysis", "");
-    m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
+    m_chartPanel->body()->setContentsMargins(
+        0, 0,
+        0, 0);
     m_chartPanel->body()->addWidget(m_chart);
     cols.center->addWidget(m_diagram, 3);
     cols.center->addWidget(m_chartPanel, 2);
 
-    m_results = new Panel("Refraction & TIR calculation", ctx->nextRunLabel());
+    m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg1 = new RegisterView;
     m_reg2 = new RegisterView;
     m_results->body()->addWidget(m_reg1);
@@ -177,7 +178,6 @@ void RefractionPage::updateModeTexts() {
     m_canvasStack->setCurrentIndex(tir ? 1 : 0);
     m_diagram->setTitle(tir ? "Total internal reflection / ray diagram" : "Ray diagram / two incidence cases");
     m_chartPanel->setTitle(tir ? "Critical-angle sweep" : "Regression analysis");
-    m_results->setTitle(tir ? "Results / total internal reflection" : "Results / Snell's law");
     setNormalHint(tir ? "SI units · angles in degrees\n\nTIR requires n₁ > n₂\nand θ₁ > θc." : "SI units · angles in degrees");
 }
 
@@ -312,8 +312,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Lenses & Mirrors", "Gaussian optics · real-is-positive sign convention", "Lenses & Mirrors", ctx, parent) {
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
-    configureExperimentControls(controls);
-    makePanelScrollable(controls, "lensesControlsScroll");
+    const ExperimentControlLayouts controlLayouts = createExperimentControls(controls, "lensesControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Thin lens", "Mirror"});
@@ -336,7 +335,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_typeLabel = new QLabel("Lens type");
     auto* typeBox = labeled(m_typeLabel, m_type);
     m_radiusBlock = labeled("Radius of curvature · R = 2f", m_r);
-    auto* f = controls->body();
+    QVBoxLayout* f = controlLayouts.fields;
     f->addWidget(m_mode);
     m_mode->setToolTip("Thin lens: converging/diverging lens imaging.  Mirror: spherical concave/convex mirror imaging.");
     f->addWidget(typeBox);
@@ -388,8 +387,8 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_sigmaH->setToolTip("Standard uncertainty (1σ) on object height. Enter 0 to treat as exact.");
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
-    presetGrid->setHorizontalSpacing(6);
-    presetGrid->setVerticalSpacing(6);
+    presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
+    presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
@@ -411,7 +410,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     makePreset("f < dₒ < 2f", 10.0, 15.0, 3.0);
     makePreset("dₒ < f", 10.0, 5.0, 3.0);
     foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
-    buildButtons(f, "Real-is-positive. Distances measured from the optical element.");
+    buildButtons(f, "Real-is-positive. Distances measured from the optical element.", controlLayouts.actions);
 
     // centre: Designer owns the lens/mirror stack and its two page layouts.
     auto* centerHost = new QWidget;
@@ -420,8 +419,10 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_centerStack = centerForm.lensMirrorStack;
     m_lens = new LensCanvas;
     m_lensPanel = new Panel("Thin lens / principal rays", "SCALE: cm");
-    m_lensPanel->body()->setContentsMargins(0, 0, 0, 0);
-    m_lensPanel->body()->setSpacing(6);
+    m_lensPanel->body()->setContentsMargins(
+        0, 0,
+        0, 0);
+    m_lensPanel->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     // No sentence listing the presets, on purpose. The one that used to sit here was a catalog
     // key naming a dₒ = f preset this page no longer offers, and its text is boilerplate plus
     // four symbols -- the symbols are not translated, so rewriting the prose would need a new
@@ -446,8 +447,10 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_lensPanel->body()->addWidget(m_lens, 1);
     m_mirrorSmall = new MirrorCanvas;
     m_mirrorSmallPanel = new Panel("Spherical mirror / concave", "");
-    m_mirrorSmallPanel->body()->setContentsMargins(0, 0, 0, 0);
-    m_mirrorSmallPanel->body()->setSpacing(6);
+    m_mirrorSmallPanel->body()->setContentsMargins(
+        0, 0,
+        0, 0);
+    m_mirrorSmallPanel->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     m_mirrorSmallPanel->body()->addWidget(m_mirrorSmall, 1);
     centerForm.lensPanelLayout->addWidget(m_lensPanel, 1);
     // Lens mode shows the lens alone. The stacked page already swaps lens for mirror, so the small
@@ -465,13 +468,15 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         apply(false);
     });
     m_mirrorBigPanel = new Panel("Spherical mirror / concave", "");
-    m_mirrorBigPanel->body()->setContentsMargins(0, 0, 0, 0);
-    m_mirrorBigPanel->body()->setSpacing(6);
+    m_mirrorBigPanel->body()->setContentsMargins(
+        0, 0,
+        0, 0);
+    m_mirrorBigPanel->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     m_mirrorBigPanel->body()->addWidget(m_mirrorBig, 1);
     centerForm.mirrorPanelLayout->addWidget(m_mirrorBigPanel, 1);
     cols.center->addWidget(centerHost, 1);
 
-    m_results = new Panel("Lenses & Mirrors calculation", ctx->nextRunLabel());
+    m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg1 = new RegisterView;
     m_reg2 = new RegisterView;
     m_results->body()->addWidget(m_reg1);
@@ -607,11 +612,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Prisms", "Refraction through a prism · minimum deviation", "Prisms", ctx, parent) {
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
-    configureExperimentControls(controls);
-
-    // Keep the panel header fixed while the long control list remains reachable at short heights.
-    makePanelScrollable(controls, "prismControlsScroll");
-
+    const ExperimentControlLayouts controlLayouts = createExperimentControls(controls, "prismControlsScroll");
     cols.left->addWidget(controls, 1);
 
     m_mode = new ModeTabs({"Single ray", "White light / dispersion"});
@@ -638,7 +639,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_materialLabel->setObjectName("fieldLabel");
     m_surroundLabel = new QLabel("Surrounding medium");
     m_surroundLabel->setObjectName("fieldLabel");
-    auto* f = controls->body();
+    QVBoxLayout* f = controlLayouts.fields;
     f->addWidget(m_mode);
     m_mode->setToolTip("Single ray: trace one ray through the prism.  Dispersion: show how different wavelengths bend differently.");
     f->addWidget(labeled(m_materialLabel, m_material));
@@ -674,8 +675,8 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
     // ---- Preset scenario buttons (Item 19) ----
     auto* presetGrid = new QGridLayout;
-    presetGrid->setHorizontalSpacing(6);
-    presetGrid->setVerticalSpacing(6);
+    presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
+    presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
@@ -702,12 +703,14 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_btnMinDev->setCursor(Qt::PointingHandCursor);
     m_btnMinDev->setMinimumHeight(ThemeManager::scaled(34));
     f->addWidget(m_btnMinDev);
-    buildButtons(f, "SI units · angles in degrees");
+    buildButtons(f, "SI units · angles in degrees", controlLayouts.actions);
 
     m_canvas = new PrismCanvas;
     m_diagram = new Panel("Prism ray path", "SYMMETRIC PASSAGE");
-    m_diagram->body()->setContentsMargins(0, 0, 0, 0);
-    m_diagram->body()->setSpacing(6);
+    m_diagram->body()->setContentsMargins(
+        0, 0,
+        0, 0);
+    m_diagram->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     auto* prismHelpBtn = helpButton(this, "How to use — Prisms",
         "<h3>Prisms</h3>"
         "<p><b>A:</b> apex angle of the prism in degrees.</p>"
@@ -721,12 +724,14 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_diagram->body()->addWidget(m_canvas, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Deviation vs. incidence angle", "");
-    m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
+    m_chartPanel->body()->setContentsMargins(
+        0, 0,
+        0, 0);
     m_chartPanel->body()->addWidget(m_chart);
     cols.center->addWidget(m_diagram, 3);
     cols.center->addWidget(m_chartPanel, 2);
 
-    m_results = new Panel("Prisms calculation", ctx->nextRunLabel());
+    m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg = new RegisterView;
     m_noticeInline = new NoticeCard;
     m_footnote = new QLabel;
@@ -882,13 +887,12 @@ void PrismsPage::apply(bool record) {
 // ============================================================================ Wave interference
 WavePage::WavePage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Wave Interference", "Young's double-slit · coherent monochromatic light", "Wave Interference", ctx, parent) {
-    setCompactLayout();
     auto cols = addThreeColumns(330, 290, true);
     auto* row = qobject_cast<QHBoxLayout*>(content()->itemAt(content()->count() - 1)->layout());
-    if (row) row->setSpacing(8);
-    for (QVBoxLayout* column : {cols.left, cols.center, cols.right}) column->setSpacing(8);
+    if (row) row->setSpacing(ThemeManager::space(UiSpace::Standard));
+    for (QVBoxLayout* column : {cols.left, cols.center, cols.right}) column->setSpacing(ThemeManager::space(UiSpace::Standard));
     auto* controls = new Panel("Experiment controls");
-    configureExperimentControls(controls);
+    const ExperimentControlLayouts controlLayouts = createExperimentControls(controls);
     cols.left->addWidget(controls, 1);
 
     m_source = new QComboBox;
@@ -922,12 +926,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_view = new ModeTabs({"Intensity", "Wavefronts"});
     m_view->setObjectName("waveModeTabs");
     m_view->setProperty("persistentStateKey", QStringLiteral("View"));
-    auto* controlsContent = new QWidget;
-    Ui::ExperimentControlsPanel controlsForm;
-    controlsForm.setupUi(controlsContent);
-    auto* f = controlsForm.experimentFieldsLayout;
-    controlsForm.experimentControlsPanelLayout->insertWidget(1, m_view);
-    controls->body()->addWidget(controlsContent, 1);
+    QVBoxLayout* f = controlLayouts.fields;
+    f->insertWidget(0, m_view);
     f->addWidget(labeled("Source preset", m_source));
     m_source->setToolTip("Choose a standard light source preset (wavelength), or Custom to enter λ manually.");
     f->addWidget(labeled("Wavelength · λ", m_lambda));
@@ -950,12 +950,12 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     f->addWidget(diagramOptions("waveDiagramOptions", {m_chkExact, m_chkEnvelope}));
     m_chkEnvelope->setToolTip("Show the single-slit diffraction envelope that modulates the double-slit interference pattern.");
     m_view->setToolTip("Intensity: show the screen intensity profile.  Wavefronts: show the Huygens wavefront schematic.");
-    buildButtons(f, "Small angles: y ≈ Lθ. Ideal narrow slits.", controlsForm.experimentActionFooterLayout);
+    buildButtons(f, "Small angles: y ≈ Lθ. Ideal narrow slits.", controlLayouts.actions);
 
     // ---- Preset scenarios ---
     auto* presetGrid = new QGridLayout;
-    presetGrid->setHorizontalSpacing(6);
-    presetGrid->setVerticalSpacing(6);
+    presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
+    presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
@@ -980,7 +980,9 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
 
     m_canvas = new WaveCanvas;
     m_diagram = new Panel("Wavefronts and interference pattern", "SCHEMATIC");
-    m_diagram->body()->setContentsMargins(0, 0, 0, 0);
+    m_diagram->body()->setContentsMargins(
+        0, 0,
+        0, 0);
     auto* waveHelpBtn = helpButton(this, "How to use — Wave Interference",
         "<h3>Wave Interference (Double-Slit)</h3>"
         "<p><b>λ:</b> wavelength of light in nm.</p>"
@@ -996,12 +998,14 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_diagram->body()->addWidget(m_canvas);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Screen intensity profile", "");
-    m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
+    m_chartPanel->body()->setContentsMargins(
+        0, 0,
+        0, 0);
     m_chartPanel->body()->addWidget(m_chart);
     cols.center->addWidget(m_diagram, 3);
     cols.center->addWidget(m_chartPanel, 2);
 
-    m_results = new Panel("Fringe calculation", ctx->nextRunLabel());
+    m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg1 = new RegisterView;
     m_reg2 = new RegisterView;
     m_results->body()->addWidget(m_reg1);

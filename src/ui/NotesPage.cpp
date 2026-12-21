@@ -3,6 +3,7 @@
 #include "Components.h"
 #include "MarkdownWorkspace.h"
 #include "ScientificKeyboard.h"
+#include "ThemeManager.h"
 #include "ui_NotesPage.h"
 
 #include <QToolButton>
@@ -43,7 +44,9 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
     m_keyboard->hide();
     form.keyboardSlotLayout->addWidget(m_keyboard);
 
-    m_notesPanel->body()->setContentsMargins(12, 0, 12, 10);
+    m_notesPanel->body()->setContentsMargins(
+        ThemeManager::space(UiSpace::Section), 0,
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Comfortable));
     m_notesPanel->body()->addWidget(notesContent, 1);
     content()->addWidget(m_notesPanel, 1);
 
