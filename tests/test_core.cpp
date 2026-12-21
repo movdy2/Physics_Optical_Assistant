@@ -1431,6 +1431,22 @@ int main() {
         SingleSlitInput longL; longL.widthMm = 0.1; longL.lambdaNm = 700; longL.screenM = 1.0;
         auto sl = WE::singleSlit(longL);
         CHECK(near(std::stod(sl.report.registers[1].resultValue), 14.0003, 0.001));
+        // --- chart markers: both first minima and the central-maximum peak, labelled through +theta1
+        CHECK(s.chart.marker.size() == 3 && near(s.chart.marker[0].first, 0.28648, 1e-4) && near(s.chart.marker[0].second, 0.0)
+              && near(s.chart.marker[1].first, -0.28648, 1e-4) && near(s.chart.marker[2].first, 0.0) && near(s.chart.marker[2].second, 1.0));
+        CHECK(s.chart.markerLabel.find("first minimum") != std::string::npos);
+        CHECK(sparseGeometry.chart.markerLabel.find("first minimum") != std::string::npos);
+        // --- first side lobe: the tan(beta) = beta root beta = 4.4934 gives I/I0 = 0.04719 (the "about 4.7%" of the notices)
+        {
+            const double sinPeak = (4.493409457909064 / std::numbers::pi) * 500e-9 / 1e-4;
+            CHECK(near(WE::singleSlitIntensity(std::asin(sinPeak) * 180.0 / std::numbers::pi, 0.1, 500), 0.04719, 2e-4));
+        }
+        // --- central-lobe zoom narrows the angular frame; the frame never leaves |theta| <= 90 deg however grazing theta1 gets
+        SingleSlitInput zoomed; zoomed.centralZoom = true;
+        CHECK(near(WE::singleSlit(zoomed).chart.xMax, 0.5, 1e-9));
+        SingleSlitInput grazingFrame; grazingFrame.widthMm = 500.0 / 0.9 * 1e-6;          // lambda/a = 0.9, theta1 = 64.2 deg
+        const auto gf = WE::singleSlit(grazingFrame);
+        CHECK(!gf.report.paused && near(gf.chart.xMax, 90.0, 1e-9) && gf.chart.marker.size() == 3);
         // --- Malus + Brewster: Iin = 100 W/m² unpolarized, θ = 60°, θ₂ = 0° (middle polarizer aligned
         // with P1, so the three-polarizer result is the two-polarizer one), air -> glass
         auto p = WE::polarization({});
@@ -1747,6 +1763,27 @@ int main() {
         CHECK(tlr.retained.resultValue == "+10.3448 cm" && ER::thickLensSweep({}).rows.size() == 12);
         ThickLensInput bad = {}; bad.thickness = -1.0;
         CHECK(ER::thickLens(bad).paused && ER::thickLens(bad).issues[0].field == "t");
+        // ---- thick identities (all verified against ABCD ray-transfer matrices): a plano-convex
+        // element is symmetric front-to-back, so FFL magnitude equals BFL within each orientation,
+        // while flipping which face is flat moves the principal planes (and each vertex-referenced
+        // distance) even though f itself is unchanged.
+        {
+            ThickLensInput pc; pc.r1 = 10.0; pc.r2 = 1e6; pc.thickness = 2.0;          // curved face first
+            ThickLensInput pcFlip; pcFlip.r1 = 1e6; pcFlip.r2 = -10.0; pcFlip.thickness = 2.0;
+            const TL::Result flatBack = TL::analyse(pc), flatFront = TL::analyse(pcFlip);
+            CHECK(flatBack.valid && flatFront.valid);
+            CHECK(near(flatBack.focalLength, flatFront.focalLength, 1e-3));                        // f is flip-invariant
+            CHECK(near(flatBack.backFocal, -flatFront.frontFocal, 1e-3));                          // mirror: BFL <-> FFL (frontFocal stores signed F1)
+            CHECK(near(-flatBack.frontFocal, flatFront.backFocal, 1e-3));
+            CHECK(std::abs(flatBack.backFocal - flatFront.backFocal) > 0.1);                       // the flip does move the planes
+            CHECK(near(flatBack.h1 + flatFront.h2, 0.0, 1e-3));                                    // plane offsets mirror (flat side is 1e6, not infinity)
+            CHECK(flatBack.element.find("Plano") != std::string::npos);
+            // immersed (in water) a biconvex element focuses far longer: n_rel = 1.5/1.333
+            ThickLensInput wet; wet.r1 = 10.0; wet.r2 = -10.0; wet.thickness = 2.0; wet.nMedium = 1.333;
+            const TL::Result immersed = TL::analyse(wet);
+            CHECK(immersed.valid && immersed.focalLength > 39.0 && immersed.focalLength < 42.0);   // n_rel = 1.125 stretches f from 10.34 cm to ~40.4 cm
+            CHECK(immersed.element.starts_with("Biconvex"));
+        }
         // the second tab: one element, three colours, red focuses further out than blue
         ThickLensInput spec = {}; spec.spectrum = true;
         const Report sr = ER::thickLens(spec);
@@ -1780,6 +1817,43 @@ int main() {
         CHECK(cr.report.headline == "film 100 nm · 600 nm" && cr.report.registers[0].resultValue == "600 nm dominant");
         CHECK(cr.report.registers[1].resultValue == cr.report.parameters[3].second);
         CHECK(cr.chart.curve.size() == 401 && near(cr.chart.curve[0].first, 400.0) && near(cr.chart.curve.back().first, 700.0));
+        CHECK(near(cr.chart.marker[0].first, 600.0) && near(cr.chart.marker[0].second, 1.0, 1e-9));       // R(600) = sin²(π/2)
+        CHECK(cr.chart.markerLabel == "λ = 600.0000 nm · R = 1.0000");
+        // The swatch integrates R(λ) at the chosen angle, so plot and colour move together: at θ = 60°
+        // the peak shifts from 600 nm to 490 nm (OPD = 2nt·cosθₜ, cosθₜ = 0.81650) in both.
+        ThinFilmInput obliqueColours; obliqueColours.colours = true; obliqueColours.thetaDeg = 60.0;
+        const auto ocr = WE::thinFilm(obliqueColours);
+        const FilmColour ofc = thinFilmColour(100.0, 1.5, 1.5, 60.0);
+        CHECK(ofc.hueNm == 490.0 && ocr.report.headline == "film 100 nm · 490 nm");
+        CHECK(near(ocr.chart.marker[0].second, 0.9192, 1e-3));                                            // sin²(π·244.949/600)
+        CHECK(thinFilmColour(100.0, 1.5, 1.5).hueNm == 600.0);                                            // θ = 0 unchanged
+        double chartPeakNm = 0, chartPeakR = -1;                                                          // plot peak = named hue
+        for (const auto& [w, r] : ocr.chart.curve) if (r > chartPeakR) { chartPeakR = r; chartPeakNm = w; }
+        CHECK(std::fabs(chartPeakNm - ofc.hueNm) <= 10.0);
+        // Marker readouts on the thickness charts name the same numbers as the registers.
+        ThinFilmInput transmDefault; transmDefault.transmission = true;
+        CHECK(WE::thinFilm({}).chart.markerLabel == "t = 100.0000 nm · I_r/I_r,max = 1.0000");
+        CHECK(WE::thinFilm(transmDefault).chart.markerLabel == "t = 100.0000 nm · I_t/I_t,max = 0.0000");
+        // Independent sweep: both phase-reversal branches at θ = 30° against the closed form
+        // R = sin²(π·2nt·cosθₜ/λ) (one net reversal) and its complement cos² (two), cosθₜ = 0.94281.
+        const double piT = std::acos(-1.0);
+        for (double lam : {450.0, 532.0, 589.3, 632.8}) {
+            ThinFilmInput one; one.lambdaNm = lam; one.n2 = 1.0; one.thetaDeg = 30.0;
+            ThinFilmInput two; two.lambdaNm = lam; two.n2 = 2.0; two.thetaDeg = 30.0;
+            const double opdT = 2.0 * 1.5 * 100.0 * std::sqrt(1.0 - std::pow(std::sin(30.0 * piT / 180.0) / 1.5, 2));
+            const double s2 = std::pow(std::sin(piT * opdT / lam), 2);
+            CHECK(near(std::stod(WE::thinFilm(one).report.registers[0].resultValue), s2, 1e-3));
+            CHECK(near(std::stod(WE::thinFilm(two).report.registers[0].resultValue), 1.0 - s2, 1e-3));
+            ThinFilmInput oneT = one; oneT.transmission = true;                                         // energy: T = 1 − R
+            CHECK(near(std::stod(WE::thinFilm(one).report.registers[0].resultValue)
+                       + std::stod(WE::thinFilm(oneT).report.registers[0].resultValue), 1.0, 1e-9));
+        }
+        // No-reversal branch (n < 1 film, n₂ < n): same cos² family as two reversals.
+        ThinFilmInput zeroRev; zeroRev.n = 0.9; zeroRev.n2 = 0.8;
+        CHECK(near(std::stod(WE::thinFilm(zeroRev).report.registers[0].resultValue), 0.3455, 1e-3));    // cos²(0.3π)
+        // The new colour presets land on saturated hues.
+        CHECK(thinFilmColour(300.0, 1.333, 1.0).hueNm == 530.0);
+        CHECK(thinFilmColour(200.0, 1.5, 1.52).hueNm == 600.0);
 
         // ---- the observer fit behind every spectral colour in the UI
         // The chromaticity of a monochromatic line, expressed as the dominant channel. The 1931 observer is a
@@ -1817,6 +1891,10 @@ int main() {
         const ModelReport er = WE::doubleSlitEnvelope(env);
         CHECK(er.report.headline == "θ_env = 0.2865°" && er.report.registers[1].resultLabel == "FRINGES INSIDE THE ENVELOPE");
         CHECK(er.report.registers[1].resultValue == "7 bright" && er.report.parameters.back().second == "envelope");
+        CHECK(er.chart.marker.size() == 2 && er.chart.markerLabel.find("first slit minimum") != std::string::npos);
+        SingleSlitInput envGrazing = env; envGrazing.widthMm = 500.0 / 0.9 * 1e-6;      // lambda/a = 0.9 on the envelope too
+        const auto eg = WE::doubleSlitEnvelope(envGrazing);
+        CHECK(!eg.report.paused && near(eg.chart.xMax, 90.0, 1e-9));
         CHECK(er.report.notices[0].body.find("m = 4 is missing") != std::string::npos);      // d/a = 4: the 4th fringe vanishes
         SingleSlitInput fractionalEnvelope; fractionalEnvelope.envelope = true; fractionalEnvelope.separationMm = 0.42;
         const ModelReport fractional = WE::doubleSlitEnvelope(fractionalEnvelope);

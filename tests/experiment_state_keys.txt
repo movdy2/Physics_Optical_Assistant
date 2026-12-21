@@ -89,6 +89,7 @@ Polarization (Malus & Brewster)	theta2Pol	double
 # owned by SingleSlitPage
 Single-Slit Diffraction	L	double
 Single-Slit Diffraction	a	double
+Single-Slit Diffraction	control/check/Central-lobe zoom	bool
 Single-Slit Diffraction	control/check/Show sinc² envelope only	bool
 Single-Slit Diffraction	control/combo/Geometry model	int
 Single-Slit Diffraction	control/combo/Incident wave	int

@@ -17,7 +17,7 @@ struct ChartData {
     int xTicks = 4, yTicks = 2, xDecimals = 1, yDecimals = 1;
     std::vector<std::pair<double, double>> curve;
     std::vector<std::pair<double, double>> curve2;      // second curve (e.g. λ₂ intensity)
-    std::vector<std::pair<double, double>> marker;      // 0 or 1 points (selected order, λ₁)
+    std::vector<std::pair<double, double>> marker;      // marked points; markerLabel is drawn through the first
     std::string legend2;                                // legend for second curve
     std::string markerLabel;                            // readout drawn on a dashed line through the marker ("" = none)
 };
@@ -100,10 +100,10 @@ double thinFilmReflectance(double thicknessNm, double n, double wavelengthNm);
 double thinFilmReflectance(double thicknessNm, double n0, double n, double n2, double wavelengthNm, double thetaDeg);
 /// Visibility of the interference colours: 1 when the order difference across the visible range is large
 /// (thin films), 0 when many orders overlap and the colours wash out to grey.
-double thinFilmColourVisibility(double thicknessNm, double n);
+double thinFilmColourVisibility(double thicknessNm, double n, double thetaDeg = 0.0);
 /// The film colour; `visibility = 0` returns the neutral grey of a washed-out film.
 FilmColour thinFilmColour(double thicknessNm, double n);
-FilmColour thinFilmColour(double thicknessNm, double n, double n2);
+FilmColour thinFilmColour(double thicknessNm, double n, double n2, double thetaDeg = 0.0);
 /// `orderList` is the second tab: every propagating order with its angle instead of the intensity fan.
 /// `lambda2Nm` is the second wavelength for spectral separation (item 12); when > 0, both λ₁ and λ₂ are shown.
 struct GratingInput   { double linesPerCm = 5000, lambdaNm = 600, lambda2Nm = 0.0, order = 1, slits = 20, incidenceDeg = 0;
@@ -119,7 +119,9 @@ struct SingleSlitInput{ double widthMm = 0.1, lambdaNm = 500, screenM = 1.0;
                         /// uncertainty on the first dark angle is reported when any is non-zero. The
                         /// screen distance is deliberately not among them: the angle does not depend on L.
                         double sigmaWidthMm = 0.0, sigmaLambdaNm = 0.0;
-                        bool geometry = false; bool envelope = false; double separationMm = 0.4; bool exactGeometry = true; bool envelopeOnly = false; };
+                        bool geometry = false; bool envelope = false; double separationMm = 0.4; bool exactGeometry = true; bool envelopeOnly = false;
+                        /// Intensity/envelope charts span ±1.6θ₁ (central lobe only) instead of ±4.2θ₁ / ±3.2θ₁.
+                        bool centralZoom = false; };
 /// `slitWidthMm > 0` adds the single-slit envelope  sinc²(π a sin θ / λ)  to the N-slit interference pattern.
 struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order = 1, slits = 120; double slitWidthMm = 0.0;
                                 /// Independent 1σ measurement uncertainties; 0 means "exact". `order` and `slits`

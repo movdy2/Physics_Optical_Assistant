@@ -1257,6 +1257,7 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double thick = std::clamp(m_in.thicknessNm / 400.0, 0.12, 1.0) * 90;
     const double filmBot = filmTop + thick;
     const bool transmission = m_in.transmission;
+    const bool colours = m_in.colours;
     const bool topRev = m_in.n > 1.0;
     const bool botRev = m_in.n2 > m_in.n;
     const bool oneReversal = topRev != botRev;
@@ -1264,33 +1265,97 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double sinThetaT = std::sin(std::fabs(m_in.thetaDeg) * kDeg) / m_in.n;
     const double cosThetaT = std::sqrt(std::max(0.0, 1.0 - sinThetaT * sinThetaT));
     const double opd = 2.0 * m_in.n * m_in.thicknessNm * cosThetaT;
+    const auto reflectance = [&](double wavelength) {
+        return oneReversal ? std::pow(std::sin(std::numbers::pi * opd / wavelength), 2)
+                           : std::pow(std::cos(std::numbers::pi * opd / wavelength), 2);
+    };
 
     const bool oblique = std::fabs(m_in.thetaDeg) > 0.5;
     // The beam is the chosen wavelength; the film and substrate stay neutral so the light reads as light.
+    // In Colours mode the film instead carries the integrated swatch colour and the beam is white light.
     const QColor beam = spectralInk(m_in.lambdaNm);
-    text(p, QPointF(14, a.top() + 18), QString(oblique ? "OBLIQUE INCIDENCE" : "NORMAL INCIDENCE") +
-                                (transmission ? " · TRANSMITTED BEAM" : " · SINGLE FILM"), t.amber, 10);
+    const FilmColour fc = colours ? thinFilmColour(m_in.thicknessNm, m_in.n, m_in.n2, m_in.thetaDeg) : FilmColour{};
+    const QColor swatch = colours ? QColor(QString::fromStdString(fc.hex)) : QColor();
+    text(p, QPointF(14, a.top() + 18), QString(colours ? "FILM COLOUR · WHITE LIGHT" : oblique ? "OBLIQUE INCIDENCE" : "NORMAL INCIDENCE") +
+                                    (transmission ? " · TRANSMITTED BEAM" : colours ? "" : " · SINGLE FILM"), t.amber, 10);
     QColor film = t.blue; film.setAlpha(60);
+    if (colours) { film = swatch; film.setAlpha(235); }
     QColor sub = t.sage; sub.setAlpha(40);
     p.setPen(Qt::NoPen);
     p.setBrush(film); p.drawRect(QRectF(left, filmTop, right - left, thick));
     p.setBrush(sub); p.drawRect(QRectF(left, filmBot, right - left, a.bottom() - filmBot - 70));
     p.setPen(QPen(t.sage, 1.5)); p.drawLine(QPointF(left, filmTop), QPointF(right, filmTop)); p.drawLine(QPointF(left, filmBot), QPointF(right, filmBot));
     text(p, QPointF(left + 6, filmTop - 12), "Air · n₀ = 1.0000", t.muted, 10);
-    text(p, QPointF(left + 6, filmTop + thick / 2), QString(" ") + num(m_in.n), t.text, 10);
-    text(p, QPointF(left + 6, filmBot + 16), QString(" ") + num(m_in.n2), t.muted, 10);
+    text(p, QPointF(left + 6, filmTop + thick / 2), QString("Film · n = ") + num(m_in.n, 4), t.text, 10);
+    text(p, QPointF(left + 6, filmBot + 16), QString("Substrate · n₂ = ") + num(m_in.n2, 4), t.muted, 10);
     const double x0 = a.center().x() - 20;
     const double dy = oblique ? 24.0 : 0.0;
     const double dx = oblique ? 40.0 : 60.0;
-    ray(p, QPointF(x0 - dx, a.top() + 54 - dy), QPointF(x0, filmTop), beam, 1.8);                   // incident ray
     if (oblique) {
-        text(p, QPointF(x0 - dx - 40, a.top() + 44), QString(" ") + num(m_in.thetaDeg, 1) + "°", t.muted, 9);
+        p.setPen(QPen(t.dim, 1, Qt::DashLine));
+        p.drawLine(QPointF(x0, a.top() + 40), QPointF(x0, filmBot + 4));   // surface normal θ is measured from
+        text(p, QPointF(x0 - dx - 40, a.top() + 44), QString("θ = ") + num(m_in.thetaDeg, 1) + "°", t.muted, 9);
     }
+    // A π badge sits on each boundary where the reflected wave reverses (reflection off a higher index).
+    if (!colours) {
+        if (topRev) text(p, QPointF(x0 - 14, filmTop - 10), "π", t.amber, 11, Qt::AlignRight, true);
+        if (botRev) text(p, QPointF(x0 + 22, filmBot + 12), "π", t.amber, 11, Qt::AlignLeft, true);
+    }
+    if (colours) {
+        ray(p, QPointF(x0 - dx, a.top() + 54 - dy), QPointF(x0, filmTop), t.text, 1.8);   // white incident light
+        text(p, QPointF(x0 - dx, a.top() + 54 - dy + 16), "white light", t.muted, 9);
+        ray(p, QPointF(x0, filmTop), QPointF(x0 + dx, a.top() + 54 + dy), swatch, 2.2);    // reflected film colour
+        text(p, QPointF(a.right() - 12, a.top() + 54 + dy), "reflected light", t.text, 10, Qt::AlignRight);
+        if (a.width() > 380.0) {
+            const QRectF box(a.right() - 108, a.top() + 34, 96, 34);
+            p.setPen(QPen(t.border, 1));
+            p.setBrush(swatch);
+            p.drawRoundedRect(box, 4, 4);
+            text(p, QPointF(box.center().x(), box.bottom() + 14), "film colour", t.muted, 8, Qt::AlignHCenter);
+        }
+        // Reflected spectrum: every visible wavelength, bright where R(λ) is high, with the chosen λ marked.
+        const QRectF strip(left, a.bottom() - 118, right - left, 18);
+        const int stripSteps = 240;
+        for (int i = 0; i < stripSteps; ++i) {
+            const double w = 400.0 + 300.0 * i / (stripSteps - 1);
+            QColor band = spectralInk(w);
+            band.setAlpha(static_cast<int>(35 + 220 * reflectance(w)));
+            p.setPen(QPen(band, strip.width() / stripSteps + 0.5));
+            const double x = strip.left() + strip.width() * i / (stripSteps - 1);
+            p.drawLine(QPointF(x, strip.top()), QPointF(x, strip.bottom()));
+        }
+        p.setPen(QPen(t.border, 1));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(strip);
+        text(p, QPointF(strip.left(), strip.bottom() + 13), "400", t.muted, 8);
+        text(p, QPointF(strip.left() + strip.width() * 1.0 / 3.0, strip.bottom() + 13), "500", t.muted, 8, Qt::AlignHCenter);
+        text(p, QPointF(strip.left() + strip.width() * 2.0 / 3.0, strip.bottom() + 13), "600", t.muted, 8, Qt::AlignHCenter);
+        text(p, QPointF(strip.right(), strip.bottom() + 13), "700 nm", t.muted, 8, Qt::AlignRight);
+        text(p, QPointF(strip.left(), strip.top() - 16), "reflected spectrum R(λ)", t.muted, 9);
+        if (m_in.lambdaNm >= 400.0 && m_in.lambdaNm <= 700.0) {
+            const double mx = strip.left() + strip.width() * (m_in.lambdaNm - 400.0) / 300.0;
+            p.setPen(QPen(t.text, 1.5));
+            p.drawLine(QPointF(mx, strip.top() - 4), QPointF(mx, strip.bottom() + 4));
+            text(p, QPointF(mx, strip.top() - 16), "your λ", t.text, 9, Qt::AlignHCenter);
+        }
+        text(p, QPointF(14, a.bottom() - 46), QString("OPD = 2nt·cosθₜ = ") + num(opd) + " nm", t.muted, 10);
+        if (m_in.lambdaNm >= 400.0 && m_in.lambdaNm <= 700.0)
+            text(p, QPointF(14, a.bottom() - 30), QString("R(your λ) = ") + num(reflectance(m_in.lambdaNm), 4) + " at " + num(m_in.lambdaNm) + " nm", t.muted, 10);
+        else
+            text(p, QPointF(14, a.bottom() - 30), "your λ is outside the visible 400–700 nm band", t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 14),
+             fc.hueNm > 0 ? QString("Strongest: ") + QString::fromStdString(fc.dominantName)
+                          : QString("No dominant wavelength — pale/grey film"), t.muted, 10);
+        return;
+    }
+    ray(p, QPointF(x0 - dx, a.top() + 54 - dy), QPointF(x0, filmTop), beam, 1.8);                   // incident ray
+    text(p, QPointF(x0 - dx, a.top() + 54 - dy + 16), "incident", t.muted, 9);
     if (transmission) {
         ray(p, QPointF(x0, filmTop), QPointF(x0 + 20, filmBot), beam, 1.3);                     // T1 through the film
         ray(p, QPointF(x0 + 20, filmBot), QPointF(x0 + 34, a.bottom() - 80), beam, 1.8);         // T2 down through the substrate
-        text(p, QPointF(x0 + 38, a.bottom() - 80), QString(" ") + QString(oneReversal ? "one reversal" : "no net reversal"), beam, 10);
+        text(p, QPointF(x0 + 38, a.bottom() - 80), "T = 1 − R", beam, 10);
         ray(p, QPointF(x0 + 20, filmBot), QPointF(x0 + 6, filmTop), t.dim, 1.1, -1, Qt::DashLine);   // weak internal bounce
+        text(p, QPointF(x0 + 24, filmBot - 8), "higher-order bounces neglected", t.dim, 8);
     } else {
         ray(p, QPointF(x0, filmTop), QPointF(x0 + dx, a.top() + 54 + dy), beam, 1.6);                // R1: reflected at top
         text(p, QPointF(a.right() - 12, a.top() + 54 + dy),
@@ -1302,16 +1367,15 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
              QString("R2 · ") + (botRev ? "reversal" : "no reversal"), beam, 10, Qt::AlignRight);
     }
     p.setPen(QPen(t.text, 1)); p.drawLine(QPointF(right - 24, filmTop), QPointF(right - 24, filmBot));
-    text(p, QPointF(right - 30, filmTop + thick / 2), QString(" ") + num(m_in.thicknessNm) + " nm", t.text, 10, Qt::AlignRight);
-    text(p, QPointF(14, a.bottom() - 46), QString(" ") + num(opd) + " nm", t.muted, 10);
+    text(p, QPointF(right - 30, filmTop + thick / 2), QString("t = ") + num(m_in.thicknessNm) + " nm", t.text, 10, Qt::AlignRight);
+    text(p, QPointF(14, a.bottom() - 46), QString("OPD = 2nt·cosθₜ = ") + num(opd) + " nm", t.muted, 10);
     if (transmission) {
-        const double trans = 1.0 - (oneReversal ? std::pow(std::sin(std::numbers::pi * opd / m_in.lambdaNm), 2) :
-                                                std::pow(std::cos(std::numbers::pi * opd / m_in.lambdaNm), 2));
-        text(p, QPointF(14, a.bottom() - 30), QString("I_t/I_t,max = ") + (oneReversal ? "sin²" : "cos²") + QString(" ") + num(trans), t.muted, 10);
-        text(p, QPointF(14, a.bottom() - 14), QString(" ") + QString(oneReversal ? "(q + ½)λ" : "qλ"), t.muted, 10);
+        const double trans = 1.0 - reflectance(m_in.lambdaNm);
+        text(p, QPointF(14, a.bottom() - 30), QString("I_t/I_t,max = ") + (oneReversal ? "cos²" : "sin²") + " " + num(trans, 4), t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 14), QString("Bright: 2nt·cosθₜ = ") + QString(oneReversal ? "qλ" : "(q + ½)λ"), t.muted, 10);
     } else {
-        text(p, QPointF(14, a.bottom() - 30), QString(" ") + QString(oneReversal ? "+ π" : "") + QString("(") + (oneReversal ? "sin²" : "cos²") + ")", t.muted, 10);
-        text(p, QPointF(14, a.bottom() - 14), QString(" ") + QString(oneReversal ? "(q + ½)λ" : "qλ"), t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 30), QString("I_r/I_r,max = ") + (oneReversal ? "sin²" : "cos²") + " " + num(reflectance(m_in.lambdaNm), 4), t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 14), QString("Bright: 2nt·cosθₜ = ") + QString(oneReversal ? "(q + ½)λ" : "qλ"), t.muted, 10);
     }
 }
 
@@ -1378,7 +1442,8 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double aa = m_in.widthMm * 1e-3, lam = m_in.lambdaNm * 1e-9;
     const double s1 = std::min(1.0, lam / aa), theta = std::asin(s1);
     const double geometryTheta = m_in.exactGeometry ? theta : s1;
-    text(p, QPointF(14, a.top() + 24), QString(" ") + num(m_in.widthMm, 4) + " mm", t.amber, 10);
+    text(p, QPointF(14, a.top() + 24), QString("slit a = ") + num(m_in.widthMm, 4) + " mm", t.amber, 10);
+    text(p, QPointF(a.right() - 14, a.top() + 16), "Schematic · not to scale", t.dim, 9, Qt::AlignRight);
     if (m_in.envelope) {
         // Each half is a catalog key of its own; the joined label carries the measured distance.
         const QString pattern = LanguageManager::instance().text(m_in.envelopeOnly ? "envelope only" : "two-slit fringes");
@@ -1389,20 +1454,24 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const QPointF g(a.left() + a.width() * 0.26, a.top() + a.height() * 0.50);
     const double sx = a.right() - 110, gap = 18;
     const QColor light = spectralInk(m_in.lambdaNm);
-    for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 20, g.y() + k * 14), QPointF(g.x() - 8, g.y() + k * 14), light, 1.3, -1);
+    for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 20, g.y() + k * 14), QPointF(g.x() - 8, g.y() + k * 14), light, 1.3);
     p.setPen(QPen(t.text, 1.5, Qt::DashLine)); p.drawLine(QPointF(g.x(), a.top() + 40), QPointF(g.x(), g.y() - gap / 2)); p.drawLine(QPointF(g.x(), g.y() + gap / 2), QPointF(g.x(), a.bottom() - 40));
     p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, a.top() + 40), QPointF(sx, a.bottom() - 40));
+    text(p, QPointF(sx - 6, a.top() + 34), QString("screen · L = ") + num(m_in.screenM, 2) + " m", t.sage, 9, Qt::AlignRight);
     const double yEdge = std::min((a.height() - 90) / 2.0, (sx - g.x()) * std::tan(geometryTheta));
     QColor lobe = spectralFill(m_in.lambdaNm); lobe.setAlpha(35);
     p.setPen(Qt::NoPen); p.setBrush(lobe);
     p.drawPolygon(QPolygonF({g, QPointF(sx, g.y() - yEdge), QPointF(sx, g.y() + yEdge)}));
     p.setPen(QPen(light, 1.4, Qt::DashLine));
     p.drawLine(g, QPointF(sx, g.y() - yEdge)); p.drawLine(g, QPointF(sx, g.y() + yEdge));
+    p.setPen(QPen(t.dim, 1, Qt::DashLine));
+    p.drawLine(QPointF(g.x(), g.y()), QPointF(sx, g.y()));
+    text(p, QPointF(g.x() + 6, g.y() + 5), "θ = 0", t.dim, 9);
     const double minimumLabelOffset = std::max(yEdge, 11.0);
     const double minimumLabelTop = std::clamp(g.y() - minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
     const double minimumLabelBottom = std::clamp(g.y() + minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
-    text(p, QPointF(sx + 8, minimumLabelTop), "−1st min", t.muted, 9);
-    text(p, QPointF(sx + 8, minimumLabelBottom), "+1st min", t.muted, 9);
+    text(p, QPointF(a.right() - 6, minimumLabelTop), "−1st min", t.muted, 9, Qt::AlignRight);
+    text(p, QPointF(a.right() - 6, minimumLabelBottom), "+1st min", t.muted, 9, Qt::AlignRight);
     // Intensity profile to the right of the screen. On the Envelope tab this
     // becomes the true two-slit pattern multiplied by the single-slit sinc² envelope.
     QPolygonF profile, envelopeProfile;
@@ -1433,15 +1502,25 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             if (sinTheta >= 1.0) return std::numeric_limits<double>::quiet_NaN();
             return m_in.exactGeometry ? m_in.screenM * std::tan(std::asin(sinTheta)) : m_in.screenM * sinTheta;
         };
+        double yl1 = -1.0;
         for (int k = 3; k >= 1; --k) {
             const double y = minimumPosition(k);
             if (!std::isfinite(y)) continue;
             const double yl = std::min((sx - g.x()) * std::fabs(y) / std::max(1e-12, m_in.screenM), (a.height() - 90) / 2.0);
+            if (k == 1) yl1 = yl;
             p.setPen(QPen(t.dim, 1.2, Qt::DashLine));
             p.drawLine(g, QPointF(sx, g.y() - yl));
             p.drawLine(g, QPointF(sx, g.y() + yl));
             p.drawLine(QPointF(sx - 5, g.y() - yl), QPointF(sx + 5, g.y() - yl));
             p.drawLine(QPointF(sx - 5, g.y() + yl), QPointF(sx + 5, g.y() + yl));
+        }
+        if (yl1 > 0) {   // central-maximum width bracket between the first minima on the screen
+            const double bx = sx - 16;
+            p.setPen(QPen(t.sage, 1.4));
+            p.drawLine(QPointF(bx, g.y() - yl1), QPointF(bx, g.y() + yl1));
+            p.drawLine(QPointF(bx, g.y() - yl1), QPointF(sx, g.y() - yl1));
+            p.drawLine(QPointF(bx, g.y() + yl1), QPointF(sx, g.y() + yl1));
+            text(p, QPointF(bx - 4, g.y() - 6), "w", t.sage, 10, Qt::AlignRight);
         }
         auto positionText = [&](int order) {
             const double y = minimumPosition(order);
@@ -1466,6 +1545,14 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             p.drawRoundedRect(QRectF(a.left() + 8, a.bottom() - 44, a.width() * 0.42, 30), 4, 4);
             text(p, QPointF(a.left() + 16, a.bottom() - 30), QString("w = ") + (m_in.exactGeometry ? "2L tan θ₁" : "≈ 2L λ/a") + QString(" ") + num(wDisp, 5) + " mm", t.text, 10);
             text(p, QPointF(a.left() + 16, a.bottom() - 14), "Minima: a sin θ = mλ", t.text, 10);
+        }
+        {   // central-maximum width bracket between the first minima on the screen
+            const double bx = sx - 16;
+            p.setPen(QPen(t.sage, 1.4));
+            p.drawLine(QPointF(bx, g.y() - yEdge), QPointF(bx, g.y() + yEdge));
+            p.drawLine(QPointF(bx, g.y() - yEdge), QPointF(sx, g.y() - yEdge));
+            p.drawLine(QPointF(bx, g.y() + yEdge), QPointF(sx, g.y() + yEdge));
+            text(p, QPointF(bx - 4, g.y() - 6), "w", t.sage, 10, Qt::AlignRight);
         }
     }
 }
@@ -1637,7 +1724,11 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
 
     const double f = std::fabs(r.focalLength);
-    const double extent = std::max({f * 2.4, in.thickness * 4.0, in.diameter * 2.4});
+    // Frame the element itself and, outside the Spectrum tab, the entered object/image pair,
+    // so the dₒ/dᵢ arrows below stay on screen instead of running off the edges.
+    double extent = std::max({f * 2.4, in.thickness * 4.0, in.diameter * 2.4});
+    if (!in.spectrum && !r.atInfinity)
+        extent = std::max({extent, in.objectDistance * 1.12, std::fabs(r.h2 + r.imageFromH2) * 1.12});
     const double sc = (a.width() / 2 - 40) / std::max(extent, 1e-6);
     // the lens body is drawn at least 26 px thick so a thin element is still visible
     const double tPx = std::max(26.0, in.thickness * sc);
@@ -1645,7 +1736,9 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double v2x = v1x + tPx;
     const double sag = std::min(a.height() * 0.30, 26.0);               // how strongly the surfaces curve on screen
 
-    // ---- glass body: two arcs (a biconvex lens bulges outwards, a biconcave one pinches in)
+    // ---- glass body: two arcs (a biconvex lens bulges outwards, a biconcave one pinches in).
+    // A flat surface (|R| beyond the elementName threshold) stays flat, and the bulge shrinks as
+    // the radius grows, like a real sagitta - the drawing follows the same signs the maths uses.
     const double halfD = std::min(a.height() * 0.34, 96.0);
     QPainterPath body;
     const auto bulge = [&](double x, double radius) {
@@ -1669,7 +1762,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setBrush(glass);
     p.drawPath(body);
 
-    // ---- axis marks: vertices, principal planes, focal points
+    // ---- axis marks: vertices, principal planes, focal points (F and F′ bracket the planes)
     const auto tick = [&](double x, const QString& label, const QColor& c, bool dashed) {
         p.setPen(QPen(c, dashed ? 1 : 1.4, dashed ? Qt::DashLine : Qt::DotLine));
         p.drawLine(QPointF(x, axisY - halfD - 12), QPointF(x, axisY + halfD + 12));
@@ -1679,99 +1772,105 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     tick(v2x, "V₂", t.muted, false);
     tick(v1x + r.h1 * sc, "H₁", t.amber, true);
     tick(v2x + r.h2 * sc, "H₂", t.amber, true);
-    tick(v2x + r.backFocal * sc, "F′", t.sage, false);
+    tick(v1x + r.frontFocal * sc, "F", t.sage, false);
+    if (!in.spectrum) tick(v2x + r.backFocal * sc, "F′", t.sage, false);
 
-    // ---- marginal rays from infinity: they cross the axis in front of the paraxial focus
     const double h = std::min(in.diameter / 2.0, halfD / sc);
     const QPointF entryL(v1x - 30, axisY - h * sc), entryR(v1x - 30, axisY + h * sc);
-    const double paraxialX = v2x + r.backFocal * sc;
-    const double marginalX = v2x + r.marginalFocus * sc;
-    const double rayEndX = a.right() - 24;
-    for (const QPointF& e : {entryL, entryR}) {
-        ray(p, QPointF(24, e.y()), e, t.amber, 1.5);                     // incident parallel ray
-        const QPointF afterLens(v2x, e.y());
-        if (r.converging) {
-            ray(p, afterLens, QPointF(marginalX, axisY), t.amber, 1.3);
+    const QPointF entries[2] = {entryL, entryR};   // the two marginal-ray heights, top and bottom
+    // Outgoing ray through a focal point: to the focus itself when it is real, or away from the
+    // virtual focus (extended to the right edge) when the element spreads the beam.
+    const auto bentRay = [&](const QPointF& entry, double focusX, const QColor& c, double w) {
+        if (focusX > entry.x()) {
+            ray(p, entry, QPointF(focusX, axisY), c, w);
         } else {
-            const double slope = (e.y() - axisY) / (e.x() - paraxialX); // diverging ray; F′ is virtual
-            const QPointF end(rayEndX, afterLens.y() + slope * (rayEndX - afterLens.x()));
-            p.setPen(QPen(t.dim, 1.0, Qt::DashLine));
-            p.drawLine(QPointF(paraxialX, axisY), afterLens);             // dashed backward extension to virtual F′
-            ray(p, afterLens, end, t.amber, 1.3);
+            const QPointF dir = entry - QPointF(focusX, axisY);
+            const double s = (a.right() - 24 - entry.x()) / std::max(1.0, dir.x());
+            ray(p, entry, entry + dir * s, c, w);
+        }
+    };
+
+    if (in.spectrum) {
+        // One element in three colours: parallel rays in the red/green/blue of each line, bent to
+        // that line's own focus. The split is a fraction of a millimetre on this scale, so the
+        // foci ticks coincide - the numbers are in the readout below and on the chart.
+        const TL::GlassCurve glassCurve = TL::glassFor(in.n);
+        for (double nm : {486.1, 587.6, 656.3}) {
+            ThickLensInput s = in;
+            s.n = TL::cauchyIndex(glassCurve.a, glassCurve.b, nm);
+            const TL::Result rs = TL::analyse(s);
+            if (!rs.valid) continue;
+            const QColor c = spectralInk(nm);
+            for (const QPointF& e : entries) {
+                ray(p, QPointF(24, e.y()), e, c, 1.4);
+                bentRay(e, v2x + rs.backFocal * sc, c, 1.2);
+            }
+        }
+        tick(v2x + r.backFocal * sc, "F′", t.sage, false);
+    } else if (r.converging) {
+        // ---- marginal rays from infinity: they cross the axis in front of the paraxial focus
+        const double paraxialX = v2x + r.backFocal * sc;
+        const double marginalX = v2x + r.marginalFocus * sc;
+        for (const QPointF& e : entries) {
+            ray(p, QPointF(24, e.y()), e, t.amber, 1.5);
+            ray(p, e, QPointF(marginalX, axisY), t.amber, 1.3);
+        }
+        p.setPen(QPen(t.sage, 1.2, Qt::DashLine));
+        p.drawLine(QPointF(paraxialX, axisY - 26), QPointF(paraxialX, axisY + 26));
+        if (std::fabs(marginalX - paraxialX) > 1.5) {                       // the aberration is visible
+            p.setPen(QPen(t.error, 1.2, Qt::DashLine));
+            p.drawLine(QPointF(marginalX, axisY - 16), QPointF(marginalX, axisY + 16));
+            text(p, QPointF((paraxialX + marginalX) / 2, axisY - 34), "ΔSA", t.error, 9, Qt::AlignHCenter);
+        }
+    } else {
+        // Diverging element: parallel light spreads as if from the virtual front focus - the
+        // outgoing rays bend away from the axis instead of crossing it.
+        for (const QPointF& e : entries) {
+            ray(p, QPointF(24, e.y()), e, t.amber, 1.5);
+            bentRay(e, v2x + r.backFocal * sc, t.amber, 1.3);
         }
     }
-    p.setPen(QPen(t.sage, 1.2, Qt::DashLine));
-    p.drawLine(QPointF(paraxialX, axisY - 26), QPointF(paraxialX, axisY + 26));
-    if (r.converging && std::fabs(marginalX - paraxialX) > 1.5) {       // the aberration is visible for a real focus
-        p.setPen(QPen(t.error, 1.2, Qt::DashLine));
-        p.drawLine(QPointF(marginalX, axisY - 16), QPointF(marginalX, axisY + 16));
-        text(p, QPointF((paraxialX + marginalX) / 2, axisY - 34), "ΔSA", t.error, 9, Qt::AlignHCenter);
+
+    // ---- the entered object and its image (principal-plane construction, chief ray through H₁H₂)
+    if (!in.spectrum && !r.atInfinity && r.valid) {
+        const double objX = v1x - in.objectDistance * sc;
+        const double objH = halfD * 0.55;
+        const QPointF objTip(objX, axisY - objH);
+        const double imgX = v2x + r.h2 * sc + r.imageFromH2 * sc;
+        const double imgH = std::clamp(std::fabs(r.magnification) * objH, halfD * 0.18, halfD * 0.95);
+        const QPointF imgTip(imgX, axisY + (r.magnification < 0 ? imgH : -imgH));
+        ray(p, objTip, imgTip, t.sage, 1.1, -1);
+        p.setPen(QPen(t.text, 1.6));
+        p.drawLine(QPointF(objX, axisY), objTip);
+        head(p, objTip, QPointF(0, -1), t.text, 8);
+        text(p, QPointF(objX, axisY + 15), "dₒ", t.text, 9, Qt::AlignHCenter);
+        p.setPen(QPen(r.real ? t.sage : t.dim, 1.6, r.real ? Qt::SolidLine : Qt::DashLine));
+        p.drawLine(QPointF(imgX, axisY), imgTip);
+        head(p, imgTip, QPointF(0, r.magnification < 0 ? 1 : -1), r.real ? t.sage : t.dim, 8);
+        text(p, QPointF(imgX, r.magnification < 0 ? imgTip.y() + 14 : axisY + 15), "dᵢ", r.real ? t.sage : t.dim, 9, Qt::AlignHCenter);
     }
 
     // ---- the labels of the design
     text(p, QPointF(20, a.top() + 18), "THICK LENS · PRINCIPAL PLANES", t.amber, 10);
     text(p, QPointF(a.right() - 20, a.top() + 18), QString::fromStdString(r.element).toUpper(), t.amber, 10, Qt::AlignRight);
     text(p, QPointF(a.center().x(), a.top() + 34), "H₁ offset from V₁ · H₂ offset from V₂ · axial distances in cm · lens body not to scale", t.muted, 8, Qt::AlignHCenter);
-    text(p, QPointF(20, a.bottom() - 34), QString("f = ") + num(r.focalLength) + " cm · BFL from V₂ = " + num(r.backFocal) + " cm", t.muted, 10);
-    text(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness) + " cm · D = " + num(in.diameter) + " cm · " + QString::fromStdString(r.saClass), t.muted, 10);
-    text(p, QPointF(a.right() - 20, a.bottom() - 18), QString("marginal (h = ") + num(h, 2) + " cm) vs paraxial focus", t.dim, 9, Qt::AlignRight);
+    if (in.spectrum) {
+        const TL::GlassCurve glassCurve = TL::glassFor(in.n);
+        const auto focalAt = [&](double nm) {
+            ThickLensInput s = in;
+            s.n = TL::cauchyIndex(glassCurve.a, glassCurve.b, nm);
+            const TL::Result rs = TL::analyse(s);
+            return rs.valid ? rs.focalLength : 0.0;
+        };
+        text(p, QPointF(20, a.bottom() - 34), QString("f(486.1 nm) = ") + num(focalAt(486.1), 2) + QString(" cm · f(656.3 nm) = ") + num(focalAt(656.3), 2) + " cm", t.muted, 10);
+        text(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness, 2) + QString(" cm · D = ") + num(in.diameter, 2) + " cm", t.muted, 10);
+    } else {
+        text(p, QPointF(20, a.bottom() - 34), QString("f = ") + num(r.focalLength, 2) + QString(" cm · BFL = ") + num(r.backFocal, 2) + " cm", t.muted, 10);
+        text(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness, 2) + QString(" cm · D = ") + num(in.diameter, 2) + QString(" cm · ") + QString::fromStdString(r.saClass), t.muted, 10);
+    }
+    if (!in.spectrum && r.converging)
+        text(p, QPointF(a.right() - 20, a.bottom() - 18), QString("marginal (h = %1 cm) vs paraxial focus").arg(num(h, 2)), t.dim, 9, Qt::AlignRight);
     p.restore();
-}
-
-void ThickLensCanvas::wheelEvent(QWheelEvent* event) {
-    const double factor = event->angleDelta().y() >= 0 ? 1.15 : 1.0 / 1.15;
-    const double nextZoom = std::clamp(m_zoom * factor, 0.65, 3.0);
-    const double ratio = nextZoom / m_zoom;
-    const QPointF centre = rect().center();
-    const QPointF cursor = event->position();
-    m_pan = cursor - centre - ratio * (cursor - centre - m_pan);
-    m_zoom = nextZoom;
-    update();
-    event->accept();
-}
-
-void ThickLensCanvas::mousePressEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton) {
-        m_panning = true;
-        m_lastPanPoint = event->pos();
-        setCursor(Qt::ClosedHandCursor);
-        event->accept();
-        return;
-    }
-    GridCanvas::mousePressEvent(event);
-}
-
-void ThickLensCanvas::mouseMoveEvent(QMouseEvent* event) {
-    if (m_panning) {
-        m_pan += event->pos() - m_lastPanPoint;
-        m_lastPanPoint = event->pos();
-        update();
-        event->accept();
-        return;
-    }
-    GridCanvas::mouseMoveEvent(event);
-}
-
-void ThickLensCanvas::mouseReleaseEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton && m_panning) {
-        m_panning = false;
-        unsetCursor();
-        event->accept();
-        return;
-    }
-    GridCanvas::mouseReleaseEvent(event);
-}
-
-void ThickLensCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton) {
-        m_zoom = 1.0;
-        m_pan = {};
-        unsetCursor();
-        update();
-        event->accept();
-        return;
-    }
-    GridCanvas::mouseDoubleClickEvent(event);
 }
 
 } // namespace phy104
