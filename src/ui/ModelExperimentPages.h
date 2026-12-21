@@ -164,6 +164,7 @@ private:
     UnitField *m_sigmaWidth = nullptr, *m_sigmaLambda = nullptr;
     QComboBox *m_wave, *m_scale, *m_exactGeom;
     QCheckBox *m_showEnvelopeOnly;
+    QCheckBox *m_centralZoom;
     QWidget* m_envelopeDiagramOptions = nullptr;
     QPushButton *m_presetStandard, *m_presetGeometry, *m_presetEnvelope;
     bool m_syncing = false;

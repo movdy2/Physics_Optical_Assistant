@@ -1441,7 +1441,8 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double aa = m_in.widthMm * 1e-3, lam = m_in.lambdaNm * 1e-9;
     const double s1 = std::min(1.0, lam / aa), theta = std::asin(s1);
     const double geometryTheta = m_in.exactGeometry ? theta : s1;
-    text(p, QPointF(14, a.top() + 24), QString(" ") + num(m_in.widthMm, 4) + " mm", t.amber, 10);
+    text(p, QPointF(14, a.top() + 24), QString("slit a = ") + num(m_in.widthMm, 4) + " mm", t.amber, 10);
+    text(p, QPointF(a.right() - 14, a.top() + 16), "Schematic · not to scale", t.dim, 9, Qt::AlignRight);
     if (m_in.envelope) {
         // Each half is a catalog key of its own; the joined label carries the measured distance.
         const QString pattern = LanguageManager::instance().text(m_in.envelopeOnly ? "envelope only" : "two-slit fringes");
@@ -1452,20 +1453,24 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const QPointF g(a.left() + a.width() * 0.26, a.top() + a.height() * 0.50);
     const double sx = a.right() - 110, gap = 18;
     const QColor light = spectralInk(m_in.lambdaNm);
-    for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 20, g.y() + k * 14), QPointF(g.x() - 8, g.y() + k * 14), light, 1.3, -1);
+    for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 20, g.y() + k * 14), QPointF(g.x() - 8, g.y() + k * 14), light, 1.3);
     p.setPen(QPen(t.text, 1.5, Qt::DashLine)); p.drawLine(QPointF(g.x(), a.top() + 40), QPointF(g.x(), g.y() - gap / 2)); p.drawLine(QPointF(g.x(), g.y() + gap / 2), QPointF(g.x(), a.bottom() - 40));
     p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, a.top() + 40), QPointF(sx, a.bottom() - 40));
+    text(p, QPointF(sx - 6, a.top() + 34), QString("screen · L = ") + num(m_in.screenM, 2) + " m", t.sage, 9, Qt::AlignRight);
     const double yEdge = std::min((a.height() - 90) / 2.0, (sx - g.x()) * std::tan(geometryTheta));
     QColor lobe = spectralFill(m_in.lambdaNm); lobe.setAlpha(35);
     p.setPen(Qt::NoPen); p.setBrush(lobe);
     p.drawPolygon(QPolygonF({g, QPointF(sx, g.y() - yEdge), QPointF(sx, g.y() + yEdge)}));
     p.setPen(QPen(light, 1.4, Qt::DashLine));
     p.drawLine(g, QPointF(sx, g.y() - yEdge)); p.drawLine(g, QPointF(sx, g.y() + yEdge));
+    p.setPen(QPen(t.dim, 1, Qt::DashLine));
+    p.drawLine(QPointF(g.x(), g.y()), QPointF(sx, g.y()));
+    text(p, QPointF(g.x() + 6, g.y() + 5), "θ = 0", t.dim, 9);
     const double minimumLabelOffset = std::max(yEdge, 11.0);
     const double minimumLabelTop = std::clamp(g.y() - minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
     const double minimumLabelBottom = std::clamp(g.y() + minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
-    text(p, QPointF(sx + 8, minimumLabelTop), "−1st min", t.muted, 9);
-    text(p, QPointF(sx + 8, minimumLabelBottom), "+1st min", t.muted, 9);
+    text(p, QPointF(a.right() - 6, minimumLabelTop), "−1st min", t.muted, 9, Qt::AlignRight);
+    text(p, QPointF(a.right() - 6, minimumLabelBottom), "+1st min", t.muted, 9, Qt::AlignRight);
     // Intensity profile to the right of the screen. On the Envelope tab this
     // becomes the true two-slit pattern multiplied by the single-slit sinc² envelope.
     QPolygonF profile, envelopeProfile;
@@ -1496,15 +1501,25 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             if (sinTheta >= 1.0) return std::numeric_limits<double>::quiet_NaN();
             return m_in.exactGeometry ? m_in.screenM * std::tan(std::asin(sinTheta)) : m_in.screenM * sinTheta;
         };
+        double yl1 = -1.0;
         for (int k = 3; k >= 1; --k) {
             const double y = minimumPosition(k);
             if (!std::isfinite(y)) continue;
             const double yl = std::min((sx - g.x()) * std::fabs(y) / std::max(1e-12, m_in.screenM), (a.height() - 90) / 2.0);
+            if (k == 1) yl1 = yl;
             p.setPen(QPen(t.dim, 1.2, Qt::DashLine));
             p.drawLine(g, QPointF(sx, g.y() - yl));
             p.drawLine(g, QPointF(sx, g.y() + yl));
             p.drawLine(QPointF(sx - 5, g.y() - yl), QPointF(sx + 5, g.y() - yl));
             p.drawLine(QPointF(sx - 5, g.y() + yl), QPointF(sx + 5, g.y() + yl));
+        }
+        if (yl1 > 0) {   // central-maximum width bracket between the first minima on the screen
+            const double bx = sx - 16;
+            p.setPen(QPen(t.sage, 1.4));
+            p.drawLine(QPointF(bx, g.y() - yl1), QPointF(bx, g.y() + yl1));
+            p.drawLine(QPointF(bx, g.y() - yl1), QPointF(sx, g.y() - yl1));
+            p.drawLine(QPointF(bx, g.y() + yl1), QPointF(sx, g.y() + yl1));
+            text(p, QPointF(bx - 4, g.y() - 6), "w", t.sage, 10, Qt::AlignRight);
         }
         auto positionText = [&](int order) {
             const double y = minimumPosition(order);
@@ -1529,6 +1544,14 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             p.drawRoundedRect(QRectF(a.left() + 8, a.bottom() - 44, a.width() * 0.42, 30), 4, 4);
             text(p, QPointF(a.left() + 16, a.bottom() - 30), QString("w = ") + (m_in.exactGeometry ? "2L tan θ₁" : "≈ 2L λ/a") + QString(" ") + num(wDisp, 5) + " mm", t.text, 10);
             text(p, QPointF(a.left() + 16, a.bottom() - 14), "Minima: a sin θ = mλ", t.text, 10);
+        }
+        {   // central-maximum width bracket between the first minima on the screen
+            const double bx = sx - 16;
+            p.setPen(QPen(t.sage, 1.4));
+            p.drawLine(QPointF(bx, g.y() - yEdge), QPointF(bx, g.y() + yEdge));
+            p.drawLine(QPointF(bx, g.y() - yEdge), QPointF(sx, g.y() - yEdge));
+            p.drawLine(QPointF(bx, g.y() + yEdge), QPointF(sx, g.y() + yEdge));
+            text(p, QPointF(bx - 4, g.y() - 6), "w", t.sage, 10, Qt::AlignRight);
         }
     }
 }

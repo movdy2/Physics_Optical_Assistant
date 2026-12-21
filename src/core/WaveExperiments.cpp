@@ -1200,6 +1200,7 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
         c.xTicks = maxOrder; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 1;
         for (int k = 0; k <= maxOrder; ++k) c.curve.push_back({double(k), k == 0 ? 0.0 : yAt(k) * 1e3});
         c.marker = {{1.0, y1 * 1e3}};
+        c.markerLabel = std::string("y₁ = ±") + fx(y1 * 1e3) + " mm (first minimum)";
         c.legend = "yₘ vs order · yₘ ≈ m y₁   ● first minimum";
         return out;
     }
@@ -1229,15 +1230,20 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
 
     ChartData& c = out.chart;
     c.xLabel = "θ (degrees)"; c.yLabel = "I / I₀";
-    const double range = std::max(0.3, std::round(4.2 * theta * 10) / 10);
+    // ±4.2θ₁ shows the first side lobes; the central-lobe zoom trades them for a bigger
+    // central maximum. The frame never leaves |θ| <= 90°: as λ/a -> 1 the first minimum runs
+    // to grazing incidence and an unclamped span would fold the pattern back on itself.
+    const double span = in.centralZoom ? 1.6 : 4.2;
+    const double range = std::min(90.0, std::max(0.3, std::round(span * theta * 10) / 10));
     c.xMin = -range; c.xMax = range; c.yMin = 0; c.yMax = 1; c.xTicks = 4; c.yTicks = 2; c.xDecimals = 1; c.yDecimals = 1;
     c.curve.reserve(801);
     for (int k = 0; k <= 800; ++k) {
         const double th = -range + 2 * range * k / 800.0;
         c.curve.push_back({th, singleSlitIntensity(th, in.widthMm, in.lambdaNm)});
     }
-    c.marker = {{theta, 0.0}};
-    c.legend = "Theoretical Intensity   ● First Minimum";
+    c.marker = {{theta, 0.0}, {-theta, 0.0}, {0.0, 1.0}};
+    c.markerLabel = std::string("θ₁ = ") + fx(theta) + "° · I = 0 (first minimum)";
+    c.legend = "sinc² intensity   ● first minima ±θ₁ · central maximum";
     return out;
 }
 
@@ -1473,15 +1479,17 @@ ModelReport doubleSlitEnvelope(const SingleSlitInput& in, const ReportContext& c
 
     ChartData& c = out.chart;
     c.xLabel = "θ (degrees)"; c.yLabel = "I / I₀";
-    const double range = std::max(0.6, std::round(3.2 * theta1 * 10) / 10);
+    const double spanE = in.centralZoom ? 1.6 : 3.2;
+    const double range = std::min(90.0, std::max(0.6, std::round(spanE * theta1 * 10) / 10));
     c.xMin = -range; c.xMax = range; c.yMin = 0; c.yMax = 1; c.xTicks = 4; c.yTicks = 2; c.xDecimals = 1; c.yDecimals = 1;
     c.curve.reserve(1401);
     for (int k = 0; k <= 1400; ++k) {
         const double th = -range + 2 * range * k / 1400.0;
         c.curve.push_back({th, doubleSlitEnvelopeIntensity(th, in.widthMm, in.separationMm, in.lambdaNm)});
     }
-    c.marker = {{theta1, 0.0}};
-    c.legend = "cos² fringe × sinc² envelope   ● first slit minimum";
+    c.marker = {{theta1, 0.0}, {-theta1, 0.0}};
+    c.markerLabel = std::string("θ₁ = ") + fx(theta1) + "° · first slit minimum";
+    c.legend = "cos² fringe × sinc² envelope   ● first slit minima ±θ₁";
     return out;
 }
 
