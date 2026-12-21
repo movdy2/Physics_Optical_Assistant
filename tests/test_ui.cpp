@@ -226,6 +226,7 @@ int main(int argc, char** argv) {
         const QString dialogSurface = ruleBlock(QStringLiteral("QDialog, QMessageBox"));
         const QString toolButton = ruleBlock(QStringLiteral("QToolButton"));
         const QString spinnerToolButtons = ruleBlock(QStringLiteral("QWidget#spinnerControls QToolButton"));
+        const QString tab = ruleBlock(QStringLiteral("QTabBar::tab"));
         const QString tabSelected = ruleBlock(QStringLiteral("QTabBar::tab:selected"));
         const QString foldout = ruleBlock(QStringLiteral("QToolButton[foldoutControl=\"true\"]"));
         const QString formulaList = ruleBlock(QStringLiteral("QListWidget#formulaList"));
@@ -238,9 +239,6 @@ int main(int argc, char** argv) {
         const QString sidebarSeparator = ruleBlock(QStringLiteral("QFrame#sidebar[separatorEdge=\"right\"]"));
         const QString sidebarRtlSeparator = ruleBlock(QStringLiteral("QFrame#sidebar[separatorEdge=\"left\"]"));
         const QString sidebarCount = ruleBlock(QStringLiteral("QLabel#sidebarCount"));
-        const QColor sidebarTint = resolved.accentPrimaryTint;
-        const QString sidebarTintStyle = QStringLiteral("rgba(%1,%2,%3,%4)")
-            .arg(sidebarTint.red()).arg(sidebarTint.green()).arg(sidebarTint.blue()).arg(sidebarTint.alpha());
         const QString themeSurface = ruleBlock(QStringLiteral("QWidget[themeSurfaceRole=\"surface\"]"));
         const QString controlsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentControlsPanel=\"true\"]"));
         const QString resultsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentResultsPanel=\"true\"]"));
@@ -286,6 +284,12 @@ int main(int argc, char** argv) {
                   segmentedShell.contains(QStringLiteral("border-radius: 10px;")) &&
                   segmentedActive.contains(resolved.accentPrimary.name()),
               "dropdown carets are triangular and mode tabs use a themed segmented selector");
+        // The tint tokens are substituted as rgba(r,g,b,alpha) strings, not hex colour names.
+        const QString accentTintRgba = QStringLiteral("rgba(%1,%2,%3,%4)")
+                                           .arg(resolved.accentPrimaryTint.red())
+                                           .arg(resolved.accentPrimaryTint.green())
+                                           .arg(resolved.accentPrimaryTint.blue())
+                                           .arg(resolved.accentPrimaryTint.alpha());
         check(baseWidget.contains(QStringLiteral("font-size: 13px;")) &&
                   !sheet.contains(QStringLiteral("font-size: 9px;")) &&
                   controlsPanel.contains(QStringLiteral("border-radius: 14px;")) &&
@@ -297,7 +301,7 @@ int main(int argc, char** argv) {
                   sidebarSeparator.contains(resolved.border.name()) &&
                   sidebarRtlSeparator.contains(QStringLiteral("border-left: 1px solid")) &&
                   sidebarRtlSeparator.contains(resolved.border.name()) &&
-                  sidebarCount.contains(sidebarTintStyle) &&
+                  sidebarCount.contains(accentTintRgba) &&
                   themeSurface.contains(resolved.surface.name()) &&
                   statusBar.contains(QStringLiteral("border-top: 1px solid")) &&
                   statusLeft.contains(resolved.surface.name()) &&
@@ -312,6 +316,7 @@ int main(int argc, char** argv) {
                   spinnerToolButtons.contains(QStringLiteral("min-height: 0px;")) &&
                   spinnerToolButtons.contains(QStringLiteral("max-height: 13px;")) &&
                   spinnerToolButtons.contains(QStringLiteral("padding: 0;")) &&
+                  tab.contains(resolved.surface.name()) && tab.contains(resolved.mutedText.name()) &&
                   tabSelected.contains(resolved.primaryText.name()) && tabSelected.contains(resolved.accentPrimary.name()) &&
                   foldout.contains(QStringLiteral("border: none;")) &&
                   formulaList.contains(QStringLiteral("background: transparent;")) &&
@@ -463,8 +468,6 @@ int main(int argc, char** argv) {
     //     used as a surface, or declared a state-only colour. A palette that grows a key without a role
     //     fails here instead of shipping unmeasured.
     {
-        // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
-        // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
         struct Role { const char* what; const char* ink; const char* surface; double floor; };
         static const Role roles[] = {
             // Body text is measured by the block above; the secondary role is repeated here
