@@ -11,7 +11,7 @@ except where stated.
 
 ## A. Enforce the database boundary the build only implies
 
-**Problem.** `docs/PHY104_PROJECT_TODO.md` claims a stray `#include <QSqlQuery>` in the UI "would
+**Problem.** `docs/PROJECT_TODO.md` claims a stray `#include <QSqlQuery>` in the UI "would
 fail to link". It would not: `phy104_data` links `Qt6::Sql` as `PUBLIC`, so both the
 include path and the linker line reach `phy104_ui`. The isolation holds because nobody has
 broken it, not because the build prevents it. Two public headers also hand out the raw
