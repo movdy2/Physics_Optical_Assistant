@@ -80,6 +80,7 @@ Polarization (Malus & Brewster)	control/combo/Incident beam	int
 Polarization (Malus & Brewster)	control/mode/Mode	int
 Polarization (Malus & Brewster)	n1	double
 Polarization (Malus & Brewster)	n2	double
+Polarization (Malus & Brewster)	thetaIPol	double
 Polarization (Malus & Brewster)	sigmaPolN1	double
 Polarization (Malus & Brewster)	sigmaPolN2	double
 Polarization (Malus & Brewster)	sigmaPolTheta	double
@@ -179,9 +180,3 @@ Thick Lens & Aberration	sigmaThickR2	double
 Thick Lens & Aberration	sigmaThickT	double
 Thick Lens & Aberration	stateVersion	int
 Thick Lens & Aberration	t	double
-# owned by SphericalRefractionPage
-Spherical Surface Refraction	R	double
-Spherical Surface Refraction	n1	double
-Spherical Surface Refraction	n2	double
-Spherical Surface Refraction	s	double
-Spherical Surface Refraction	stateVersion	int

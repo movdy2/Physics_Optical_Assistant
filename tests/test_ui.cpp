@@ -26,8 +26,10 @@
 #include <QHash>
 #include <QImage>
 #include <QEventLoop>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QSlider>
+#include <QStyleOptionFocusRect>
 #include <QTimer>
 #include <QSet>
 #include <QStringList>
@@ -261,6 +263,21 @@ int main(int argc, char** argv) {
                   checkboxFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxIndicatorFocus.contains(QStringLiteral("border: 2px solid")),
               "keyboard focus stays on the slider thumb and checkbox indicator, not the whole row");
+        {
+            QSlider slider(Qt::Horizontal);
+            QStyleOptionFocusRect focusRect;
+            focusRect.initFrom(&slider);
+            focusRect.rect = QRect(0, 0, 80, 28);
+            focusRect.state |= QStyle::State_HasFocus;
+            QImage focusFrame(focusRect.rect.size(), QImage::Format_ARGB32_Premultiplied);
+            focusFrame.fill(Qt::transparent);
+            const QImage untouched = focusFrame.copy();
+            QPainter painter(&focusFrame);
+            app.style()->drawPrimitive(QStyle::PE_FrameFocusRect, &focusRect, &painter, &slider);
+            painter.end();
+            check(focusFrame == untouched,
+                  "focused sliders do not paint an outer yellow selection rectangle");
+        }
         check(checkboxIndicator.contains(resolved.accentPrimary.name()) &&
                   checkboxIndicator.contains(QStringLiteral("url(:/icons/check.svg)")),
               "true on/off choices retain a visible, theme-colored checkbox indicator");
