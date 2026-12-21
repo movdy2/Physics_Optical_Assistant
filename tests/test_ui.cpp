@@ -284,6 +284,13 @@ int main(int argc, char** argv) {
     // ---- every bundled palette is readable where the interface puts text ----
     // Check the loaded colours the UI paints, not just the stored palette. Solarized keeps its
     // published database colours but derives a higher-contrast body ink at load time.
+    // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
+    // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
+    const auto composite = [](const QColor& top, const QColor& bottom) {
+        const double a = top.alphaF();
+        const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
+        return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
+    };
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
         check(bundled.size() == 16, "the catalog offers all 16 database palettes");
@@ -318,13 +325,6 @@ int main(int argc, char** argv) {
                           .contains(variant),
                   QString("palette id '%1' names its family and a published variant").arg(palette.id));
         }
-        // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
-        // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
-        const auto composite = [](const QColor& top, const QColor& bottom) {
-            const double a = top.alphaF();
-            const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
-            return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
-        };
         for (const BundledTheme& palette : palettesForContrast) {
             const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
             const Theme loaded = Theme::forId(palette.id);
