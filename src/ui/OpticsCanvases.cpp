@@ -1121,6 +1121,7 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(a.left() + 12, a.top() + 16),
          m_display.wavelengthMode ? "MICHELSON · LASER WAVELENGTH" : "MICHELSON · INTERFEROMETER",
          theme.amber, 10, Qt::AlignLeft, true);
+    text(p, QPointF(a.right() - 12, a.top() + 16), "Schematic · not to scale", theme.muted, 8, Qt::AlignRight);
 
     // Two perpendicular arms recombine at the beam splitter; all optical labels occupy fixed callout zones.
     ray(p, source + QPointF(8, 0), QPointF(splitter.x() - 14, splitter.y()), beam, 1.8);
@@ -1154,10 +1155,12 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.drawLine(QPointF(m2HomeX, splitter.y() - 24), QPointF(m2HomeX, splitter.y() + 24));
 
     text(p, QPointF(source.x(), source.y() - 18), "S · laser", theme.text, 9, Qt::AlignHCenter);
-    text(p, QPointF(splitter.x(), splitter.y() + 26), "BS", theme.text, 9, Qt::AlignHCenter);
-    text(p, QPointF(splitter.x() + 20, cpY + 3), "CP", theme.blue, 9);
+    text(p, QPointF(splitter.x(), splitter.y() + 26), "BS · beam splitter", theme.text, 9, Qt::AlignHCenter);
+    text(p, QPointF(splitter.x() + 20, cpY + 3), "CP · compensator", theme.blue, 9);
+    text(p, QPointF(splitter.x() - 10, (splitter.y() + m1.y()) / 2), "M1 arm", theme.muted, 8, Qt::AlignRight);
+    text(p, QPointF((splitter.x() + m2.x()) / 2, splitter.y() - 12), "M2 arm", theme.muted, 8, Qt::AlignHCenter);
     text(p, QPointF(m1.x() - 24, m1.y() + (m_display.wavelengthMode ? 18.0 : -11.0)),
-         m_display.wavelengthMode ? "M1 · movable" : "M1",
+         m_display.wavelengthMode ? "M1 · movable" : "M1 · fixed",
          m_display.wavelengthMode ? theme.amber : theme.muted, 9, Qt::AlignRight);
     text(p, QPointF(m2.x() - 7, m2.y() - 27), m_display.wavelengthMode ? "M2 · fixed" : "M2 · movable",
          m_display.wavelengthMode ? theme.muted : theme.amber, 9, Qt::AlignRight);
@@ -1212,6 +1215,27 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setBrush(Qt::NoBrush);
     p.drawEllipse(QRectF(fieldTopLeft, QSizeF(imageSize, imageSize)));
     text(p, QPointF(fieldTopLeft.x() + imageSize / 2.0, fieldTopLeft.y() - 7), "FRINGE VIEW", theme.amber, 8, Qt::AlignHCenter);
+
+    // Detector response: the same sampled phase as a one-dimensional trace in the band between
+    // the Detector label and the metrics row (drawn only when the canvas has room for it).
+    if (!m_display.detectorIntensity.empty() && a.height() > 240.0) {
+        const double stripW = std::min(96.0, a.width() * 0.26);
+        const double stripH = 10.0;
+        const QRectF strip(detector.x() - stripW / 2, a.bottom() - 52.0, stripW, stripH);
+        p.setPen(QPen(theme.border, 1));
+        p.setBrush(theme.card);
+        p.drawRoundedRect(strip, 3, 3);
+        QPainterPath trace;
+        const qsizetype count = m_display.detectorIntensity.size();
+        for (qsizetype i = 0; i < count; ++i) {
+            const QPointF pt(strip.left() + 2 + (strip.width() - 4) * i / std::max<qsizetype>(1, count - 1),
+                             strip.bottom() - 1 - std::clamp(m_display.detectorIntensity[static_cast<std::size_t>(i)], 0.0, 1.0) * (stripH - 2));
+            if (i == 0) trace.moveTo(pt); else trace.lineTo(pt);
+        }
+        p.setPen(QPen(beam, 1.2));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(trace);
+    }
 
     // Live measurements are laid out in fixed-width cells, with no overlap against the fringe inset.
     const double metricsY = a.bottom() - 10.0;
