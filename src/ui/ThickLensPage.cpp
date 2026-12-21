@@ -130,7 +130,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     foldout(f, "Presets", presetRow, QStringLiteral("experimentFoldout"));
 
     m_canvas = new ThickLensCanvas;
-    m_diagram = new Panel("Thick element / principal planes", "SCALE: cm");
+    m_diagram = new Panel("Thick element / principal planes", "Schematic · not to scale");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     auto* thickLensHelpBtn = helpButton(this, "How to use — Thick Lens & Aberration",
         "<h3>Thick Lens &amp; Aberration</h3>"
@@ -166,7 +166,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     cols.right->addWidget(m_notice);
     cols.right->addWidget(m_caption);
     cols.right->addStretch();
-    setPanels(m_diagram, m_chartPanel, m_results, "SCALE: cm", "");
+    setPanels(m_diagram, m_chartPanel, m_results, "Schematic · not to scale", "");
 
     connect(m_tabs, &ModeTabs::currentChanged, this, [this] { apply(false); });
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { apply(false); });
@@ -208,12 +208,31 @@ void ThickLensPage::onTypeChosen() {
     case 1: newR1 = -r1; newR2 = +r2; break;                  // biconcave
     case 2: newR1 = +r1; newR2 = 1.0e6; break;                // plano-convex: flat back surface
     case 3: newR1 = -r1; newR2 = -1.0e6; break;               // plano-concave
-    case 4: newR1 = +r1; newR2 = -r2 * 0.6; break;            // meniscus: both curve the same way
+    case 4: newR1 = +r1; newR2 = +r2 * 0.6; break;            // meniscus: both centres on the same side (R₁, R₂ > 0)
     default: break;
     }
     m_r1->setValue(newR1, 2);
     m_r2->setValue(newR2, 2);
     apply(false);
+}
+
+void ThickLensPage::syncTypeWithRadii() {
+    bool ok1 = false, ok2 = false;
+    const double r1 = m_r1->value(&ok1), r2 = m_r2->value(&ok2);
+    if (!ok1 || !ok2) return;
+    // The same flat threshold and sign reading ThickLens::elementName uses for the result.
+    const bool flat1 = std::fabs(r1) > 1e5, flat2 = std::fabs(r2) > 1e5;
+    int index = m_type->currentIndex();
+    if (flat1 && flat2) return;                                // plano-plano: no combo entry describes it
+    if (flat1) index = r2 < 0 ? 2 : 3;                         // plano-convex / plano-concave by the curved surface
+    else if (flat2) index = r1 > 0 ? 2 : 3;
+    else if (r1 > 0 && r2 < 0) index = 0;                      // biconvex
+    else if (r1 < 0 && r2 > 0) index = 1;                      // biconcave
+    else index = 4;                                            // same-sign radii: meniscus
+    if (index >= 0 && index != m_type->currentIndex()) {
+        const QSignalBlocker block(m_type);
+        m_type->setCurrentIndex(index);
+    }
 }
 
 void ThickLensPage::reset() {
@@ -238,6 +257,7 @@ void ThickLensPage::reset() {
 
 void ThickLensPage::apply(bool record) {
     if (!readFields()) return;
+    syncTypeWithRadii();                                       // the type control follows hand-edited radii
     ThickLensInput in;
     in.n = m_n->value(); in.nMedium = m_nMedium->value();
     in.r1 = m_r1->value(); in.r2 = m_r2->value();

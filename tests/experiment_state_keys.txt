@@ -85,6 +85,7 @@ Polarization (Malus & Brewster)	sigmaPolN2	double
 Polarization (Malus & Brewster)	sigmaPolTheta	double
 Polarization (Malus & Brewster)	stateVersion	int
 Polarization (Malus & Brewster)	theta	double
+Polarization (Malus & Brewster)	theta2Pol	double
 # owned by SingleSlitPage
 Single-Slit Diffraction	L	double
 Single-Slit Diffraction	a	double
@@ -101,6 +102,7 @@ Single-Slit Diffraction	stateVersion	int
 # owned by GratingPage
 Diffraction Grating	M	double
 Diffraction Grating	N	double
+Diffraction Grating	control/check/Second wavelength	bool
 Diffraction Grating	control/combo/Incidence	int
 Diffraction Grating	control/mode/Mode	int
 Diffraction Grating	lambda	double
