@@ -166,7 +166,7 @@ void ModelPage::showChart(const ChartData& c) {
     marker.markers = true;
     marker.color = QColor();                                            // theme sage
     for (const auto& [x, y] : c.marker) marker.points << QPointF(x, y);
-    if (!c.markerLabel.empty() && c.marker.size() == 1) {
+    if (!c.markerLabel.empty() && !c.marker.empty()) {   // label through the first marker; any further markers stay bare dots
         // Readout line through the marker: current position and value, so the marker does not
         // have to be found by eye. Reports that leave markerLabel empty keep the bare dot.
         ChartVLine line;
@@ -716,16 +716,16 @@ QString MichelsonPage::runDescription() const {
 
 // ============================================================================ thin film
 ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
-    : ModelPage("Thin-Film Interference", "Single film at normal incidence: reflection and transmission", "Thin-Film Interference", ctx, parent) {
+    : ModelPage("Thin-Film Interference", "One film, two boundaries: reflection, transmission and film colours", "Thin-Film Interference", ctx, parent) {
     addTabs({"Reflection", "Transmission", "Colours"});
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Vacuum wavelength · λ", "nm", 600, 2);
-    m_lambda->setToolTip("Vacuum wavelength in nm. Constructive reflection at 2nt = (q + ½)λ (one phase reversal).");
+    m_lambda->setToolTip("Vacuum wavelength in nm. Bright reflection at 2nt·cosθₜ = (q + ½)λ with one net phase reversal, qλ with two; transmission is the complement.");
     m_n = addField(QString::fromLatin1(FieldIds::refractiveIndex), "Film index · n", "", 1.5, 4, false, true, 0.01);
-    m_n->setToolTip("Film refractive index n. Sets optical thickness nt.");
+    m_n->setToolTip("Film refractive index n. Reflection at the top surface gains a π phase shift when n > n₀ = 1 (air side).");
     m_n2 = addField(QString::fromLatin1(FieldIds::filmSubstrateIndex), "Substrate index · n₂", "", 1.5, 4, false, true, 0.01);
-    m_n2->setToolTip("Substrate index n₂. n > n₂ gives one phase reversal at top only.");
+    m_n2->setToolTip("Substrate index n₂. The bottom reflection gains a π shift when n₂ > n; with n₂ < n there is no bottom reversal.");
     m_t = addField(QString::fromLatin1(FieldIds::thickness), "Film thickness · t", "nm", 100, 2, false, true, 5);
-    m_t->setToolTip("Physical film thickness in nm. Optical path difference = 2nt.");
+    m_t->setToolTip("Physical film thickness in nm. Round-trip optical path difference = 2nt·cosθₜ.");
     m_theta = addField(QString::fromLatin1(FieldIds::filmIncidenceAngle), "Incidence angle · θ", "°", 0.0, 2, false, true, 1);
     m_theta->setToolTip("Angle of incidence in degrees. 0° = normal incidence.");
     // Same foldout the Refraction / Lenses / Prisms / Wave / Newton pages use, so the σ inputs sit in
@@ -739,11 +739,11 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
                                                 {"σ(t)", m_sigmaT}, {"σ(θ)", m_sigmaTheta}}));
     // After the call: uncertaintyInputs() puts a generic tooltip on every field, so a specific one has to
     // be written over it (the Refraction / Lenses / Prisms / Wave pages do the same).
-    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
-    m_sigmaN->setToolTip("Standard uncertainty (1σ) on the film index. Enter 0 to treat as exact.");
-    m_sigmaN2->setToolTip("Standard uncertainty (1σ) on the substrate index. Enter 0 to treat as exact.");
-    m_sigmaT->setToolTip("Standard uncertainty (1σ) on film thickness. Enter 0 to treat as exact.");
-    m_sigmaTheta->setToolTip("Standard uncertainty (1σ) on the incidence angle, in degrees. Enter 0 to treat as exact.");
+    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on λ (nm). It propagates into R (and T = 1 − R). Enter 0 to treat it as exact.");
+    m_sigmaN->setToolTip("Standard uncertainty (1σ) on the film index n. It propagates into R through the optical thickness (and the π-reversal branch). Enter 0 to treat it as exact.");
+    m_sigmaN2->setToolTip("Standard uncertainty (1σ) on the substrate index n₂. R depends on n₂ only through which side of n it falls on, so this is usually ~0 unless n₂ ≈ n. Enter 0 to treat it as exact.");
+    m_sigmaT->setToolTip("Standard uncertainty (1σ) on film thickness t (nm). The path difference is uncertain by 2n·cosθₜ·σ(t). Enter 0 to treat it as exact.");
+    m_sigmaTheta->setToolTip("Standard uncertainty (1σ) on the incidence angle θ (°). It shifts R through cosθₜ; no effect at normal incidence. Enter 0 to treat it as exact.");
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
@@ -771,22 +771,25 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_presetSoap = makePreset("Soap · n=1.333", 600.0, 1.333, 1.333, 100.0, 0);
     m_presetOil = makePreset("Oil · n=1.500", 600.0, 1.500, 1.500, 100.0, 0);
     m_presetTransmission = makePreset("Transmission", 600.0, 1.500, 1.500, 100.0, 1);
+    m_presetSoapColours = makePreset("Soap colours", 600.0, 1.333, 1.000, 300.0, 2);
+    m_presetOilColours = makePreset("Oil colours", 600.0, 1.500, 1.520, 200.0, 2);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_swatch = new QLabel;
     m_swatch->setObjectName("colourSwatch");
-    m_swatch->setFixedHeight(34);
+    m_swatch->setFixedHeight(48);
     m_swatch->setVisible(false);
     m_fieldLayout->addWidget(m_swatch);
     m_canvas = new ThinFilmCanvas;
-    build("Film layers / two reflected rays", m_canvas, "Reflected intensity vs thickness", "Reflection: one phase reversal, bright at 2nt = (q + ½)λ. Transmission: no net reversal, bright at 2nt = qλ. Colours: the whole visible band at once.");
+    build("Film layers / two reflected rays", m_canvas, "Reflected intensity vs thickness", "Bright reflection at 2nt·cosθₜ = (q + ½)λ with one net π reversal (qλ with two); transmission is the complement. Colours integrates the whole visible band.");
     auto* thinFilmHelpBtn = helpButton(this, "How to use — Thin-Film Interference",
         "<h3>Thin-Film Interference</h3>"
         "<p><b>λ:</b> vacuum wavelength in nm.</p>"
-        "<p><b>n:</b> film index; <b>n₂:</b> substrate index. n > n₂ gives one phase reversal at the top surface only.</p>"
-        "<p><b>t:</b> film thickness. Optical path difference = 2nt.</p>"
-        "<p><b>θ:</b> incidence angle; 0° = normal.</p>"
-        "<p>Reflection: bright at 2nt = (q + ½)λ. Transmission: bright at 2nt = qλ.</p>"
-        "<p>Presets for soap/oil films and transmission view.</p>");
+        "<p><b>n:</b> film index; <b>n₂:</b> substrate index. Each boundary reverses the phase (π) only when the wave reflects toward a higher index.</p>"
+        "<p><b>t:</b> film thickness. Round-trip optical path difference = 2nt·cosθₜ, with θₜ the refracted angle inside the film.</p>"
+        "<p><b>θ:</b> incidence angle in air; 0° = normal.</p>"
+        "<p><b>Phase reversals:</b> reflecting from a higher index adds π. Top surface: π when n > n₀ = 1. Bottom surface: π when n₂ > n. One net reversal → bright reflection at 2nt·cosθₜ = (q + ½)λ; two (or none) → qλ. Transmission is the complement, T = 1 − R, so its bright condition swaps.</p>"
+        "<p><b>Assumptions:</b> equal-amplitude two-beam interference — multiple internal reflections are neglected and the film does not absorb. The Colours swatch integrates R(λ) over 400–700 nm at the chosen angle.</p>"
+        "<p>Presets for soap/oil films, transmission and colour views. On the Colours tab, λ only marks a point on the spectrum; n, n₂, t and θ decide the swatch.</p>");
     m_diagram->addHeaderWidget(thinFilmHelpBtn);
     reset();
 }
@@ -803,7 +806,7 @@ ModelReport ThinFilmPage::compute(const ReportContext& ctx) {
 
 QString ThinFilmPage::colourSwatch() {
     if (m_tabs->current() != 2) return QString();                    // the swatch only exists on the Colours tab
-    const FilmColour c = thinFilmColour(m_t->value(), m_n->value(), m_n2->value());
+    const FilmColour c = thinFilmColour(m_t->value(), m_n->value(), m_n2->value(), m_theta->value());
     return QString::fromStdString(c.hex);
 }
 void ThinFilmPage::updateCanvas() {
@@ -820,9 +823,10 @@ void ThinFilmPage::updateCanvas() {
         const bool colours = tab == 2;
         m_swatch->setVisible(colours);
         if (colours) {
-            const FilmColour c = thinFilmColour(in.thicknessNm, in.n, in.n2);
+            const FilmColour c = thinFilmColour(in.thicknessNm, in.n, in.n2, in.thetaDeg);
             m_swatch->setStyleSheet(QString("background: %1; border: 1px solid #00000055; border-radius: 4px;").arg(QString::fromStdString(c.hex)));
             m_swatch->setToolTip(c.hueNm > 0 ? QString("%1 nm dominant").arg(c.hueNm, 0, 'f', 0) : QString("neutral grey"));
+            m_swatch->setAccessibleName(c.hueNm > 0 ? QString::fromStdString(c.dominantName) : QString("neutral grey"));
         }
     }
 }
@@ -1030,14 +1034,22 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_presetStandard = makePreset("a = 0.1 mm", 0.1, 500.0, 1.0, 0);
     m_presetGeometry = makePreset("Geometry", 0.1, 500.0, 1.0, 1);
     m_presetEnvelope = makePreset("Envelope", 0.1, 500.0, 1.0, 2);
+    (void)makePreset("Narrow slit · wide pattern", 0.02, 500.0, 1.0, 0);
+    (void)makePreset("Wide slit · narrow pattern", 0.5, 500.0, 1.0, 0);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     // Item 11: real-time updates are built into addField() (edited → apply(false))
     m_wave = addCombo("Incident wave", {"Plane · coherent"}, {0});
-    m_wave->setToolTip("Incident wave type. Plane coherent wave illuminates the slit(s).");
+    m_wave->setToolTip("Incident wave. Only a monochromatic plane wave is modelled: it locks the phase across the slit, which is what produces the sinc² Fraunhofer pattern with true zeros. A curved or incoherent wave would wash the minima out.");
     m_scale = addCombo("Intensity scale", {"Normalized · I/I₀"}, {0});
-    m_scale->setToolTip("Intensity scale. Normalized divides by the central maximum I₀.");
+    m_scale->setToolTip("Intensity scale. The pattern is normalised to the central maximum (I₀ = 1), so side lobes read as fractions of the peak — the first side lobe is only about 4.7%. No absolute intensity is modelled.");
     m_exactGeom = addCombo("Geometry model", {"Exact · tan(asin(λ/a))", "Small-angle · ≈ 2Lλ/a"}, {1, 0});
-    m_exactGeom->setToolTip("Geometry model: exact sin/cos vs small-angle approximation for fringe positions.");
+    m_exactGeom->setToolTip("Geometry model. Exact places minima at y = L·tan(asin(mλ/a)); small-angle uses y ≈ mLλ/a. The approximation is trustworthy while θ₁ stays below about 10° (λ/a ≲ 0.17) — compare the two widths on the Geometry tab to see the drift.");
+    m_centralZoom = new QCheckBox("Central-lobe zoom");
+    m_centralZoom->setObjectName("singleSlitCentralZoom");
+    m_centralZoom->setProperty("persistentStateKey", QStringLiteral("Central-lobe zoom"));
+    m_centralZoom->setToolTip("Zoom the intensity/envelope chart to ±1.6θ₁ so the central maximum fills the plot; side lobes fall outside the frame. Off spans ±4.2θ₁ (Intensity) or ±3.2θ₁ (Envelope) so the side lobes stay visible.");
+    m_fieldLayout->addWidget(m_centralZoom);
+    connect(m_centralZoom, &QCheckBox::toggled, this, [this](bool) { apply(false); });
     m_showEnvelopeOnly = new QCheckBox("Show sinc² envelope only");
     m_showEnvelopeOnly->setObjectName("showEnvelopeOnly");
     m_showEnvelopeOnly->setProperty("persistentStateKey", QStringLiteral("Show sinc² envelope only"));
@@ -1052,6 +1064,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
         m_envelopeDiagramOptions->setVisible(envelopeTab);
         m_showEnvelopeOnly->setVisible(envelopeTab);
         m_exactGeom->setEnabled(!envelopeTab);
+        m_centralZoom->setEnabled(m_tabs->current() != 1);
         // d only enters the two-slit envelope model; on the single-slit tabs it was a stray
         // "second slit" control with no effect on the picture or the numbers.
         m_separation->parentWidget()->setVisible(envelopeTab);
@@ -1065,6 +1078,8 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_sigmaLambda->setObjectName(FieldIds::sigmaSingleSlitLambda);
     bind(QString::fromLatin1(FieldIds::sigmaSlitWidth), m_sigmaWidth);
     bind(QString::fromLatin1(FieldIds::sigmaSingleSlitLambda), m_sigmaLambda);
+    m_sigmaWidth->setToolTip("Standard uncertainty (1σ) on the slit width a (mm). It propagates into θ₁. Enter 0 to treat it as exact.");
+    m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on the wavelength λ (nm). It propagates into θ₁. Enter 0 to treat it as exact.");
     m_fieldLayout->addWidget(uncertaintyInputs({{"σ(a)", m_sigmaWidth}, {"σ(λ)", m_sigmaLambda}}));
     m_canvas = new SingleSlitCanvas;
     build("Slit / screen diffraction pattern", m_canvas, "Single-slit intensity vs angle", "Minima: a sin θ = mλ. Intensity: the envelope. Geometry: where each minimum lands. Envelope: two slits of width a — fringes inside the envelope, missing orders at d/a.");
@@ -1075,7 +1090,8 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
         "<p><b>L:</b> screen distance in m. Linear spacing ≈ L·λ/a.</p>"
         "<p><b>d:</b> second slit separation (envelope tab). Missing orders when d/a is integer.</p>"
         "<p>Tabs: Intensity, Geometry, Envelope (two-slit finite-width). Exact/small-angle selection applies to the first two tabs; the Envelope tab uses the angular model.</p>"
-        "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views.</p>");
+        "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views. "
+        "Model: Fraunhofer far-field diffraction (a ≪ L), monochromatic plane wave, ideal slit, scalar theory — intensity normalised to I₀ = 1.</p>");
     m_diagram->addHeaderWidget(slitHelpBtn);
     reset();
 }
@@ -1085,6 +1101,7 @@ ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
         in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
         in.separationMm = m_separation->value(); in.envelope = true;
         in.exactGeometry = m_exactGeom->currentData().toInt() == 1;
+        in.centralZoom = m_centralZoom->isChecked();
         in.envelopeOnly = m_showEnvelopeOnly->isChecked();
         if (in.envelopeOnly) {
             ModelReport envelope = WE::singleSlit(in, ctx);
@@ -1103,6 +1120,7 @@ ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
     in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
     in.geometry = m_tabs->current() == 1; in.envelope = false; in.separationMm = m_separation->value();
     in.exactGeometry = m_exactGeom->currentData().toInt() == 1;
+    in.centralZoom = m_centralZoom->isChecked();
     in.sigmaWidthMm = m_sigmaWidth ? m_sigmaWidth->value() : 0.0;
     in.sigmaLambdaNm = m_sigmaLambda ? m_sigmaLambda->value() : 0.0;
     return WE::singleSlit(in, ctx);
@@ -1114,6 +1132,7 @@ void SingleSlitPage::updateCanvas() {
     SingleSlitInput in;
     in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
     in.geometry = geometry; in.envelope = tab == 2; in.separationMm = m_separation->value(); in.exactGeometry = exact;
+    in.centralZoom = m_centralZoom->isChecked();
     in.envelopeOnly = in.envelope && m_showEnvelopeOnly->isChecked();
     m_canvas->setInput(in);
     retitle(tab == 2 ? "Two slits / fringes inside the envelope" : geometry ? "Slit / where the minima land" : "Slit / screen diffraction pattern",
@@ -1130,6 +1149,8 @@ void SingleSlitPage::resetFields() {
     m_scale->setCurrentIndex(0);
     m_exactGeom->setCurrentIndex(0);
     m_showEnvelopeOnly->setChecked(false);
+    { const QSignalBlocker blockZoom(m_centralZoom); m_centralZoom->setChecked(false); }
+    m_centralZoom->setEnabled(true);
     m_tabs->setCurrent(0);
     m_envelopeDiagramOptions->setVisible(false);
     m_showEnvelopeOnly->setVisible(false);

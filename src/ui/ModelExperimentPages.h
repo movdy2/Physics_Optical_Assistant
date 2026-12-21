@@ -122,7 +122,7 @@ protected:
 private:
     UnitField *m_lambda, *m_n, *m_n2, *m_t, *m_theta;
     UnitField *m_sigmaLambda, *m_sigmaN, *m_sigmaN2, *m_sigmaT, *m_sigmaTheta;
-    QPushButton *m_presetSoap, *m_presetOil, *m_presetTransmission;
+    QPushButton *m_presetSoap, *m_presetOil, *m_presetTransmission, *m_presetSoapColours, *m_presetOilColours;
     bool m_syncing = false;
     QLabel* m_swatch = nullptr;
     class ThinFilmCanvas* m_canvas;
@@ -164,6 +164,7 @@ private:
     UnitField *m_sigmaWidth = nullptr, *m_sigmaLambda = nullptr;
     QComboBox *m_wave, *m_scale, *m_exactGeom;
     QCheckBox *m_showEnvelopeOnly;
+    QCheckBox *m_centralZoom;
     QWidget* m_envelopeDiagramOptions = nullptr;
     QPushButton *m_presetStandard, *m_presetGeometry, *m_presetEnvelope;
     bool m_syncing = false;
