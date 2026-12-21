@@ -2,6 +2,7 @@
 #include "ExperimentPages.h"
 #include "WaveExperiments.h"
 
+class QCheckBox;
 class QSlider;
 class QTimer;
 class QVBoxLayout;
@@ -101,7 +102,8 @@ private:
     QSlider* m_nSlider;
     QSlider* m_tiltSlider;
     QComboBox *m_source, *m_medium, *m_reference, *m_balance;
-    QPushButton *m_presetAir, *m_presetCrown, *m_presetFlint, *m_presetFringes;
+    QCheckBox* m_fringeZoom = nullptr;
+    QPushButton *m_presetAir, *m_presetCrown, *m_presetFlint, *m_presetWater, *m_presetFringes;
     bool m_syncing = false;
     class MichelsonCanvas* m_canvas;
 };

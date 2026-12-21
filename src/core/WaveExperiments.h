@@ -19,6 +19,7 @@ struct ChartData {
     std::vector<std::pair<double, double>> curve2;      // second curve (e.g. λ₂ intensity)
     std::vector<std::pair<double, double>> marker;      // 0 or 1 points (selected order, λ₁)
     std::string legend2;                                // legend for second curve
+    std::string markerLabel;                            // readout drawn on a dashed line through the marker ("" = none)
 };
 
 /// A report plus its chart (the diagram is drawn by the page from the same inputs).
@@ -49,6 +50,7 @@ struct MichelsonInput {
     double fringeCount = 2.3704;       // N: central fringes counted while M1 moves
     int solveFor = 0;                  // 0 = λ, 1 = N, 2 = d
     double viewAngleDeg = 0.0;         // θ in Δ = 2d cos θ + λ/2
+    bool fringeZoom = false;           // chart spans ±1¼ fringe periods around the current mirror position
 };
 
 /// Physics-derived display state. Kept independent of QWidget/QPainter so both simulation and tests

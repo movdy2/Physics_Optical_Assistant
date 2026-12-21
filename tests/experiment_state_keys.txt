@@ -129,6 +129,7 @@ Thin-Film Interference	t	double
 Thin-Film Interference	thetaFilm	double
 # owned by MichelsonPage
 Michelson Interferometry	cohLengthMichelson	double
+Michelson Interferometry	control/check/Fringe zoom	bool
 Michelson Interferometry	control/combo/Arm medium · n	int
 Michelson Interferometry	control/combo/Beam balance	int
 Michelson Interferometry	control/combo/M2 drive	int

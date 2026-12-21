@@ -310,6 +310,16 @@ MichelsonDisplayData michelsonDisplayData(const MichelsonInput& in, int fieldRes
 namespace {
 /// What the wavelength tab solves for (MichelsonInput::solveFor 0, 1, 2), as the report names it.
 const char* const kSolveForNames[] = {"wavelength", "fringe count", "mirror shift"};
+
+/// Axis decimals for a fringe-zoomed Michelson chart: the zoomed span is a few tenths of a
+/// micrometre down to a few nanometres, far below the full-sweep chart's one decimal.
+int michelsonZoomDecimals(double spanUm) {
+    if (spanUm >= 1.0) return 1;
+    if (spanUm >= 0.1) return 2;
+    if (spanUm >= 0.01) return 3;
+    if (spanUm >= 0.001) return 4;
+    return 5;
+}
 } // namespace
 
 ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
@@ -432,16 +442,24 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
         chart.xLabel = "M1 displacement d (µm)";
         chart.yLabel = "Central normalized intensity";
         chart.xMin = 0.0; chart.xMax = 2.0; chart.yMin = 0.0; chart.yMax = 1.0;
-        chart.xTicks = 4; chart.yTicks = 2; chart.xDecimals = 1; chart.yDecimals = 1;
+        if (in.fringeZoom) {                  // ±1¼ fringe periods (one period = λ/2 of travel) around the current d
+            const double half = 1.25 * state.wavelengthNm / 2000.0;
+            chart.xMin = state.displacementUm - half;
+            chart.xMax = state.displacementUm + half;
+            chart.xDecimals = michelsonZoomDecimals(chart.xMax - chart.xMin);
+        }
+        chart.xTicks = 4; chart.yTicks = 2; chart.yDecimals = 1;
+        if (!in.fringeZoom) chart.xDecimals = 1;
         chart.curve.reserve(201);
         for (int i = 0; i <= 200; ++i) {
-            const double d = 2.0 * i / 200.0;
+            const double d = chart.xMin + (chart.xMax - chart.xMin) * i / 200.0;
             const double delta = 2.0 * d * 1000.0 * std::cos(in.viewAngleDeg * kDeg) + state.wavelengthNm / 2.0;
             const double intensity = (1.0 + state.visibility * std::cos(2.0 * std::numbers::pi * delta / state.wavelengthNm))
                                    / (1.0 + state.visibility);
             chart.curve.emplace_back(d, std::clamp(intensity, 0.0, 1.0));
         }
         chart.marker = {{state.displacementUm, state.intensity}};
+        chart.markerLabel = std::string("d = ") + fx(state.displacementUm) + " µm · I/Imax = " + fx(state.intensity);
         chart.legend = "Central intensity · current d";
         return out;
     }
@@ -552,17 +570,25 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
         ChartData& c = out.chart;
         c.xLabel = "Δx (µm)"; c.yLabel = "I / Imax";
         c.xMin = -sweepUm; c.xMax = sweepUm; c.yMin = 0; c.yMax = 1; c.xTicks = 4; c.yTicks = 2; c.xDecimals = 1; c.yDecimals = 1;
+        const double marked = std::clamp(in.displacementUm, -sweepUm, sweepUm);
+        if (in.fringeZoom) {                  // ±1¼ fringe periods (one period = λ/(2n) of travel) around the marker
+            const double half = 1.25 * in.lambdaNm / (2000.0 * in.n);
+            c.xMin = marked - half;
+            c.xMax = marked + half;
+            c.xDecimals = michelsonZoomDecimals(c.xMax - c.xMin);
+        }
         c.curve.reserve(601);
         for (int k = 0; k <= 600; ++k) {
-            const double x = -sweepUm + 2 * sweepUm * k / 600.0;
+            const double x = c.xMin + (c.xMax - c.xMin) * k / 600.0;
             const double opdX = 2 * in.n * x * 1e3 + opdPlate;
             const double vx = (in.coherenceLengthUm > 0.0) ? vBase * std::exp(-std::fabs(opdX) / 1e3 / in.coherenceLengthUm) : vBase;
             c.curve.push_back({x, (1 + vx * std::cos(2 * std::numbers::pi * opdX / in.lambdaNm)) / (1 + vx)});
         }
-        const double marked = std::clamp(in.displacementUm, -sweepUm, sweepUm);
         const double opdM = 2 * in.n * marked * 1e3 + opdPlate;
         const double vm = (in.coherenceLengthUm > 0.0) ? vBase * std::exp(-std::fabs(opdM) / 1e3 / in.coherenceLengthUm) : vBase;
-        c.marker = {{marked, (1 + vm * std::cos(2 * std::numbers::pi * opdM / in.lambdaNm)) / (1 + vm)}};
+        const double markedIntensity = (1 + vm * std::cos(2 * std::numbers::pi * opdM / in.lambdaNm)) / (1 + vm);
+        c.marker = {{marked, markedIntensity}};
+        c.markerLabel = std::string("Δx = ") + fx(marked) + " µm · I/Imax = " + fx(markedIntensity);
         c.legend = "Fringe Spacing   ● current Δx";
         return out;
     }
@@ -595,7 +621,11 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
     b.resultLabel = "NORMALIZED INTENSITY · I/Imax";
     b.resultValue = fx(intensity);
     rep.registers = {a, b};
-    rep.notices = {interpretation(std::string("Moving one mirror by λ/(2n) = ") + NF::fixed(in.lambdaNm / (2 * in.n) / 1e3, 4) + " µm adds one full round-trip wavelength and shifts the pattern by one fringe."), guard(guardText)};
+    rep.notices = {interpretation(std::string("Moving one mirror by λ/(2n) = ") + NF::fixed(in.lambdaNm / (2 * in.n) / 1e3, 4) + " µm adds one full round-trip wavelength and shifts the pattern by one fringe. "
+                        "The mirror moves Δx once, but the light travels the arm twice, so the path change from the mirror is ΔOPD = 2nΔx — twice the travel, scaled by n. "
+                        + (in.n > 1.0 ? std::string("With the arm index n = ") + fx(in.n) + " the same travel shifts n times as many fringes as it would in air."
+                                      : std::string("In air (n = 1) nothing further scales the shift; a medium with n > 1 would multiply it by n."))),
+                   guard(guardText)};
     rep.headline = std::string("ΔN = ") + NF::signedFixed(shift) + std::string(" fringes (") + std::to_string(fullFringes) + std::string(" full · ") + NF::general(std::fabs(fringeFraction), 3) + " fractional)";
     if (uncertain && shiftEstimate.valid)
         rep.headline += std::string(" ± ") + NF::general(shiftEstimate.standardUncertainty, 6) + " fringes";
@@ -608,14 +638,21 @@ ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
     ChartData& c = out.chart;
     c.xLabel = "Δx (µm)"; c.yLabel = "I / Imax";
     c.xMin = -2; c.xMax = 2; c.yMin = 0; c.yMax = 1; c.xTicks = 4; c.yTicks = 2; c.xDecimals = 1; c.yDecimals = 1;
+    if (in.fringeZoom) {                  // ±1¼ fringe periods (one period = λ/(2n) of travel) around the marker
+        const double half = 1.25 * in.lambdaNm / (2000.0 * in.n);
+        c.xMin = in.displacementUm - half;
+        c.xMax = in.displacementUm + half;
+        c.xDecimals = michelsonZoomDecimals(c.xMax - c.xMin);
+    }
     c.curve.reserve(801);
     for (int k = 0; k <= 800; ++k) {
-        const double x = -2 + k * 0.005;
+        const double x = c.xMin + (c.xMax - c.xMin) * k / 800.0;
         const double opdX = 2 * in.n * x * 1e3 + opdPlate;
         const double vx = (in.coherenceLengthUm > 0.0) ? vBase * std::exp(-std::fabs(opdX) / 1e3 / in.coherenceLengthUm) : vBase;
         c.curve.push_back({x, (1 + vx * std::cos(2 * std::numbers::pi * opdX / in.lambdaNm)) / (1 + vx)});
     }
     c.marker = {{in.displacementUm, intensity}};
+    c.markerLabel = std::string("Δx = ") + fx(in.displacementUm) + " µm · I/Imax = " + fx(intensity);
         c.legend = "Theoretical Intensity   ● current Δx";
     return out;
 }
