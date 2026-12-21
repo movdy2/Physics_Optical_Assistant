@@ -111,6 +111,13 @@ double thinLensImage(double objectDistance, double focalLength) {
     return 1.0 / inv;
 }
 
+GlassCurve glassFor(double n) {
+    if (n < 1.45) return {"acrylic", 1.4750, 0.0140};
+    if (n < 1.62) return {"crown glass", 1.5046, 0.0042};
+    if (n < 1.75) return {"flint glass", 1.6030, 0.0100};
+    return {"heavy flint", 1.7150, 0.0150};
+}
+
 std::vector<std::pair<double, double>> imageCurve(const ThickLensInput& in, int samples) {
     std::vector<std::pair<double, double>> curve;
     const Result base = analyse(in);
