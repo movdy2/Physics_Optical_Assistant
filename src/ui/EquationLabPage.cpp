@@ -111,6 +111,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     // The docked keyboard (300 px) is in the same column: without a floor here it squeezes the
     // editor to under 100 px at the collapsed-sidebar minimum window size.
     m_source->setMinimumHeight(ThemeManager::scaled(120));
+    m_source->setPlaceholderText(QStringLiteral("LaTeX equation, e.g. n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2"));
     const auto refreshSourceFont = [this] {
         QFont sourceFont(ThemeManager::monoFont());
         sourceFont.setPixelSize(ThemeManager::scaled(16));
