@@ -402,6 +402,9 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     m_liveTimer->setInterval(350);
     connect(m_liveTimer, &QTimer::timeout, this, &UnitField::edited);
     connect(m_edit, &QLineEdit::textEdited, m_liveTimer, qOverload<>(&QTimer::start));
+    // Typing moves the handle too: the slider and the box are two views of one value and must stay
+    // in sync in both directions (syncSliderFromValue leaves the handle alone for half-typed text).
+    connect(m_edit, &QLineEdit::textEdited, this, [this] { syncSliderFromValue(); });
     connect(m_edit, &QLineEdit::editingFinished, this, [this] {
         if (m_liveTimer->isActive()) { m_liveTimer->stop(); emit edited(); }
     });
