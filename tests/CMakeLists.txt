@@ -115,9 +115,11 @@ if(TARGET phy104_ui)
     target_compile_definitions(test_interaction PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME interaction_tests COMMAND test_interaction)
     # Real-window interactions are slowest under ASan/UBSan; allow the instrumented suite to complete.
-    # Identical-tree sanitizer runs have taken 24-32 minutes, past a 1800 s budget, so the
-    # instrumented suite gets 2400 s; a timeout there names the budget, not a sanitizer finding.
-    set(interaction_test_timeout 600)
+    # The suite's own measured time is over 500 s in CI (513 s serial on Windows, 526 s under
+    # parallel CTest on Linux), so the plain budget is 900 s rather than 600 s: a timeout should
+    # name a hang, not runner variance. Identical-tree sanitizer runs have taken 24-32 minutes,
+    # past a 1800 s budget, so the instrumented suite gets 2400 s.
+    set(interaction_test_timeout 900)
     if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
         set(interaction_test_timeout 2400)
     endif()
