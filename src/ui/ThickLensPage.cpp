@@ -46,8 +46,9 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_type->setAccessibleName("Element type");
     m_type->setProperty("persistentStateKey", QStringLiteral("Element type"));
     m_type->setProperty("accessibleNameSourceKey", QStringLiteral("Element type"));
-    auto* typeLabel = new QLabel("Element type");
-    auto* typeBox = labeled(typeLabel, m_type);
+    m_typeLabel = new QLabel("Element type");
+    m_typeLabel->setObjectName("thickLensTypeLabel");
+    auto* typeBox = labeled(m_typeLabel, m_type);
 
     m_n = new UnitField;            m_n->setSpinner(true, 0.01);
     m_nMedium = new UnitField;      m_nMedium->setSpinner(true, 0.01);
@@ -185,7 +186,7 @@ void ThickLensPage::updateFigures() {
         m_type->addItems({"Biconvex · converging", "Biconcave · diverging", "Plano-convex", "Plano-concave", "Meniscus"});
         m_type->setCurrentIndex(index < 0 ? 0 : index);
     }
-    m_typeLabel->setText("Element type");
+    LanguageManager::instance().setTranslatedText(m_typeLabel, QStringLiteral("Element type"));
 }
 
 QString ThickLensPage::elementName() const {
