@@ -119,6 +119,19 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     refreshHistory();
 }
 
+void MathSolverPage::showEvent(QShowEvent* event) {
+    BasePage::showEvent(event);
+    refreshInputPlaceholderPalette(); // QSS polishing can reapply the application palette on each page show
+}
+
+void MathSolverPage::refreshInputPlaceholderPalette() {
+    if (!m_input) return;
+    QPalette palette = m_input->palette();
+    const Theme& theme = ThemeManager::instance().theme();
+    palette.setColor(QPalette::PlaceholderText, theme.placeholderText);
+    m_input->setPalette(palette);
+}
+
 void MathSolverPage::calculate() {
     const QString text = m_input->text().trimmed();
     if (text.isEmpty()) return;
