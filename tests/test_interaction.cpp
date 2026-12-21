@@ -4140,8 +4140,17 @@ private slots:
 
     // ------------------------------------------------------------------ scientific keyboard + Equation Lab
     QPushButton* sciKey(ScientificKeyboard* k, const QString& legend) {
-        for (auto* b : k->findChildren<QPushButton*>())
-            if (b->property("legend").toString() == legend && b->isVisibleTo(k->window())) return b;
+        for (auto* b : k->findChildren<QPushButton*>()) {
+            if (b->property("legend").toString() != legend || !b->isVisibleTo(k->window())) continue;
+            for (QWidget* ancestor = b->parentWidget(); ancestor && ancestor != k; ancestor = ancestor->parentWidget()) {
+                if (auto* scroll = qobject_cast<QScrollArea*>(ancestor)) {
+                    scroll->ensureWidgetVisible(b, 0, ThemeManager::scaled(4));
+                    QApplication::processEvents();
+                    break;
+                }
+            }
+            return b;
+        }
         return nullptr;
     }
     void equationLabEmptyStateAndDiagnosticsAreReadable() {
@@ -4615,6 +4624,14 @@ private slots:
         QVERIFY(toggle);
         click(toggle);
         QVERIFY(kb->isVisible());
+        auto* shiftButton = findButton(kb, "SHIFT");
+        auto* closeButton = kb->findChild<QToolButton*>(QStringLiteral("keyClose"));
+        QVERIFY(shiftButton && closeButton);
+        QVERIFY(shiftButton->isCheckable());
+        QVERIFY(!shiftButton->isChecked());
+        QAccessibleInterface* closeAccessible = QAccessible::queryAccessibleInterface(closeButton);
+        QVERIFY(closeAccessible);
+        QCOMPARE(closeAccessible->text(QAccessible::Name), LanguageManager::instance().text(QStringLiteral("Close (Esc)")));
         lab->source()->setPlainText("");
         QApplication::processEvents();
         click(sciKey(kb, "λ"));                                                       // Greek page is first
@@ -4626,6 +4643,12 @@ private slots:
         QVERIFY2(lab->source()->hasFocus(), "focus must stay in the source editor");
 
         click(findButton(kb, "Math operators"));                                      // braces place the caret inside
+        auto* numeralKey = sciKey(kb, "1");
+        auto* fractionKey = sciKey(kb, "/");
+        QVERIFY(numeralKey && fractionKey);
+        QVERIFY2(fractionKey->width() > numeralKey->width() * 2,
+                 "a sparse operator row should use its width for larger, easier-to-hit keys");
+        QVERIFY(fractionKey->minimumHeight() >= ThemeManager::scaled(30));
         click(sciKey(kb, "√"));
         click(findButton(kb, "INSERT / ENTER  ↵"));
         QCOMPARE(lab->source()->toPlainText(), QString("\\lambda\\sqrt{}"));
@@ -4655,21 +4678,40 @@ private slots:
         QCOMPARE(lab->source()->textCursor().position(), pos);
 
         click(findButton(kb, "Greek symbols"));                                       // SHIFT latches capital Greek
-        click(findButton(kb, "SHIFT"));
+        click(shiftButton);
         QVERIFY(kb->shiftLatched());
-        QVERIFY2(sciKey(kb, "δ") && sciKey(kb, "δ")->text() == "Δ", "SHIFT shows capital legends");
-        click(sciKey(kb, "δ"));
+        QVERIFY(shiftButton->isChecked());
+        QPushButton* deltaKey = sciKey(kb, "δ");
+        QVERIFY2(deltaKey && deltaKey->text() == "Δ", "SHIFT shows capital legends");
+        QCOMPARE(deltaKey->accessibleName(), QString::fromUtf8("Δ"));
+        click(deltaKey);
         QCOMPARE(kb->pending(), QString::fromUtf8("Δ"));
-        click(findButton(kb, "SHIFT"));
+        click(shiftButton);
+        QVERIFY(!shiftButton->isChecked());
+        QCOMPARE(sciKey(kb, "δ")->accessibleName(), QString::fromUtf8("δ"));
         click(findButton(kb, "AC"));
 
         click(findButton(kb, "Functions"));
+        QPushButton* sineKey = sciKey(kb, "sin");
+        QPushButton* hyperbolicSineKey = sciKey(kb, "sinh");
+        QVERIFY(sineKey && hyperbolicSineKey);
+        QVERIFY2(hyperbolicSineKey->width() > sineKey->width() * 2,
+                 "the short final function row should not leave most of the keypad empty");
         click(sciKey(kb, "sin"));
         QCOMPARE(kb->pending(), QString("\\sin()"));
         click(findButton(kb, "AC"));
         click(findButton(kb, "Variables"));
-        QVERIFY2(sciKey(kb, "θ₁") && sciKey(kb, "λ₀") && sciKey(kb, "ΔOPD"),
+        auto* variableScroll = kb->findChild<QScrollArea*>(QStringLiteral("scientificKeyboardKeysScroll_variables"));
+        QVERIFY(variableScroll);
+        QCOMPARE(variableScroll->accessibleName(), QStringLiteral("Variables"));
+        QPushButton* thetaOneKey = sciKey(kb, "θ₁");
+        QVERIFY2(thetaOneKey && sciKey(kb, "λ₀") && sciKey(kb, "ΔOPD"),
                  "the curated PHY104 variable keys are missing common optics symbols");
+        QCOMPARE(thetaOneKey->accessibleName(), QString::fromUtf8("θ₁"));
+        QCOMPARE(thetaOneKey->toolTip(), QString::fromUtf8("θ₁"));
+        QAccessibleInterface* variableKeyAccessible = QAccessible::queryAccessibleInterface(thetaOneKey);
+        QVERIFY(variableKeyAccessible);
+        QCOMPARE(variableKeyAccessible->text(QAccessible::Name), QString::fromUtf8("θ₁"));
         bool hasIrrelevantLegacyKey = false;
         for (auto* key : kb->findChildren<QPushButton*>("rkey"))
             hasIrrelevantLegacyKey |= key->property("legend").toString() == "ε₀" ||
@@ -4681,6 +4723,10 @@ private slots:
         QTest::keyClick(kb, Qt::Key_Escape);                                           // Esc closes without inserting
         QVERIFY(!kb->isVisible() && !toggle->isChecked());
         QVERIFY2(lab->source()->hasFocus(), "Esc returns focus to the active equation editor");
+        chooseLanguage(UiLanguage::Arabic);
+        QTRY_COMPARE(closeAccessible->text(QAccessible::Name), QString::fromUtf8("إغلاق (Esc)"));
+        chooseLanguage(UiLanguage::English);
+        QTRY_COMPARE(closeAccessible->text(QAccessible::Name), QStringLiteral("Close (Esc)"));
     }
 
     void equationLabKeyboardStaysDockedBesideVariablesAtNarrowWidths() {
@@ -4728,6 +4774,16 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(win().width(), win().minimumWidth(), 1500);
         click(toggle);
         QVERIFY2(dockedLayoutIsUsable(), qPrintable(QStringLiteral("the docked keyboard obscures the active work area at the narrow window minimum: ") + dockedReport));
+        click(findButton(keyboard, QStringLiteral("Math operators")));
+        auto* keyScroll = keyboard->findChild<QScrollArea*>(QStringLiteral("scientificKeyboardKeysScroll_math_operators"));
+        QVERIFY(keyScroll && keyScroll->isVisibleTo(lab));
+        QPushButton* lastOperatorKey = sciKey(keyboard, QStringLiteral("."));
+        QVERIFY(lastOperatorKey);
+        QTRY_VERIFY(keyScroll->verticalScrollBar()->maximum() > 0);
+        QTRY_VERIFY(keyScroll->verticalScrollBar()->value() > 0);
+        const QPoint visibleKeyCenter = lastOperatorKey->mapTo(keyScroll->viewport(), lastOperatorKey->rect().center());
+        QVERIFY2(keyScroll->viewport()->rect().contains(visibleKeyCenter),
+                 "the final operator remains reachable by scrolling the compact key area");
     }
 
     // ------------------------------------------------------------------ the export icon of the header (PDF / Excel / CSV)
@@ -5678,6 +5734,48 @@ private slots:
         QVERIFY(!toggle->isChecked());
         QVERIFY2(workspace->editor()->hasFocus(), "Esc should return focus to the note editor");
     }
+    void notesScientificKeyboardPreservesSelectionInsideFormula() {
+        goTo(m_app->notes);
+        auto* workspace = m_app->notes->findChild<MarkdownWorkspace*>();
+        auto* keyboard = m_app->notes->findChild<ScientificKeyboard*>();
+        auto* toggle = m_app->notes->findChild<QToolButton*>(QStringLiteral("notesKeyboard"));
+        QVERIFY(workspace && keyboard && toggle);
+        auto* editor = workspace->editor();
+        const QString original = QStringLiteral("left selected right");
+        const QString selectedText = QStringLiteral("selected");
+        workspace->setMarkdown(original);
+
+        QTextCursor selection(editor->document());
+        const int selectedStart = original.indexOf(selectedText);
+        selection.setPosition(selectedStart);
+        selection.setPosition(selectedStart + static_cast<int>(selectedText.size()), QTextCursor::KeepAnchor);
+        editor->setTextCursor(selection);
+        QCOMPARE(editor->textCursor().selectedText(), selectedText);
+
+        click(toggle);
+        QVERIFY(keyboard->isVisibleTo(&win()));
+        QVERIFY(keyboard->hasFocus());
+        QCOMPARE(editor->toPlainText(), QStringLiteral("left $selected$ right"));
+        QPushButton* lambdaKey = sciKey(keyboard, QStringLiteral("λ"));
+        QVERIFY(lambdaKey);
+        click(lambdaKey);
+        QCOMPARE(keyboard->pending(), QStringLiteral("\\lambda"));
+        click(findButton(keyboard, QStringLiteral("INSERT / ENTER  ↵")));
+
+        const QString expected = QStringLiteral("left $selected\\lambda$ right");
+        QCOMPARE(editor->toPlainText(), expected);
+        const int closingDelimiter = expected.indexOf(QLatin1Char('$'), expected.indexOf(QLatin1Char('$')) + 1);
+        QCOMPARE(editor->textCursor().position(), closingDelimiter);
+        QVERIFY(editor->hasFocus());
+        QVERIFY(keyboard->pending().isEmpty());
+
+        keyboard->setFocus();
+        QTest::keyClick(keyboard, Qt::Key_Escape);
+        QTRY_VERIFY(!keyboard->isVisibleTo(&win()));
+        QVERIFY(!toggle->isChecked());
+        QVERIFY(editor->hasFocus());
+    }
+
     void scientificKeyboardSharesItsControlsAndTrimsDuplicateKeys() {
         goTo(m_app->notes);
         auto* keyboard = m_app->notes->findChild<ScientificKeyboard*>();
