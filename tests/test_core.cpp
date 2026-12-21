@@ -967,12 +967,24 @@ int main() {
         CHECK(good.valid && hasLine(good.registers[0], "01  λ = 5.320 × 10⁻⁷ m") && hasLine(good.registers[0], "02  d = 2.500 × 10⁻⁴ m"));
         CHECK(hasLine(good.registers[0], "    β = 0.003192 m") && good.registers[0].resultValue == "3.1920 mm");
         CHECK(good.registers[1].title == "SECOND BRIGHT FRINGE" && hasLine(good.registers[1], "y₂ = +6.3840 mm"));
-        CHECK(hasLine(good.registers[1], "Δ = 2λ = 1064.0 nm"));
-        CHECK(hasLine(good.registers[1], "I(y₂) / I₀ = 1.0000"));
+        CHECK(hasLine(good.registers[1], "Target mλ = +1064.0 nm"));
+        CHECK(hasLine(good.registers[1], "I(y₂) / Imax = 1.0000"));
+        CHECK(good.notices[0].body.find("normalized to the on-axis constructive maximum") != std::string::npos);
         CHECK(good.headline == "β = 3.1920 mm");
         SlitInput exactSlit; exactSlit.useExactFormula = true;
         const auto exactReport = ER::doubleSlit(exactSlit);
-        CHECK(hasLine(exactReport.registers[1], "I(y₂) / I₀ = 1.0000"));                      // exact maximum is evaluated at its true angle
+        CHECK(hasLine(exactReport.registers[1], "I(y₂) / Imax = 1.0000"));
+        CHECK(hasLine(exactReport.registers[1], "Actual Δr = +1064.0 nm"));                    // exact position solves the finite-path condition
+        SlitInput optionalEnvelope; optionalEnvelope.showEnvelope = true; optionalEnvelope.slitWidthMm = 0.0;
+        const auto noWidthReport = ER::doubleSlit(optionalEnvelope);
+        CHECK(noWidthReport.valid && !hasLine(noWidthReport.registers[1], "Envelope sinc² ="));
+        optionalEnvelope.order = 0; optionalEnvelope.slitWidthMm = 0.05;
+        const auto centralEnvelopeReport = ER::doubleSlit(optionalEnvelope);
+        CHECK(hasLine(centralEnvelopeReport.registers[1], "Envelope sinc² = 1.0000"));
+        CHECK(hasLine(centralEnvelopeReport.registers[1], "I(y₀) / Imax = 1.0000"));
+        const auto sweep = ER::doubleSlitSweep(slit);
+        CHECK(sweep.headers == std::vector<std::string>({"y (mm)", "I / Imax", "σ(I / Imax)"}));
+        CHECK(sweep.rows.size() == 41 && near(sweep.rows[20][0], 0.0) && near(sweep.rows[20][1], 1.0));
         SlitInput impossibleExact; impossibleExact.useExactFormula = true; impossibleExact.order = 500;
         const auto orderError = ER::doubleSlit(impossibleExact);
         CHECK(orderError.paused && orderError.issues[0].field == FieldIds::order);
@@ -1166,6 +1178,24 @@ int main() {
             bool threw = false;
             try { toExpr(bad); } catch (const std::exception&) { threw = true; }
             CHECK(threw);
+        }
+        try {
+            toExpr("  \\unknown{x}");
+            CHECK(false);
+        } catch (const EquationText::ParseError& error) {
+            CHECK(error.byteOffset() == 2); // point at the unsupported command, including its backslash
+        }
+        try {
+            toExpr("\\frac{1}");
+            CHECK(false);
+        } catch (const EquationText::ParseError& error) {
+            CHECK(error.byteOffset() == 8); // the missing denominator begins immediately after the source
+        }
+        try {
+            toExpr("\\sin\\left(\\unknown{x}\\right)");
+            CHECK(false);
+        } catch (const EquationText::ParseError& error) {
+            CHECK(error.byteOffset() == 10); // nested cleanup still maps a command back to the original line
         }
         CHECK(EquationText::expressionToLatex("n1*sin(theta1)=n2*sin(theta2)") == "n_{1} \\sin\\left(\\theta_{1}\\right) = n_{2} \\sin\\left(\\theta_{2}\\right)");
         CHECK(EquationText::expressionToLatex("1/s+1/sp=1/f") == "\\frac{1}{s} + \\frac{1}{s_{p}} = \\frac{1}{f}");
@@ -1506,8 +1536,8 @@ int main() {
         MichelsonInput mf; mf.fringes = true;
         auto fm = WE::michelson(mf);
         CHECK(fm.report.registers[0].title == "FRINGE SPACING" && fm.report.registers[0].resultValue == "316.4000 nm");
-        CHECK(fm.report.registers[1].resultValue == "12.6422 fringes" && fm.chart.curve.size() == 601);
-        CHECK(near(fm.chart.xMin, -2.0) && near(fm.chart.xMax, 2.0) && near(fm.chart.marker[0].second, 0.1568, 1e-3));
+        CHECK(fm.report.registers[1].resultValue == "31.6056 fringes" && fm.chart.curve.size() == 601);
+        CHECK(near(fm.chart.xMin, -5.0) && near(fm.chart.xMax, 5.0) && near(fm.chart.marker[0].second, 0.1568, 1e-3));
         MichelsonInput oneFringe; oneFringe.fringes = true; oneFringe.displacementUm = 0.3164;             // exactly λ/(2n): back to the same intensity
         CHECK(near(WE::michelson(oneFringe).chart.marker[0].second, 1.0, 1e-3));
         MichelsonInput piez; piez.fringes = true; piez.piezo = true;
@@ -1521,18 +1551,117 @@ int main() {
         wavelength.lambdaNm = 632.8; wavelength.displacementUm = 1.582; wavelength.fringeCount = 5.0;
         const auto wl = WE::michelson(wavelength);
         CHECK(wl.report.valid && wl.report.registers[0].resultValue == "632.8000 nm");
-        CHECK(wl.report.registers[1].resultValue == "3480.4000 nm");
-        CHECK(hasText(wl.report.registers[1], "Bright (constructive): Δ = 2d cos θ + λ/2 = mλ")
-              && hasText(wl.report.registers[1], "Dark (destructive): Δdestr = 2d cos θ + λ/2 = (m + ½)λ"));
+        CHECK(wl.report.registers[1].resultValue == "3164.0000 nm");
+        CHECK(hasText(wl.report.registers[1], "Δ = 2d cos θ")
+              && hasText(wl.report.registers[1], "Bright: Δ = mλ · dark: Δ = (m + ½)λ"));
         wavelength.solveFor = 1;
         CHECK(WE::michelson(wavelength).report.registers[0].resultValue == "5.0000 fringes");
         wavelength.solveFor = 2;
         CHECK(WE::michelson(wavelength).report.registers[0].resultValue == "1.5820 µm");
         wavelength.displacementUm = 0.0; wavelength.fringeCount = 0.0; wavelength.solveFor = 2;
         const auto zeroGap = WE::michelsonDisplayData(wavelength);
-        CHECK(near(zeroGap.pathDifferenceNm, 316.4, 1e-9));
-        CHECK(near(zeroGap.normalizedIntensity, 0.0, 1e-9));
-        CHECK(zeroGap.circularIntensity[48 * zeroGap.fieldResolution + 48] == 0.0);
+        CHECK(near(zeroGap.pathDifferenceNm, 0.0, 1e-9));
+        CHECK(near(zeroGap.normalizedIntensity, 1.0, 1e-9));
+        CHECK(near(zeroGap.wrappedPhaseDeg, 0.0, 1e-9));
+        CHECK(near(zeroGap.circularIntensity[48 * zeroGap.fieldResolution + 48], 1.0, 1e-9));
+
+        // Reference and neighboring positions: d is mirror motion, Δ=2d, and the equal-path
+        // reference is constructive. A quarter-wave mirror move is dark; a half-wave move is bright.
+        MichelsonInput reference; reference.displacementUm = 0.0;
+        const auto refState = WE::michelsonDisplayData(reference);
+        CHECK(near(refState.pathDifferenceNm, 0.0, 1e-12));
+        CHECK(near(refState.normalizedIntensity, 1.0, 1e-12));
+        CHECK(near(refState.unwrappedPhaseRad, 0.0, 1e-12) && near(refState.wrappedPhaseDeg, 0.0, 1e-12));
+        CHECK(WE::michelson(reference).report.registers[0].lines[0].find("signed physical mirror displacement") != std::string::npos);
+        MichelsonInput quarter; quarter.displacementUm = 0.1582;       // d=λ/4 -> Δ=λ/2 -> φ=π -> dark
+        const auto quarterState = WE::michelsonDisplayData(quarter);
+        CHECK(near(quarterState.pathDifferenceNm, 316.4, 1e-9));
+        CHECK(near(quarterState.unwrappedPhaseRad, std::numbers::pi, 1e-12));
+        CHECK(near(quarterState.wrappedPhaseDeg, 180.0, 1e-9));
+        CHECK(near(quarterState.normalizedIntensity, 0.0, 1e-12));
+        MichelsonInput halfWave; halfWave.displacementUm = 0.3164;       // d=λ/2 -> Δ=λ -> φ=2π -> bright
+        const auto halfWaveState = WE::michelsonDisplayData(halfWave);
+        CHECK(near(halfWaveState.pathDifferenceNm, 632.8, 1e-9));
+        CHECK(near(halfWaveState.wrappedPhaseDeg, 0.0, 1e-9));
+        CHECK(near(halfWaveState.normalizedIntensity, 1.0, 1e-12));
+        MichelsonInput reverse; reverse.displacementUm = -0.3164;
+        const auto reverseState = WE::michelsonDisplayData(reverse);
+        CHECK(near(reverseState.pathDifferenceNm, -632.8, 1e-9));
+        CHECK(near(reverseState.fringeCount, -1.0, 1e-12));
+        CHECK(near(reverseState.unwrappedPhaseRad, -2.0 * std::numbers::pi, 1e-12));
+        CHECK(near(reverseState.wrappedPhaseDeg, 0.0, 1e-9));
+        CHECK(near(reverseState.normalizedIntensity, 1.0, 1e-12));   // intensity cannot indicate motion direction
+        MichelsonInput negativeQuarter; negativeQuarter.displacementUm = -0.0791; // d=-79.1 nm → Δ=-158.2 nm
+        const auto negativeQuarterState = WE::michelsonDisplayData(negativeQuarter);
+        CHECK(near(negativeQuarterState.wrappedPhaseDeg, 270.0, 1e-9));
+        CHECK(negativeQuarterState.displacementUm < 0.0);
+
+        // The 60:40 splitter is logged and changes physical peak brightness, not normalized contrast.
+        MichelsonInput unbalanced = quarter; unbalanced.beamSplitterRatio = 0.60;
+        const auto unbalancedState = WE::michelsonDisplayData(unbalanced);
+        CHECK(near(unbalancedState.visibility, 1.0, 1e-12));
+        CHECK(near(unbalancedState.normalizedIntensity, quarterState.normalizedIntensity, 1e-12));
+        CHECK(near(unbalancedState.beamSplitterRatio, 0.60, 1e-12));
+        CHECK(near(unbalancedState.peakBrightnessFraction, 0.96, 1e-12));
+        const auto unbalancedReport = WE::michelson(unbalanced);
+        CHECK(unbalancedReport.report.registers[1].lines[4].find("0.9600 I₀") != std::string::npos);
+        CHECK(std::any_of(unbalancedReport.report.parameters.begin(), unbalancedReport.report.parameters.end(),
+                          [](const auto& parameter) { return parameter.first == "R:T" && parameter.second == "60.0:40.0"; }));
+
+        // Coherence is a hard cutoff: below Lc the coherent trace remains; at |Δ| >= Lc it is flat 50%.
+        MichelsonInput justBelow = quarter; justBelow.coherenceLengthUm = 0.317;
+        const auto belowCoherence = WE::michelsonDisplayData(justBelow);
+        CHECK(!belowCoherence.lowCoherence && near(belowCoherence.normalizedIntensity, 0.0, 1e-12));
+        MichelsonInput atCutoff = quarter; atCutoff.coherenceLengthUm = 0.3164;
+        const auto cutoffState = WE::michelsonDisplayData(atCutoff);
+        CHECK(cutoffState.lowCoherence && near(cutoffState.normalizedIntensity, 0.5, 1e-12));
+        CHECK(WE::michelson(atCutoff).report.statusText == "Low coherence · |Δ| ≥ Lc");
+        MichelsonInput whiteAtStage; whiteAtStage.displacementUm = 5.0; whiteAtStage.coherenceLengthUm = 1.5;
+        const auto whiteAtCutoff = WE::michelsonDisplayData(whiteAtStage);
+        CHECK(whiteAtCutoff.lowCoherence && near(whiteAtCutoff.normalizedIntensity, 0.5, 1e-12));
+        MichelsonInput sodiumAtStage; sodiumAtStage.displacementUm = 5.0; sodiumAtStage.coherenceLengthUm = 300.0;
+        CHECK(!WE::michelsonDisplayData(sodiumAtStage).lowCoherence); // 10,000 nm OPD < 300,000 nm Lc
+        MichelsonInput infiniteCoherence; infiniteCoherence.coherenceLengthUm = 0.0;
+        CHECK(!WE::michelsonDisplayData(infiniteCoherence).lowCoherence);
+
+        // Count and wavelength solutions use |d|; a signed movement is preserved for phase, while
+        // zero counted fringes is rejected as a singular wavelength measurement.
+        MichelsonInput reverseMeasure; reverseMeasure.wavelengthMode = true; reverseMeasure.solveFor = 0;
+        reverseMeasure.displacementUm = -1.582; reverseMeasure.fringeCount = 5.0;
+        CHECK(WE::michelson(reverseMeasure).report.registers[0].resultValue == "632.8000 nm");
+        const auto reverseMeasureState = WE::michelsonDisplayData(reverseMeasure);
+        CHECK(near(reverseMeasureState.pathDifferenceNm, -3164.0, 1e-9));
+        CHECK(near(reverseMeasureState.fringeCount, 5.0, 1e-12));
+        reverseMeasure.solveFor = 1; reverseMeasure.lambdaNm = 632.8;
+        CHECK(WE::michelson(reverseMeasure).report.registers[0].resultValue == "5.0000 fringes");
+        reverseMeasure.solveFor = 2; reverseMeasure.fringeCount = 5.0;
+        CHECK(WE::michelson(reverseMeasure).report.registers[0].resultValue == "1.5820 µm");
+
+        // Counter-based estimates use accumulated absolute travel from the preset start, not the mirror's absolute position.
+        MichelsonInput measuredLambda; measuredLambda.wavelengthMode = true; measuredLambda.solveFor = 0;
+        measuredLambda.lambdaNm = 500.0; measuredLambda.displacementUm = 1.25;
+        measuredLambda.fringeCount = 5.0; measuredLambda.accumulatedTravelUm = 1.25;
+        CHECK(WE::michelson(measuredLambda).report.registers[0].resultValue == "500.0000 nm");
+        MichelsonInput measuredTravel; measuredTravel.wavelengthMode = true; measuredTravel.solveFor = 2;
+        measuredTravel.lambdaNm = 500.0; measuredTravel.displacementUm = 1.75;
+        measuredTravel.measurementStartUm = 1.5; measuredTravel.accumulatedTravelUm = 0.25;
+        measuredTravel.fringeCount = 1.0;
+        const auto travelReport = WE::michelson(measuredTravel);
+        CHECK(travelReport.report.registers[0].resultValue == "0.2500 µm");
+        const auto travelDisplay = WE::michelsonDisplayData(measuredTravel);
+        CHECK(near(travelDisplay.displacementUm, 1.75, 1e-12));
+        CHECK(near(travelDisplay.solvedTravelUm, 0.25, 1e-12));
+        measuredLambda.measurementReversed = true;
+        CHECK(WE::michelson(measuredLambda).report.paused); // λ recovery is only valid for one-way zero-reference travel
+
+        MichelsonInput noFringes; noFringes.wavelengthMode = true; noFringes.solveFor = 0; noFringes.fringeCount = 0.0;
+        const auto noFringesReport = WE::michelson(noFringes);
+        CHECK(noFringesReport.report.paused && !noFringesReport.report.issues.empty());
+        CHECK(noFringesReport.report.issues.front().field == FieldIds::michelsonFringeCount);
+        CHECK(noFringesReport.report.issues.front().message.find("N must be greater than zero") != std::string::npos);
+        MichelsonInput badRatio; badRatio.beamSplitterRatio = 1.1;
+        CHECK(WE::michelson(badRatio).report.paused && WE::michelson(badRatio).report.issues.front().field == FieldIds::michelsonBeamSplitterRatio);
+
         ThinFilmInput tf; tf.transmission = true;
         auto ft = WE::thinFilm(tf);
         CHECK(ft.report.registers[0].resultLabel == "NORMALIZED TRANSMISSION" && ft.report.registers[0].resultValue == "0.0000");
@@ -2274,8 +2403,8 @@ int main() {
         CHECK(near(std::stod(g5r.report.registers[0].resultValue), 79.0139, 1e-3));
         CHECK(near(std::stod(g5r.report.registers[1].resultValue), 0.9981, 1e-3));
         MichelsonInput g6; g6.lambdaNm = 632.8; g6.displacementUm = 0.1582; g6.coherenceLengthUm = 1.5;
-        const auto g6r = WE::michelson(g6);                                                  // half fringe, V_eff = e^(−0.3164/1.5) → I ≈ 0.1051
-        CHECK(near(std::stod(g6r.report.registers[1].resultValue), 0.1051, 1e-3));
+        const auto g6r = WE::michelson(g6);                                                  // |Δ| = 0.3164 µm < Lc, so the coherent half-fringe minimum remains dark
+        CHECK(near(std::stod(g6r.report.registers[1].resultValue), 0.0, 1e-9));
         g6.coherenceLengthUm = 0.0;
         CHECK(near(std::stod(WE::michelson(g6).report.registers[1].resultValue), 0.0, 1e-9));
         // Fringe zoom: ±1¼ periods of λ/(2n) travel around the marker; marker stays on the curve.
@@ -2291,22 +2420,22 @@ int main() {
         const auto zfr = WE::michelson(zf);
         CHECK(near(zfr.chart.xMin, -0.3955, 1e-9) && near(zfr.chart.xMax, 0.3955, 1e-9) && zfr.chart.curve.size() == 601);
         MichelsonInput z3; z3.wavelengthMode = true; z3.displacementUm = 1.582; z3.fringeCount = 5.0; z3.fringeZoom = true;
-        const auto z3r = WE::michelson(z3);                                                  // Δ = 2d + λ/2 = 3480.4 nm = 5.5λ → dark centre
+        const auto z3r = WE::michelson(z3);                                                  // Δ = 2d = 3164 nm = 5λ → bright centre
         CHECK(near(z3r.chart.xMin, 1.1865, 1e-9) && near(z3r.chart.xMax, 1.9775, 1e-9));
-        CHECK(z3r.chart.curve.size() == 201 && z3r.chart.markerLabel == "d = 1.5820 µm · I/Imax = 0.0000");
+        CHECK(z3r.chart.curve.size() == 401 && z3r.chart.markerLabel == "d = 1.5820 µm · I/Imax = 1.0000");
         CHECK(z3r.report.headline == "632.8000 nm");
         // Wavelength mode at another line and a tilted view: λ = 2d/N, Δ = 2d cos θ + λ/2.
         MichelsonInput w2; w2.wavelengthMode = true; w2.lambdaNm = 532; w2.displacementUm = 1.064; w2.fringeCount = 4.0;
         const auto w2r = WE::michelson(w2);
-        CHECK(w2r.report.headline == "532.0000 nm" && w2r.report.registers[1].resultValue == "2394.0000 nm");
+        CHECK(w2r.report.headline == "532.0000 nm" && w2r.report.registers[1].resultValue == "2128.0000 nm");
         w2.viewAngleDeg = 30;
         const auto w2t = WE::michelsonDisplayData(w2);
-        CHECK(near(w2t.pathDifferenceNm, 2108.9021, 0.05));
+        CHECK(near(w2t.pathDifferenceNm, 2.0 * 1064.0 * std::cos(30.0 * std::numbers::pi / 180.0), 1e-9));
 
-        // Range guard: displacement beyond ±2 µm is rejected.
-        MichelsonInput mBad; mBad.lambdaNm = 632.8; mBad.displacementUm = 3.0; mBad.n = 1.0;
+        // Range guard: the fine trim extends the ±5,000 nm coarse travel to ±5,100 nm total.
+        MichelsonInput mBad; mBad.lambdaNm = 632.8; mBad.displacementUm = 5.2; mBad.n = 1.0;
         CHECK(WE::michelson(mBad).report.paused);
-        MichelsonInput mBad2; mBad2.lambdaNm = 632.8; mBad2.displacementUm = -3.0; mBad2.n = 1.0;
+        MichelsonInput mBad2; mBad2.lambdaNm = 632.8; mBad2.displacementUm = -5.2; mBad2.n = 1.0;
         CHECK(WE::michelson(mBad2).report.paused);
 
         // Invalid wavelength or index is rejected.
@@ -2315,10 +2444,10 @@ int main() {
         MichelsonInput mBad4; mBad4.lambdaNm = 632.8; mBad4.displacementUm = 0.1; mBad4.n = 0.5;
         CHECK(WE::michelson(mBad4).report.paused);
 
-        // Fringes tab: count across ±2 µm sweep = 2 × 2n × 2µm / λ.
+        // Fringes tab: count across ±5 µm coarse sweep = 2 × 2n × 5µm / λ.
         MichelsonInput mf; mf.fringes = true; mf.lambdaNm = 632.8; mf.n = 1.0;
         auto fm = WE::michelson(mf);
-        double expectedCount = 2 * 1.0 * (4.0 * 1000.0) / 632.8;  // 4 µm sweep total
+        double expectedCount = 2 * 1.0 * (10.0 * 1000.0) / 632.8;  // 10 µm sweep total
         CHECK(near(std::stod(fm.report.registers[1].resultValue), expectedCount, 0.01));
 
         // ---- Item 12: explicit fringe count register (full fringes + fractional) ----
@@ -2334,16 +2463,19 @@ int main() {
         // At ΔN = 0.5, phase = π, I/Imax = (1 + 0.5·cos π)/(1+0.5) = 0.5/1.5 = 0.3333
         CHECK(near(std::stod(rv.report.registers[1].resultValue), 0.3333, 1e-3));
 
-        // ---- Item 13: coherence length decay V_eff = V·exp(−|ΔOPD|/Lc) ----
-        // ΔOPD = 1500 nm = 1.5 µm, Lc = 1.0 µm → V_eff = exp(-1.5) ≈ 0.2231
-        // ΔN = 2.3704, phase ≈ 14.8938 rad → I/Imax = (1 + 0.2231·cos(14.8938))/(1+0.2231) ≈ 0.6923
+        // ---- Hard coherence cutoff: at |Δ| >= Lc, the normalized detector level is 50% ----
+        // ΔOPD = 1500 nm = 1.5 µm. Lc = 2.0 µm leaves the coherent fringe unchanged; Lc = 1.5 µm
+        // is exactly the cutoff and sets the detector to 0.5 with an explicit low-coherence status.
         MichelsonInput mcl; mcl.lambdaNm = 632.8; mcl.displacementUm = 0.75; mcl.n = 1.0;
-        mcl.coherenceLengthUm = 1.0;
-        auto rcl = WE::michelson(mcl);
-        CHECK(near(std::stod(rcl.report.registers[1].resultValue), 0.6923, 1e-2));
-        // V_eff text appears in register line 3
-        CHECK(rcl.report.registers[1].lines.size() >= 4 &&
-              rcl.report.registers[1].lines[3].find("V_eff =") != std::string::npos);
+        mcl.coherenceLengthUm = 2.0;
+        const auto coherentReport = WE::michelson(mcl);
+        MichelsonInput mclCutoff = mcl; mclCutoff.coherenceLengthUm = 1.5;
+        const auto rcl = WE::michelson(mclCutoff);
+        CHECK(near(std::stod(rcl.report.registers[1].resultValue), 0.5, 1e-12));
+        CHECK(rcl.report.statusText == "Low coherence · |Δ| ≥ Lc");
+        CHECK(std::stod(coherentReport.report.registers[1].resultValue) != 0.5);
+        CHECK(std::any_of(rcl.report.registers[1].lines.begin(), rcl.report.registers[1].lines.end(),
+                          [](const std::string& line) { return line.find("Hard cutoff:") != std::string::npos; }));
 
         // ---- Item 15: glass plate OPD: ΔOPD_plate = 2(n_plate−1)t ----
         // t = 10 µm, n_p = 1.5 → ΔOPD_plate = 2×0.5×10 = 10 µm → ΔN adds 10/0.6328 ≈ 15.80 fringes
@@ -2405,6 +2537,8 @@ int main() {
         CHECK(!WE::michelson({}).report.paused && allFinite(WE::michelson({})));
         { MichelsonInput in; in.visibility = -1.0; CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonVisibility)); }
         { MichelsonInput in; in.visibility = 1.5;  CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonVisibility)); }
+        { MichelsonInput in; in.beamSplitterRatio = -0.1; CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonBeamSplitterRatio)); }
+        { MichelsonInput in; in.beamSplitterRatio = 1.1;  CHECK(pausedWith(WE::michelson(in), FieldIds::michelsonBeamSplitterRatio)); }
         for (double bad : {nan, inf, -inf}) {
             MichelsonInput in; in.lambdaNm = bad;          CHECK(pausedWith(WE::michelson(in), FieldIds::wavelength) && allFinite(WE::michelson(in)));
             in = {}; in.n = bad;                          CHECK(pausedWith(WE::michelson(in), FieldIds::refractiveIndex));

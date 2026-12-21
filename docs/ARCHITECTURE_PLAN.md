@@ -55,66 +55,33 @@ broken it, not because the build prevents it. Two public headers also hand out t
 - [ ] Step 3: no public header under `src/data/` names a `QSql*` type. *Still open —
       `SqliteContent.h` returns `QSqlDatabase` from `handle()`.*
 
-## B. Collapse the two experiment-page families
+## B. Consolidate experiment-page construction
 
-**Problem.** `ExperimentPage` (4 pages) and `ModelPage` (6 pages) do the same job. A
-family-B page is half the size of a family-A page for equivalent work, and every
-cross-cutting feature lands twice.
+`ModelPage` already derives from `ExperimentPage`; there are not two parallel page
+families. The remaining opportunity is to move the hand-built Wave, Refraction,
+Prisms and Lenses pages onto `ModelPage::build()`. This is not a mechanical
+refactor: the builder changes panel titles and contents, button placement, notices,
+and chart/report handling. The four pages also implement `apply()` differently
+from `ModelPage`.
 
-**Proposal.** Make `ModelPage` the only base, renamed to `ExperimentPage`, and port the
-four family-A pages one at a time. Do **not** do all four in one PR — each page is an
-independent, verifiable change, and the interaction tests plus the screenshot baseline
-catch a bad port.
+Treat this as a UI consolidation, not a behavior-preserving code move. If pursued,
+port one page at a time in the order **Wave → Refraction → Prisms → Lenses**, with
+the visible changes and test updates agreed for each page.
 
-Per page the port is mechanical:
+**Acceptance criteria.**
 
-- replace the hand-built `Panel`/`addThreeColumns`/`makePanelBodyScrollable` block with
-  `build(...)`;
-- replace hand-placed `UnitField`s with `addField()`/`makeField()`;
-- replace the local `makePreset` lambda with a shared helper (see C);
-- keep the page's `compute()` and `updateCanvas()` — these are the parts that genuinely
-  differ, and they do not change.
+- Preserve persisted experiment-state keys, or explicitly version changed keys and
+  provide a migration; keep `tests/experiment_state_keys.txt` aligned.
+- Preserve the underlying scientific calculations, validation, and paused/error
+  behavior; add regression coverage for any intentionally changed behavior.
+- Update screenshot baselines only for reviewed, intentional visual changes.
+- Update interaction tests for intentional UI changes without dropping coverage of
+  the affected workflows.
+- Record each page constructor's before/after size and confirm the shared builder
+  removes meaningful duplication.
 
-Order the ports **Wave → Refraction → Prisms → Lenses**. Wave is smallest and already
-hand-rolls the footer that `build()` provides, so it validates the seam with the least
-noise. Lenses is largest and has the most mode-specific behaviour.
-
-**Acceptance criteria** (checked per page, not per batch):
-
-- [ ] `tests/experiment_state_keys.txt` is unchanged by the port. A port that renames a
-      persisted key has changed behaviour for existing users and must bump `stateVersion`
-      instead — see `ExperimentBase::saveState`.
-- [ ] The page's screenshot in `tests/screenshots/baseline/` is unchanged. This is the
-      strongest available evidence that the visible result did not move.
-- [ ] The existing interaction tests for that page pass unmodified. If a test has to be
-      edited to accommodate the port, the port changed behaviour.
-- [ ] The page's constructor shrinks; record the before/after in the PR.
-- [ ] `ExperimentPage` (the old base) is deleted in the final PR, not left as a stub.
-
-**Risk.** A port that changes a widget's `objectName` or `persistentStateKey` silently
-breaks saved user state and the tests that find widgets by id. Both are audited by
-existing tests, which is why the criteria above are stated in terms of them.
-
-**Status: blocked on a decision — see `docs/B_PORT_INVESTIGATION.md`.** Two claims above
-did not survive contact with the code.
-
-*There are not two families.* `ModelPage` already derives from `ExperimentPage`
-(`ModelExperimentPages.h:14`), so "make `ModelPage` the only base, renamed to
-`ExperimentPage`" is a name collision, not a merge. The real content of B is moving the
-four family-A pages onto `build()`.
-
-*The port is not behaviour-preserving.* `build()` titles the results panel
-`"Results · <experiment>"` and fills it with `ResultCard`s and two notices, where the four
-pages title theirs `"Fringe calculation"` / `"Refraction calculation"` / … and fill them
-with `RegisterView`s and one notice. `apply()` changes shape too: `ModelPage` routes
-through `compute()` and publishes a sweep, the family-A overrides call `showRegisters()`
-directly. So two of the criteria above cannot hold: every page has a committed screenshot
-and the tests find panels by title. B is a **design change to four screens**, worth about
-430 lines, and should be accepted as such with a deliberate baseline update.
-
-The safe half shipped independently in `93c3c08`: `makePanelBodyScrollable` was duplicated
-in `ExperimentPages.cpp` and `ThickLensPage.cpp`, and is now `makePanelScrollable` in
-`Components.cpp`.
+The safe helper extraction was completed separately: `makePanelScrollable` replaced
+the duplicated `makePanelBodyScrollable` implementation in `93c3c08`.
 
 ## C. Extract the duplicated page boilerplate
 
