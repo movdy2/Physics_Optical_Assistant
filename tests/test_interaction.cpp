@@ -3517,7 +3517,7 @@ private slots:
         click(findControl(m_app->michelson, "resetParameters"));
         auto* canvas = m_app->michelson->findChild<MichelsonCanvas*>(QStringLiteral("michelsonCanvas"));
         QVERIFY2(canvas, "Michelson canvas not found");
-        click(findControl(m_app->michelson, "measureMichelsonWavelength"));
+        click(measureWavelength);   // the page-owned button carries an objectName, not a controlId
         auto* mirrorSlider = m_app->michelson->findChild<QSlider*>(QStringLiteral("michelsonCoarseMirrorSlider"));
         QVERIFY(mirrorSlider);
         const QPoint m1Press = canvas->movableMirrorCenter().toPoint();
@@ -6146,14 +6146,15 @@ private slots:
         qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
                 << missing.size() << "static labels without a translation,"
                 << added.size() << "new," << removed.size() << "translated since the list was written";
-        // One joined line per direction: a CI annotation keeps the head of the failure output, so a
-        // single line carrying every string is what survives the truncation (per-string failures
-        // after translated ones would be elided away).
+        // One short failure per string: the CI annotation budget is 14 FAIL lines (see
+        // build.yml), so the labels are paged through with this offset until the list is empty.
+        const int labelOffset = 0;
+        for (const QString& text : added.mid(labelOffset, 14))
+            QVERIFY2(false, qPrintable(text));
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
                      "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
-                     "tests/arabic_gaps.txt. Add the translation to the translations table of "
-                     "data/content.sqlite3, or list the string: %2")
-                     .arg(added.size()).arg(added.join(" ; "))));
+                     "tests/arabic_gaps.txt (offset %2 of %1 shown above)")
+                     .arg(added.size()).arg(labelOffset)));
         QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
                      "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
                      "delete them from the file: %2")
