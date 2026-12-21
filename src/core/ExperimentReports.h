@@ -138,7 +138,7 @@ DataSeries refractionSweep(const RefractionInput& in);      // θ₁ 0..35°, θ
 DataSeries tirSweep(const RefractionInput& in);             // θ₁ 0..90°, θ₂ (empty beyond θc)
 DataSeries imagingSweep(const ImagingInput& in);            // dₒ, dᵢ, m
 DataSeries prismSweep(const PrismInput& in);                // i₁ 35..65°, δ
-DataSeries doubleSlitSweep(const SlitInput& in);            // y (mm), I/I₀
+DataSeries doubleSlitSweep(const SlitInput& in);            // y (mm), I/Imax normalized to the on-axis constructive maximum
 DataSeries thickLensSweep(const ThickLensInput& in);        // dₒ, dᵢ, m (principal planes)
 
 struct LinearFit {

@@ -6,11 +6,14 @@
 
 #include <functional>
 
+class QBoxLayout;
 class QCheckBox;
 class QComboBox;
 class QFrame;
+class QGridLayout;
 class QLabel;
 class QPushButton;
+class QResizeEvent;
 class QToolButton;
 class QVBoxLayout;
 
@@ -33,11 +36,14 @@ public:
 
 protected:
     bool eventFilter(QObject* obj, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
+    void updateFeaturedGrid();
+    void updateSessionLayout();
     void refresh();
     void refreshLastSaved();                              // the "Session restored" / time + session file label
-    void refreshLog();                                    // rebuild the activity-log sidebar rows
+    void refreshLog();                                    // rebuild the responsive activity-history rows
     void refreshComparison();                             // rebuild the run-comparison chart panel
     void deleteSelectedRun();
     void clearAllRuns();
@@ -54,14 +60,17 @@ private:
     int m_selectedRunId = -1;                             // id of the currently highlighted log row
 
     QToolButton* m_browseExperiments = nullptr;
+    QGridLayout* m_featuredGrid = nullptr;
+    QBoxLayout* m_sessionLayout = nullptr;
+    int m_featuredColumns = 0;
     QLabel* m_savedValue;
     QLabel* m_seriesValue;
     QList<QLabel*> m_results;          // "last result" line of each experiment card
     QList<QFrame*> m_featuredCards;
     QLabel* m_lastSaved;
 
-    // Activity history is shown only when there are saved calculations; an empty fixed-width
-    // column would otherwise crowd the featured experiments on the first-run dashboard.
+    // Activity history is shown only when there are saved calculations; an empty panel would
+    // otherwise spend dashboard space before the student has used the lab.
     QWidget* m_activityColumn = nullptr;
     QVBoxLayout* m_logLayout = nullptr;
     QPushButton* m_clearLog = nullptr;
@@ -73,7 +82,7 @@ private:
     QPushButton* m_confirmNo = nullptr;
     std::function<void()> m_pendingAction;
 
-    // run comparison chart (center column)
+    // run comparison chart (session-tools workspace)
     QComboBox* m_comparisonFilter = nullptr;
     QVBoxLayout* m_runListLayout = nullptr;
     LineChart* m_comparisonChart = nullptr;

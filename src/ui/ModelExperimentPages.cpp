@@ -12,6 +12,7 @@
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QGridLayout>
+#include <QKeyEvent>
 #include <QFrame>
 #include <QSignalBlocker>
 #include <QLabel>
@@ -24,11 +25,33 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace phy104 {
 namespace WE = WaveExperiments;
 namespace {
+constexpr int kMichelsonFieldResolution = 192;
 QString q(const std::string& s) { return QString::fromStdString(s); }
+
+class CoarseMirrorSlider final : public QSlider {
+public:
+    CoarseMirrorSlider() : QSlider(Qt::Horizontal) {}
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override {
+        int direction = 0;
+        switch (event->key()) {
+        case Qt::Key_Left:
+        case Qt::Key_Down: direction = -1; break;
+        case Qt::Key_Right:
+        case Qt::Key_Up: direction = +1; break;
+        default: QSlider::keyPressEvent(event); return;
+        }
+        const int step = event->modifiers().testFlag(Qt::ShiftModifier) ? 100 : 10;
+        setValue(std::clamp(value() + direction * step, minimum(), maximum()));
+        event->accept();
+    }
+};
 
 }
 
@@ -37,10 +60,14 @@ ModelPage::ModelPage(const QString& title, const QString& subtitle, const QStrin
     : ExperimentPage(title, subtitle, experiment, ctx, parent) {
     useSaveExportHeader();
     m_controls = new Panel("Experiment controls");
+    m_controls->setObjectName("experimentControlsPanel");
     configureExperimentControls(m_controls);
     auto* controlsContent = new QWidget;
     Ui::ExperimentControlsPanel controlsForm;
     controlsForm.setupUi(controlsContent);
+    controlsForm.experimentControlsPanelLayout->setSpacing(ThemeManager::scaled(10));
+    controlsForm.experimentFieldsLayout->setSpacing(ThemeManager::scaled(10));
+    controlsForm.experimentActionFooterLayout->setSpacing(ThemeManager::scaled(8));
     m_fieldLayout = controlsForm.experimentFieldsLayout;
     m_actionFooterLayout = controlsForm.experimentActionFooterLayout;
     m_controls->body()->addWidget(controlsContent, 1);
@@ -95,14 +122,14 @@ ModeTabs* ModelPage::addTabs(const QStringList& tabs) {
 }
 
 void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
-                      int leftColumnWidth, int rightColumnWidth) {
-    auto cols = addThreeColumns(leftColumnWidth, rightColumnWidth, true);
+                      int leftColumnWidth, int rightColumnWidth, bool controlsOnRight) {
+    auto cols = addThreeColumns(leftColumnWidth, rightColumnWidth, true, controlsOnRight);
     buildButtons(m_fieldLayout, hint, m_actionFooterLayout);
     if (m_hint) {
         m_calc->setToolTip(m_hint->text());
         m_hint->hide();
     }
-    cols.left->addWidget(m_controls, 1);
+    (controlsOnRight ? cols.right : cols.left)->addWidget(m_controls, 1);
 
     m_diagram = new Panel(diagramTitle, "");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
@@ -116,8 +143,7 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
     cols.center->addWidget(m_chartPanel, 2);
 
     m_results = new Panel(QString("Results · %1").arg(m_experiment), "");
-    m_results->body()->setContentsMargins(8, 4, 8, 8);
-    m_results->body()->setSpacing(0);
+    m_results->setObjectName("modelResultsPanel");
     auto* resultsContent = new QWidget;
     Ui::ModelResultsContent resultsForm;
     resultsForm.setupUi(resultsContent);
@@ -137,8 +163,7 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
     resultsLayout->addWidget(m_interpretation);
     resultsLayout->addWidget(m_guard);
     m_results->body()->addWidget(resultsContent, 1);
-    cols.right->addWidget(m_results, 1);
-    cols.right->addStretch();
+    addResultsPanel(controlsOnRight ? cols.left : cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "", "");
 }
 
@@ -336,31 +361,50 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         modeButtons[1]->setAccessibleName("Fringes mode");
         modeButtons[1]->setToolTip("Fringes mode · medium, contrast and actuator controls");
         modeButtons[2]->setAccessibleName("Laser wavelength mode");
-        modeButtons[2]->setToolTip("Laser wavelength mode · solve for wavelength, fringe count or displacement");
+        modeButtons[2]->setToolTip("Laser wavelength mode · solve for wavelength, fringe count or travel from preset start");
     }
-    m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Laser wavelength · λ", "nm", 632.8, 2);
-    m_lambda->setToolTip("Laser wavelength in nm. In Laser wavelength mode select whether λ, N, or d is the unknown.");
+    // The visible wavelength band uses its own 0.1 nm slider; keep the number box bound for
+    // manual entry/state restore, but do not attach the shared generic 380–780 nm slider.
+    m_lambda = new UnitField("nm");
+    m_lambda->setObjectName(FieldIds::wavelength);
+    m_lambda->setProperty("fieldId", QString::fromLatin1(FieldIds::wavelength));
+    m_lambda->setValue(632.8, 1);
+    bind(QString::fromLatin1(FieldIds::wavelength), m_lambda, false);
+    m_fieldLayout->addWidget(labeled("Laser wavelength · λ", m_lambda));
+    m_lambda->setToolTip("Enter λ manually or use the 400–700 nm slider in 0.1 nm steps. LIGO Concept presets use 1064 nm, outside the slider range.");
+    m_lambdaSlider = new QSlider(Qt::Horizontal);
+    m_lambdaSlider->setObjectName("michelsonWavelengthSlider");
+    m_lambdaSlider->setRange(4000, 7000);                       // 400.0–700.0 nm, 0.1 nm/tick
+    m_lambdaSlider->setSingleStep(1);
+    m_lambdaSlider->setPageStep(10);
+    m_lambdaSlider->setTickPosition(QSlider::TicksBelow);
+    m_lambdaSlider->setTickInterval(500);
+    m_lambdaSlider->setValue(6328);
+    m_lambdaSlider->setAccessibleName("Laser wavelength from 400 to 700 nanometres");
+    m_lambdaSlider->setToolTip("Wavelength slider: 400.0–700.0 nm, 0.1 nm per tick. Type or select a preset for wavelengths outside this range.");
+    m_fieldLayout->addWidget(labeled("Wavelength · 0.1 nm steps", m_lambdaSlider));
 
-    m_source = new QComboBox;
-    for (const auto& s : ctx->presets.sources) m_source->addItem(QString::fromStdString(s.name), s.wavelengthNm);
-    m_source->addItem("Custom", -1.0);
-    m_fieldLayout->addWidget(labeled("Source preset", m_source));
-    m_source->setToolTip("Choose a standard light source preset, or Custom to enter λ manually.");
+    // Signed manual entry remains independent from the coarse position and fine-trim sliders.
+    m_dx = new UnitField("µm");
+    m_dx->setObjectName(FieldIds::mirrorDisplacement);
+    m_dx->setProperty("fieldId", QString::fromLatin1(FieldIds::mirrorDisplacement));
+    m_dx->setShowPlus(true);
+    m_dx->setValue(0.0, 4);
+    m_dx->setSpinner(true, 0.001);                            // 1 nm nudge in the manual field
+    bind(QString::fromLatin1(FieldIds::mirrorDisplacement), m_dx, false);
+    m_fieldLayout->addWidget(labeled("Signed mirror position · d / Δx", m_dx));
+    m_dx->setToolTip("Signed mirror position in µm. The coarse slider contributes −5,000 to +5,000 nm; the fine slider adds −100 to +100 nm. The text box and both sliders stay synchronized.");
 
-    m_dx = addField(QString::fromLatin1(FieldIds::mirrorDisplacement), "Movable mirror shift · d / Δx", "µm", 0.75, 4, true, true, 0.05);
-    m_dx->setToolTip("Mirror travel for this run. The light goes down the arm and back, so the path difference changes by ΔOPD = 2nΔx — twice the travel, scaled by the arm index n — not by Δx itself. Laser wavelength mode: M1 travel d in µm.");
-
-    m_dxSlider = new QSlider(Qt::Horizontal);
-    m_dxSlider->setObjectName("michelsonMirrorSlider");
-    const int sliderLimit = static_cast<int>(std::lround(MichelsonCanvas::kMaxInteractiveTravelUm * 10000.0));
-    m_dxSlider->setRange(-sliderLimit, sliderLimit);                  // 0.1 nm steps, ±2 µm stage travel
-    m_dxSlider->setSingleStep(10);                                    // 1 nm keyboard/page adjustment
-    m_dxSlider->setPageStep(1000);
+    m_dxSlider = new CoarseMirrorSlider;
+    m_dxSlider->setObjectName("michelsonCoarseMirrorSlider");
+    m_dxSlider->setRange(-5000, 5000);                         // nm, coarse stage position
+    m_dxSlider->setSingleStep(10);                              // arrow keys: 10 nm; Shift+arrow: 100 nm
+    m_dxSlider->setPageStep(100);
     m_dxSlider->setTickPosition(QSlider::TicksBelow);
-    m_dxSlider->setTickInterval(5000);
-    m_dxSlider->setAccessibleName("Movable mirror displacement in micrometres");
-    m_dxSlider->setToolTip("Laser wavelength mode moves M1 vertically from 0 to 2 µm; legacy modes move M2 horizontally.");
-    m_fieldLayout->addWidget(labeled("Mirror travel · d/Δx", m_dxSlider));
+    m_dxSlider->setTickInterval(1000);
+    m_dxSlider->setAccessibleName("Coarse signed mirror position in nanometres");
+    m_dxSlider->setToolTip("Coarse position: −5,000 to +5,000 nm in 1 nm steps. Arrow keys move 10 nm; Shift+arrows move 100 nm.");
+    m_fieldLayout->addWidget(labeled("Coarse position · nm", m_dxSlider));
 
     m_fringeZoom = new QCheckBox("Fringe zoom");
     m_fringeZoom->setObjectName("michelsonFringeZoom");
@@ -369,10 +413,37 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(m_fringeZoom);
     connect(m_fringeZoom, &QCheckBox::toggled, this, [this](bool) { apply(false); });
 
-    m_fringeCount = addField(QString::fromLatin1(FieldIds::michelsonFringeCount), "Counted central fringes · N", "fringes", 2.3704, 4);
-    m_fringeCount->setToolTip("Count the central fringes that pass while M1 moves. λ = 2d/N in air.");
-    m_solveFor = addCombo("Solve for", {"Laser wavelength λ", "Fringe count N", "M1 displacement d"}, {0.0, 1.0, 2.0});
-    m_solveFor->setToolTip("Calculate λ = 2d/N, N = 2d/λ, or d = Nλ/2.");
+    m_dxFineSlider = new QSlider(Qt::Horizontal);
+    m_dxFineSlider->setObjectName("michelsonFineMirrorSlider");
+    m_dxFineSlider->setRange(-1000, 1000);                      // tenths of a nanometre: ±100 nm
+    m_dxFineSlider->setSingleStep(1);
+    m_dxFineSlider->setPageStep(10);
+    m_dxFineSlider->setTickPosition(QSlider::TicksBelow);
+    m_dxFineSlider->setTickInterval(100);
+    m_dxFineSlider->setAccessibleName("Fine mirror trim in tenths of a nanometre");
+    m_dxFineSlider->setToolTip("Fine trim adds −100 to +100 nm to the coarse position, in 0.1 nm steps.");
+    m_fieldLayout->addWidget(labeled("Fine trim · 0.1 nm steps", m_dxFineSlider));
+
+    m_fringeCount = addField(QString::fromLatin1(FieldIds::michelsonFringeCount), "Counted central fringes · N", "fringes", 0.0, 4);
+    m_fringeCount->setToolTip("Enter the counted bright-to-bright (or dark-to-dark) central fringe cycles. The wavelength/travel solve combines N with accumulated mirror travel from the selected preset start.");
+    m_counterReadout = new QLabel;
+    m_counterReadout->setObjectName("michelsonCounterReadout");
+    m_counterReadout->setWordWrap(true);
+    m_counterReadout->setAccessibleName("Accumulated mirror travel from the preset reference");
+    m_fieldLayout->addWidget(m_counterReadout);
+    updateCounterReadout();
+    m_solveFor = addCombo("Solve for", {"Laser wavelength λ", "Fringe count N", "Travel from preset start s"}, {0.0, 1.0, 2.0});
+    m_solveFor->setToolTip("Solve λ = 2s cos θ/N, N = 2s cos θ/λ, or s = Nλ/(2 cos θ). Wavelength recovery requires one-way travel from the zero-reference Measure λ preset.");
+    m_measureLambda = new QPushButton("Measure wavelength from fringes");
+    m_measureLambda->setObjectName("measureMichelsonWavelength");
+    m_measureLambda->setAccessibleName("Measure laser wavelength from mirror motion and fringe count");
+    m_measureLambda->setToolTip("Begin a one-way wavelength measurement from zero: select the Measure λ preset, move the mirror, and use λ = 2s cos θ/N. A reversal invalidates wavelength recovery.");
+    m_measureLambda->setMinimumHeight(ThemeManager::scaled(32));
+    m_measureLambda->setCursor(Qt::PointingHandCursor);
+    m_fieldLayout->addWidget(m_measureLambda);
+    connect(m_measureLambda, &QPushButton::clicked, this, [this] {
+        setScenarioPreset(m_lambda->value(), 0, 0, m_coherenceLength->value(), 2, 0);
+    });
 
     m_medium = new QComboBox;
     for (const auto& m : ctx->presets.media) m_medium->addItem(QString::fromStdString(m.name), m.n);
@@ -394,10 +465,30 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
 
     m_reference = addCombo("M2 drive", {"Manual micrometer", "Piezo actuator"}, {0, 1});
     m_reference->setToolTip("Manual: move M2 by dragging/slider. Piezo: sub-nanometre actuation for fine fringes.");
-    m_balance = addCombo("Beam balance", {"Equal beams · V = 1.00", "Unequal beams · V = 0.60"}, {1.0, 0.6});
-    m_balance->setToolTip("Beam balance sets fringe visibility V. Equal arms give maximum contrast.");
+    m_balanceSlider = new QSlider(Qt::Horizontal);
+    m_balanceSlider->setObjectName("michelsonSplitterSlider");
+    m_balanceSlider->setRange(10, 90);                      // reflected power r, in percentage points
+    m_balanceSlider->setSingleStep(1);
+    m_balanceSlider->setPageStep(5);
+    m_balanceSlider->setTickPosition(QSlider::TicksBelow);
+    m_balanceSlider->setTickInterval(10);
+    m_balanceSlider->setValue(50);
+    m_balanceSlider->setProperty("persistentStateKey", QStringLiteral("Beam splitter reflected power percent"));
+    m_balanceSlider->setAccessibleName("Beam-splitter reflected power ratio from 10 to 90 percent");
+    m_balanceSlider->setToolTip("Set r from 10% to 90% in 1 percentage-point steps. This ratio is logged and changes peak brightness, not normalized fringe contrast.");
+    m_fieldLayout->addWidget(labeled("Beam-splitter power ratio · r:T", m_balanceSlider));
+    m_balanceReadout = new QLabel;
+    m_balanceReadout->setObjectName("michelsonSplitterReadout");
+    m_balanceReadout->setWordWrap(true);
+    m_balanceReadout->setAccessibleName("Beam-splitter ratio and peak brightness readout");
+    m_fieldLayout->addWidget(m_balanceReadout);
+    updateSplitterReadout();
+    connect(m_balanceSlider, &QSlider::valueChanged, this, [this] {
+        updateSplitterReadout();
+        debounceApply();
+    });
     m_viewAngle = addField(QString::fromLatin1(FieldIds::michelsonViewAngle), "Viewing angle · θ", "°", 0.0, 2, false, true, 0.1);
-    m_viewAngle->setToolTip("Viewing angle from the optical axis in Δ = 2d cos θ + λ/2.");
+    m_viewAngle->setToolTip("Viewing angle θ from the optical axis. The on-axis equal-path reference is Δ=2d; off-axis path difference is Δ=2d cos θ.");
     // 1σ measurement uncertainties, 0 meaning exact - the row every other experiment carries. Each tab
     // reports the σ of its own number, so which of these four matter depends on the tab and the solve-for
     // choice: the core decides that, not this page.
@@ -426,8 +517,8 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout = advancedFields;
 
     // Item 13: coherence length / source linewidth
-    m_coherenceLength = addField(QString::fromLatin1(FieldIds::michelsonCoherenceLength), "Coherence length · Lc", "µm", 0.0, 2, false, true, 1);
-    m_coherenceLength->setToolTip("Coherence length Lc. Fringes fade when |ΔOPD| = |2nΔx + plate| approaches Lc.");
+    m_coherenceLength = addField(QString::fromLatin1(FieldIds::michelsonCoherenceLength), "Coherence length · Lc", "µm", 0.0, 1, false, true, 0.1);
+    m_coherenceLength->setToolTip("Coherence length Lc in µm. At |Δ| ≥ Lc the intensity is set to 50% and status changes to Low coherence. Lc = 0 means infinite coherence.");
     // Item 14: mirror tilt
     m_tiltSlider = new QSlider(Qt::Horizontal);
     m_tiltSlider->setObjectName("michelsonTiltSlider");
@@ -444,109 +535,101 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_plateIndex = addField(QString::fromLatin1(FieldIds::michelsonPlateIndex), "Plate index · n_p", "", 1.5, 4, false, true, 0.01);
     m_plateIndex->setToolTip("Refractive index of the plate material.");
     m_fieldLayout = primaryFields;
-    // ---- Preset scenarios (Item 19) ----
+    // Source and measurement presets reset the fringe counter and establish a fresh reference position.
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(6);
     presetGrid->setVerticalSpacing(6);
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
-    int presetIndex = 0;
-    auto makePreset = [&](const QString& label, double lambda, double dxUm, double nIdx, bool fringes) {
-        auto* b = presetButton(label, label, ThemeManager::scaled(32), QSizePolicy::Fixed);
-        connect(b, &QPushButton::clicked, this, [this, lambda, dxUm, nIdx, fringes] {
-            m_syncing = true;
-            m_lambda->setValue(lambda, 2);
-            m_dx->setValue(dxUm, 4);
-            m_medium->setCurrentIndex(static_cast<int>(nIdx));
-            m_tabs->setCurrent(fringes ? 1 : 0);
-            m_syncing = false;
-            apply(false);
+    const auto makePreset = [&](const QString& label, const QString& tip, double lambdaNm,
+                                int coarseNm, int fineTenthsNm, double coherenceUm, int mode, int solveFor) {
+        auto* button = presetButton(label, tip, ThemeManager::scaled(32), QSizePolicy::Fixed);
+        connect(button, &QPushButton::clicked, this, [this, lambdaNm, coarseNm, fineTenthsNm, coherenceUm, mode, solveFor] {
+            setScenarioPreset(lambdaNm, coarseNm, fineTenthsNm, coherenceUm, mode, solveFor);
         });
-        presetGrid->addWidget(b, presetIndex / 2, presetIndex % 2);
-        ++presetIndex;
-        return b;
+        return button;
     };
-    m_presetAir = makePreset("Air · Δx 0.75", 632.8, 0.75, 0, false);
-    m_presetCrown = makePreset("Crown · Δx 0.75", 632.8, 0.75, 1, false);
-    m_presetFlint = makePreset("Flint · Δx 0.75", 632.8, 0.75, 2, false);
-    m_presetWater = makePreset("Water · Δx 0.75", 632.8, 0.75, 4, false);
-    m_presetFringes = makePreset("Fringes tab", 632.8, 0.75, 0, true);
-    // Spans both grid columns, so it is not part of the makePreset family above; it also never
-    // had a pointing-hand cursor, hence handCursor = false.
-    auto* wavelengthPreset = presetButton("Laser · 632.8 nm · 5 fringes",
-                                          "Load a wavelength-measurement example: d = 1.582 µm, N = 5.",
-                                          ThemeManager::scaled(32), QSizePolicy::Fixed, -1, false);
-    presetGrid->addWidget(wavelengthPreset, (presetIndex + 1) / 2, 0, 1, 2);
-    connect(wavelengthPreset, &QPushButton::clicked, this, [this] {
-        m_lambda->setValue(632.8, 2);
-        m_dx->setValue(1.582, 4);
-        m_fringeCount->setValue(5.0, 0);
-        m_solveFor->setCurrentIndex(0);
-        m_tabs->setCurrent(2);
-        apply(false);
-    });
+    m_presetHeNe = makePreset("He-Ne · 632.8 nm", "He-Ne laser, infinite coherence, zero mirror position.",
+                              632.8, 0, 0, 0.0, 0, 0);
+    m_presetSodium = makePreset("Sodium · 589.0 nm", "Sodium source, Lc = 300,000 nm, coarse mirror position +500 nm.",
+                                589.0, 500, 0, 300.0, 0, 0);
+    m_presetWhite = makePreset("White light · 550 nm", "White-light source, Lc = 1,500 nm, zero mirror position.",
+                               550.0, 0, 0, 1.5, 0, 0);
+    m_presetMeasureLambda = makePreset("Measure λ · 500 nm", "Start a one-way wavelength measurement at zero reference.",
+                                       500.0, 0, 0, 0.0, 2, 0);
+    m_presetMeasureTravel = makePreset("Measure travel · 632.8 nm", "Start a travel measurement at coarse +1,500 nm and fine +50 nm.",
+                                       632.8, 1500, 500, 0.0, 2, 2);
+    m_presetLigo = makePreset("LIGO Concept · 1064 nm", "Concept preset at 1064 nm; this wavelength is outside the visible slider range.",
+                              1064.0, 200, 0, 0.0, 0, 0);
+    presetGrid->addWidget(m_presetHeNe, 0, 0);
+    presetGrid->addWidget(m_presetSodium, 0, 1);
+    presetGrid->addWidget(m_presetWhite, 1, 0);
+    presetGrid->addWidget(m_presetMeasureLambda, 1, 1);
+    presetGrid->addWidget(m_presetMeasureTravel, 2, 0);
+    presetGrid->addWidget(m_presetLigo, 2, 1);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new MichelsonCanvas;
     m_canvas->setObjectName("michelsonCanvas");
-    connect(m_dxSlider, &QSlider::valueChanged, this, [this](int value) {
-        setMirrorDisplacement(value / 10000.0);
+    connect(m_dxSlider, &QSlider::valueChanged, this, [this](int coarseNm) {
+        setMirrorDisplacement((coarseNm + m_dxFineSlider->value() / 10.0) / 1000.0);
+    });
+    connect(m_dxFineSlider, &QSlider::valueChanged, this, [this](int fineTenthsNm) {
+        setMirrorDisplacement((m_dxSlider->value() + fineTenthsNm / 10.0) / 1000.0);
     });
     connect(m_dx, &UnitField::edited, this, [this] {
         bool ok = false;
         const double displacement = m_dx->value(&ok);
-        if (!ok) return;
-        QSignalBlocker blocker(m_dxSlider);
-        m_dxSlider->setValue(static_cast<int>(std::lround(displacement * 10000.0)));
+        if (!ok) { apply(false); return; }
+        if (std::fabs(displacement) <= MichelsonCanvas::kMaxInteractiveTravelUm) {
+            syncMirrorSliders(displacement);
+            recordMirrorTravel(displacement);
+        }
+        apply(false);
     });
-    connect(m_fringeCount, &UnitField::edited, this, [this] { apply(false); });
-    connect(m_viewAngle, &UnitField::edited, this, [this] { apply(false); });
     connect(m_canvas, &MichelsonCanvas::mirrorDisplacementChanged, this, &MichelsonPage::setMirrorDisplacement);
-
-    const auto updateModeControls = [this, sliderLimit] {
+    connect(m_lambdaSlider, &QSlider::valueChanged, this, [this](int tenthsNm) {
+        if (m_syncing) return;
+        m_lambda->setValue(tenthsNm / 10.0, 1);
+        resetFringeCounter(m_dx->value());
+        apply(false);
+    });
+    connect(m_lambda, &UnitField::edited, this, [this] {
+        bool ok = false;
+        const double wavelength = m_lambda->value(&ok);
+        if (!ok || !(wavelength > 0.0)) { apply(false); return; }
+        syncWavelengthSlider(wavelength);
+        resetFringeCounter(m_dx->value());
+        apply(false);
+    });
+    const auto updateModeControls = [this] {
         const bool wavelengthMode = m_tabs->current() == 2;
         const int target = m_solveFor->currentData().toInt();
-        {
-            QSignalBlocker blocker(m_dxSlider);
-            m_dxSlider->setRange(wavelengthMode ? 0 : -sliderLimit, sliderLimit);
-            if (wavelengthMode && m_dxSlider->value() < 0) {
-                m_dxSlider->setValue(0);
-                m_dx->setValue(0.0, 4);
-            }
-        }
-        m_dx->setShowPlus(!wavelengthMode);
-        bool displacementOk = false;
-        const double displacement = m_dx->value(&displacementOk);
-        if (displacementOk) m_dx->setValue(displacement, 4);
+        m_dx->setShowPlus(true);
         m_solveFor->parentWidget()->setVisible(wavelengthMode);
         m_fringeCount->parentWidget()->setVisible(wavelengthMode);
+        m_counterReadout->setVisible(wavelengthMode);
+        m_measureLambda->setVisible(!wavelengthMode);
         m_viewAngle->parentWidget()->setVisible(wavelengthMode);
-        for (QWidget* legacyRow : {m_source->parentWidget(), m_medium->parentWidget(), m_nSlider->parentWidget(),
-                                   m_reference->parentWidget(), m_balance->parentWidget()})
+        for (QWidget* legacyRow : {m_medium->parentWidget(), m_nSlider->parentWidget(), m_reference->parentWidget()})
             legacyRow->setVisible(!wavelengthMode);
+        // Controls remain live during a solve: the counter measures movement from the preset reference.
         m_lambda->setEnabled(!wavelengthMode || target != 0);
-        m_dx->setEnabled(!wavelengthMode || target != 2);
-        m_dxSlider->setEnabled(!wavelengthMode || target != 2);
-        m_fringeCount->setEnabled(!wavelengthMode || target != 1);
-        if (!wavelengthMode) {
-            bool lambdaOk = false;
-            const double lambda = m_lambda->value(&lambdaOk);
-            bool presetMatch = false;
-            if (lambdaOk) {
-                for (int i = 0; i < m_source->count() - 1; ++i) {
-                    if (std::fabs(m_source->itemData(i).toDouble() - lambda) < 1e-6) {
-                        m_source->setCurrentIndex(i);
-                        presetMatch = true;
-                        break;
-                    }
-                }
-            }
-            if (!presetMatch) m_source->setCurrentIndex(m_source->count() - 1);
-        }
-        m_canvas->setMirrorMovable(!wavelengthMode || target != 2);
-        m_dxSlider->setAccessibleName(wavelengthMode ? "M1 mirror displacement d in micrometres"
-                                                    : "M2 mirror travel in micrometres");
-        m_dxSlider->setToolTip(wavelengthMode ? "Move M1 to change d and the central fringe count."
-                                             : "Drag the amber M2 mirror left or right along its arm.");
+        m_lambdaSlider->setEnabled((!wavelengthMode || target != 0) &&
+                                   m_lambda->value() >= 400.0 && m_lambda->value() <= 700.0);
+        m_dx->setEnabled(true);
+        m_dxSlider->setEnabled(true);
+        m_dxFineSlider->setEnabled(true);
+        m_fringeCount->setEnabled(true);
+        m_balanceSlider->setEnabled(true);
+        m_canvas->setMirrorMovable(true);
+        syncWavelengthSlider(m_lambda->value());
+        updateCounterReadout();
+        m_dxSlider->setAccessibleName("Coarse signed mirror position in nanometres");
+        m_dxSlider->setToolTip(wavelengthMode
+            ? "Coarse M1 position: −5,000 to +5,000 nm; arrows 10 nm, Shift+arrows 100 nm. The counter accumulates absolute travel from the preset start."
+            : "Coarse M2 position: −5,000 to +5,000 nm; arrows 10 nm, Shift+arrows 100 nm.");
+        m_dxFineSlider->setAccessibleName(wavelengthMode ? "Fine signed M1 trim in tenths of a nanometre"
+                                                        : "Fine signed M2 trim in tenths of a nanometre");
     };
     connect(m_tabs, &ModeTabs::currentChanged, this, [this, updateModeControls](int) {
         updateModeControls();
@@ -557,26 +640,6 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         apply(false);
     });
     updateModeControls();
-
-    // Source preset: choosing a preset sets the wavelength; editing the wavelength manually switches to "Custom".
-    connect(m_source, &QComboBox::activated, this, [this] {
-        const double w = m_source->currentData().toDouble();
-        if (w > 0) {
-            m_lambda->setValue(w, 1);
-            apply(false);
-        }
-    });
-    connect(m_lambda, &UnitField::edited, this, [this] {
-        bool ok = false;
-        const double v = m_lambda->value(&ok);
-        if (!ok) return;
-        bool matches = false;
-        for (int i = 0; i < m_source->count() - 1; ++i) {
-            if (std::fabs(m_source->itemData(i).toDouble() - v) < 1e-9) { matches = true; break; }
-        }
-        if (!matches) m_source->setCurrentIndex(m_source->count() - 1);  // "Custom"
-        apply(false);
-    });
 
     // Index slider: moving it sets n and re-applies; choosing a medium preset updates the slider.
     connect(m_nSlider, &QSlider::valueChanged, this, [this](int) {
@@ -592,24 +655,22 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         apply(false);
     });
 
-    // Item 13-15 real-time connections for new parameters
-    connect(m_coherenceLength, &UnitField::edited, this, [this] { apply(false); });
+    // The UnitFields recalculate through addField's shared connection; mirror tilt is a page-owned slider.
     connect(m_tiltSlider, &QSlider::valueChanged, this, [this] { debounceApply(); });
-    connect(m_plateThickness, &UnitField::edited, this, [this] { apply(false); });
-    connect(m_plateIndex, &UnitField::edited, this, [this] { apply(false); });
 
-    build("Optical bench / detector fringes", m_canvas, "Detector intensity vs mirror displacement", "Drag movable M1 or use its slider. ΔOPD = 2d cos θ; λ = 2d/N.");
+    build("Michelson bench · schematic / not to scale", m_canvas, "Normalized intensity vs mirror displacement",
+          "Equal-path reference: Δ = 2d cos θ (Δ = 2d on axis), φ = 2πΔ/λ. Coarse position ±5,000 nm plus ±100 nm fine trim gives a ±5.1 µm stage. Preset starts track accumulated travel; enter counted N for wavelength or travel solving.",
+          330, 330, true);
     useNativeResultCards();
     auto* michelsonHelpBtn = helpButton(this, "How to use — Michelson Interferometer",
-        "<h3>Michelson Interferometer — laser wavelength</h3>"
-        "<p>Coherent light from S is divided at the beam splitter BS. The compensating plate CP matches the glass path through BS.</p>"
-        "<p>The reflected arms form the virtual images M1′ and M2, separated by d, and the virtual sources S1 and S2, separated by 2d.</p>"
-        "<p><b>Move M1:</b> drag the amber mirror vertically or change d with the slider. Increasing d expands the circular fringe pattern, and decreasing d contracts it. At d = 0 the center is dark.</p>"
-        "<p><b>Wavelength:</b> count N central fringes while M1 moves by d, then solve λ = 2d/N. The mode also solves N or d when λ is known.</p>"
-        "<p><b>Total path difference:</b> Δ = 2d cos θ + λ/2. Bright (constructive) fringes satisfy Δ = 2d cos θ + λ/2 = mλ, and dark (destructive) fringes satisfy Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ, for m = 0, 1, 2, …</p>"
-        "<p>Moving M1 by λ/4 changes the round-trip path difference by λ/2.</p>"
-        "<p><b>Displacement vs path difference:</b> in the Shift and Fringes tabs the mirror travel Δx moves once, but the light travels its arm twice, so the round-trip path change is ΔOPD = 2nΔx. Filling the arm with a medium of index n multiplies the fringe shift by n for the same travel: water (n = 1.333) shifts a third more fringes than air.</p>"
-        "<p>The Displacement and Fringes tabs retain the existing medium, visibility, coherence and actuator demonstrations.</p>");
+        "<h3>Michelson Interferometer · equal-path reference</h3>"
+        "<p>Coherent light from S is split at BS. The canvas is schematic, not to scale; decorative arm lengths do not enter the calculation.</p>"
+        "<p><b>Position and path:</b> d is signed physical mirror position relative to the equal-path reference; Δ is optical path difference. In air, Δ=2d cos θ and φ=2πΔ/λ (on axis, Δ=2d and φ=4πd/λ). The separate arm-medium view uses ΔOPD=2nΔx plus any modeled plate term.</p>"
+        "<p><b>Intensity and splitter:</b> ideal normalized fringes follow I/Imax=cos²(φ/2)=cos²(πΔ/λ), independent of splitter balance. A reflected power fraction r gives peak brightness Ipeak=4r(1−r)I₀. For finite arm-overlap visibility V, I/Imax=(1+V cos φ)/(1+V).</p>"
+        "<p><b>Fringes:</b> bright when Δ=mλ and dark when Δ=(m+½)λ. One full cycle takes λ/2 mirror travel in air; bright-to-dark takes λ/4.</p>"
+        "<p><b>Measure λ, N or travel:</b> choose a Measure λ or Measure travel preset to establish a starting position. The travel readout accumulates absolute motion from that start, including reversals. Enter the counted cycle total N; at view angle θ, λ=2s cos θ/N, N=2s cos θ/λ, or s=Nλ/(2 cos θ). Recovering λ requires one-way travel from a zero reference and N&gt;0.</p>"
+        "<p><b>Controls:</b> wavelength slider 400.0–700.0 nm in 0.1 nm steps; type a value or use a preset outside that range. Coarse mirror position is ±5,000 nm, with a ±100 nm fine trim in 0.1 nm steps (combined stage range ±5.1 µm). The source presets include He–Ne, sodium, white light and a 1064 nm LIGO concept.</p>"
+        "<p><b>Coherence:</b> Lc=0 means infinite coherence. For finite Lc, the model has a hard cutoff: when |Δ|≥Lc, normalized intensity is fixed at 50% and the status reports Low coherence. No gradual envelope or source spectrum is modeled.</p>");
     m_diagram->addHeaderWidget(michelsonHelpBtn);
     reset();
 }
@@ -620,7 +681,8 @@ MichelsonInput MichelsonPage::currentInput() const {
     input.lambdaNm = m_lambda->value();
     input.displacementUm = m_dx->value();
     input.n = n;
-    input.visibility = m_balance->currentData().toDouble();
+    input.visibility = 1.0;
+    input.beamSplitterRatio = m_balanceSlider->value() / 100.0;
     input.fringes = m_tabs->current() == 1;
     input.piezo = m_reference->currentData().toDouble() > 0.5;
     input.coherenceLengthUm = m_coherenceLength->value();
@@ -632,6 +694,9 @@ MichelsonInput MichelsonPage::currentInput() const {
     input.solveFor = m_solveFor->currentData().toInt();
     input.viewAngleDeg = m_viewAngle->value();
     input.fringeZoom = m_fringeZoom->isChecked();
+    input.measurementStartUm = m_measurementStartUm;
+    input.accumulatedTravelUm = m_accumulatedTravelUm;
+    input.measurementReversed = m_measurementReversed;
     input.sigmaLambdaNm = m_sigmaLambda->value();
     input.sigmaDisplacementUm = m_sigmaDx->value();
     input.sigmaIndex = m_sigmaN->value();
@@ -643,27 +708,141 @@ ModelReport MichelsonPage::compute(const ReportContext& ctx) {
     return WE::michelson(currentInput(), ctx);
 }
 
+void MichelsonPage::syncMirrorSliders(double displacementUm) {
+    const double totalNm = displacementUm * 1000.0;
+    const int coarseNm = std::clamp(static_cast<int>(std::lround(totalNm)), -5000, 5000);
+    const double fineNm = std::clamp(totalNm - coarseNm, -100.0, 100.0);
+    const int fineTenthsNm = static_cast<int>(std::lround(fineNm * 10.0));
+    const QSignalBlocker coarseBlocker(m_dxSlider);
+    const QSignalBlocker fineBlocker(m_dxFineSlider);
+    m_dxSlider->setValue(coarseNm);
+    m_dxFineSlider->setValue(fineTenthsNm);
+}
+
+void MichelsonPage::setMirrorComponents(int coarseNanometres, int fineTenthsNanometre) {
+    const int coarse = std::clamp(coarseNanometres, -5000, 5000);
+    const int fine = std::clamp(fineTenthsNanometre, -1000, 1000);
+    const double positionUm = (coarse + fine / 10.0) / 1000.0;
+    if (!m_syncing) recordMirrorTravel(positionUm);
+    m_dx->setValue(positionUm, 4);
+    syncMirrorSliders(positionUm);
+}
+
+void MichelsonPage::recordMirrorTravel(double displacementUm) {
+    if (!std::isfinite(displacementUm)) return;
+    if (m_syncing) {
+        m_lastMirrorPositionUm = displacementUm;
+        return;
+    }
+    const double deltaUm = displacementUm - m_lastMirrorPositionUm;
+    if (std::fabs(deltaUm) < 1e-12) return;
+    const int direction = deltaUm > 0.0 ? 1 : -1;
+    if (m_lastTravelDirection != 0 && direction != m_lastTravelDirection)
+        m_measurementReversed = true;
+    m_lastTravelDirection = direction;
+    m_accumulatedTravelUm += std::fabs(deltaUm);
+    m_lastMirrorPositionUm = displacementUm;
+    updateCounterReadout();
+}
+
+void MichelsonPage::resetFringeCounter(double referencePositionUm) {
+    m_measurementStartUm = referencePositionUm;
+    m_accumulatedTravelUm = 0.0;
+    m_lastMirrorPositionUm = referencePositionUm;
+    m_lastTravelDirection = 0;
+    m_measurementReversed = false;
+    m_fringeCount->setValue(0.0, 4);
+    updateCounterReadout();
+}
+
+void MichelsonPage::updateCounterReadout() {
+    if (!m_counterReadout) return;
+    auto& language = LanguageManager::instance();
+    const QString pattern = m_measurementReversed
+        ? language.text(QStringLiteral("Accumulated travel s = %1 µm from preset start d₀ = %2 µm · reversal counted; λ recovery paused"))
+        : language.text(QStringLiteral("Accumulated travel s = %1 µm from preset start d₀ = %2 µm · one-way so far"));
+    const QString readout = pattern.arg(m_accumulatedTravelUm, 0, 'f', 4)
+                                  .arg(m_measurementStartUm, 0, 'f', 4);
+    m_counterReadout->setText(readout);
+    m_counterReadout->setAccessibleName(readout);
+}
+
+void MichelsonPage::syncWavelengthSlider(double wavelengthNm) {
+    const bool inSliderRange = std::isfinite(wavelengthNm) && wavelengthNm >= 400.0 && wavelengthNm <= 700.0;
+    const bool wavelengthUnknown = m_tabs && m_tabs->current() == 2 && m_solveFor &&
+                                   m_solveFor->currentData().toInt() == 0;
+    if (inSliderRange) {
+        const QSignalBlocker blocker(m_lambdaSlider);
+        m_lambdaSlider->setValue(static_cast<int>(std::lround(wavelengthNm * 10.0)));
+    }
+    m_lambda->setEnabled(!wavelengthUnknown);
+    m_lambdaSlider->setEnabled(inSliderRange && !wavelengthUnknown);
+}
+
+void MichelsonPage::updateSplitterReadout() {
+    if (!m_balanceReadout || !m_balanceSlider) return;
+    const double reflected = m_balanceSlider->value() / 100.0;
+    const double transmitted = 1.0 - reflected;
+    const double peak = 4.0 * reflected * transmitted;
+    const QString pattern = LanguageManager::instance().text(
+        QStringLiteral("%1:%2 · peak brightness %3 I₀ · normalized plot unchanged"));
+    const QString readout = pattern.arg(reflected * 100.0, 0, 'f', 0)
+                                  .arg(transmitted * 100.0, 0, 'f', 0)
+                                  .arg(peak, 0, 'f', 4);
+    m_balanceReadout->setText(readout);
+    m_balanceReadout->setAccessibleName(readout);
+}
+
+void MichelsonPage::setScenarioPreset(double wavelengthNm, int coarseNanometres, int fineTenthsNanometre,
+                                      double coherenceLengthUm, int modeIndex, int solveFor) {
+    m_syncing = true;
+    m_lambda->setValue(wavelengthNm, 1);
+    m_coherenceLength->setValue(coherenceLengthUm, 1);
+    m_viewAngle->setValue(0.0, 1);
+    m_medium->setCurrentIndex(0);
+    {
+        const QSignalBlocker indexBlocker(m_nSlider);
+        m_nSlider->setValue(1000);
+    }
+    m_reference->setCurrentIndex(0);
+    setMirrorComponents(coarseNanometres, fineTenthsNanometre);
+    const double positionUm = (std::clamp(coarseNanometres, -5000, 5000) +
+                               std::clamp(fineTenthsNanometre, -1000, 1000) / 10.0) / 1000.0;
+    resetFringeCounter(positionUm);
+    m_fringeCount->setValue(0.0, 4);
+    m_solveFor->setCurrentIndex(solveFor);
+    m_tabs->setCurrent(modeIndex);
+    m_syncing = false;
+    syncWavelengthSlider(wavelengthNm);
+    updateSplitterReadout();
+    apply(false);
+}
+
 void MichelsonPage::setMirrorDisplacement(double displacementUm) {
-    const bool wavelengthMode = m_tabs->current() == 2;
-    const double minimum = wavelengthMode ? 0.0 : -MichelsonCanvas::kMaxInteractiveTravelUm;
-    const double travel = std::clamp(displacementUm, minimum, MichelsonCanvas::kMaxInteractiveTravelUm);
-    m_dx->setValue(travel, 4);
-    QSignalBlocker blocker(m_dxSlider);
-    m_dxSlider->setValue(static_cast<int>(std::lround(travel * 10000.0)));
+    const double position = std::clamp(displacementUm, -MichelsonCanvas::kMaxInteractiveTravelUm,
+                                       MichelsonCanvas::kMaxInteractiveTravelUm);
+    recordMirrorTravel(position);
+    m_dx->setValue(position, 4);
+    syncMirrorSliders(position);
     debounceApply();
 }
 
 void MichelsonPage::updateCanvas() {
     const MichelsonInput input = currentInput();
-    const MichelsonDisplayData display = WE::michelsonDisplayData(input);
+    // The circular view is sampled from the same physics data used by the reports and graph.
+    const MichelsonDisplayData display = WE::michelsonDisplayData(input, kMichelsonFieldResolution);
     m_canvas->setDisplayData(display);
+    syncMirrorSliders(display.displacementUm);
     if (input.wavelengthMode) {
-        if (input.solveFor == 0) m_lambda->setValue(display.wavelengthNm, 2);
-        else if (input.solveFor == 1) m_fringeCount->setValue(display.fringeCount, 4);
-        else if (input.solveFor == 2) m_dx->setValue(display.displacementUm, 4);
-        QSignalBlocker blocker(m_dxSlider);
-        m_dxSlider->setValue(static_cast<int>(std::lround(display.displacementUm * 10000.0)));
+        if (input.solveFor == 0) {
+            m_lambda->setValue(display.wavelengthNm, 1);
+            syncWavelengthSlider(display.wavelengthNm);
+        } else if (input.solveFor == 1) {
+            m_fringeCount->setValue(display.fringeCount, 4);
+        }
     }
+    updateCounterReadout();
+    updateSplitterReadout();
     const bool wavelengthMode = input.wavelengthMode;
     const bool fringes = input.fringes;
     const bool piezo = input.piezo;
@@ -671,45 +850,50 @@ void MichelsonPage::updateCanvas() {
         retitle("Michelson setup / virtual images M1′ and M2", "Central intensity and fringes vs M1 displacement d");
     } else {
         retitle(fringes ? (piezo ? "Optical bench / piezo scan of M2" : "Optical bench / fringe pattern") : "Optical bench / detector fringes",
-                fringes ? "Intensity across a ±2 µm M2 sweep" : "Detector intensity vs M2 displacement");
+                fringes ? "Intensity across a ±5 µm M2 sweep" : "Detector intensity vs M2 displacement");
     }
 }
 void MichelsonPage::resetFields() {
+    m_syncing = true;
     for (UnitField* sigma : {m_sigmaLambda, m_sigmaDx, m_sigmaN, m_sigmaFringeCount})
         sigma->setValue(0.0, 4);
-    m_lambda->setValue(632.8, 2);
-    // Select the source preset matching the default wavelength (He-Ne · 632.8 nm).
-    for (int i = 0; i < m_source->count() - 1; ++i) {
-        if (std::fabs(m_source->itemData(i).toDouble() - 632.8) < 1e-9) {
-            m_source->setCurrentIndex(i);
-            break;
-        }
-    }
+    m_lambda->setValue(632.8, 1);
     m_dx->setValue(0.75, 4);
-    m_fringeCount->setValue(2.3704, 4);
-    m_viewAngle->setValue(0.0, 2);
+    m_fringeCount->setValue(0.0, 4);
+    m_viewAngle->setValue(0.0, 1);
     m_solveFor->setCurrentIndex(0);
-    m_medium->setCurrentIndex(0);                                    // Air · n = 1.0000
-    QSignalBlocker blockerN(m_nSlider);
-    m_nSlider->setValue(1000);                                       // n = 1.000
+    m_medium->setCurrentIndex(0);
+    {
+        const QSignalBlocker blockerN(m_nSlider);
+        m_nSlider->setValue(1000);
+    }
     m_reference->setCurrentIndex(0);
-    m_balance->setCurrentIndex(0);
+    {
+        const QSignalBlocker blockerBalance(m_balanceSlider);
+        m_balanceSlider->setValue(50);
+    }
     m_tabs->setCurrent(0);
     { const QSignalBlocker blockZoom(m_fringeZoom); m_fringeZoom->setChecked(false); }
-    QSignalBlocker blockerDx(m_dxSlider);
-    m_dxSlider->setValue(7500);
-    // Items 13-15: reset new parameters to defaults
-    QSignalBlocker blockerTilt(m_tiltSlider);
-    m_tiltSlider->setValue(0);
-    m_coherenceLength->setValue(0.0, 2);
+    m_coherenceLength->setValue(0.0, 1);
     m_plateThickness->setValue(0.0, 2);
     m_plateIndex->setValue(1.5, 4);
+    {
+        const QSignalBlocker blockerTilt(m_tiltSlider);
+        m_tiltSlider->setValue(0);
+    }
+    syncMirrorSliders(0.75);
+    m_syncing = false;
+    resetFringeCounter(0.0);
+    recordMirrorTravel(0.75); // default display position is 0.75 µm from the equal-path reference
+    syncWavelengthSlider(632.8);
+    updateSplitterReadout();
 }
 QString MichelsonPage::runDescription() const {
     const auto& language = LanguageManager::instance();
     if (m_tabs->current() == 2)
-        return QString("M1 d %1 µm · N %2 · %3 %4").arg(m_dx->text(), m_fringeCount->text(),
-                                                       language.text("solve"), m_solveFor->currentText());
+        return QString("M1 travel s %1 µm · N %2 · %3 %4")
+            .arg(QString::number(m_accumulatedTravelUm, 'f', 4), m_fringeCount->text(),
+                 language.text("solve"), m_solveFor->currentText());
     return QString("M2 Δx %1 µm · λ %2 nm · %3").arg(m_dx->text(), m_lambda->text(),
                                                      language.text(m_tabs->current() == 1 ? "fringes" : "displacement"));
 }

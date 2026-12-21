@@ -207,14 +207,26 @@ int main(int argc, char** argv) {
         const QString sliderFocus = ruleBlock(QStringLiteral("QSlider:focus"));
         const QString checkboxFocus = ruleBlock(QStringLiteral("QCheckBox:focus"));
         const QString checkboxIndicatorFocus = ruleBlock(QStringLiteral("QCheckBox:focus::indicator"));
+        const QString checkboxIndicator = ruleBlock(QStringLiteral("QCheckBox::indicator:checked"));
         const QString dropdownCaret = ruleBlock(QStringLiteral("QComboBox::down-arrow"));
         const QString segmentedShell = ruleBlock(QStringLiteral("QWidget[segmentedControl=\"true\"]"));
         const QString segmentedActive = ruleBlock(QStringLiteral("QPushButton#modeTab:checked"));
-        check(sliderGroove.contains(QStringLiteral("border: none;")) &&
+        const QString baseWidget = ruleBlock(QStringLiteral("QWidget"));
+        const QString controlsPanel = ruleBlock(QStringLiteral("QFrame#panel"));
+        const QString statusBar = ruleBlock(QStringLiteral("QStatusBar"));
+        const QString actionFooter = ruleBlock(QStringLiteral("QFrame#experimentActionFooter"));
+        const QString sidebar = ruleBlock(QStringLiteral("QFrame#sidebar"));
+        const QString activeNavigation = ruleBlock(QStringLiteral("QPushButton#navItem:checked"));
+        const QString primaryButton = ruleBlock(QStringLiteral("QPushButton#primary"));
+        const QString primaryButtonHover = ruleBlock(QStringLiteral("QPushButton#primary:hover"));
+        const QString primaryButtonPressed = ruleBlock(QStringLiteral("QPushButton#primary:pressed"));
+        check(sliderGroove.contains(QStringLiteral("height: 2px;")) &&
+                  sliderGroove.contains(QStringLiteral("border: none;")) &&
                   sliderGroove.contains(QStringLiteral("border-radius: 999px;")) &&
                   sliderFill.contains(QStringLiteral("border: none;")) &&
                   sliderFill.contains(QStringLiteral("border-radius: 999px;")) &&
-                  sliderThumb.contains(QStringLiteral("border-radius: 9px;")) &&
+                  sliderThumb.contains(QStringLiteral("width: 12px;")) &&
+                  sliderThumb.contains(QStringLiteral("border-radius: 6px;")) &&
                   scrollHandle.contains(QStringLiteral("border: none;")) &&
                   scrollHandle.contains(QStringLiteral("border-radius: 999px;")),
               "slider tracks and scroll handles are rounded and the thumb is circular");
@@ -222,11 +234,26 @@ int main(int argc, char** argv) {
                   checkboxFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxIndicatorFocus.contains(QStringLiteral("border: 2px solid")),
               "keyboard focus stays on the slider thumb and checkbox indicator, not the whole row");
+        check(checkboxIndicator.contains(resolved.accentPrimary.name()) &&
+                  checkboxIndicator.contains(QStringLiteral("url(:/icons/check.svg)")),
+              "true on/off choices retain a visible, theme-colored checkbox indicator");
         check(dropdownCaret.contains(QStringLiteral("image: none;")) &&
                   dropdownCaret.contains(QStringLiteral("border-top: 5px solid")) &&
-                  segmentedShell.contains(QStringLiteral("border-radius: 8px;")) &&
+                  segmentedShell.contains(QStringLiteral("border-radius: 10px;")) &&
                   segmentedActive.contains(resolved.accentPrimary.name()),
               "dropdown carets are triangular and mode tabs use a themed segmented selector");
+        check(baseWidget.contains(QStringLiteral("font-size: 13px;")) &&
+                  !sheet.contains(QStringLiteral("font-size: 9px;")) &&
+                  controlsPanel.contains(QStringLiteral("border-radius: 14px;")) &&
+                  controlsPanel.contains(resolved.borderCard.name()) &&
+                  sidebar.contains(QStringLiteral("border: none;")) &&
+                  statusBar.contains(QStringLiteral("border: none;")) &&
+                  actionFooter.contains(QStringLiteral("border: none;")) &&
+                  activeNavigation.contains(resolved.primaryText.name()) &&
+                  primaryButton.contains(resolved.primaryOnAccent.name()) &&
+                  primaryButtonHover.contains(resolved.primaryOnAccentHover.name()) &&
+                  primaryButtonPressed.contains(resolved.primaryOnAccentPressed.name()),
+              "the shared layout uses readable type, palette-aware cards/navigation, and no shell separators");
         const QString confirmBar = ruleBlock(QStringLiteral("QFrame#confirmBar"));
         check(confirmBar.contains(QStringLiteral("border: none;")) &&
                   confirmBar.contains(QStringLiteral("border-radius: 999px;")) &&
@@ -237,8 +264,9 @@ int main(int argc, char** argv) {
         const QPalette palette = app.palette();
         check(palette.color(QPalette::Window).isValid() && palette.color(QPalette::WindowText).isValid() &&
                   palette.color(QPalette::Base).isValid() && palette.color(QPalette::Text).isValid() &&
-                  palette.color(QPalette::Highlight).isValid(),
-              "the palette the window receives carries real colours, not invalid ones");
+                  palette.color(QPalette::Highlight).isValid() &&
+                  palette.color(QPalette::HighlightedText) == resolved.primaryOnAccent,
+              "the palette the window receives carries real colours and legible selected text");
         for (const QString& id : {QStringLiteral("solarized-dark"), QStringLiteral("solarized-light")}) {
             ThemeManager::instance().apply(app, id);
             const Theme solarized = ThemeManager::instance().theme();
@@ -247,6 +275,9 @@ int main(int argc, char** argv) {
                   app.styleSheet().contains(solarized.text.name()),
                   id + ": the adjusted body ink reaches the Qt palette and stylesheet");
         }
+        ThemeManager::instance().apply(app, QStringLiteral("gruvbox-light"));
+        check(app.styleSheet().contains(QStringLiteral("url(:/icons/check-light.svg)")),
+              "light palettes use a light checkbox tick on their darker accent fill");
         ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
     }
 
@@ -290,6 +321,20 @@ int main(int argc, char** argv) {
         for (const BundledTheme& palette : palettesForContrast) {
             const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
             const Theme loaded = Theme::forId(palette.id);
+            const QColor checkboxMark = palette.dark ? QColor(QStringLiteral("#282828")) : QColor(Qt::white);
+            check(contrastRatio(checkboxMark, colour("accentPrimary")) >= 3.0,
+                  QString("%1: the checked-checkbox glyph reaches the 3:1 non-text contrast floor (got %2)")
+                      .arg(palette.id).arg(contrastRatio(checkboxMark, colour("accentPrimary")), 0, 'f', 2));
+            const QColor accentTint = colour("accentPrimaryTint");
+            const QList<QColor> primaryTextSurfaces{
+                colour("bg"), colour("bgPage"), colour("card"), colour("sidebar"), colour("surface"),
+                colour("surfaceHover"), colour("input"), composite(accentTint, colour("sidebar")),
+                composite(accentTint, colour("surface")), composite(accentTint, colour("surfaceHover")),
+                composite(accentTint, colour("bg"))};
+            for (const QColor& surface : primaryTextSurfaces)
+                check(contrastRatio(loaded.primaryText, surface) >= 4.5,
+                      QString("%1: primary accent ink on its page, control and tinted surfaces reaches 4.5:1 (got %2)")
+                          .arg(palette.id).arg(contrastRatio(loaded.primaryText, surface), 0, 'f', 2));
             const bool isSolarized = palette.id == QLatin1String("solarized-dark") ||
                                      palette.id == QLatin1String("solarized-light");
             check(isSolarized ? loaded.text != colour("text") : loaded.text == colour("text"),
@@ -377,9 +422,12 @@ int main(int argc, char** argv) {
             {"formula list names", "yellowText", "card", 4.5},
             {"formula list metadata", "aquaText", "card", 4.5},
             {"Markdown formulas", "aquaText", "input", 4.5},
-            {"links", "primaryText", "card", 4.5},
-            {"links", "primaryText", "bg", 4.5},
+            {"links and active navigation", "primaryText", "card", 4.5},
+            {"links and active navigation", "primaryText", "bg", 4.5},
             {"Markdown title text", "primaryText", "input", 4.5},
+            {"primary button text", "primaryOnAccent", "accentPrimary", 4.5},
+            {"primary button hover text", "primaryOnAccentHover", "accentPrimaryHover", 4.5},
+            {"primary button pressed text", "primaryOnAccentPressed", "accentPrimaryPressed", 4.5},
             {"field placeholders", "placeholderText", "input", 4.5},
             {"field placeholders", "placeholderText", "card", 4.5},
             // Glyphs: the run-status dots and the error line.
@@ -419,7 +467,9 @@ int main(int argc, char** argv) {
             {"canvasText", "muted"}, {"canvasTick", "dim"}, {"pageDim", "dim"}, {"errorText", "error"},
             {"amberText", "accentAmber"}, {"amberTextHover", "accentAmberHover"},
             {"limeText", "lime"}, {"yellowText", "yellow"}, {"aquaText", "aqua"},
-            {"mutedText", "muted"}, {"primaryText", "accentPrimary"}, {"placeholderText", "placeholder"},
+            {"mutedText", "muted"}, {"primaryText", "accentPrimary"},
+            {"primaryOnAccent", "bg"}, {"primaryOnAccentHover", "bg"},
+            {"primaryOnAccentPressed", "bg"}, {"placeholderText", "placeholder"},
             {"okDotText", "okDot"}, {"badDotText", "badDot"},
             {"canvasAmber", "amber"}, {"canvasSage", "sage"}, {"canvasLime", "lime"}, {"canvasBlue", "blue"},
             {"canvasGrid", "grid"},
@@ -472,7 +522,11 @@ int main(int argc, char** argv) {
             put("amberTextHover", loaded.amberTextHover);
             put("limeText", loaded.limeText);       put("yellowText", loaded.yellowText);
             put("aquaText", loaded.aquaText);       put("mutedText", loaded.mutedText);
-            put("primaryText", loaded.primaryText); put("placeholderText", loaded.placeholderText);
+            put("primaryText", loaded.primaryText);
+            put("primaryOnAccent", loaded.primaryOnAccent);
+            put("primaryOnAccentHover", loaded.primaryOnAccentHover);
+            put("primaryOnAccentPressed", loaded.primaryOnAccentPressed);
+            put("placeholderText", loaded.placeholderText);
             put("okDotText", loaded.okDotText);     put("badDotText", loaded.badDotText);
             put("diagramRed", loaded.diagramRed);   put("diagramGreen", loaded.diagramGreen);
             put("diagramYellow", loaded.diagramYellow); put("diagramOrange", loaded.diagramOrange);

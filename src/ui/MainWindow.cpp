@@ -117,10 +117,10 @@ protected:
 
         QFont f(ThemeManager::uiFont());
         f.setFamilies(ThemeManager::uiFontFamilies());
-        f.setPixelSize(qRound(12 * ThemeManager::uiScaleFactor()));
+        f.setPixelSize(qRound(13 * ThemeManager::uiScaleFactor()));
         f.setWeight(isChecked() ? QFont::Medium : QFont::Normal);
         p.setFont(f);
-        p.setPen(isChecked() ? t.amberText : t.text);
+        p.setPen(isChecked() ? t.primaryText : t.mutedText);
         const int textLeft = left + iconSize + qRound(12 * scale);
         const int edge = qRound(8 * scale);
         const QRect textRect(rtl ? edge : textLeft, 0, width() - textLeft - edge, height());
@@ -132,8 +132,8 @@ private:
     void refreshPixmaps() {
         const Theme& t = ThemeManager::instance().theme();
         const int iconSize = qRound(18 * ThemeManager::uiScaleFactor());
-        m_off = Icons::pixmap(m_icon, t.text, iconSize);
-        m_on = Icons::pixmap(m_icon, t.amberText, iconSize);
+        m_off = Icons::pixmap(m_icon, t.mutedText, iconSize);
+        m_on = Icons::pixmap(m_icon, t.primaryText, iconSize);
     }
     QString m_title, m_icon;
     QPixmap m_off, m_on;
@@ -147,7 +147,9 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     : QMainWindow(parent), m_ctx(ctx) {
     const auto applyWindowIcon = [this] {
         const Theme& t = ThemeManager::instance().theme();
-        setWindowIcon(Icons::get("scan-line", t.amber, t.amber, 64));     // taskbar / alt-tab icon
+        const QIcon icon = Icons::get("aperture", t.accentPrimary, t.primaryText, 64);
+        qApp->setWindowIcon(icon);
+        setWindowIcon(icon);     // taskbar / alt-tab icon
     };
     applyWindowIcon();
 
@@ -156,7 +158,10 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_expandedMinimumWidth = minimumWidth();
     form.brandMeta->setText(QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)));
     form.navigationScroll->viewport()->setObjectName("navigationViewport");
-    form.brandIconLabel->setPixmap(Icons::pixmap("scan-line", ThemeManager::instance().theme().amber, 22));
+    form.brandIconLabel->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
+    form.brandIconLabel->setPixmap(Icons::pixmap("aperture", ThemeManager::instance().theme().primaryText,
+                                                  ThemeManager::scaled(20)));
+    form.brandIconLabel->setAccessibleName(QStringLiteral("PHY104 Optical Assistant"));
     m_sidebarCollapsed = preferences().value(QStringLiteral("ui/sidebarCollapsed"), false).toBool();
     m_sidebarToggle = new QToolButton(form.sidebarBrand);
     m_sidebarToggle->setObjectName(QStringLiteral("sidebarToggle"));
@@ -198,13 +203,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_statusRight = makeStatusLabel(QStringLiteral("right"));
     statusBar()->setSizeGripEnabled(false);
     statusBar()->addWidget(m_statusLeft);
-    for (QLabel* statusLabel : {m_statusMid, m_statusRight}) {
-        auto* separator = new QLabel(QStringLiteral("|"));
-        separator->setObjectName("statusSeparator");
-        separator->setFocusPolicy(Qt::NoFocus);
-        statusBar()->addWidget(separator);
-        statusBar()->addWidget(statusLabel);
-    }
+    statusBar()->addWidget(m_statusMid);
+    statusBar()->addWidget(m_statusRight);
     m_diagnosticsButton = new QPushButton("Save diagnostics…");
     m_diagnosticsButton->setObjectName("saveDiagnosticsButton");
     m_diagnosticsButton->setFocusPolicy(Qt::StrongFocus);
@@ -213,7 +213,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_diagnosticsButton->hide(); // Available from the Export page only.
     m_settingsButton = new QToolButton(form.sidebarFooter);
     m_settingsButton->setObjectName("settingsButton");
-    m_settingsButton->setIcon(Icons::get("settings", ThemeManager::instance().theme().text, ThemeManager::instance().theme().amber, 18));
+    m_settingsButton->setIcon(Icons::get("settings", ThemeManager::instance().theme().mutedText,
+                                         ThemeManager::instance().theme().primaryText, 18));
     m_settingsButton->setIconSize(QSize(18, 18));
     m_settingsButton->setText(LanguageManager::instance().text("Settings"));
     m_settingsButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -404,7 +405,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         refreshIcons();
         applyWindowIcon();
         const Theme& theme = ThemeManager::instance().theme();
-        m_settingsButton->setIcon(Icons::get("settings", theme.text, theme.amber, 18));
+        m_settingsButton->setIcon(Icons::get("settings", theme.mutedText, theme.primaryText, 18));
     });
     installShortcuts();
     setSidebarCollapsed(m_sidebarCollapsed, false);
@@ -465,7 +466,8 @@ void MainWindow::setSidebarCollapsed(bool collapsed, bool persist) {
         m_sidebarToggle->setText(pointsLeft ? QStringLiteral("‹") : QStringLiteral("›"));
         m_sidebarToggle->setAccessibleName(action);
         m_sidebarToggle->setToolTip(action);
-        m_sidebarToggle->setFixedSize(ThemeManager::scaled(30), ThemeManager::scaled(30));
+        m_sidebarToggle->setFixedSize(ThemeManager::scaled(collapsed ? 24 : 30),
+                                      ThemeManager::scaled(collapsed ? 24 : 30));
         m_sidebarToggle->setProperty("collapsed", collapsed);
         m_sidebarToggle->style()->unpolish(m_sidebarToggle);
         m_sidebarToggle->style()->polish(m_sidebarToggle);
@@ -835,8 +837,11 @@ void MainWindow::setCurrentPage(int index) {
 
 void MainWindow::refreshIcons() {
     for (const NavEntry& e : m_nav) e.button->update();
-    if (auto* brandIcon = findChild<QLabel*>(QStringLiteral("brandIconLabel")))
-        brandIcon->setPixmap(Icons::pixmap("scan-line", ThemeManager::instance().theme().amber, 22));
+    if (auto* brandIcon = findChild<QLabel*>(QStringLiteral("brandIconLabel"))) {
+        brandIcon->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
+        brandIcon->setPixmap(Icons::pixmap("aperture", ThemeManager::instance().theme().primaryText,
+                                           ThemeManager::scaled(20)));
+    }
 }
 
 void MainWindow::applySavedGeometry(IPreferences& settings) {
