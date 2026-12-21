@@ -3338,10 +3338,16 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("56.3099°"), 1500);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization, 1) == QString("0.1479"), 1500);
         QVERIFY(allLabelTexts(m_app->polarization).contains("Interface at Brewster / reflected beam s-polarized"));
-        auto fields = m_app->polarization->findChildren<UnitField*>();   // Iᵢₙ, θ, n₁, n₂ then the three σ
-        QCOMPARE(fields.size(), 7);
-        typeInto(fields[3], "1.333");                                                        // water instead of glass
+        auto fields = m_app->polarization->findChildren<UnitField*>();   // Iᵢₙ, θ, θ₂, n₁, n₂ then the three σ
+        QCOMPARE(fields.size(), 8);
+        typeInto(fields[4], "1.333");                                                        // water instead of glass
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("53.1232°"), 1500);
+        click(findControl(m_app->polarization, "resetParameters"));
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("12.5000 W/m²"), 1500);
+        click(modeTab(m_app->polarization, "Malus"));
+        typeInto(fields[1], "60");                                                           // analyzer at θ = 60°
+        typeInto(fields[2], "30");                                                           // middle polarizer at θ₂ = 30°
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("28.1250 W/m²"), 1500);   // 50 · cos²30° · cos²(60°−30°)
         click(findControl(m_app->polarization, "resetParameters"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("12.5000 W/m²"), 1500);
     }
