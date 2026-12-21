@@ -5419,14 +5419,14 @@ private slots:
         auto* experimentMenu = m_app->dashboard->findChild<QMenu*>("allExperimentsMenu");
         QVERIFY(experimentMenu);
         const auto actions = experimentMenu->actions();
-        QCOMPARE(actions.size(), 12);
+        QCOMPARE(actions.size(), 11);
         const auto hasArabicText = [](const QString& text) {
             for (const QChar ch : text)
                 if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
             return false;
         };
         for (int i = 0; i < actions.size(); ++i) {
-            const QString name = i < arabicExperimentTitles.size() ? arabicExperimentTitles[i] : QStringLiteral("الانكسار عند سطح كروي");
+            const QString name = arabicExperimentTitles[i];
             const QString expected = QString("%1 · %2").arg(i + 1, 2, 10, QChar('0')).arg(name);
             QVERIFY2(actions[i]->text() == expected,
                      qPrintable(QStringLiteral("Arabic menu item %1: %2").arg(i).arg(actions[i]->text())));
