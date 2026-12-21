@@ -29,6 +29,7 @@
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
 #include "ui/SphericalRefractionPage.h"
+#include "ui/SvgDiagramView.h"
 #include "version.h"
 #include "SqliteContent.h"
 #include "data/BundledContent.h"
