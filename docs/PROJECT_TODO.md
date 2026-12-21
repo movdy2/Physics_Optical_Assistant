@@ -1,124 +1,148 @@
-# PHY104 Optical Assistant — Project To-Do
+PHY104 Optical Assistant — Project To-Do
+A practical roadmap of open work only. Remove items when completed; Git history and LESSONS.md preserve the record of resolved work. Section numbers are stable; gaps indicate closed sections. Start with §12 for concrete repository-review findings, then work through the broader quality and release sections.
 
-A practical roadmap for improving the application: the open work only. Completed items are removed when they land rather than kept as history — git has the history, and a list that mixes the two stops being a to-do list. What each fixed defect taught, and why it went unnoticed, is in [`LESSONS.md`](LESSONS.md). Section numbers are stable, so the gaps below are sections that have been fully closed.
-
-Start with §12, which holds concrete defects with file and line numbers; the remaining sections are ongoing quality work that has no single completion event.
-
-## 2. Improve Arabic localization and scientific language
-
-- [ ] Have a fluent scientific-Arabic reviewer check screens, messages, menus, dialogs, tooltips, and validation errors for clarity and consistency.
-- [ ] Review Arabic lesson and experiment explanations with a fluent scientific Arabic reviewer or subject-matter expert.
-- [ ] Have a reviewer check RTL screenshots, punctuation, mixed Arabic/Latin equations, numeric entry, accessibility labels, and text clipping at common window sizes.
-- [ ] Keep equations, standard symbols, units, and internationally recognized notation readable and consistent; use Arabic prose around them where appropriate.
-
-## 3. Improve the README and GitHub project landing page
-
-- [ ] Have a native speaker proofread the Arabic README, and keep its project naming, links, and release details current.
-- [ ] Review the GitHub repository landing page: description, topics, About links, pinned/featured information, and release links. **Blocked for the agent:** the current description is the bare project name (`Physics Optical Assistant`) and the topics are only `cpp-programming`, `physics`, `physics-simulation`; there is no homepage URL. `gh repo edit` returns HTTP 403 (`Resource not accessible by integration`) with the token this environment provides, so the description and topics have to be changed by a person in the repository settings. A suggested description is: "Free, offline optics lab and study companion for PHY104 — 12 interactive experiments, a 62-formula solver, notes with LaTeX, PDF/Excel export, English and Arabic RTL. C++20 + Qt 6." Suggested topics: `physics`, `optics`, `education`, `qt6`, `cpp20`, `arabic`, `rtl`, `physics-simulation`, `desktop-application`.
-
-## 5. Improve and extend the experiments
-
-- [ ] Prioritize additions based on curriculum relevance and learning value; implement one experiment at a time with clear inputs, visualization, explanations, and report/export support where appropriate. **The record:** [`EXPERIMENT_PROPOSALS.md`](EXPERIMENT_PROPOSALS.md) holds the syllabus comparison and each proposal's learning objective, equations, assumptions, ranges and outputs, verified against the source before it was written down.
-- [ ] Independently validate calculations across existing and new experiments, the solver, and reports: check equations, unit scales, sign/angle conventions, assumptions, and accepted input ranges against trusted sources or independently derived examples, including boundary and limiting cases. Document model limitations, correct confirmed physics errors, and add regression tests before release.
-- [ ] Add unit, regression, and interaction tests for every new experiment, including invalid inputs and limiting cases.
-
-- [ ] Review the spherical-surface experiment page: chart and schematic visual review, keyboard and screen-reader use, Arabic translation/RTL review, and independent scientific review. Its core regression suite passed in a temporary GUI-disabled CMake build; the Qt interaction/export test remains unrun because Qt 6 development components are unavailable. Tests will not replace the remaining human reviews.
-- [ ] Keep experiment controls, plots, diagrams, and report terminology consistent with the existing application.
-
-## 6. Fix UI/UX issues and improve the GUI
-
-- [ ] Review usability across navigation, forms, keyboard focus, validation, result reading, notes, and export flows. The automated widget-name/focus and end-to-end result/notes checks documented in `docs/UI_AUDIT.md` passed on base commit `824654b` (run 50495048210); those historical results do not validate this patch. The GUI-disabled CMake build and core-only tests passed locally, Qt data/UI/interaction checks remain unrun locally because Qt 6 development components are unavailable, but the equipped CI Test steps on this code, merged as `5634cf4` (PR #323; runs on its pre-merge head, build run 50768187571: Linux Qt, Windows MSVC and ASan/UBSan), pass, including the screenshot baseline compare; test with a screen reader; automated checks do not establish how the interface is announced.
-- [ ] Verify form keyboard focus order beyond the sidebar, result reading, and the dark/light palettes under forced-colors mode. Fix issues found before adding decorative changes.
-
-- [ ] Do an app-wide consistency and usability pass: refine page hierarchy, typography, spacing, labels, control sizing, button clarity, responsive/resizable layouts, and loading, empty, success, and error feedback. Preserve keyboard/screen-reader access and verify English and Arabic RTL.
-- [ ] Review and refine the colors of all sixteen database themes and the two hidden Nour El Ain variants, not just static text contrast: check semantic colors and visible distinctions for hover, pressed, selected, focus, disabled, success/warning/error, links, and chart/diagram series while preserving each palette's identity. Add or update contrast/state tests, `docs/THEMES.md`, and visually reviewed screenshots for intentional changes.
-- [ ] Re-audit the current GUI at the supported minimum and standard window sizes, 125–150% display scale, and Arabic RTL. Check clipping, truncation, overlays, focus visibility, touch targets, and whether each chart/diagram keeps its labels inside the viewport; add a focused regression test for every confirmed defect before updating screenshots.
-- [ ] Walk through common tasks from entering and validating inputs through reading results, saving notes, and exporting. In fresh captures, inspect Dashboard cards and dense Notes/calculator controls; check that labels and units are clear, chart axes match selected units, actions are understandable, focus stays visible, and empty/success/error feedback is useful. Record confirmed issues and add focused interaction/accessibility regressions before accepting screenshot changes.
-- [ ] Verify the older screenshot observations in `docs/UI_AUDIT.md` against a fresh build rather than treating them as current defects. Static review of the five existing PNGs confirms truncated Dashboard category headings, Refraction/TIR legend clipping, and ellipsized Study Hub constants; the visible Dashboard counts remain readable. All five files are valid PNGs with README alt text (four at 1280×800, the Arabic Study Hub at 1920×1080), but these old captures do not verify the current patch. Still check the empty state, draggable-ray hit areas, Calculator keypad/scrolling, and Notes toolbar/split view in fresh compact and wide captures, 125–150% scale, and English/Arabic; review baseline changes before accepting them.
-- [ ] Visually review the docked Equation Lab keyboard at 1280×800 and at the collapsed-sidebar minimum window size. It now lives in the source panel instead of floating over the workspace; `equationLabKeyboardStaysDockedBesideVariablesAtNarrowWidths` checks that the editor and variable table remain visible and unoverlapped at both sizes, and that Escape returns focus to the editor. Confirm their usable heights in fresh captures, and consider a user-resizable dock if visual review shows it is needed.
-- [ ] Visually review the sidebar's hierarchy and polish: brand/header, navigation grouping and icons, spacing/typography, selected/hover/focus states, and footer/status. The implementation now has a persisted, keyboard-operable 72 px icon rail, translated accessible names/tooltips, and a minimum window width that reclaims the rail's scaled width while preserving the page area. Review both LTR/RTL, light/dark themes, high-DPI scaling, and decide whether the 224 px expanded width and 1080×700 expanded minimum remain appropriate.
-- [ ] Visually review Solarized’s adjusted body-text ink in both dark and light palettes. The Qt UI contrast check passed on base commit `824654b` at the ≥4.5:1 floor; the stored palette is unchanged. The UI suite passed in the exact-code CI Test steps cited at the start of this section; the visual review remains open before release; see `docs/THEMES.md`.
-
-## 7. Re-architect and clarify the design
-
-- [ ] Keep design decisions and the architecture map in `docs/ARCHITECTURE.md` current when the architecture changes.
-
-## 8. Organize and verify operating-system packaging
-
-- [ ] **Nix:** maintain the flake and package definition; verify reproducible build/run instructions and required runtime assets. The offscreen x86_64/aarch64 matrix passed on base commit `824654b`; the exact-code Nix CI passed on this patch (run 50768187612, both architectures); verify real desktop integration.
-- [ ] **Arch Linux:** maintain and test the PKGBUILD and source metadata; verify dependencies, installation paths, desktop entry, and clean package builds. Local `bash -n` and static checks pass: PKGBUILD, `.SRCINFO`, and Nix metadata agree on version 5.0.0; Arch dependencies/descriptions match `.SRCINFO`; Debian CPack reports the current 62 formulas. The Arch workflow on this patch's exact code passed its PKGBUILD and AppImage smoke tests (package run 50768187579); a clean-machine package build/install check remains open because `makepkg` and `pacman` are unavailable locally.
-- [ ] **Flatpak and Nix release verification:** the Flatpak offscreen build/launch and the Nix x86_64/aarch64 matrix passed on base commit `824654b`. This is not desktop integration: the exact-code CI passed for both on this patch (Flatpak run 50768187660; Nix run 50768187612); verify Flatpak portals, file dialogs, launcher and display, and verify Nix desktop integration on real systems.
-- [ ] **Windows:** maintain installer and portable-package definitions; the package workflow launches the staged installer and extracted ZIP, reruns the installer, and verifies uninstall. The package workflow on this patch's exact code passed the installer/portable-ZIP job (package run 50768187579); verify startup on a clean Windows machine.
-- [ ] Keep packaging metadata and supported-version claims consistent with CMake, Qt requirements, release notes, and the README.
-- [ ] Run the relevant package smoke tests in CI and report platform-specific limitations honestly.
-
-## 9. Update screenshots for each new version
-
-- [ ] Capture screenshots from the final release candidate, using the actual shipped build rather than mockups.
-- [ ] Refresh the README cover and representative English/Arabic, experiment, notes, and calculator screenshots.
-- [ ] Check image quality, theme consistency, RTL rendering, privacy (no personal data), file size, and descriptive alt text.
-
-## 11. Grow the project sustainably
-
-- [ ] Make the project easier to discover with an accurate README, clear releases, useful screenshots, and complete installation instructions.
-- [ ] Invite feedback from PHY104 students, instructors, and physics educators; turn recurring needs into well-scoped issues.
-- [ ] Share releases through relevant educational and open-source communities without spam or artificial engagement; let project quality earn genuine stars and contributors.
-
-## 12. Fix issues found in repository reviews
-
-The list combines earlier review findings with the latest working-tree review. The citation guard checks line references and, in the full-history Linux CI job, commit IDs; neither mechanical check proves the prose claim around a citation.
-
-### Prioritized repository review improvements
-
-1. [ ] **Run the remaining unit and Equation Lab regressions in an equipped Qt build environment.** New source tests cover the `lines/cm` and `mol/L` scales, Equation Lab's documented no-dimensional-analysis contract, and degree/radian plot axes and samples. The base commit `824654b` has green core, physics, Linux Qt and Windows CTest steps, but those runs do not include this patch. CMake 4.5.1 was installed temporarily from PyPI; a GUI-disabled build compiled the current `phy104_core`, and `core_tests`, `physics_tests`, `layering_tests`, `site_tests`, citation, SQLite metadata, shipped-units, project-TODO and architecture checks passed all 12 of 12 CTest checks after full Git history was fetched, including commit-citation validation. Lua 5.4.8 and 5.1.1 static suites also pass. A separate temporary Qt-free harness populated `FormulaEngine` from the current database rows and passed all 16 worked examples plus 3,825 round-trip checks across 62 formulas (25 invalid random starting solves were skipped); it does not replace the Qt-backed database/catalog tests. Locally `interaction_tests`, `data_tests` and `ui_tests` remain unrun because Qt 6 development components are unavailable, but the equipped CI Test steps on this code, merged as `5634cf4` (PR #323; runs on its pre-merge head, build run 50768187571: Linux Qt, Windows MSVC and ASan/UBSan), pass, including the Qt-backed database/catalog checks and the screenshot capture/baseline compare (59 screens, after the capture helper was made to settle deferred `QTimer::singleShot(0)` layout work before photographing); a local equipped run is still not claimed. Existing `test_physics.cpp::testGrating` separately covers the grating model's `d = 0.01/N` conversion.
-2. [ ] **Verify Windows release-artifact checks.** `.github/workflows/package.yml` installs and launches the installer, extracts and launches the portable ZIP, reruns the installer, and checks uninstall cleanup. On this patch's exact code that run passed (package run 50768187579, Windows installer and portable ZIP job); startup on a clean Windows machine remains unverified.
-3. [ ] **Verify Nix CI and desktop integration.** The offscreen x86_64/aarch64 matrix passed on base commit `824654b`, including the flake-subdirectory/source-path case. The exact-code Nix CI passed on this patch (run 50768187612, both architectures); desktop integration on a real system remains open.
-4. [ ] **Obtain independent scientific and Arabic reviews.** Check the assumptions, sign conventions, numerical examples and terminology in `src/core/SphericalRefraction.cpp`, `docs/en/spherical-surface.md` and `docs/ar/spherical-surface.md`; add regression cases for corrections.
-5. [ ] **Perform accessibility and RTL reviews.** Test `src/ui/SphericalRefractionPage.cpp` and representative workflows with screen readers, keyboard navigation, forced colors, Arabic layout and narrow windows. Add reproducible tests for issues found; see also §2 and §6.
-6. [ ] **Verify Flatpak desktop integration.** Use `packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml` to check the launcher, display, file dialogs and portals on a real desktop. The offscreen launch in `.github/workflows/flatpak-check.yml` does not cover these interactions; record the results in the packaging guide.
-7. [ ] **Verify website publishing.** `docs/PUBLISHING.md` uses the checked-in `docs/Gemfile`, pinned to GitHub Pages gem v233; the Pages build check passed on base commit `824654b`. The Pages API returned 404, so the site/settings could not be confirmed through the available GitHub integration. Verify repository Pages settings and the published site in a real browser; the exact-code Pages CI for this patch passed (run 50768187582), but real-browser/settings confirmation remains open.
-
-
-## plz help
-# Work To-Do List
-
-## Study Hub
-- [ ] Fix conflicting text in the constants section.
-
-## Formula Solver and Notes
-- [ ] Make the recent-formula view fill the screen.
-- [ ] Remove the recent-formula feature from the UI and remove its functionality.
-- [ ] Improve the Markdown writing experience.
-- [ ] Fix the Markdown editor layout: after opening and closing the keyboard, the screen should return to its correct position and not remain shifted.
-- [ ] Add all formulas from the formula templates to Notes.
-
-## Keyboard
-- [ ] Rebuild the keyboard from scratch.
-- [ ] Improve its appearance and overall usability.
-
-## Experiments
-- [ ] Fix the experiment bars. Show the bars without checkboxes.
-- [ ] Apply the bar-style controls to experiments such as **Total Internal Reflection**.
-- [ ] Make experiment lines draggable with the mouse where applicable.
-- [ ] For the polarization experiment, include **Brewster’s law** and **Malus’s law**.
-- [ ] Update the Malus’s law experiment to use three polarizers instead of two.
-- [ ] Remove the **Surface Reflection** experiment.
-
-## Themes
-- [ ] Review every theme.
-- [ ] Give each theme its own complete color palette.
-- [ ] Ensure switching themes updates the whole app’s colors.
-- [ ] Do not derive theme colors from the Gruvbox palette; keep each theme’s colors separate.
-
-## Final Checks
-- [ ] Build and run the project.
-- [ ] Check for and fix errors and regressions.
-## Definition of done for a release
-
-- [ ] Data migration is tested and user data is protected.
-- [ ] Physics changes have documented assumptions and passing regression tests.
-- [ ] English and Arabic interfaces are reviewed in LTR and RTL layouts.
-- [ ] Themes meet readability and contrast expectations.
-- [ ] Supported platform packages build and launch successfully. Check the Windows, Flatpak and new Nix CI results; verify Flatpak and Nix desktop integration manually or record the limitation.
-- [ ] README, GitHub landing page, release notes, and screenshots describe the shipped version accurately.
-- [ ] No known critical UI/UX issue or unneeded file removal remains unreviewed.
+2. Arabic localization and scientific language
+ Have a fluent scientific-Arabic reviewer check screens, dialogs, menus, tooltips, validation messages, and experiment explanations.
+ Review Arabic terminology for consistency and scientific correctness.
+ Review RTL screenshots, punctuation, mixed Arabic/Latin equations, numeric entry, accessibility labels, and clipping at common window sizes.
+ Keep equations, symbols, units, and standard notation readable and consistent; use Arabic prose where appropriate.
+3. README and GitHub project landing page
+ Have a native speaker proofread the Arabic README; keep project naming, links, and release details current.
+ Update the GitHub repository description, topics, About links, and release links.
+ Suggested description: “Free, offline optics lab and study companion for PHY104 — 12 interactive experiments, a 62-formula solver, notes with LaTeX, PDF/Excel export, English and Arabic RTL. C++20 + Qt 6.”
+ Suggested topics: physics, optics, education, qt6, cpp20, arabic, rtl, physics-simulation, desktop-application.
+ Repository metadata must be edited by a person in repository settings if the integration continues returning HTTP 403.
+5. Experiments and scientific validation
+ Prioritize experiment additions by curriculum relevance and learning value; implement one experiment at a time with clear inputs, visualization, explanations, and report/export support. See EXPERIMENT_PROPOSALS.md for proposals and source-checked assumptions.
+ Independently validate existing and new experiment calculations, the formula solver, and reports. Check equations, units, signs, angle conventions, assumptions, input limits, and boundary/limiting cases against trusted sources or independent derivations.
+ Document model limitations, correct confirmed physics errors, and add regression tests before release.
+ Add unit, regression, and interaction tests for each new experiment, including invalid inputs and limiting cases.
+ Review the spherical-surface experiment for chart/schematic clarity, keyboard and screen-reader usability, Arabic/RTL, and independent scientific accuracy. Qt interaction/export review remains open if no Qt-equipped environment is available.
+ Keep experiment controls, plots, diagrams, reports, and terminology consistent across the app.
+Experiment-specific follow-up from screenshot reviews
+Thin-Film Interference
+ Ensure the selected Colours mode, dominant wavelength, reflected spectrum, and swatch agree; resolve the observed 570 nm versus pale-swatch mismatch.
+ Verify phase reversals at both film boundaries and consistent reflection/transmission phase and energy conventions.
+ State assumptions, including incidence, coherence, and treatment of multiple internal reflections.
+ Improve ray, layer, thickness, refractive-index, boundary, and phase-reversal labels.
+ Improve spectrum axes, wavelength marker, reflectance readout, and swatch size; explain how a dominant wavelength is selected when the spectrum has broad or multiple peaks.
+ Ensure Reflection, Transmission, and Colours modes have clear selected states; improve controls/presets/uncertainty layout and action feedback.
+ Test phase-reversal cases and visible wavelengths/thicknesses; confirm diagram, plot, results, and color agree.
+Thick Lens & Aberration
+ Fix the observed mismatch between the “Biconvex · converging” control and “BICONCAVE (DIVERGING)” diagram/result.
+ Verify lens shape, radius signs, ray diagram, focal length, and convergence status stay synchronized; check thick-lens formulas against known examples.
+ Define principal-plane references and units; improve lens/ray visibility, labels, zoom/pan, and scale/not-to-scale indication.
+ Improve graph axes, curve explanation, current-point marker, limits, and live updates.
+ Make controls accessible while scrolling; synchronize sliders/numeric inputs and clarify radius signs/ranges.
+ Test supported lens types and parameter changes; compare against hand-calculated examples.
+Michelson Interferometry
+ Check that mirror shift, round-trip path difference, phase, fringe count, intensity, and graph marker use the same reference and sign convention. Investigate the screenshot discrepancy between nonzero mirror shift and a marker near zero.
+ Clearly distinguish mirror displacement from round-trip optical path change; explain the refractive-index effect.
+ Improve graph position marker, displacement/intensity readout, axis units/range, and zoom for individual fringes.
+ Improve beam-splitter, mirrors, compensator, detector, beam-path labels, and detector fringe response; identify schematic/not-to-scale elements.
+ Improve controls, presets, uncertainty explanations, and action feedback.
+ Test positive/negative/zero movement and several wavelengths/refractive indices; compare phase, intensity, and fringe count with independent calculations.
+Diffraction Grating
+ Clarify whether the second-wavelength field is off; the screenshot displayed 263 nm beside “0 = off.”
+ Verify line-density-to-spacing conversion, angular separation, allowed-order count, incidence convention, and consistency between table, diagram, graph, and results.
+ Explain order capacity d/λ and make selected order clear everywhere.
+ Investigate the duplicate Measurement Uncertainties control; group and clarify right-panel controls and units/ranges.
+ Improve ray fan/angle/order labels and angular-screen distinction; keep graph readable as order count changes.
+ Test propagation limits, normal/oblique incidence, one/two wavelengths, and invalid inverse-trigonometric domains.
+Single-Slit Diffraction
+ Clarify or hide the “Second slit · d” control when it is not relevant to the single-slit model; explain the Envelope tab.
+ Improve slit/screen/axis/minimum labels and make the central maximum width clear. Ensure scale matches parameters or mark the drawing schematic.
+ Improve graph angle range/units and mark central maximum and first minima; provide a useful adjustable range for side lobes.
+ Explain Incident Wave, Intensity Scale, and Geometry Model options; synchronize numeric inputs, sliders, and units.
+ Validate a sin θ = λ, screen-width geometry, normalized intensity, and side-lobe locations.
+ Test parameter variations and edge cases where the first minimum cannot occur on screen.
+6. UI/UX and GUI quality
+ Review navigation, forms, focus, validation, results, notes, and export flows. Treat prior audit/CI results as historical evidence, not verification of a new patch.
+ Test keyboard focus order beyond the sidebar, result reading, dark/light palettes, forced-colors mode, and screen-reader announcements.
+ Refine page hierarchy, typography, spacing, labels, control sizing, action clarity, resizable layouts, and loading/empty/success/error feedback.
+ Preserve keyboard and screen-reader access; verify English and Arabic RTL.
+ Review all 16 database themes and two hidden Nour El Ain variants, including semantic colors and hover/pressed/selected/focus/disabled/success/warning/error/link/chart states. Preserve palette identity; update contrast/state tests, docs/THEMES.md, and reviewed screenshots.
+ Audit supported minimum and standard window sizes, 125–150% scale, and Arabic RTL. Check clipping, truncation, overlays, focus, touch targets, and chart/diagram labels; add focused regression tests for confirmed defects.
+ Walk through input → validation → result → notes → export. Inspect Dashboard, Notes, calculator, and dense controls in fresh captures; ensure labels/units, axes, actions, focus, and feedback are clear.
+ Verify older observations in docs/UI_AUDIT.md against a fresh build. Recheck Dashboard headings, Refraction/TIR legend, Study Hub constants, empty states, draggable-ray targets, Calculator keypad/scrolling, and Notes toolbar/split view in compact/wide captures and English/Arabic.
+ Visually review the docked Equation Lab keyboard at 1280×800 and collapsed-sidebar minimum size. Confirm usable editor/variable-table heights and Escape focus restoration; consider a resizable dock only if review shows need.
+ Visually review sidebar hierarchy, expanded/collapsed states, selected/hover/focus, footer/status, LTR/RTL, light/dark, and high-DPI behavior; confirm 224 px expanded width and 1080×700 expanded minimum.
+ Visually review Solarized body-text ink in both palettes; verify readability before release.
+Study Hub
+ Fix conflicting text in the constants section.
+ Make Chapters, Notes, and Optical Setups tabs consistent in width, alignment, and selected state; improve page spacing and responsive behavior.
+ Improve chapter list readability/selection and constants table name/value association.
+ Improve study-material list readability; eliminate unintended horizontal scrolling and make search/filter easy to find.
+ Improve selected-note heading/metadata, distinguish Key Points and Equations, and verify equation rendering.
+ Improve setup list, diagram scale/labels, explanatory grouping, and Export PNG placement.
+ Test all tabs, long titles/equations/constants, window sizes, and unintended scrolling.
+Formula Solver
+ Remove Recent Formulas UI and functionality; use the space for easier formula browsing.
+ Make the unknown explicit with a Solve-for selector or clear empty-field guidance; disable Solve until valid.
+ Show the result prominently with unit, rearranged formula, substituted values, and steps.
+ Standardize value/unit fields, placeholders, and inline validation; verify unit conversions.
+ Add formula descriptions/categories, define symbols such as ΔOPD, and align equation symbols with field labels.
+ Improve helper-text contrast, selected-formula state, and primary/secondary action hierarchy.
+Notes / Markdown editor
+ Fix layout where content is compressed into a short block despite a large unused editor area; use space effectively and keep long notes readable.
+ Improve separation of editor, toolbar, preview, and status; verify headings, lists, equations, and special symbols.
+ Make Edit/Split/Preview states clear; ensure Split does not clip, Preview renders formatted Markdown, and scroll position is preserved.
+ Make on-screen keyboard opening/closing stable: no covering/shrinking unexpectedly or leaving the page shifted.
+ Improve toolbar spacing; insert formulas/symbols at the cursor; make title editable and save/unsaved status clear.
+ Keep word/character/line counts accurate and readable; provide an empty-note prompt.
+ Add all formulas from formula templates to Notes.
+ Test long notes, all modes, keyboard transitions, scrolling, and window sizes.
+Keyboard
+ Rebuild the on-screen keyboard from scratch and improve its appearance/usability.
+ Improve key spacing, labels, press feedback, and category navigation (Greek symbols, operators, functions, variables).
+ Preserve cursor/selection on insertion; test open/close, focus, and responsive behavior.
+Equation Lab
+ Improve empty-editor example/placeholder, source-editor/keyboard balance, keyboard state, and line/column readability.
+ Preserve cursor and selection across key insertion and category changes.
+ Distinguish rendered equation from computed result; label units and update promptly.
+ Give invalid LaTeX clear diagnostics and error position.
+ Improve extracted-variable table; distinguish known/output values, permit direct editing, validate units, and match parsed symbols to equation symbols.
+ Test symbol insertion, edits, values, calculations, keyboard transitions, layouts, and hand-calculated cases.
+Experiments controls and polarization
+ Replace experiment checkbox controls with bars where requested; apply to Total Internal Reflection and other applicable experiments.
+ Make applicable experiment lines draggable with the mouse.
+ Include Brewster’s law and Malus’s law in polarization; update Malus’s law to use three polarizers.
+ Remove the Surface Reflection experiment if still present.
+Themes
+ Give each theme its own complete, independent palette; do not derive theme colors from Gruvbox.
+ Ensure switching themes updates the entire app; test all themes and semantic states.
+7. Architecture and design
+ Keep architecture decisions and the architecture map in docs/ARCHITECTURE.md current when design changes.
+8. Packaging and operating systems
+ Nix: maintain flake/package definitions; verify reproducible build/run instructions, runtime assets, and real desktop integration on x86_64/aarch64.
+ Arch: maintain PKGBUILD/source metadata; verify dependencies, install paths, desktop entry, and clean package build/install.
+ Flatpak: verify launcher, display, file dialogs, portals, and desktop integration on a real system; offscreen launch is not sufficient.
+ Windows: verify installer and portable package startup on a clean Windows machine, plus install/reinstall/uninstall behavior.
+ Keep package metadata and supported-version claims consistent with CMake, Qt requirements, release notes, and README.
+ Run relevant package smoke tests in CI and report platform limitations accurately.
+9. Release screenshots
+ Capture screenshots from the final release-candidate build, not mockups.
+ Refresh README cover and representative English/Arabic, experiment, notes, and calculator images.
+ Review image quality, theme consistency, RTL, privacy, file size, and descriptive alt text.
+11. Sustainable project growth
+ Improve discoverability with an accurate README, useful releases/screenshots, and complete installation instructions.
+ Invite feedback from PHY104 students, instructors, and physics educators; convert recurring needs into scoped issues.
+ Share releases in relevant communities without spam or artificial engagement.
+12. Repository review findings
+ Run remaining unit and Equation Lab regressions in an equipped Qt build environment. Locally, GUI-disabled core build/tests and Qt-free formula harness have passed, but local interaction_tests, data_tests, and ui_tests remain unrun without Qt 6 development components. CI passed on the cited patch; do not present that as a local equipped run.
+ Verify Windows release artifacts and startup on a clean Windows machine.
+ Verify Nix CI and desktop integration on a real system.
+ Obtain independent scientific and Arabic review of src/core/SphericalRefraction.cpp, docs/en/spherical-surface.md, and docs/ar/spherical-surface.md; add regressions for any corrections.
+ Perform screen-reader, keyboard, forced-color, Arabic/RTL, and narrow-window review of src/ui/SphericalRefractionPage.cpp; add reproducible tests for findings.
+ Verify Flatpak desktop integration using packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml; record results in packaging docs.
+ Verify GitHub Pages settings and published site in a real browser. CI passed, but available GitHub integration returned 404 for the Pages API.
+ Re-run Qt-backed data/UI/interaction tests and screenshot baseline review on the exact release candidate; historical test results do not certify later changes.
+Definition of done for a release
+ Data migration is tested and user data is protected.
+ Physics changes have documented assumptions and passing regression tests.
+ English and Arabic interfaces are reviewed in LTR and RTL.
+ Themes meet readability and contrast expectations.
+ Supported platform packages build and launch; desktop integration limitations are recorded.
+ README, repository landing page, release notes, and screenshots describe the shipped version accurately.
+ No known critical UI/UX issue or unreviewed file removal remains.
+ App builds and runs without known errors or regressions.
