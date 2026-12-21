@@ -3645,8 +3645,12 @@ private slots:
             QVERIFY2(!canvases.isEmpty(), qPrintable(QStringLiteral("%1 has no optical visualization canvas").arg(name)));
             for (GridCanvas* canvas : canvases)
                 QVERIFY2(canvas->backgroundGrid(), qPrintable(QStringLiteral("%1 diagram is missing its background grid").arg(name)));
+            // A chart is optional per page: Lenses & Mirrors deliberately has none since the
+            // responsive redesign gave mirror mode the whole center workspace (pinned by
+            // prismAndImagingDiagramsUseSmoothGridAndResponsiveSizing). Any chart a page does
+            // carry must keep its background grid.
             auto* chart = page->findChild<LineChart*>();
-            QVERIFY2(chart && chart->backgroundGrid(), qPrintable(QStringLiteral("%1 chart is missing its background grid").arg(name)));
+            QVERIFY2(!chart || chart->backgroundGrid(), qPrintable(QStringLiteral("%1 chart is missing its background grid").arg(name)));
 
             auto* calculate = findControl(page, "calculate");
             auto* send = page->findChild<QPushButton*>("sendToNotes");
@@ -3885,7 +3889,7 @@ private slots:
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
         auto* units = lab->variablesTable();
-        lab->source()->setPlainText("sin(theta)");
+        lab->source()->setPlainText("\\sin(\\theta)");   // LaTeX source: bare "sin(theta)" reads as s*i*n*(t*h*e*t*a)
         QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 1 && units->item(0, 0)->text() == "theta", 2000);
         auto* chart = lab->findChild<LineChart*>();
         QVERIFY(chart);
@@ -4109,11 +4113,19 @@ private slots:
         auto* variables = lab->variablesTable();
         QVERIFY(keyboard && toggle && source && variables);
 
+        QString dockedReport;
         const auto dockedLayoutIsUsable = [&] {
             QApplication::processEvents();
             const QRect keyboardRect(keyboard->mapTo(lab, QPoint(0, 0)), keyboard->size());
             const QRect sourceRect(source->mapTo(lab, QPoint(0, 0)), source->size());
             const QRect variablesRect(variables->mapTo(lab, QPoint(0, 0)), variables->size());
+            dockedReport = QStringLiteral("keyboard x=%1 y=%2 %3x%4 visible=%5; source h=%6 visible=%7; variables h=%8 visible=%9; lab=%10x%11")
+                               .arg(keyboardRect.x()).arg(keyboardRect.y())
+                               .arg(keyboardRect.width()).arg(keyboardRect.height())
+                               .arg(keyboard->isVisibleTo(lab))
+                               .arg(sourceRect.height()).arg(source->isVisibleTo(lab))
+                               .arg(variablesRect.height()).arg(variables->isVisibleTo(lab))
+                               .arg(lab->width()).arg(lab->height());
             return keyboard->isVisibleTo(lab) && source->isVisibleTo(lab) && variables->isVisibleTo(lab) &&
                    source->height() >= ThemeManager::scaled(100) && variables->height() >= ThemeManager::scaled(100) &&
                    !keyboardRect.intersects(sourceRect) && !keyboardRect.intersects(variablesRect) &&
@@ -4123,7 +4135,7 @@ private slots:
 
         win().resize(ThemeManager::scaled(1280), ThemeManager::scaled(800));
         click(toggle);
-        QVERIFY2(dockedLayoutIsUsable(), "the open keyboard obscures Equation Lab's source or variable table at standard size");
+        QVERIFY2(dockedLayoutIsUsable(), qPrintable(QStringLiteral("the open keyboard obscures Equation Lab's source or variable table at standard size: ") + dockedReport));
         QVERIFY(keyboard->hasFocus());
         QTest::keyClick(keyboard, Qt::Key_Escape);
         QTRY_VERIFY(!keyboard->isVisible());
@@ -4136,7 +4148,7 @@ private slots:
         win().resize(win().minimumWidth(), win().minimumHeight());
         QTRY_COMPARE_WITH_TIMEOUT(win().width(), win().minimumWidth(), 1500);
         click(toggle);
-        QVERIFY2(dockedLayoutIsUsable(), "the docked keyboard obscures the active work area at the narrow window minimum");
+        QVERIFY2(dockedLayoutIsUsable(), qPrintable(QStringLiteral("the docked keyboard obscures the active work area at the narrow window minimum: ") + dockedReport));
     }
 
     // ------------------------------------------------------------------ the export icon of the header (PDF / Excel / CSV)
@@ -4502,9 +4514,7 @@ private slots:
         for (QToolButton* button : localizedWorkspace.findChildren<QToolButton*>())
             if (!button->toolTip().isEmpty())
                 QVERIFY2(hasArabicText(button->toolTip()), qPrintable("untranslated Notes toolbar help: " + button->toolTip()));
-        QToolButton* formulaMenuButton = nullptr;
-        for (auto* button : localizedWorkspace.findChildren<QToolButton*>("fmt"))
-            if (button->menu()) { formulaMenuButton = button; break; }
+        QToolButton* formulaMenuButton = localizedWorkspace.findChild<QToolButton*>(QStringLiteral("markdownFormulaMenu"));
         QVERIFY(formulaMenuButton && formulaMenuButton->menu());
         for (QAction* action : formulaMenuButton->menu()->actions())
             QVERIFY2(hasArabicText(action->text()), qPrintable("untranslated Notes formula label: " + action->text()));
@@ -4800,8 +4810,10 @@ private slots:
         auto* keypad = m_app->calculator->findChild<CalculatorKeypad*>("calculatorKeypad");
         auto* splitter = m_app->calculator->findChild<QSplitter*>("calculatorSplitter");
         QVERIFY(keypad && splitter);
-        QCOMPARE(splitter->orientation(), Qt::Vertical);
-        QCOMPARE(splitter->count(), 2);
+        QVERIFY2(splitter->orientation() == Qt::Vertical,
+                 qPrintable(QStringLiteral("calculator splitter orientation: %1").arg(splitter->orientation())));
+        QVERIFY2(splitter->count() == 2,
+                 qPrintable(QStringLiteral("calculator splitter panes: %1").arg(splitter->count())));
         QVERIFY(!splitter->childrenCollapsible());
         auto* divider = splitter->handle(1);
         QVERIFY(divider && divider->isVisibleTo(&win()));
@@ -4817,8 +4829,11 @@ private slots:
                  qPrintable(QStringLiteral("calculator key count: %1").arg(keypad->findChildren<QPushButton*>().size())));
         const int keypadKeyHeight = std::min(ThemeManager::scaled(36), 45);
         for (QPushButton* key : keypad->findChildren<QPushButton*>()) {
-            QCOMPARE(key->minimumHeight(), keypadKeyHeight);
-            QCOMPARE(key->maximumHeight(), keypadKeyHeight);
+            // The rendered height is the contract: minimumHeight() reports the stylesheet's
+            // min-height for QPushButton (34 px), not the fixed height the keypad sets.
+            QVERIFY2(key->height() == keypadKeyHeight && key->maximumHeight() == keypadKeyHeight,
+                     qPrintable(QStringLiteral("key '%1' rendered height %2 (max %3), expected %4")
+                                    .arg(key->text()).arg(key->height()).arg(key->maximumHeight()).arg(keypadKeyHeight)));
         }
 
         // The inverse-function keys read sin⁻¹ / cos⁻¹, the notation the course uses, while still
@@ -4855,7 +4870,8 @@ private slots:
         QVERIFY2(input->text().indexOf('$') < 0 && !input->text().contains('\\'), "the calculator must insert plain text, not LaTeX");
         input->setText("632");
         click(findButton(m_app->calculator, "nm"));
-        QCOMPARE(input->text(), QString("632*nm"));
+        QVERIFY2(input->text() == QString("632*nm"),
+                 qPrintable(QStringLiteral("nm key appended: ") + input->text()));
 
         input->setText("2+3");
         QTest::keyClick(input, Qt::Key_Return);
@@ -4865,16 +4881,19 @@ private slots:
                  qPrintable(QStringLiteral("history expression: ") + history->item(0)->data(Qt::UserRole).toString()));
         const QRect firstEntry = history->visualItemRect(history->item(0));
         QTest::mouseClick(history->viewport(), Qt::LeftButton, Qt::NoModifier, firstEntry.center());
-        QCOMPARE(input->text(), QString("2+3"));
+        QVERIFY2(input->text() == QString("2+3"),
+                 qPrintable(QStringLiteral("history click restored: ") + input->text()));
 
         auto* clearHistory = m_app->calculator->findChild<QPushButton*>("calcHistoryClear");
         QVERIFY(clearHistory);
         click(clearHistory);
-        QCOMPARE(history->count(), 0);
+        QVERIFY2(history->count() == 0,
+                 qPrintable(QStringLiteral("history count after clear: %1").arg(history->count())));
         QVERIFY(historyEmpty->isVisibleTo(&win()));
         input->setText("Ans+1");
         QTest::keyClick(input, Qt::Key_Return);
-        QCOMPARE(result->text(), QString("6"));                         // clearing history preserves Ans = 5
+        QVERIFY2(result->text() == QString("6"),                         // clearing history preserves Ans = 5
+                 qPrintable(QStringLiteral("Ans+1 result after clear: ") + result->text()));
     }
 
     void notesPageHasTheScientificKeyboard() {
