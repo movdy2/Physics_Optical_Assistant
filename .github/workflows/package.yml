@@ -818,7 +818,6 @@ jobs:
             exit 1
           fi
           notes_file="docs/releases/${version}.md"
-          test -s "$notes_file"
           if gh release view "$tag" >/dev/null 2>&1; then
             if [[ "$REPLACE_EXISTING_RELEASE_ASSETS" != "true" ]]; then
               echo "::notice title=Existing release protected::Skipping $tag; replacement requires an explicit manual dispatch."
@@ -834,6 +833,8 @@ jobs:
               echo "::error title=Missing release::Replacement was requested, but release $tag does not exist."
               exit 1
             fi
+            # New releases need notes; an existing release asset-only refresh preserves its current body.
+            test -s "$notes_file"
             gh release create "$tag" release-assets/* --title "$tag" --verify-tag --notes-file "$notes_file"
           fi
 

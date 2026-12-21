@@ -4,6 +4,7 @@
 
 class QSlider;
 class QTimer;
+class QVBoxLayout;
 
 namespace phy104 {
 class ResultCard;
@@ -44,6 +45,7 @@ protected:
     Q_SLOT void debounceApply();
 
     QVBoxLayout* m_fieldLayout = nullptr;
+    QVBoxLayout* m_actionFooterLayout = nullptr;
     ModeTabs* m_tabs = nullptr;
 
 protected:

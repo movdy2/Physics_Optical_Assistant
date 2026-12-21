@@ -23,12 +23,12 @@ struct Theme {
     // text: Solarized's displayed `text` is adjusted for contrast; stored palette rows are unchanged.
     QColor text, muted, dim;
     /// `muted` adjusted until it is readable as small text on `canvas`, which is where charts and
-    /// diagrams draw their labels. Equal to `muted` for fifteen of the sixteen palettes; Solarized
-    /// light is 0.11 short of 4.5:1 and needs a 5 % deepening. The stored palette is not modified.
+    /// diagrams draw their labels. Equal to `muted` for fifteen of the sixteen database palettes;
+    /// Solarized light is 0.11 short of 4.5:1 and needs a 5 % deepening. The source palette is not modified.
     QColor canvasText;
-    /// The same adjustment for chart tick labels, which use `dim`. Five palettes put `dim` under 4.5:1
-    /// against their own canvas (Solarized both ways, Tokyo Night both ways, Catppuccin Latte), which made
-    /// axis numbers hard to read. Equal to `dim` where it already passes.
+    /// The same adjustment for chart tick labels, which use `dim`. Five database palettes put `dim`
+    /// under 4.5:1 against their canvas (Solarized both ways, Tokyo Night both ways, Catppuccin Latte),
+    /// which made axis numbers hard to read. Equal to `dim` where it already passes.
     QColor canvasTick;
 
     // accent (primary action, titles, active navigation)
@@ -41,10 +41,10 @@ struct Theme {
     QColor error, errorBg;
     /// `error` adjusted until it is readable as *small text* on every surface the stylesheet paints it on:
     /// `QLabel#fieldError` is 10 px and can land on a card or directly on the page, and `QLabel#statusError`
-    /// sits on the 8 % `errorBg` tint over a card. Equal to `error` for the five palettes that already
-    /// clear 4.5:1 on all three (Catppuccin Mocha, Dracula light, Gruvbox light, Nord light, Tokyo Night
-    /// dark); the other nine are lifted toward white or deepened toward black. The stored palette is never
-    /// modified, so the published colours stay what their authors published.
+    /// sits on the 8 % `errorBg` tint over a card. Of the sixteen database palettes, six already clear
+    /// 4.5:1 on all three (Catppuccin Mocha, Dracula light, Gruvbox light, Neon Cyber magenta, Nord light,
+    /// Tokyo Night dark); the other ten are adjusted toward white or black only where needed. No source
+    /// palette is modified.
     QColor errorText;
 
     // older names still used by the SVG diagrams, LaTeX, Plots and OpticsCanvases
@@ -106,9 +106,8 @@ struct Theme {
     static Theme solarizedDark();
     static Theme solarizedLight();
 
-    /// The palette with this id, adjusted for contrast exactly as the UI receives it. Falls back to
-    /// gruvbox-dark for an unknown id, like loadThemeData() does. Tests use this to check every bundled
-    /// palette without listing the sixteen factories again.
+    /// The palette with this id, adjusted for contrast exactly as the UI receives it. Includes the
+    /// code-defined Nour El Ain variants for validation; an unknown id falls back to Gruvbox dark.
     static Theme forId(const QString& id);
 };
 
@@ -125,11 +124,17 @@ struct ThemeDefinition {
 class ThemeManager : public QObject {
     Q_OBJECT
 public:
-    /// Palette metadata, from the same bundled catalog as the colours (data/content.sqlite3).
+    /// Palette metadata from the SQLite catalog, plus code-defined hidden themes after they are revealed.
     static QList<ThemeDefinition> availableThemes();
-    /// Validate every bundled palette and report a useful error on malformed data.
+    /// Validate the database catalog and the code-defined Nour El Ain palettes.
     static bool validateThemeData(QString* error = nullptr);
     static ThemeManager& instance();
+
+    /// True after an Equation Lab easter-egg alias has been entered; the unlock persists in preferences.
+    static bool isNourElAinUnlocked();
+    /// Reveal the two Nour El Ain variants without changing the active palette. Returns true only on
+    /// the transition from locked to unlocked, when the Appearance menu needs to add the new actions.
+    bool revealNourElAin();
 
     static void loadFonts();                       // call once, before creating widgets
     static QString uiFont() { return "Inter"; }
@@ -158,6 +163,8 @@ public:
     static int scaled(int logicalPixels);
 
 signals:
+    /// A revealed theme family became selectable in the Appearance menu without changing the active palette.
+    void availableThemesChanged();
     /// \p persisted is false when the new palette is on screen but its theme id and dark flag were
     /// not written: the user's choice will be gone on the next start, and only the window can say so.
     void themeChanged(bool persisted);
