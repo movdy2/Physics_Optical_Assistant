@@ -1064,6 +1064,8 @@ int main() {
         CHECK(EquationText::expressionToLatex("1/s+1/sp=1/f") == "\\frac{1}{s} + \\frac{1}{s_{p}} = \\frac{1}{f}");
         CHECK(EquationText::expressionToLatex("sqrt(x^2+y^2)") == "\\sqrt{x^{2} + y^{2}}");
         CHECK(EquationText::expressionToLatex("a*b/c+2*3") == "\\frac{a b}{c} + 2 \\times 3");
+        const std::string scientific = EquationText::expressionToLatex("sqrt(4*6e-07)");
+        CHECK(scientific.find("\\times 10^{-7}") != std::string::npos);
         bool threw = false;
         try { EquationText::expressionToLatex("2+"); } catch (const std::exception&) { threw = true; }
         CHECK(threw);

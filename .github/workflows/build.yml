@@ -193,7 +193,7 @@ jobs:
         run: |
           log=ctest.log
           [ -f "$log" ] || exit 0
-          grep -a -A4 -E 'FAIL!|ARABIC-CATALOG-GAPS:' "$log" | head -100 |
+          grep -a -E 'ARABIC-CATALOG-GAP(-GROUP)?S?:' "$log" | head -20 |
             awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }' > failure-context.txt
           if [ -s failure-context.txt ]; then
             echo "::notice title=Qt failure context::$(cat failure-context.txt)"
