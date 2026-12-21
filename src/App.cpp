@@ -22,7 +22,6 @@
 #include "ui/ReportPage.h"
 #include "ui/SolverPage.h"
 #include "ui/StudyHubPage.h"
-#include "ui/SphericalRefractionPage.h"
 #include "ui/ThemeManager.h"
 #include "ui/ThickLensPage.h"
 
@@ -135,11 +134,7 @@ App::App(const Paths& paths) {
     m_window->hideNavEntry("Export");  // export remains available from Dashboard and page actions, not as a sidebar shortcut
     reportPage = new ReportPage(m_context.get(), exportPage);
     exportPage->setReportPage(reportPage);
-    // Append the new page so saved navigation indices for existing pages stay unchanged.
-    sphericalRefraction = new SphericalRefractionPage(m_context.get());
-    const int sphericalIndex = m_window->addPage("Spherical Surface Refraction", "split", sphericalRefraction);
-    dashboard->setSphericalRefractionPage(sphericalIndex);
-    reportPage->setSources({refraction, lenses, prisms, wave, polarization, singleSlit, grating, thinFilm, michelson, newton, thickLens, sphericalRefraction});
+    reportPage->setSources({refraction, lenses, prisms, wave, polarization, singleSlit, grating, thinFilm, michelson, newton, thickLens});
     dashboard->setNotesPage(notesIndex);
     dashboard->setExportPage(exportIndex);
 
