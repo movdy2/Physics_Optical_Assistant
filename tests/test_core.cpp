@@ -1726,6 +1726,27 @@ int main() {
         CHECK(tlr.retained.resultValue == "+10.3448 cm" && ER::thickLensSweep({}).rows.size() == 12);
         ThickLensInput bad = {}; bad.thickness = -1.0;
         CHECK(ER::thickLens(bad).paused && ER::thickLens(bad).issues[0].field == "t");
+        // ---- thick identities (all verified against ABCD ray-transfer matrices): a plano-convex
+        // element is symmetric front-to-back, so FFL magnitude equals BFL within each orientation,
+        // while flipping which face is flat moves the principal planes (and each vertex-referenced
+        // distance) even though f itself is unchanged.
+        {
+            ThickLensInput pc; pc.r1 = 10.0; pc.r2 = 1e6; pc.thickness = 2.0;          // curved face first
+            ThickLensInput pcFlip; pcFlip.r1 = 1e6; pcFlip.r2 = -10.0; pcFlip.thickness = 2.0;
+            const TL::Result flatBack = TL::analyse(pc), flatFront = TL::analyse(pcFlip);
+            CHECK(flatBack.valid && flatFront.valid);
+            CHECK(near(flatBack.focalLength, flatFront.focalLength, 1e-3));                        // f is flip-invariant
+            CHECK(near(flatBack.backFocal, -flatFront.frontFocal, 1e-3));                          // mirror: BFL <-> FFL (frontFocal stores signed F1)
+            CHECK(near(-flatBack.frontFocal, flatFront.backFocal, 1e-3));
+            CHECK(std::abs(flatBack.backFocal - flatFront.backFocal) > 0.1);                       // the flip does move the planes
+            CHECK(near(flatBack.h1 + flatFront.h2, 0.0, 1e-3));                                    // plane offsets mirror (flat side is 1e6, not infinity)
+            CHECK(flatBack.element.find("Plano") != std::string::npos);
+            // immersed (in water) a biconvex element focuses far longer: n_rel = 1.5/1.333
+            ThickLensInput wet; wet.r1 = 10.0; wet.r2 = -10.0; wet.thickness = 2.0; wet.nMedium = 1.333;
+            const TL::Result immersed = TL::analyse(wet);
+            CHECK(immersed.valid && immersed.focalLength > 39.0 && immersed.focalLength < 42.0);   // n_rel = 1.125 stretches f from 10.34 cm to ~40.4 cm
+            CHECK(immersed.element.starts_with("Biconvex"));
+        }
         // the second tab: one element, three colours, red focuses further out than blue
         ThickLensInput spec = {}; spec.spectrum = true;
         const Report sr = ER::thickLens(spec);
