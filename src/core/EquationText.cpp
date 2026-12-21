@@ -336,8 +336,28 @@ private:
             return {std::string("\\left(") + inner + "\\right)", false};
         }
         if (isDigit(c) || c == '.') {
-            std::size_t start = m_i;
+            const std::size_t start = m_i;
             while (m_i < m_s.size() && (isDigit(m_s[m_i]) || m_s[m_i] == '.')) ++m_i;
+            const std::size_t mantissaEnd = m_i;
+            if (m_i < m_s.size() && (m_s[m_i] == 'e' || m_s[m_i] == 'E')) {
+                ++m_i;
+                bool negativeExponent = false;
+                if (m_i < m_s.size() && (m_s[m_i] == '+' || m_s[m_i] == '-')) {
+                    negativeExponent = m_s[m_i] == '-';
+                    ++m_i;
+                }
+                const std::size_t exponentStart = m_i;
+                while (m_i < m_s.size() && isDigit(m_s[m_i])) ++m_i;
+                if (m_i == exponentStart)
+                    throw std::runtime_error("Missing digits in scientific exponent");
+
+                std::string exponent = m_s.substr(exponentStart, m_i - exponentStart);
+                const std::size_t firstNonZero = exponent.find_first_not_of('0');
+                exponent = firstNonZero == std::string::npos ? "0" : exponent.substr(firstNonZero);
+                if (negativeExponent && exponent != "0") exponent.insert(exponent.begin(), '-');
+                const std::string mantissa = m_s.substr(start, mantissaEnd - start);
+                return {mantissa + " \\times 10^{" + exponent + "}", false};
+            }
             return {m_s.substr(start, m_i - start), true};
         }
         if (isAlpha(c) || c == '_') {
