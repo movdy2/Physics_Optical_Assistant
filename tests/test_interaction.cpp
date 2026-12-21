@@ -2736,17 +2736,26 @@ private slots:
     }
 
     /// The fallback catalog is applied longest-first, not left-to-right. "All chapters" starts
-    /// later than "Clear all" in this sample, but its longer match wins the overlapping "all".
+    /// later than "Clear all" and wins their overlap, while the still-uncovered "Clear" prefix
+    /// must remain available just as it did in the original sequential replacement pass.
     void embeddedFallbackKeepsLongestOverlappingMatchFirst() {
         auto& language = LanguageManager::instance();
         if (!language.isArabic()) toggleLanguage();
         QCOMPARE(language.language(), UiLanguage::Arabic);
-        const QString shortMatch = language.text("Clear all");
+        const QString shortPrefix = language.text("Clear");
         const QString longMatch = language.text("All chapters");
-        QVERIFY(shortMatch != QStringLiteral("Clear all"));
+        QVERIFY(shortPrefix != QStringLiteral("Clear"));
         QVERIFY(longMatch != QStringLiteral("All chapters"));
-        QCOMPARE(language.text("Clear all chapters"), QStringLiteral("Clear ") + longMatch);
-        QCOMPARE(language.text("CLEAR ALL CHAPTERS"), QStringLiteral("CLEAR ") + longMatch);
+        QCOMPARE(language.text("Clear all chapters"), shortPrefix + QLatin1Char(' ') + longMatch);
+        QCOMPARE(language.text("CLEAR ALL CHAPTERS"), shortPrefix + QLatin1Char(' ') + longMatch);
+
+        // Higher-priority replacement can leave a Latin symbol that a later catalog key matches.
+        // Keep that cascade too: "f not defined" leaves its leading f for the "Red F" entry.
+        const QString redF = language.text("Red F");
+        const QString fNotDefined = language.text("f not defined");
+        QVERIFY(redF != QStringLiteral("Red F"));
+        QVERIFY(fNotDefined != QStringLiteral("f not defined"));
+        QCOMPARE(language.text("Red F not defined"), redF + fNotDefined.mid(1));
         toggleLanguage();
     }
 

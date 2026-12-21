@@ -160,9 +160,14 @@ bool translatePattern(const QString& source, QString* translation, QString* keyU
     return false;
 }
 
+struct EmbeddedTranslationPattern {
+    QRegularExpression expression;
+    QString translation;
+};
+
 struct EmbeddedTranslationSet {
     QRegularExpression expression;
-    QHash<QString, QString> translationsByFoldedKey;
+    QVector<EmbeddedTranslationPattern> patternsByPriority;
     QHash<QString, int> priorityByFoldedKey;
 };
 
@@ -209,17 +214,21 @@ const EmbeddedTranslationSet& embeddedTranslations() {
 
         QStringList alternatives;
         alternatives.reserve(keys.size());
+        result.patternsByPriority.reserve(keys.size());
         for (int priority = 0; priority < keys.size(); ++priority) {
             const QString& key = keys[priority];
             const QString folded = key.toCaseFolded();
             alternatives.push_back(QRegularExpression::escape(key));
-            result.translationsByFoldedKey.insert(folded, valuesByFolded.value(folded));
+            const QString pattern = QStringLiteral("(?<![A-Za-z0-9_])") + QRegularExpression::escape(key) +
+                                   QStringLiteral("(?![A-Za-z0-9_])");
+            result.patternsByPriority.push_back({QRegularExpression(pattern, QRegularExpression::CaseInsensitiveOption),
+                                                 valuesByFolded.value(folded)});
             result.priorityByFoldedKey.insert(folded, priority);
         }
         if (!alternatives.isEmpty()) {
-            // One compiled alternation replaces hundreds of per-word regex passes. The lookahead
-            // records overlapping candidates so the original longest-first catalog precedence is
-            // preserved when two different phrases share a word.
+            // One compiled alternation avoids testing every entry against every widget string.
+            // The lookahead finds the longest match at each start; translateEmbedded() also recovers
+            // shorter boundary-aligned prefixes before applying only the matched patterns in order.
             const QString expression = QStringLiteral("(?=(?<![A-Za-z0-9_])(") +
                                         alternatives.join(QLatin1Char('|')) +
                                         QStringLiteral(")(?![A-Za-z0-9_]))");
@@ -232,58 +241,52 @@ const EmbeddedTranslationSet& embeddedTranslations() {
 
 QString translateEmbedded(const QString& source) {
     const EmbeddedTranslationSet& catalog = embeddedTranslations();
-    if (!catalog.expression.isValid() || catalog.translationsByFoldedKey.isEmpty()) return source;
+    if (!catalog.expression.isValid() || catalog.patternsByPriority.isEmpty()) return source;
 
-    struct Replacement {
-        qsizetype start;
-        qsizetype end;
-        int priority;
-        QString text;
+    const auto asciiWordCharacter = [](QChar ch) {
+        const ushort code = ch.unicode();
+        return (code >= 'A' && code <= 'Z') || (code >= 'a' && code <= 'z') ||
+               (code >= '0' && code <= '9') || code == '_';
     };
-    QVector<Replacement> candidates;
-    auto matches = catalog.expression.globalMatch(source);
-    while (matches.hasNext()) {
-        const QRegularExpressionMatch match = matches.next();
-        const qsizetype start = match.capturedStart(1);
-        const qsizetype end = match.capturedEnd(1);
-        const QString folded = match.captured(1).toCaseFolded();
-        const auto translation = catalog.translationsByFoldedKey.constFind(folded);
-        const auto priority = catalog.priorityByFoldedKey.constFind(folded);
-        if (start >= 0 && end > start && translation != catalog.translationsByFoldedKey.cend() &&
-            priority != catalog.priorityByFoldedKey.cend())
-            candidates.push_back({start, end, priority.value(), translation.value()});
-    }
-    if (candidates.isEmpty()) return source;
+    QVector<bool> pending(catalog.patternsByPriority.size(), false);
+    const auto discoverMatches = [&](const QString& text, int afterPriority) {
+        const auto markIfEligible = [&](const QString& folded) {
+            const auto priority = catalog.priorityByFoldedKey.constFind(folded);
+            if (priority != catalog.priorityByFoldedKey.cend() && priority.value() > afterPriority)
+                pending[priority.value()] = true;
+        };
+        auto matches = catalog.expression.globalMatch(text);
+        while (matches.hasNext()) {
+            const QRegularExpressionMatch match = matches.next();
+            const qsizetype start = match.capturedStart(1);
+            const QString matchedText = match.captured(1);
+            if (start < 0 || matchedText.isEmpty()) continue;
+            markIfEligible(matchedText.toCaseFolded());
 
-    // QString::replace applied patterns in longest-first order, so a longer phrase won even when a
-    // shorter phrase began earlier. Pick non-overlapping matches in that same precedence order.
-    std::sort(candidates.begin(), candidates.end(), [](const Replacement& a, const Replacement& b) {
-        return a.priority == b.priority ? a.start < b.start : a.priority < b.priority;
-    });
-    QVector<bool> occupied(source.size(), false);
-    QVector<Replacement> selected;
-    selected.reserve(candidates.size());
-    for (const Replacement& candidate : candidates) {
-        bool overlaps = false;
-        for (qsizetype i = candidate.start; i < candidate.end; ++i) {
-            if (occupied.at(i)) { overlaps = true; break; }
+            // The alternation returns only the longest matching key at this position. Also retain
+            // shorter catalog keys that are prefixes of it: a later-starting higher-priority match
+            // can overlap the long key while leaving one of these prefixes available, just as in
+            // the original sequential replacement pass ("Clear all chapters" -> "Clear" + "All chapters").
+            for (qsizetype length = 1; length < matchedText.size(); ++length) {
+                const qsizetype prefixEnd = start + length;
+                if (prefixEnd < text.size() && asciiWordCharacter(text.at(prefixEnd))) continue;
+                markIfEligible(matchedText.left(length).toCaseFolded());
+            }
         }
-        if (overlaps) continue;
-        for (qsizetype i = candidate.start; i < candidate.end; ++i) occupied[i] = true;
-        selected.push_back(candidate);
-    }
-    std::sort(selected.begin(), selected.end(), [](const Replacement& a, const Replacement& b) {
-        return a.start < b.start;
-    });
+    };
 
-    QString translated;
-    qsizetype cursor = 0;
-    for (const Replacement& replacement : selected) {
-        translated += source.mid(cursor, replacement.start - cursor);
-        translated += replacement.text;
-        cursor = replacement.end;
+    QString translated = source;
+    discoverMatches(translated, -1);
+    for (int priority = 0; priority < pending.size(); ++priority) {
+        if (!pending.at(priority)) continue;
+        const QString before = translated;
+        const EmbeddedTranslationPattern& pattern = catalog.patternsByPriority.at(priority);
+        translated.replace(pattern.expression, pattern.translation);
+        // The old implementation applied catalog entries sequentially to the already-mutated text.
+        // A translation can retain ASCII tokens (for example an optical symbol), so discover any
+        // lower-priority matches it introduced before continuing the same ordered pass.
+        if (translated != before) discoverMatches(translated, priority);
     }
-    translated += source.mid(cursor);
     return translated;
 }
 
