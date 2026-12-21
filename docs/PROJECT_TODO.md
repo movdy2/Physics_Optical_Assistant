@@ -42,19 +42,10 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Make controls accessible while scrolling; synchronize sliders/numeric inputs and clarify radius signs/ranges.
 - [ ] Test supported lens types and parameter changes; compare against hand-calculated examples.
 
-#### Michelson Interferometry
-- [ ] Clearly distinguish mirror displacement from round-trip optical path change; explain the refractive-index effect.
-- [ ] Improve graph position marker, displacement/intensity readout, axis units/range, and zoom for individual fringes.
-- [ ] Improve beam-splitter, mirrors, compensator, detector, beam-path labels, and detector fringe response; identify schematic/not-to-scale elements.
-- [ ] Improve controls, presets, uncertainty explanations, and action feedback.
-- [ ] Test positive/negative/zero movement and several wavelengths/refractive indices; compare phase, intensity, and fringe count with independent calculations.
-
 #### Diffraction Grating
 - [ ] Verify line-density-to-spacing conversion, angular separation, allowed-order count, incidence convention, and consistency between table, diagram, graph, and results.
-- [ ] Explain order capacity `d/λ` and make selected order clear everywhere.
 - [ ] Group and clarify right-panel controls and units/ranges.
 - [ ] Improve ray fan/angle/order labels and angular-screen distinction; keep graph readable as order count changes.
-- [ ] Test propagation limits, normal/oblique incidence, one/two wavelengths, and invalid inverse-trigonometric domains.
 
 #### Single-Slit Diffraction
 - [ ] Improve slit/screen/axis/minimum labels and make the central maximum width clear. Ensure scale matches parameters or mark the drawing schematic.
@@ -78,7 +69,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Visually review Solarized body-text ink in both palettes; verify readability before release.
 
 ### Study Hub
-- [ ] Fix conflicting text in the constants section.
 - [ ] Make Chapters, Notes, and Optical Setups tabs consistent in width, alignment, and selected state; improve page spacing and responsive behavior.
 - [ ] Improve chapter list readability/selection and constants table name/value association.
 - [ ] Improve study-material list readability; eliminate unintended horizontal scrolling and make search/filter easy to find.
@@ -102,11 +92,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Test long notes, all modes, keyboard transitions, scrolling, and window sizes.
 
 ### Equation Lab
-- [ ] Improve empty-editor example/placeholder, source-editor/keyboard balance, keyboard state, and line/column readability.
-- [ ] Preserve cursor and selection across key insertion and category changes.
-- [ ] Distinguish rendered equation from computed result; label units and update promptly.
-- [ ] Give invalid LaTeX clear diagnostics and error position.
-- [ ] Improve extracted-variable table; distinguish known/output values, permit direct editing, validate units, and match parsed symbols to equation symbols.
 - [ ] Test symbol insertion, edits, values, calculations, keyboard transitions, layouts, and hand-calculated cases.
 
 ### Themes
