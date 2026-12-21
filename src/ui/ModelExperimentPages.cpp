@@ -850,7 +850,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     // The checkbox is the visible on/off state: a λ₂ value left in the field by an earlier visit
     // (263 nm beside a "0 = off" label) read as if a second fan were showing when it was not.
     // Off forces the field to 0, so the number on screen and the chart can never disagree.
-    m_lambda2On = new QCheckBox("Second wavelength");
+    m_lambda2On = new ToggleBar("Second wavelength");
     m_lambda2On->setObjectName("gratingLambda2On");
     m_lambda2On->setProperty("persistentStateKey", QStringLiteral("Second wavelength"));
     m_lambda2On->setToolTip("Show a second wavelength λ₂ as its own order fan. Off forces λ₂ to 0 nm (single wavelength).");
@@ -1044,13 +1044,13 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_scale->setToolTip("Intensity scale. The pattern is normalised to the central maximum (I₀ = 1), so side lobes read as fractions of the peak — the first side lobe is only about 4.7%. No absolute intensity is modelled.");
     m_exactGeom = addCombo("Geometry model", {"Exact · tan(asin(λ/a))", "Small-angle · ≈ 2Lλ/a"}, {1, 0});
     m_exactGeom->setToolTip("Geometry model. Exact places minima at y = L·tan(asin(mλ/a)); small-angle uses y ≈ mLλ/a. The approximation is trustworthy while θ₁ stays below about 10° (λ/a ≲ 0.17) — compare the two widths on the Geometry tab to see the drift.");
-    m_centralZoom = new QCheckBox("Central-lobe zoom");
+    m_centralZoom = new ToggleBar("Central-lobe zoom");
     m_centralZoom->setObjectName("singleSlitCentralZoom");
     m_centralZoom->setProperty("persistentStateKey", QStringLiteral("Central-lobe zoom"));
     m_centralZoom->setToolTip("Zoom the intensity/envelope chart to ±1.6θ₁ so the central maximum fills the plot; side lobes fall outside the frame. Off spans ±4.2θ₁ (Intensity) or ±3.2θ₁ (Envelope) so the side lobes stay visible.");
     m_fieldLayout->addWidget(m_centralZoom);
     connect(m_centralZoom, &QCheckBox::toggled, this, [this](bool) { apply(false); });
-    m_showEnvelopeOnly = new QCheckBox("Show sinc² envelope only");
+    m_showEnvelopeOnly = new ToggleBar("Show sinc² envelope only");
     m_showEnvelopeOnly->setObjectName("showEnvelopeOnly");
     m_showEnvelopeOnly->setProperty("persistentStateKey", QStringLiteral("Show sinc² envelope only"));
     m_showEnvelopeOnly->setToolTip("On the Envelope tab, show only the single-slit sinc² envelope without double-slit fringes.");
@@ -1230,6 +1230,14 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     m_presetThreePolarizers = makePreset("Three polarizers · crossed + 45°", 100.0, 90.0, 45.0, 1.0, 1.5, true, 0);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new PolarizationCanvas;
+    connect(m_canvas, &PolarizationCanvas::middleAngleChanged, this, [this](double deg) {
+        m_middleAngle->setValue(std::clamp(deg, 0.0, 90.0), 2);
+        apply(false);
+    });
+    connect(m_canvas, &PolarizationCanvas::analyzerAngleChanged, this, [this](double deg) {
+        m_angle->setValue(std::clamp(deg, 0.0, 90.0), 2);
+        apply(false);
+    });
     build("Three polarizers / independent Brewster reference", m_canvas, "Intensity vs relative angle", "Malus with three polarizers: θ₂ rotates the middle one, θ the analyzer, both from P₁. Unpolarized light halves at P₁. Brewster: tan θB = n₂/n₁, R_p = 0 at θB.");
     auto* polHelpBtn = helpButton(this, "How to use — Polarization",
         "<h3>Polarization (Malus &amp; Brewster)</h3>"
