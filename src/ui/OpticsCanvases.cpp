@@ -1694,7 +1694,11 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
 
     const double f = std::fabs(r.focalLength);
-    const double extent = std::max({f * 2.4, in.thickness * 4.0, in.diameter * 2.4});
+    // Frame the element itself and, outside the Spectrum tab, the entered object/image pair,
+    // so the dₒ/dᵢ arrows below stay on screen instead of running off the edges.
+    double extent = std::max({f * 2.4, in.thickness * 4.0, in.diameter * 2.4});
+    if (!in.spectrum && !r.atInfinity)
+        extent = std::max({extent, in.objectDistance * 1.12, std::fabs(r.h2 + r.imageFromH2) * 1.12});
     const double sc = (a.width() / 2 - 40) / std::max(extent, 1e-6);
     // the lens body is drawn at least 26 px thick so a thin element is still visible
     const double tPx = std::max(26.0, in.thickness * sc);
@@ -1702,11 +1706,13 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double v2x = v1x + tPx;
     const double sag = std::min(a.height() * 0.30, 26.0);               // how strongly the surfaces curve on screen
 
-    // ---- glass body: two arcs (a biconvex lens bulges outwards, a biconcave one pinches in)
+    // ---- glass body: two arcs (a biconvex lens bulges outwards, a biconcave one pinches in).
+    // A flat surface (|R| beyond the elementName threshold) stays flat, and the bulge shrinks as
+    // the radius grows, like a real sagitta - the drawing follows the same signs the maths uses.
     const double halfD = std::min(a.height() * 0.34, 96.0);
     QPainterPath body;
     const auto bulge = [&](double x, double sign, double radius) {       // sign: +1 right surface, -1 left surface
-        const double k = std::clamp(std::fabs(radius) / 10.0, 0.35, 1.6);
+        const double k = std::fabs(radius) > 1e5 ? 0.0 : std::clamp(10.0 / std::fabs(radius), 0.18, 1.6);
         const double amount = (radius > 0 ? 1.0 : -1.0) * sign * sag * k;  // convex -> away from the centre
         return QPointF(x + amount, 0);
     };
@@ -1723,7 +1729,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setBrush(glass);
     p.drawPath(body);
 
-    // ---- axis marks: vertices, principal planes, focal points
+    // ---- axis marks: vertices, principal planes, focal points (F and F′ bracket the planes)
     const auto tick = [&](double x, const QString& label, const QColor& c, bool dashed) {
         p.setPen(QPen(c, dashed ? 1 : 1.4, dashed ? Qt::DashLine : Qt::DotLine));
         p.drawLine(QPointF(x, axisY - halfD - 12), QPointF(x, axisY + halfD + 12));
@@ -1733,31 +1739,103 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     tick(v2x, "V₂", t.muted, false);
     tick(v1x + r.h1 * sc, "H₁", t.amber, true);
     tick(v2x + r.h2 * sc, "H₂", t.amber, true);
-    tick(v2x + r.backFocal * sc, "F′", t.sage, false);
+    tick(v1x + r.frontFocal * sc, "F", t.sage, false);
+    if (!in.spectrum) tick(v2x + r.backFocal * sc, "F′", t.sage, false);
 
-    // ---- marginal rays from infinity: they cross the axis in front of the paraxial focus
     const double h = std::min(in.diameter / 2.0, halfD / sc);
     const QPointF entryL(v1x - 30, axisY - h * sc), entryR(v1x - 30, axisY + h * sc);
-    const double paraxialX = v2x + r.backFocal * sc;
-    const double marginalX = v2x + r.marginalFocus * sc;
-    for (const QPointF& e : {entryL, entryR}) {
-        ray(p, QPointF(24, e.y()), e, t.amber, 1.5);
-        ray(p, e, QPointF(marginalX, axisY), t.amber, 1.3);
+    const QPointF entries[2] = {entryL, entryR};   // the two marginal-ray heights, top and bottom
+    // Outgoing ray through a focal point: to the focus itself when it is real, or away from the
+    // virtual focus (extended to the right edge) when the element spreads the beam.
+    const auto bentRay = [&](const QPointF& entry, double focusX, const QColor& c, double w) {
+        if (focusX > entry.x()) {
+            ray(p, entry, QPointF(focusX, axisY), c, w);
+        } else {
+            const QPointF dir = entry - QPointF(focusX, axisY);
+            const double s = (a.right() - 24 - entry.x()) / std::max(1.0, dir.x());
+            ray(p, entry, entry + dir * s, c, w);
+        }
+    };
+
+    if (in.spectrum) {
+        // One element in three colours: parallel rays in the red/green/blue of each line, bent to
+        // that line's own focus. The split is a fraction of a millimetre on this scale, so the
+        // foci ticks coincide - the numbers are in the readout below and on the chart.
+        const TL::GlassCurve glassCurve = TL::glassFor(in.n);
+        for (double nm : {486.1, 587.6, 656.3}) {
+            ThickLensInput s = in;
+            s.n = TL::cauchyIndex(glassCurve.a, glassCurve.b, nm);
+            const TL::Result rs = TL::analyse(s);
+            if (!rs.valid) continue;
+            const QColor c = spectralInk(nm);
+            for (const QPointF& e : entries) {
+                ray(p, QPointF(24, e.y()), e, c, 1.4);
+                bentRay(e, v2x + rs.backFocal * sc, c, 1.2);
+            }
+        }
+        tick(v2x + r.backFocal * sc, "F′", t.sage, false);
+    } else if (r.converging) {
+        // ---- marginal rays from infinity: they cross the axis in front of the paraxial focus
+        const double paraxialX = v2x + r.backFocal * sc;
+        const double marginalX = v2x + r.marginalFocus * sc;
+        for (const QPointF& e : entries) {
+            ray(p, QPointF(24, e.y()), e, t.amber, 1.5);
+            ray(p, e, QPointF(marginalX, axisY), t.amber, 1.3);
+        }
+        p.setPen(QPen(t.sage, 1.2, Qt::DashLine));
+        p.drawLine(QPointF(paraxialX, axisY - 26), QPointF(paraxialX, axisY + 26));
+        if (std::fabs(marginalX - paraxialX) > 1.5) {                       // the aberration is visible
+            p.setPen(QPen(t.error, 1.2, Qt::DashLine));
+            p.drawLine(QPointF(marginalX, axisY - 16), QPointF(marginalX, axisY + 16));
+            text(p, QPointF((paraxialX + marginalX) / 2, axisY - 34), "ΔSA", t.error, 9, Qt::AlignHCenter);
+        }
+    } else {
+        // Diverging element: parallel light spreads as if from the virtual front focus - the
+        // outgoing rays bend away from the axis instead of crossing it.
+        for (const QPointF& e : entries) {
+            ray(p, QPointF(24, e.y()), e, t.amber, 1.5);
+            bentRay(e, v2x + r.backFocal * sc, t.amber, 1.3);
+        }
     }
-    p.setPen(QPen(t.sage, 1.2, Qt::DashLine));
-    p.drawLine(QPointF(paraxialX, axisY - 26), QPointF(paraxialX, axisY + 26));
-    if (std::fabs(marginalX - paraxialX) > 1.5) {                       // the aberration is visible
-        p.setPen(QPen(t.error, 1.2, Qt::DashLine));
-        p.drawLine(QPointF(marginalX, axisY - 16), QPointF(marginalX, axisY + 16));
-        text(p, QPointF((paraxialX + marginalX) / 2, axisY - 34), "ΔSA", t.error, 9, Qt::AlignHCenter);
+
+    // ---- the entered object and its image (principal-plane construction, chief ray through H₁H₂)
+    if (!in.spectrum && !r.atInfinity && r.valid) {
+        const double objX = v1x - in.objectDistance * sc;
+        const double objH = halfD * 0.55;
+        const QPointF objTip(objX, axisY - objH);
+        const double imgX = v2x + r.h2 * sc + r.imageFromH2 * sc;
+        const double imgH = std::clamp(std::fabs(r.magnification) * objH, halfD * 0.18, halfD * 0.95);
+        const QPointF imgTip(imgX, axisY + (r.magnification < 0 ? imgH : -imgH));
+        ray(p, objTip, imgTip, t.sage, 1.1, -1);
+        p.setPen(QPen(t.text, 1.6));
+        p.drawLine(QPointF(objX, axisY), objTip);
+        head(p, objTip, QPointF(0, -1), t.text, 8);
+        text(p, QPointF(objX, axisY + 15), "dₒ", t.text, 9, Qt::AlignHCenter);
+        p.setPen(QPen(r.real ? t.sage : t.dim, 1.6, r.real ? Qt::SolidLine : Qt::DashLine));
+        p.drawLine(QPointF(imgX, axisY), imgTip);
+        head(p, imgTip, QPointF(0, r.magnification < 0 ? 1 : -1), r.real ? t.sage : t.dim, 8);
+        text(p, QPointF(imgX, r.magnification < 0 ? imgTip.y() + 14 : axisY + 15), "dᵢ", r.real ? t.sage : t.dim, 9, Qt::AlignHCenter);
     }
 
     // ---- the labels of the design
     text(p, QPointF(20, a.top() + 18), "THICK LENS · PRINCIPAL PLANES", t.amber, 10);
     text(p, QPointF(a.right() - 20, a.top() + 18), QString::fromStdString(r.element).toUpper(), t.amber, 10, Qt::AlignRight);
-    text(p, QPointF(20, a.bottom() - 34), QString(" ") + num(r.focalLength) + QString(" ") + num(r.backFocal) + " cm", t.muted, 10);
-    text(p, QPointF(20, a.bottom() - 18), QString(" ") + num(in.thickness) + QString(" ") + num(in.diameter) + QString(" ") + QString::fromStdString(r.saClass), t.muted, 10);
-    text(p, QPointF(a.right() - 20, a.bottom() - 18), QString("marginal (h = ") + num(h, 2) + " cm) vs paraxial focus", t.dim, 9, Qt::AlignRight);
+    if (in.spectrum) {
+        const TL::GlassCurve glassCurve = TL::glassFor(in.n);
+        const auto focalAt = [&](double nm) {
+            ThickLensInput s = in;
+            s.n = TL::cauchyIndex(glassCurve.a, glassCurve.b, nm);
+            const TL::Result rs = TL::analyse(s);
+            return rs.valid ? rs.focalLength : 0.0;
+        };
+        text(p, QPointF(20, a.bottom() - 34), QString("f(486.1 nm) = ") + num(focalAt(486.1), 2) + QString(" cm · f(656.3 nm) = ") + num(focalAt(656.3), 2) + " cm", t.muted, 10);
+        text(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness, 2) + QString(" cm · D = ") + num(in.diameter, 2) + " cm", t.muted, 10);
+    } else {
+        text(p, QPointF(20, a.bottom() - 34), QString("f = ") + num(r.focalLength, 2) + QString(" cm · BFL = ") + num(r.backFocal, 2) + " cm", t.muted, 10);
+        text(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness, 2) + QString(" cm · D = ") + num(in.diameter, 2) + QString(" cm · ") + QString::fromStdString(r.saClass), t.muted, 10);
+    }
+    if (!in.spectrum && r.converging)
+        text(p, QPointF(a.right() - 20, a.bottom() - 18), QString("marginal (h = %1 cm) vs paraxial focus").arg(num(h, 2)), t.dim, 9, Qt::AlignRight);
 }
 
 } // namespace phy104
