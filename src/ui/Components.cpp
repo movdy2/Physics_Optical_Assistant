@@ -25,6 +25,9 @@
 #include <QObject>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QPen>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -631,6 +634,93 @@ void ModeTabs::setCurrent(int index, bool notify) {
         const bool changed = current() != index;
         b->setChecked(true);
         if (notify && changed) emit currentChanged(index);
+    }
+}
+
+// ---------------------------------------------------------------------------- ToggleBar
+ToggleBar::ToggleBar(const QString& text, QWidget* parent)
+    : QCheckBox(text, parent) {
+    setMouseTracking(true);
+    setCursor(Qt::PointingHandCursor);
+    setFocusPolicy(Qt::StrongFocus);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
+        updateGeometry();                                                // the label may grow/shrink in the new language
+        update();
+    });
+}
+
+QRect ToggleBar::trackRect() const {
+    const int trackW = ThemeManager::scaled(46), trackH = ThemeManager::scaled(24);
+    const int y = (height() - trackH) / 2;
+    return layoutDirection() == Qt::RightToLeft
+               ? QRect(width() - trackW, y, trackW, trackH)
+               : QRect(0, y, trackW, trackH);
+}
+
+QSize ToggleBar::sizeHint() const {
+    const int trackW = ThemeManager::scaled(46), trackH = ThemeManager::scaled(24);
+    const QFontMetrics fm(font());
+    const int textW = text().isEmpty() ? 0 : ThemeManager::scaled(10) + fm.horizontalAdvance(text());
+    return {trackW + textW, std::max(trackH, fm.height()) + ThemeManager::scaled(4)};
+}
+
+QSize ToggleBar::minimumSizeHint() const {
+    const QSize hint = sizeHint();
+    return {ThemeManager::scaled(46), hint.height()};
+}
+
+void ToggleBar::enterEvent(QEnterEvent* event) {
+    m_hovered = true;
+    update();
+    QCheckBox::enterEvent(event);
+}
+void ToggleBar::leaveEvent(QEvent* event) {
+    m_hovered = false;
+    update();
+    QCheckBox::leaveEvent(event);
+}
+
+void ToggleBar::paintEvent(QPaintEvent*) {
+    const Theme& t = ThemeManager::instance().theme();
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    if (!isEnabled()) p.setOpacity(0.55);
+
+    const QRect track = trackRect();
+    const bool rtl = layoutDirection() == Qt::RightToLeft;
+    const bool on = isChecked();
+    const int radius = track.height() / 2;
+
+    // Capsule track: accent fill when on, the input surface with a border when off.
+    p.setPen(QPen(m_hovered || hasFocus() ? t.accentPrimary : t.border, 1));
+    p.setBrush(on ? QBrush(t.accentPrimary) : QBrush(t.input));
+    p.drawRoundedRect(track, radius, radius);
+
+    // Sliding knob. It travels toward the reading direction when on, and back when off — in RTL
+    // the whole bar is mirrored, so "on" still reads as forward in the interface's direction.
+    const int knobD = track.height() - ThemeManager::scaled(4);
+    const int inset = ThemeManager::scaled(2);
+    int knobX = rtl ? track.right() - inset - knobD : track.left() + inset;
+    if (on) knobX += rtl ? -ThemeManager::scaled(22) : ThemeManager::scaled(22);
+    p.setPen(QPen(t.border, 1));
+    p.setBrush(QColor(255, 255, 255));
+    p.drawEllipse(QRectF(knobX, track.center().y() - knobD / 2.0, knobD, knobD));
+
+    if (hasFocus()) {
+        p.setPen(QPen(t.accentPrimary, 1, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(track.adjusted(-3, -3, 3, 3), radius + 3, radius + 3);
+    }
+
+    if (!text().isEmpty()) {
+        const int gap = ThemeManager::scaled(10);
+        const QRect textRect = rtl ? QRect(0, 0, track.left() - gap, height())
+                                   : QRect(track.right() + gap, 0, width() - track.right() - gap, height());
+        p.setPen(QPen(isEnabled() ? t.text : t.dim));
+        p.setFont(font());
+        const QString shown = fontMetrics().elidedText(text(), Qt::ElideRight, std::max(0, textRect.width()));
+        p.drawText(textRect, (rtl ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter, shown);
     }
 }
 

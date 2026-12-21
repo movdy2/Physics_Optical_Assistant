@@ -5,6 +5,7 @@
 
 #include <QColor>
 #include <QList>
+#include <QPair>
 #include <QString>
 
 class QEvent;
@@ -74,18 +75,32 @@ public:
     explicit LensCanvas(QWidget* parent = nullptr);
     void setInput(const ImagingInput& in) { m_in = in; update(); }
     void setShowParallelRay(bool on) { m_showParallelRay = on; update(); }
-    void setShowFocalRay(bool on)     { m_showFocalRay     = on; update(); }
+    void setShowFocalRay(bool on)    { m_showFocalRay    = on; update(); }
     void setShowCenterRay(bool on)    { m_showCenterRay    = on; update(); }
     bool showParallelRay() const { return m_showParallelRay; }
     bool showFocalRay()     const { return m_showFocalRay;     }
     bool showCenterRay()    const { return m_showCenterRay;    }
+signals:
+    /// The object arrow was dragged along the axis; the page re-enters this as dₒ.
+    void objectDistanceChanged(double distanceCm);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
 private:
+    struct ObjectGeom { QPointF base, tip; double lensX = 0.0, scale = 1.0; };
+    ObjectGeom objectGeometry() const;
+    bool isNearObject(const QPointF& point) const;
+    void updateCursor(const QPointF& point);
     ImagingInput m_in;
     bool m_showParallelRay = true;
     bool m_showFocalRay     = true;
     bool m_showCenterRay    = true;
+    bool m_draggingObject = false;
+    double m_dragScale = 1.0;            // px-per-cm frozen at drag start: the drawing rescales as dₒ changes
+    double m_dragLensX = 0.0;
 };
 
 /// Spherical mirror (concave / convex) with two principal rays.
@@ -100,16 +115,30 @@ public:
     void setShowFocalRay(bool on)    { m_showFocalRay    = on; update(); }
     void setShowCenterRay(bool on)   { m_showCenterRay   = on; update(); }
     bool showParallelRay() const { return m_showParallelRay; }
-    bool showFocalRay()    const { return m_showFocalRay;    }
-    bool showCenterRay()   const { return m_showCenterRay;   }
+    bool showFocalRay()     const { return m_showFocalRay;     }
+    bool showCenterRay()    const { return m_showCenterRay;    }
+signals:
+    /// The object arrow was dragged along the axis; the page re-enters this as dₒ.
+    void objectDistanceChanged(double distanceCm);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
 private:
+    struct ObjectGeom { QPointF base, tip; double poleX = 0.0, scale = 1.0; };
+    ObjectGeom objectGeometry() const;
+    bool isNearObject(const QPointF& point) const;
+    void updateCursor(const QPointF& point);
     ImagingInput m_in;
     bool m_detailed = false;
     bool m_showParallelRay = true;
     bool m_showFocalRay    = true;
     bool m_showCenterRay   = true;
+    bool m_draggingObject = false;
+    double m_dragScale = 1.0;            // px-per-cm frozen at drag start: the drawing rescales as dₒ changes
+    double m_dragPoleX = 0.0;
 };
 
 /// The colour of one wavelength on the current theme's canvas: red at 700 nm, green at 550 nm, violet at 400 nm.
@@ -137,13 +166,25 @@ public:
     void setShowNormals(bool on) { m_showNormals = on; update(); }
     bool showNormals() const { return m_showNormals; }
     void setShowBends(bool on) { m_showBends = on; update(); }
+signals:
+    /// The incident ray was dragged; the page re-enters this as the incidence angle i₁.
+    void incidenceAngleChanged(double angleDegrees);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
 private:
+    QPointF entryPoint() const;                       // P₁, where the incident ray meets the first face
+    QPair<QPointF, QPointF> incidentSegment() const;  // drawn incident ray, start -> entryPoint()
+    bool isNearIncidentRay(const QPointF& point) const;
+    void updateCursor(const QPointF& point);
     PrismInput m_in;
     QList<PrismPath> m_extra;
     bool m_showNormals = true;
     bool m_showBends = true;
+    bool m_draggingIncidentRay = false;
 };
 
 /// Schematic double slit: plane wave, slits, wavefronts, screen with bright fringes.
@@ -240,12 +281,29 @@ private:
 class PolarizationCanvas : public GridCanvas {
     Q_OBJECT
 public:
-    explicit PolarizationCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
+    explicit PolarizationCanvas(QWidget* p = nullptr) : GridCanvas(p) {
+        setMinimumSize(220, 230);
+        setAccessibleDescription("Drag the analyzer or middle polarizer axis to rotate that polarizer.");
+        setToolTip("Drag a transmission axis to rotate that polarizer (θ₂ middle, θ analyzer).");
+    }
     void setInput(const PolarizationInput& in) { m_in = in; update(); }
+signals:
+    /// A transmission axis was dragged; the page re-enters these as θ / θ₂.
+    void analyzerAngleChanged(double angleDegrees);
+    void middleAngleChanged(double angleDegrees);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
 private:
+    QPointF polarizerCenter(double fraction) const;   // Malus-row centres, as paintDiagram places them
+    bool isNearAxis(const QPointF& point, const QPointF& center, double angleDeg) const;
+    double axisAngleFromPoint(const QPointF& point, const QPointF& center) const;
+    void updateCursor(const QPointF& point);
     PolarizationInput m_in;
+    int m_dragKind = 0;                               // 0 none, 1 middle (θ₂), 2 analyzer (θ)
 };
 
 /// Thick lens: the real glass shape with both vertices, the principal planes H1/H2, the focal points and

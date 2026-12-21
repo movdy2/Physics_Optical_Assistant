@@ -1,7 +1,6 @@
 #pragma once
 #include "ExperimentBase.h"
 
-class QCheckBox;
 class QComboBox;
 class QLabel;
 class QPushButton;
@@ -20,6 +19,7 @@ class Panel;
 class PrismCanvas;
 class RefractionCanvas;
 class TirCanvas;
+class ToggleBar;
 class UnitField;
 class WaveCanvas;
 
@@ -94,9 +94,9 @@ private:
     QLabel* m_caption;
     bool m_syncing = false;
     // ---- Principal-ray toggles (Item 18) ----
-    QCheckBox* m_rayParallel = nullptr;
-    QCheckBox* m_rayFocal = nullptr;
-    QCheckBox* m_rayCenter = nullptr;
+    ToggleBar* m_rayParallel = nullptr;
+    ToggleBar* m_rayFocal = nullptr;
+    ToggleBar* m_rayCenter = nullptr;
 };
 
 /// Experiment 03: refraction through a prism, minimum deviation, dispersion.
@@ -119,8 +119,8 @@ private:
     UnitField *m_sigmaNPrism, *m_sigmaNMedium, *m_sigmaApex, *m_sigmaIncidence, *m_sigmaLambda;
     QPushButton *m_presetEquilateral, *m_presetMinDev, *m_presetThin, *m_presetHighIndex;
     QPushButton* m_btnMinDev;
-    QCheckBox* m_chkNormals;
-    QCheckBox* m_chkBends;
+    ToggleBar* m_chkNormals;
+    ToggleBar* m_chkBends;
     bool m_syncing = false;
     PrismCanvas* m_canvas;
     LineChart* m_chart;
@@ -146,8 +146,8 @@ private:
     UnitField *m_lambda, *m_d, *m_L, *m_order;
     UnitField *m_sigmaLambda, *m_sigmaD, *m_sigmaL;
     UnitField *m_slitWidth, *m_intensityRatio;
-    QCheckBox* m_chkExact;
-    QCheckBox* m_chkEnvelope;
+    ToggleBar* m_chkExact;
+    ToggleBar* m_chkEnvelope;
     ModeTabs* m_view;
     WaveCanvas* m_canvas;
     LineChart* m_chart;

@@ -115,10 +115,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Improve extracted-variable table; distinguish known/output values, permit direct editing, validate units, and match parsed symbols to equation symbols.
 - [ ] Test symbol insertion, edits, values, calculations, keyboard transitions, layouts, and hand-calculated cases.
 
-### Experiments controls and polarization
-- [ ] Replace experiment checkbox controls with bars where requested; apply to Total Internal Reflection and other applicable experiments.
-- [ ] Make applicable experiment lines draggable with the mouse.
-
 ### Themes
 - [ ] Give each theme its own complete, independent palette; do not derive theme colors from Gruvbox.
 - [ ] Ensure switching themes updates the entire app; test all themes and semantic states.

@@ -500,6 +500,8 @@ void TirCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 LensCanvas::LensCanvas(QWidget* parent) : GridCanvas(parent) {
     setBackgroundGrid(true);
     setMinimumSize(280, 220);
+    setAccessibleDescription("Drag the object arrow along the axis to change the object distance.");
+    setToolTip("Drag the object arrow to change dₒ.");
 }
 
 void LensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
@@ -536,6 +538,8 @@ void LensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setPen(QPen(t.amber, 2));
     p.drawLine(base, tip);
     head(p, tip, QPointF(0, -1), t.amber, 8);
+    p.setPen(Qt::NoPen); p.setBrush(t.amber);                                    // drag handle on the object shaft
+    p.drawEllipse(base + (tip - base) * 0.35, 3.5, 3.5);
 
     if (img.atInfinity) {
         text(p, QPointF(a.center().x(), a.top() + 22), "Image at infinity (object in the focal plane)", t.error, 10, Qt::AlignHCenter);
@@ -587,10 +591,79 @@ void LensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(base.x() + 4, a.top() + a.height() * 0.84), QString(" ") + QString::number(m_in.s, 'g', 6) + " cm", t.text, 10);
 }
 
+LensCanvas::ObjectGeom LensCanvas::objectGeometry() const {
+    const QRectF a(rect());
+    const double f = m_in.f, af = std::fabs(f);
+    const auto img = PC::imageFormation(m_in.s, f);
+    const double axisY = a.top() + a.height() * 0.50, lx = a.center().x();
+    const double extent = std::max({m_in.s, 2 * af, img.atInfinity ? 0.0 : std::fabs(img.imageDistance)});
+    const double sc = (a.width() / 2 - 44) / std::max(extent, 1e-6);
+    const double H = std::min(a.height() * 0.36, 110.0);
+    const double hp = std::min(m_in.h * 18.0, H * 0.8);
+    const QPointF base(lx - m_in.s * sc, axisY);
+    return {base, QPointF(base.x(), axisY - hp), lx, sc};
+}
+
+bool LensCanvas::isNearObject(const QPointF& point) const {
+    const ObjectGeom g = objectGeometry();
+    return distanceToSegment(point, g.base, g.tip) <= 12.0;
+}
+
+void LensCanvas::updateCursor(const QPointF& point) {
+    setCursor(m_draggingObject ? Qt::ClosedHandCursor
+                               : (isNearObject(point) ? Qt::OpenHandCursor : Qt::ArrowCursor));
+}
+
+void LensCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && isNearObject(event->position())) {
+        const ObjectGeom g = objectGeometry();
+        m_draggingObject = true;
+        m_dragScale = g.scale;
+        m_dragLensX = g.lensX;
+        grabMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mousePressEvent(event);
+}
+
+void LensCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_draggingObject) {
+        const double s = std::clamp((m_dragLensX - event->position().x()) / m_dragScale, 0.1, 1000.0);
+        emit objectDistanceChanged(s);
+        event->accept();
+        return;
+    }
+    updateCursor(event->position());
+    GridCanvas::mouseMoveEvent(event);
+}
+
+void LensCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_draggingObject) {
+        m_draggingObject = false;
+        releaseMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseReleaseEvent(event);
+}
+
+bool LensCanvas::event(QEvent* event) {
+    if (event->type() == QEvent::UngrabMouse && m_draggingObject) {
+        m_draggingObject = false;
+        setCursor(Qt::ArrowCursor);
+    }
+    return GridCanvas::event(event);
+}
+
 // ============================================================================ spherical mirror
 MirrorCanvas::MirrorCanvas(QWidget* parent) : GridCanvas(parent) {
     setBackgroundGrid(true);
     setMinimumSize(280, 220);
+    setAccessibleDescription("Drag the object arrow along the axis to change the object distance.");
+    setToolTip("Drag the object arrow to change dₒ.");
 }
 
 void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
@@ -645,6 +718,8 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setPen(QPen(t.amber, 2));
     p.drawLine(base, tip);
     head(p, tip, QPointF(0, -1), t.amber, 8);
+    p.setPen(Qt::NoPen); p.setBrush(t.amber);                                    // drag handle on the object shaft
+    p.drawEllipse(base + (tip - base) * 0.35, 3.5, 3.5);
     if (m_detailed) text(p, tip + QPointF(-4, -14), QString(" ") + QString(m_in.h > 0 ? "+" : "") + num(m_in.h, 2) + " cm", t.text, 10);
 
     if (!img.atInfinity) {
@@ -702,10 +777,82 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
 }
 
+MirrorCanvas::ObjectGeom MirrorCanvas::objectGeometry() const {
+    const QRectF a(rect());
+    const double f = m_in.f, af = std::fabs(f);
+    const bool concave = f > 0;
+    const auto img = PC::imageFormation(m_in.s, f);
+    const double axisY = a.top() + a.height() * (m_detailed ? 0.50 : 0.46);
+    const double di = img.atInfinity ? 0.0 : img.imageDistance;
+    const double leftExt = std::max({m_in.s, concave ? 2 * af : 0.0, di > 0 ? di : 0.0});
+    const double rightExt = concave ? 0.05 * leftExt : std::max(2 * af, std::fabs(di));
+    const double sc = (a.width() - 100) / std::max(leftExt + rightExt, 1e-6);
+    const double vx = 44 + leftExt * sc;                             // pole of the mirror
+    const double hp = std::min(m_in.h * 18.0, a.height() * 0.28);
+    const QPointF base(vx - m_in.s * sc, axisY);
+    return {base, QPointF(base.x(), axisY - hp), vx, sc};
+}
+
+bool MirrorCanvas::isNearObject(const QPointF& point) const {
+    const ObjectGeom g = objectGeometry();
+    return distanceToSegment(point, g.base, g.tip) <= 12.0;
+}
+
+void MirrorCanvas::updateCursor(const QPointF& point) {
+    setCursor(m_draggingObject ? Qt::ClosedHandCursor
+                               : (isNearObject(point) ? Qt::OpenHandCursor : Qt::ArrowCursor));
+}
+
+void MirrorCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && isNearObject(event->position())) {
+        const ObjectGeom g = objectGeometry();
+        m_draggingObject = true;
+        m_dragScale = g.scale;
+        m_dragPoleX = g.poleX;
+        grabMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mousePressEvent(event);
+}
+
+void MirrorCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_draggingObject) {
+        const double s = std::clamp((m_dragPoleX - event->position().x()) / m_dragScale, 0.1, 1000.0);
+        emit objectDistanceChanged(s);
+        event->accept();
+        return;
+    }
+    updateCursor(event->position());
+    GridCanvas::mouseMoveEvent(event);
+}
+
+void MirrorCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_draggingObject) {
+        m_draggingObject = false;
+        releaseMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseReleaseEvent(event);
+}
+
+bool MirrorCanvas::event(QEvent* event) {
+    if (event->type() == QEvent::UngrabMouse && m_draggingObject) {
+        m_draggingObject = false;
+        setCursor(Qt::ArrowCursor);
+    }
+    return GridCanvas::event(event);
+}
+
 // ============================================================================ prism
 PrismCanvas::PrismCanvas(QWidget* parent) : GridCanvas(parent) {
     setBackgroundGrid(true);
     setMinimumSize(280, 250);
+    setAccessibleDescription("Drag the incident ray to change the incidence angle on the first face.");
+    setToolTip("Drag the incident ray to change i₁.");
 }
 
 void PrismCanvas::setInput(const PrismInput& in, const QList<PrismPath>& extra) {
@@ -802,6 +949,12 @@ void PrismCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             drawPath(trace(e.nPrism, e.nMedium), e.color, false, false);
     }
 
+    {   // drag handle on the incident ray (both modes share the one incident path)
+        const double hsx = (P1.x() - 22) / std::max(0.05, main.d0.x());
+        p.setPen(Qt::NoPen); p.setBrush(t.amber);
+        p.drawEllipse(P1 - main.d0 * hsx * 0.35, 3.5, 3.5);
+    }
+
     const auto res = PC::prism(m_in.nPrism, m_in.nMedium, m_in.apex, m_in.incidence);
     // construction lines and angle labels (main ray)
     if (main.ok && !main.tir && main.hasX) {
@@ -842,6 +995,78 @@ void PrismCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
     legendItem(p, QPointF(16 + 110, ly), "Glass boundary", t.sage);
     legendItem(p, QPointF(16 + 235, ly), "Normals", t.dim, true);
+}
+
+QPointF PrismCanvas::entryPoint() const {
+    const QRectF a(rect());
+    const double half = m_in.apex * kDeg / 2;
+    const double H = std::min(a.height() * 0.60, a.width() * 0.40 / std::max(0.2, std::tan(half)));
+    const QPointF apex(a.center().x(), a.top() + 40);
+    const QPointF left(apex.x() - H * std::tan(half), apex.y() + H);
+    return apex + (left - apex) * 0.55;
+}
+
+QPair<QPointF, QPointF> PrismCanvas::incidentSegment() const {
+    const QPointF p1 = entryPoint();
+    const double half = m_in.apex * kDeg / 2;
+    const double ang = half - m_in.incidence * kDeg;                  // paintDiagram's d₀, screen coords (y down)
+    const QPointF d0(std::cos(ang), std::sin(ang));
+    const double sx = (p1.x() - 22) / std::max(0.05, d0.x());
+    return {p1 - d0 * sx, p1};
+}
+
+bool PrismCanvas::isNearIncidentRay(const QPointF& point) const {
+    const auto seg = incidentSegment();
+    return distanceToSegment(point, seg.first, seg.second) <= 12.0;
+}
+
+void PrismCanvas::updateCursor(const QPointF& point) {
+    setCursor(m_draggingIncidentRay ? Qt::ClosedHandCursor
+                                    : (isNearIncidentRay(point) ? Qt::OpenHandCursor : Qt::ArrowCursor));
+}
+
+void PrismCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && isNearIncidentRay(event->position())) {
+        m_draggingIncidentRay = true;
+        grabMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mousePressEvent(event);
+}
+
+void PrismCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_draggingIncidentRay) {
+        const QPointF p1 = entryPoint();
+        const QPointF delta = event->position() - p1;
+        const double rayAngle = std::atan2(delta.y(), delta.x()) / kDeg;   // screen angle of d₀
+        const double incidence = std::clamp(m_in.apex / 2 - rayAngle, 0.0, 89.0);
+        emit incidenceAngleChanged(incidence);
+        event->accept();
+        return;
+    }
+    updateCursor(event->position());
+    GridCanvas::mouseMoveEvent(event);
+}
+
+void PrismCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_draggingIncidentRay) {
+        m_draggingIncidentRay = false;
+        releaseMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseReleaseEvent(event);
+}
+
+bool PrismCanvas::event(QEvent* event) {
+    if (event->type() == QEvent::UngrabMouse && m_draggingIncidentRay) {
+        m_draggingIncidentRay = false;
+        setCursor(Qt::ArrowCursor);
+    }
+    return GridCanvas::event(event);
 }
 
 // ============================================================================ double slit
@@ -1499,6 +1724,9 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.drawLine(pM + QPointF(-std::sin(mid) * 34, -std::cos(mid) * 34), pM + QPointF(std::sin(mid) * 34, std::cos(mid) * 34));
     p.setPen(QPen(t.amber, 1.6)); p.drawEllipse(p2, 22, 38);
     p.drawLine(p2 + QPointF(-std::sin(ang) * 34, -std::cos(ang) * 34), p2 + QPointF(std::sin(ang) * 34, std::cos(ang) * 34));
+    p.setPen(Qt::NoPen);                                                                       // drag handles on the axis tips
+    p.setBrush(t.sage);  p.drawEllipse(pM + QPointF(-std::sin(mid) * 34, -std::cos(mid) * 34), 3.5, 3.5);
+    p.setBrush(t.amber); p.drawEllipse(p2 + QPointF(-std::sin(ang) * 34, -std::cos(ang) * 34), 3.5, 3.5);
     text(p, QPointF(a.left() + 14, cy - 22), QString("Iin = ") + num(m_in.incidentIntensity, 4) + " W/m²", t.muted, 9);
     text(p, QPointF(p1.x() + 30, cy - 52), QString("I₁ = ") + num(i1, 4) + " W/m²" + (m_in.unpolarized ? " (½ Iin)" : ""), t.muted, 9);
     text(p, QPointF(pM.x() + 30, cy - 52), QString("I₂ = ") + num(i2Disp, 4) + " W/m²", t.muted, 9);
@@ -1534,6 +1762,88 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(14, half + 56), QString("θB = ") + num(thB * 180 / std::numbers::pi, 6) + "°", t.muted, 10);
     text(p, QPointF(14, half + 76), "Measured from normal,", t.muted, 10);
     text(p, QPointF(14, half + 92), "not between polarizer axes.", t.muted, 10);
+}
+
+QPointF PolarizationCanvas::polarizerCenter(double fraction) const {
+    const QRectF a(rect());
+    return QPointF(a.left() + a.width() * fraction, a.top() + a.height() * 0.22);
+}
+
+bool PolarizationCanvas::isNearAxis(const QPointF& point, const QPointF& center, double angleDeg) const {
+    const double r = angleDeg * kDeg;
+    const QPointF dir(std::sin(r) * 34, std::cos(r) * 34);
+    return distanceToSegment(point, center - dir, center + dir) <= 12.0;
+}
+
+double PolarizationCanvas::axisAngleFromPoint(const QPointF& point, const QPointF& center) const {
+    const QPointF d = point - center;
+    double deg = std::atan2(d.x(), -d.y()) / kDeg;      // 0 = vertical axis, 90 = horizontal
+    while (deg < 0) deg += 180;                          // an axis line has no arrowhead: fold to [0, 90]
+    while (deg >= 180) deg -= 180;
+    if (deg > 90) deg = 180 - deg;
+    return std::clamp(deg, 0.0, 90.0);
+}
+
+void PolarizationCanvas::updateCursor(const QPointF& point) {
+    if (m_in.brewster) { setCursor(Qt::ArrowCursor); return; }
+    const bool near = isNearAxis(point, polarizerCenter(0.52), m_in.middleAngleDeg)
+                   || isNearAxis(point, polarizerCenter(0.78), m_in.angleDeg);
+    setCursor(m_dragKind != 0 ? Qt::ClosedHandCursor : (near ? Qt::OpenHandCursor : Qt::ArrowCursor));
+}
+
+void PolarizationCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && !m_in.brewster) {
+        const QPointF pos = event->position();
+        const QPointF cM = polarizerCenter(0.52), cA = polarizerCenter(0.78);
+        // Grab whichever axis is nearer the pointer when both are within reach (crossed axes overlap).
+        const double rM = m_in.middleAngleDeg * kDeg, rA = m_in.angleDeg * kDeg;
+        const double dM = distanceToSegment(pos, cM - QPointF(std::sin(rM) * 34, std::cos(rM) * 34),
+                                                   cM + QPointF(std::sin(rM) * 34, std::cos(rM) * 34));
+        const double dA = distanceToSegment(pos, cA - QPointF(std::sin(rA) * 34, std::cos(rA) * 34),
+                                                   cA + QPointF(std::sin(rA) * 34, std::cos(rA) * 34));
+        if (std::min(dM, dA) <= 12.0) {
+            m_dragKind = dM <= dA ? 1 : 2;
+            grabMouse();
+            updateCursor(pos);
+            event->accept();
+            return;
+        }
+    }
+    GridCanvas::mousePressEvent(event);
+}
+
+void PolarizationCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_dragKind == 1) {
+        emit middleAngleChanged(axisAngleFromPoint(event->position(), polarizerCenter(0.52)));
+        event->accept();
+        return;
+    }
+    if (m_dragKind == 2) {
+        emit analyzerAngleChanged(axisAngleFromPoint(event->position(), polarizerCenter(0.78)));
+        event->accept();
+        return;
+    }
+    updateCursor(event->position());
+    GridCanvas::mouseMoveEvent(event);
+}
+
+void PolarizationCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_dragKind != 0) {
+        m_dragKind = 0;
+        releaseMouse();
+        updateCursor(event->position());
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseReleaseEvent(event);
+}
+
+bool PolarizationCanvas::event(QEvent* event) {
+    if (event->type() == QEvent::UngrabMouse && m_dragKind != 0) {
+        m_dragKind = 0;
+        setCursor(Qt::ArrowCursor);
+    }
+    return GridCanvas::event(event);
 }
 
 // ============================================================================ dashboard previews
