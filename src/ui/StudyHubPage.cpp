@@ -184,6 +184,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.constantsHeader->setObjectName("panelHeader");
     ui.constantsBody->setObjectName("panelBody");
     ui.constantsTitle->setObjectName("panelTitle");
+    ui.constantsMeta->setObjectName("panelMeta");
     m_constantsMeta = ui.constantsMeta;
     m_constants = ui.chapterConstants;
     m_constants->setObjectName("chapterConstants");
