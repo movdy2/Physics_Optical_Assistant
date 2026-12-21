@@ -672,7 +672,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     validateSigma(issues, FieldIds::sigmaFilmSubstrate, in.sigmaN2, "σ(n₂)");
     validateSigma(issues, FieldIds::sigmaFilmThickness, in.sigmaThicknessNm, "σ(t)");
     validateSigma(issues, FieldIds::sigmaFilmIncidence, in.sigmaThetaDeg, "σ(θ)");
-    const std::string guardText = "Require λ, n, n₂, t > 0 and |θ| < 90°. Assumes equal-amplitude interface reflections; phase reversal depends on n₀=1.0 vs n vs n₂ relations.";
+    const std::string guardText = "Require λ, n, n₂, t > 0 and |θ| < 90°. Assumes equal-amplitude two-beam interference (multiple internal reflections neglected) and no absorption; reflection from a higher index adds a π phase shift, so the branch depends on n₀ = 1.0 vs n vs n₂ at each boundary.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
                       {std::string("λ = ") + describe(in.lambdaNm) + std::string(" nm   n = ") + describe(in.n), std::string("n₂ = ") + describe(in.n2) + std::string("   t = ") + describe(in.thicknessNm) + " nm", std::string("θ = ") + describe(in.thetaDeg) + std::string("°   ACTION: ") + issues.front().message},
@@ -723,12 +723,12 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     const bool colours = in.colours;
     if (colours) {
         // Third tab: every wavelength at once. The film reflects a comb of wavelengths; the eye sees their sum.
-        const FilmColour fc = thinFilmColour(in.thicknessNm, in.n, in.n2);
-        const double vis = thinFilmColourVisibility(in.thicknessNm, in.n);
+        const FilmColour fc = thinFilmColour(in.thicknessNm, in.n, in.n2, in.thetaDeg);
+        const double vis = thinFilmColourVisibility(in.thicknessNm, in.n, in.thetaDeg);
         ModelReport out;
         Report& rep = out.report;
         LcdRegister a;
-        const std::string formula = oneReversal ? "R(λ) = sin²(2πnt/λ)" : "R(λ) = cos²(2πnt/λ)";
+        const std::string formula = oneReversal ? "R(λ) = sin²(2πnt·cosθₜ/λ)" : "R(λ) = cos²(2πnt·cosθₜ/λ)";
         a.title = "FILM COLOUR / λ SWEEP";
         a.lines = {formula, std::string("OPD = 2nt·cosθₜ = ") + num(opd) + " nm", std::string("visibility V = ") + NF::fixed(vis, 3) + "  (1 = saturated, 0 = grey)"};
         for (const FilmColourSample& s : fc.lines)
@@ -758,13 +758,16 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
 
         ChartData& c = out.chart;
         c.xLabel = "λ (nm)"; c.yLabel = "R(λ)";
-        c.xMin = 400; c.xMax = 700; c.yMin = 0; c.yMax = 1; c.xTicks = 3; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 1;
+        c.xMin = 400; c.xMax = 700; c.yMin = 0; c.yMax = 1; c.xTicks = 6; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 1;
         c.curve.reserve(401);
         for (int k = 0; k <= 400; ++k) {
             const double w = 400 + 300.0 * k / 400.0;
             c.curve.push_back({w, thinFilmReflectance(in.thicknessNm, 1.0, in.n, in.n2, w, in.thetaDeg)});
         }
-        c.marker = {{in.lambdaNm, thinFilmReflectance(in.thicknessNm, 1.0, in.n, in.n2, in.lambdaNm, in.thetaDeg)}};
+        const double reflectedAtLambda = thinFilmReflectance(in.thicknessNm, 1.0, in.n, in.n2, in.lambdaNm, in.thetaDeg);
+        c.marker = {{in.lambdaNm, reflectedAtLambda}};
+        if (in.lambdaNm >= c.xMin && in.lambdaNm <= c.xMax)
+            c.markerLabel = std::string("λ = ") + fx(in.lambdaNm) + " nm · R = " + fx(reflectedAtLambda);
         c.legend = std::string("R(λ) of the film   ● your λ = ") + num(in.lambdaNm) + " nm";
         return out;
     }
@@ -810,6 +813,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
             c.curve.push_back({t, 1.0 - reflectanceAt(t)});
         }
         c.marker = {{in.thicknessNm, trans}};
+        c.markerLabel = std::string("t = ") + fx(in.thicknessNm) + " nm · I_t/I_t,max = " + fx(trans);
         c.legend = std::string("I_t = ") + tFormula + std::string("   ● t = ") + num(in.thicknessNm) + " nm";
         return out;
     }
@@ -845,6 +849,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
         c.curve.push_back({t, reflectanceAt(t)});
     }
     c.marker = {{in.thicknessNm, refl}};
+    c.markerLabel = std::string("t = ") + fx(in.thicknessNm) + " nm · I_r/I_r,max = " + fx(refl);
     c.legend = std::string("I_r = ") + (oneReversal ? "sin²(2πnt·cosθₜ/λ)" : "cos²(2πnt·cosθₜ/λ)") + std::string("   ● t = ") + num(in.thicknessNm) + " nm";
     return out;
 }
@@ -1625,8 +1630,10 @@ double thinFilmReflectance(double thicknessNm, double n0, double n, double n2, d
     return oneReversal ? std::pow(std::sin(phase), 2) : std::pow(std::cos(phase), 2);
 }
 
-double thinFilmColourVisibility(double thicknessNm, double n) {
-    const double opd = 2 * n * thicknessNm;
+double thinFilmColourVisibility(double thicknessNm, double n, double thetaDeg) {
+    // Orders across the visible band at the refracted angle: OPD = 2nt·cosθₜ with sinθₜ = sinθ₀/n (n₀ = 1).
+    const double sinThetaT = std::isfinite(thetaDeg) ? std::sin(thetaDeg * std::numbers::pi / 180.0) / n : 0.0;
+    const double opd = 2 * n * thicknessNm * std::sqrt(std::max(0.0, 1.0 - sinThetaT * sinThetaT));
     if (!std::isfinite(opd) || opd <= 0) return 0.0;
     const double orders = opd * (1.0 / 400.0 - 1.0 / 700.0);          // how many orders fit across the visible band
     return std::exp(-orders * orders / 2.2);                         // 1 for a thin film, -> 0 for a thick one
@@ -1636,13 +1643,15 @@ FilmColour thinFilmColour(double thicknessNm, double n) {
     return thinFilmColour(thicknessNm, n, n);                        // n2 = n: no substrate contrast → two reversals → cos²
 }
 
-FilmColour thinFilmColour(double thicknessNm, double n, double n2) {
+FilmColour thinFilmColour(double thicknessNm, double n, double n2, double thetaDeg) {
     // A NaN would reach Rgb::hex() (lround of NaN); treat it like "no film at all".
     if (!std::isfinite(thicknessNm) || !std::isfinite(n) || !std::isfinite(n2)) { thicknessNm = 0.0; n = 1.0; n2 = 1.0; }
+    if (!std::isfinite(thetaDeg)) thetaDeg = 0.0;
     FilmColour out;
-    const auto refl = [thicknessNm, n, n2](double w) { return thinFilmReflectance(thicknessNm, 1.0, n, n2, w, 0.0); };
+    // At the chosen incidence angle, so the swatch is the integral of the same R(λ) the chart draws.
+    const auto refl = [thicknessNm, n, n2, thetaDeg](double w) { return thinFilmReflectance(thicknessNm, 1.0, n, n2, w, thetaDeg); };
     const Rgb rgb = Spectrum::reflectanceToRgb(refl);
-    const double vis = thinFilmColourVisibility(thicknessNm, n);
+    const double vis = thinFilmColourVisibility(thicknessNm, n, thetaDeg);
     // Strongest reflected wavelength: the peak of R(λ). Naming it is only honest when the peak
     // stands out from the whole spectrum - a broad, high reflectance (a thin film reflecting most
     // of the visible band) integrates to a pale swatch, and labelling that swatch by its peak
