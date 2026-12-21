@@ -351,17 +351,17 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     f->addWidget(labeled("Object height · hₒ", m_h));
     m_h->setToolTip("Object height in cm. Sign indicates orientation (positive = upright).");
 
-    m_rayParallel = new QCheckBox("Parallel ray");
+    m_rayParallel = new ToggleBar("Parallel ray");
     m_rayParallel->setChecked(true);
     m_rayParallel->setObjectName("rayToggle");
     m_rayParallel->setProperty("persistentStateKey", QStringLiteral("Lens parallel ray"));
     m_rayParallel->setProperty("rayKind", "parallel");
-    m_rayFocal = new QCheckBox("Focal ray");
+    m_rayFocal = new ToggleBar("Focal ray");
     m_rayFocal->setChecked(true);
     m_rayFocal->setObjectName("rayToggle");
     m_rayFocal->setProperty("persistentStateKey", QStringLiteral("Lens focal ray"));
     m_rayFocal->setProperty("rayKind", "focal");
-    m_rayCenter = new QCheckBox("Center ray");
+    m_rayCenter = new ToggleBar("Center ray");
     m_rayCenter->setChecked(true);
     m_rayCenter->setObjectName("rayToggle");
     m_rayCenter->setProperty("persistentStateKey", QStringLiteral("Lens center ray"));
@@ -369,12 +369,12 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_lensRayControls = diagramOptions("lensDiagramOptions", {m_rayParallel, m_rayFocal, m_rayCenter});
     f->addWidget(m_lensRayControls);
 
-    auto* mrayParallel = new QCheckBox("Parallel ray");
+    auto* mrayParallel = new ToggleBar("Parallel ray");
     mrayParallel->setChecked(true);
     mrayParallel->setObjectName("rayToggle");
     mrayParallel->setProperty("persistentStateKey", QStringLiteral("Mirror parallel ray"));
     mrayParallel->setProperty("rayKind", "parallel");
-    auto* mrayCenter = new QCheckBox("Center ray");
+    auto* mrayCenter = new ToggleBar("Center ray");
     mrayCenter->setChecked(true);
     mrayCenter->setObjectName("rayToggle");
     mrayCenter->setProperty("persistentStateKey", QStringLiteral("Mirror center ray"));
@@ -434,12 +434,16 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         "<p><b>f:</b> focal length in cm. Positive = converging lens or concave mirror, negative = diverging.</p>"
         "<p><b>dₒ:</b> object distance from the optical element in cm.</p>"
         "<p><b>hₒ:</b> object height in cm.</p>"
-        "<p><b>Diagram options:</b> use the checkboxes in Experiment controls to show or hide the principal rays. The available rays follow the selected lens or mirror mode.</p>"
+        "<p><b>Diagram options:</b> use the toggle bars in Experiment controls to show or hide the principal rays. The available rays follow the selected lens or mirror mode.</p>"
         "<p><b>Mirror mode:</b> shows a detailed spherical-mirror ray diagram in the full central workspace.</p>");
     m_lensPanel->addHeaderWidget(lensHelpBtn);
     connect(m_rayParallel, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowParallelRay(on); });
     connect(m_rayFocal, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowFocalRay(on); });
     connect(m_rayCenter, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowCenterRay(on); });
+    connect(m_lens, &LensCanvas::objectDistanceChanged, this, [this](double s) {
+        m_s->setValue(std::clamp(s, 0.1, 1000.0), 2);
+        apply(false);
+    });
     m_lensPanel->body()->addWidget(m_lens, 1);
     m_mirrorSmall = new MirrorCanvas;
     m_mirrorSmallPanel = new Panel("Spherical mirror / concave", "");
@@ -457,6 +461,10 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     // Keep mirror ray options in the same sidebar group as the lens ray controls.
     connect(mrayParallel, &QCheckBox::toggled, m_mirrorBig, [this](bool on) { m_mirrorBig->setShowParallelRay(on); });
     connect(mrayCenter, &QCheckBox::toggled, m_mirrorBig, [this](bool on) { m_mirrorBig->setShowCenterRay(on); });
+    connect(m_mirrorBig, &MirrorCanvas::objectDistanceChanged, this, [this](double s) {
+        m_s->setValue(std::clamp(s, 0.1, 1000.0), 2);
+        apply(false);
+    });
     m_mirrorBigPanel = new Panel("Spherical mirror / concave", "");
     m_mirrorBigPanel->body()->setContentsMargins(0, 0, 0, 0);
     m_mirrorBigPanel->body()->setSpacing(6);
@@ -646,12 +654,12 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     f->addWidget(labeled("Wavelength · λ", m_lambda));
     m_lambda->setToolTip("Wavelength in nm. Used for Cauchy dispersion (e.g. 589.3 nm sodium D line).");
 
-    m_chkNormals = new QCheckBox("Show normals");
+    m_chkNormals = new ToggleBar("Show normals");
     m_chkNormals->setChecked(true);
     m_chkNormals->setObjectName("rayToggle");
     m_chkNormals->setProperty("persistentStateKey", QStringLiteral("Show normals"));
     m_chkNormals->setProperty("overlayKind", "normals");
-    m_chkBends = new QCheckBox("Show bend angles");
+    m_chkBends = new ToggleBar("Show bend angles");
     m_chkBends->setChecked(true);
     m_chkBends->setObjectName("rayToggle");
     m_chkBends->setProperty("persistentStateKey", QStringLiteral("Show bend angles"));
@@ -707,7 +715,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
         "<p><b>A:</b> apex angle of the prism in degrees.</p>"
         "<p><b>i₁:</b> angle of incidence on the first face from the normal, in degrees.</p>"
         "<p><b>λ:</b> wavelength in nm (for dispersion calculations).</p>"
-        "<p><b>Diagram options:</b> use the Experiment controls checkboxes to show or hide surface normals and bend-angle labels.</p>"
+        "<p><b>Diagram options:</b> use the Experiment controls toggle bars to show or hide surface normals and bend-angle labels.</p>"
         "<p><b>Minimum deviation:</b> press the Set i → i_min button to find the angle of minimum deviation, where the ray passes symmetrically through the prism.</p>"
         "<p><b>Dispersion mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
         "<p>Presets include equilateral crown (60°), minimum deviation finder, thin prism (10°), and high-index flint.</p>");
@@ -743,6 +751,10 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     connect(m_btnMinDev, &QPushButton::clicked, this, &PrismsPage::setMinimumDeviation);
     connect(m_chkNormals, &QCheckBox::toggled, m_canvas, &PrismCanvas::setShowNormals);
     connect(m_chkBends, &QCheckBox::toggled, m_canvas, &PrismCanvas::setShowBends);
+    connect(m_canvas, &PrismCanvas::incidenceAngleChanged, this, [this](double angleDegrees) {
+        m_incidence->setValue(std::clamp(angleDegrees, 0.0, 89.0), 2);
+        apply(false);
+    });
     reset();
 }
 
@@ -905,9 +917,9 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_intensityRatio = new UnitField;  m_intensityRatio->setSpinner(true, 0.01);
     m_intensityRatio->setObjectName(FieldIds::intensityRatio);
     bind(QString::fromLatin1(FieldIds::intensityRatio), m_intensityRatio);
-    m_chkExact = new QCheckBox("Use exact geometry");  m_chkExact->setObjectName("exactFormulaToggle");
+    m_chkExact = new ToggleBar("Use exact geometry");  m_chkExact->setObjectName("exactFormulaToggle");
     m_chkExact->setProperty("persistentStateKey", QStringLiteral("Use exact geometry"));
-    m_chkEnvelope = new QCheckBox("Show diffraction envelope");  m_chkEnvelope->setObjectName("showEnvelopeToggle");
+    m_chkEnvelope = new ToggleBar("Show diffraction envelope");  m_chkEnvelope->setObjectName("showEnvelopeToggle");
     m_chkEnvelope->setProperty("persistentStateKey", QStringLiteral("Show diffraction envelope"));
 
     m_view = new ModeTabs({"Intensity", "Wavefronts"});
