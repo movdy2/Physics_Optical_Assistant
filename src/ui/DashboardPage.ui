@@ -2,7 +2,7 @@
 <ui version="4.0">
  <class>DashboardPage</class>
  <widget class="QWidget" name="DashboardPage">
-  <layout class="QVBoxLayout" name="dashboardCenterLayout" stretch="0,1,0">
+  <layout class="QVBoxLayout" name="dashboardCenterLayout" stretch="0,0,0">
    <property name="spacing"><number>12</number></property>
    <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
    <item>
@@ -69,6 +69,7 @@
    </item>
    <item>
     <layout class="QHBoxLayout" name="browseLayout">
+     <item><widget class="QLabel" name="featuredExperimentsTitle"><property name="text"><string>FEATURED EXPERIMENTS</string></property></widget></item>
      <item><spacer name="browseLeadingSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
      <item>
       <widget class="QToolButton" name="browseExperiments">

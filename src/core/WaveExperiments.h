@@ -34,31 +34,45 @@ struct NewtonInput    {
     double sigmaLambdaNm = 0.0, sigmaRadiusM = 0.0, sigmaN = 0.0;   // independent 1σ uncertainties
     bool transmitted = false;
 };
-/// Legacy tabs retain M2 displacement/fringe-spacing controls. `wavelengthMode` switches to M1 travel and λ/N/d solving.
-/// In wavelength mode `solveFor` is 0=λ, 1=N, 2=d; d is in µm, λ in nm, and θ is in degrees.
-/// `coherenceLengthUm` = 0 means infinite coherence (V constant). Otherwise V decays as exp(-|ΔOPD|/Lc).
-/// `tiltMrad` is the M2 tilt in milliradians; `plateThicknessUm` / `plateIndex` model legacy glass insertion.
+/// Legacy tabs retain signed mirror-position and fringe-spacing controls. `wavelengthMode` switches to
+/// measurement travel and λ/N/s solving. In wavelength mode `solveFor` is 0=λ, 1=N, 2=travel from the
+/// preset start; UI inputs are nm/µm and are converted to SI in the model.
+/// `beamSplitterRatio` is the reflected power fraction r; for an ideal lossless symmetric splitter both
+/// return beams carry r(1−r)I₀, so r changes peak brightness but not the normalized fringe shape.
+/// `visibility` is an independent arm-overlap factor. `coherenceLengthUm` = 0 means infinite coherence;
+/// a finite length applies a hard cutoff: at |Δ| >= Lc the normalized intensity is 50%.
+/// `measurementStartUm` and `accumulatedTravelUm` describe the preset's starting position and the absolute
+/// travel accumulated by the counter. `measurementReversed` marks any direction reversal during that run.
+/// `tiltMrad` is M2 tilt; plate fields model glass insertion.
 struct MichelsonInput {
     double lambdaNm = 632.8, displacementUm = 0.75, n = 1.0, visibility = 1.0;
+    double beamSplitterRatio = 0.5;
     /// Independent 1σ measurement uncertainties; 0 means "exact". The number each tab reports gets the
-    /// propagation: the fringe shift ΔN on the displacement tab, the fringe spacing and the fringe count
-    /// on the fringe tab, and - in the wavelength mode - the quantity the tab solves for.
+    /// propagation: the fringe shift ΔN on the displacement tab, the fringe spacing and fringe count
+    /// on the fringe tab, and - in wavelength mode - the solved quantity.
     double sigmaLambdaNm = 0.0, sigmaDisplacementUm = 0.0, sigmaIndex = 0.0, sigmaFringeCount = 0.0;
     bool fringes = false, piezo = false;
     double coherenceLengthUm = 0.0, tiltMrad = 0.0, plateThicknessUm = 0.0, plateIndex = 1.5;
-    bool wavelengthMode = false;       // solve the laser wavelength from mirror travel and counted fringes
-    double fringeCount = 2.3704;       // N: central fringes counted while M1 moves
-    int solveFor = 0;                  // 0 = λ, 1 = N, 2 = d
-    double viewAngleDeg = 0.0;         // θ in Δ = 2d cos θ + λ/2
+    bool wavelengthMode = false;       // solve wavelength/fringe count/travel from the preset reference
+    double fringeCount = 2.3704;       // N: accumulated central-fringe count while M1 moves
+    int solveFor = 0;                  // 0 = λ, 1 = N, 2 = travel from preset start
+    double viewAngleDeg = 0.0;         // θ in Δ = 2d cos θ on axis/at angle
     bool fringeZoom = false;           // chart spans ±1¼ fringe periods around the current mirror position
+    double measurementStartUm = 0.0;   // mirror position at the counter's zero/reference
+    double accumulatedTravelUm = 0.0;  // sum of absolute mirror travel since the reference
+    bool measurementReversed = false; // true once travel has changed direction
 };
 
 /// Physics-derived display state. Kept independent of QWidget/QPainter so both simulation and tests
 /// use the same wavelength, path-difference and interference calculations.
 struct MichelsonDisplayData {
     double displacementUm = 0.0, wavelengthNm = 632.8, refractiveIndex = 1.0;
-    double fringeCount = 0.0, pathDifferenceNm = 316.4, normalizedIntensity = 0.0, visibility = 1.0;
+    double fringeCount = 0.0, pathDifferenceNm = 0.0, normalizedIntensity = 1.0, visibility = 1.0;
+    double unwrappedPhaseRad = 0.0, wrappedPhaseDeg = 0.0, beamSplitterRatio = 0.5;
+    double peakBrightnessFraction = 1.0; // I_peak/I₀ = 4r(1−r) for an ideal symmetric splitter
+    double measurementTravelUm = 0.0, solvedTravelUm = 0.0;
     double viewAngleDeg = 0.0, tiltMrad = 0.0;
+    bool lowCoherence = false;
     bool wavelengthMode = false, piezo = false, fringes = false;
     int fieldResolution = 0;
     std::vector<double> circularIntensity;

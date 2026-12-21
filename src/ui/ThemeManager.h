@@ -69,10 +69,13 @@ struct Theme {
     /// `muted` lifted until it clears 4.5:1 on every surface the stylesheet paints it on: the page,
     /// a card, the sidebar, raised controls and Markdown inputs. Solarized light's sidebar was 3.64:1.
     QColor mutedText;
-    /// `accentPrimary` as *text* — the palette's link colour and the values that use it. It is a
-    /// background for the primary button too, so the stored colour stays as published and only the
-    /// text role is adjusted on page, card and input surfaces (Solarized light reached 3.41:1, Catppuccin Latte 4.34:1).
+    /// `accentPrimary` as *text* — the palette link colour, active-navigation ink and section headings.
+    /// It is adjusted against page/card/control surfaces and translucent accent tints; stored palette
+    /// colours remain unchanged. Button/selection foregrounds are derived separately below.
     QColor primaryText;
+    /// Foreground inks on primary button/selection fills and their hover and pressed variants.
+    /// Kept separate because some palettes need dark ink on a bright accent.
+    QColor primaryOnAccent, primaryOnAccentHover, primaryOnAccentPressed;
     /// The status dots and bullets, painted as glyphs, so they take the 4.5:1 text floor. Nord dark's
     /// red reached 2.46:1 and Solarized light's green 2.97:1 against a card.
     QColor okDotText, badDotText;

@@ -143,9 +143,8 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     m_results->body()->addWidget(m_reg1);
     m_results->body()->addWidget(m_reg2);
     m_notice = new NoticeCard;
-    cols.right->addWidget(m_results);
-    cols.right->addWidget(m_notice);
-    cols.right->addStretch();
+    m_results->body()->addWidget(m_notice);
+    addResultsPanel(cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "", "");
 
     connect(m_med1, &QComboBox::activated, this, [this] { onMediumChosen(m_med1, m_n1); });
@@ -481,10 +480,9 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_caption = new QLabel;
     m_caption->setObjectName("caption");
     m_caption->setWordWrap(true);
-    cols.right->addWidget(m_results);
-    cols.right->addWidget(m_notice);
-    cols.right->addWidget(m_caption);
-    cols.right->addStretch();
+    m_results->body()->addWidget(m_notice);
+    m_results->body()->addWidget(m_caption);
+    addResultsPanel(cols.right, m_results);
     setPanels(m_lensPanel, nullptr, m_results, "SCALE: cm", "");
 
     connect(m_mode, &ModeTabs::currentChanged, this, [this] { updateModeTexts(); apply(false); });
@@ -738,9 +736,8 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_results->body()->addWidget(m_noticeInline);
     m_results->body()->addWidget(m_footnote);
     m_noticeExit = new NoticeCard;
-    cols.right->addWidget(m_results);
-    cols.right->addWidget(m_noticeExit);
-    cols.right->addStretch();
+    m_results->body()->addWidget(m_noticeExit);
+    addResultsPanel(cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "SYMMETRIC PASSAGE", "");
 
     connect(m_mode, &ModeTabs::currentChanged, this, [this] { apply(false); });
@@ -949,7 +946,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
     m_sigmaD->setToolTip("Standard uncertainty (1σ) on slit separation. Enter 0 to treat as exact.");
     m_sigmaL->setToolTip("Standard uncertainty (1σ) on screen distance. Enter 0 to treat as exact.");
-    m_chkExact->setToolTip("Use the exact formula y = L·tan(asin(mλ/d)) instead of the small-angle approximation y ≈ L·mλ/d.");
+    m_chkExact->setToolTip("Solve the exact finite-screen path condition r₂ − r₁ = mλ for the selected bright fringe instead of using yₘ ≈ mλL/d.");
     f->addWidget(diagramOptions("waveDiagramOptions", {m_chkExact, m_chkEnvelope}));
     m_chkEnvelope->setToolTip("Show the single-slit diffraction envelope that modulates the double-slit interference pattern.");
     m_view->setToolTip("Intensity: show the screen intensity profile.  Wavefronts: show the Huygens wavefront schematic.");
@@ -992,7 +989,9 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
         "<p><b>m:</b> fringe order. Maxima at y = m·λL/d, minima at y = (m+½)·λL/d.</p>"
         "<p><b>a (slit width):</b> finite width creates a diffraction envelope that modulates the fringes.</p>"
         "<p><b>I₂/I₁:</b> intensity ratio between slits. Unequal intensities reduce fringe contrast.</p>"
-        "<p><b>Exact formula:</b> use y = L·tan(asin(mλ/d)) for large angles instead of the small-angle approximation.</p>");
+        "<p><b>Intensity:</b> I = I₁ + I₂ + 2√(I₁I₂)cosδ, with δ = 2π(r₂−r₁)/λ. The graph shows I/Imax, normalized to the on-axis constructive maximum (√I₁ + √I₂)².</p>"
+        "<p><b>Exact path position:</b> solve r₂−r₁ = mλ using r₁ = √[L²+(y−d/2)²] and r₂ = √[L²+(y+d/2)²]. The graph always uses these exact path lengths.</p>"
+        "<p><b>Approximate position:</b> yₘ ≈ mβ with β ≈ λL/d; this is the far-field, small-angle result.</p>");
     m_diagram->addHeaderWidget(waveHelpBtn);
     m_diagram->body()->addWidget(m_canvas);
     m_chart = new LineChart;
@@ -1003,16 +1002,13 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     cols.center->addWidget(m_chartPanel, 2);
 
     m_results = new Panel("Fringe calculation", ctx->nextRunLabel());
-    m_results->body()->setContentsMargins(8, 8, 8, 8);
-    m_results->body()->setSpacing(8);
     m_reg1 = new RegisterView;
     m_reg2 = new RegisterView;
     m_results->body()->addWidget(m_reg1);
     m_results->body()->addWidget(m_reg2);
     m_notice = new NoticeCard;
-    cols.right->addWidget(m_results);
-    cols.right->addWidget(m_notice);
-    cols.right->addStretch();
+    m_results->body()->addWidget(m_notice);
+    addResultsPanel(cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "SCHEMATIC", "");
 
     connect(m_source, &QComboBox::activated, this, [this] { onPresetChosen(); });
@@ -1115,9 +1111,9 @@ void WavePage::apply(bool record) {
         }
         seriesList << envelope;
     }
-    m_chart->setAxes(-plotRangeMm, plotRangeMm, 4, plotRangeMm < 20.0 ? 1 : 0, "y (mm)", 0, 1.0, 2, 1, "I / I₀");
+    m_chart->setAxes(-plotRangeMm, plotRangeMm, 4, plotRangeMm < 20.0 ? 1 : 0, "y (mm)", 0, 1.0, 2, 1, "I / Imax");
     m_chart->setSeries(seriesList);
-    QString legendFormula = QString("I(y) = cos²(πd sinθ/λ), sinθ = y/√(y²+L²)");
+    QString legendFormula = QString("Exact paths: δ = 2π(r₂−r₁)/λ · normalized to on-axis Imax");
     QString legendEnvelope = in.showEnvelope && slitWidthM > 0.0 ? QString(" · envelope a = %1 mm").arg(QString::number(in.slitWidthMm, 'f', 3)) : QString();
     QString legendRatio = in.intensityRatio != 1.0 ? QString(" · I₂/I₁ = %1").arg(QString::number(in.intensityRatio, 'f', 2)) : QString();
     m_chart->setLegend({"Samples · error bars = 1σ"}, legendFormula + legendEnvelope + legendRatio + QString(" · d = %1 mm").arg(QString::number(in.separationMm, 'f', 3)));
