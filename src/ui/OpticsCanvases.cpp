@@ -1561,9 +1561,9 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double sinThetaT = std::sin(std::fabs(m_in.thetaDeg) * kDeg) / m_in.n;
     const double cosThetaT = std::sqrt(std::max(0.0, 1.0 - sinThetaT * sinThetaT));
     const double opd = 2.0 * m_in.n * m_in.thicknessNm * cosThetaT;
+    // The model's own R(λ), so the diagram cannot drift from the register and the chart.
     const auto reflectance = [&](double wavelength) {
-        return oneReversal ? std::pow(std::sin(std::numbers::pi * opd / wavelength), 2)
-                           : std::pow(std::cos(std::numbers::pi * opd / wavelength), 2);
+        return thinFilmReflectance(m_in.thicknessNm, 1.0, m_in.n, m_in.n2, wavelength, m_in.thetaDeg);
     };
 
     const bool oblique = std::fabs(m_in.thetaDeg) > 0.5;
