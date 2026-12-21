@@ -132,14 +132,15 @@ Thin-Film Interference	thetaFilm	double
 Michelson Interferometry	cohLengthMichelson	double
 Michelson Interferometry	control/check/Fringe zoom	bool
 Michelson Interferometry	control/combo/Arm medium · n	int
-Michelson Interferometry	control/combo/Beam balance	int
 Michelson Interferometry	control/combo/M2 drive	int
 Michelson Interferometry	control/combo/Solve for	int
-Michelson Interferometry	control/combo/Source preset	int
 Michelson Interferometry	control/mode/Mode	int
+Michelson Interferometry	control/slider/Beam splitter reflected power percent	int
+Michelson Interferometry	control/slider/Coarse position · nm	int
+Michelson Interferometry	control/slider/Fine trim · 0.1 nm steps	int
 Michelson Interferometry	control/slider/Index n · 1.000–2.500	int
 Michelson Interferometry	control/slider/Mirror tilt · mrad	int
-Michelson Interferometry	control/slider/Mirror travel · d/Δx	int
+Michelson Interferometry	control/slider/Wavelength · 0.1 nm steps	int
 Michelson Interferometry	dx	double
 Michelson Interferometry	lambda	double
 Michelson Interferometry	michelsonFringeCount	double

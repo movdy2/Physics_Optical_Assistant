@@ -64,6 +64,7 @@ inline constexpr char mirrorDisplacement[] = "dx";
 inline constexpr char michelsonFringeCount[] = "michelsonFringeCount";
 inline constexpr char michelsonViewAngle[] = "michelsonViewAngle";
 inline constexpr char michelsonVisibility[] = "michelsonVisibility";
+inline constexpr char michelsonBeamSplitterRatio[] = "michelsonBeamSplitterRatio";
 inline constexpr char filmSubstrateIndex[] = "n2film";
 inline constexpr char filmIncidenceAngle[] = "thetaFilm";
 inline constexpr char sigmaFilmSubstrate[] = "sigmaN2film";

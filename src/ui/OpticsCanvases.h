@@ -7,6 +7,7 @@
 #include <QList>
 #include <QPair>
 #include <QPoint>
+#include <QRectF>
 #include <QString>
 
 class QEvent;
@@ -220,13 +221,15 @@ private:
 class MichelsonCanvas : public GridCanvas {
     Q_OBJECT
 public:
-    static constexpr double kMaxInteractiveTravelUm = 2.0;
+    static constexpr double kMaxInteractiveTravelUm = 5.1;
 
     explicit MichelsonCanvas(QWidget* p = nullptr);
     void setDisplayData(const MichelsonDisplayData& displayData) { m_display = displayData; update(); }
     void setMirrorMovable(bool movable) { m_mirrorMovable = movable; setCursor(movable ? Qt::OpenHandCursor : Qt::ArrowCursor); }
     /// Local position of the actively movable mirror (M2 in legacy tabs, M1 in wavelength mode).
     QPointF movableMirrorCenter() const;
+    /// Logical pixel bounds of the wavelength-colored circular interference inset.
+    QRectF fringeFieldRect() const;
 
 private:
     double bsY() const;

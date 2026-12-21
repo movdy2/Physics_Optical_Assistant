@@ -1087,6 +1087,7 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     QColor wave = light; wave.setAlpha(m_wavefronts ? 200 : 80);
 
     text(p, QPointF(14, a.top() + 18), "Plane wave", t.text, 10);
+    text(p, QPointF(14, a.top() + 33), "SCHEMATIC · NOT TO SCALE", t.muted, 8);
     for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 14, cy + k * 32), QPointF(bx - 12, cy + k * 32), light, 1.8, -1);
 
     p.save();
@@ -1112,38 +1113,85 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, S2 + QPointF(8, 12), "S₂", t.text, 9);
     text(p, QPointF(sx - 24, a.top() + 18), "Screen", t.text, 10);
 
-    const double pitch = 20.0;
-    if (!m_wavefronts) {
-        p.setPen(Qt::NoPen);
-        for (int k = -6; k <= 6; ++k) {
-            const double sinTheta = k * m_in.wavelengthNm * 1e-6 / m_in.separationMm;
-            if (std::fabs(sinTheta) >= 1.0) continue;
-            double intensity = 1.0;
-            if (m_in.showEnvelope && m_in.slitWidthMm > 0.0) {
-                const double theta = std::asin(sinTheta);
-                intensity = PC::singleSlitEnvelope(m_in.screenM * std::tan(theta), m_in.wavelengthNm * 1e-9,
-                                                   m_in.screenM, m_in.slitWidthMm * 1e-3);
-            }
-            if (intensity < 0.015) continue;                              // missing order under the envelope
-            QColor fringe = light;
-            fringe.setAlpha(45 + static_cast<int>(std::lround(180 * std::clamp(intensity, 0.0, 1.0))));
-            p.setBrush(fringe);
-            p.drawRoundedRect(QRectF(sx + 8, cy + k * pitch - 3, 24, 6), 3, 3);
+    const double lambda = m_in.wavelengthNm * 1e-9;
+    const double separation = m_in.separationMm * 1e-3;
+    const double slitWidth = m_in.slitWidthMm * 1e-3;
+    const int maximumOrder = 6;
+    int visibleOrder = maximumOrder;
+    double physicalHalfRange = 0.0;
+    for (int order = 1; order <= maximumOrder; ++order) {
+        const double fringeY = PC::screenPositionForPathDifference(order * lambda, m_in.screenM, separation);
+        if (!std::isfinite(fringeY)) {
+            visibleOrder = order - 1;
+            break;
         }
-        if (m_in.showEnvelope && m_in.slitWidthMm > 0.0)
-            text(p, QPointF(sx - 4, a.bottom() - 31), "Fringe brightness follows the sinc² envelope", t.muted, 8, Qt::AlignRight);
+        physicalHalfRange = fringeY;
     }
-    const int displayedOrder = std::clamp(m_in.order, -6, 6);
-    const double ym = cy - displayedOrder * pitch;
-    for (const QPointF& s : {S1, S2}) ray(p, s, QPointF(sx, ym), t.text, 1, -1, Qt::DashLine);
+    if (!(physicalHalfRange > 0.0))
+        physicalHalfRange = std::max(lambda * m_in.screenM / separation, 1e-9) * maximumOrder;
+    physicalHalfRange *= 1.08;                          // leave room around the outer bright order
+    const double displayHalfHeight = std::max(18.0, std::min(cy - (a.top() + 38.0), (a.bottom() - 38.0) - cy));
+    const auto screenY = [&](double physicalY) { return cy - physicalY / physicalHalfRange * displayHalfHeight; };
+    const auto intensityAt = [&](double physicalY) {
+        double value = PC::relativeIntensityUnequal(physicalY, lambda, m_in.screenM, separation, m_in.intensityRatio);
+        if (m_in.showEnvelope && slitWidth > 0.0)
+            value *= PC::singleSlitEnvelope(physicalY, lambda, m_in.screenM, slitWidth);
+        return std::clamp(value, 0.0, 1.0);
+    };
+
+    // These ticks use the exact path-difference equation and are rescaled for legibility:
+    // colored marks are constructive orders (Δr = mλ), dim marks are destructive orders
+    // (Δr = (m + ½)λ). They illustrate the physics; the plotted profile is the numerical result.
+    p.save();
+    p.setClipRect(QRectF(sx + 7, a.top() + 30, 28, a.height() - 60));
+    p.setPen(Qt::NoPen);
+    for (int order = -visibleOrder; order <= visibleOrder; ++order) {
+        const double physicalY = PC::screenPositionForPathDifference(order * lambda, m_in.screenM, separation);
+        if (!std::isfinite(physicalY)) continue;
+        const double fringeIntensity = intensityAt(physicalY);
+        if (fringeIntensity < 0.015) continue;                 // an order missing under the finite-width envelope
+        QColor fringe = light;
+        fringe.setAlpha(45 + static_cast<int>(std::lround(180 * fringeIntensity)));
+        p.setBrush(fringe);
+        p.drawRoundedRect(QRectF(sx + 8, screenY(physicalY) - 3, 24, 6), 3, 3);
+    }
+    for (int order = -visibleOrder; order < visibleOrder; ++order) {
+        const double targetDifference = (order + 0.5) * lambda;
+        const double physicalY = PC::screenPositionForPathDifference(targetDifference, m_in.screenM, separation);
+        if (!std::isfinite(physicalY)) continue;
+        const double residual = intensityAt(physicalY);
+        QColor darkMark = t.dim;
+        darkMark.setAlpha(150);
+        p.setBrush(darkMark);
+        p.drawRoundedRect(QRectF(sx + 11, screenY(physicalY) - 1, 18, 2), 1, 1);
+        if (residual > 0.015) {
+            QColor residualLight = light;
+            residualLight.setAlpha(static_cast<int>(std::lround(170 * residual)));
+            p.setBrush(residualLight);
+            p.drawRoundedRect(QRectF(sx + 11, screenY(physicalY) - 1, 18, 2), 1, 1);
+        }
+    }
+    p.restore();
+    if (m_in.showEnvelope && slitWidth > 0.0)
+        text(p, QPointF(sx - 4, a.bottom() - 31), "Fringe brightness follows the sinc² envelope", t.muted, 8, Qt::AlignRight);
+
+    const int displayedOrder = std::clamp(m_in.order, -visibleOrder, visibleOrder);
+    double selectedPosition = m_in.order == displayedOrder
+        ? (m_in.useExactFormula
+            ? PC::fringePositionExact(m_in.order, lambda, m_in.screenM, separation)
+            : PC::fringePosition(m_in.order, lambda, m_in.screenM, separation))
+        : PC::screenPositionForPathDifference(displayedOrder * lambda, m_in.screenM, separation);
+    if (!std::isfinite(selectedPosition)) selectedPosition = 0.0;
+    const double selectedPixelY = screenY(selectedPosition);
+    for (const QPointF& s : {S1, S2}) ray(p, s, QPointF(sx, selectedPixelY), t.text, 1, -1, Qt::DashLine);
     for (const QPointF& s : {S1, S2}) ray(p, s, QPointF(sx, cy), t.text, 1, -1, Qt::DashLine);
-    text(p, QPointF(sx - 10, ym - 8), QString("m = %1%2").arg(m_in.order).arg(displayedOrder == m_in.order ? QString() : QString(" · off-scale")),
+    text(p, QPointF(sx - 10, selectedPixelY - 8), QString("m = %1%2").arg(m_in.order).arg(displayedOrder == m_in.order ? QString() : QString(" · off-scale")),
          t.amber, 9, Qt::AlignRight);
     text(p, QPointF(sx - 10, cy + 12), "m = 0", t.amber, 9, Qt::AlignRight);
 
     text(p, QPointF(a.left() + 14, cy + 105), QString(" ") + QString::number(m_in.separationMm, 'g', 4) + " mm", t.amber, 10);
     text(p, QPointF((bx + sx) / 2, cy + 128), QString(" ") + QString::number(m_in.screenM, 'f', 3) + " m", t.text, 10, Qt::AlignHCenter);
-    text(p, QPointF(a.left() + 14, a.bottom() - 14), "Constructive: Δ = mλ     Destructive: Δ = (m + ½)λ", t.muted, 9);
+    text(p, QPointF(a.left() + 14, a.bottom() - 14), "Bright: Δr = mλ   ·   dark: Δr = (m + ½)λ   ·   schematic / not to scale", t.muted, 8);
 }
 
 
@@ -1263,7 +1311,7 @@ QPointF MichelsonCanvas::movableMirrorCenter() const {
     const double referenceY = bsY();
     if (m_display.wavelengthMode) {
         const double homeY = referenceY - 70.0;
-        const double d = std::clamp(m_display.displacementUm, 0.0, kMaxInteractiveTravelUm);
+        const double d = std::clamp(m_display.displacementUm, -kMaxInteractiveTravelUm, kMaxInteractiveTravelUm);
         return QPointF(splitterX, homeY - d * kMichelsonPixelsPerUm);
     }
     const double m2x = width() - 70.0;
@@ -1272,6 +1320,16 @@ QPointF MichelsonCanvas::movableMirrorCenter() const {
 }
 
 double MichelsonCanvas::bsY() const { return height() * 0.48; }
+
+QRectF MichelsonCanvas::fringeFieldRect() const {
+    const QRectF area(rect());
+    const double fieldBottom = area.bottom() - 20.0;
+    const double mirrorClearanceTop = area.top() + area.height() * 0.48 + 28.0;
+    const double availableHeight = std::max(72.0, fieldBottom - mirrorClearanceTop);
+    const double targetSize = std::min({area.width() * 0.42, area.height() * 0.44, 220.0, availableHeight});
+    const int imageSize = std::clamp(static_cast<int>(std::lround(targetSize)), 72, 220);
+    return QRectF(area.right() - imageSize - 8.0, fieldBottom - imageSize, imageSize, imageSize);
+}
 
 bool MichelsonCanvas::isNearMovableMirror(const QPointF& point) const {
     const QPointF mirror = movableMirrorCenter();
@@ -1301,7 +1359,7 @@ void MichelsonCanvas::mouseMoveEvent(QMouseEvent* event) {
             const double homeY = bsY() - 70.0;
             const double centerY = event->position().y() - m_dragOffsetY;
             displacement = (homeY - centerY) / kMichelsonPixelsPerUm;
-            displacement = std::clamp(displacement, 0.0, kMaxInteractiveTravelUm);
+            displacement = std::clamp(displacement, -kMaxInteractiveTravelUm, kMaxInteractiveTravelUm);
         } else {
             const double m2HomeX = width() - 70.0;
             const double centerX = event->position().x() - m_dragOffsetX;
@@ -1375,7 +1433,7 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.drawLine(QPointF(m2.x(), m2.y() - 20), QPointF(m2.x(), m2.y() + 20));
 
     p.setPen(QPen(theme.dim, 1, Qt::DashLine));
-    if (m_display.wavelengthMode && dUm > 1e-5)
+    if (m_display.wavelengthMode && std::fabs(dUm) > 1e-5)
         p.drawLine(QPointF(m1.x() + 25, m1.y()), QPointF(m1.x() + 25, m1HomeY));
     if (!m_display.wavelengthMode && std::fabs(dUm) > 1e-5)
         p.drawLine(QPointF(m2HomeX, splitter.y() - 24), QPointF(m2HomeX, splitter.y() + 24));
@@ -1417,29 +1475,36 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
                    QPointF(virtualSource.x(), virtualSource.y() + sourceSeparation / 2.0));
     }
 
-    // A sampled interference field produced by WaveExperiments::michelsonDisplayData.
-    const int imageSize = std::clamp(static_cast<int>(std::min(88.0, a.height() * 0.31)), 48, 96);
-    QImage field(imageSize, imageSize, QImage::Format_ARGB32);
+    // A sampled interference field produced by WaveExperiments::michelsonDisplayData. Scale the
+    // inset with the canvas, but keep it in the clear bay below M2 and above the readout so the
+    // circular pattern is legible without covering the optical bench.
+    const QRectF fieldRect = fringeFieldRect();
+    const int imageSize = qRound(fieldRect.width());
+    const qreal pixelRatio = std::max<qreal>(1.0, devicePixelRatioF());
+    const int rasterSize = std::max(1, qRound(imageSize * pixelRatio));
+    QImage field(rasterSize, rasterSize, QImage::Format_ARGB32_Premultiplied);
+    field.setDevicePixelRatio(pixelRatio);
     field.fill(Qt::transparent);
     const int resolution = m_display.fieldResolution;
+    const QColor fringeColor = spectralFill(m_display.wavelengthNm);
     if (resolution > 0 && m_display.circularIntensity.size() == static_cast<std::size_t>(resolution * resolution)) {
-        for (int y = 0; y < imageSize; ++y) {
-            for (int x = 0; x < imageSize; ++x) {
-                const double nx = (x + 0.5 - imageSize / 2.0) / (imageSize / 2.0);
-                const double ny = (y + 0.5 - imageSize / 2.0) / (imageSize / 2.0);
+        for (int y = 0; y < rasterSize; ++y) {
+            for (int x = 0; x < rasterSize; ++x) {
+                const double nx = (x + 0.5 - rasterSize / 2.0) / (rasterSize / 2.0);
+                const double ny = (y + 0.5 - rasterSize / 2.0) / (rasterSize / 2.0);
                 if (nx * nx + ny * ny > 1.0) continue;
-                const int sx = std::clamp(static_cast<int>((x + 0.5) * resolution / imageSize), 0, resolution - 1);
-                const int sy = std::clamp(static_cast<int>((y + 0.5) * resolution / imageSize), 0, resolution - 1);
+                const int sx = std::clamp(static_cast<int>((x + 0.5) * resolution / rasterSize), 0, resolution - 1);
+                const int sy = std::clamp(static_cast<int>((y + 0.5) * resolution / rasterSize), 0, resolution - 1);
                 const double value = m_display.circularIntensity[static_cast<std::size_t>(sy * resolution + sx)];
-                if (value >= 0.0) field.setPixelColor(x, y, mix(theme.canvas, theme.lime, value));
+                if (value >= 0.0) field.setPixelColor(x, y, mix(theme.canvas, fringeColor, value));
             }
         }
     }
-    const QPointF fieldTopLeft(a.right() - imageSize - 8.0, a.bottom() - imageSize - 40.0);
-    p.drawImage(fieldTopLeft, field);
+    const QPointF fieldTopLeft = fieldRect.topLeft();
+    p.drawImage(fieldRect, field);
     p.setPen(QPen(theme.border, 1));
     p.setBrush(Qt::NoBrush);
-    p.drawEllipse(QRectF(fieldTopLeft, QSizeF(imageSize, imageSize)));
+    p.drawEllipse(fieldRect);
     text(p, QPointF(fieldTopLeft.x() + imageSize / 2.0, fieldTopLeft.y() - 7), "FRINGE VIEW", theme.amber, 8, Qt::AlignHCenter);
 
     // Detector response: the same sampled phase as a one-dimensional trace in the band between
@@ -1465,10 +1530,14 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 
     // Live measurements are laid out in fixed-width cells, with no overlap against the fringe inset.
     const double metricsY = a.bottom() - 10.0;
+    const QString phaseText = QString("φ = %1°").arg(m_display.wrappedPhaseDeg, 0, 'f', 1);
+    const QString intensityText = QString("I/Imax = %1").arg(m_display.normalizedIntensity, 0, 'f', 3);
     const QString dText = QString("d = %1 µm").arg(dDisplay, 0, 'f', 4);
     const QString deltaText = QString("Δ = %1 nm").arg(m_display.pathDifferenceNm, 0, 'f', 1);
     const QString nText = QString("N = %1").arg(m_display.fringeCount, 0, 'f', 3);
     const QString lambdaText = QString("λ = %1 nm").arg(m_display.wavelengthNm, 0, 'f', 1);
+    mathText(p, QPointF(a.left() + 12, metricsY - 46), phaseText, theme.text, 8);
+    mathText(p, QPointF(a.left() + 112, metricsY - 46), intensityText, theme.text, 8);
     mathText(p, QPointF(a.left() + 12, metricsY - 28), dText, theme.text, 8);
     mathText(p, QPointF(a.left() + 112, metricsY - 28), deltaText, theme.text, 8);
     mathText(p, QPointF(a.left() + 12, metricsY - 10), nText, theme.text, 8);
