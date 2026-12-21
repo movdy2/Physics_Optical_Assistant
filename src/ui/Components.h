@@ -2,6 +2,7 @@
 // Reusable widgets of the Figma component sheet. Styling is in ThemeManager's style sheet.
 #include "ExperimentReports.h"
 
+#include <QCheckBox>
 #include <QFrame>
 #include <QList>
 #include <QPair>
@@ -139,6 +140,25 @@ signals:
     void currentChanged(int index);
 private:
     QButtonGroup* m_group;
+};
+
+/// Bar-style on/off toggle: a capsule track with a sliding knob instead of a small checkbox
+/// square. It *is* a QCheckBox — checked state, toggled(), keyboard toggling, the screen-reader
+/// role and ExperimentBase's persistentStateKey handling all stay the native checkbox behaviour,
+/// so replacing a checkbox with a ToggleBar changes only the drawing, never the wiring.
+class ToggleBar : public QCheckBox {
+    Q_OBJECT
+public:
+    explicit ToggleBar(const QString& text, QWidget* parent = nullptr);
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+    void enterEvent(QEnterEvent* event) override;
+    void leaveEvent(QEvent* event) override;
+private:
+    QRect trackRect() const;                 // the capsule, on the leading edge (right in RTL)
+    bool m_hovered = false;
 };
 
 /// Calculation register with a prominent answer and collapsible calculation details and notes.
