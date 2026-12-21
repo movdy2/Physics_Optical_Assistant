@@ -212,7 +212,7 @@ The repository helper programs in `tools/` are implemented in Lua. `tools/read_s
 - `tests/` — core, data, UI, and interaction tests, plus `test_layering` which enforces the boundaries above
 - `docs/` — architecture, content, user-data and packaging-reference notes, the palette rules
   ([`docs/THEMES.md`](docs/THEMES.md)), the interface audit ([`docs/UI_AUDIT.md`](docs/UI_AUDIT.md)),
-  the project to-do list ([`docs/PHY104_PROJECT_TODO.md`](docs/PHY104_PROJECT_TODO.md)), and the record of fixed
+  the project to-do list ([`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md)), and the record of fixed
   defects and what each taught ([`docs/LESSONS.md`](docs/LESSONS.md))
 
 How the layers depend on each other, which of those boundaries the build actually checks, and the findings behind the incremental plan are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/ARCHITECTURE_PLAN.md`](docs/ARCHITECTURE_PLAN.md).
@@ -221,7 +221,7 @@ The built-in formulas, constants, chapters, keyboard definitions, optics presets
 
 ## Project credits
 
-Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See [AUTHORS.md](AUTHORS.md) for the human contributors recorded in the project history and the current project checklist in [`docs/PHY104_PROJECT_TODO.md`](docs/PHY104_PROJECT_TODO.md).
+Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See [AUTHORS.md](AUTHORS.md) for the human contributors recorded in the project history and the current project checklist in [`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md).
 
 ## License
 
