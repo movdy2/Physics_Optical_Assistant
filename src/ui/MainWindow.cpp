@@ -110,6 +110,24 @@ protected:
         const qreal scale = ThemeManager::uiScaleFactor();
         const int iconSize = qRound(18 * scale), left = qRound(14 * scale);
         const bool rtl = layoutDirection() == Qt::RightToLeft;
+        if (isChecked()) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(t.accentPrimary);
+            if (m_compact) {
+                const int markerWidth = qRound(18 * scale);
+                const int markerHeight = qMax(2, qRound(3 * scale));
+                const int markerBottom = qRound(4 * scale);
+                p.drawRoundedRect(QRect((width() - markerWidth) / 2, height() - markerBottom - markerHeight,
+                                        markerWidth, markerHeight), markerHeight, markerHeight);
+            } else {
+                const int markerWidth = qMax(2, qRound(3 * scale));
+                const int markerHeight = qRound(22 * scale);
+                const int markerEdge = qRound(2 * scale);
+                const int markerX = rtl ? width() - markerEdge - markerWidth : markerEdge;
+                p.drawRoundedRect(QRect(markerX, (height() - markerHeight) / 2, markerWidth, markerHeight),
+                                  markerWidth, markerWidth);
+            }
+        }
         const int iconX = m_compact ? (width() - iconSize) / 2
                                     : (rtl ? width() - left - iconSize : left);
         p.drawPixmap(QRect(iconX, (height() - iconSize) / 2, iconSize, iconSize), isChecked() ? m_on : m_off);
@@ -178,6 +196,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_pages = form.navigationItemsLayout;
     m_stack = form.pageStack;
     m_savedRunCountLabel = form.sidebarCount;
+    m_savedRunCountLabel->setAlignment(Qt::AlignCenter);
+    m_savedRunCountLabel->setMinimumWidth(ThemeManager::scaled(32));
     m_savedRunCountLabel->setText(QStringLiteral("%1").arg(ctx->log.savedCalculations(), 2, 10, QChar('0')));
 
     // Keep the activity stream available to existing observers, but do not add a
@@ -201,8 +221,16 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_statusLeft = makeStatusLabel(QStringLiteral("left"));
     m_statusMid = makeStatusLabel(QStringLiteral("middle"));
     m_statusRight = makeStatusLabel(QStringLiteral("right"));
+    for (QLabel* label : {m_statusLeft, m_statusMid, m_statusRight}) {
+        label->setMinimumWidth(0);
+        label->setWordWrap(false);
+    }
+    m_statusLeft->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     statusBar()->setSizeGripEnabled(false);
-    statusBar()->addWidget(m_statusLeft);
+    statusBar()->setMinimumHeight(ThemeManager::scaled(36));
+    statusBar()->setContentsMargins(ThemeManager::space(UiSpace::Standard), 0,
+                                     ThemeManager::space(UiSpace::Standard), 0);
+    statusBar()->addWidget(m_statusLeft, 1);
     statusBar()->addWidget(m_statusMid);
     statusBar()->addWidget(m_statusRight);
     m_diagnosticsButton = new QPushButton("Save diagnostics…");
@@ -398,6 +426,14 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     connect(ctx, &AppContext::message, this, [this](const QString& text) { showMessage(text); });
     connect(ctx, &AppContext::userMessage, this, [this](const QString& text) { showMessage(text, true); });
     connect(m_stack, &QStackedWidget::currentChanged, this, [this] { refreshStatus(); });
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
+        // Defer the edge update until Qt has propagated the new application direction to this
+        // window and LanguageManager has finished translating the visible shell.
+        QTimer::singleShot(0, this, [this] {
+            setSidebarCollapsed(m_sidebarCollapsed, false);
+            refreshStatus();
+        });
+    });
     connect(m_diagnosticsButton, &QPushButton::clicked, this, &MainWindow::saveDiagnosticReport);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this, applyWindowIcon](bool persisted) {
         if (!persisted) reportStateNotSavedInStatus();
@@ -406,6 +442,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         applyWindowIcon();
         const Theme& theme = ThemeManager::instance().theme();
         m_settingsButton->setIcon(Icons::get("settings", theme.mutedText, theme.primaryText, 18));
+        refreshStatus();
     });
     installShortcuts();
     setSidebarCollapsed(m_sidebarCollapsed, false);
@@ -423,21 +460,25 @@ void MainWindow::setSidebarCollapsed(bool collapsed, bool persist) {
     if (auto* sidebar = findChild<QFrame*>(QStringLiteral("sidebar"))) {
         sidebar->setFixedWidth(ThemeManager::scaled(collapsed ? 72 : 224));
         sidebar->setProperty("collapsed", collapsed);
+        sidebar->setProperty("separatorEdge", layoutDirection() == Qt::RightToLeft
+                                                    ? QStringLiteral("left") : QStringLiteral("right"));
         sidebar->style()->unpolish(sidebar);
         sidebar->style()->polish(sidebar);
     }
 
     if (auto* brand = findChild<QVBoxLayout*>(QStringLiteral("brandLayout"))) {
-        const int horizontal = ThemeManager::scaled(collapsed ? 4 : 18);
-        brand->setContentsMargins(horizontal, ThemeManager::scaled(collapsed ? 8 : 14),
-                                  ThemeManager::scaled(collapsed ? 4 : 16), ThemeManager::scaled(collapsed ? 8 : 12));
+        const int horizontal = ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::SidebarBrandInset);
+        brand->setContentsMargins(
+            horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::CardGap),
+            ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::PanelInset), ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::Section));
     }
     if (auto* row = findChild<QHBoxLayout*>(QStringLiteral("brandRowLayout")))
-        row->setSpacing(ThemeManager::scaled(collapsed ? 4 : 8));
+        row->setSpacing(ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::Standard));
     if (auto* footer = findChild<QVBoxLayout*>(QStringLiteral("footerLayout"))) {
-        const int horizontal = ThemeManager::scaled(collapsed ? 4 : 14);
-        footer->setContentsMargins(horizontal, ThemeManager::scaled(collapsed ? 8 : 9), horizontal,
-                                   ThemeManager::scaled(collapsed ? 8 : 12));
+        const int horizontal = ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::CardGap);
+        footer->setContentsMargins(
+            horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::SidebarInset),
+            horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::Section));
     }
 
     for (const QString& name : {QStringLiteral("brandName"), QStringLiteral("brandProduct"),
@@ -729,6 +770,9 @@ void MainWindow::refreshStatus() {
     BasePage::StatusInfo info;
     if (auto* page = qobject_cast<BasePage*>(m_stack->currentWidget())) info = page->statusInfo();
     if (!m_statusLeft || !m_statusMid || !m_statusRight) return;
+    statusBar()->setMinimumHeight(ThemeManager::scaled(36));
+    statusBar()->setContentsMargins(ThemeManager::space(UiSpace::Standard), 0,
+                                    ThemeManager::space(UiSpace::Standard), 0);
     if (!m_transient.isEmpty() && m_transientIsUserText) {
         LanguageManager::setUserContent(m_statusLeft);               // a path or file name: shown as it is
         m_statusLeft->setText(m_transient);
