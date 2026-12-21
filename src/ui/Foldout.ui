@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>Foldout</class>
+ <widget class="QWidget" name="Foldout">
+  <layout class="QVBoxLayout" name="foldoutLayout">
+   <property name="spacing"><number>0</number></property>
+   <property name="leftMargin"><number>0</number></property>
+   <property name="topMargin"><number>0</number></property>
+   <property name="rightMargin"><number>0</number></property>
+   <property name="bottomMargin"><number>0</number></property>
+   <item>
+    <widget class="QToolButton" name="foldoutToggle">
+     <property name="text"><string/></property>
+     <property name="toolButtonStyle"><enum>Qt::ToolButtonTextBesideIcon</enum></property>
+     <property name="arrowType"><enum>Qt::RightArrow</enum></property>
+     <property name="checkable"><bool>true</bool></property>
+     <property name="focusPolicy"><enum>Qt::StrongFocus</enum></property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="foldoutBody">
+     <property name="visible"><bool>false</bool></property>
+     <layout class="QVBoxLayout" name="foldoutBodyLayout">
+      <property name="spacing"><number>0</number></property>
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

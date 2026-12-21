@@ -1,9 +1,9 @@
 # Themes
-PHY104 ships sixteen palettes. They live in `data/content.sqlite3` (`themes` and `theme_colors`), are loaded by `src/ui/ThemeManager.cpp`, and are named by the ids in `tests/test_ui.cpp`. The stylesheet `assets/styles/phy104.qss` never contains a literal colour: it uses `@token@` placeholders that `Theme::tokens()` fills in.
+PHY104 ships sixteen standard palettes in `data/content.sqlite3` (`themes` and `theme_colors`) and two code-defined, hidden Nour El Ain variants in `src/ui/NourElAin.cpp`. The hidden variants become selectable after a complete alias (`nour`, `NourElAin`, `nourelAin`, or `Nour`) is entered in Equation Lab; that reveals them under Settings → Appearance but does not apply one automatically. The unlock is saved in preferences. Both code-defined variants use the same 41 semantic keys, shared loader and contrast derivations as the database palettes. The stylesheet `assets/styles/phy104.qss` uses `@token@` placeholders that `ThemeManager` fills in.
 
 ## What the loader guarantees
 
-`Theme::forId` reads the stored palette verbatim, then derives a second set of colours for the roles where the published palette would not be readable. A derivation never edits the stored value: if the stored colour already clears its floor on every surface the role is painted on, it is handed back unchanged. Otherwise the loader steps it 5% at a time toward white, then toward black, and stops at the first step that clears the floor on *all* of those surfaces (`readableOn` in `ThemeManager.cpp`).
+`Theme::forId` reads the palette's 41 semantic colours verbatim (from SQLite for standard themes, or from `NourElAin.cpp` for the hidden family), then derives a second set for roles where the source colour would not be readable. A derivation never edits its source value: if it already clears its floor on every surface the role is painted on, it is handed back unchanged. Otherwise the loader steps it 5% at a time toward white, then toward black, and stops at the first step that clears the floor on *all* of those surfaces (`readableOn` in `ThemeManager.cpp`).
 
 | Derived colour | Replaces | Floor | Surfaces |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ Hover, pressed and tint fills are *states*, not roles: they are stored as design
 
 ## Measured contrast
 
-The table records measurements of the loaded palettes. Solarized body text has since been adjusted; the Qt UI contrast check passed on base commit `824654b` for the ≥4.5:1 floor on every listed surface. The exact ratio is not printed by the test, so the table records the verified lower bound rather than an estimated value. `tests/test_ui.cpp` checks the loaded colours and fails if a palette grows a colour key that no role measures. A visual review of the adjusted ink is still open.
+The table records the sixteen database-backed palettes. The two hidden Nour El Ain variants run through the same contrast matrix in `tests/test_ui.cpp`; their role values are checked there rather than duplicated in this summary. Solarized body text has since been adjusted; the Qt UI contrast check passed on base commit `824654b` for the ≥4.5:1 floor on every listed surface. The exact ratio is not printed by the test, so the table records the verified lower bound rather than an estimated value. The test checks the loaded colours and fails if a palette grows a colour key that no role measures. A visual review of the adjusted ink is still open.
 
 | Palette | Body on card | Secondary on card | Values on card | Error on tint | Focus ring on card | Grid on canvas |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -54,10 +54,11 @@ Solarized’s stored body-text colours are below 4.5:1 on a card. The loader now
 
 ## Adding or changing a palette
 
-1. Add the row to `themes` and its keys to `theme_colors`; `ThemeManager::validateThemeData` rejects a theme that is missing a key or has a malformed colour.
-2. Keep the grid literal in `assets/styles/phy104.qss` — no hex values, only `@token@`.
-3. Run `ctest` (or the `ui` job in CI). A key without a measured role, or a pair under its floor, fails there, not in a screenshot.
+1. For a standard palette, add its row to `themes` and its keys to `theme_colors`. For a code-gated variant, define all 41 keys in `src/ui/NourElAin.cpp` and register the source in `src/CMakeLists.txt`.
+2. `ThemeManager::validateThemeData` checks all standard and code-defined palettes for complete metadata, 41 known keys and valid colours; the UI contrast matrix measures the colours handed to widgets.
+3. Keep the grid literal in `assets/styles/phy104.qss` — no hex values, only theme tokens.
+4. Run `ctest` (or the `ui` job in CI). A key without a measured role, or a pair under its floor, fails there, not in a screenshot.
 
 ## Variant naming
 
-Ids are `<family>-<variant>`, where `<family>` is a published palette family (gruvbox, catppuccin, nord, dracula, tokyo-night, solarized, neon-cyber) and `<variant>` is `dark` or `light` — except Catppuccin, which uses its own published flavour names (`latte`, `frappe`, `macchiato`, `mocha`) because those *are* the variant names upstream. A new family must ship both variants; the two Neon Cyber palettes are the deliberate exception, since the magenta one is a re-tint of the cyan rather than a light counterpart.
+Standard ids are `<family>-<variant>`, where `<family>` is a published palette family (gruvbox, catppuccin, nord, dracula, tokyo-night, solarized, neon-cyber) and `<variant>` is `dark` or `light` — except Catppuccin, which uses its own published flavour names (`latte`, `frappe`, `macchiato`, `mocha`). A new standard family should ship both light and dark variants; the two Neon Cyber palettes are the deliberate exception. Nour El Ain is a separate, code-defined easter egg with ids `nour-el-ain-light` and `nour-el-ain-dark-ocean`; typing a complete alias in Equation Lab persists its unlock and adds both variants to Appearance.

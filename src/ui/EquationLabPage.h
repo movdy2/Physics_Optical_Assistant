@@ -36,15 +36,11 @@ public:
 public slots:
     void evaluate();
 
-protected:
-    void resizeEvent(QResizeEvent* event) override;
-
 private:
     struct VarState { QString value; QString unit; };
     QString currentEquation() const;
     void rebuildTable(const std::vector<std::string>& ids, const std::string& output);
     void showKeyboard(bool visible);
-    void placeKeyboard();
     void saveEquations();
 
     QPlainTextEdit* m_source;

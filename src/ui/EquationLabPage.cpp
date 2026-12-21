@@ -6,24 +6,27 @@
 #include "LatexFormatter.h"
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
+#include "NourElAin.h"
 #include "Plots.h"
 #include "ScientificKeyboard.h"
 #include "SolverEngine.h"
 #include "ThemeManager.h"
 #include "Units.h"
+#include "ui_EquationLabPage.h"
+#include "ui_EquationRenderPanel.h"
+#include "ui_EquationSourcePanel.h"
 
-#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSizePolicy>
 #include <QTableWidget>
 #include <QTextBlock>
 #include <QTimer>
 #include <QToolButton>
-#include <QVBoxLayout>
 
 #include <algorithm>
 #include <cmath>
@@ -68,16 +71,20 @@ QString compactEquation(QString equation) {
 EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages, QWidget* parent)
     : BasePage("Equation Lab", "LATEX WORKSPACE / Edit, preview & evaluate an optics equation", ctx, parent) {
     useSaveExportHeader();
-    auto* row = new QHBoxLayout;
-    row->setSpacing(12);
+    auto* equationLabFormHost = new QWidget(this);
+    Ui::EquationLabPage form;
+    form.setupUi(equationLabFormHost);
+    content()->addWidget(equationLabFormHost, 1);
 
-    // ---------------------------------------------------------------- left: LaTeX source
+    // The Designer form owns the two-column page structure; C++ supplies the live editor panels.
     m_sourcePanel = new Panel("LaTeX source");
-    auto* bar = new QHBoxLayout;
-    auto* templates = new QToolButton;
+    auto* sourcePanelContent = new QWidget;
+    Ui::EquationSourcePanel sourceForm;
+    sourceForm.setupUi(sourcePanelContent);
+    m_sourcePanel->body()->addWidget(sourcePanelContent, 1);
+
+    auto* templates = sourceForm.insertTemplateButton;
     templates->setObjectName("fmt");
-    templates->setText("Insert template ▾");
-    templates->setPopupMode(QToolButton::InstantPopup);
     auto* menu = new QMenu(templates);
     struct T { const char* name; const char* latex; };
     for (const T& t : {T{"Snell's law", "n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2"}, T{"Critical angle", "\\sin\\theta_c = \\frac{n_2}{n_1}"},
@@ -92,19 +99,13 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
         });
     }
     templates->setMenu(menu);
-    m_keyboardToggle = new QToolButton;
+    m_keyboardToggle = sourceForm.equationKeyboardToggle;
     m_keyboardToggle->setObjectName("fmtAccent");
     m_keyboardToggle->setCheckable(true);
     m_keyboardToggle->setText("Keyboard · closed");
-    auto* mode = new QLabel("LaTeX · math mode");
-    mode->setObjectName("hint");
-    bar->addWidget(templates);
-    bar->addWidget(m_keyboardToggle);
-    bar->addStretch();
-    bar->addWidget(mode);
-    m_sourcePanel->body()->addLayout(bar);
+    sourceForm.sourceModeLabel->setObjectName("hint");
 
-    m_source = new QPlainTextEdit;
+    m_source = sourceForm.sourceEditor;
     m_source->setObjectName("mdEditor");
     const auto refreshSourceFont = [this] {
         QFont sourceFont(ThemeManager::monoFont());
@@ -120,45 +121,37 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
         for (const auto& e : ctx->log.equations()) initial += (initial.empty() ? "" : "\n") + e;
     }
     m_source->setPlainText(QString::fromStdString(initial));
-    m_sourcePanel->body()->addWidget(m_source, 1);
-    m_position = new QLabel;
+    m_position = sourceForm.sourcePosition;
     m_position->setObjectName("caption");
-    m_parse = new QLabel;
+    m_parse = sourceForm.sourceParse;
     m_parse->setObjectName("hint");
-    m_sourcePanel->body()->addWidget(m_position);
-    m_sourcePanel->body()->addWidget(m_parse);
-    row->addWidget(m_sourcePanel, 5);
 
     // ---------------------------------------------------------------- right: preview, result, variables
-    auto* right = new QVBoxLayout;
-    right->setSpacing(12);
     m_renderPanel = new Panel("Live rendered equation", "VALID");
+    auto* renderPanelContent = new QWidget;
+    Ui::EquationRenderPanel renderForm;
+    renderForm.setupUi(renderPanelContent);
+    m_renderPanel->body()->addWidget(renderPanelContent, 1);
+
     m_rendered = new LatexWidget;
     m_rendered->setPointSize(30);
+    renderForm.renderedEquationLayout->addWidget(m_rendered);
     m_substitution = new LatexWidget;
     m_substitution->setObjectName("equationSubstitution");
     m_substitution->setPointSize(16);
+    renderForm.substitutionLayout->addWidget(m_substitution);
     m_result = new LatexWidget;
     m_result->setCardStyle(true);
     m_result->setPointSize(28);
+    renderForm.equationResultLayout->addWidget(m_result, 1);
 
-
-    auto* resultRow = new QHBoxLayout;
-    resultRow->setContentsMargins(0, 0, 0, 0);
-    resultRow->setSpacing(4);
-    resultRow->addWidget(m_result, 1);
-
-    m_renderPanel->body()->addWidget(m_rendered);
-    m_renderPanel->body()->addWidget(m_substitution);
-    m_renderPanel->body()->addLayout(resultRow);
-
-    // Optional graph: plotted when the active line is a bare expression in one variable
+    // Optional graph: plotted when the active line is a bare expression in one variable.
     m_plot = new LineChart;
     m_plot->setMinimumHeight(150);
     m_plot->setAntialiased(true);
     m_plot->hide();
-    m_renderPanel->body()->addWidget(m_plot);
-    right->addWidget(m_renderPanel);
+    renderForm.equationPlotLayout->addWidget(m_plot);
+    form.renderPanelLayout->addWidget(m_renderPanel);
 
     m_varsPanel = new Panel("Extracted variables", "");
     m_vars = new QTableWidget(0, 4);
@@ -169,15 +162,15 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     m_vars->setShowGrid(false);
     m_varsPanel->body()->setContentsMargins(12, 0, 12, 8);
     m_varsPanel->body()->addWidget(m_vars);
-    right->addWidget(m_varsPanel, 1);
-    row->addLayout(right, 6);
-    content()->addLayout(row, 1);
+    form.variablesPanelLayout->addWidget(m_varsPanel, 1);
 
     // ---------------------------------------------------------------- keyboard popup (docked bottom-left)
     m_keyboard = new ScientificKeyboard(std::move(keyboardPages), this);
     m_keyboard->setTarget(m_source);
     m_keyboard->setMinimumSize(0, 0);
-    m_keyboard->resize(ThemeManager::scaled(600), ThemeManager::scaled(330));
+    m_keyboard->setMaximumHeight(std::clamp(ThemeManager::scaled(300), 270, 340));
+    m_keyboard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    sourceForm.keyboardHostLayout->addWidget(m_keyboard); // dock inside the source column; never cover the variables table
     m_keyboard->hide();
 
     m_timer = new QTimer(this);
@@ -192,9 +185,12 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     });
     connect(m_vars, &QTableWidget::itemChanged, this, [this] { if (!m_updatingTable) m_timer->start(); });
     connect(m_keyboardToggle, &QToolButton::toggled, this, &EquationLabPage::showKeyboard);
-    connect(m_keyboard, &ScientificKeyboard::closeRequested, this, [this] { m_keyboardToggle->setChecked(false); });
+    connect(m_keyboard, &ScientificKeyboard::closeRequested, this, [this] {
+        m_keyboardToggle->setChecked(false);
+        m_source->setFocus(Qt::OtherFocusReason);
+    });
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-        if (m_keyboard->isVisible()) placeKeyboard();
+        m_keyboard->setMaximumHeight(std::clamp(ThemeManager::scaled(300), 270, 340));
     });
     connect(m_source, &QPlainTextEdit::textChanged, this, [this] { saveEquations(); });
     evaluate();
@@ -268,6 +264,19 @@ void EquationLabPage::evaluate() {
     m_resultText.clear();
     m_plot->hide();
     m_parsedOk = false;
+
+    if (NourElAin::isUnlockAlias(line)) {
+        const bool unlocked = ThemeManager::isNourElAinUnlocked() || ThemeManager::instance().revealNourElAin();
+        if (unlocked) {
+            m_rendered->setLatex(QString());
+            m_renderPanel->setMeta(QString());
+            m_parse->setStyleSheet(QString());
+            LanguageManager::instance().setTranslatedText(
+                m_parse, QStringLiteral("Nour El Ain themes are now available in Appearance."));
+            rebuildTable({}, "");
+            return;
+        }
+    }
 
     std::string expr;
     try {
@@ -430,20 +439,8 @@ void EquationLabPage::evaluate() {
 
 void EquationLabPage::showKeyboard(bool visible) {
     m_keyboardToggle->setText(visible ? "Keyboard · open" : "Keyboard · closed");
-    if (visible) { placeKeyboard(); m_keyboard->show(); m_keyboard->raise(); } else m_keyboard->hide();
+    m_keyboard->setVisible(visible);
+    if (visible) m_keyboard->setFocus(Qt::OtherFocusReason);
 }
-
-void EquationLabPage::placeKeyboard() {
-    const int margin = ThemeManager::scaled(16);
-    const int availableWidth = std::max(1, width() - 2 * margin);
-    const int availableHeight = std::max(1, height() - 2 * margin);
-    const int keyboardWidth = std::min(ThemeManager::scaled(600), availableWidth);
-    const int keyboardHeight = std::min(ThemeManager::scaled(330), availableHeight);
-    m_keyboard->resize(keyboardWidth, keyboardHeight);
-    m_keyboard->move(std::max(0, (width() - keyboardWidth) / 2),
-                     std::max(margin, height() - keyboardHeight - margin));
-}
-void EquationLabPage::resizeEvent(QResizeEvent* e) { BasePage::resizeEvent(e); if (m_keyboard->isVisible()) placeKeyboard(); }
-
 
 } // namespace phy104

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ModelResultsContent</class>
+ <widget class="QWidget" name="ModelResultsContent">
+  <layout class="QVBoxLayout" name="modelResultsLayout" stretch="0,1">
+   <property name="spacing"><number>0</number></property>
+   <property name="leftMargin"><number>2</number></property>
+   <property name="topMargin"><number>2</number></property>
+   <property name="rightMargin"><number>4</number></property>
+   <property name="bottomMargin"><number>2</number></property>
+   <item>
+    <layout class="QVBoxLayout" name="modelResultsItemsLayout">
+     <property name="spacing"><number>6</number></property>
+     <property name="leftMargin"><number>0</number></property>
+     <property name="topMargin"><number>0</number></property>
+     <property name="rightMargin"><number>0</number></property>
+     <property name="bottomMargin"><number>0</number></property>
+    </layout>
+   </item>
+   <item>
+    <spacer name="modelResultsStretch">
+     <property name="orientation"><enum>Qt::Vertical</enum></property>
+     <property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property>
+    </spacer>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

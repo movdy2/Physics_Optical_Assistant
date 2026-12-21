@@ -41,7 +41,7 @@ Version 5 adds spherical-surface refraction, draft bilingual experiment guides, 
 | Arch Linux | [PKGBUILD source recipe](packaging/aur/PKGBUILD) |
 | Flatpak | [Manifest and build instructions](packaging/README.md#flatpak) |
 
-Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. On base commit `824654b`, Flatpak's offscreen build/launch and the Nix x86_64/aarch64 offscreen build/launch passed. These checks do not verify desktop integration or this uncommitted patch; no Actions run matches the active branch. Verify Flatpak portals/file dialogs and Nix desktop integration on real systems before release.
+Verify downloads with the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). Build and verification steps are in [packaging/README.md](packaging/README.md); see the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes. The scientific and Arabic guides await independent review. On base commit `824654b`, Flatpak's offscreen build/launch and the Nix x86_64/aarch64 offscreen build/launch passed. These offscreen checks do not verify desktop integration. Check the current PR's CI results for the source revision, then verify Flatpak portals/file dialogs and Nix desktop integration on real systems before release.
 
 ## Download v4.0.0
 
@@ -100,7 +100,7 @@ The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.
 - **English and العربية:** switch languages from Settings, with a right-to-left Arabic layout and a bundled Arabic font. Equations, symbols and numeric entry stay left-to-right.
 - **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
 
-Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has Qt interaction test coverage, but that suite could not be run here because CMake and Qt 6 are unavailable; visual, RTL and accessibility review also remain open. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
+Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md). They await independent scientific and Arabic-language review. The spherical-surface page has Qt interaction test coverage; its core regression suite passed in a temporary GUI-disabled CMake build, but Qt interaction tests remain unrun because Qt 6 development components are unavailable. Visual, RTL and accessibility review also remain open. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
 ## Known limitations
 
@@ -172,7 +172,7 @@ To capture screenshots after building, run:
 
 ## Editing the interface in Qt Creator
 
-Open the repository's top-level `CMakeLists.txt` as a CMake project. Shared Designer forms are in `src/ui/` (`MainWindow.ui`, `BasePage.ui`, `Panel.ui`, `UnitField.ui`, `CalculatorKeypad.ui`, `ModeTabs.ui`, `MathSolverPage.ui`, `RegisterView.ui`, `ResultCard.ui`, `NoticeCard.ui`, `NotesPage.ui`, `ConstantsPage.ui`, `DashboardActivity.ui`, `DashboardPage.ui`, `DashboardTools.ui`, `DiagramsPage.ui`, `ReportPage.ui`, `ExportPage.ui`, and `StudyHubPage.ui`). CMake AUTOUIC generates their C++ wrappers during the build; edit the `.ui` files rather than generated `ui_*.h` files. Dashboard activity rows and the comparison chart remain data-driven C++ widgets; physics, session logic, and custom-painted diagrams also remain in C++.
+Open the repository's top-level `CMakeLists.txt` as a CMake project. The app's 36 Qt Designer forms live in `src/ui/*.ui`, covering the main window, page shells, shared controls, study/notes workspaces, dialogs, and experiment interfaces. CMake AUTOUIC generates their C++ wrappers during the build; edit the `.ui` files rather than generated `ui_*.h` files. C++ owns behavior and data-driven content such as experiment parameters, formula rows, dashboard activity, charts, physics, session logic, and custom-painted diagrams.
 
 Linux and Windows Qt builds and the core-only tests run in GitHub Actions. The standalone Lua generator does not add a Lua runtime dependency to the application; when Lua 5.4 is installed, regenerate the diagrams with:
 
@@ -192,7 +192,13 @@ sqlite3 -readonly data/content.sqlite3 "SELECT count(*) FROM translations;"
 sqlite3 -readonly data/content.sqlite3 "SELECT key, translation FROM translations WHERE owner = 'ui' LIMIT 5;"
 ```
 
-Every tool in `tools/` is Lua and uses the standard library alone. `tools/read_sqlite_meta.lua <database> <key>` reads the release metadata straight out of `data/content.sqlite3` when the `sqlite3` CLI is not installed, which is how CMake configures on a machine with no SQLite client; `sqlite_meta_reader_tests` checks it against the real table. `tools/annotate_warnings.lua <build.log>` turns compiler warnings into a CI annotation, `tools/compare_screenshots.lua --check <dir>` compares captures with the committed baselines, `tools/verify_doc_citations.lua --name` fails when a `path:line` in the docs points past the end of a file or at a line that does not name the cited symbol, while `--commits` resolves backticked commit IDs against full reachable history (enforced by the full-history Linux CI job), and the two diagram tools regenerate and verify `assets/diagrams/`. Python remains only as the host of `aqtinstall`, which installs Qt on the Windows CI runners; the one shell script, `packaging/aur/build.sh`, is part of the Arch packaging rather than of `tools/`.
+The repository helper programs in `tools/` are implemented in Lua. `tools/read_sqlite_meta.lua <database> <key>` reads the release metadata straight out of `data/content.sqlite3` when the `sqlite3` CLI is not installed, which is how CMake configures on a machine with no SQLite client; `sqlite_meta_reader_tests` checks it against the real table. `tools/annotate_warnings.lua <build.log>` turns compiler warnings into a CI annotation, `tools/compare_screenshots.lua --check <dir>` compares captures with the committed baselines, `tools/verify_doc_citations.lua --name` fails when a `path:line` in the docs points past the end of a file or at a line that does not name the cited symbol, while `--commits` resolves backticked commit IDs against full reachable history (enforced by the full-history Linux CI job), `tools/architecture_metrics.lua` recomputes the tracked-source and experiment-constructor counts in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and the two diagram tools regenerate and verify `assets/diagrams/`. The metrics and history checks use Git to enumerate tracked files or commits; other tools use the Lua standard library alone. Python remains only as the host of `aqtinstall`, which installs Qt on the Windows CI runners; the one shell script, `packaging/aur/build.sh`, is part of the Arch packaging rather than of `tools/`.
+
+### Python-to-Lua tooling map
+
+| Python module | Lua module | Ported responsibility |
+|---|---|---|
+| `tools.architecture_metrics` | [`tools/architecture_metrics.lua`](tools/architecture_metrics.lua) | Tracked C++ source totals and experiment-page constructor-body line counts |
 
 ## Project layout
 
@@ -202,7 +208,7 @@ Every tool in `tools/` is Lua and uses the standard library alone. `tools/read_s
 - `data/` — `content.sqlite3`: the built-in study and experiment course content, the bundled themes, the Arabic catalog and the release metadata (read-only)
 - `assets/` — diagrams, bundled fonts, and icons
 - `packaging/` — Windows installer, Nix, Arch PKGBUILD and build script, Flatpak definitions, and the CPack settings for the Debian/Ubuntu package
-- `tools/` — the repository tools: diagram generation and verification, the screenshot comparison, and the CI warning annotator (all Lua)
+- `tools/` — Lua repository tools: architecture metrics, diagram generation and verification, screenshot comparison, documentation checks, and CI warning annotation
 - `tests/` — core, data, UI, and interaction tests, plus `test_layering` which enforces the boundaries above
 - `docs/` — architecture, content, user-data and packaging-reference notes, the palette rules
   ([`docs/THEMES.md`](docs/THEMES.md)), the interface audit ([`docs/UI_AUDIT.md`](docs/UI_AUDIT.md)),
