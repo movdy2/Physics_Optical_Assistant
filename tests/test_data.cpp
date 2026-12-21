@@ -322,7 +322,8 @@ int main(int argc, char* argv[]) {
                 "Excel (.xls)", "Excel + CSV", "FSR = λ / m", "Gruvbox", "I / Imax", "I = I₀ cos²θ",
                 "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Neon Cyber", "Nord", "R = |m| × N_used", "Solarized",
                 "Tokyo Night", "a = 0.1 mm", "a sin θ₁ = λ", "d", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
-                "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ", "n = sin[(A) = %1°)",
+                "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ", "Rₚ(θᵢ) = %1", "θB = %1° · R_p(θᵢ) = %2",
+                "θB = %1° · Rp(θB) = 0", "θB = atan(%1) = %2°", "θt = %1°", "θᵢ = %1°", "n = sin[(A) = %1°)",
                 "n = sin[(A+δmin)/2] / sin(A/2)", "sin θ₁ = %1", "tan θB = n₂ / n₁ = %1",
                 "w = 2L tan θ₁ = %1", "|m| ≤ floor(d/λ) = %1", "θB = atan(%1)", "θ_env = %1",
                 "θc = asin(n₂ / n₁)", "θ₁ = asin(%1)", "−1 ≤ mλ/d − sin θᵢ ≤ 1"};

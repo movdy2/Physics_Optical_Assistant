@@ -6,7 +6,7 @@ not as it should be.
 
 The layer counts below were re-measured from tracked C++ sources in this checkout, using
 working-tree contents (including local edits); the page-family constructor counts were also
-recomputed from the current page implementations. These are source-map snapshots, not full-application or release verification. The current GUI-disabled core build passed, and all four locally configured CTest checks passed. Qt 6 development components are unavailable here, so data/UI/interaction targets remain unbuilt locally. The last Qt run, workflow `50865799112` on `d131e4a`, failed UI/interaction checks and screenshot comparison; it predates the current worktree and does not validate it. Run Qt CI on the exact updated PR revision. Re-run the commands in [Appendix: measuring the claims](#appendix-measuring-the-claims) before relying on a number — they drift.
+recomputed from the current page implementations. These are source-map snapshots, not full-application or release verification. The current GUI-disabled core build passed, and all four locally configured CTest checks passed. Qt 6 development components are unavailable here, so data/UI/interaction targets remain unbuilt locally. The last Qt run, workflow run 50865799112 on `d131e4a`, failed UI/interaction checks and screenshot comparison; it predates the current worktree and does not validate it. Run Qt CI on the exact updated PR revision. Re-run the commands in [Appendix: measuring the claims](#appendix-measuring-the-claims) before relying on a number — they drift.
 
 ## 1. Product shape
 
