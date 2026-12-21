@@ -415,6 +415,12 @@ int main() {
     // ---------- solver ----------
     SolverEngine solver(constants.loadAll());
     const Formula& snell = *engine.findById("snell");
+    CHECK(solver.isValidInputValue("2+3"));
+    CHECK(solver.isValidInputValue("550*nm"));
+    CHECK(solver.isValidInputValue("30°", "deg"));
+    CHECK(!solver.isValidInputValue(""));
+    CHECK(!solver.isValidInputValue("not a value"));
+    CHECK(!solver.isValidInputValue("1/0"));
 
     auto r = solver.solve(snell, {{"na","1"},{"thetaa","30"},{"nb","1.5"},{"thetab",""}});
     CHECK(r.ok && near(r.value, 19.4712, 1e-3) && r.unit == "deg");
@@ -1713,6 +1719,21 @@ int main() {
         CHECK(near(lim.focalLength, 1.0 / (0.5 * (1.0 / 10.0 - 1.0 / -10.0)), 1e-9));
         CHECK(near(lim.h1, 0.0, 1e-12) && near(lim.h2, 0.0, 1e-12));
         CHECK(near(lim.imageFromH2, TL::thinLensImage(30.0, lim.focalLength), 1e-9));
+
+        // Hand-check the supported signed surface shapes with the same lensmaker equation.
+        ThickLensInput concave{}; concave.r1 = -10.0; concave.r2 = +10.0;
+        const auto concaveResult = TL::analyse(concave);
+        CHECK(concaveResult.valid && !concaveResult.converging && concaveResult.focalLength < 0.0);
+        ThickLensInput planoConvex{}; planoConvex.r2 = 1.0e6;
+        CHECK(TL::analyse(planoConvex).valid && TL::analyse(planoConvex).converging);
+        ThickLensInput planoConcave{}; planoConcave.r1 = -10.0; planoConcave.r2 = -1.0e6;
+        CHECK(TL::analyse(planoConcave).valid && !TL::analyse(planoConcave).converging);
+        ThickLensInput meniscus{}; meniscus.r1 = +10.0; meniscus.r2 = +6.0;
+        const auto meniscusResult = TL::analyse(meniscus);
+        CHECK(meniscusResult.valid && meniscusResult.element == "Meniscus (diverging)");
+        // Direct substitution: n_rel=1.5, P1=0.05, P2=0.05, P=P1+P2-t*P1*P2/n_rel.
+        CHECK(near(tl.power, 0.05 + 0.05 - 2.0 * 0.05 * 0.05 / 1.5, 1e-12));
+        CHECK(near(tl.imageFromH2, 1.0 / (1.0 / tl.focalLength - 1.0 / (30.0 + tl.h1)), 1e-12));
         // spherical aberration does not vanish when t -> 0: it is the APERTURE that causes it, so a small
         // enough aperture is the only "negligible" case
         CHECK(lim.saClass == "UNDER-CORRECTED");
