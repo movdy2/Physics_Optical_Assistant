@@ -48,7 +48,10 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
     content()->addWidget(m_notesPanel, 1);
 
     connect(m_keyboardToggle, &QToolButton::toggled, this, &NotesPage::toggleKeyboard);
-    connect(m_keyboard, &ScientificKeyboard::closeRequested, this, [this] { m_keyboardToggle->setChecked(false); });
+    connect(m_keyboard, &ScientificKeyboard::closeRequested, this, [this] {
+        m_keyboardToggle->setChecked(false);
+        m_notes->editor()->setFocus(Qt::OtherFocusReason);
+    });
 
     // autosave: the workspace reports its content ~0.7 s after the last keystroke; the context stores it in the
     // session log (and into every snapshot's notesContent) and commits to SQLite

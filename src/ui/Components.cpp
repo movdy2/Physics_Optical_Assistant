@@ -5,12 +5,17 @@
 #include "LanguageManager.h"
 #include "ThemeManager.h"
 #include "ui_CalculatorKeypad.h"
+#include "ui_DiagramOptions.h"
+#include "ui_Foldout.h"
+#include "ui_HelpDialog.h"
+#include "ui_LabeledControl.h"
 #include "ui_ModeTabs.h"
 #include "ui_NoticeCard.h"
 #include "ui_Panel.h"
 #include "ui_RegisterView.h"
 #include "ui_ResultCard.h"
 #include "ui_UnitField.h"
+#include "ui_UncertaintyInputs.h"
 
 #include <algorithm>
 
@@ -18,6 +23,7 @@
 #include <QDialog>
 #include <QEvent>
 #include <QObject>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -41,6 +47,15 @@
 #include <cmath>
 
 namespace phy104 {
+namespace {
+void repolishStyle(QWidget* widget) {
+    if (!widget || !widget->style()) return;
+    widget->style()->unpolish(widget);
+    widget->style()->polish(widget);
+    widget->updateGeometry();
+    widget->update();
+}
+}
 
 void clearLayout(QLayout* layout) {
     while (QLayoutItem* item = layout->takeAt(0)) {
@@ -50,35 +65,59 @@ void clearLayout(QLayout* layout) {
     }
 }
 
+void configureExperimentControls(Panel* panel) {
+    if (!panel) return;
+    panel->setProperty("experimentControlsPanel", true);
+    repolishStyle(panel);
+    panel->body()->setContentsMargins(12, 8, 12, 8);
+    panel->body()->setSpacing(8);
+}
+
 QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent) {
     auto* group = new QWidget(parent);
+    Ui::DiagramOptions form;
+    form.setupUi(group);
     group->setObjectName(objectName);
-    auto* layout = new QVBoxLayout(group);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
-    auto* title = new QLabel("Diagram options", group);
-    title->setObjectName("fieldLabel");
-    layout->addWidget(title);
+    group->setProperty("experimentDiagramOptions", true);
+    group->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    QLabel* title = form.diagramOptionsTitle;
+    title->setMinimumWidth(0);
+    title->setWordWrap(true);
     for (QWidget* option : options) {
-        if (option) layout->addWidget(option);
+        if (!option) continue;
+        option->setProperty("compactOption", true);
+        option->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        option->setMinimumHeight(24);
+        repolishStyle(option);
+        form.diagramOptionLayout->addWidget(option);
     }
+    repolishStyle(group);
     return group;
 }
 
 QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, const QString& objectName) {
-    auto* toggle = new QToolButton;
+    auto* container = new QWidget;
+    Ui::Foldout form;
+    form.setupUi(container);
+    auto* toggle = form.foldoutToggle;
+    auto* body = form.foldoutBody;
     toggle->setObjectName(objectName);
+    toggle->setProperty("foldoutControl", true);
     toggle->setText(title);
+    toggle->setAccessibleName(title);
     toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    toggle->setArrowType(Qt::RightArrow);
+    toggle->setArrowType(Qt::RightArrow);  // native triangular caret; QSS supplies the theme colour
     toggle->setCheckable(true);
     toggle->setCursor(Qt::PointingHandCursor);
+    toggle->setFocusPolicy(Qt::StrongFocus);
     toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* body = new QWidget;
-    body->setLayout(contents);
-    body->hide();
-    parent->addWidget(toggle);
-    parent->addWidget(body);
+    body->setProperty("foldoutBody", true);
+    if (contents) {
+        if (auto* bodyLayout = qobject_cast<QVBoxLayout*>(body->layout()))
+            bodyLayout->addLayout(contents);
+    }
+    parent->addWidget(container);
+    repolishStyle(body);
     QObject::connect(toggle, &QToolButton::toggled, body, [toggle, body](bool expanded) {
         toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
         body->setVisible(expanded);
@@ -132,73 +171,98 @@ void makePanelScrollable(Panel* panel, const QString& objectName) {
 
 QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs) {
     auto* root = new QWidget;
-    auto* layout = new QVBoxLayout(root);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(5);
-
-    auto* fields = new QVBoxLayout;
-    fields->setContentsMargins(12, 2, 0, 0);
-    fields->setSpacing(6);
-    auto* hint = new QLabel("Independent standard uncertainties; enter 0 when a value is treated as exact.");
-    hint->setObjectName("hint");
-    hint->setWordWrap(true);
-    fields->addWidget(hint);
+    Ui::UncertaintyInputs form;
+    form.setupUi(root);
+    auto* toggle = form.uncertaintyToggle;
+    auto* editor = form.uncertaintyInputs;
+    toggle->setProperty("foldoutControl", true);
+    toggle->setAccessibleName(toggle->text());
+    toggle->setCursor(Qt::PointingHandCursor);
+    toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    editor->setProperty("foldoutBody", true);
+    form.uncertaintyHint->setObjectName("hint");
     for (const auto& [label, field] : inputs) {
         field->setToolTip("Standard uncertainty (1σ). Enter 0 to treat this quantity as exact.");
-        fields->addWidget(labeled(label, field));
+        form.uncertaintyFieldsLayout->addWidget(labeled(label, field));
     }
-    QWidget* editor = foldout(layout, "Measurement uncertainties · 1σ", fields, QStringLiteral("uncertaintyToggle"));
-    editor->setObjectName("uncertaintyInputs");
-    if (auto* toggle = root->findChild<QToolButton*>(QStringLiteral("uncertaintyToggle")))
-        toggle->setToolTip("Expand to enter independent 1σ measurement uncertainties. Leave at 0 to treat inputs as exact.");
+    toggle->setToolTip("Expand to enter independent 1σ measurement uncertainties. Leave at 0 to treat inputs as exact.");
+    QObject::connect(toggle, &QToolButton::toggled, editor, [toggle, editor](bool expanded) {
+        toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        editor->setVisible(expanded);
+    });
+    repolishStyle(editor);
     return root;
 }
 
 QWidget* labeled(const QString& label, QWidget* field) {
-    if (auto* unitField = qobject_cast<UnitField*>(field)) unitField->setPasteButtonVisible(false);
-    field->setProperty("persistentStateKey", label);
-    field->setProperty("accessibleNameSourceKey", label);
+    return labeled(new QLabel(label), field);
+}
+
+QWidget* labeled(QLabel* cap, QWidget* field) {
+    if (!cap || !field) return nullptr;
+    const QString label = cap->text();
+    auto* unitField = qobject_cast<UnitField*>(field);
+    if (unitField) unitField->setPasteButtonVisible(false);
+
+    // Preserve an explicit state/accessibility key supplied by a page (for example, the mode-aware
+    // lens-type selector); ordinary controls inherit the visible caption as their stable key.
+    QString stateKey = field->property("persistentStateKey").toString().trimmed();
+    if (stateKey.isEmpty()) {
+        stateKey = label;
+        field->setProperty("persistentStateKey", stateKey);
+    }
+    QString accessibleKey = field->property("accessibleNameSourceKey").toString().trimmed();
+    if (accessibleKey.isEmpty()) {
+        accessibleKey = label;
+        field->setProperty("accessibleNameSourceKey", accessibleKey);
+    }
+    field->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
     auto* w = new QWidget;
-    auto* l = new QVBoxLayout(w);
-    l->setContentsMargins(0, 0, 0, 0);
-    l->setSpacing(4);
-    auto* cap = new QLabel(label);
+    Ui::LabeledControl form;
+    form.setupUi(w);
+    w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     cap->setObjectName("fieldLabel");
-    field->setAccessibleName(label);
-    if (auto* unitField = qobject_cast<UnitField*>(field)) {
+    cap->setMinimumWidth(0);
+    cap->setMinimumHeight(0);
+    cap->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    cap->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
+    cap->setWordWrap(true);
+    if (unitField) {
         // Caption and unit together, so the name is complete before the first apply() runs; setError()
         // rebuilds it afterwards with the same composition. A field with no unit keeps the bare caption.
         // Read from the edit, which is where the constructor put it - a QFrame-ancestor lookup would
         // find nothing, because the property is set on the QLineEdit that actually receives focus.
         const QString unit = unitField->edit()->property("accessibleUnitText").toString();
-        const QString spoken = unit.isEmpty() ? label : label + QStringLiteral(" · ") + unit;
+        const QString spoken = unit.isEmpty() ? accessibleKey : accessibleKey + QStringLiteral(" · ") + unit;
+        unitField->setAccessibleName(accessibleKey);
         unitField->edit()->setAccessibleName(spoken);
         // The caption key travels with the edit, not only with the frame around it: the language walk
         // visits the edit, and without a key there it would have to treat the composed name as a key
         // of its own ("σ(λ) · nm"), which no source writes.
-        unitField->edit()->setProperty("accessibleNameSourceKey", label);
+        unitField->edit()->setProperty("accessibleNameSourceKey", accessibleKey);
         unitField->edit()->setProperty("accessibleUnitText", unit);
         unitField->setLabel(label);
         cap->setBuddy(unitField->edit());
     } else {
+        if (field->accessibleName().trimmed().isEmpty()) field->setAccessibleName(accessibleKey);
         cap->setBuddy(field);
     }
-    cap->setMinimumWidth(0);
-    cap->setMinimumHeight(0);
-    cap->setWordWrap(true);
-    l->addWidget(cap);
-    l->addWidget(field);
-    if (auto* unitField = qobject_cast<UnitField*>(field)) {           // inline error text under the field
+    form.labeledControlLayout->addWidget(cap);
+    form.labeledControlLayout->addWidget(field);
+    if (unitField) {                                                   // inline error text under the field
         auto* err = new QLabel;
         err->setObjectName("fieldError");
         err->setWordWrap(true);
+        err->setMinimumWidth(0);
+        err->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         // A label that merely appears is invisible to a screen reader: nothing announces a new
         // StaticText. The message is also part of the field's accessible name (see
         // UnitField::setError), and this event is the second half - it makes the platform announce
         // the change at the moment it happens rather than only when the field is next focused.
         err->setFocusPolicy(Qt::NoFocus);
         err->hide();
-        l->addWidget(err);
+        form.labeledControlLayout->addWidget(err);
         QObject::connect(unitField, &UnitField::errorTextChanged, err, [err](const QString& msg) {
             err->setText(msg);
             err->setVisible(!msg.isEmpty());
@@ -538,6 +602,8 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
     }
     setAccessibleName(labels.join(QStringLiteral(" / ")));
     setProperty("accessibleNameParts", labels);   // the language walk translates the tabs one by one
+    setProperty("segmentedControl", true);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     Ui::ModeTabs form;
     form.setupUi(this);
     auto* l = form.tabsLayout;
@@ -556,6 +622,7 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
     }
     m_group->setExclusive(true);
     if (m_group->button(0)) m_group->button(0)->setChecked(true);
+    repolishStyle(this);
     connect(m_group, &QButtonGroup::idClicked, this, &ModeTabs::currentChanged);
 }
 int ModeTabs::current() const { return m_group->checkedId(); }
@@ -583,7 +650,28 @@ QString displayResultTitle(const std::string& source) {
 RegisterView::RegisterView(QWidget* parent) : QFrame(parent) {
     Ui::RegisterView form;
     form.setupUi(this);
-    m_layout = form.registerLayout;
+    m_layout = form.registerDetailsLayout;
+    m_title = form.registerTitle;
+    m_title->setObjectName("regTitle");
+    m_mode = form.registerMode;
+    m_mode->setObjectName("regTitle");
+    m_mode->setProperty("regMode", true);
+    m_caption = form.regCaption;
+    m_value = form.lcdBig;
+    m_detailsToggle = form.resultDetailsToggle;
+    m_detailsBody = form.resultDetails;
+    m_detailsToggle->setObjectName("resultDetailsToggle");
+    m_detailsToggle->setText("Calculation details and notes");
+    m_detailsToggle->setToolTip("Expand to view the supporting calculations and notes.");
+    m_detailsToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    m_detailsToggle->setArrowType(Qt::RightArrow);
+    m_detailsToggle->setCheckable(true);
+    m_detailsToggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    connect(m_detailsToggle, &QToolButton::toggled, this, [this](bool expanded) {
+        m_detailsExpanded = expanded;
+        m_detailsToggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+        m_detailsBody->setVisible(expanded);
+    });
 }
 
 void RegisterView::updateTextAlignment() {
@@ -637,87 +725,53 @@ void RegisterView::setRegister(const LcdRegister& reg) {
     };
 
     auto& language = LanguageManager::instance();
-    auto* top = new QHBoxLayout;
-    auto* title = new QLabel(language.text(displayResultTitle(reg.title)));
-    title->setObjectName("regTitle");
-    title->setWordWrap(true);
-    title->setMinimumWidth(0);
-    title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-    auto* mode = new QLabel(reg.isError ? "● ERR" : QString(" ") + QString::fromStdString(reg.mode));
-    mode->setObjectName("regTitle");
-    mode->setProperty("regMode", true);
-    mode->setWordWrap(true);
-    mode->setMinimumWidth(0);
-    mode->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
-    top->addWidget(title, 1);
-    top->addWidget(mode);
-    m_layout->addLayout(top);
+    m_title->setText(language.text(displayResultTitle(reg.title)));
+    m_title->setWordWrap(true);
+    m_title->setMinimumWidth(0);
+    m_title->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+    m_mode->setText(reg.isError ? "● ERR" : QString(" ") + QString::fromStdString(reg.mode));
+    m_mode->setWordWrap(true);
+    m_mode->setMinimumWidth(0);
+    m_mode->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
 
     // Lead with the answer: the calculation trail stays available, but no longer competes
     // visually with the result when the Results panel first opens.
-    if (!reg.resultLabel.empty()) {
-        auto* caption = new QLabel(language.text(QString::fromStdString(reg.resultLabel)));
-        caption->setObjectName("regCaption");
-        prepareText(caption);
-        m_layout->addWidget(caption);
-    }
-    if (!reg.resultValue.empty()) {
-        auto* value = new QLabel(QString::fromStdString(reg.resultValue));
-        value->setObjectName("lcdBig");
-        value->setWordWrap(true);
-        value->setMinimumWidth(0);
-        value->setTextFormat(Qt::PlainText);
-        m_layout->addWidget(value);
-    }
+    const bool hasCaption = !reg.resultLabel.empty();
+    m_caption->setVisible(hasCaption);
+    m_caption->setText(hasCaption ? language.text(QString::fromStdString(reg.resultLabel)) : QString());
+    if (hasCaption) prepareText(m_caption);
+    const bool hasValue = !reg.resultValue.empty();
+    m_value->setVisible(hasValue);
+    m_value->setText(hasValue ? QString::fromStdString(reg.resultValue) : QString());
+    if (hasValue) prepareText(m_value);
 
-    auto* detailBody = new QWidget;
-    detailBody->setObjectName("resultDetails");
-    auto* detailLayout = new QVBoxLayout(detailBody);
-    detailLayout->setContentsMargins(0, 2, 0, 0);
-    detailLayout->setSpacing(2);
     for (const std::string& line : reg.lines) {
         auto* label = new QLabel(language.text(QString::fromStdString(line)));
         label->setObjectName("regLine");
         prepareText(label);
-        detailLayout->addWidget(label);
+        m_layout->addWidget(label);
     }
     for (const std::string& line : reg.extraLines) {
         auto* label = new QLabel(language.text(QString::fromStdString(line)));
         label->setObjectName("regExtra");
         prepareText(label);
-        detailLayout->addWidget(label);
+        m_layout->addWidget(label);
     }
     constexpr auto defaultFooter = "MEM: 01        PREC: 4 DP";
     if (!reg.footer.empty() && reg.footer != defaultFooter) {
         auto* footer = new QLabel(language.text(QString::fromStdString(reg.footer)));
         footer->setObjectName("regFoot");
         prepareText(footer);
-        detailLayout->addWidget(footer);
+        m_layout->addWidget(footer);
     }
+
     const bool hasDetails = !reg.lines.empty() || !reg.extraLines.empty() ||
                             (!reg.footer.empty() && reg.footer != defaultFooter);
-    if (hasDetails) {
-        auto* toggle = new QToolButton;
-        toggle->setObjectName("resultDetailsToggle");
-        toggle->setText("Calculation details and notes");
-        toggle->setToolTip("Expand to view the supporting calculations and notes.");
-        toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        toggle->setCheckable(true);
-        toggle->setChecked(m_detailsExpanded);
-        toggle->setArrowType(m_detailsExpanded ? Qt::DownArrow : Qt::RightArrow);
-        toggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        m_layout->addWidget(toggle);
-        m_layout->addWidget(detailBody);
-        detailBody->setVisible(m_detailsExpanded);
-        connect(toggle, &QToolButton::toggled, detailBody, [this, toggle, detailBody](bool expanded) {
-            m_detailsExpanded = expanded;
-            toggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
-            detailBody->setVisible(expanded);
-        });
-    } else {
-        m_detailsExpanded = false;
-        detailBody->deleteLater();
-    }
+    if (!hasDetails) m_detailsExpanded = false;
+    m_detailsToggle->setVisible(hasDetails);
+    m_detailsToggle->setChecked(m_detailsExpanded);
+    m_detailsToggle->setArrowType(m_detailsExpanded ? Qt::DownArrow : Qt::RightArrow);
+    m_detailsBody->setVisible(hasDetails && m_detailsExpanded);
     updateTextAlignment();
 }
 
@@ -790,6 +844,17 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
     Ui::CalculatorKeypad form;
     form.setupUi(this);
 
+    const auto refreshKeyGeometry = [this] {
+        // Keep the 52-key grid compact enough for laptop-height windows while giving every key a
+        // comfortable target. Cap the height at 45 px, matching the stylesheet's scaled minimum.
+        const int keyHeight = qMin(ThemeManager::scaled(36), 45);
+        for (QPushButton* key : findChildren<QPushButton*>()) key->setFixedHeight(keyHeight);
+        if (auto* grid = findChild<QGridLayout*>(QStringLiteral("keypadGrid")))
+            grid->setSpacing(ThemeManager::scaled(6));
+    };
+    refreshKeyGeometry();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshKeyGeometry);
+
     struct Key {
         const char* label;
         const char* insert;
@@ -827,7 +892,6 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
             Q_ASSERT_X(b, "CalculatorKeypad", qPrintable("Missing Designer key: " + uiName));
             if (!b) continue;
             b->setObjectName(k.kind);
-            b->setMaximumHeight(36);
             b->setCursor(Qt::PointingHandCursor);
             // The label comes from this table, not from the Designer file. The .ui is hand-kept and
             // only exists so the grid geometry can be edited visually; letting it own the text let
@@ -874,18 +938,15 @@ QString translatedHtml(const QString& html) {
 void showHelpDialog(QWidget* parent, const QString& title, const QString& html) {
     auto& language = LanguageManager::instance();
     auto* dlg = new QDialog(parent);
+    Ui::HelpDialog form;
+    form.setupUi(dlg);
     dlg->setWindowTitle(language.text(title));
-    dlg->setMinimumSize(520, 400);
-    auto* lay = new QVBoxLayout(dlg);
-    auto* browser = new QTextBrowser;
-    browser->setOpenExternalLinks(false);
-    browser->setHtml(translatedHtml(html));
-    lay->addWidget(browser, 1);
-    auto* btn = new QPushButton(language.text("Got it"));
-    btn->setObjectName("primary");
-    btn->setDefault(true);
-    QObject::connect(btn, &QPushButton::clicked, dlg, &QDialog::accept);
-    lay->addWidget(btn, 0, Qt::AlignRight);
+    form.helpContent->setOpenExternalLinks(false);
+    form.helpContent->setHtml(translatedHtml(html));
+    form.helpAcceptButton->setObjectName("primary");
+    form.helpAcceptButton->setText(language.text("Got it"));
+    form.helpAcceptButton->setDefault(true);
+    QObject::connect(form.helpAcceptButton, &QPushButton::clicked, dlg, &QDialog::accept);
     dlg->exec();
     dlg->deleteLater();
 }

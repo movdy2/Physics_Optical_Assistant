@@ -65,6 +65,22 @@ if(PHY104_LUA_EXECUTABLE)
     add_test(NAME shipped_units_tests
              COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_shipped_units.lua"
                      --root "${CMAKE_SOURCE_DIR}")
+
+    # The project worklist is intentionally open-only: completed checklist items are removed,
+    # with Git preserving their history. Catch accidental checked-off items in the documentation.
+    add_test(NAME project_todo_open_items_test
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_project_todo.lua"
+                     --root "${CMAKE_SOURCE_DIR}")
+
+    # The architecture metrics port checks comment/string masking on fixtures and measures the
+    # tracked source tree. These commands need Git's tracked paths.
+    if(EXISTS "${CMAKE_SOURCE_DIR}/.git")
+        add_test(NAME architecture_metrics_tests
+                 COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_architecture_metrics.lua"
+                         --root "${CMAKE_SOURCE_DIR}")
+        add_test(NAME architecture_metrics_cli_test
+                 COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/architecture_metrics.lua")
+    endif()
 endif()
 
 # Real JSON files + round-trip test of every formula (needs the Qt data layer)

@@ -6,6 +6,7 @@
 #include "Units.h"
 
 #include "ThemeManager.h"
+#include "ui_SolverPage.h"
 
 #include <QApplication>
 #include <QComboBox>
@@ -45,39 +46,41 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     : BasePage("Formula Solver", "Search equations and solve for one unknown.", context, parent),
       m_engine(std::move(engine)), m_manager(std::move(manager)), m_solver(std::move(solver)) {
 
-    // ============================================================ left: formula browser
-    auto* browser = new QFrame;
-    browser->setObjectName("card");
-    browser->setMinimumWidth(340);
-    browser->setMaximumWidth(560);
+    // Static browser/solver structure is stored in Qt Designer; this constructor supplies the
+    // data-driven formula rows, rendered equations, and signal wiring.
+    auto* solverFormHost = new QWidget(this);
+    Ui::SolverPage form;
+    form.setupUi(solverFormHost);
+    content()->addWidget(solverFormHost, 1);
 
-    auto* browserTitle = new QLabel("Formulas");
-    browserTitle->setObjectName("sectionTitle");
+    form.formulaBrowserPanel->setObjectName("card");
+    form.recentFormulasPanel->setObjectName("card");
+    form.browserTitle->setObjectName("sectionTitle");
+    form.recentFormulasTitle->setObjectName("sectionTitle");
+    form.formulaPageSizeLabel->setObjectName("muted");
+    form.formulaPageLabel->setObjectName("muted");
+    form.solveButton->setObjectName("primary");
 
-    m_search = new QLineEdit;
-    m_search->setPlaceholderText("Search by name or ID…");
-    m_search->setClearButtonEnabled(true);
+    m_search = form.formulaSearch;
+    m_chapter = form.chapterFilter;
+    m_pageSize = form.formulaPageSize;
+    m_list = form.formulaList;
+    m_recentList = form.recentFormulaList;
+    m_prev = form.formulaPrev;
+    m_next = form.formulaNext;
+    m_pageLabel = form.formulaPageLabel;
+    m_emptyState = form.formulaEmptyState;
+    m_splitter = form.formulaSplitter;
+    m_formulaName = form.formulaName;
+    m_formulaChapter = form.formulaChapter;
+    m_form = form.solverFields;
+    m_status = form.solverStatus;
 
-    m_chapter = new QComboBox;
-
-    // Recent formulas panel
-    auto* recentPanel = new QFrame;
-    recentPanel->setObjectName("card");
-    auto* recentTitle = new QLabel("Recent formulas");
-    recentTitle->setObjectName("sectionTitle");
-    m_recentList = new QListWidget;
     m_recentList->setFrameShape(QFrame::NoFrame);
     m_recentList->setMaximumHeight(140);
     m_recentList->setStyleSheet(
         "QListWidget { background: transparent; border: none; } "
         "QListWidget::item { border: none; padding: 4px; }");
-    auto* recentLayout = new QVBoxLayout(recentPanel);
-    recentLayout->setContentsMargins(12, 12, 12, 12);
-    recentLayout->setSpacing(8);
-    recentLayout->addWidget(recentTitle);
-    recentLayout->addWidget(m_recentList, 1);
-
-    m_list = new QListWidget;
     m_list->setItemDelegate(new FormulaListDelegate(m_list));
     m_list->setMouseTracking(true);
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -85,124 +88,48 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_list->setStyleSheet(
         "QListWidget { background: transparent; border: none; } "
         "QListWidget::item { border: none; }");
-
-    m_emptyState = new QLabel("No formulas match your search.\n"
-                              "Try a different keyword or clear the search box.");
     m_emptyState->setObjectName("hint");
     m_emptyState->setAlignment(Qt::AlignCenter);
     m_emptyState->setWordWrap(true);
     m_emptyState->hide();
 
-    m_pageSize = new QComboBox;
     for (int n : {3, 5, 10, 20}) m_pageSize->addItem(QString::number(n), n);
     m_pageSize->setCurrentIndex(1);                                // 5 equations on screen by default
     m_pageSize->setToolTip("How many equations are shown at the same time");
-
-    m_prev = new QPushButton("◀");
-    m_next = new QPushButton("▶");
-    m_prev->setMinimumWidth(40);
-    m_next->setMinimumWidth(40);
-    m_pageLabel = new QLabel;
-    m_pageLabel->setObjectName("muted");
     m_pageLabel->setAlignment(Qt::AlignCenter);
 
-    auto* limitRow = new QHBoxLayout;
-    auto* limitLabel = new QLabel("Equations on screen");
-    limitLabel->setObjectName("muted");
-    limitRow->addWidget(limitLabel);
-    limitRow->addStretch();
-    limitRow->addWidget(m_pageSize);
-
-    auto* pagerRow = new QHBoxLayout;
-    pagerRow->addWidget(m_prev);
-    pagerRow->addWidget(m_pageLabel, 1);
-    pagerRow->addWidget(m_next);
-
-    auto* bl = new QVBoxLayout(browser);
-    bl->setContentsMargins(12, 12, 12, 12);
-    bl->addWidget(browserTitle);
-    bl->addWidget(m_search);
-    bl->addWidget(m_chapter);
-    bl->addWidget(recentPanel);
-    bl->addWidget(m_emptyState);
-    bl->addWidget(m_list, 1);
-    bl->addLayout(limitRow);
-    bl->addLayout(pagerRow);
-
-    // ============================================================ right: solver
-    auto* right = new QVBoxLayout;
-    right->setContentsMargins(0, 0, 0, 0);
-    right->setSpacing(14);
-
-    m_formulaName = new QLabel;
     m_formulaName->setObjectName("sectionTitle");
     m_formulaName->setProperty("solverRole", QStringLiteral("formulaName"));
-    m_formulaChapter = new QLabel;
     m_formulaChapter->setObjectName("muted");
     m_formulaChapter->setProperty("solverRole", QStringLiteral("formulaCategory"));
+    form.solverHint->setObjectName("muted");
+    form.solverHint->setProperty("solverRole", QStringLiteral("solverHint"));
+
     m_formulaLatex = new LatexWidget;
     m_formulaLatex->setObjectName("formulaCard");
     m_formulaLatex->setCardStyle(true);                             // formula on a highlighted card
     m_formulaLatex->setPointSize(24);
+    form.formulaLatexLayout->addWidget(m_formulaLatex);
 
-    auto* hint = new QLabel("Fill in the known values and leave exactly <b>one</b> field empty. "
-                            "Choose each field's unit; values convert to SI and angles to radians for the calculation.");
-    hint->setObjectName("muted");
-    hint->setProperty("solverRole", QStringLiteral("solverHint"));
-    hint->setWordWrap(true);
-
-    m_form = new QFormLayout;
     m_form->setObjectName("solverFields");
     m_form->setContentsMargins(0, 0, 0, 0);
     m_form->setHorizontalSpacing(12);
     m_form->setVerticalSpacing(12);
     m_form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
-    auto* solveBtn = new QPushButton("Solve");
-    solveBtn->setObjectName("primary");
-    auto* clearBtn = new QPushButton("Clear");
-    auto* buttons = new QHBoxLayout;
-    buttons->addWidget(solveBtn);
-    buttons->addWidget(clearBtn);
-    buttons->addStretch();
-
-    m_status = new QLabel;
     m_status->setWordWrap(true);
     m_status->hide();
-
     m_answer = new LatexWidget;
     m_answer->setObjectName("solverAnswer");
     m_answer->setCardStyle(true);
     m_answer->setPointSize(26);
     m_answer->hide();
-
-    right->addWidget(m_formulaName);
-    right->addWidget(m_formulaChapter);
-    right->addWidget(m_formulaLatex);
-    right->addWidget(hint);
-    right->addLayout(m_form);
-    right->addLayout(buttons);
-    right->addWidget(m_status);
-    right->addWidget(m_answer);
-    right->addStretch(1); // reserve surplus vertical room below the compact solver controls
-
-    // ============================================================ root: resizable split
-    m_splitter = new QSplitter(Qt::Horizontal);
-    m_splitter->addWidget(browser);
-
-    auto* rightContainer = new QFrame;
-    rightContainer->setObjectName("formulaSolverControls");
-    rightContainer->setLayout(right);
-    m_splitter->addWidget(rightContainer);
+    form.solverAnswerLayout->addWidget(m_answer);
 
     // Give the solver side more initial space.
     m_splitter->setStretchFactor(0, 0);
     m_splitter->setStretchFactor(1, 1);
     m_splitter->setSizes({340, 660});
-
-    auto* root = new QHBoxLayout;
-    root->addWidget(m_splitter, 1);
-    content()->addLayout(root, 1);
 
     // ============================================================ connections
     connect(m_search, &QLineEdit::textChanged, this, &SolverPage::onSearchChanged);
@@ -215,8 +142,8 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     });
     connect(m_prev, &QPushButton::clicked, this, &SolverPage::prevPage);
     connect(m_next, &QPushButton::clicked, this, &SolverPage::nextPage);
-    connect(solveBtn, &QPushButton::clicked, this, &SolverPage::onSolve);
-    connect(clearBtn, &QPushButton::clicked, this, &SolverPage::onClear);
+    connect(form.solveButton, &QPushButton::clicked, this, &SolverPage::onSolve);
+    connect(form.clearButton, &QPushButton::clicked, this, &SolverPage::onClear);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
         const Theme& theme = ThemeManager::instance().theme();
         for (int row = 0; row < m_form->rowCount(); ++row) {
