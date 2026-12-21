@@ -495,6 +495,16 @@ static void testThinFilm() {
         CHECK(near(thinFilmReflectance(200.0, 1.0, 1.5, 1.0, 600.0, 0.0), 0.0, 1e-9));   // sin²(π) = 0
     }
 
+    // The two-beam phase branch is the XOR of the reflection reversals at
+    // n0|n and n|n2. Check all four orderings at a quarter-wave film phase.
+    {
+        const double tQuarter = 600.0 / (4.0 * 1.5);
+        CHECK(near(thinFilmReflectance(tQuarter, 1.0, 1.5, 1.0, 600.0, 0.0), 1.0, 1e-12)); // one reversal
+        CHECK(near(thinFilmReflectance(tQuarter, 1.0, 1.5, 2.0, 600.0, 0.0), 0.0, 1e-12)); // two reversals
+        CHECK(near(thinFilmReflectance(tQuarter, 2.0, 1.5, 1.0, 600.0, 0.0), 0.0, 1e-12)); // zero reversals
+        CHECK(near(thinFilmReflectance(tQuarter, 2.0, 1.5, 2.0, 600.0, 0.0), 1.0, 1e-12)); // one reversal
+    }
+
     // Oblique incidence: the path difference carries cosθₜ, so the first bright thickness grows by 1/cosθₜ
     {
         const double cosThetaT = std::sqrt(1.0 - std::pow(std::sin(60.0 * kPi / 180.0) / 1.5, 2));   // 0.81650
