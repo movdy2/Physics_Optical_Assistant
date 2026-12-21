@@ -5,7 +5,6 @@
 #include "BasePage.h"
 #include <map>
 #include <memory>
-#include <QStringList>
 
 class QComboBox;
 class QFormLayout;
@@ -14,13 +13,15 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QSplitter;
+class QPlainTextEdit;
+class QToolButton;
 
 namespace phy104 {
 
 class LatexWidget;
 
 /// Formula Solver page.
-///  left : search box, chapter filter, recent formulas, paged list of formula cards
+///  left : search box, chapter filter, paged list of formula cards
 ///  right: LaTeX formula, input fields, status line, big answer, copy-to-clipboard action.
 class SolverPage : public BasePage {
     Q_OBJECT
@@ -41,15 +42,13 @@ private slots:
     void nextPage();
     void onSolve();
     void onClear();
-    void onRecentFormula(const QString& id);
 
 private:
     void refreshList(bool resetPage);
     void refreshChapterCombo();
-    void refreshRecent();
     void showFormula(const Formula& formula);
+    void updateSolveEnabled();
     void setStatus(const QString& kind, const QString& text);   // kind: Ok | Warn | Error | "" (hide)
-    void addToRecent(const std::string& id);
 
     std::shared_ptr<FormulaEngine> m_engine;
     std::shared_ptr<FormulaManager> m_manager;
@@ -61,14 +60,12 @@ private:
     QComboBox* m_chapter;
     QComboBox* m_pageSize;
     QListWidget* m_list;
-    QListWidget* m_recentList;                                   // recently opened formulas
     QPushButton* m_prev;
     QPushButton* m_next;
     QLabel* m_pageLabel;
     QLabel* m_emptyState;                                        // shown when no formulas match
     std::vector<const Formula*> m_results;
     int m_pageIndex = 0;
-    QStringList m_recent;                                        // recently opened formula ids
 
     // solver (right)
     QSplitter* m_splitter;
@@ -79,7 +76,11 @@ private:
     std::map<std::string, QLineEdit*> m_edits;
     std::map<std::string, QComboBox*> m_units;
     QLabel* m_status;
+    QPushButton* m_solveButton = nullptr;
     LatexWidget* m_answer;
+    QWidget* m_stepsFoldout = nullptr;
+    QToolButton* m_stepsToggle = nullptr;
+    QPlainTextEdit* m_steps = nullptr;
 };
 
 } // namespace phy104

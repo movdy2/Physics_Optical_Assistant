@@ -187,7 +187,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
 
     m_editor = new MarkdownEditor;
     form.markdownEditorSlotLayout->addWidget(m_editor);
-    m_highlighter = new GruvboxMarkdownHighlighter(m_editor->document());
+    m_highlighter = new MarkdownHighlighter(m_editor->document());
     m_preview = form.mdPreview;
     QTextOption previewTextOption = m_preview->document()->defaultTextOption();
     previewTextOption.setTextDirection(Qt::LayoutDirectionAuto);
@@ -522,7 +522,7 @@ void MarkdownWorkspace::renderPreview() {
     m_preview->verticalScrollBar()->setValue(scroll);
 }
 
-/// The Markdown importer knows headings, lists and code spans; give them the Gruvbox roles of the editor.
+/// The Markdown importer knows headings, lists and code spans; reuse the editor's active theme roles.
 void MarkdownWorkspace::restylePreview() {
     const MarkdownPalette pal = m_highlighter->palette();
     QTextDocument* doc = m_preview->document();
