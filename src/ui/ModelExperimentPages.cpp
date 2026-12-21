@@ -5,8 +5,6 @@
 #include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "ThemeManager.h"
-#include "ui_ExperimentControlsPanel.h"
-#include "ui_ModelResultsContent.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -17,7 +15,6 @@
 #include <QSignalBlocker>
 #include <QLabel>
 #include <QPushButton>
-#include <QScrollArea>
 #include <QSizePolicy>
 #include <QSlider>
 #include <QToolButton>
@@ -60,17 +57,9 @@ ModelPage::ModelPage(const QString& title, const QString& subtitle, const QStrin
     : ExperimentPage(title, subtitle, experiment, ctx, parent) {
     useSaveExportHeader();
     m_controls = new Panel("Experiment controls");
-    m_controls->setObjectName("experimentControlsPanel");
-    configureExperimentControls(m_controls);
-    auto* controlsContent = new QWidget;
-    Ui::ExperimentControlsPanel controlsForm;
-    controlsForm.setupUi(controlsContent);
-    controlsForm.experimentControlsPanelLayout->setSpacing(ThemeManager::scaled(10));
-    controlsForm.experimentFieldsLayout->setSpacing(ThemeManager::scaled(10));
-    controlsForm.experimentActionFooterLayout->setSpacing(ThemeManager::scaled(8));
-    m_fieldLayout = controlsForm.experimentFieldsLayout;
-    m_actionFooterLayout = controlsForm.experimentActionFooterLayout;
-    m_controls->body()->addWidget(controlsContent, 1);
+    const ExperimentControlLayouts controls = createExperimentControls(m_controls);
+    m_fieldLayout = controls.fields;
+    m_actionFooterLayout = controls.actions;
 
     // Slider debounce timer: coalesces rapid valueChanged calls into a single apply after 16 ms (~60 fps).
     m_debounceTimer = new QTimer(this);
@@ -122,18 +111,18 @@ ModeTabs* ModelPage::addTabs(const QStringList& tabs) {
 }
 
 void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
-                      int leftColumnWidth, int rightColumnWidth, bool controlsOnRight) {
-    auto cols = addThreeColumns(leftColumnWidth, rightColumnWidth, true, controlsOnRight);
+                      int controlColumnWidth, int resultsColumnWidth) {
+    auto cols = addThreeColumns(controlColumnWidth, resultsColumnWidth, true);
     buildButtons(m_fieldLayout, hint, m_actionFooterLayout);
     if (m_hint) {
         m_calc->setToolTip(m_hint->text());
         m_hint->hide();
     }
-    (controlsOnRight ? cols.right : cols.left)->addWidget(m_controls, 1);
+    cols.left->addWidget(m_controls, 1);
 
     m_diagram = new Panel(diagramTitle, "");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
-    m_diagram->body()->setSpacing(6);
+    m_diagram->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     m_diagram->body()->addWidget(canvas, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel(chartTitle, "");
@@ -142,37 +131,18 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
     cols.center->addWidget(m_diagram, 3);
     cols.center->addWidget(m_chartPanel, 2);
 
-    m_results = new Panel(QString("Results · %1").arg(m_experiment), "");
-    m_results->setObjectName("modelResultsPanel");
-    auto* resultsContent = new QWidget;
-    Ui::ModelResultsContent resultsForm;
-    resultsForm.setupUi(resultsContent);
-    auto* resultsLayout = resultsForm.modelResultsItemsLayout;
-    m_resultCard1 = new ResultCard;
-    m_resultCard2 = new ResultCard;
-    m_resultCard1->hide();
-    m_resultCard2->hide();
+    m_results = new Panel("Results", "");
     m_reg1 = new RegisterView;
     m_reg2 = new RegisterView;
     m_interpretation = new NoticeCard;
     m_guard = new NoticeCard;
-    resultsLayout->addWidget(m_resultCard1);
-    resultsLayout->addWidget(m_resultCard2);
-    resultsLayout->addWidget(m_reg1);
-    resultsLayout->addWidget(m_reg2);
-    resultsLayout->addWidget(m_interpretation);
-    resultsLayout->addWidget(m_guard);
-    m_results->body()->addWidget(resultsContent, 1);
-    addResultsPanel(controlsOnRight ? cols.left : cols.right, m_results);
+    m_results->body()->addWidget(m_reg1);
+    m_results->body()->addWidget(m_reg2);
+    m_results->body()->addWidget(m_interpretation);
+    m_results->body()->addWidget(m_guard);
+    m_results->body()->addStretch(1);
+    addResultsPanel(cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "", "");
-}
-
-void ModelPage::useNativeResultCards() {
-    m_useNativeResultCards = true;
-    m_reg1->hide();
-    m_reg2->hide();
-    m_resultCard1->show();
-    m_resultCard2->show();
 }
 
 void ModelPage::retitle(const QString& diagramTitle, const QString& chartTitle) {
@@ -232,14 +202,7 @@ void ModelPage::apply(bool record) {
     if (!readFields()) return;
     const ModelReport mr = compute(reportContext());
     const Report& r = mr.report;
-    if (m_useNativeResultCards) {
-        if (!r.registers.empty()) m_resultCard1->setRegister(r.registers[0]);
-        if (r.registers.size() > 1) m_resultCard2->setRegister(r.registers[1]);
-        m_resultCard1->setVisible(!r.registers.empty());
-        m_resultCard2->setVisible(r.registers.size() > 1);
-    } else {
-        showRegisters(m_reg1, m_reg2, r);
-    }
+    showRegisters(m_reg1, m_reg2, r);
     if (r.paused) {                                                    // the red "paused" card replaces the interpretation
         m_interpretation->hide();
         m_guard->setVisible(!r.notices.empty());
@@ -288,8 +251,8 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(R)", m_sigmaRadius}, {"σ(n)", m_sigmaN}}));
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
-    presetGrid->setHorizontalSpacing(6);
-    presetGrid->setVerticalSpacing(6);
+    presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
+    presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
@@ -316,8 +279,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     m_canvas = new NewtonCanvas;
     build("Lens on plate / concentric reflected rings", m_canvas, "Dark-ring radius squared vs order",
-          "Reflected: m = 0 is the dark contact center. Transmitted: it is bright and the dark rings sit at half orders. t ≈ r²/(2R).",
-          270, 290);
+          "Reflected: m = 0 is the dark contact center. Transmitted: it is bright and the dark rings sit at half orders. t ≈ r²/(2R).");
     auto* newtonHelpBtn = helpButton(this, "How to use — Newton's Rings",
         "<h3>Newton's Rings</h3>"
         "<p><b>λ:</b> wavelength of light in nm. Ring radius satisfies r² ≈ m·λ·R/n.</p>"
@@ -511,8 +473,10 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     // the core experiment controls below the initial screen.
     QVBoxLayout* primaryFields = m_fieldLayout;
     auto* advancedFields = new QVBoxLayout;
-    advancedFields->setContentsMargins(2, 2, 2, 2);
-    advancedFields->setSpacing(4);
+    advancedFields->setContentsMargins(
+        ThemeManager::space(UiSpace::Micro), ThemeManager::space(UiSpace::Micro),
+        ThemeManager::space(UiSpace::Micro), ThemeManager::space(UiSpace::Micro));
+    advancedFields->setSpacing(ThemeManager::space(UiSpace::Tight));
     foldout(primaryFields, "Advanced settings", advancedFields, QStringLiteral("experimentFoldout"));
     m_fieldLayout = advancedFields;
 
@@ -537,8 +501,8 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout = primaryFields;
     // Source and measurement presets reset the fringe counter and establish a fresh reference position.
     auto* presetGrid = new QGridLayout;
-    presetGrid->setHorizontalSpacing(6);
-    presetGrid->setVerticalSpacing(6);
+    presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
+    presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     const auto makePreset = [&](const QString& label, const QString& tip, double lambdaNm,
@@ -659,9 +623,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     connect(m_tiltSlider, &QSlider::valueChanged, this, [this] { debounceApply(); });
 
     build("Michelson bench · schematic / not to scale", m_canvas, "Normalized intensity vs mirror displacement",
-          "Equal-path reference: Δ = 2d cos θ (Δ = 2d on axis), φ = 2πΔ/λ. Coarse position ±5,000 nm plus ±100 nm fine trim gives a ±5.1 µm stage. Preset starts track accumulated travel; enter counted N for wavelength or travel solving.",
-          330, 330, true);
-    useNativeResultCards();
+          "Equal-path reference: Δ = 2d cos θ (Δ = 2d on axis), φ = 2πΔ/λ. Coarse position ±5,000 nm plus ±100 nm fine trim gives a ±5.1 µm stage. Preset starts track accumulated travel; enter counted N for wavelength or travel solving.");
     auto* michelsonHelpBtn = helpButton(this, "How to use — Michelson Interferometer",
         "<h3>Michelson Interferometer · equal-path reference</h3>"
         "<p>Coherent light from S is split at BS. The canvas is schematic, not to scale; decorative arm lengths do not enter the calculation.</p>"
@@ -930,8 +892,8 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_sigmaTheta->setToolTip("Standard uncertainty (1σ) on the incidence angle θ (°). It shifts R through cosθₜ; no effect at normal incidence. Enter 0 to treat it as exact.");
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
-    presetGrid->setHorizontalSpacing(6);
-    presetGrid->setVerticalSpacing(6);
+    presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
+    presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
@@ -1008,7 +970,7 @@ void ThinFilmPage::updateCanvas() {
         m_swatch->setVisible(colours);
         if (colours) {
             const FilmColour c = thinFilmColour(in.thicknessNm, in.n, in.n2, in.thetaDeg);
-            m_swatch->setStyleSheet(QString("background: %1; border: 1px solid #00000055; border-radius: 4px;").arg(QString::fromStdString(c.hex)));
+            m_swatch->setStyleSheet(QString("background: %1;").arg(QString::fromStdString(c.hex)));
             m_swatch->setToolTip(c.hueNm > 0 ? QString("%1 nm dominant").arg(c.hueNm, 0, 'f', 0) : QString("neutral grey"));
             m_swatch->setAccessibleName(c.hueNm > 0 ? QString::fromStdString(c.dominantName) : QString("neutral grey"));
         }
@@ -1065,8 +1027,8 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::sigmaGratingIncidence), m_sigmaIncidence);
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
-    presetGrid->setHorizontalSpacing(6);
-    presetGrid->setVerticalSpacing(6);
+    presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
+    presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
@@ -1190,8 +1152,8 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_separation->setToolTip("Second slit separation d (envelope tab only). Fringes inside the envelope; missing orders when d/a is integer.");
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
-    presetGrid->setHorizontalSpacing(6);
-    presetGrid->setVerticalSpacing(6);
+    presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
+    presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
@@ -1386,8 +1348,8 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(uncertaintyInputs({{"σ(θ)", m_sigmaAngle}, {"σ(n₁)", m_sigmaN1}, {"σ(n₂)", m_sigmaN2}}));
     // ---- Preset scenarios (Item 19) ----
     auto* presetGrid = new QGridLayout;
-    presetGrid->setHorizontalSpacing(6);
-    presetGrid->setVerticalSpacing(6);
+    presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
+    presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
