@@ -13,6 +13,8 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QSplitter;
+class QPlainTextEdit;
+class QToolButton;
 
 namespace phy104 {
 
@@ -45,10 +47,9 @@ private:
     void refreshList(bool resetPage);
     void refreshChapterCombo();
     void showFormula(const Formula& formula);
-    void setStatus(const QString& kind, const QString& text);   // kind: Ok | Warn | Error | "" (hide)
-    /// Solve is only meaningful with exactly one blank field (the unknown); keep it disabled
-    /// until the fields say so, instead of letting the click fail with the same message.
+    /// Keep Solve disabled unless exactly one field is blank and all known inputs are valid.
     void updateSolveEnabled();
+    void setStatus(const QString& kind, const QString& text);   // kind: Ok | Warn | Error | "" (hide)
 
     std::shared_ptr<FormulaEngine> m_engine;
     std::shared_ptr<FormulaManager> m_manager;
@@ -62,7 +63,6 @@ private:
     QListWidget* m_list;
     QPushButton* m_prev;
     QPushButton* m_next;
-    QPushButton* m_solveButton;
     QLabel* m_pageLabel;
     QLabel* m_emptyState;                                        // shown when no formulas match
     std::vector<const Formula*> m_results;
@@ -77,7 +77,11 @@ private:
     std::map<std::string, QLineEdit*> m_edits;
     std::map<std::string, QComboBox*> m_units;
     QLabel* m_status;
+    QPushButton* m_solveButton = nullptr;
     LatexWidget* m_answer;
+    QWidget* m_stepsFoldout = nullptr;
+    QToolButton* m_stepsToggle = nullptr;
+    QPlainTextEdit* m_steps = nullptr;
 };
 
 } // namespace phy104

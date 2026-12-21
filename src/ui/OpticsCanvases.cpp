@@ -15,6 +15,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QtMath>
 #include <algorithm>
 #include <cmath>
@@ -1705,6 +1706,11 @@ void PreviewIcon::paintEvent(QPaintEvent*) {
 // ============================================================================ Thick lens
 void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
+    p.save();
+    const QPointF centre = a.center();
+    p.translate(centre + m_pan);
+    p.scale(m_zoom, m_zoom);
+    p.translate(-centre);
     ThickLensInput in = m_in;
     const TL::Result r = TL::analyse(in);
     const double axisY = a.top() + a.height() * 0.52;
@@ -1713,6 +1719,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     if (!r.valid) {
         text(p, QPointF(a.center().x(), a.center().y()), "Element not usable", t.error, 11, Qt::AlignHCenter);
         if (!r.error.empty()) text(p, QPointF(a.center().x(), a.center().y() + 18), QString::fromStdString(r.error), t.muted, 9, Qt::AlignHCenter);
+        p.restore();
         return;
     }
 
@@ -1734,12 +1741,15 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // the radius grows, like a real sagitta - the drawing follows the same signs the maths uses.
     const double halfD = std::min(a.height() * 0.34, 96.0);
     QPainterPath body;
-    const auto bulge = [&](double x, double sign, double radius) {       // sign: +1 right surface, -1 left surface
-        const double k = std::fabs(radius) > 1e5 ? 0.0 : std::clamp(10.0 / std::fabs(radius), 0.18, 1.6);
-        const double amount = (radius > 0 ? 1.0 : -1.0) * sign * sag * k;  // convex -> away from the centre
+    const auto bulge = [&](double x, double radius) {
+        if (std::fabs(radius) > 1.0e5) return QPointF(x, 0);            // plano surface (preset uses R = ∞)
+        const double k = std::clamp(10.0 / std::fabs(radius), 0.25, 2.0);
+        // With the signed-radius convention, positive curvature shifts the upper surface right;
+        // a negative radius shifts it left. Thus a biconvex lens is thick at the axis, concave thin.
+        const double amount = (radius > 0 ? 1.0 : -1.0) * sag * k;
         return QPointF(x + amount, 0);
     };
-    const QPointF topL = bulge(v1x, -1, in.r1), topR = bulge(v2x, 1, in.r2);
+    const QPointF topL = bulge(v1x, in.r1), topR = bulge(v2x, in.r2);
     body.moveTo(topL.x(), axisY - halfD);
     body.cubicTo(topL.x() + (topR.x() - topL.x()) * 0.35, axisY - halfD - sag * 0.15,
                  topL.x() + (topR.x() - topL.x()) * 0.65, axisY - halfD - sag * 0.15, topR.x(), axisY - halfD);
@@ -1843,6 +1853,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // ---- the labels of the design
     text(p, QPointF(20, a.top() + 18), "THICK LENS · PRINCIPAL PLANES", t.amber, 10);
     text(p, QPointF(a.right() - 20, a.top() + 18), QString::fromStdString(r.element).toUpper(), t.amber, 10, Qt::AlignRight);
+    text(p, QPointF(a.center().x(), a.top() + 34), "H₁ offset from V₁ · H₂ offset from V₂ · axial distances in cm · lens body not to scale", t.muted, 8, Qt::AlignHCenter);
     if (in.spectrum) {
         const TL::GlassCurve glassCurve = TL::glassFor(in.n);
         const auto focalAt = [&](double nm) {
@@ -1859,6 +1870,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
     if (!in.spectrum && r.converging)
         text(p, QPointF(a.right() - 20, a.bottom() - 18), QString("marginal (h = %1 cm) vs paraxial focus").arg(num(h, 2)), t.dim, 9, Qt::AlignRight);
+    p.restore();
 }
 
 } // namespace phy104
