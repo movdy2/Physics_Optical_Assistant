@@ -6146,15 +6146,14 @@ private slots:
         qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
                 << missing.size() << "static labels without a translation,"
                 << added.size() << "new," << removed.size() << "translated since the list was written";
-        // One short failure per string: the CI annotation budget is 14 FAIL lines (see
-        // build.yml), so the labels are paged through with this offset until the list is empty.
-        const int labelOffset = 0;
-        for (const QString& text : added.mid(labelOffset, 14))
+        // One short failure per string: build.yml annotates each of these lines separately, so the
+        // whole list reaches the PR page instead of being truncated inside one combined annotation.
+        for (const QString& text : added)
             QVERIFY2(false, qPrintable(text));
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
                      "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
-                     "tests/arabic_gaps.txt (offset %2 of %1 shown above)")
-                     .arg(added.size()).arg(labelOffset)));
+                     "tests/arabic_gaps.txt (see the per-label failures above)")
+                     .arg(added.size())));
         QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
                      "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
                      "delete them from the file: %2")
