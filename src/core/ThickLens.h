@@ -40,7 +40,7 @@ struct Result {
     double focalLength = 0;                         // cm, signed
     double h1 = 0, h2 = 0;                          // vertex -> principal point (cm, signed)
     double f1 = 0, f2 = 0;                          // vertex -> focal point (cm, signed)
-    double backFocal = 0, frontFocal = 0;           // cm, signed (BFL/F2 and FFL)
+    double backFocal = 0, frontFocal = 0;           // cm, signed from the vertices: backFocal = F2 (the BFL), frontFocal = F1 itself, so FFL = -frontFocal
     bool   converging = true;
     std::string element;                            // "Biconvex (converging)" ...
 
@@ -72,6 +72,15 @@ double cauchyIndex(double a, double b, double wavelengthNm);
 
 /// dᵢ vs dₒ of the thick lens (principal planes), dₒ from 1.2|f| to 8|f| - for the chart.
 std::vector<std::pair<double, double>> imageCurve(const ThickLensInput& in, int samples = 48);
+
+/// The catalogue glass whose Cauchy curve a chosen index belongs to (acrylic / crown / flint /
+/// heavy flint), shared by the spectrum report, the page chart and the canvas so the three
+/// cannot disagree about which glass a typed n means.
+struct GlassCurve {
+    std::string name;
+    double a = 0, b = 0;                  // n(λ) = A + B/λ², λ in µm
+};
+GlassCurve glassFor(double n);
 
 } // namespace ThickLens
 } // namespace phy104

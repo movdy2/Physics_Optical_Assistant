@@ -960,15 +960,7 @@ namespace {
 Notice info(const std::string& body) { return {"Interpretation", body, false}; }
 Notice limit(const std::string& body) { return {"Model limits", body, false}; }
 
-/// Cauchy pairs of the Schott glasses the app names (A + B/λ², λ in µm). Only the shape of the curve matters
-/// here: the visible spread between red and blue is what the "Spectrum" tab shows.
-struct GlassCurve { const char* name; double a, b; };
-GlassCurve glassFor(double n) {
-    if (n < 1.45) return {"acrylic", 1.4750, 0.0140};
-    if (n < 1.62) return {"crown glass", 1.5046, 0.0042};
-    if (n < 1.75) return {"flint glass", 1.6030, 0.0100};
-    return {"heavy flint", 1.7150, 0.0150};
-}
+// The Cauchy pairs live in ThickLens::glassFor (ThickLens.cpp), shared with the page chart and canvas.
 
 } // namespace
 
@@ -1019,7 +1011,7 @@ Report thickLens(const ThickLensInput& in, const ReportContext& ctx) {
     const bool uncertain = anyUncertainty({in.sigmaN, in.sigmaNMedium, in.sigmaR1, in.sigmaR2, in.sigmaThickness});
 
     Report rep;
-    const GlassCurve glass = glassFor(in.n);
+    const TL::GlassCurve glass = TL::glassFor(in.n);
     const std::string fText = NF::signedFixed(a.focalLength, 4) + " cm";
 
     if (in.spectrum) {                                          // ---- third tab: the same lens in three colours
@@ -1068,9 +1060,13 @@ Report thickLens(const ThickLensInput& in, const ReportContext& ctx) {
 
     LcdRegister r1;
     r1.title = "THICK-LENS POWER / SI";
-    r1.lines = {"P = (n−1)(1/R₁ − 1/R₂) + (n−1)² t /(n R₁R₂)",
+    // The printed formula is the in-air form; immersed (n₀ ≠ 1) the same law runs on n_rel = n/n₀.
+    const std::string powerFormula = in.nMedium == 1.0
+        ? std::string("P = (n−1)(1/R₁ − 1/R₂) + (n−1)² t /(n R₁R₂)")
+        : std::string("P = (n_rel−1)(1/R₁ − 1/R₂) + (n_rel−1)² t /(n_rel R₁R₂),  n_rel = n/n₀ = ") + NF::fixed(in.n / in.nMedium, 4);
+    r1.lines = {powerFormula,
                 std::string("P = ") + NF::fixed(a.power, 6) + " cm⁻¹", std::string("f = 1/P = ") + fText,
-                std::string("ELEMENT: ") + a.element, std::string("BFL = ") + NF::signedFixed(a.backFocal, 4) + std::string(" cm   FFL = ") + NF::signedFixed(a.frontFocal, 4) + " cm"};
+                std::string("ELEMENT: ") + a.element, std::string("BFL = ") + NF::signedFixed(a.backFocal, 4) + std::string(" cm   FFL = ") + NF::signedFixed(-a.frontFocal, 4) + " cm"};
     r1.resultLabel = "THICK-LENS FOCAL LENGTH · f";
     r1.resultValue = fText;
     if (uncertain && focalEstimate.valid) {
