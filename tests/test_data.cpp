@@ -132,8 +132,8 @@ int main(int argc, char* argv[]) {
                               "content database holds the 95 shipped variables");
                 QSqlQuery translationCount(check);
                 expectContent(translationCount.exec(QStringLiteral("SELECT COUNT(*) FROM translations")) && translationCount.next() &&
-                                  translationCount.value(0).toInt() == 2759,
-                              "content database holds the 2759 bundled translations");
+                                  translationCount.value(0).toInt() == 2772,
+                              "content database holds the 2772 bundled translations");
             }
             check.close();
             check = QSqlDatabase();
