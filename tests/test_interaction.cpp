@@ -2734,6 +2734,22 @@ private slots:
         QVERIFY2(w->markdown() == authored,
                  qPrintable(QStringLiteral("user notes changed on English switch: ") + w->markdown()));
     }
+
+    /// The fallback catalog is applied longest-first, not left-to-right. "All chapters" starts
+    /// later than "Clear all" in this sample, but its longer match wins the overlapping "all".
+    void embeddedFallbackKeepsLongestOverlappingMatchFirst() {
+        auto& language = LanguageManager::instance();
+        if (!language.isArabic()) toggleLanguage();
+        QCOMPARE(language.language(), UiLanguage::Arabic);
+        const QString shortMatch = language.text("Clear all");
+        const QString longMatch = language.text("All chapters");
+        QVERIFY(shortMatch != QStringLiteral("Clear all"));
+        QVERIFY(longMatch != QStringLiteral("All chapters"));
+        QCOMPARE(language.text("Clear all chapters"), QStringLiteral("Clear ") + longMatch);
+        QCOMPARE(language.text("CLEAR ALL CHAPTERS"), QStringLiteral("CLEAR ") + longMatch);
+        toggleLanguage();
+    }
+
     void workspaceHasCompactAccessibleSnippetGroups() {
         auto* w = workspace();
         QVERIFY(w);
