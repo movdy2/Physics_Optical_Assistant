@@ -194,7 +194,7 @@ void adaptiveLegend(QPainter& p, const QRectF& bounds, const QList<CanvasLegendI
     }
 
     const double rowHeight = metrics.height() + 2.0;
-    const double totalHeight = rowHeight * rows.size();
+    const double totalHeight = rowHeight * static_cast<double>(rows.size());
     const double firstY = bounds.center().y() - totalHeight / 2.0 + rowHeight / 2.0;
     p.save();
     p.setClipRect(bounds, Qt::IntersectClip);
@@ -1518,9 +1518,11 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.drawRoundedRect(strip, 3, 3);
         QPainterPath trace;
         const qsizetype count = m_display.detectorIntensity.size();
+        const double lastSample = static_cast<double>(std::max<qsizetype>(1, count - 1));
         for (qsizetype i = 0; i < count; ++i) {
-            const QPointF pt(strip.left() + 2 + (strip.width() - 4) * i / std::max<qsizetype>(1, count - 1),
-                             strip.bottom() - 1 - std::clamp(m_display.detectorIntensity[static_cast<std::size_t>(i)], 0.0, 1.0) * (stripH - 2));
+            const double sampleFraction = static_cast<double>(i) / lastSample;
+            const QPointF pt(strip.left() + 2.0 + (strip.width() - 4.0) * sampleFraction,
+                             strip.bottom() - 1.0 - std::clamp(m_display.detectorIntensity[static_cast<std::size_t>(i)], 0.0, 1.0) * (stripH - 2.0));
             if (i == 0) trace.moveTo(pt); else trace.lineTo(pt);
         }
         p.setPen(QPen(beam, 1.2));
@@ -2083,6 +2085,56 @@ void PreviewIcon::paintEvent(QPaintEvent*) {
 }
 
 // ============================================================================ Thick lens
+void ThickLensCanvas::wheelEvent(QWheelEvent* event) {
+    const double steps = event->angleDelta().y() / 120.0;
+    if (steps == 0.0) return;
+    m_zoom = std::clamp(m_zoom * std::pow(1.15, steps), 0.25, 10.0);
+    update();
+    event->accept();
+}
+
+void ThickLensCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        m_panning = true;
+        m_lastPanPoint = event->position().toPoint();
+        grabMouse();
+        setCursor(Qt::ClosedHandCursor);
+        event->accept();
+        return;
+    }
+    GridCanvas::mousePressEvent(event);
+}
+
+void ThickLensCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_panning) {
+        const QPoint delta = event->position().toPoint() - m_lastPanPoint;
+        m_pan += delta;
+        m_lastPanPoint = event->position().toPoint();
+        update();
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseMoveEvent(event);
+}
+
+void ThickLensCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_panning) {
+        m_panning = false;
+        releaseMouse();
+        unsetCursor();
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseReleaseEvent(event);
+}
+
+void ThickLensCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
+    m_zoom = 1.0;
+    m_pan = QPointF();
+    update();
+    event->accept();
+}
+
 void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
     p.save();

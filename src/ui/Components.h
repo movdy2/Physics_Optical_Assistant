@@ -209,8 +209,16 @@ private:
     QLabel* m_body;
 };
 
-/// Shared layout for an experiment controls panel; pages may add their own scroll area around its body.
+/// Shared layout for an experiment controls panel.
 void configureExperimentControls(Panel* panel);
+
+/// Scrollable control fields with a separate, non-scrolling action footer inside the shared panel.
+struct ExperimentControlLayouts {
+    QVBoxLayout* fields = nullptr;
+    QVBoxLayout* actions = nullptr;
+    QVBoxLayout* panel = nullptr;   // the controls panel layout itself (scroll, then pinned footer)
+};
+ExperimentControlLayouts createExperimentControls(Panel* panel, const QString& scrollObjectName = QString());
 
 /// Caption above a field: vertical widget (small muted label + field).
 QWidget* labeled(const QString& label, QWidget* field);
@@ -253,11 +261,6 @@ QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs);
 QPushButton* presetButton(const QString& label, const QString& tooltip, int minHeight,
                           QSizePolicy::Policy verticalPolicy, int minWidth = -1,
                           bool handCursor = true);
-
-/// Wraps a Panel's body in a scrolling area so a tall controls column never pushes the
-/// footer buttons out of view. `objectName` names the QScrollArea, which the interaction
-/// tests look up, so it stays a per-page argument.
-void makePanelScrollable(Panel* panel, const QString& objectName);
 
 /// Removes and deletes every child item of a layout.
 void clearLayout(QLayout* layout);

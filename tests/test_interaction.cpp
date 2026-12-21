@@ -29,6 +29,7 @@
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
 #include "ui/SphericalRefractionPage.h"
+#include "ui/SvgDiagramView.h"
 #include "version.h"
 #include "SqliteContent.h"
 #include "data/BundledContent.h"
@@ -392,7 +393,19 @@ private slots:
                 foundControls = true;
                 QVERIFY2(panel->property("experimentControlsPanel").toBool(),
                          qPrintable(page->experimentName() + QStringLiteral(" bypasses the shared controls-panel setup")));
-                QCOMPARE(panel->body()->spacing(), 8);
+                QCOMPARE(panel->objectName(), QStringLiteral("panel"));
+                QCOMPARE(panel->body()->spacing(), ThemeManager::space(UiSpace::Comfortable));
+                QScrollArea* scroll = nullptr;
+                for (QScrollArea* candidate : panel->findChildren<QScrollArea*>())
+                    if (candidate->property("experimentControlsScroll").toBool()) scroll = candidate;
+                auto* footer = panel->findChild<QFrame*>(QStringLiteral("experimentActionFooter"));
+                QVERIFY2(scroll && footer, qPrintable(page->experimentName() + QStringLiteral(" has no shared controls scroll/footer")));
+                QVERIFY(!scroll->widget()->isAncestorOf(footer));
+                bool hasCalculate = false;
+                for (QPushButton* button : footer->findChildren<QPushButton*>())
+                    hasCalculate |= button->property("controlId").toString() == QStringLiteral("calculate");
+                QVERIFY(hasCalculate);
+                QVERIFY(footer->findChild<QPushButton*>(QStringLiteral("sendToNotes")));
             }
             QVERIFY2(foundControls, qPrintable(page->experimentName() + QStringLiteral(" has no Experiment controls panel")));
 
@@ -400,7 +413,7 @@ private slots:
                 QVERIFY2(tabs->property("segmentedControl").toBool(),
                          qPrintable(page->experimentName() + QStringLiteral(" has an unsegmented mode selector")));
                 QVERIFY(tabs->layout());
-                QCOMPARE(tabs->layout()->spacing(), 2);
+                QCOMPARE(tabs->layout()->spacing(), ThemeManager::space(UiSpace::Micro));
             }
             for (QCheckBox* option : page->findChildren<QCheckBox*>())
                 QVERIFY2(option->property("compactOption").toBool(),
@@ -666,12 +679,12 @@ private slots:
         QVERIFY(details->isHidden());
 
         goTo(m_app->michelson);
-        auto* nativeToggle = m_app->michelson->findChild<QToolButton*>("resultDetailsToggle");
-        auto* nativeDetails = m_app->michelson->findChild<QLabel*>("resultCardDetails");
-        QVERIFY(nativeToggle && nativeDetails);
-        QVERIFY(!nativeToggle->isChecked() && nativeDetails->isHidden());
-        click(nativeToggle);
-        QVERIFY(nativeDetails->isVisibleTo(m_app->michelson));
+        auto* sharedToggle = m_app->michelson->findChild<QToolButton*>("resultDetailsToggle");
+        auto* sharedDetails = m_app->michelson->findChild<QWidget*>("resultDetails");
+        QVERIFY(sharedToggle && sharedDetails);
+        QVERIFY(!sharedToggle->isChecked() && sharedDetails->isHidden());
+        click(sharedToggle);
+        QVERIFY(sharedDetails->isVisibleTo(m_app->michelson));
     }
 
     void experimentResultsPanelsUseTheFullHeightSharedTemplate() {
@@ -681,18 +694,37 @@ private slots:
 
         for (ExperimentBase* page : pages) {
             goTo(page);
+            Panel* controls = nullptr;
             Panel* results = nullptr;
             for (Panel* panel : page->findChildren<Panel*>()) {
+                if (panel->property("experimentControlsPanel").toBool()) controls = panel;
                 if (panel->property("experimentResultsPanel").toBool()) {
                     QVERIFY2(!results, qPrintable(QStringLiteral("multiple Results surfaces: %1").arg(page->experimentName())));
                     results = panel;
                 }
             }
             QVERIFY2(results, qPrintable(QStringLiteral("missing shared Results surface: %1").arg(page->experimentName())));
+            QVERIFY2(controls, qPrintable(QStringLiteral("missing shared Controls surface: %1").arg(page->experimentName())));
             QVERIFY(results->isVisibleTo(page));
+            QVERIFY(controls->isVisibleTo(page));
+            auto* resultTitle = results->findChild<QLabel*>(QStringLiteral("panelTitle"));
+            QVERIFY(resultTitle);
+            QCOMPARE(resultTitle->text(), QStringLiteral("Results"));
+            QCOMPARE(results->objectName(), QStringLiteral("panel"));
+            QCOMPARE(controls->objectName(), QStringLiteral("panel"));
             QCOMPARE(results->sizePolicy().verticalPolicy(), QSizePolicy::Expanding);
-            QVERIFY(!results->findChildren<RegisterView*>().isEmpty() || !results->findChildren<ResultCard*>().isEmpty());
+            QVERIFY(!results->findChildren<RegisterView*>().isEmpty());
+            QVERIFY(results->findChildren<ResultCard*>().isEmpty());
             QVERIFY(!results->findChildren<NoticeCard*>().isEmpty());
+
+            const QRect controlsRect(controls->mapTo(page, QPoint(0, 0)), controls->size());
+            const QRect sharedResultsRect(results->mapTo(page, QPoint(0, 0)), results->size());
+            if (QGuiApplication::layoutDirection() == Qt::RightToLeft)
+                QVERIFY2(sharedResultsRect.right() < controlsRect.left(),
+                         qPrintable(QStringLiteral("Results and Controls order differs in RTL: %1").arg(page->experimentName())));
+            else
+                QVERIFY2(controlsRect.right() < sharedResultsRect.left(),
+                         qPrintable(QStringLiteral("Results and Controls order differs in LTR: %1").arg(page->experimentName())));
 
             QWidget* column = results->parentWidget();
             QVERIFY(column);
@@ -3091,6 +3123,11 @@ private slots:
         QCOMPARE(w->markdown(), QString("- first\n- second\n"));
     }
     void editorIsColourCoded() {
+        // Roles, not raw palette hexes: the highlighter paints the theme's derived semantic
+        // inks, whose exact values follow the contrast ladder in ThemeManager. Pinning hex
+        // literals here broke when the palette bases moved (#331 rework).
+        ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
+        const Theme theme = Theme::forId(QStringLiteral("gruvbox-dark"));
         auto* w = workspace();
         w->setMarkdown("# Title\n## Chapter\n### Section\n#### Warning\n- item with $x$\n");
         QApplication::processEvents();
@@ -3100,12 +3137,12 @@ private slots:
             for (const auto& r : formats) if (r.start <= column && column < r.start + r.length) return r.format.foreground().color();
             return QColor();
         };
-        QCOMPARE(colorOf(0), QColor("#d79921"));
-        QCOMPARE(colorOf(1), QColor("#e78a4e"));
-        QCOMPARE(colorOf(2), QColor("#a9b665"));
-        QCOMPARE(colorOf(3), QColor("#ea696c"));
-        QCOMPARE(colorOf(4, 2), QColor("#ebdbb2"));                                  // bullet text
-        QCOMPARE(colorOf(4, 14), QColor("#b8bb26"));                                 // the formula inside the bullet
+        QCOMPARE(colorOf(0), theme.primaryText);                                     // H1
+        QCOMPARE(colorOf(1), theme.amberText);                                       // H2
+        QCOMPARE(colorOf(2), theme.limeText);                                        // H3
+        QCOMPARE(colorOf(3), theme.errorText);                                       // H4
+        QCOMPARE(colorOf(4, 2), theme.text);                                         // bullet text
+        QCOMPARE(colorOf(4, 14), theme.aquaText);                                    // the formula inside the bullet
     }
     void previewShowsHeadingsAndFormulas() {
         auto* w = workspace();
@@ -3114,8 +3151,15 @@ private slots:
         QVERIFY(w->preview()->isVisible() && !w->editor()->isVisible());
         QTextBlock heading = w->preview()->document()->begin();
         QCOMPARE(heading.blockFormat().headingLevel(), 1);
-        QCOMPARE(heading.begin().fragment().charFormat().foreground().color(), QColor("#d79921"));
-        QCOMPARE(heading.begin().fragment().charFormat().fontPointSize(), 18.0);
+        // H1 uses the theme's primary-text role: the accent lifted until it clears the contrast
+        // floor on every surface it can land on, so it is not necessarily the raw accent colour.
+        const QTextCharFormat h1 = heading.begin().fragment().charFormat();
+        const QColor expectedH1 = ThemeManager::instance().theme().primaryText;
+        QVERIFY2(h1.foreground().color() == expectedH1 && h1.fontPointSize() == 18.0,
+                 qPrintable(QStringLiteral("H1 actual colour=%1 size=%2, expected %3 at 18pt")
+                                .arg(h1.foreground().color().name())
+                                .arg(h1.fontPointSize())
+                                .arg(expectedH1.name())));
         bool formulaImage = false;                                                   // the formula is a LaTeX image, not code text
         for (QTextBlock b = w->preview()->document()->begin(); b.isValid(); b = b.next())
             for (auto it = b.begin(); !it.atEnd(); ++it)
@@ -3322,15 +3366,19 @@ private slots:
                  qPrintable(QStringLiteral("thin-film reflection after switching back: ") + bigValue(m_app->thinFilm)));
         QVERIFY(allLabelTexts(m_app->thinFilm).contains("Film layers / two reflected rays"));
 
-        // --- Michelson: results left, schematic/graph center, controls right; compact tabs keep their roles
+        // --- Michelson uses the same Controls / Diagram / Results order as every experiment.
         win().resize(1280, 720);
         goTo(m_app->michelson);
-        auto* controlsPanel = m_app->michelson->findChild<Panel*>(QStringLiteral("experimentControlsPanel"));
-        auto* resultPanel = m_app->michelson->findChild<Panel*>(QStringLiteral("modelResultsPanel"));
+        Panel* controlsPanel = nullptr;
+        Panel* resultPanel = nullptr;
+        for (Panel* panel : m_app->michelson->findChildren<Panel*>()) {
+            if (panel->property("experimentControlsPanel").toBool()) controlsPanel = panel;
+            if (panel->property("experimentResultsPanel").toBool()) resultPanel = panel;
+        }
         QVERIFY(controlsPanel && resultPanel);
         QTRY_VERIFY_WITH_TIMEOUT(controlsPanel->isVisibleTo(&win()) && resultPanel->isVisibleTo(&win()), 1000);
-        QVERIFY(resultPanel->mapTo(m_app->michelson, QPoint(0, 0)).x()
-                < controlsPanel->mapTo(m_app->michelson, QPoint(0, 0)).x());
+        QVERIFY(controlsPanel->mapTo(m_app->michelson, QPoint(0, 0)).x()
+                < resultPanel->mapTo(m_app->michelson, QPoint(0, 0)).x());
         auto* responsiveTabs = m_app->michelson->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
         QVERIFY(responsiveTabs);
         QVERIFY(!responsiveTabs->isVisibleTo(&win()));  // 1280 px window retains the three-column layout
@@ -3425,7 +3473,9 @@ private slots:
         QVERIFY(coherence);
         typeInto(coherence, "1.5");
         QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson, 1), QString("0.5000"), 1500);
-        QVERIFY(allLabelTexts(m_app->michelson).join(QStringLiteral(" ")).contains("Low coherence"));
+        // The status line lives in the window status bar (BasePage::setStatusInfo feeds
+        // MainWindow::refreshStatus), not on the page itself, so search the whole window.
+        QVERIFY(allLabelTexts(&m_app->window()).join(QStringLiteral(" ")).contains("Low coherence"));
         const auto cutoffCurve = chart->series().front().points;
         for (const QPointF& point : cutoffCurve)
             if (std::fabs(point.x()) >= 0.75 - 1e-12)
@@ -3448,7 +3498,11 @@ private slots:
                  qPrintable(QStringLiteral("Michelson wavelength solve actual=%1, travel=%2")
                                 .arg(bigValue(m_app->michelson),
                                      m_app->michelson->findChild<QLabel*>(QStringLiteral("michelsonCounterReadout"))->text())));
-        QVERIFY(allLabelTexts(m_app->michelson).join(QStringLiteral(" ")).contains("Accumulated travel s = 1.2500 µm"));
+        auto* counterReadout = m_app->michelson->findChild<QLabel*>(QStringLiteral("michelsonCounterReadout"));
+        QVERIFY2(allLabelTexts(m_app->michelson).join(QStringLiteral(" ")).contains("Accumulated travel s = 1.2500 µm"),
+                 qPrintable(QStringLiteral("counter readout visible=%1 text=%2")
+                                .arg(counterReadout ? counterReadout->isVisibleTo(&win()) : false)
+                                .arg(counterReadout ? counterReadout->text() : QStringLiteral("<missing>"))));
 
         // Reversal still adds travel but makes λ recovery invalid; N and travel solves use the full accumulated path.
         coarseSlider->setValue(1000); // reverse 0.25 µm; accumulated s = 1.50 µm
@@ -3604,7 +3658,8 @@ private slots:
         QVERIFY2(m_app->thickLens->elementName() == "Biconvex (converging)", "the element type is wrong");
         auto* thickLensChart = m_app->thickLens->findChild<LineChart*>();
         QVERIFY(thickLensChart);
-        QCOMPARE(thickLensChart->xAxisLabel(), QString("dₒ from V₁ (cm)"));
+        QVERIFY2(thickLensChart->xAxisLabel() == QString("dₒ from V₁ (cm)"),
+                 qPrintable(QStringLiteral("thick-lens chart x label: actual=[%1]").arg(thickLensChart->xAxisLabel())));
         QVERIFY(!thickLensChart->series().isEmpty() && thickLensChart->series().first().line);
         auto* thickLensCanvas = m_app->thickLens->findChild<ThickLensCanvas*>();
         QVERIFY(thickLensCanvas);
@@ -3658,8 +3713,9 @@ private slots:
         QVERIFY(expandVisibleResultDetails(m_app->thickLens) > 0);
         QVERIFY(allLabelTexts(m_app->thickLens).join(" ").contains("+10.0628"));              // red focus at 656 nm
         QVERIFY2(allLabelTexts(m_app->thickLens).contains("Thick element / three colours"), "the spectrum title is missing");
-        QCOMPARE(thickLensChart->xAxisLabel(), QString("Wavelength λ (nm)"));
-        QCOMPARE(thickLensChart->series().size(), 1);
+        QVERIFY2(thickLensChart->xAxisLabel() == QString("Wavelength λ (nm)"),
+                 qPrintable(QStringLiteral("spectrum chart x label: actual=[%1]").arg(thickLensChart->xAxisLabel())));
+        QVERIFY2(thickLensChart->series().size() == 1, qPrintable(QStringLiteral("spectrum series count: actual=%1").arg(thickLensChart->series().size())));
         QVERIFY(thickLensChart->series().first().line && thickLensChart->series().first().points.size() == 61);
         click(modeTab(m_app->thickLens, "Thick lens"));
         click(findControl(m_app->thickLens, "resetParameters"));
@@ -3812,6 +3868,7 @@ private slots:
             return QRect(widget->mapTo(&win(), QPoint(0, 0)), widget->size());
         };
         QApplication::processEvents();
+        QCOMPARE(sidebar->property("separatorEdge").toString(), QStringLiteral("right"));
         const QRect ltrSidebar = boundsInWindow(sidebar);
         const QRect ltrContent = boundsInWindow(content);
         QVERIFY2(ltrSidebar.right() < ltrContent.left(), "English layout should place the sidebar to the left of the page");
@@ -3835,14 +3892,14 @@ private slots:
         };
         goTo(m_app->refraction);
         auto* controls = panelWithTitle(m_app->refraction, QStringLiteral("Experiment controls"));
-        auto* results = panelWithTitle(m_app->refraction, QStringLiteral("Results / Snell's law"));
+        auto* results = panelWithTitle(m_app->refraction, QStringLiteral("Results"));
         QVERIFY(controls && results);
         QVERIFY2(boundsInWindow(controls).right() < boundsInWindow(results).left(),
                  "English experiment columns should place controls before results");
 
         toggleLanguage();
         QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(), Qt::RightToLeft, 1500);
-        QApplication::processEvents();
+        QTRY_COMPARE_WITH_TIMEOUT(sidebar->property("separatorEdge").toString(), QStringLiteral("left"), 1500);
         QCOMPARE(win().layoutDirection(), Qt::RightToLeft);
         const QRect rtlSidebar = boundsInWindow(sidebar);
         const QRect rtlContent = boundsInWindow(content);
@@ -3860,6 +3917,7 @@ private slots:
         if (activityWasHidden) dashboardActivity->hide();
         chooseLanguage(UiLanguage::English);
         QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(), Qt::LeftToRight, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(sidebar->property("separatorEdge").toString(), QStringLiteral("right"), 1500);
     }
 
     /// Section 6 asks for the layout to be checked at the common window sizes in both directions.
@@ -4038,7 +4096,7 @@ private slots:
         QCOMPARE(workspace()->markdown(), notes);                                  // the notes page reloaded the appended text
     }
 
-    void allElevenExperimentsShareLayoutAndSendToNotes() {
+    void allTwelveExperimentsShareLayoutAndSendToNotes() {
         const std::vector<std::pair<QWidget*, QString>> experiments{
             {m_app->refraction, "Refraction & TIR"}, {m_app->lenses, "Lenses & Mirrors"},
             {m_app->prisms, "Prisms"}, {m_app->wave, "Wave Interference"},
@@ -4140,8 +4198,17 @@ private slots:
 
     // ------------------------------------------------------------------ scientific keyboard + Equation Lab
     QPushButton* sciKey(ScientificKeyboard* k, const QString& legend) {
-        for (auto* b : k->findChildren<QPushButton*>())
-            if (b->property("legend").toString() == legend && b->isVisibleTo(k->window())) return b;
+        for (auto* b : k->findChildren<QPushButton*>()) {
+            if (b->property("legend").toString() != legend || !b->isVisibleTo(k->window())) continue;
+            for (QWidget* ancestor = b->parentWidget(); ancestor && ancestor != k; ancestor = ancestor->parentWidget()) {
+                if (auto* scroll = qobject_cast<QScrollArea*>(ancestor)) {
+                    scroll->ensureWidgetVisible(b, 0, ThemeManager::scaled(4));
+                    QApplication::processEvents();
+                    break;
+                }
+            }
+            return b;
+        }
         return nullptr;
     }
     void equationLabEmptyStateAndDiagnosticsAreReadable() {
@@ -4149,7 +4216,7 @@ private slots:
         auto* source = m_app->equationLab->source();
         auto* position = m_app->equationLab->findChild<QLabel*>(QStringLiteral("equationSourcePosition"));
         QLabel* diagnostic = nullptr;
-        for (QLabel* label : m_app->equationLab->findChildren<QLabel*>(QStringLiteral("hint")))
+        for (QLabel* label : m_app->equationLab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
             if (label->property("hasDiagnosticError").isValid()) diagnostic = label;
         QVERIFY(source && position && diagnostic);
         QVERIFY(source->isVisibleTo(m_app->equationLab));
@@ -4615,72 +4682,128 @@ private slots:
         QVERIFY(toggle);
         click(toggle);
         QVERIFY(kb->isVisible());
+        auto* shiftButton = findButton(kb, "SHIFT");
+        auto* closeButton = kb->findChild<QToolButton*>(QStringLiteral("keyClose"));
+        QVERIFY(shiftButton && closeButton);
+        QVERIFY(shiftButton->isCheckable());
+        QVERIFY(!shiftButton->isChecked());
+        QAccessibleInterface* closeAccessible = QAccessible::queryAccessibleInterface(closeButton);
+        QVERIFY(closeAccessible);
+        QVERIFY2(closeAccessible->text(QAccessible::Name) == LanguageManager::instance().text(QStringLiteral("Close (Esc)")),
+                 qPrintable(QStringLiteral("close accessible name: actual=[%1]").arg(closeAccessible->text(QAccessible::Name))));
         lab->source()->setPlainText("");
         QApplication::processEvents();
         click(sciKey(kb, "λ"));                                                       // Greek page is first
-        QCOMPARE(kb->pending(), QString("\\lambda"));
-        QCOMPARE(lab->source()->toPlainText(), QString());                            // nothing is inserted until INSERT
+        QVERIFY2(kb->pending() == QString("\\lambda"), qPrintable(QStringLiteral("pending after lambda key: actual=[%1]").arg(kb->pending())));
+        QVERIFY2(lab->source()->toPlainText().isEmpty(), qPrintable(QStringLiteral("source before INSERT: actual=[%1]").arg(lab->source()->toPlainText())));                            // nothing is inserted until INSERT
         click(findButton(kb, "INSERT / ENTER  ↵"));
-        QCOMPARE(lab->source()->toPlainText(), QString("\\lambda"));
+        QVERIFY2(lab->source()->toPlainText() == QString("\\lambda"), qPrintable(QStringLiteral("source after INSERT: actual=[%1]").arg(lab->source()->toPlainText())));
         QVERIFY(kb->pending().isEmpty());
         QVERIFY2(lab->source()->hasFocus(), "focus must stay in the source editor");
 
         click(findButton(kb, "Math operators"));                                      // braces place the caret inside
+        auto* numeralKey = sciKey(kb, "1");
+        auto* fractionKey = sciKey(kb, "/");
+        QVERIFY(numeralKey && fractionKey);
+        QVERIFY2(fractionKey->width() > numeralKey->width() * 2,
+                 "a sparse operator row should use its width for larger, easier-to-hit keys");
+        QVERIFY(fractionKey->minimumHeight() >= ThemeManager::scaled(30));
         click(sciKey(kb, "√"));
         click(findButton(kb, "INSERT / ENTER  ↵"));
-        QCOMPARE(lab->source()->toPlainText(), QString("\\lambda\\sqrt{}"));
-        QCOMPARE(lab->source()->textCursor().position(), lab->source()->toPlainText().size() - 1);
+        QVERIFY2(lab->source()->toPlainText() == QString("\\lambda\\sqrt{}"), qPrintable(QStringLiteral("source after sqrt INSERT: actual=[%1]").arg(lab->source()->toPlainText())));
+        QVERIFY2(lab->source()->textCursor().position() == lab->source()->toPlainText().size() - 1,
+                 qPrintable(QStringLiteral("caret after sqrt INSERT: pos=%1 size=%2").arg(lab->source()->textCursor().position()).arg(lab->source()->toPlainText().size())));
         QTest::keyClick(lab->source(), 'x');
-        QCOMPARE(lab->source()->toPlainText(), QString("\\lambda\\sqrt{x}"));
+        QVERIFY2(lab->source()->toPlainText() == QString("\\lambda\\sqrt{x}"), qPrintable(QStringLiteral("source after typing x: actual=[%1]").arg(lab->source()->toPlainText())));
         click(sciKey(kb, "/"));                                                       // fraction: caret in the numerator
-        QCOMPARE(kb->pending(), QString("\\frac{}{}"));
+        QVERIFY2(kb->pending() == QString("\\frac{}{}"), qPrintable(QStringLiteral("pending after fraction key: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "AC"));
         QVERIFY2(kb->pending().isEmpty() && lab->source()->toPlainText() == "\\lambda\\sqrt{x}", "AC clears the buffer, not the equation");
 
         click(sciKey(kb, "2"));
         click(sciKey(kb, "xʸ"));
-        QCOMPARE(kb->pending(), QString("2^{}"));
+        QVERIFY2(kb->pending() == QString("2^{}"), qPrintable(QStringLiteral("pending after 2 and superscript key: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "⌫"));                                                   // removes the last pending token
-        QCOMPARE(kb->pending(), QString("2"));
+        QVERIFY2(kb->pending() == QString("2"), qPrintable(QStringLiteral("pending after first backspace: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "⌫"));
         QVERIFY(kb->pending().isEmpty());
         const int before = lab->source()->toPlainText().size();
         click(findButton(kb, "⌫"));                                                   // empty buffer: deletes in the source
-        QCOMPARE(lab->source()->toPlainText().size(), before - 1);
+        QVERIFY2(lab->source()->toPlainText().size() == before - 1,
+                 qPrintable(QStringLiteral("source size after backspace with empty pending: actual=%1 before=%2").arg(lab->source()->toPlainText().size()).arg(before)));
 
         const int pos = lab->source()->textCursor().position();
         click(findButton(kb, "←"));
-        QCOMPARE(lab->source()->textCursor().position(), pos - 1);
+        QVERIFY2(lab->source()->textCursor().position() == pos - 1,
+                 qPrintable(QStringLiteral("caret after left arrow: actual=%1 expected=%2").arg(lab->source()->textCursor().position()).arg(pos - 1)));
         click(findButton(kb, "→"));
-        QCOMPARE(lab->source()->textCursor().position(), pos);
+        QVERIFY2(lab->source()->textCursor().position() == pos,
+                 qPrintable(QStringLiteral("caret after right arrow: actual=%1 expected=%2").arg(lab->source()->textCursor().position()).arg(pos)));
 
         click(findButton(kb, "Greek symbols"));                                       // SHIFT latches capital Greek
-        click(findButton(kb, "SHIFT"));
+        click(shiftButton);
         QVERIFY(kb->shiftLatched());
-        QVERIFY2(sciKey(kb, "δ") && sciKey(kb, "δ")->text() == "Δ", "SHIFT shows capital legends");
-        click(sciKey(kb, "δ"));
-        QCOMPARE(kb->pending(), QString::fromUtf8("Δ"));
-        click(findButton(kb, "SHIFT"));
+        QVERIFY(shiftButton->isChecked());
+        QPushButton* deltaKey = sciKey(kb, "δ");
+        QVERIFY2(deltaKey && deltaKey->text() == "Δ", "SHIFT shows capital legends");
+        QVERIFY2(deltaKey->accessibleName() == QString::fromUtf8("Δ"), qPrintable(QStringLiteral("shifted delta accessible name: actual=[%1]").arg(deltaKey->accessibleName())));
+        click(deltaKey);
+        QVERIFY2(kb->pending() == QString::fromUtf8("Δ"), qPrintable(QStringLiteral("pending after shifted delta: actual=[%1]").arg(kb->pending())));
+        click(shiftButton);
+        QVERIFY(!shiftButton->isChecked());
+        QVERIFY2(sciKey(kb, "δ")->accessibleName() == QString::fromUtf8("δ"), qPrintable(QStringLiteral("unshifted delta accessible name: actual=[%1]").arg(sciKey(kb, "δ")->accessibleName())));
         click(findButton(kb, "AC"));
 
         click(findButton(kb, "Functions"));
+        QPushButton* sineKey = sciKey(kb, "sin");
+        QPushButton* hyperbolicSineKey = sciKey(kb, "sinh");
+        QVERIFY(sineKey && hyperbolicSineKey);
+        QVERIFY2(hyperbolicSineKey->width() > sineKey->width() * 2,
+                 "the short final function row should not leave most of the keypad empty");
         click(sciKey(kb, "sin"));
-        QCOMPARE(kb->pending(), QString("\\sin()"));
+        QVERIFY2(kb->pending() == QString("\\sin()"), qPrintable(QStringLiteral("pending after sin key: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "AC"));
         click(findButton(kb, "Variables"));
-        QVERIFY2(sciKey(kb, "θ₁") && sciKey(kb, "λ₀") && sciKey(kb, "ΔOPD"),
+        auto* variableScroll = kb->findChild<QScrollArea*>(QStringLiteral("scientificKeyboardKeysScroll_variables"));
+        QVERIFY(variableScroll);
+        QVERIFY2(variableScroll->accessibleName() == QStringLiteral("Variables"), qPrintable(QStringLiteral("variables scroll accessible name: actual=[%1]").arg(variableScroll->accessibleName())));
+        QPushButton* thetaOneKey = sciKey(kb, "θ₁");
+        QVERIFY2(thetaOneKey && sciKey(kb, "λ₀") && sciKey(kb, "ΔOPD"),
                  "the curated PHY104 variable keys are missing common optics symbols");
+        QVERIFY2(thetaOneKey->accessibleName() == QString::fromUtf8("θ₁"), qPrintable(QStringLiteral("theta1 accessible name: actual=[%1]").arg(thetaOneKey->accessibleName())));
+        QVERIFY2(thetaOneKey->toolTip() == QString::fromUtf8("θ₁"), qPrintable(QStringLiteral("theta1 tooltip: actual=[%1]").arg(thetaOneKey->toolTip())));
+        QAccessibleInterface* variableKeyAccessible = QAccessible::queryAccessibleInterface(thetaOneKey);
+        QVERIFY(variableKeyAccessible);
+        QVERIFY2(variableKeyAccessible->text(QAccessible::Name) == QString::fromUtf8("θ₁"), qPrintable(QStringLiteral("theta1 accessible interface name: actual=[%1]").arg(variableKeyAccessible->text(QAccessible::Name))));
         bool hasIrrelevantLegacyKey = false;
         for (auto* key : kb->findChildren<QPushButton*>("rkey"))
             hasIrrelevantLegacyKey |= key->property("legend").toString() == "ε₀" ||
                                       key->property("legend").toString() == "E_max";
         QVERIFY2(!hasIrrelevantLegacyKey, "the variable keypad still includes unrelated legacy keys");
-        QCOMPARE(lab->variablesTable()->rowCount(), 5);                              // variables remain dynamically extracted in Equation Lab
+        // The keypad source above ("\lambda\sqrt{}") has no variables to extract, and whether
+        // the debounced evaluate() has cleared the table by now is timing, not behaviour (the
+        // old 180 ms debounce usually had not fired yet). Assert extraction on a real equation.
+        lab->source()->setPlainText("r_m = \\sqrt{\\frac{m\\lambda R}{n}}");
+        QTRY_COMPARE_WITH_TIMEOUT(lab->variablesTable()->rowCount(), 5, 2000);    // variables remain dynamically extracted in Equation Lab
 
         kb->setFocus();
         QTest::keyClick(kb, Qt::Key_Escape);                                           // Esc closes without inserting
         QVERIFY(!kb->isVisible() && !toggle->isChecked());
         QVERIFY2(lab->source()->hasFocus(), "Esc returns focus to the active equation editor");
+        chooseLanguage(UiLanguage::Arabic);
+        for (int attempt = 0; attempt < 150 && closeAccessible->text(QAccessible::Name) != QString::fromUtf8("إغلاق (Esc)"); ++attempt) {
+            QApplication::processEvents();
+            QTest::qWait(10);
+        }
+        QVERIFY2(closeAccessible->text(QAccessible::Name) == QString::fromUtf8("إغلاق (Esc)"),
+                 qPrintable(QStringLiteral("close accessible name in Arabic: actual=[%1]").arg(closeAccessible->text(QAccessible::Name))));
+        chooseLanguage(UiLanguage::English);
+        for (int attempt = 0; attempt < 150 && closeAccessible->text(QAccessible::Name) != QStringLiteral("Close (Esc)"); ++attempt) {
+            QApplication::processEvents();
+            QTest::qWait(10);
+        }
+        QVERIFY2(closeAccessible->text(QAccessible::Name) == QStringLiteral("Close (Esc)"),
+                 qPrintable(QStringLiteral("close accessible name back in English: actual=[%1]").arg(closeAccessible->text(QAccessible::Name))));
     }
 
     void equationLabKeyboardStaysDockedBesideVariablesAtNarrowWidths() {
@@ -4728,6 +4851,16 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(win().width(), win().minimumWidth(), 1500);
         click(toggle);
         QVERIFY2(dockedLayoutIsUsable(), qPrintable(QStringLiteral("the docked keyboard obscures the active work area at the narrow window minimum: ") + dockedReport));
+        click(findButton(keyboard, QStringLiteral("Math operators")));
+        auto* keyScroll = keyboard->findChild<QScrollArea*>(QStringLiteral("scientificKeyboardKeysScroll_math_operators"));
+        QVERIFY(keyScroll && keyScroll->isVisibleTo(lab));
+        QPushButton* lastOperatorKey = sciKey(keyboard, QStringLiteral("."));
+        QVERIFY(lastOperatorKey);
+        QTRY_VERIFY(keyScroll->verticalScrollBar()->maximum() > 0);
+        QTRY_VERIFY(keyScroll->verticalScrollBar()->value() > 0);
+        const QPoint visibleKeyCenter = lastOperatorKey->mapTo(keyScroll->viewport(), lastOperatorKey->rect().center());
+        QVERIFY2(keyScroll->viewport()->rect().contains(visibleKeyCenter),
+                 "the final operator remains reachable by scrolling the compact key area");
     }
 
     // ------------------------------------------------------------------ the export icon of the header (PDF / Excel / CSV)
@@ -4818,9 +4951,16 @@ private slots:
         m_app->studyHub->selectSection(0);
         auto* topics = m_app->studyHub->topicList();
         QVERIFY(topics);
-        const auto polarizationRows = topics->findItems(QStringLiteral("Polarization"), Qt::MatchExactly);
-        QCOMPARE(polarizationRows.size(), 1);
-        topics->setCurrentItem(polarizationRows.front());
+        // Topic rows read "<chapter>\n<title>", so match on the accessible name, which joins
+        // them with an em dash, rather than on the row text.
+        QListWidgetItem* polarizationRow = nullptr;
+        for (int i = 0; i < topics->count(); ++i) {
+            auto* item = topics->item(i);
+            if (item->data(Qt::AccessibleTextRole).toString().endsWith(QStringLiteral("— Polarization")))
+                polarizationRow = item;
+        }
+        QVERIFY(polarizationRow);
+        topics->setCurrentItem(polarizationRow);
 
         auto* constants = m_app->studyHub->constantTable();
         QVERIFY(constants);
@@ -4875,7 +5015,8 @@ private slots:
         QCOMPARE(constants->item(0, 0)->toolTip(), constants->item(0, 0)->text());
         auto* numericConstant = qobject_cast<LatexWidget*>(constants->cellWidget(1, 1));
         QVERIFY2(numericConstant, "numeric constants should use the formula renderer");
-        QVERIFY(numericConstant->autoFillBackground());
+        QCOMPARE(numericConstant->property("themeSurfaceRole").toString(), QStringLiteral("surface"));
+        QVERIFY(numericConstant->testAttribute(Qt::WA_StyledBackground));
         QVERIFY(numericConstant->accessibleDescription().contains(constants->item(1, 0)->text()));
         QCOMPARE(numericConstant->accessibleName(), constants->item(1, 1)->text());
         auto* speedOfLight = qobject_cast<LatexWidget*>(constants->cellWidget(0, 1));
@@ -5550,10 +5691,11 @@ private slots:
         QVERIFY(input);
         auto* result = m_app->calculator->findChild<QLabel*>("lcdResult");
         QVERIFY(result);
-        const QColor expectedPlaceholder = ThemeManager::instance().theme().dark
-                                               ? QColor("#a89984") : ThemeManager::instance().theme().dim;
+        const QColor expectedPlaceholder = ThemeManager::instance().theme().placeholderText;
         QVERIFY2(input->palette().color(QPalette::PlaceholderText) == expectedPlaceholder,
-                 "calculator placeholder color does not follow the Gruvbox theme");
+                 qPrintable(QStringLiteral("placeholder actual=%1 expected=%2")
+                                .arg(input->palette().color(QPalette::PlaceholderText).name(),
+                                     expectedPlaceholder.name())));
         auto* angle = findButton(m_app->calculator, "DEG");
         QVERIFY(angle);
         click(angle);
@@ -5678,6 +5820,48 @@ private slots:
         QVERIFY(!toggle->isChecked());
         QVERIFY2(workspace->editor()->hasFocus(), "Esc should return focus to the note editor");
     }
+    void notesScientificKeyboardPreservesSelectionInsideFormula() {
+        goTo(m_app->notes);
+        auto* workspace = m_app->notes->findChild<MarkdownWorkspace*>();
+        auto* keyboard = m_app->notes->findChild<ScientificKeyboard*>();
+        auto* toggle = m_app->notes->findChild<QToolButton*>(QStringLiteral("notesKeyboard"));
+        QVERIFY(workspace && keyboard && toggle);
+        auto* editor = workspace->editor();
+        const QString original = QStringLiteral("left selected right");
+        const QString selectedText = QStringLiteral("selected");
+        workspace->setMarkdown(original);
+
+        QTextCursor selection(editor->document());
+        const int selectedStart = original.indexOf(selectedText);
+        selection.setPosition(selectedStart);
+        selection.setPosition(selectedStart + static_cast<int>(selectedText.size()), QTextCursor::KeepAnchor);
+        editor->setTextCursor(selection);
+        QCOMPARE(editor->textCursor().selectedText(), selectedText);
+
+        click(toggle);
+        QVERIFY(keyboard->isVisibleTo(&win()));
+        QVERIFY(keyboard->hasFocus());
+        QCOMPARE(editor->toPlainText(), QStringLiteral("left $selected$ right"));
+        QPushButton* lambdaKey = sciKey(keyboard, QStringLiteral("λ"));
+        QVERIFY(lambdaKey);
+        click(lambdaKey);
+        QCOMPARE(keyboard->pending(), QStringLiteral("\\lambda"));
+        click(findButton(keyboard, QStringLiteral("INSERT / ENTER  ↵")));
+
+        const QString expected = QStringLiteral("left $selected\\lambda$ right");
+        QCOMPARE(editor->toPlainText(), expected);
+        const int closingDelimiter = expected.indexOf(QLatin1Char('$'), expected.indexOf(QLatin1Char('$')) + 1);
+        QCOMPARE(editor->textCursor().position(), closingDelimiter);
+        QVERIFY(editor->hasFocus());
+        QVERIFY(keyboard->pending().isEmpty());
+
+        keyboard->setFocus();
+        QTest::keyClick(keyboard, Qt::Key_Escape);
+        QTRY_VERIFY(!keyboard->isVisibleTo(&win()));
+        QVERIFY(!toggle->isChecked());
+        QVERIFY(editor->hasFocus());
+    }
+
     void scientificKeyboardSharesItsControlsAndTrimsDuplicateKeys() {
         goTo(m_app->notes);
         auto* keyboard = m_app->notes->findChild<ScientificKeyboard*>();
@@ -5962,8 +6146,9 @@ private slots:
         qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
                 << missing.size() << "static labels without a translation,"
                 << added.size() << "new," << removed.size() << "translated since the list was written";
-        // One line per failure, not one line per string: a CI annotation keeps only the first line of a
-        // message, so a list spread over several lines arrives empty - which is how two of these hid.
+        // One joined line per direction: a CI annotation keeps the head of the failure output, so a
+        // single line carrying every string is what survives the truncation (per-string failures
+        // after translated ones would be elided away).
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
                      "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
                      "tests/arabic_gaps.txt. Add the translation to the translations table of "
@@ -6103,7 +6288,7 @@ private slots:
         QTest::qWait(400);
         QApplication::processEvents();
         QString parseError;
-        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("hint")))
+        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
             if (label->text().contains("Notes")) parseError = label->text();
         QVERIFY2(parseError.contains("\\Notes"), qPrintable("the error lost the typed command: " + parseError));
         QVERIFY2(parseError != QStringLiteral(" Unsupported LaTeX command \\Notes"),

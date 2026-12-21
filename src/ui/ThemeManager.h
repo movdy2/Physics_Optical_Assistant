@@ -123,6 +123,21 @@ struct ThemeDefinition {
     bool dark = true;
 };
 
+/// Logical spacing rhythm shared by every screen. Values are scaled once by ThemeManager::space().
+enum class UiSpace : int {
+    Micro = 2,
+    Tight = 4,
+    LabelGap = 5,
+    Compact = 6,
+    Standard = 8,
+    SidebarInset = 9,
+    Comfortable = 10,
+    Section = 12,
+    CardGap = 14,
+    PanelInset = 16,
+    SidebarBrandInset = 18,
+};
+
 /// Loads bundled palettes, applies the shared widget stylesheet, and announces theme changes.
 class ThemeManager : public QObject {
     Q_OBJECT
@@ -164,6 +179,8 @@ public:
     /// Current effective UI scale; Auto delegates native display scaling to Qt.
     static qreal uiScaleFactor();
     static int scaled(int logicalPixels);
+    /// Scaled value from the shared PHY104 spacing rhythm.
+    static int space(UiSpace value) { return scaled(static_cast<int>(value)); }
 
 signals:
     /// A revealed theme family became selectable in the Appearance menu without changing the active palette.
