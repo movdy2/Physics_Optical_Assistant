@@ -1,9 +1,8 @@
 # Lessons learned
 
 The record of defects found and fixed in this repository: what went wrong, why it went
-unnoticed, and what now prevents it. It was kept inside
-[`PROJECT_TODO.md`](PROJECT_TODO.md) and moved here so that the to-do list stays a list of open
-work. The to-do's own header has always said completed items are removed when they land rather
+unnoticed, and what now prevents it. It was kept inside the project to-do and moved here so
+that the to-do list stays a list of open work. The to-do's own header has always said completed items are removed when they land rather
 than kept as history - git keeps the rest.
 
 Each entry is the finished text from the review that found the defect, grouped by the work it

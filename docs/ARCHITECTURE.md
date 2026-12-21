@@ -1,7 +1,7 @@
 # Architecture
 
 What the application is made of, where the seams are, and which of those seams the build
-actually enforces. Written for item 7 of `PROJECT_TODO.md`; it maps the code as it exists,
+actually enforces. Written for item 7 of `PHY104_PROJECT_TODO.md`; it maps the code as it exists,
 not as it should be.
 
 The layer counts below were re-measured from tracked C++ sources in this checkout, using
@@ -64,7 +64,7 @@ unverified build steps and review limitations are recorded in `docs/PUBLISHING.m
 LCD-style registers, amber as the primary accent, a dark canvas behind every diagram.
 `docs/screenshots/` holds a small set of representative captures; it is not a complete or
 release-current screen inventory. Screenshot refresh and visual review remain open in §9 of
-`docs/PROJECT_TODO.md`.
+`docs/PHY104_PROJECT_TODO.md`.
 
 ## 2. Layers
 
@@ -131,7 +131,7 @@ The metadata reader is `tools/read_sqlite_meta.lua` (`sqlite_meta_reader_tests`)
 
 The citation guard is `tools/verify_doc_citations.lua` (`citation_tests`). It exists because a
 stale `path:line` is worse than no citation: it reads as verified. The repository has shipped
-that failure twice — `PROJECT_TODO.md` cited `ThickLensInput` three lines off and `MichelsonInput`
+that failure twice — the project to-do cited `ThickLensInput` three lines off and `MichelsonInput`
 one line off, both after unrelated edits above the struct moved them. The check is mechanical and
 deliberately narrow: it proves the line is there and names the symbol, not that the sentence about
 it is true. A file the prose says was deleted is exempt, because that is a statement about history
