@@ -11,7 +11,7 @@ on:
       - "packaging/**"
       - "docs/releases/**"
       - "README.md"
-      - "tools/smoke_windows_packages.ps1"
+      - "packaging/windows/smoke_windows_packages.ps1"
   push:
     tags:
       - "v*"
@@ -722,7 +722,7 @@ jobs:
       - name: Install and smoke-test packaged Windows artifacts
         shell: pwsh
         run: |
-          & "package-workflow-tools/tools/smoke_windows_packages.ps1" `
+          & "package-workflow-tools/packaging/windows/smoke_windows_packages.ps1" `
             -InstallerPath "dist/PHY104OpticalAssistant-$($env:APP_VERSION)-Windows-x64-Setup.exe" `
             -PortableZipPath "dist/PHY104OpticalAssistant-$($env:APP_VERSION)-Windows-x64-portable.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
