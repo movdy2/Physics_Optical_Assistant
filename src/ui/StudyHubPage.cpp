@@ -183,9 +183,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.constantsHeader->setObjectName("panelHeader");
     ui.constantsBody->setObjectName("panelBody");
     ui.constantsTitle->setObjectName("panelTitle");
-    ui.constantsMeta->setObjectName("panelMeta");
     m_constantsMeta = ui.constantsMeta;
-    m_constantsMeta->setObjectName("panelMeta");
     m_constants = ui.chapterConstants;
     m_constants->setObjectName("chapterConstants");
     m_constants->setAccessibleName(QStringLiteral("Chapter constants"));
