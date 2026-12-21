@@ -114,6 +114,7 @@ constexpr Entry kTable[] = {
     // polarization
     {FI::incidentIntensity, intensity},
     {FI::relativeAngle, angleTo90},
+    {FI::polarMiddleAngle, angleTo90},
 
     // thick-lens page: it predates FieldIds and binds under plain names, so it needs its own
     // spellings for the same quantities. Renaming them would move its saved state.
