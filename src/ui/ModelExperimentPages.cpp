@@ -773,7 +773,9 @@ void MichelsonPage::setScenarioPreset(double wavelengthNm, int coarseNanometres,
     resetFringeCounter(positionUm);
     m_fringeCount->setValue(0.0, 4);
     m_solveFor->setCurrentIndex(solveFor);
-    m_tabs->setCurrent(modeIndex);
+    // Notify: the mode controls (solve-for, fringe count, travel readout) must follow the tab,
+    // and setCurrent without notify would leave them in the previous mode's visibility state.
+    m_tabs->setCurrent(modeIndex, true);
     m_syncing = false;
     syncWavelengthSlider(wavelengthNm);
     updateSplitterReadout();
@@ -834,7 +836,7 @@ void MichelsonPage::resetFields() {
         const QSignalBlocker blockerBalance(m_balanceSlider);
         m_balanceSlider->setValue(50);
     }
-    m_tabs->setCurrent(0);
+    m_tabs->setCurrent(0, true);   // notify, so the wavelength-mode controls hide again (see setScenarioPreset)
     { const QSignalBlocker blockZoom(m_fringeZoom); m_fringeZoom->setChecked(false); }
     m_coherenceLength->setValue(0.0, 1);
     m_plateThickness->setValue(0.0, 2);

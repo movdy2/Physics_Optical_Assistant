@@ -6146,23 +6146,18 @@ private slots:
         qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
                 << missing.size() << "static labels without a translation,"
                 << added.size() << "new," << removed.size() << "translated since the list was written";
-        // One failure per string, not one joined list: a CI annotation truncates a long message, so a
-        // joined list arrives cut off and the labels at the end stay hidden - which is how several hid.
-        for (const QString& text : added)
-            QVERIFY2(false, qPrintable(QStringLiteral(
-                         "label shown in English or in mixed Arabic is not in the catalog and not listed in "
-                         "tests/arabic_gaps.txt; add it to the translations table of data/content.sqlite3 "
-                         "or list it: %1").arg(text)));
+        // One joined line per direction: a CI annotation keeps the head of the failure output, so a
+        // single line carrying every string is what survives the truncation (per-string failures
+        // after translated ones would be elided away).
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
-                     "%1 label(s) listed above are not in the catalog and not in tests/arabic_gaps.txt")
-                     .arg(added.size())));
-        for (const QString& text : removed)
-            QVERIFY2(false, qPrintable(QStringLiteral(
-                        "string listed in tests/arabic_gaps.txt is translated now or no longer shown; "
-                        "delete it from the file: %1").arg(text)));
+                     "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
+                     "tests/arabic_gaps.txt. Add the translation to the translations table of "
+                     "data/content.sqlite3, or list the string: %2")
+                     .arg(added.size()).arg(added.join(" ; "))));
         QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
-                     "%1 string(s) listed above should be deleted from tests/arabic_gaps.txt")
-                     .arg(removed.size())));
+                     "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
+                     "delete them from the file: %2")
+                     .arg(removed.size()).arg(removed.join(" ; "))));
     }
 
     /// Every catalog key with a placeholder must keep its arguments verbatim: a variable name or a
