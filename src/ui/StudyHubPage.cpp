@@ -19,13 +19,16 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
+#include <QPalette>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QSet>
 #include <QSizePolicy>
 #include <QStringList>
 #include <QStackedWidget>
+#include <QSplitter>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QTimer>
@@ -112,6 +115,25 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_sections->setObjectName("studyHubTabs");
     ui.studyHubTabsLayout->addWidget(m_sections);
     m_sectionStack = ui.studyHubSections;
+    const auto makeScrollablePage = [](QStackedWidget* stack, QWidget* page, const QString& name) {
+        const int index = stack->indexOf(page);
+        stack->removeWidget(page);
+        auto* scroll = new QScrollArea(stack);
+        scroll->setObjectName(name);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setWidgetResizable(true);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        scroll->setWidget(page);
+        stack->insertWidget(index, scroll);
+        return scroll;
+    };
+    makeScrollablePage(m_sectionStack, ui.chaptersPage, QStringLiteral("studyHubChaptersScroll"));
+    makeScrollablePage(m_sectionStack, ui.opticalSetupsPage, QStringLiteral("studyHubOpticalSetupsScroll"));
+    m_sectionStack->setCurrentIndex(m_sections->current());
+    m_chaptersLayout = qobject_cast<QBoxLayout*>(ui.chaptersColumns);
+    m_chapterListColumn = ui.chapterListColumn;
+    m_summaryColumn = ui.chapterMiddleColumn;
+    m_constantsColumn = ui.constantsColumn;
 
     ui.chaptersPanel->setObjectName("panel");
     ui.chaptersHeader->setObjectName("panelHeader");
@@ -120,9 +142,18 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.chaptersMeta->setObjectName("panelMeta");
     ui.chaptersMeta->setText(QString::number(m_topics.size()));
     m_list = ui.studyTopics;
+    m_list->setObjectName("studyTopics");
+    m_list->setWordWrap(true);
+    m_list->setTextElideMode(Qt::ElideNone);
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     for (const StudyTopic& topic : m_topics) {
-        auto* item = new QListWidgetItem(QString::fromStdString(topic.title));
-        item->setToolTip(QString::fromStdString(topic.chapter));
+        const QString chapter = QString::fromStdString(topic.chapter);
+        const QString title = QString::fromStdString(topic.title);
+        auto* item = new QListWidgetItem(chapter + QLatin1Char('\n') + title);
+        item->setData(Qt::AccessibleTextRole, chapter + QStringLiteral(" — ") + title);
+        item->setToolTip(chapter + QStringLiteral(" · ") + title);
+        item->setSizeHint(QSize(0, ThemeManager::scaled(68)));
         m_list->addItem(item);
     }
 
@@ -131,7 +162,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.summaryBody->setObjectName("panelBody");
     ui.summaryPanelTitle->setObjectName("panelTitle");
     m_chapter = ui.chapterLabel;
-    m_chapter->setObjectName("caption");
+    m_chapter->setObjectName("studyChapterEyebrow");
     m_title = ui.topicTitle;
     m_title->setObjectName("studyTitle");
     m_summary = ui.topicSummary;
@@ -144,6 +175,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.rulesMeta->setObjectName("panelMeta");
     m_rulesPanelTitle = ui.rulesTitle;
     ui.rulesScroll->viewport()->setAutoFillBackground(false);
+    ui.rulesScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_rules = ui.rulesContentLayout;
 
     ui.constantsPanel->setObjectName("panel");
@@ -151,15 +183,22 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.constantsBody->setObjectName("panelBody");
     ui.constantsTitle->setObjectName("panelTitle");
     ui.constantsMeta->setObjectName("panelMeta");
+    m_constantsMeta = ui.constantsMeta;
+    m_constantsMeta->setObjectName("panelMeta");
     m_constants = ui.chapterConstants;
+    m_constants->setObjectName("chapterConstants");
+    m_constants->setAccessibleName(QStringLiteral("Chapter constants"));
+    m_constants->setAccessibleDescription(QStringLiteral("A two-column reference table pairing each constant name with its value."));
     m_constants->setHorizontalHeaderLabels({"Name", "Value"});
     m_constants->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_constants->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_constants->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    m_constants->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_constants->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
     m_constants->setWordWrap(true);
     m_constants->setTextElideMode(Qt::ElideNone);
-    m_constants->verticalHeader()->setMinimumSectionSize(ThemeManager::scaled(32));
+    m_constants->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_constants->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_constants->verticalHeader()->setMinimumSectionSize(ThemeManager::scaled(36));
     m_constants->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_constants->verticalHeader()->hide();
 
@@ -167,8 +206,14 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_noteViews->setObjectName("studyHubNoteTabs");
     ui.studyHubNoteTabsLayout->addWidget(m_noteViews);
     m_noteStack = ui.studyHubNoteViews;
+    makeScrollablePage(m_noteStack, ui.studyMaterialCatalogPage, QStringLiteral("studyHubMaterialsScroll"));
+    makeScrollablePage(m_noteStack, ui.personalNotesPage, QStringLiteral("studyHubPersonalNotesScroll"));
+    m_noteStack->setCurrentIndex(m_noteViews->current());
+    m_catalogColumnsLayout = qobject_cast<QBoxLayout*>(ui.catalogColumns);
+    m_catalogFilterLayout = qobject_cast<QBoxLayout*>(ui.catalogFilterLayout);
 
     ui.studyMaterialsPanel->setObjectName("panel");
+    m_studyMaterialsPanel = ui.studyMaterialsPanel;
     ui.studyMaterialsHeader->setObjectName("panelHeader");
     ui.studyMaterialsBody->setObjectName("panelBody");
     ui.studyMaterialsTitle->setObjectName("panelTitle");
@@ -177,8 +222,15 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_studyMaterialListMeta->setText(QString::number(m_studyMaterials.size()));
     m_studyMaterialSearch = ui.studyMaterialSearch;
     m_studyMaterialSearch->setObjectName("studyMaterialSearch");
+    m_studyMaterialSearch->setAccessibleName(QStringLiteral("Search study materials"));
+    m_studyMaterialSearch->setToolTip(QStringLiteral("Search note titles, chapters, key points and equations."));
+    m_studyMaterialSearch->setMinimumWidth(0);
     m_studyMaterialChapterFilter = ui.studyMaterialChapterFilter;
     m_studyMaterialChapterFilter->setObjectName("studyMaterialChapterFilter");
+    m_studyMaterialChapterFilter->setAccessibleName(QStringLiteral("Filter study materials by chapter"));
+    m_studyMaterialChapterFilter->setToolTip(QStringLiteral("Show study materials from a selected chapter."));
+    m_studyMaterialChapterFilter->setMinimumWidth(0);
+    m_studyMaterialChapterFilter->setMaximumWidth(260);
     m_studyMaterialChapterFilter->addItem("All chapters", QString());
     QSet<QString> studyChapters;
     for (const StudyNote& note : m_studyMaterials) {
@@ -189,6 +241,10 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     }
     m_studyMaterialList = ui.studyMaterialList;
     m_studyMaterialList->setObjectName("studyMaterialList");
+    m_studyMaterialList->setWordWrap(true);
+    m_studyMaterialList->setTextElideMode(Qt::ElideNone);
+    m_studyMaterialList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_studyMaterialList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
 
     ui.studyMaterialDetailPanel->setObjectName("panel");
     ui.studyMaterialDetailHeader->setObjectName("panelHeader");
@@ -197,6 +253,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_studyMaterialMeta = ui.studyMaterialMeta;
     m_studyMaterialTitle = ui.studyMaterialTitle;
     ui.studyMaterialDetailScroll->viewport()->setAutoFillBackground(false);
+    ui.studyMaterialDetailScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     ui.studyMaterialDetailContents->setObjectName("studyMaterialDetailBody");
     m_studyMaterialBody = ui.studyMaterialDetailLayout;
 
@@ -234,10 +291,10 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_summarizeNoteButton = ui.studyHubSummarizeNote;
     m_summarizeNoteButton->setObjectName("studyHubSummarizeNote");
     m_summarizeNoteButton->setEnabled(false);
-    auto* noteEditors = ui.studyHubNoteSplit;
-    noteEditors->setObjectName("studyHubNoteSplit");
-    noteEditors->setStretchFactor(0, 2);
-    noteEditors->setStretchFactor(1, 1);
+    m_noteEditors = ui.studyHubNoteSplit;
+    m_noteEditors->setObjectName("studyHubNoteSplit");
+    m_noteEditors->setStretchFactor(0, 2);
+    m_noteEditors->setStretchFactor(1, 1);
     m_noteStatus = ui.studyHubNoteStatus;
     m_noteStatus->setObjectName("caption");
 
@@ -287,10 +344,63 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
 
     connect(m_sections, &ModeTabs::currentChanged, m_sectionStack, &QStackedWidget::setCurrentIndex);
     connect(m_list, &QListWidget::currentRowChanged, this, &StudyHubPage::selectTopic);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &StudyHubPage::updateResponsiveLayout);
     if (!m_topics.empty()) m_list->setCurrentRow(0);
+    updateResponsiveLayout();
 }
 
 StudyHubPage::~StudyHubPage() { flushStudyNotes(); }
+
+void StudyHubPage::resizeEvent(QResizeEvent* event) {
+    BasePage::resizeEvent(event);
+    updateResponsiveLayout();
+}
+
+void StudyHubPage::updateResponsiveLayout() {
+    const int availableWidth = m_sectionStack ? m_sectionStack->width() : width();
+    const bool compactChapters = availableWidth < ThemeManager::scaled(980);
+    const bool compactCatalog = availableWidth < ThemeManager::scaled(900);
+    const bool stackedFilters = availableWidth < ThemeManager::scaled(620);
+    constexpr int unconstrained = QWIDGETSIZE_MAX;
+
+    if (m_chaptersLayout) {
+        m_chaptersLayout->setDirection(compactChapters ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        m_chaptersLayout->setStretch(0, 0);
+        m_chaptersLayout->setStretch(1, 1);
+        m_chaptersLayout->setStretch(2, 0);
+        const auto setColumnWidth = [compactChapters, unconstrained](QWidget* column, int width) {
+            if (!column) return;
+            column->setMinimumWidth(compactChapters ? 0 : width);
+            column->setMaximumWidth(compactChapters ? unconstrained : width);
+            column->setMinimumHeight(compactChapters ? ThemeManager::scaled(230) : 0);
+        };
+        setColumnWidth(m_chapterListColumn, ThemeManager::scaled(252));
+        setColumnWidth(m_constantsColumn, ThemeManager::scaled(250));
+        if (m_summaryColumn) m_summaryColumn->setMinimumHeight(compactChapters ? ThemeManager::scaled(340) : 0);
+        if (m_list) m_list->setMinimumHeight(ThemeManager::scaled(compactChapters ? 200 : 160));
+    }
+
+    if (m_catalogColumnsLayout) {
+        m_catalogColumnsLayout->setDirection(compactCatalog ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        m_catalogColumnsLayout->setStretch(0, compactCatalog ? 0 : 0);
+        m_catalogColumnsLayout->setStretch(1, 1);
+        if (m_studyMaterialsPanel) {
+            m_studyMaterialsPanel->setMinimumWidth(compactCatalog ? 0 : ThemeManager::scaled(250));
+            m_studyMaterialsPanel->setMaximumWidth(compactCatalog ? unconstrained : ThemeManager::scaled(330));
+            m_studyMaterialsPanel->setMinimumHeight(compactCatalog ? ThemeManager::scaled(250) : 0);
+        }
+        if (m_catalogFilterLayout) {
+            m_catalogFilterLayout->setDirection(stackedFilters ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+            m_catalogFilterLayout->setStretch(0, stackedFilters ? 0 : 1);
+            m_catalogFilterLayout->setStretch(1, 0);
+            if (m_studyMaterialChapterFilter)
+                m_studyMaterialChapterFilter->setMaximumWidth(stackedFilters ? unconstrained : ThemeManager::scaled(260));
+        }
+    }
+    if (m_noteEditors) {
+        m_noteEditors->setOrientation(compactCatalog ? Qt::Vertical : Qt::Horizontal);
+    }
+}
 
 QString StudyHubPage::noteKey(const StudyTopic& topic) const {
     if (!topic.id.empty()) return QString::fromStdString(topic.id);
@@ -327,9 +437,12 @@ void StudyHubPage::filterStudyMaterials() {
         for (const std::string& equation : note.equations) searchable.push_back(QString::fromStdString(equation));
         if (!query.isEmpty() && !searchable.join(QLatin1Char(' ')).toCaseFolded().contains(query)) continue;
 
-        auto* item = new QListWidgetItem(QString::fromStdString(note.title));
+        const QString title = QString::fromStdString(note.title);
+        auto* item = new QListWidgetItem(title);
         item->setData(Qt::UserRole, static_cast<int>(i));
-        item->setToolTip(chapter + QString(" ") + QString::fromStdString(note.type));
+        item->setData(Qt::AccessibleTextRole, title + QStringLiteral(" — ") + chapter);
+        item->setToolTip(chapter + QStringLiteral(" · ") + QString::fromStdString(note.type));
+        item->setSizeHint(QSize(0, ThemeManager::scaled(68)));
         const int row = m_studyMaterialList->count();
         m_studyMaterialList->addItem(item);
         if (static_cast<int>(i) == previousIndex) selectedRow = row;
@@ -362,7 +475,8 @@ void StudyHubPage::showStudyMaterial(int row) {
     m_studyMaterialTitle->setText(QString::fromStdString(note.title));
 
     auto* pointsHeading = new QLabel(LanguageManager::instance().text("Key points"));
-    pointsHeading->setObjectName("sectionTitle");
+    pointsHeading->setObjectName("studyMaterialSectionHeading");
+    pointsHeading->setProperty("studyMaterialSection", "keyPoints");
     m_studyMaterialBody->addWidget(pointsHeading);
     for (const std::string& line : note.content) {
         const QString text = QString::fromStdString(line);
@@ -381,7 +495,8 @@ void StudyHubPage::showStudyMaterial(int row) {
         divider->setFrameShape(QFrame::HLine);
         m_studyMaterialBody->addWidget(divider);
         auto* equationsHeading = new QLabel(LanguageManager::instance().text("Equations"));
-        equationsHeading->setObjectName("sectionTitle");
+        equationsHeading->setObjectName("studyMaterialSectionHeading");
+        equationsHeading->setProperty("studyMaterialSection", "equations");
         m_studyMaterialBody->addWidget(equationsHeading);
         for (const std::string& source : note.equations) {
             auto* equationScroll = new QScrollArea;
@@ -480,7 +595,9 @@ void StudyHubPage::selectTopic(int row) {
     if (row < 0 || row >= int(m_topics.size())) return;
     const StudyTopic& topic = m_topics[std::size_t(row)];
 
-    m_chapter->setText(QString::fromStdString(topic.chapter).toUpper());
+    const QString chapter = QString::fromStdString(topic.chapter);
+    m_chapter->setText(chapter.toUpper());
+    if (m_constantsMeta) m_constantsMeta->setText(chapter.toUpper());
     m_title->setText(QString::fromStdString(topic.title));
     m_summary->setText(QString::fromStdString(topic.summary));
     m_rulesPanelTitle->setText(QString(" ") + QString::fromStdString(topic.title));
@@ -519,8 +636,12 @@ void StudyHubPage::selectTopic(int row) {
         const QString value = QString::fromStdString(topic.constants[std::size_t(r)].value);
         auto* nameItem = new QTableWidgetItem(name);
         auto* valueItem = new QTableWidgetItem(value);
+        nameItem->setData(Qt::AccessibleTextRole, name);
+        nameItem->setData(Qt::AccessibleDescriptionRole, QStringLiteral("Constant name"));
+        valueItem->setData(Qt::AccessibleTextRole, value);
+        valueItem->setData(Qt::AccessibleDescriptionRole, QStringLiteral("Value paired with ") + name);
         nameItem->setToolTip(name);
-        valueItem->setToolTip(value);
+        valueItem->setToolTip(QStringLiteral("%1: %2").arg(name, value));
         m_constants->setItem(r, 0, nameItem);
         m_constants->setItem(r, 1, valueItem);
         // Convert only unambiguous numbers and scientific notation with simple compound
@@ -541,7 +662,17 @@ void StudyHubPage::selectTopic(int row) {
             math->setPointSize(12);
             math->setAlignLeft(true);
             math->setAccessibleName(value);
-            math->setToolTip(value);
+            math->setAccessibleDescription(QStringLiteral("%1: %2").arg(name, value));
+            math->setToolTip(QStringLiteral("%1: %2").arg(name, value));
+            math->setBackgroundRole(QPalette::Window);
+            math->setAutoFillBackground(true);
+            const auto refreshCellSurface = [math] {
+                QPalette palette = math->palette();
+                palette.setColor(QPalette::Window, ThemeManager::instance().theme().surface);
+                math->setPalette(palette);
+            };
+            refreshCellSurface();
+            connect(&ThemeManager::instance(), &ThemeManager::themeChanged, math, refreshCellSurface);
             math->setAttribute(Qt::WA_TransparentForMouseEvents);
             math->setLatex(latex);
             m_constants->setCellWidget(r, 1, math);

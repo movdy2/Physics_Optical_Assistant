@@ -15,6 +15,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QtMath>
 #include <algorithm>
 #include <cmath>
@@ -1618,6 +1619,11 @@ void PreviewIcon::paintEvent(QPaintEvent*) {
 // ============================================================================ Thick lens
 void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
+    p.save();
+    const QPointF centre = a.center();
+    p.translate(centre + m_pan);
+    p.scale(m_zoom, m_zoom);
+    p.translate(-centre);
     ThickLensInput in = m_in;
     const TL::Result r = TL::analyse(in);
     const double axisY = a.top() + a.height() * 0.52;
@@ -1626,6 +1632,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     if (!r.valid) {
         text(p, QPointF(a.center().x(), a.center().y()), "Element not usable", t.error, 11, Qt::AlignHCenter);
         if (!r.error.empty()) text(p, QPointF(a.center().x(), a.center().y() + 18), QString::fromStdString(r.error), t.muted, 9, Qt::AlignHCenter);
+        p.restore();
         return;
     }
 
@@ -1641,12 +1648,15 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // ---- glass body: two arcs (a biconvex lens bulges outwards, a biconcave one pinches in)
     const double halfD = std::min(a.height() * 0.34, 96.0);
     QPainterPath body;
-    const auto bulge = [&](double x, double sign, double radius) {       // sign: +1 right surface, -1 left surface
-        const double k = std::clamp(std::fabs(radius) / 10.0, 0.35, 1.6);
-        const double amount = (radius > 0 ? 1.0 : -1.0) * sign * sag * k;  // convex -> away from the centre
+    const auto bulge = [&](double x, double radius) {
+        if (std::fabs(radius) > 1.0e5) return QPointF(x, 0);            // plano surface (preset uses R = ∞)
+        const double k = std::clamp(10.0 / std::fabs(radius), 0.25, 2.0);
+        // With the signed-radius convention, positive curvature shifts the upper surface right;
+        // a negative radius shifts it left. Thus a biconvex lens is thick at the axis, concave thin.
+        const double amount = (radius > 0 ? 1.0 : -1.0) * sag * k;
         return QPointF(x + amount, 0);
     };
-    const QPointF topL = bulge(v1x, -1, in.r1), topR = bulge(v2x, 1, in.r2);
+    const QPointF topL = bulge(v1x, in.r1), topR = bulge(v2x, in.r2);
     body.moveTo(topL.x(), axisY - halfD);
     body.cubicTo(topL.x() + (topR.x() - topL.x()) * 0.35, axisY - halfD - sag * 0.15,
                  topL.x() + (topR.x() - topL.x()) * 0.65, axisY - halfD - sag * 0.15, topR.x(), axisY - halfD);
@@ -1676,13 +1686,23 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const QPointF entryL(v1x - 30, axisY - h * sc), entryR(v1x - 30, axisY + h * sc);
     const double paraxialX = v2x + r.backFocal * sc;
     const double marginalX = v2x + r.marginalFocus * sc;
+    const double rayEndX = a.right() - 24;
     for (const QPointF& e : {entryL, entryR}) {
-        ray(p, QPointF(24, e.y()), e, t.amber, 1.5);
-        ray(p, e, QPointF(marginalX, axisY), t.amber, 1.3);
+        ray(p, QPointF(24, e.y()), e, t.amber, 1.5);                     // incident parallel ray
+        const QPointF afterLens(v2x, e.y());
+        if (r.converging) {
+            ray(p, afterLens, QPointF(marginalX, axisY), t.amber, 1.3);
+        } else {
+            const double slope = (e.y() - axisY) / (e.x() - paraxialX); // diverging ray; F′ is virtual
+            const QPointF end(rayEndX, afterLens.y() + slope * (rayEndX - afterLens.x()));
+            p.setPen(QPen(t.dim, 1.0, Qt::DashLine));
+            p.drawLine(QPointF(paraxialX, axisY), afterLens);             // dashed backward extension to virtual F′
+            ray(p, afterLens, end, t.amber, 1.3);
+        }
     }
     p.setPen(QPen(t.sage, 1.2, Qt::DashLine));
     p.drawLine(QPointF(paraxialX, axisY - 26), QPointF(paraxialX, axisY + 26));
-    if (std::fabs(marginalX - paraxialX) > 1.5) {                       // the aberration is visible
+    if (r.converging && std::fabs(marginalX - paraxialX) > 1.5) {       // the aberration is visible for a real focus
         p.setPen(QPen(t.error, 1.2, Qt::DashLine));
         p.drawLine(QPointF(marginalX, axisY - 16), QPointF(marginalX, axisY + 16));
         text(p, QPointF((paraxialX + marginalX) / 2, axisY - 34), "ΔSA", t.error, 9, Qt::AlignHCenter);
@@ -1691,9 +1711,67 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // ---- the labels of the design
     text(p, QPointF(20, a.top() + 18), "THICK LENS · PRINCIPAL PLANES", t.amber, 10);
     text(p, QPointF(a.right() - 20, a.top() + 18), QString::fromStdString(r.element).toUpper(), t.amber, 10, Qt::AlignRight);
-    text(p, QPointF(20, a.bottom() - 34), QString(" ") + num(r.focalLength) + QString(" ") + num(r.backFocal) + " cm", t.muted, 10);
-    text(p, QPointF(20, a.bottom() - 18), QString(" ") + num(in.thickness) + QString(" ") + num(in.diameter) + QString(" ") + QString::fromStdString(r.saClass), t.muted, 10);
+    text(p, QPointF(a.center().x(), a.top() + 34), "H₁ offset from V₁ · H₂ offset from V₂ · axial distances in cm · lens body not to scale", t.muted, 8, Qt::AlignHCenter);
+    text(p, QPointF(20, a.bottom() - 34), QString("f = ") + num(r.focalLength) + " cm · BFL from V₂ = " + num(r.backFocal) + " cm", t.muted, 10);
+    text(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness) + " cm · D = " + num(in.diameter) + " cm · " + QString::fromStdString(r.saClass), t.muted, 10);
     text(p, QPointF(a.right() - 20, a.bottom() - 18), QString("marginal (h = ") + num(h, 2) + " cm) vs paraxial focus", t.dim, 9, Qt::AlignRight);
+    p.restore();
+}
+
+void ThickLensCanvas::wheelEvent(QWheelEvent* event) {
+    const double factor = event->angleDelta().y() >= 0 ? 1.15 : 1.0 / 1.15;
+    const double nextZoom = std::clamp(m_zoom * factor, 0.65, 3.0);
+    const double ratio = nextZoom / m_zoom;
+    const QPointF centre = rect().center();
+    const QPointF cursor = event->position();
+    m_pan = cursor - centre - ratio * (cursor - centre - m_pan);
+    m_zoom = nextZoom;
+    update();
+    event->accept();
+}
+
+void ThickLensCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        m_panning = true;
+        m_lastPanPoint = event->pos();
+        setCursor(Qt::ClosedHandCursor);
+        event->accept();
+        return;
+    }
+    GridCanvas::mousePressEvent(event);
+}
+
+void ThickLensCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_panning) {
+        m_pan += event->pos() - m_lastPanPoint;
+        m_lastPanPoint = event->pos();
+        update();
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseMoveEvent(event);
+}
+
+void ThickLensCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_panning) {
+        m_panning = false;
+        unsetCursor();
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseReleaseEvent(event);
+}
+
+void ThickLensCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        m_zoom = 1.0;
+        m_pan = {};
+        unsetCursor();
+        update();
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseDoubleClickEvent(event);
 }
 
 } // namespace phy104
