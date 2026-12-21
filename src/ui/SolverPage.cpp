@@ -56,7 +56,6 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     form.setupUi(solverFormHost);
     content()->addWidget(solverFormHost, 1);
 
-    form.formulaBrowserPanel->setObjectName("card");
     form.browserTitle->setObjectName("sectionTitle");
     form.formulaPageSizeLabel->setObjectName("muted");
     form.formulaPageLabel->setObjectName("muted");
@@ -84,9 +83,6 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_list->setMouseTracking(true);
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_list->setFrameShape(QFrame::NoFrame);
-    m_list->setStyleSheet(
-        "QListWidget { background: transparent; border: none; } "
-        "QListWidget::item { border: none; }");
     m_emptyState->setObjectName("hint");
     m_emptyState->setAlignment(Qt::AlignCenter);
     m_emptyState->setWordWrap(true);
@@ -111,9 +107,11 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     form.formulaLatexLayout->addWidget(m_formulaLatex);
 
     m_form->setObjectName("solverFields");
-    m_form->setContentsMargins(0, 0, 0, 0);
-    m_form->setHorizontalSpacing(12);
-    m_form->setVerticalSpacing(12);
+    m_form->setContentsMargins(
+        0, 0,
+        0, 0);
+    m_form->setHorizontalSpacing(ThemeManager::space(UiSpace::Section));
+    m_form->setVerticalSpacing(ThemeManager::space(UiSpace::Section));
     m_form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
     m_status->setWordWrap(true);
@@ -337,8 +335,10 @@ void SolverPage::showFormula(const Formula& formula) {
         if (selectableUnit) {
             auto* container = new QWidget;
             auto* row = new QHBoxLayout(container);
-            row->setContentsMargins(0, 0, 0, 0);
-            row->setSpacing(8);
+            row->setContentsMargins(
+                0, 0,
+                0, 0);
+            row->setSpacing(ThemeManager::space(UiSpace::Standard));
             row->addWidget(edit, 1);
 
             auto* selector = new QComboBox(container);

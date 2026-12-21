@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QSet>
+#include <QStyle>
 #include <QSlider>
 #include <QSizePolicy>
 #include <QStringList>
@@ -256,10 +257,16 @@ void ExperimentBase::addResultsPanel(QVBoxLayout* column, Panel* results) {
     // notices and captions in this body, so the column reads as one continuous card instead of
     // detached cards above a dark stretch at the bottom.
     results->setProperty("experimentResultsPanel", true);
+    results->setTitle(QStringLiteral("Results"));
+    if (results->style()) {
+        results->style()->unpolish(results);
+        results->style()->polish(results);
+    }
     results->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    results->body()->setContentsMargins(ThemeManager::scaled(12), ThemeManager::scaled(8),
-                                        ThemeManager::scaled(12), ThemeManager::scaled(12));
-    results->body()->setSpacing(ThemeManager::scaled(8));
+    results->body()->setContentsMargins(
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Standard),
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Section));
+    results->body()->setSpacing(ThemeManager::space(UiSpace::Standard));
     column->addWidget(results, 1);
 }
 
@@ -315,6 +322,8 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     auto* actionsWidget = new QWidget;
     Ui::ExperimentActions form;
     form.setupUi(actionsWidget);
+    form.experimentActionsLayout->setSpacing(ThemeManager::space(UiSpace::Tight));
+    form.primaryActionRowLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
     m_calc = form.calculateButton;
     m_calc->setObjectName("primary");
     m_calc->setAccessibleName("Calculate and simulate experiment");
@@ -348,7 +357,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
 
     QVBoxLayout* actions = footer ? footer : fields;
     if (!footer) {
-        fields->addSpacing(2);
+        fields->addSpacing(ThemeManager::space(UiSpace::Micro));
         form.experimentActionsLayout->setSpacing(fields->spacing());
     }
     actions->addWidget(actionsWidget);

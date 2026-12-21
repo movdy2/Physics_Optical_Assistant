@@ -15,9 +15,9 @@
 #include <QListWidgetItem>
 #include <QPalette>
 #include <QPushButton>
+#include <QShowEvent>
 #include <QSize>
 #include <QSizePolicy>
-#include <QShowEvent>
 #include <QSplitter>
 
 namespace phy104 {
@@ -74,6 +74,9 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     m_historyClear->setObjectName("calcHistoryClear");
     ui.historyHint->setObjectName("calcHint");
 
+    // QLineEdit paints its placeholder from this widget's own palette, and the application
+    // palette's PlaceholderText role does not reach this input once the page is polished;
+    // set the theme's contrast-checked role explicitly (and again on every show/theme change).
     refreshInputPlaceholderPalette();
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged,
             this, &MathSolverPage::refreshInputPlaceholderPalette);
@@ -134,7 +137,7 @@ void MathSolverPage::refreshInputPlaceholderPalette() {
     if (!m_input) return;
     QPalette palette = m_input->palette();
     const Theme& theme = ThemeManager::instance().theme();
-    palette.setColor(QPalette::PlaceholderText, theme.placeholder);
+    palette.setColor(QPalette::PlaceholderText, theme.placeholderText);
     m_input->setPalette(palette);
 }
 
