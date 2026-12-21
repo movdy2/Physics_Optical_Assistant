@@ -131,29 +131,29 @@ Theme loadThemeData(const QString& id, QString* error = nullptr) {
     }
 
     // Every source colour is assigned before this point. The status bar draws error text on errorBg
-    // composited over a card and a field error can land on the bare page, so errorText has to clear the
-    // tightest of the three surfaces; the rest each have a single fixed backdrop.
+    // composited over a card and field errors/Markdown warning headings can land on an input as well as
+    // the page, so errorText has to clear every surface where those small-text roles are used.
     const QColor tintOnCard = [&] {
         const double a = t.errorBg.alphaF();
         const auto blend = [a](int top, int bottom) { return int(std::lround(top * a + bottom * (1.0 - a))); };
         return QColor(blend(t.errorBg.red(), t.card.red()), blend(t.errorBg.green(), t.card.green()),
                       blend(t.errorBg.blue(), t.card.blue()));
     }();
-    t.errorText = readableOn(t.error, {tintOnCard, t.card, t.bg}, 4.5);
+    t.errorText = readableOn(t.error, {tintOnCard, t.card, t.bg, t.input}, 4.5);
     t.canvasText = readableOn(t.muted, {t.canvas}, 4.5);
     t.canvasTick = readableOn(t.dim, {t.canvas}, 4.5);
     t.canvasAmber = readableOn(t.amber, {t.canvas}, 3.0);
     t.canvasSage = readableOn(t.sage, {t.canvas}, 3.0);
     t.pageDim = readableOn(t.dim, {t.bg, t.sidebar}, 3.0);   // the sidebar paints disabled and caption text
-    // Accent colours carry text in several places (card values, hover labels, the Equation Lab
-    // status), so they need the text floor on both surfaces they can land on, not just a stroke.
-    t.amberText = readableOn(t.accentAmber, {t.card, t.bg}, 4.5);
-    t.amberTextHover = readableOn(t.accentAmberHover, {t.card, t.bg}, 4.5);
-    t.limeText = readableOn(t.lime, {t.card, t.bg}, 4.5);
+    // Accent colours carry text in card values, hover labels, Equation Lab status and Markdown syntax;
+    // include the editor input surface along with the page/card surfaces for those semantic inks.
+    t.amberText = readableOn(t.accentAmber, {t.card, t.bg, t.input}, 4.5);
+    t.amberTextHover = readableOn(t.accentAmberHover, {t.card, t.bg, t.input}, 4.5);
+    t.limeText = readableOn(t.lime, {t.card, t.bg, t.input}, 4.5);
     t.yellowText = readableOn(t.yellow, {t.card, t.bg}, 4.5);
-    t.aquaText = readableOn(t.aqua, {t.card, t.bg}, 4.5);
-    t.mutedText = readableOn(t.muted, {t.bg, t.card, t.sidebar, t.surface}, 4.5);
-    t.primaryText = readableOn(t.accentPrimary, {t.bg, t.card}, 4.5);
+    t.aquaText = readableOn(t.aqua, {t.card, t.bg, t.input}, 4.5);
+    t.mutedText = readableOn(t.muted, {t.bg, t.card, t.sidebar, t.surface, t.input}, 4.5);
+    t.primaryText = readableOn(t.accentPrimary, {t.bg, t.card, t.input}, 4.5);
     t.okDotText = readableOn(t.okDot, {t.card, t.bg}, 4.5);
     t.badDotText = readableOn(t.badDot, {t.card, t.bg}, 4.5);
     t.placeholderText = readableOn(t.placeholder, {t.input, t.card, t.bg}, 4.5);

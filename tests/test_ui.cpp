@@ -1,7 +1,7 @@
 // UI-level checks that need Qt Widgets/Svg but no visible window (run with the offscreen platform):
 //   * every LaTeX string in the content database is understood by our renderer
 //   * every SVG diagram has only known colour tokens and renders with Qt in both themes
-//   * Gruvbox dark/light palettes and application fonts are valid
+//   * every independent theme palette, semantic contrast role and application font is valid
 #include "Components.h"
 #include "Icons.h"
 #include "MarkdownHighlighter.h"
@@ -261,6 +261,19 @@ int main(int argc, char** argv) {
         QList<BundledTheme> palettesForContrast = bundled;
         palettesForContrast.append(NourElAin::palettes());
         check(NourElAin::palettes().size() == 2, "both hidden Nour El Ain variants are defined in NourElAin.cpp");
+        QSet<QString> completePaletteSignatures;
+        for (const BundledTheme& palette : palettesForContrast) {
+            QStringList entries;
+            for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
+                entries << it.key() + QLatin1Char('=') + it.value();
+            std::sort(entries.begin(), entries.end());
+            check(palette.colors.size() == 41,
+                  QString("%1 owns all 41 required palette roles").arg(palette.id));
+            const QString signature = entries.join(QLatin1Char('|'));
+            check(!completePaletteSignatures.contains(signature),
+                  QString("%1 has an independent palette, not a copy of another theme").arg(palette.id));
+            completePaletteSignatures.insert(signature);
+        }
         // Variant naming, as documented in docs/THEMES.md: <family>-<variant>, where the variant is the
         // one a family publishes. Catppuccin names its flavours rather than its lightness, and the
         // magenta Neon Cyber palette is a second dark variant rather than a light counterpart.
@@ -281,7 +294,7 @@ int main(int argc, char** argv) {
                                      palette.id == QLatin1String("solarized-light");
             check(isSolarized ? loaded.text != colour("text") : loaded.text == colour("text"),
                   QString("%1: only Solarized body text is adjusted").arg(palette.id));
-            for (const char* surfaceKey : {"bg", "card"}) {
+            for (const char* surfaceKey : {"bg", "card", "input"}) {
                 const QColor surface = colour(surfaceKey);
                 check(surface.isValid(), QString("%1: surface %2 is a valid colour").arg(palette.id, QString::fromLatin1(surfaceKey)));
                 for (const QColor& ink : {loaded.text, loaded.mutedText}) {
@@ -352,15 +365,21 @@ int main(int argc, char** argv) {
             {"secondary text", "mutedText", "card", 4.5},
             {"secondary text", "mutedText", "sidebar", 4.5},
             {"secondary text", "mutedText", "surface", 4.5},
-            // Accent text: values on cards, hover labels, success, the formula list, links.
+            {"secondary text", "mutedText", "input", 4.5},
+            // Accent text: values on cards, hover labels, success, the formula list, links and Markdown syntax.
             {"card values", "amberText", "card", 4.5},
             {"card values", "amberText", "bg", 4.5},
+            {"Markdown chapter text", "amberText", "input", 4.5},
             {"hover labels", "amberTextHover", "card", 4.5},
+            {"Markdown chapter hover text", "amberTextHover", "input", 4.5},
             {"success text", "limeText", "card", 4.5},
+            {"Markdown section text", "limeText", "input", 4.5},
             {"formula list names", "yellowText", "card", 4.5},
             {"formula list metadata", "aquaText", "card", 4.5},
+            {"Markdown formulas", "aquaText", "input", 4.5},
             {"links", "primaryText", "card", 4.5},
             {"links", "primaryText", "bg", 4.5},
+            {"Markdown title text", "primaryText", "input", 4.5},
             {"field placeholders", "placeholderText", "input", 4.5},
             {"field placeholders", "placeholderText", "card", 4.5},
             // Glyphs: the run-status dots and the error line.
@@ -368,6 +387,7 @@ int main(int argc, char** argv) {
             {"status dots", "badDotText", "card", 4.5},
             {"error text", "errorText", "card", 4.5},
             {"error text", "errorText", "bg", 4.5},
+            {"Markdown warning headings", "errorText", "input", 4.5},
             // Charts and diagrams.
             {"chart labels", "canvasText", "canvas", 4.5},
             {"chart tick labels", "canvasTick", "canvas", 4.5},
@@ -593,62 +613,62 @@ int main(int argc, char** argv) {
         }
     }
 
-    // ---- Markdown highlighter: the specified colours, weights and sizes ----
+    // ---- Markdown highlighter follows the complete active theme palette ----
     {
-        const MarkdownPalette pal = MarkdownPalette::darkSet();
+        const Theme current = ThemeManager::instance().theme();
+        const MarkdownPalette pal = MarkdownPalette::forCurrentTheme();
+        check(pal.h1 == current.primaryText && pal.h2 == current.amberText && pal.h3 == current.limeText &&
+                  pal.h4 == current.errorText && pal.math == current.aquaText && pal.bullet == current.text &&
+                  pal.quote == current.mutedText && pal.dim == current.mutedText,
+              "Markdown syntax roles come from the active theme, not a Gruvbox light/dark preset");
         auto first = [&](const QString& line, int state = 0, int* out = nullptr) {
             int s = 0;
-            const auto r = GruvboxMarkdownHighlighter::analyze(line, state, out ? out : &s, pal);
+            const auto r = MarkdownHighlighter::analyze(line, state, out ? out : &s, pal);
             return r;
         };
-        struct H { const char* text; const char* color; double pt; };
-        for (const H& h : {H{"# Primary title", "#d79921", 18}, H{"## Chapter", "#e78a4e", 14}, H{"### Snell's law", "#a9b665", 12}, H{"#### Exam warning", "#ea696c", 11}}) {
+        struct H { const char* text; QColor color; double pt; };
+        for (const H& h : {H{"# Primary title", pal.h1, 18}, H{"## Chapter", pal.h2, 14},
+                           H{"### Snell's law", pal.h3, 12}, H{"#### Exam warning", pal.h4, 11}}) {
             const auto r = first(h.text);
             check(r.size() == 1 && r[0].start == 0 && r[0].length == QString(h.text).size(), QString("heading covers the line: ") + h.text);
             if (r.size() == 1) {
-                check(r[0].format.foreground().color() == QColor(h.color), QString("heading colour ") + h.color);
+                check(r[0].format.foreground().color() == h.color, QString("heading colour follows its theme role: ") + h.text);
                 check(r[0].format.fontWeight() == QFont::Bold, QString("heading bold: ") + h.text);
                 check(std::fabs(r[0].format.fontPointSize() - h.pt) < 1e-9, QString("heading size %1 pt").arg(h.pt));
             }
         }
-        check(GruvboxMarkdownHighlighter::headingLevel("##### deep") == 4 && GruvboxMarkdownHighlighter::headingLevel("#nospace") == 0 &&
-              GruvboxMarkdownHighlighter::headingLevel("plain # text") == 0, "heading levels");
+        check(MarkdownHighlighter::headingLevel("##### deep") == 4 && MarkdownHighlighter::headingLevel("#nospace") == 0 &&
+              MarkdownHighlighter::headingLevel("plain # text") == 0, "heading levels");
 
-        auto mathColor = [&](const QString& line) {                       // text covered by an aqua monospace range
+        auto mathColor = [&](const QString& line) {
             auto ranges = first(line);
             std::sort(ranges.begin(), ranges.end(), [](const auto& a, const auto& b) { return a.start < b.start; });
             QStringList found;
             for (const auto& r : std::as_const(ranges))
-                if (r.format.foreground().color() == QColor(0xb8, 0xbb, 0x26) && r.format.fontFamilies().toStringList().contains("JetBrains Mono"))
+                if (r.format.foreground().color() == pal.math &&
+                    r.format.fontFamilies().toStringList().contains("JetBrains Mono"))
                     found << line.mid(r.start, r.length);
             return found;
         };
         const QStringList inlineMath = mathColor("The law $n₁ sin θ₁ = n₂ sin θ₂$ holds");
-        check(inlineMath.contains("$n₁ sin θ₁ = n₂ sin θ₂$"), "inline math span is highlighted");
+        check(inlineMath.contains("$n₁ sin θ₁ = n₂ sin θ₂$"), "inline math span is highlighted in the active theme's formula colour");
         const QStringList displayMath = mathColor("Result: $$\\frac{1}{f}$$");
         check(displayMath.contains("$$\\frac{1}{f}$$"), "display math span is highlighted");
 
-        const MarkdownPalette light = MarkdownPalette::lightSet();
-        const auto luminance = [](const QColor& color) {
-            const auto channel = [](double value) {
-                value /= 255.0;
-                return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
-            };
-            return 0.2126 * channel(color.red()) + 0.7152 * channel(color.green()) + 0.0722 * channel(color.blue());
-        };
-        const auto contrast = [&](const QColor& a, const QColor& b) {
-            const double hi = std::max(luminance(a), luminance(b));
-            const double lo = std::min(luminance(a), luminance(b));
-            return (hi + 0.05) / (lo + 0.05);
-        };
-        const QColor surfaces[] = {QColor("#f9f5d7"), QColor("#fbf1c7"), QColor("#f2e5bc")};
+        ThemeManager::instance().apply(app, QStringLiteral("nord-light"));
+        const Theme lightTheme = ThemeManager::instance().theme();
+        const MarkdownPalette light = MarkdownPalette::forCurrentTheme();
+        const QColor surfaces[] = {lightTheme.input, lightTheme.card, lightTheme.bg};
         const QColor lightText[] = {light.h1, light.h2, light.h3, light.h4, light.math,
-                                    light.bullet, light.quote, light.dim, light.text};
+                                    light.bullet, light.quote, light.text};
         for (const QColor& foreground : lightText)
             for (const QColor& background : surfaces)
-                check(contrast(foreground, background) >= 4.5,
+                check(contrastRatio(foreground, background) >= 4.5,
                       QString("light Markdown foreground %1 meets 4.5:1 on %2")
                           .arg(foreground.name(), background.name()));
+        check(contrastRatio(light.dim, lightTheme.input) >= 4.5,
+              "Markdown rule/secondary ink remains readable on a light editor surface");
+        ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
     }
 
     // ---- inverse-function notation ----

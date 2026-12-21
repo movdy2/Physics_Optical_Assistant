@@ -6,8 +6,8 @@
 
 namespace phy104 {
 
-/// Colours of the Markdown editor. The dark set is the specification of the study workspace;
-/// the light set keeps the same roles with darker shades so the text stays readable on a light page.
+/// Markdown syntax roles drawn from the active theme's semantic text colours. Palette values are
+/// selected from Theme rather than switching between a hard-coded dark and light colour set.
 struct MarkdownPalette {
     QColor h1, h2, h3, h4;      // title, chapter, section / formula name, exam warning
     QColor math;                // inline formulas
@@ -15,21 +15,19 @@ struct MarkdownPalette {
     QColor quote, dim, text;
     bool dark = true;
 
-    static MarkdownPalette darkSet();     // #d79921 #e78a4e #a9b665 #ea696c / #b8bb26 / #ebdbb2
-    static MarkdownPalette lightSet();
     static MarkdownPalette forCurrentTheme();
 };
 
-/// Gruvbox Markdown highlighter:
-///   # H1   yellow  bold 18 pt        ## H2   orange bold 14 pt
-///   ### H3 green   bold 12 pt        #### H4 red    bold 11 pt   (exam warning / note)
+/// Theme-aware Markdown syntax highlighter:
+///   # H1 primary text 18 pt          ## H2 amber text 14 pt
+///   ### H3 success text 12 pt        #### H4 error text 11 pt
 ///   formulas  $x$  $$x$$  \(x\)  `x`  and (parenthesised maths)  -> aqua, JetBrains Mono
-///   bullets   - * + and 1.           -> light grey
+///   formulas use aqua text; bullets use body text; quotes and rules use secondary text
 /// It also marks **bold**, *italic*, > quotes, --- rules and ``` code fences.
-class GruvboxMarkdownHighlighter : public QSyntaxHighlighter {
+class MarkdownHighlighter : public QSyntaxHighlighter {
     Q_OBJECT
 public:
-    explicit GruvboxMarkdownHighlighter(QTextDocument* document);
+    explicit MarkdownHighlighter(QTextDocument* document);
 
     void setPalette(const MarkdownPalette& palette);
     const MarkdownPalette& palette() const { return m_palette; }
