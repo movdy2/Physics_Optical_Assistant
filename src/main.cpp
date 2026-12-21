@@ -41,7 +41,11 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     // is what lets two runs be compared pixel for pixel.
     auto stabilise = [&] {
         window.clearTransientMessage();
-        app.processEvents();
+        // Several widgets defer their real layout work to a zero timer (RegisterView's wrapped-label
+        // heights, the dashboard comparison refresh). One processEvents() can photograph the layout
+        // before that deferred pass lands, which made state_tir differ between two identical renders:
+        // settle through a few event turns so the capture is the finished layout either way.
+        for (int i = 0; i < 5; ++i) app.processEvents();
     };
     auto grab = [&](const QString& name) { stabilise(); window.grab().save(folder + "/" + name + ".png"); };
     window.setCurrentPage(0);
@@ -112,7 +116,9 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     for (auto [name, page] : {std::pair<const char*, QWidget*>{"new_polarization", application.polarization}, {"new_single_slit", application.singleSlit}, {"new_grating", application.grating},
                                 {"new_thin_film", application.thinFilm}, {"new_michelson", application.michelson}, {"new_newton", application.newton}, {"new_equation_lab", application.equationLab}}) {
         window.setCurrentPage(window.indexOf(page));
-        if (page == application.equationLab) application.equationLab->findChild<QToolButton*>("fmtAccent")->click();
+        if (page == application.equationLab) {
+            if (auto* keyboardToggle = application.equationLab->findChild<QToolButton*>("fmtAccent")) keyboardToggle->click();
+        }
         grab(name);
     }
     // The Arabic review needs more than the dashboard and one experiment: the text a page assembles
