@@ -1,6 +1,7 @@
 #include "RecentExportPanel.h"
 
 #include "LanguageManager.h"
+#include "ThemeManager.h"
 
 #include <QDesktopServices>
 #include <QFileInfo>
@@ -39,7 +40,7 @@ RecentExportPanel::RecentExportPanel(QWidget* parent)
     m_openFolder->setObjectName("secondary");
     m_openFolder->setEnabled(false);
 
-    body()->setSpacing(6);
+    body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     body()->addWidget(m_file);
     body()->addWidget(m_meta);
     body()->addWidget(m_location);

@@ -392,7 +392,19 @@ private slots:
                 foundControls = true;
                 QVERIFY2(panel->property("experimentControlsPanel").toBool(),
                          qPrintable(page->experimentName() + QStringLiteral(" bypasses the shared controls-panel setup")));
-                QCOMPARE(panel->body()->spacing(), 8);
+                QCOMPARE(panel->objectName(), QStringLiteral("panel"));
+                QCOMPARE(panel->body()->spacing(), ThemeManager::space(UiSpace::Comfortable));
+                QScrollArea* scroll = nullptr;
+                for (QScrollArea* candidate : panel->findChildren<QScrollArea*>())
+                    if (candidate->property("experimentControlsScroll").toBool()) scroll = candidate;
+                auto* footer = panel->findChild<QFrame*>(QStringLiteral("experimentActionFooter"));
+                QVERIFY2(scroll && footer, qPrintable(page->experimentName() + QStringLiteral(" has no shared controls scroll/footer")));
+                QVERIFY(!scroll->widget()->isAncestorOf(footer));
+                bool hasCalculate = false;
+                for (QPushButton* button : footer->findChildren<QPushButton*>())
+                    hasCalculate |= button->property("controlId").toString() == QStringLiteral("calculate");
+                QVERIFY(hasCalculate);
+                QVERIFY(footer->findChild<QPushButton*>(QStringLiteral("sendToNotes")));
             }
             QVERIFY2(foundControls, qPrintable(page->experimentName() + QStringLiteral(" has no Experiment controls panel")));
 
@@ -400,7 +412,7 @@ private slots:
                 QVERIFY2(tabs->property("segmentedControl").toBool(),
                          qPrintable(page->experimentName() + QStringLiteral(" has an unsegmented mode selector")));
                 QVERIFY(tabs->layout());
-                QCOMPARE(tabs->layout()->spacing(), 2);
+                QCOMPARE(tabs->layout()->spacing(), ThemeManager::space(UiSpace::Micro));
             }
             for (QCheckBox* option : page->findChildren<QCheckBox*>())
                 QVERIFY2(option->property("compactOption").toBool(),
@@ -666,12 +678,12 @@ private slots:
         QVERIFY(details->isHidden());
 
         goTo(m_app->michelson);
-        auto* nativeToggle = m_app->michelson->findChild<QToolButton*>("resultDetailsToggle");
-        auto* nativeDetails = m_app->michelson->findChild<QLabel*>("resultCardDetails");
-        QVERIFY(nativeToggle && nativeDetails);
-        QVERIFY(!nativeToggle->isChecked() && nativeDetails->isHidden());
-        click(nativeToggle);
-        QVERIFY(nativeDetails->isVisibleTo(m_app->michelson));
+        auto* sharedToggle = m_app->michelson->findChild<QToolButton*>("resultDetailsToggle");
+        auto* sharedDetails = m_app->michelson->findChild<QWidget*>("resultDetails");
+        QVERIFY(sharedToggle && sharedDetails);
+        QVERIFY(!sharedToggle->isChecked() && sharedDetails->isHidden());
+        click(sharedToggle);
+        QVERIFY(sharedDetails->isVisibleTo(m_app->michelson));
     }
 
     void experimentResultsPanelsUseTheFullHeightSharedTemplate() {
@@ -681,18 +693,37 @@ private slots:
 
         for (ExperimentBase* page : pages) {
             goTo(page);
+            Panel* controls = nullptr;
             Panel* results = nullptr;
             for (Panel* panel : page->findChildren<Panel*>()) {
+                if (panel->property("experimentControlsPanel").toBool()) controls = panel;
                 if (panel->property("experimentResultsPanel").toBool()) {
                     QVERIFY2(!results, qPrintable(QStringLiteral("multiple Results surfaces: %1").arg(page->experimentName())));
                     results = panel;
                 }
             }
             QVERIFY2(results, qPrintable(QStringLiteral("missing shared Results surface: %1").arg(page->experimentName())));
+            QVERIFY2(controls, qPrintable(QStringLiteral("missing shared Controls surface: %1").arg(page->experimentName())));
             QVERIFY(results->isVisibleTo(page));
+            QVERIFY(controls->isVisibleTo(page));
+            auto* resultTitle = results->findChild<QLabel*>(QStringLiteral("panelTitle"));
+            QVERIFY(resultTitle);
+            QCOMPARE(resultTitle->text(), QStringLiteral("Results"));
+            QCOMPARE(results->objectName(), QStringLiteral("panel"));
+            QCOMPARE(controls->objectName(), QStringLiteral("panel"));
             QCOMPARE(results->sizePolicy().verticalPolicy(), QSizePolicy::Expanding);
-            QVERIFY(!results->findChildren<RegisterView*>().isEmpty() || !results->findChildren<ResultCard*>().isEmpty());
+            QVERIFY(!results->findChildren<RegisterView*>().isEmpty());
+            QVERIFY(results->findChildren<ResultCard*>().isEmpty());
             QVERIFY(!results->findChildren<NoticeCard*>().isEmpty());
+
+            const QRect controlsRect(controls->mapTo(page, QPoint(0, 0)), controls->size());
+            const QRect sharedResultsRect(results->mapTo(page, QPoint(0, 0)), results->size());
+            if (QGuiApplication::layoutDirection() == Qt::RightToLeft)
+                QVERIFY2(sharedResultsRect.right() < controlsRect.left(),
+                         qPrintable(QStringLiteral("Results and Controls order differs in RTL: %1").arg(page->experimentName())));
+            else
+                QVERIFY2(controlsRect.right() < sharedResultsRect.left(),
+                         qPrintable(QStringLiteral("Results and Controls order differs in LTR: %1").arg(page->experimentName())));
 
             QWidget* column = results->parentWidget();
             QVERIFY(column);
@@ -3322,15 +3353,19 @@ private slots:
                  qPrintable(QStringLiteral("thin-film reflection after switching back: ") + bigValue(m_app->thinFilm)));
         QVERIFY(allLabelTexts(m_app->thinFilm).contains("Film layers / two reflected rays"));
 
-        // --- Michelson: results left, schematic/graph center, controls right; compact tabs keep their roles
+        // --- Michelson uses the same Controls / Diagram / Results order as every experiment.
         win().resize(1280, 720);
         goTo(m_app->michelson);
-        auto* controlsPanel = m_app->michelson->findChild<Panel*>(QStringLiteral("experimentControlsPanel"));
-        auto* resultPanel = m_app->michelson->findChild<Panel*>(QStringLiteral("modelResultsPanel"));
+        Panel* controlsPanel = nullptr;
+        Panel* resultPanel = nullptr;
+        for (Panel* panel : m_app->michelson->findChildren<Panel*>()) {
+            if (panel->property("experimentControlsPanel").toBool()) controlsPanel = panel;
+            if (panel->property("experimentResultsPanel").toBool()) resultPanel = panel;
+        }
         QVERIFY(controlsPanel && resultPanel);
         QTRY_VERIFY_WITH_TIMEOUT(controlsPanel->isVisibleTo(&win()) && resultPanel->isVisibleTo(&win()), 1000);
-        QVERIFY(resultPanel->mapTo(m_app->michelson, QPoint(0, 0)).x()
-                < controlsPanel->mapTo(m_app->michelson, QPoint(0, 0)).x());
+        QVERIFY(controlsPanel->mapTo(m_app->michelson, QPoint(0, 0)).x()
+                < resultPanel->mapTo(m_app->michelson, QPoint(0, 0)).x());
         auto* responsiveTabs = m_app->michelson->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
         QVERIFY(responsiveTabs);
         QVERIFY(!responsiveTabs->isVisibleTo(&win()));  // 1280 px window retains the three-column layout
@@ -3812,6 +3847,7 @@ private slots:
             return QRect(widget->mapTo(&win(), QPoint(0, 0)), widget->size());
         };
         QApplication::processEvents();
+        QCOMPARE(sidebar->property("separatorEdge").toString(), QStringLiteral("right"));
         const QRect ltrSidebar = boundsInWindow(sidebar);
         const QRect ltrContent = boundsInWindow(content);
         QVERIFY2(ltrSidebar.right() < ltrContent.left(), "English layout should place the sidebar to the left of the page");
@@ -3835,14 +3871,14 @@ private slots:
         };
         goTo(m_app->refraction);
         auto* controls = panelWithTitle(m_app->refraction, QStringLiteral("Experiment controls"));
-        auto* results = panelWithTitle(m_app->refraction, QStringLiteral("Results / Snell's law"));
+        auto* results = panelWithTitle(m_app->refraction, QStringLiteral("Results"));
         QVERIFY(controls && results);
         QVERIFY2(boundsInWindow(controls).right() < boundsInWindow(results).left(),
                  "English experiment columns should place controls before results");
 
         toggleLanguage();
         QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(), Qt::RightToLeft, 1500);
-        QApplication::processEvents();
+        QTRY_COMPARE_WITH_TIMEOUT(sidebar->property("separatorEdge").toString(), QStringLiteral("left"), 1500);
         QCOMPARE(win().layoutDirection(), Qt::RightToLeft);
         const QRect rtlSidebar = boundsInWindow(sidebar);
         const QRect rtlContent = boundsInWindow(content);
@@ -3860,6 +3896,7 @@ private slots:
         if (activityWasHidden) dashboardActivity->hide();
         chooseLanguage(UiLanguage::English);
         QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(), Qt::LeftToRight, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(sidebar->property("separatorEdge").toString(), QStringLiteral("right"), 1500);
     }
 
     /// Section 6 asks for the layout to be checked at the common window sizes in both directions.
@@ -4038,7 +4075,7 @@ private slots:
         QCOMPARE(workspace()->markdown(), notes);                                  // the notes page reloaded the appended text
     }
 
-    void allElevenExperimentsShareLayoutAndSendToNotes() {
+    void allTwelveExperimentsShareLayoutAndSendToNotes() {
         const std::vector<std::pair<QWidget*, QString>> experiments{
             {m_app->refraction, "Refraction & TIR"}, {m_app->lenses, "Lenses & Mirrors"},
             {m_app->prisms, "Prisms"}, {m_app->wave, "Wave Interference"},
@@ -4158,7 +4195,7 @@ private slots:
         auto* source = m_app->equationLab->source();
         auto* position = m_app->equationLab->findChild<QLabel*>(QStringLiteral("equationSourcePosition"));
         QLabel* diagnostic = nullptr;
-        for (QLabel* label : m_app->equationLab->findChildren<QLabel*>(QStringLiteral("hint")))
+        for (QLabel* label : m_app->equationLab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
             if (label->property("hasDiagnosticError").isValid()) diagnostic = label;
         QVERIFY(source && position && diagnostic);
         QVERIFY(source->isVisibleTo(m_app->equationLab));
@@ -4931,7 +4968,8 @@ private slots:
         QCOMPARE(constants->item(0, 0)->toolTip(), constants->item(0, 0)->text());
         auto* numericConstant = qobject_cast<LatexWidget*>(constants->cellWidget(1, 1));
         QVERIFY2(numericConstant, "numeric constants should use the formula renderer");
-        QVERIFY(numericConstant->autoFillBackground());
+        QCOMPARE(numericConstant->property("themeSurfaceRole").toString(), QStringLiteral("surface"));
+        QVERIFY(numericConstant->testAttribute(Qt::WA_StyledBackground));
         QVERIFY(numericConstant->accessibleDescription().contains(constants->item(1, 0)->text()));
         QCOMPARE(numericConstant->accessibleName(), constants->item(1, 1)->text());
         auto* speedOfLight = qobject_cast<LatexWidget*>(constants->cellWidget(0, 1));
@@ -5606,10 +5644,8 @@ private slots:
         QVERIFY(input);
         auto* result = m_app->calculator->findChild<QLabel*>("lcdResult");
         QVERIFY(result);
-        const QColor expectedPlaceholder = ThemeManager::instance().theme().dark
-                                               ? QColor("#a89984") : ThemeManager::instance().theme().dim;
-        QVERIFY2(input->palette().color(QPalette::PlaceholderText) == expectedPlaceholder,
-                 "calculator placeholder color does not follow the Gruvbox theme");
+        const QColor expectedPlaceholder = ThemeManager::instance().theme().placeholderText;
+        QCOMPARE(input->palette().color(QPalette::PlaceholderText), expectedPlaceholder);
         auto* angle = findButton(m_app->calculator, "DEG");
         QVERIFY(angle);
         click(angle);

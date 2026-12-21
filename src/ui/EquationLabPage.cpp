@@ -24,6 +24,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSizePolicy>
+#include <QStyle>
 #include <QTableWidget>
 #include <QTextBlock>
 #include <QTextCharFormat>
@@ -109,7 +110,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     form.setupUi(equationLabFormHost);
     form.equationLabColumns->setStretch(0, 6); // give the source and docked keyboard a little more working width
     form.equationLabColumns->setStretch(1, 5);
-    form.equationLabColumns->setSpacing(ThemeManager::scaled(12));
+    form.equationLabColumns->setSpacing(ThemeManager::space(UiSpace::Section));
     content()->addWidget(equationLabFormHost, 1);
 
     // The Designer form owns the two-column page structure; C++ supplies the live editor panels.
@@ -174,7 +175,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     m_position->setObjectName("equationSourcePosition");
     m_position->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_parse = sourceForm.sourceParse;
-    m_parse->setObjectName("hint");
+    m_parse->setObjectName("equationParseDiagnostic");
 
     // ---------------------------------------------------------------- right: source equation, substitutions and computed result stay visually distinct
     m_renderPanel = new Panel("Equation preview and result", "");
@@ -232,7 +233,9 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
                             QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
     m_vars->setShowGrid(false);
     m_vars->setToolTip("Edit known values and units directly. Units are converted to SI; dimensional compatibility is not inferred.");
-    m_varsPanel->body()->setContentsMargins(12, 0, 12, 8);
+    m_varsPanel->body()->setContentsMargins(
+        ThemeManager::space(UiSpace::Section), 0,
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Standard));
     m_varsPanel->body()->addWidget(m_vars);
     form.variablesPanelLayout->addWidget(m_varsPanel, 1);
 
@@ -451,10 +454,15 @@ void EquationLabPage::setParseDiagnostic(const QString& sourceMessage, const QSt
     m_parse->setProperty("i18nLast_text", paddedDisplay);
     m_parse->setProperty("i18nLanguage_text", LanguageManager::instance().isArabic() ? 1 : 0);
     m_parse->setText(paddedDisplay);
-    m_parse->setStyleSheet(error
-        ? QStringLiteral("color: %1;").arg(ThemeManager::instance().theme().errorText.name())
-        : QStringLiteral("color: %1;").arg(ThemeManager::instance().theme().mutedText.name()));
-    m_parse->setProperty("hasDiagnosticError", error);
+    if (!m_parse->property("hasDiagnosticError").isValid() ||
+        m_parse->property("hasDiagnosticError").toBool() != error) {
+        m_parse->setProperty("hasDiagnosticError", error);
+        if (m_parse->style()) {
+            m_parse->style()->unpolish(m_parse);
+            m_parse->style()->polish(m_parse);
+        }
+        m_parse->update();
+    }
 }
 
 void EquationLabPage::evaluate() {
