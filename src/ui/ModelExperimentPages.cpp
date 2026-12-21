@@ -214,12 +214,13 @@ void ModelPage::apply(bool record) {
         if (r.notices.size() > 1) m_guard->setNotice(r.notices[1]);
     }
     applyIssues(r);
+    m_reportPaused = r.paused;
+    updateCanvas();   // the diagram follows the controls even while the report is paused
     if (r.paused) return;
 
     m_last = r;
     m_haveLast = true;
     captureValid();
-    updateCanvas();
     showChart(mr.chart);
 
     m_ctx->publish({m_experiment.toStdString(), r.parameters, r.registers, r.headline, exportSeries(mr), {}});
@@ -797,7 +798,9 @@ void MichelsonPage::updateCanvas() {
     const MichelsonDisplayData display = WE::michelsonDisplayData(input, kMichelsonFieldResolution);
     m_canvas->setDisplayData(display);
     syncMirrorSliders(display.displacementUm);
-    if (input.wavelengthMode) {
+    // While paused there is no solved wavelength/fringe count to write back; the canvas above
+    // (mode, mirror position, titles) still follows the controls.
+    if (input.wavelengthMode && !m_reportPaused) {
         if (input.solveFor == 0) {
             m_lambda->setValue(display.wavelengthNm, 1);
             syncWavelengthSlider(display.wavelengthNm);
