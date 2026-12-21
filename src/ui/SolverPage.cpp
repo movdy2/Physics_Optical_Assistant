@@ -56,7 +56,6 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     form.setupUi(solverFormHost);
     content()->addWidget(solverFormHost, 1);
 
-    form.formulaBrowserPanel->setObjectName("card");
     form.browserTitle->setObjectName("sectionTitle");
     form.formulaPageSizeLabel->setObjectName("muted");
     form.formulaPageLabel->setObjectName("muted");

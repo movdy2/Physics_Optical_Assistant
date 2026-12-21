@@ -234,7 +234,7 @@ QLabel#navSection {
 QLabel#pageTitle {
     font-family: 'Inter';
     font-size: 28px;
-    font-weight: 700;
+    font-weight: 600;
     color: @text@;
     padding-bottom: 4px;
 }
@@ -355,7 +355,7 @@ QLabel#studyBody {
 QLabel#studyMaterialMeta {
     color: @mutedText@;
     font-family: 'JetBrains Mono';
-    font-size: 9px;
+    font-size: 11px;
     padding: 4px 0;
 }
 
@@ -526,7 +526,7 @@ QLabel#panelTitle {
     color: @text@;
 }
 
-QLabel#panelMeta {
+QLabel#panelMeta, QLabel#constantsMeta {
     font-family: 'JetBrains Mono';
     font-size: 10px;
     color: @dimText@;
@@ -1796,7 +1796,7 @@ QLabel#logStatus {
 }
 
 /* ---------- Dashboard cards ---------- */
-QFrame#card {
+QFrame#card, QFrame#formulaBrowserPanel {
     background: @card@;
     border: 1px solid @borderCard@;
     border-radius: 12px;
