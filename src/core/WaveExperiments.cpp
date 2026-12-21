@@ -832,7 +832,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     validateSigma(issues, FieldIds::sigmaFilmSubstrate, in.sigmaN2, "σ(n₂)");
     validateSigma(issues, FieldIds::sigmaFilmThickness, in.sigmaThicknessNm, "σ(t)");
     validateSigma(issues, FieldIds::sigmaFilmIncidence, in.sigmaThetaDeg, "σ(θ)");
-    const std::string guardText = "Require λ, n, n₂, t > 0 and |θ| < 90°. Assumes equal-amplitude two-beam interference (multiple internal reflections neglected) and no absorption; reflection from a higher index adds a π phase shift, so the branch depends on n₀ = 1.0 vs n vs n₂ at each boundary.";
+    const std::string guardText = "Require λ, n, n₂, t > 0 and |θ| < 90°. Assumes coherent, equal-amplitude two-beam interference at a single incidence angle; additional internal reflections, Fresnel amplitude differences and absorption are neglected. These outputs are normalized intensities, not absolute reflectance/transmittance. A reflected ray gains π phase when it reflects toward a higher index; the top boundary compares n₀ = 1.0 with n, and the bottom compares n with n₂.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
                       {std::string("λ = ") + describe(in.lambdaNm) + std::string(" nm   n = ") + describe(in.n), std::string("n₂ = ") + describe(in.n2) + std::string("   t = ") + describe(in.thicknessNm) + " nm", std::string("θ = ") + describe(in.thetaDeg) + std::string("°   ACTION: ") + issues.front().message},
@@ -935,7 +935,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     ModelReport out;
     Report& rep = out.report;
     if (in.transmission) {
-        const double trans = 1.0 - refl;                            // lossless, equal-amplitude interfaces
+        const double trans = 1.0 - refl;                            // complementary normalized intensity in the equal-amplitude two-beam model
         LcdRegister a;
         a.title = "OPTICAL PATH / PHASE";
         const std::string opdLine = "OPD = 2nt·cosθₜ";
@@ -953,7 +953,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
         b.resultLabel = "FIRST DARK THICKNESS";
         b.resultValue = firstThickness;
         rep.registers = {a, b};
-        rep.notices = {interpretation("Transmission is the complement of reflection: I_t = 1 − I_r. Phase reversal depends on whether n₂ > n (substrate denser) or n₂ < n (substrate rarer)."),
+        rep.notices = {interpretation("In this equal-amplitude two-beam model, normalized transmission is 1 − normalized reflection; this is not an absolute energy balance. Phase reversal depends on the index ordering at both boundaries."),
                        guard(guardText)};
         rep.headline = std::string("I_t/I_t,max = ") + fx(trans) + reflectUncertainty;
         rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · n = ") + fx(in.n) + std::string(" · n₂ = ") + fx(in.n2), std::string("t = ") + NF::fixed(in.thicknessNm, 2) + " nm"},

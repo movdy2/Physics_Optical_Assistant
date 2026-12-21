@@ -48,6 +48,7 @@ protected:
 
 protected:
     Panel* m_diagram;                          // diagram panel (subclasses may add help button)
+    bool m_reportPaused = false;               // last compute() paused; updateCanvas() reads it
 private:
     void showChart(const ChartData& c);
     Panel *m_controls, *m_chartPanel, *m_results;

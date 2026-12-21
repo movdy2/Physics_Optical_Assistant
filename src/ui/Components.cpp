@@ -94,7 +94,8 @@ ExperimentControlLayouts createExperimentControls(Panel* panel, const QString& s
     form.experimentFieldsLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
     form.experimentActionFooterLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
     panel->body()->addWidget(content, 1);
-    return {form.experimentFieldsLayout, form.experimentActionFooterLayout};
+    return {form.experimentFieldsLayout, form.experimentActionFooterLayout,
+            form.experimentControlsPanelLayout};
 }
 
 QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent) {
@@ -416,8 +417,8 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     m_liveTimer->setInterval(350);
     connect(m_liveTimer, &QTimer::timeout, this, &UnitField::edited);
     connect(m_edit, &QLineEdit::textEdited, m_liveTimer, qOverload<>(&QTimer::start));
-    // Keep an optional slider aligned with a valid value while the user types, not only when a
-    // slider move writes back into the field. Invalid intermediate text leaves the handle alone.
+    // Typing moves the handle too: the slider and box are two views of one value and stay in sync
+    // in both directions; syncSliderFromValue leaves the handle alone for half-typed text.
     connect(m_edit, &QLineEdit::textEdited, this, [this] { syncSliderFromValue(); });
     connect(m_edit, &QLineEdit::editingFinished, this, [this] {
         if (m_liveTimer->isActive()) { m_liveTimer->stop(); emit edited(); }

@@ -216,6 +216,7 @@ void configureExperimentControls(Panel* panel);
 struct ExperimentControlLayouts {
     QVBoxLayout* fields = nullptr;
     QVBoxLayout* actions = nullptr;
+    QVBoxLayout* panel = nullptr;   // the controls panel layout itself (scroll, then pinned footer)
 };
 ExperimentControlLayouts createExperimentControls(Panel* panel, const QString& scrollObjectName = QString());
 
