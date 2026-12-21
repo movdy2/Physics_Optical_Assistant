@@ -1759,6 +1759,43 @@ int main() {
         CHECK(cr.report.headline == "film 100 nm · 600 nm" && cr.report.registers[0].resultValue == "600 nm dominant");
         CHECK(cr.report.registers[1].resultValue == cr.report.parameters[3].second);
         CHECK(cr.chart.curve.size() == 401 && near(cr.chart.curve[0].first, 400.0) && near(cr.chart.curve.back().first, 700.0));
+        CHECK(near(cr.chart.marker[0].first, 600.0) && near(cr.chart.marker[0].second, 1.0, 1e-9));       // R(600) = sin²(π/2)
+        CHECK(cr.chart.markerLabel == "λ = 600.0000 nm · R = 1.0000");
+        // The swatch integrates R(λ) at the chosen angle, so plot and colour move together: at θ = 60°
+        // the peak shifts from 600 nm to 490 nm (OPD = 2nt·cosθₜ, cosθₜ = 0.81650) in both.
+        ThinFilmInput obliqueColours; obliqueColours.colours = true; obliqueColours.thetaDeg = 60.0;
+        const auto ocr = WE::thinFilm(obliqueColours);
+        const FilmColour ofc = thinFilmColour(100.0, 1.5, 1.5, 60.0);
+        CHECK(ofc.hueNm == 490.0 && ocr.report.headline == "film 100 nm · 490 nm");
+        CHECK(near(ocr.chart.marker[0].second, 0.9192, 1e-3));                                            // sin²(π·244.949/600)
+        CHECK(thinFilmColour(100.0, 1.5, 1.5).hueNm == 600.0);                                            // θ = 0 unchanged
+        double chartPeakNm = 0, chartPeakR = -1;                                                          // plot peak = named hue
+        for (const auto& [w, r] : ocr.chart.curve) if (r > chartPeakR) { chartPeakR = r; chartPeakNm = w; }
+        CHECK(std::fabs(chartPeakNm - ofc.hueNm) <= 10.0);
+        // Marker readouts on the thickness charts name the same numbers as the registers.
+        ThinFilmInput transmDefault; transmDefault.transmission = true;
+        CHECK(WE::thinFilm({}).chart.markerLabel == "t = 100.0000 nm · I_r/I_r,max = 1.0000");
+        CHECK(WE::thinFilm(transmDefault).chart.markerLabel == "t = 100.0000 nm · I_t/I_t,max = 0.0000");
+        // Independent sweep: both phase-reversal branches at θ = 30° against the closed form
+        // R = sin²(π·2nt·cosθₜ/λ) (one net reversal) and its complement cos² (two), cosθₜ = 0.94281.
+        const double piT = std::acos(-1.0);
+        for (double lam : {450.0, 532.0, 589.3, 632.8}) {
+            ThinFilmInput one; one.lambdaNm = lam; one.n2 = 1.0; one.thetaDeg = 30.0;
+            ThinFilmInput two; two.lambdaNm = lam; two.n2 = 2.0; two.thetaDeg = 30.0;
+            const double opdT = 2.0 * 1.5 * 100.0 * std::sqrt(1.0 - std::pow(std::sin(30.0 * piT / 180.0) / 1.5, 2));
+            const double s2 = std::pow(std::sin(piT * opdT / lam), 2);
+            CHECK(near(std::stod(WE::thinFilm(one).report.registers[0].resultValue), s2, 1e-3));
+            CHECK(near(std::stod(WE::thinFilm(two).report.registers[0].resultValue), 1.0 - s2, 1e-3));
+            ThinFilmInput oneT = one; oneT.transmission = true;                                         // energy: T = 1 − R
+            CHECK(near(std::stod(WE::thinFilm(one).report.registers[0].resultValue)
+                       + std::stod(WE::thinFilm(oneT).report.registers[0].resultValue), 1.0, 1e-9));
+        }
+        // No-reversal branch (n < 1 film, n₂ < n): same cos² family as two reversals.
+        ThinFilmInput zeroRev; zeroRev.n = 0.9; zeroRev.n2 = 0.8;
+        CHECK(near(std::stod(WE::thinFilm(zeroRev).report.registers[0].resultValue), 0.3455, 1e-3));    // cos²(0.3π)
+        // The new colour presets land on saturated hues.
+        CHECK(thinFilmColour(300.0, 1.333, 1.0).hueNm == 530.0);
+        CHECK(thinFilmColour(200.0, 1.5, 1.52).hueNm == 600.0);
 
         // ---- the observer fit behind every spectral colour in the UI
         // The chromaticity of a monochromatic line, expressed as the dominant channel. The 1931 observer is a
