@@ -84,7 +84,7 @@ scientific reviews also remain open. See `docs/EXPERIMENT_PROPOSALS.md`.
 
 ```
                     ┌─────────────────────────────────────────────┐
-                    │  src/ui          17,594 lines   74 sources │
+                    │  src/ui          17,597 lines   74 sources │
                     │                                  + 36 .ui   │
                     │  widgets, canvases, charts, pages, App.cpp  │
                     │  Qt6 Widgets · Svg · PrintSupport           │
@@ -313,7 +313,7 @@ no longer matches the prose, update the prose from the measured result.
 # ---- tracked C++ source counts and page-constructor lengths ----
 # Counts use Git-tracked file names with current working-tree contents; this helper needs Lua 5.1+ and Git.
 lua tools/architecture_metrics.lua
-# expect core 8358 / 50, data 2277 / 13, ui 17594 / 74 + 36 .ui
+# expect core 8358 / 50, data 2277 / 13, ui 17597 / 74 + 36 .ui
 # expect family A 5 / 635 / 127.0 average; family B 7 / 564 / 80.6 average
 
 # ---- large UI translation units ----
