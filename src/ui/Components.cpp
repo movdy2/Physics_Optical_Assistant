@@ -659,6 +659,9 @@ void ModeTabs::setCurrent(int index, bool notify) {
 // ---------------------------------------------------------------------------- ToggleBar
 ToggleBar::ToggleBar(const QString& text, QWidget* parent)
     : QCheckBox(text, parent) {
+    // ToggleBar is the shared compact toggle: experiment pages must not carry a bare checkbox
+    // outside the diagram-options component, and every current use sits on one.
+    setProperty("compactOption", true);
     setMouseTracking(true);
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::StrongFocus);
