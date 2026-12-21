@@ -11,6 +11,7 @@
 
 #include <QAbstractItemView>
 #include <QBrush>
+#include <QColor>
 #include <QComboBox>
 #include <QFileInfo>
 #include <QFrame>
@@ -648,7 +649,7 @@ void StudyHubPage::selectTopic(int row) {
         if (!latex.isEmpty() && LatexRenderer::validate(latex)) {
             // LatexWidget paints a transparent formula over this table cell. Keep the raw
             // item text for selection/accessibility, but hide its duplicate visual rendering.
-            valueItem->setForeground(QBrush(Qt::transparent));
+            valueItem->setForeground(QBrush(QColor(0, 0, 0, 0), Qt::SolidPattern));
             auto* math = new LatexWidget(m_constants);
             math->setObjectName("studyConstantMath");
             math->setPointSize(12);
