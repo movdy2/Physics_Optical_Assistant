@@ -926,8 +926,10 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_view = new ModeTabs({"Intensity", "Wavefronts"});
     m_view->setObjectName("waveModeTabs");
     m_view->setProperty("persistentStateKey", QStringLiteral("View"));
+    // The mode tabs sit between the scroll area and the pinned action footer, so switching views
+    // never requires scrolling to them.
+    if (controlLayouts.panel) controlLayouts.panel->insertWidget(1, m_view);
     QVBoxLayout* f = controlLayouts.fields;
-    f->insertWidget(0, m_view);
     f->addWidget(labeled("Source preset", m_source));
     m_source->setToolTip("Choose a standard light source preset (wavelength), or Custom to enter λ manually.");
     f->addWidget(labeled("Wavelength · λ", m_lambda));

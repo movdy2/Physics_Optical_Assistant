@@ -94,7 +94,8 @@ ExperimentControlLayouts createExperimentControls(Panel* panel, const QString& s
     form.experimentFieldsLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
     form.experimentActionFooterLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
     panel->body()->addWidget(content, 1);
-    return {form.experimentFieldsLayout, form.experimentActionFooterLayout};
+    return {form.experimentFieldsLayout, form.experimentActionFooterLayout,
+            form.experimentControlsPanelLayout};
 }
 
 QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent) {
