@@ -29,6 +29,8 @@ private slots:
     void refreshHistory();
 
 private:
+    void refreshInputPlaceholderPalette();
+
     MathCalculator m_calc;
     QLineEdit* m_input = nullptr;
     QLabel* m_result = nullptr;
