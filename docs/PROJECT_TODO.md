@@ -101,11 +101,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Add all formulas from formula templates to Notes.
 - [ ] Test long notes, all modes, keyboard transitions, scrolling, and window sizes.
 
-### Keyboard
-- [ ] Rebuild the on-screen keyboard from scratch and improve its appearance/usability.
-- [ ] Improve key spacing, labels, press feedback, and category navigation (Greek symbols, operators, functions, variables).
-- [ ] Preserve cursor/selection on insertion; test open/close, focus, and responsive behavior.
-
 ### Equation Lab
 - [ ] Improve empty-editor example/placeholder, source-editor/keyboard balance, keyboard state, and line/column readability.
 - [ ] Preserve cursor and selection across key insertion and category changes.
