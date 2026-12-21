@@ -2,6 +2,7 @@
 
 #include "ParseDepth.h"
 
+#include <algorithm>
 #include <cctype>
 #include <set>
 #include <stdexcept>
@@ -25,11 +26,13 @@ struct Item { std::string text; bool operandEnd = false; bool operandStart = fal
 
 class FromLatex {
 public:
-    explicit FromLatex(const std::string& s, int depth = 0) : m_s(s), m_depth(depth) {}
+    explicit FromLatex(const std::string& s, int depth = 0, std::size_t sourceBase = 0,
+                       std::vector<std::size_t> sourceOffsets = {})
+        : m_s(s), m_depth(depth), m_sourceBase(sourceBase), m_sourceOffsets(std::move(sourceOffsets)) {}
 
     std::string run() {
         const std::string out = sequence(false);
-        if (m_i < m_s.size()) throw std::runtime_error("Unexpected '}' in the LaTeX");
+        if (m_i < m_s.size()) fail("Unexpected '}' in the LaTeX");
         return out;
     }
 
@@ -37,6 +40,16 @@ private:
     const std::string& m_s;
     std::size_t m_i = 0;
     int m_depth = 0;
+    std::size_t m_sourceBase = 0;
+    std::vector<std::size_t> m_sourceOffsets; // child parsers map cleaned bytes back to the original source
+
+    std::size_t sourceOffset(std::size_t local) const {
+        if (!m_sourceOffsets.empty()) return m_sourceOffsets[std::min(local, m_sourceOffsets.size() - 1)];
+        return m_sourceBase + local;
+    }
+    [[noreturn]] void fail(const std::string& message, std::size_t local = std::string::npos) const {
+        throw ParseError(message, sourceOffset(local == std::string::npos ? m_i : local));
+    }
 
     bool atEnd() const { return m_i >= m_s.size(); }
     void skipSpaces() { while (!atEnd() && std::isspace(static_cast<unsigned char>(m_s[m_i]))) ++m_i; }
@@ -52,11 +65,11 @@ private:
 
     std::string group() {                                   // {...}
         skipSpaces();
-        if (atEnd()) throw std::runtime_error("Missing argument in the LaTeX");
+        if (atEnd()) fail("Missing argument in the LaTeX");
         if (m_s[m_i] != '{') return atom().text;            // single token argument: x^2, \frac12 is not supported
         ++m_i;
         const std::string inner = sequence(true);
-        if (atEnd() || m_s[m_i] != '}') throw std::runtime_error("Missing '}' in the LaTeX");
+        if (atEnd() || m_s[m_i] != '}') fail("Missing '}' in the LaTeX");
         ++m_i;
         return inner;
     }
@@ -71,7 +84,7 @@ private:
     /// One operand: number, identifier (with subscript / prime), \command, group or bracket.
     Item atom() {
         skipSpaces();
-        if (atEnd()) throw std::runtime_error("Unexpected end of the LaTeX");
+        if (atEnd()) fail("Unexpected end of the LaTeX");
         const char c = m_s[m_i];
         if (isDigit(c) || c == '.') {
             std::size_t start = m_i;
@@ -86,7 +99,7 @@ private:
             return {std::move(grouped), true, true};
         }
         if (c == '\\') { ++m_i; return command(); }
-        throw std::runtime_error(std::string("Unexpected '") + c + "' in the LaTeX");
+        fail(std::string("Unexpected '") + c + "' in the LaTeX");
     }
 
     Item identifier(std::string name) {                     // after the base letters: _sub and primes
@@ -106,6 +119,7 @@ private:
     }
 
     Item command() {
+        const std::size_t commandStart = m_i == 0 ? 0 : m_i - 1; // include the leading backslash
         const std::string name = commandName();
         if (name == "frac" || name == "dfrac") {
             const std::string a = group(), b = group();
@@ -117,7 +131,7 @@ private:
                 ++m_i;
                 std::string n;
                 while (!atEnd() && m_s[m_i] != ']') n += m_s[m_i++];
-                if (atEnd()) throw std::runtime_error("Missing ']' in the LaTeX");
+                if (atEnd()) fail("Missing ']' in the LaTeX");
                 ++m_i;
                 return {std::string("((") + group() + std::string(")^(1/") + n + "))", true, true};
             }
@@ -125,19 +139,19 @@ private:
         }
         if (name == "left" || name == "right") {
             skipSpaces();
-            if (atEnd()) throw std::runtime_error(std::string("Missing bracket after \\") + name);
+            if (atEnd()) fail(std::string("Missing bracket after \\") + name);
             const char b = m_s[m_i++];
             const bool open = name == "left";
             if (b == '(' || b == '[') return {"(", !open, open};
             if (b == ')' || b == ']') return {")", true, false};
             if (b == '.') return {"", false, false};
-            throw std::runtime_error(std::string("Unsupported bracket after \\") + name);
+            fail(std::string("Unsupported bracket after \\") + name, m_i - 1);
         }
         if (name == "cdot" || name == "times") return {"*", false, false};
         if (name == "div") return {"/", false, false};
         if (name == "operatorname") {                                  // \operatorname{sinh} -> the function name
             const std::string fn = group();
-            if (!kFunctions.count(fn)) throw std::runtime_error(std::string("Unsupported function ") + fn);
+            if (!kFunctions.count(fn)) fail(std::string("Unsupported function ") + fn, commandStart);
             return {fn, false, true};
         }
         if (name == "," || name == ";" || name == " " || name == "!" || name == "quad" || name == "qquad") return {"", false, false};
@@ -146,24 +160,25 @@ private:
         if (kGreek.count(name)) return identifier(name);
         if (name == "arcsin" || name == "arccos" || name == "arctan") return {std::string("a") + name.substr(3), false, true};
         if (kFunctions.count(name)) return {name, false, true};
-        throw std::runtime_error(std::string("Unsupported LaTeX command \\") + name);
+        fail(std::string("Unsupported LaTeX command \\") + name, commandStart);
     }
 
     std::string sequence(bool untilBrace) {
         // Groups, \frac, exponents and bracketed function arguments all recurse through here.
+        if (m_depth >= kMaxParseDepth) fail("LaTeX is nested too deeply (limit 64)");
         const ParseDepthGuard guard(m_depth, "LaTeX");
         std::vector<Item> items;
         for (;;) {
             skipSpaces();
             if (atEnd()) break;
-            if (m_s[m_i] == '}') { if (untilBrace) break; throw std::runtime_error("Unexpected '}' in the LaTeX"); }
+            if (m_s[m_i] == '}') { if (untilBrace) break; fail("Unexpected '}' in the LaTeX"); }
             const char c = m_s[m_i];
             if (c == '+' || c == '-' || c == '=' || c == '/' || c == '*') { items.push_back({std::string(1, c), false, false}); ++m_i; continue; }
             if (c == '(' || c == '[') { items.push_back({"(", false, true}); ++m_i; continue; }
             if (c == ')' || c == ']') { items.push_back({")", true, false}); ++m_i; continue; }
             if (c == '^') {                                                   // exponent applies to the previous operand
-                ++m_i;
-                if (items.empty()) throw std::runtime_error("'^' needs something before it");
+                const std::size_t powerStart = m_i++;
+                if (items.empty()) fail("'^' needs something before it", powerStart);
                 skipSpaces();
                 if (m_s.compare(m_i, 8, "{\\circ}") == 0 || m_s.compare(m_i, 5, "\\circ") == 0) {   // 30^{\circ} = 30 degrees
                     m_i += m_s.compare(m_i, 8, "{\\circ}") == 0 ? 8 : 5;
@@ -174,7 +189,7 @@ private:
                 items.push_back({std::string("^(") + e + ")", true, false});
                 continue;
             }
-            if (c == '_') throw std::runtime_error("Subscript '_' must follow a letter");
+            if (c == '_') fail("Subscript '_' must follow a letter");
             Item a = atom();
             // a function with an exponent: \sin^2\theta -> (sin(theta))^(2)
             if (kFunctions.count(a.text) && !a.operandEnd) {
@@ -196,15 +211,21 @@ private:
                         if (ch == ')') --depth;
                         ++m_i;
                     } while (depth > 0 && !atEnd());
-                    if (depth != 0) throw std::runtime_error("Unbalanced brackets in the LaTeX");
+                    if (depth != 0) fail("Unbalanced brackets in the LaTeX");
                     std::string raw = m_s.substr(begin, m_i - begin);
                     std::string cleaned;
+                    std::vector<std::size_t> cleanedOffsets;
                     for (std::size_t k = 0; k < raw.size();) {
                         if (raw.compare(k, 5, "\\left") == 0) k += 5;
                         else if (raw.compare(k, 6, "\\right") == 0) k += 6;
-                        else cleaned += raw[k++];
+                        else {
+                            cleaned += raw[k];
+                            cleanedOffsets.push_back(sourceOffset(begin + k));
+                            ++k;
+                        }
                     }
-                    FromLatex sub(cleaned, m_depth);                          // continues at the current depth
+                    cleanedOffsets.push_back(sourceOffset(m_i));
+                    FromLatex sub(cleaned, m_depth, 0, std::move(cleanedOffsets)); // retain original source locations
                     arg = sub.run();                                          // includes the brackets
                 } else {
                     Item operand = atom();
@@ -344,7 +365,7 @@ private:
 } // namespace
 
 std::string latexToExpression(const std::string& latex) {
-    if (latex.find_first_not_of(" \t\n") == std::string::npos) throw std::runtime_error("Empty equation");
+    if (latex.find_first_not_of(" \t\n") == std::string::npos) throw ParseError("Empty equation", 0);
     return FromLatex(latex).run();
 }
 

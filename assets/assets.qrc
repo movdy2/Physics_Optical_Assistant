@@ -33,6 +33,7 @@
         <file alias="book-open.svg">icons/book-open.svg</file>
         <file alias="calculator.svg">icons/calculator.svg</file>
         <file alias="check.svg">icons/check.svg</file>
+        <file alias="check-light.svg">icons/check-light.svg</file>
         <file alias="chevron-down-dark.svg">icons/chevron-down-dark.svg</file>
         <file alias="chevron-down-light.svg">icons/chevron-down-light.svg</file>
         <file alias="chevron-down.svg">icons/chevron-down.svg</file>

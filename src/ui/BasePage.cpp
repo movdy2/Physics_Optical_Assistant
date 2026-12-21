@@ -105,7 +105,7 @@ void BasePage::setStatusInfo(const StatusInfo& info, bool paused) {
     emit stateChanged();
 }
 
-BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool responsive) {
+BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool responsive, bool controlsOnRight) {
     Columns c;
     const bool rtl = (layoutDirection() == Qt::RightToLeft);
     const int firstWidth = rtl ? rightWidth : leftWidth;
@@ -139,9 +139,12 @@ BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool 
         m_responsiveEnabled = true;
         m_firstColumnWidth = firstWidth;
         m_lastColumnWidth = lastWidth;
-        m_controlsColumn = c.left->parentWidget();
+        // Most model pages put controls left and results right. A page may opt into the opposite
+        // composition without changing the shared shell; keep the compact-screen tab roles tied to
+        // the widgets actually placed in each column.
+        m_controlsColumn = (controlsOnRight ? c.right : c.left)->parentWidget();
         m_diagramColumn = c.center->parentWidget();
-        m_resultsColumn = c.right->parentWidget();
+        m_resultsColumn = (controlsOnRight ? c.left : c.right)->parentWidget();
 
         m_responsiveTabs = new QTabWidget(this);
         m_responsiveTabs->setObjectName(QStringLiteral("responsiveExperimentTabs"));

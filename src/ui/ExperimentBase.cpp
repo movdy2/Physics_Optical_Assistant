@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "Components.h"
 #include "LanguageManager.h"
+#include "ThemeManager.h"
 #include "data/Preferences.h"
 #include "ui_ExperimentActions.h"
 
@@ -73,13 +74,14 @@ ExperimentBase::ExperimentBase(const QString& title, const QString& subtitle, co
     });
 }
 
-void ExperimentBase::bind(const QString& id, UnitField* field) {
+void ExperimentBase::bind(const QString& id, UnitField* field, bool attachGenericSlider) {
     field->setPasteButtonVisible(false);
-    // One place decides whether a numeric input gets a slider, so a new field only has to be bound.
-    // No entry means no slider: that covers a quantity with no meaningful range and the ids the
-    // Michelson page drives from its own sliders.
-    if (const auto spec = sliderSpecFor(id))
-        field->setSlider(spec->minimum, spec->maximum, spec->step, spec->decimals);
+    // One place decides whether a numeric input gets the shared generic slider. A page with a
+    // domain-specific slider keeps the field binding for validation/state but opts out of a duplicate.
+    if (attachGenericSlider) {
+        if (const auto spec = sliderSpecFor(id))
+            field->setSlider(spec->minimum, spec->maximum, spec->step, spec->decimals);
+    }
     m_bindings.push_back({id, field, 0, false});
 }
 
@@ -245,6 +247,20 @@ QString ExperimentBase::lastRunLabel() const {
 
 ReportContext ExperimentBase::reportContext() const {
     return {m_haveLast ? &m_last : nullptr, lastRunLabel().toStdString()};
+}
+
+void ExperimentBase::addResultsPanel(QVBoxLayout* column, Panel* results) {
+    if (!column || !results) return;
+
+    // Every experiment uses the same full-height result surface. Page constructors put related
+    // notices and captions in this body, so the column reads as one continuous card instead of
+    // detached cards above a dark stretch at the bottom.
+    results->setProperty("experimentResultsPanel", true);
+    results->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    results->body()->setContentsMargins(ThemeManager::scaled(12), ThemeManager::scaled(8),
+                                        ThemeManager::scaled(12), ThemeManager::scaled(12));
+    results->body()->setSpacing(ThemeManager::scaled(8));
+    column->addWidget(results, 1);
 }
 
 void ExperimentBase::setPanels(Panel* d, Panel* c, Panel* r, const QString& dm, const QString& cm) {
