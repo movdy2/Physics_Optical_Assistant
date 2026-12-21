@@ -47,6 +47,7 @@ protected:
 
 protected:
     Panel* m_diagram;                          // diagram panel (subclasses may add help button)
+    bool m_reportPaused = false;               // last compute() paused; updateCanvas() reads it
 private:
     void showChart(const ChartData& c);
     Panel *m_controls, *m_chartPanel, *m_results;
@@ -55,7 +56,6 @@ private:
     NoticeCard *m_interpretation, *m_guard;
     QList<QWidget*> m_pending;                 // controls added before build()
     QTimer* m_debounceTimer = nullptr;         // 16 ms slider debounce
-    bool m_reportPaused = false;               // last compute() paused; updateCanvas() reads it
 };
 
 class NewtonRingsPage : public ModelPage {
