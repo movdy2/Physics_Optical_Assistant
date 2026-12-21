@@ -180,7 +180,7 @@ QLabel#navSection {
 QLabel#pageTitle {
     font-family: 'Inter';
     font-size: 28px;
-    font-weight: 700;
+    font-weight: 600;
     color: @text@;
     padding-bottom: 4px;
 }
@@ -1561,7 +1561,7 @@ QLabel#logStatus {
 }
 
 /* ---------- Dashboard cards ---------- */
-QFrame#card {
+QFrame#card, QFrame#formulaBrowserPanel {
     background: @card@;
     border: 1px solid @borderCard@;
     border-radius: 12px;
@@ -1761,6 +1761,4 @@ QTableCornerButton::section {
 QSizeGrip {
     background: transparent;
     border: none;
-}
-ne;
 }
