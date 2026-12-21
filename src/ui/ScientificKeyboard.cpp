@@ -3,6 +3,7 @@
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
 #include "ThemeManager.h"
+#include "ui_ScientificKeyboard.h"
 
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -47,48 +48,23 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
         calculatorPages.push_back(*page);
     }
     if (calculatorPages.size() == static_cast<std::size_t>(categories.size())) m_pages = std::move(calculatorPages);
+    Ui::ScientificKeyboard form;
+    form.setupUi(this);
     setObjectName("sciKeyboard");
     setFocusPolicy(Qt::StrongFocus);
-    auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 6, 8, 6);
-    root->setSpacing(4);
-
-    auto* head = new QHBoxLayout;
-    auto* title = new QLabel("PHY104 / SCIENTIFIC INPUT");
-    title->setObjectName("sciTitle");
-    auto* mode = new QLabel("DEG");
-    mode->setObjectName("caption");
-    auto* close = new QToolButton;
-    close->setObjectName("keyClose");
-    close->setText("×");
-    close->setFocusPolicy(Qt::NoFocus);
-    close->setToolTip("Close (Esc)");
-    head->addWidget(title);
-    head->addStretch();
-    head->addWidget(mode);
-    head->addSpacing(8);
-    head->addWidget(close);
-    root->addLayout(head);
-
-    auto* lcd = new QFrame;                                   // pending token + insertion target
-    lcd->setObjectName("lcd");
-    auto* ll = new QHBoxLayout(lcd);
-    ll->setContentsMargins(8, 4, 8, 4);
-    m_display = new QLabel;
-    m_display->setObjectName("lcdKeyDisplay");
-    LanguageManager::setVerbatim(m_display);                 // the keys pressed so far, not a sentence
-    m_caption = new QLabel;
+    auto* close = form.keyClose;
+    form.keyAngleMode->setObjectName("caption");
+    m_display = form.lcdKeyDisplay;
+    m_caption = form.lcdCaption;
     m_caption->setObjectName("lcdCaption");
-    ll->addWidget(m_display, 1);
-    ll->addWidget(m_caption, 0, Qt::AlignRight | Qt::AlignVCenter);
-    root->addWidget(lcd);
+    LanguageManager::setVerbatim(m_display);                 // the keys pressed so far, not a sentence
 
     QStringList names;
     for (const auto& p : m_pages) names << QString::fromStdString(p.name);
     m_tabs = new ModeTabs(names);
-    root->addWidget(m_tabs);
+    form.categoryTabsLayout->addWidget(m_tabs);
 
-    m_stack = new QStackedWidget;
+    m_stack = form.keyPagesStack;
     m_stack->setMinimumHeight(0);
     m_stack->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     for (const ScientificPage& page : m_pages) {
@@ -137,10 +113,8 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
         for (int c = 0; c < 10; ++c) grid->setColumnStretch(c, 1);
         m_stack->addWidget(w);
     }
-    root->addWidget(m_stack, 1);
 
-    auto* controls = new QHBoxLayout;
-    controls->setSpacing(4);
+    auto* controls = form.keyControlsLayout;
     auto makeControl = [this, controls](const QString& label, const QString& command, const QString& tip,
                                         int width) {
         auto* button = new QPushButton(label);
@@ -161,13 +135,9 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
     makeControl("⌫", "@back", "Delete the last key or source character", 38);
     makeControl("AC", "@clear", "Clear the pending keyboard buffer", 42);
     controls->addStretch(1);
-    root->addLayout(controls);
 
-    m_insert = new QPushButton("INSERT / ENTER  ↵");
+    m_insert = form.insertButton;
     m_insert->setObjectName("primary");
-    m_insert->setFocusPolicy(Qt::NoFocus);
-    m_insert->setMinimumHeight(26);
-    root->addWidget(m_insert, 0, Qt::AlignLeft);
 
     m_shiftButton->setEnabled(m_tabs->current() == 0);
     connect(m_tabs, &ModeTabs::currentChanged, m_stack, &QStackedWidget::setCurrentIndex);

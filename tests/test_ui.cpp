@@ -9,6 +9,7 @@
 #include "data/BundledContent.h"
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
+#include "NourElAin.h"
 #include "SliderRanges.h"
 #include "SqliteSettings.h"
 #include "SvgDiagramView.h"
@@ -157,6 +158,19 @@ int main(int argc, char** argv) {
               neonMagenta.text == QColor(QStringLiteral("#f7e9ff")) &&
               neonMagenta.borderCard == QColor(QStringLiteral("#a5388f")),
           "Neon Cyber magenta palette is available beside the cyan one");
+    const Theme nourLight = Theme::forId(QStringLiteral("nour-el-ain-light"));
+    const Theme nourOcean = Theme::forId(QStringLiteral("nour-el-ain-dark-ocean"));
+    check(!nourLight.dark && nourLight.bg == QColor(QStringLiteral("#F2EEE7")) &&
+              nourLight.accentPrimary == QColor(QStringLiteral("#2F7198")) &&
+              nourOcean.dark && nourOcean.bg == QColor(QStringLiteral("#102737")) &&
+              nourOcean.accentPrimary == QColor(QStringLiteral("#7CBFE2")),
+          "Nour El Ain light and Dark Ocean palettes load from their code-defined file");
+    for (const QString& alias : {QStringLiteral("nour"), QStringLiteral("NourElAin"),
+                                 QStringLiteral("nourelAin"), QStringLiteral("Nour")})
+        check(NourElAin::isUnlockAlias(alias), QStringLiteral("Equation Lab recognizes the Nour El Ain alias: ") + alias);
+    check(!NourElAin::isUnlockAlias(QStringLiteral("Nour El Ain")) &&
+              !NourElAin::isUnlockAlias(QStringLiteral("nour + x")),
+          "Nour El Ain unlock aliases match only a complete line");
     // ---- the theme is applied in an order the application can rely on ----
     // A theme resolves only against the bundled catalog, which App fills from the content database.
     // main() used to apply the theme before that, so nothing matched: ThemeManager fell back to a
@@ -189,13 +203,30 @@ int main(int argc, char** argv) {
         const QString sliderGroove = ruleBlock(QStringLiteral("QSlider::groove:horizontal"));
         const QString sliderFill = ruleBlock(QStringLiteral("QSlider::sub-page:horizontal"));
         const QString scrollHandle = ruleBlock(QStringLiteral("QScrollBar::handle:vertical"));
+        const QString sliderThumb = ruleBlock(QStringLiteral("QSlider::handle:horizontal"));
+        const QString sliderFocus = ruleBlock(QStringLiteral("QSlider:focus"));
+        const QString checkboxFocus = ruleBlock(QStringLiteral("QCheckBox:focus"));
+        const QString checkboxIndicatorFocus = ruleBlock(QStringLiteral("QCheckBox:focus::indicator"));
+        const QString dropdownCaret = ruleBlock(QStringLiteral("QComboBox::down-arrow"));
+        const QString segmentedShell = ruleBlock(QStringLiteral("QWidget[segmentedControl=\"true\"]"));
+        const QString segmentedActive = ruleBlock(QStringLiteral("QPushButton#modeTab:checked"));
         check(sliderGroove.contains(QStringLiteral("border: none;")) &&
                   sliderGroove.contains(QStringLiteral("border-radius: 999px;")) &&
                   sliderFill.contains(QStringLiteral("border: none;")) &&
                   sliderFill.contains(QStringLiteral("border-radius: 999px;")) &&
+                  sliderThumb.contains(QStringLiteral("border-radius: 9px;")) &&
                   scrollHandle.contains(QStringLiteral("border: none;")) &&
                   scrollHandle.contains(QStringLiteral("border-radius: 999px;")),
-              "slider tracks and scroll handles are borderless capsules with no square ends");
+              "slider tracks and scroll handles are rounded and the thumb is circular");
+        check(sliderFocus.contains(QStringLiteral("border: none;")) &&
+                  checkboxFocus.contains(QStringLiteral("border: none;")) &&
+                  checkboxIndicatorFocus.contains(QStringLiteral("border: 2px solid")),
+              "keyboard focus stays on the slider thumb and checkbox indicator, not the whole row");
+        check(dropdownCaret.contains(QStringLiteral("image: none;")) &&
+                  dropdownCaret.contains(QStringLiteral("border-top: 5px solid")) &&
+                  segmentedShell.contains(QStringLiteral("border-radius: 8px;")) &&
+                  segmentedActive.contains(resolved.accentPrimary.name()),
+              "dropdown carets are triangular and mode tabs use a themed segmented selector");
         const QString confirmBar = ruleBlock(QStringLiteral("QFrame#confirmBar"));
         check(confirmBar.contains(QStringLiteral("border: none;")) &&
                   confirmBar.contains(QStringLiteral("border-radius: 999px;")) &&
@@ -224,7 +255,12 @@ int main(int argc, char** argv) {
     // published database colours but derives a higher-contrast body ink at load time.
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
-        check(bundled.size() == 16, "the catalog offers all 16 palettes");
+        check(bundled.size() == 16, "the catalog offers all 16 database palettes");
+        check(!ThemeManager::isNourElAinUnlocked() && ThemeManager::availableThemes().size() == 16,
+              "code-defined Nour El Ain variants stay hidden until Equation Lab reveals them");
+        QList<BundledTheme> palettesForContrast = bundled;
+        palettesForContrast.append(NourElAin::palettes());
+        check(NourElAin::palettes().size() == 2, "both hidden Nour El Ain variants are defined in NourElAin.cpp");
         // Variant naming, as documented in docs/THEMES.md: <family>-<variant>, where the variant is the
         // one a family publishes. Catppuccin names its flavours rather than its lightness, and the
         // magenta Neon Cyber palette is a second dark variant rather than a light counterpart.
@@ -238,7 +274,7 @@ int main(int argc, char** argv) {
                           .contains(variant),
                   QString("palette id '%1' names its family and a published variant").arg(palette.id));
         }
-        for (const BundledTheme& palette : bundled) {
+        for (const BundledTheme& palette : palettesForContrast) {
             const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
             const Theme loaded = Theme::forId(palette.id);
             const bool isSolarized = palette.id == QLatin1String("solarized-dark") ||
@@ -270,6 +306,13 @@ int main(int argc, char** argv) {
             check(contrastRatio(colour("dim"), colour("bg")) >= 2.8,
                   QString("%1: dim text on the page stays legible (got %2)")
                       .arg(palette.id).arg(contrastRatio(colour("dim"), colour("bg")), 0, 'f', 2));
+            if (palette.id.startsWith(QLatin1String("nour-el-ain-"))) {
+                for (const QColor& buttonFill : {loaded.accentPrimary, loaded.accentPrimaryHover,
+                                                 loaded.accentPrimaryPressed})
+                    check(contrastRatio(loaded.bg, buttonFill) >= 4.5,
+                          QString("%1: primary-button text on its resting, hover and pressed fills meets 4.5:1")
+                              .arg(palette.id));
+            }
         }
     }
 
@@ -391,7 +434,9 @@ int main(int argc, char** argv) {
         measuredStored.insert(QStringLiteral("errorBg"));   // measured composited, below
         measuredStored.insert(QStringLiteral("text"));      // measured as loaded body text, above
 
-        for (const BundledTheme& palette : themeCatalog().themes()) {
+        QList<BundledTheme> palettesForRoles = themeCatalog().themes();
+        palettesForRoles.append(NourElAin::palettes());
+        for (const BundledTheme& palette : palettesForRoles) {
             QHash<QString, QColor> inks;
             for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
                 inks.insert(it.key(), QColor(it.value()));
@@ -442,7 +487,12 @@ int main(int argc, char** argv) {
         // adding a palette key without measuring it fails here rather than shipping unseen.
         const QSet<QString> paletteKeys = [] {
             QSet<QString> keys;
-            for (const BundledTheme& palette : themeCatalog().themes()) {
+            const QList<BundledTheme> allPalettes = [] {
+                QList<BundledTheme> result = themeCatalog().themes();
+                result.append(NourElAin::palettes());
+                return result;
+            }();
+            for (const BundledTheme& palette : allPalettes) {
                 for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
                     keys.insert(it.key());
             }

@@ -6,12 +6,12 @@
 #include "OpticsCanvases.h"
 #include "ThemeManager.h"
 #include "PhysicsCalculator.h"
-#include "ThemeManager.h"
+#include "ui_ExperimentControlsPanel.h"
+#include "ui_LensMirrorCenter.h"
 #include "Uncertainty.h"
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QFrame>
 #include <QGridLayout>
 #include <QLabel>
 #include <QHBoxLayout>
@@ -31,8 +31,6 @@ namespace PC = PhysicsCalculator;
 namespace {
 
 QString q(const std::string& s) { return QString::fromStdString(s); }
-QString signedText(double v, int dp = 2) { return (v > 0 ? "+" : "") + QString::number(v, 'f', dp); }
-
 /// "Glass · crown" -> "Glass"
 QString shortName(const QString& name) { return name.section(" · ", 0, 0); }
 
@@ -46,19 +44,6 @@ QComboBox* mediaCombo(const OpticsPresets& presets, bool includeAir) {
     return c;
 }
 
-/// Axis range with "nice" ticks: [lo, hi] extended so that `intervals` equal steps hit round numbers.
-void niceRange(double lo, double hi, int intervals, double& outLo, double& outHi) {
-    if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
-    const double raw = (hi - lo) / intervals;
-    const double mag = std::pow(10.0, std::floor(std::log10(raw)));
-    double step = mag;
-    for (double m : {1.0, 2.0, 2.5, 5.0, 10.0}) { step = m * mag; if (step >= raw) break; }
-    outLo = std::floor(lo / step) * step;
-    outHi = outLo + step * intervals;
-    while (outHi < hi - 1e-9) { outHi += step; outLo = outHi - step * intervals; }
-}
-
-
 } // namespace
 
 // ============================================================================ Refraction & TIR
@@ -66,7 +51,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Refraction & TIR", "Snell's law and the critical angle", "Refraction & TIR", ctx, parent) {
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
-    controls->body()->setSpacing(10);
+    configureExperimentControls(controls);
     makePanelScrollable(controls, "refractionControlsScroll");
     cols.left->addWidget(controls, 1);
 
@@ -328,7 +313,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Lenses & Mirrors", "Gaussian optics · real-is-positive sign convention", "Lenses & Mirrors", ctx, parent) {
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
-    controls->body()->setSpacing(10);
+    configureExperimentControls(controls);
     makePanelScrollable(controls, "lensesControlsScroll");
     cols.left->addWidget(controls, 1);
 
@@ -350,13 +335,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::sigmaFocalLength), m_sigmaF); bind(QString::fromLatin1(FieldIds::sigmaObjectDistance), m_sigmaS);
     bind(QString::fromLatin1(FieldIds::sigmaObjectHeight), m_sigmaH);
     m_typeLabel = new QLabel("Lens type");
-    m_typeLabel->setObjectName("fieldLabel");
-    auto* typeBox = new QWidget;
-    auto* tl = new QVBoxLayout(typeBox);
-    tl->setContentsMargins(0, 0, 0, 0);
-    tl->setSpacing(5);
-    tl->addWidget(m_typeLabel);
-    tl->addWidget(m_type);
+    auto* typeBox = labeled(m_typeLabel, m_type);
     m_radiusBlock = labeled("Radius of curvature · R = 2f", m_r);
     auto* f = controls->body();
     f->addWidget(m_mode);
@@ -435,12 +414,11 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     buildButtons(f, "Real-is-positive. Distances measured from the optical element.");
 
-    // centre: lens mode = the lens, mirror mode = one detailed mirror + chart
-    m_centerStack = new QStackedWidget;
-    auto* lensPage = new QWidget;
-    auto* lp = new QVBoxLayout(lensPage);
-    lp->setContentsMargins(0, 0, 0, 0);
-    lp->setSpacing(8);
+    // centre: Designer owns the lens/mirror stack and its two page layouts.
+    auto* centerHost = new QWidget;
+    Ui::LensMirrorCenter centerForm;
+    centerForm.setupUi(centerHost);
+    m_centerStack = centerForm.lensMirrorStack;
     m_lens = new LensCanvas;
     m_lensPanel = new Panel("Thin lens / principal rays", "SCALE: cm");
     m_lensPanel->body()->setContentsMargins(0, 0, 0, 0);
@@ -457,7 +435,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         "<p><b>dₒ:</b> object distance from the optical element in cm.</p>"
         "<p><b>hₒ:</b> object height in cm.</p>"
         "<p><b>Diagram options:</b> use the checkboxes in Experiment controls to show or hide the principal rays. The available rays follow the selected lens or mirror mode.</p>"
-        "<p><b>Mirror mode:</b> shows a detailed concave mirror with R = 2f and image distance chart.</p>");
+        "<p><b>Mirror mode:</b> shows a detailed spherical-mirror ray diagram in the full central workspace.</p>");
     m_lensPanel->addHeaderWidget(lensHelpBtn);
     connect(m_rayParallel, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowParallelRay(on); });
     connect(m_rayFocal, &QCheckBox::toggled, m_lens, [this](bool on) { m_lens->setShowFocalRay(on); });
@@ -468,16 +446,12 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_mirrorSmallPanel->body()->setContentsMargins(0, 0, 0, 0);
     m_mirrorSmallPanel->body()->setSpacing(6);
     m_mirrorSmallPanel->body()->addWidget(m_mirrorSmall, 1);
-    lp->addWidget(m_lensPanel, 1);
+    centerForm.lensPanelLayout->addWidget(m_lensPanel, 1);
     // Lens mode shows the lens alone. The stacked page already swaps lens for mirror, so the small
     // mirror canvas this page used to carry alongside it put a mirror on screen while the mode tabs
     // said "Thin lens". It stays in the tree -- update() still feeds it -- but is never laid out.
     m_mirrorSmallPanel->setVisible(false);
 
-    auto* mirrorPage = new QWidget;
-    auto* mp = new QVBoxLayout(mirrorPage);
-    mp->setContentsMargins(0, 0, 0, 0);
-    mp->setSpacing(8);
     m_mirrorBig = new MirrorCanvas;
     m_mirrorBig->setDetailed(true);
     // Keep mirror ray options in the same sidebar group as the lens ray controls.
@@ -487,15 +461,8 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_mirrorBigPanel->body()->setContentsMargins(0, 0, 0, 0);
     m_mirrorBigPanel->body()->setSpacing(6);
     m_mirrorBigPanel->body()->addWidget(m_mirrorBig, 1);
-    m_chart = new LineChart;
-    m_chartPanel = new Panel("Image distance vs object distance", "");
-    m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
-    m_chartPanel->body()->addWidget(m_chart);
-    mp->addWidget(m_mirrorBigPanel, 3);
-    mp->addWidget(m_chartPanel, 2);
-    m_centerStack->addWidget(lensPage);
-    m_centerStack->addWidget(mirrorPage);
-    cols.center->addWidget(m_centerStack, 1);
+    centerForm.mirrorPanelLayout->addWidget(m_mirrorBigPanel, 1);
+    cols.center->addWidget(centerHost, 1);
 
     m_results = new Panel("Lenses & Mirrors calculation", ctx->nextRunLabel());
     m_reg1 = new RegisterView;
@@ -510,7 +477,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     cols.right->addWidget(m_notice);
     cols.right->addWidget(m_caption);
     cols.right->addStretch();
-    setPanels(m_lensPanel, m_chartPanel, m_results, "SCALE: cm", "");
+    setPanels(m_lensPanel, nullptr, m_results, "SCALE: cm", "");
 
     connect(m_mode, &ModeTabs::currentChanged, this, [this] { updateModeTexts(); apply(false); });
     connect(m_type, &QComboBox::activated, this, [this] { onTypeChosen(); });
@@ -532,7 +499,7 @@ void LensesPage::updateModeTexts() {
     m_lensRayControls->setVisible(!mirror);
     m_mirrorRayControls->setVisible(mirror);
     m_centerStack->setCurrentIndex(mirror ? 1 : 0);
-    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, m_chartPanel, m_results, "SCALE: cm", "");
+    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, nullptr, m_results, "SCALE: cm", "");
     setNormalHint(mirror ? "Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror."
                          : "Real-is-positive. Distances measured from the optical element.");
 }
@@ -621,65 +588,6 @@ void LensesPage::apply(bool record) {
         setStatusInfo(info, false);
     }
 
-    if (in.mirrorMode) {                                     // di(do) curve with the current sample
-        const double af = std::fabs(in.f);
-        QList<ChartSeries> series;
-        ChartSeries branch;
-        branch.line = true;
-        double lo = 1e9, hi = -1e9;
-        // The sweep covers the range the student is actually interested in: out to twice the far
-        // side of the focal point, or 60 cm when f is small, so the interesting curvature is never
-        // squeezed into the left edge of a fixed axis. The old fixed 0..60 cm stretched a 5 cm lens
-        // 12x flatter than a 60 cm one and left a short-focus curve unreadable.
-        // Fixed from f alone, not from dₒ: an axis that rescaled while the student dragged the
-        // object distance would slide the curve under the cursor.
-        const double sweepMax = std::max(60.0, 4.0 * af);
-        const double step = sweepMax / 240.0;      // 240 samples whatever the range: same point density
-        for (int si = 1; si * step <= sweepMax; ++si) {
-            const double so = si * step;
-            const auto img = PC::imageFormation(so, in.f);
-            // At dₒ = f the image is at infinity and the curve has a vertical asymptote there. Cut
-            // the branch where |dᵢ| leaves the plotted window instead of using a fixed 0.3 cm band
-            // around f, which drew a stub of curve right up to the axis limit and hid the shape of
-            // the approach on both sides.
-            if (img.atInfinity || std::fabs(img.imageDistance) > 4 * af) {
-                if (!branch.points.isEmpty()) { series << branch; branch = ChartSeries(); branch.line = true; }
-                continue;
-            }
-            const QPointF point(so, img.imageDistance);
-            // Crossing dₒ = f means crossing the asymptote: the image swaps between +∞ and −∞ there,
-            // so the two samples either side belong to different branches. Without this the series
-            // drew a near-vertical line through the whole plot at the focal point.
-            if (!branch.points.isEmpty() && (branch.points.back().x() < af) != (so < af)) {
-                series << branch;
-                branch = ChartSeries();
-                branch.line = true;
-            }
-            branch.points << point;
-            lo = std::min(lo, img.imageDistance);
-            hi = std::max(hi, img.imageDistance);
-        }
-        if (!branch.points.isEmpty()) series << branch;
-        const double cur = PC::imageFormation(in.s, in.f).imageDistance;
-        lo = std::min({lo, cur, in.f < 0 ? in.f : 0.0});
-        hi = std::max({hi, cur, in.f < 0 ? 0.0 : in.f});
-        double y0, y1;
-        niceRange(std::min(lo, 0.0), std::max(hi, 0.0), 2, y0, y1);
-        const Theme& t = ThemeManager::instance().theme();
-        m_chart->setAxes(0, sweepMax, 4, 0, "dₒ (cm)", y0, y1, 2, 0, "dᵢ / cm");
-        m_chart->setSeries(series);
-        const auto imageError = propagateUncertainty({in.f, in.s}, {in.sigmaF, in.sigmaS}, [](const std::vector<double>& v) {
-            const double denominator = 1.0 / v[0] - 1.0 / v[1];
-            return std::fabs(denominator) > 1e-15 ? 1.0 / denominator : kNaN;
-        });
-        ChartPoint currentPoint{in.s, cur, QString("Current: (%1, %2) cm").arg(signedText(in.s, 0), QString::number(cur, 'g', 4)), t.sage, true};
-        currentPoint.xUncertainty = in.sigmaS;
-        currentPoint.yUncertainty = imageError.valid ? imageError.standardUncertainty : 0.0;
-        m_chart->setAnnotations({{in.s, "", t.dim, false}}, {{in.f, QString(" ") + QString::number(in.f, 'g', 5) + " cm", t.dim}}, {}, {currentPoint});
-        const QString fText = QString::number(in.f, 'g', 5);
-        m_chart->setLegend({}, QString("▬ dᵢ = %1dₒ/(dₒ %2 %3)   ● Current · error bars = 1σ").arg(fText, in.f < 0 ? "+" : "−").arg(QString::number(af, 'g', 5)));
-    }
-
     m_ctx->publish({"Lenses & Mirrors", r.parameters, r.registers, r.headline, ER::imagingSweep(in), {}});
     if (record) {
         m_ctx->recordRun("Lenses & Mirrors", QString("%1 · f %2 cm").arg(in.mirrorMode ? (concave ? "Concave mirror" : "Convex mirror") : (concave ? "Converging lens" : "Diverging lens"))
@@ -693,7 +601,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Prisms", "Refraction through a prism · minimum deviation", "Prisms", ctx, parent) {
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
-    controls->body()->setSpacing(10);
+    configureExperimentControls(controls);
 
     // Keep the panel header fixed while the long control list remains reachable at short heights.
     makePanelScrollable(controls, "prismControlsScroll");
@@ -724,24 +632,12 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_materialLabel->setObjectName("fieldLabel");
     m_surroundLabel = new QLabel("Surrounding medium");
     m_surroundLabel->setObjectName("fieldLabel");
-    auto holder = [](QLabel* label, QWidget* field) {
-        field->setAccessibleName(label->text());
-        field->setProperty("persistentStateKey", label->text());
-        field->setProperty("accessibleNameSourceKey", label->text());
-        auto* w = new QWidget;
-        auto* l = new QVBoxLayout(w);
-        l->setContentsMargins(0, 0, 0, 0);
-        l->setSpacing(5);
-        l->addWidget(label);
-        l->addWidget(field);
-        return w;
-    };
     auto* f = controls->body();
     f->addWidget(m_mode);
     m_mode->setToolTip("Single ray: trace one ray through the prism.  Dispersion: show how different wavelengths bend differently.");
-    f->addWidget(holder(m_materialLabel, m_material));
+    f->addWidget(labeled(m_materialLabel, m_material));
     m_material->setToolTip("Prism material preset (uses Cauchy dispersion if available).");
-    f->addWidget(holder(m_surroundLabel, m_surround));
+    f->addWidget(labeled(m_surroundLabel, m_surround));
     m_surround->setToolTip("Surrounding medium preset (usually air).");
     f->addWidget(labeled("Apex angle · A", m_apex));
     m_apex->setToolTip("Apex angle of the prism in degrees (typically 60° for equilateral).");
@@ -983,8 +879,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     if (row) row->setSpacing(8);
     for (QVBoxLayout* column : {cols.left, cols.center, cols.right}) column->setSpacing(8);
     auto* controls = new Panel("Experiment controls");
-    controls->body()->setContentsMargins(8, 8, 8, 8);
-    controls->body()->setSpacing(0);
+    configureExperimentControls(controls);
     cols.left->addWidget(controls, 1);
 
     m_source = new QComboBox;
@@ -1016,20 +911,14 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_chkEnvelope->setProperty("persistentStateKey", QStringLiteral("Show diffraction envelope"));
 
     m_view = new ModeTabs({"Intensity", "Wavefronts"});
-    auto* controlsScroll = new QScrollArea;
-    controlsScroll->setObjectName("controlsScroll");
-    controlsScroll->setWidgetResizable(true);
-    controlsScroll->setFrameShape(QFrame::NoFrame);
-    controlsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    auto* controlsContent = new QWidget;
-    auto* f = new QVBoxLayout(controlsContent);
-    f->setContentsMargins(2, 2, 4, 2);
-    f->setSpacing(6);
-    controlsScroll->setWidget(controlsContent);
-    controls->body()->addWidget(controlsScroll, 1);
     m_view->setObjectName("waveModeTabs");
     m_view->setProperty("persistentStateKey", QStringLiteral("View"));
-    controls->body()->addWidget(m_view);
+    auto* controlsContent = new QWidget;
+    Ui::ExperimentControlsPanel controlsForm;
+    controlsForm.setupUi(controlsContent);
+    auto* f = controlsForm.experimentFieldsLayout;
+    controlsForm.experimentControlsPanelLayout->insertWidget(1, m_view);
+    controls->body()->addWidget(controlsContent, 1);
     f->addWidget(labeled("Source preset", m_source));
     m_source->setToolTip("Choose a standard light source preset (wavelength), or Custom to enter λ manually.");
     f->addWidget(labeled("Wavelength · λ", m_lambda));
@@ -1052,15 +941,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     f->addWidget(diagramOptions("waveDiagramOptions", {m_chkExact, m_chkEnvelope}));
     m_chkEnvelope->setToolTip("Show the single-slit diffraction envelope that modulates the double-slit interference pattern.");
     m_view->setToolTip("Intensity: show the screen intensity profile.  Wavefronts: show the Huygens wavefront schematic.");
-    auto* actionFooter = new QFrame(controls);
-    actionFooter->setObjectName("experimentActionFooter");
-    actionFooter->setFrameShape(QFrame::NoFrame);
-    actionFooter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* footerLayout = new QVBoxLayout(actionFooter);
-    footerLayout->setContentsMargins(8, 8, 8, 8);
-    footerLayout->setSpacing(4);
-    controls->body()->addWidget(actionFooter);
-    buildButtons(f, "Small angles: y ≈ Lθ. Ideal narrow slits.", footerLayout);
+    buildButtons(f, "Small angles: y ≈ Lθ. Ideal narrow slits.", controlsForm.experimentActionFooterLayout);
 
     // ---- Preset scenarios ---
     auto* presetGrid = new QGridLayout;

@@ -36,7 +36,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
                      "Thick Lens & Aberration", ctx, parent) {
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
-    controls->body()->setSpacing(10);
+    configureExperimentControls(controls);
     makePanelScrollable(controls, "thickLensControlsScroll");
     cols.left->addWidget(controls, 1);
 
@@ -46,14 +46,8 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_type->setAccessibleName("Element type");
     m_type->setProperty("persistentStateKey", QStringLiteral("Element type"));
     m_type->setProperty("accessibleNameSourceKey", QStringLiteral("Element type"));
-    m_typeLabel = new QLabel("Element type");
-    m_typeLabel->setObjectName("fieldLabel");
-    auto* typeBox = new QWidget;
-    auto* tl = new QVBoxLayout(typeBox);
-    tl->setContentsMargins(0, 0, 0, 0);
-    tl->setSpacing(5);
-    tl->addWidget(m_typeLabel);
-    tl->addWidget(m_type);
+    auto* typeLabel = new QLabel("Element type");
+    auto* typeBox = labeled(typeLabel, m_type);
 
     m_n = new UnitField;            m_n->setSpinner(true, 0.01);
     m_nMedium = new UnitField;      m_nMedium->setSpinner(true, 0.01);
