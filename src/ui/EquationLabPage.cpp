@@ -82,6 +82,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     Ui::EquationSourcePanel sourceForm;
     sourceForm.setupUi(sourcePanelContent);
     m_sourcePanel->body()->addWidget(sourcePanelContent, 1);
+    form.sourcePanelLayout->addWidget(m_sourcePanel, 1);   // without this the panel (and its editor) never reaches the page tree
 
     auto* templates = sourceForm.insertTemplateButton;
     templates->setObjectName("fmt");

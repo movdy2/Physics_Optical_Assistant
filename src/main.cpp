@@ -112,7 +112,9 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     for (auto [name, page] : {std::pair<const char*, QWidget*>{"new_polarization", application.polarization}, {"new_single_slit", application.singleSlit}, {"new_grating", application.grating},
                                 {"new_thin_film", application.thinFilm}, {"new_michelson", application.michelson}, {"new_newton", application.newton}, {"new_equation_lab", application.equationLab}}) {
         window.setCurrentPage(window.indexOf(page));
-        if (page == application.equationLab) application.equationLab->findChild<QToolButton*>("fmtAccent")->click();
+        if (page == application.equationLab) {
+            if (auto* keyboardToggle = application.equationLab->findChild<QToolButton*>("fmtAccent")) keyboardToggle->click();
+        }
         grab(name);
     }
     // The Arabic review needs more than the dashboard and one experiment: the text a page assembles
