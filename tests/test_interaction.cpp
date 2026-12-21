@@ -1015,8 +1015,11 @@ private slots:
             const int width = ThemeManager::scaled(logicalWidth);
             win().resize(width, ThemeManager::scaled(logicalHeight));
             QApplication::processEvents();
-            for (int i = 1; i <= 4; ++i) {
-                auto* kicker = m_app->dashboard->findChild<QLabel*>(QStringLiteral("featureKicker%1").arg(i));
+            const auto featureCards = m_app->dashboard->findChildren<QFrame*>(QStringLiteral("cardHot"));
+            QCOMPARE(featureCards.size(), 4);
+            for (int i = 0; i < featureCards.size(); ++i) {
+                // DashboardPage applies the shared QSS object name to each Designer kicker.
+                auto* kicker = featureCards[i]->findChild<QLabel*>(QStringLiteral("cardKicker"));
                 QVERIFY(kicker);
                 QVERIFY(kicker->wordWrap());
                 QVERIFY(kicker->hasHeightForWidth());
@@ -1395,6 +1398,12 @@ private slots:
     }
 
     void longWritesAnnounceThemselvesWithAWaitState() {
+        // Clear all is hidden until the activity log has a saved run. Create one so this test exercises
+        // the real, visible action instead of passing a null pointer through the helper.
+        goTo(m_app->refraction);
+        click(findControl(m_app->refraction, "calculate"));
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->context().log.savedCalculations(), 1, 1500);
+        goTo(m_app->dashboard);
         // Writing an export, rendering a diagram and saving a report all block the GUI thread. Before
         // this, the click returned later with a message and the window looked idle in between, which is
         // exactly how a student ends up clicking twice. Busy raises the wait cursor, disables the
@@ -2025,7 +2034,8 @@ private slots:
         QVERIFY(!waveScroll->widget()->isAncestorOf(waveCalculate));
         QVERIFY(!waveScroll->widget()->isAncestorOf(waveNotes));
         QVERIFY(!waveScroll->widget()->isAncestorOf(waveReset));
-        QVERIFY(waveScroll->widget()->isAncestorOf(waveTabs));
+        // Mode tabs live beside the scroll area, so changing views never requires scrolling to them.
+        QVERIFY(!waveScroll->widget()->isAncestorOf(waveTabs));
         QVERIFY(waveFooter->isAncestorOf(waveCalculate) && waveFooter->isAncestorOf(waveNotes));
         QVERIFY(waveFooter->isAncestorOf(waveReset));
         waveScroll->verticalScrollBar()->setValue(waveScroll->verticalScrollBar()->maximum());
