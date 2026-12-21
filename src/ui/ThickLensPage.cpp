@@ -173,10 +173,9 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_caption = new QLabel;
     m_caption->setObjectName("caption");
     m_caption->setWordWrap(true);
-    cols.right->addWidget(m_results);
-    cols.right->addWidget(m_notice);
-    cols.right->addWidget(m_caption);
-    cols.right->addStretch();
+    m_results->body()->addWidget(m_notice);
+    m_results->body()->addWidget(m_caption);
+    addResultsPanel(cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "SCALE: cm", "");
 
     connect(m_tabs, &ModeTabs::currentChanged, this, [this] { apply(false); });

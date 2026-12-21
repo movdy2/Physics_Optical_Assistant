@@ -3,7 +3,7 @@
  <class>ExperimentControlsPanel</class>
  <widget class="QWidget" name="ExperimentControlsPanel">
   <layout class="QVBoxLayout" name="experimentControlsPanelLayout" stretch="1,0">
-   <property name="spacing"><number>8</number></property>
+   <property name="spacing"><number>10</number></property>
    <property name="leftMargin"><number>0</number></property>
    <property name="topMargin"><number>0</number></property>
    <property name="rightMargin"><number>0</number></property>
@@ -16,7 +16,7 @@
      <widget class="QWidget" name="experimentControlsContent">
       <property name="geometry"><rect><x>0</x><y>0</y><width>240</width><height>320</height></rect></property>
       <layout class="QVBoxLayout" name="experimentFieldsLayout">
-       <property name="spacing"><number>8</number></property>
+       <property name="spacing"><number>10</number></property>
        <property name="leftMargin"><number>0</number></property>
        <property name="topMargin"><number>0</number></property>
        <property name="rightMargin"><number>0</number></property>
@@ -30,7 +30,7 @@
      <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
      <property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Fixed"><horstretch>0</horstretch><verstretch>0</verstretch></sizepolicy></property>
      <layout class="QVBoxLayout" name="experimentActionFooterLayout">
-      <property name="spacing"><number>4</number></property>
+      <property name="spacing"><number>8</number></property>
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>
       <property name="rightMargin"><number>0</number></property>

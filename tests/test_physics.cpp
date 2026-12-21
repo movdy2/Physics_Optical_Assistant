@@ -290,16 +290,37 @@ static void testWaveInterference() {
         CHECK(near(y, 0.0));
     }
 
-    // ---- fringePositionExact: y = L * tan(asin(mλ/d)) ----
-    // For small angles this should match fringePosition closely
+    // ---- exact finite-screen geometry: Δr = r₂-r₁ ----
+    {
+        const double y = 12.0e-3, lambda = 600e-9, screen = 1.5, separation = 0.25e-3;
+        const double r1 = std::hypot(screen, y - separation / 2.0);
+        const double r2 = std::hypot(screen, y + separation / 2.0);
+        CHECK(near(doubleSlitPathDifference(y, screen, separation), r2 - r1, 1e-14));
+        CHECK(near(doubleSlitPathDifference(0.0, screen, separation), 0.0));
+        CHECK(std::isnan(doubleSlitPathDifference(y, screen, -separation)));
+
+        const double yBright = fringePositionExact(3, lambda, screen, separation);
+        CHECK(std::isfinite(yBright));
+        CHECK(near(doubleSlitPathDifference(yBright, screen, separation), 3.0 * lambda, 1e-15));
+        CHECK(near(relativeIntensity(yBright, lambda, screen, separation), 1.0, 1e-12));
+
+        const double yDark = screenPositionForPathDifference(lambda / 2.0, screen, separation);
+        CHECK(std::isfinite(yDark));
+        CHECK(near(doubleSlitPathDifference(yDark, screen, separation), lambda / 2.0, 1e-15));
+        CHECK(near(relativeIntensity(yDark, lambda, screen, separation), 0.0, 1e-12));
+        CHECK(near(screenPositionForPathDifference(-lambda / 2.0, screen, separation), -yDark, 1e-12));
+        CHECK(std::isnan(screenPositionForPathDifference(separation, screen, separation)));
+        CHECK(std::isnan(screenPositionForPathDifference(0.0, 0.0, separation)));
+    }
+
+    // For small angles, the exact path-difference position approaches y ≈ mλL/d.
     {
         double yExact = fringePositionExact(1, 600e-9, 1.5, 0.25e-3);
         double yApprox = fringePosition(1, 600e-9, 1.5, 0.25e-3);
-        CHECK(near(yExact, yApprox, 3e-8));  // small-angle approximation differs by only O(θ³)
+        CHECK(near(yExact, yApprox, 3e-8));
     }
 
-    // Edge cases: orders at or beyond grazing incidence have no finite screen position.
-    // The answer is NaN ("not defined"), not 0.0, which used to look like the central fringe.
+    // Orders with |mλ/d| >= 1 have no finite screen position; NaN is not a central fringe.
     {
         double atGrazing = fringePositionExact(1, 250e-6, 1.5, 0.25e-3);
         double beyondGrazing = fringePositionExact(500, 600e-9, 1.5, 0.25e-3);
@@ -309,18 +330,26 @@ static void testWaveInterference() {
         CHECK(std::isnan(fringePositionExact(1, std::numeric_limits<double>::quiet_NaN(), 1.5, 0.25e-3)));
     }
 
-    // ---- relativeIntensity: I = cos²(π d sinθ / λ), sinθ = y/sqrt(y²+L²) ----
-    // At y = 0: I = 1
+    // β ≈ λL/d increases with wavelength and screen distance, and decreases with slit separation.
+    {
+        const double beta = fringeSpacing(500e-9, 1.0, 0.25e-3);
+        CHECK(fringeSpacing(600e-9, 1.0, 0.25e-3) > beta);
+        CHECK(fringeSpacing(500e-9, 2.0, 0.25e-3) > beta);
+        CHECK(fringeSpacing(500e-9, 1.0, 0.125e-3) > beta);
+    }
+
+    // ---- equal-source intensity from exact Δr: I/Imax = cos²(πΔr/λ) ----
+    // The center is bright for equal-phase sources.
     {
         double I = relativeIntensity(0.0, 600e-9, 1.5, 0.25e-3);
         CHECK(near(I, 1.0));
     }
 
-    // At first minimum: y = λL/(2d) → phase = π/2 → cos²(π/2) = 0
+    // Exact first dark fringe is at Δr = λ/2, not merely the far-field y ≈ λL/(2d).
     {
-        double yMin = 600e-9 * 1.5 / (2 * 0.25e-3);  // = 1.8mm
-        double I = relativeIntensity(yMin, 600e-9, 1.5, 0.25e-3);
-        CHECK(near(I, 0.0, 1e-6));
+        const double yMin = screenPositionForPathDifference(600e-9 / 2.0, 1.5, 0.25e-3);
+        CHECK(near(doubleSlitPathDifference(yMin, 1.5, 0.25e-3), 300e-9, 1e-15));
+        CHECK(near(relativeIntensity(yMin, 600e-9, 1.5, 0.25e-3), 0.0, 1e-12));
     }
 
     // Edge case: λ * L = 0 → return 0 (guarded)
@@ -367,11 +396,23 @@ static void testWaveInterference() {
         CHECK(near(I, 1.0, 1e-6));
     }
 
-    // At destructive interference (δ = π): I = 1 + 1 + 2*cos(π) = 0
+    // At an exact destructive order, equal coherent sources cancel.
     {
-        double yMin = 600e-9 * 1.5 / (2 * 0.25e-3);  // first dark fringe
+        const double yMin = screenPositionForPathDifference(600e-9 / 2.0, 1.5, 0.25e-3);
         double I = relativeIntensityUnequal(yMin, 600e-9, 1.5, 0.25e-3, 1.0);
-        CHECK(near(I, 0.0, 1e-6));
+        CHECK(near(I, 0.0, 1e-12));
+    }
+
+    // Unequal source intensities leave a nonzero minimum and reduce fringe visibility.
+    {
+        constexpr double ratio = 0.25;
+        const double yDark = screenPositionForPathDifference(600e-9 / 2.0, 1.5, 0.25e-3);
+        const double minimum = relativeIntensityUnequal(yDark, 600e-9, 1.5, 0.25e-3, ratio);
+        const double expectedMinimum = std::pow((1.0 - std::sqrt(ratio)) / (1.0 + std::sqrt(ratio)), 2);
+        const double contrast = (1.0 - minimum) / (1.0 + minimum);
+        CHECK(near(minimum, expectedMinimum, 1e-12));
+        CHECK(near(contrast, 2.0 * std::sqrt(ratio) / (1.0 + ratio), 1e-12));
+        CHECK(near(relativeIntensityUnequal(0.0, 600e-9, 1.5, 0.25e-3, ratio), 1.0, 1e-12));
     }
 
     // Edge case: λ * L = 0 → return 0 (guarded)
@@ -1058,14 +1099,13 @@ static void testEveryExperimentHasAHeadline() {
             if (line.rfind("σ(ΔN) = ", 0) == 0) shiftLine = true;
         CHECK(shiftLine);
 
-        // Fringe tab: spacing λ/(2n) gets σ = 0.6803938859 nm and the ±2 µm count 2n·4000/λ gets
-        // σ = 0.02718613343 fringes from the same two inputs.
+        // Fringe tab: spacing λ/(2n) gets σ = 0.6803938859 nm and the ±5 µm count
+        // 2n·10,000/λ gets σ = 0.06796533356 fringes from the wavelength and index inputs.
         MichelsonInput fringeTab = mic; fringeTab.fringes = true;
         const ModelReport fringeRep = WaveExperiments::michelson(fringeTab);
-        // The whole value-and-σ string, so a wrong centre value fails too: 316.4000 nm spacing
-        // (λ/2n = 632.8/2) and 12.6422 fringes across ±2 µm (800/(λ/1000)).
+        // Pin both value and σ: 316.4000 nm per fringe and 31.6056 fringes across ±5 µm.
         CHECK(fringeRep.report.registers[0].resultValue == "316.4000 nm ± 0.6804 nm");
-        CHECK(fringeRep.report.registers[1].resultValue == "12.6422 fringes ± 0.0272 fringes");
+        CHECK(fringeRep.report.registers[1].resultValue == "31.6056 fringes ± 0.0680 fringes");
 
         // An exact instrument shows no ± anywhere.
         MichelsonInput exactInstrument;

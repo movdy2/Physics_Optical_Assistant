@@ -159,18 +159,48 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
     refreshLatexKeyIcons();
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshLatexKeyIcons);
     refreshDisplay();
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this,
+            &ScientificKeyboard::updateCaption);
 }
 
 void ScientificKeyboard::setTarget(QPlainTextEdit* target) {
+    if (m_target) disconnect(m_target, nullptr, this, nullptr);
     m_target = target;
-    if (target) connect(target, &QPlainTextEdit::cursorPositionChanged, this, &ScientificKeyboard::updateCaption, Qt::UniqueConnection);
+    if (target) {
+        const auto rememberEditorState = [this] {
+            rememberSourceCursor();
+            updateCaption();
+        };
+        connect(target, &QPlainTextEdit::cursorPositionChanged, this, rememberEditorState);
+        connect(target, &QPlainTextEdit::selectionChanged, this, rememberEditorState);
+        rememberSourceCursor();
+    } else {
+        m_hasSavedCursor = false;
+    }
     updateCaption();
 }
 
+int ScientificKeyboard::currentCategory() const { return m_tabs ? m_tabs->current() : 0; }
+
+void ScientificKeyboard::rememberSourceCursor() {
+    if (!m_target) { m_hasSavedCursor = false; return; }
+    m_savedCursor = m_target->textCursor();
+    m_hasSavedCursor = true;
+}
+
+QTextCursor ScientificKeyboard::sourceCursor() const {
+    if (m_target && m_hasSavedCursor && m_savedCursor.document() == m_target->document()) return m_savedCursor;
+    return m_target ? m_target->textCursor() : QTextCursor();
+}
+
 void ScientificKeyboard::updateCaption() {
-    QString where = "no source";
-    if (m_target) { const QTextCursor c = m_target->textCursor(); where = QString("Ln %1, Col %2").arg(c.blockNumber() + 1).arg(c.positionInBlock() + 1); }
-    m_caption->setText(QString(" ") + where);
+    QString source = QStringLiteral("No source");
+    if (m_target) {
+        const QTextCursor c = sourceCursor();
+        source = QStringLiteral("Line %1 · Column %2")
+                     .arg(c.blockNumber() + 1).arg(c.positionInBlock() + 1);
+    }
+    LanguageManager::instance().setTranslatedText(m_caption, QStringLiteral(" ") + source);
 }
 
 void ScientificKeyboard::refreshDisplay() {
@@ -200,9 +230,10 @@ void ScientificKeyboard::handleControl(const QString& control, QPushButton* butt
     }
     if (control == "@left" || control == "@right") {
         if (!m_target) return;
-        QTextCursor c = m_target->textCursor();
+        QTextCursor c = sourceCursor();
         c.movePosition(control == "@left" ? QTextCursor::PreviousCharacter : QTextCursor::NextCharacter);
         m_target->setTextCursor(c);
+        setFocus(Qt::OtherFocusReason);
         return;
     }
     if (control == "@back") {
@@ -211,9 +242,10 @@ void ScientificKeyboard::handleControl(const QString& control, QPushButton* butt
             if (m_caret > m_pending.size()) m_caret = -1;
             refreshDisplay();
         } else if (m_target) {                                    // delete the selection or previous source character
-            QTextCursor c = m_target->textCursor();
+            QTextCursor c = sourceCursor();
             if (c.hasSelection()) c.removeSelectedText(); else c.deletePreviousChar();
             m_target->setTextCursor(c);
+            setFocus(Qt::OtherFocusReason);
         }
     }
 }
@@ -229,7 +261,7 @@ void ScientificKeyboard::applyShift() {                           // SHIFT: capi
 
 void ScientificKeyboard::insertPending() {
     if (!m_target || m_pending.isEmpty()) return;
-    QTextCursor c = m_target->textCursor();
+    QTextCursor c = sourceCursor();
     c.beginEditBlock();
     c.insertText(m_pending);                                       // replaces the selection
     const qsizetype end = c.position();

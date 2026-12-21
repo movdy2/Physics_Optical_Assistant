@@ -151,6 +151,40 @@ than disappearing in captured stderr; review the CI logs when those jobs run. Th
 style regressions; rendered screenshot review is still separate, and no fresh post-change captures
 have been reviewed in this environment.
 
+### 8. Results panels ended at inconsistent heights
+
+The experiment pages used different right-column weights: some Results panels stopped after their
+content, detached notices and captions appeared below them, and other pages split the remaining
+height between a Results panel and an empty stretch. The attached examples show the resulting abrupt
+panel edge or unused dark column space.
+
+**Fixed in source.** All experiment families now add one shared Results surface with the same body
+spacing and vertical expansion. Related notices and captions live inside that panel, and it is the
+only stretched item in its right column. Calculations and register contents are unchanged.
+**Pinned by** `experimentResultsPanelsUseTheFullHeightSharedTemplate`, which checks every experiment
+page for a single full-height Results panel and retained visible answers, registers and notices. The
+Qt interaction test has not run in this environment; validate it on the exact PR revision in CI and
+review fresh screenshots before sign-off.
+
+### 9. Cohesive visual system and experiment controls
+
+The app-wide visual refresh uses one typography and spacing language while preserving the 16
+published palettes and their primary/amber identities. The sidebar, application mark, selected
+navigation state, panels, inputs, segmented modes, menus, lists, tables and result surfaces now share
+consistent rounded geometry and palette-aware hierarchy. The window and sidebar branding use the
+bundled aperture icon, tinted from the active theme. Experiment labels are quieter than primary
+actions, metadata and kicker labels have a 10 px minimum, button and selection text use
+contrast-adjusted foregrounds for each accent state, numeric fields retain their monospace treatment,
+sliders use a slim 2 px track with a 12 px thumb, and genuine on/off options remain checkboxes.
+Decorative shell, toolbar and study-content separator rules are removed; panel and input boundaries
+remain where they convey grouping or focus.
+No experiment ranges, defaults, calculations or interactions were changed for this refresh.
+
+`tests/test_ui.cpp` now pins the typography, selected navigation accent, panel surface, shell rules
+and simplified slider geometry; `tests/test_interaction.cpp` checks that the themed application mark
+is present. Qt build and runtime tests remain unavailable locally, so the exact working-tree revision
+still needs CI validation and visual review in English/Arabic and light/dark palettes.
+
 ## Deliberately left open
 
 - **A screen reader has never been run against the application.** Orca on Linux and Narrator on
@@ -160,10 +194,14 @@ have been reviewed in this environment.
 - **The Arabic catalogue needs a fluent reader.** The three strings this change adds were written by
   the same pass that wrote the code, in formal MSA. They follow the existing glossary
   (`docs/ARABIC_GLOSSARY.md`) but have not been reviewed by a native speaker.
-- **No spacing scale.** Paddings in `assets/styles/phy104.qss` are literal pixel values chosen one
-  rule at a time. They are consistent enough at the default scale and at 125% and 150% (the UI-scale
-  tests cover clipping), but a genuine four-point or eight-point scale would be a redesign with a
-  visual diff on every page, and is a taste decision rather than a defect.
+- **Spacing tokens remain implicit.** The visual refresh standardizes panel and control margins and
+  scales the constructed experiment layouts through `ThemeManager`, but QSS still spells spacing as
+  pixel values instead of referencing a centralized token set. A token-only cleanup would be a
+  follow-up that should preserve the current rendered rhythm.
+- **Dense chart and canvas annotations remain intentionally smaller than UI labels.** The shared QSS
+  has no text below 10 px, but plot axes use a 9 px scaled font and some optical-diagram annotations
+  use 8–9 px to fit beside rays and measurements. Review them at 100%, 125% and 150% before changing
+  their drawing bounds; there is no fresh rendered capture to confirm the trade-off.
 - **Forced-colors / high-contrast mode** is untested. Qt maps its palette into the system colours,
   so the risk is that a derived colour loses the contrast the matrix proves; verifying it needs a
   Windows or GNOME high-contrast session.
@@ -189,20 +227,29 @@ build at narrow and wide sizes, with keyboard navigation, Arabic and high-DPI sc
   `ui/sidebarCollapsed`. `sidebarCollapsesIntoAnAccessiblePersistentIconRail` checks keyboard
   activation, LTR/RTL arrow direction, minimum-width changes and persistence; this has not been built
   or visually reviewed in this environment.
-- **Dashboard:** the checked-in 1280×800 capture shows truncated category headings and a large empty
-  activity panel. The activity column is now hidden until a run exists, the notebook can grow beyond
-  its minimum height, and featured kickers, titles and descriptions are width-wrapped with full-value
-  tooltips. `dashboardCategoryHeadingsWrapAtNarrowAndRtlWidths` checks the heading bounds at three
-  widths in Arabic; a fresh capture is still needed.
+- **Dashboard:** the checked-in 1280×800 capture shows truncated category headings and cramped,
+  fixed-width sidebars. The page now uses a full-width, vertically scrollable workspace: four featured
+  experiments share one row on wide screens and reflow to two columns on compact screens; metrics stay
+  compact, while history and session tools sit in a flexible lower workspace that stacks at narrow widths
+  and mirrors in Arabic. The activity panel still disappears until a run exists, and the comparison
+  controls now sit beside a wider chart. Kicker,
+  title and description wrapping remains covered in Arabic, and the new dashboard-layout regressions
+  pin the reflow and navigation; a fresh capture is still needed.
+- **Michelson:** the circular fringe inset was previously capped at 96 px and always tinted lime.
+  It now scales with the canvas area available beneath the movable mirror, uses a denser sample and a
+  wavelength-derived spectral fill, including a lifted violet/blue treatment for dark canvases.
+  `michelsonCircularFringeInsetScalesAndFollowsWavelength` checks the visible diameter and green-to-red
+  hue change; render quality and overlap still need review in a fresh build.
 - **Refraction and TIR:** the old capture shows the TIR explanation and trailing legend text running
   past the drawing edge. The canvases now reserve footer space, wrap the explanation, adaptively wrap
   the legend entries and keep ray labels inside the drawing bounds. `refractionAndTirAnnotationsStayInsideNarrowCanvases`
   checks English and Arabic renders at the minimum width. The canvas remains interactive; the existing
   drag tests must continue to pass so its ray hit area stays intact.
 - **Study Hub:** the old capture shows truncated constants. The table now wraps cells, disables text
-  elision and sizes rows to their contents; values retain full tooltips, while unambiguous numeric
-  constants remain math-rendered. `studyHubKeepsChapterConstantsAndRemovesGlobalConstantsTab` covers
-  the table policy and value semantics; Arabic shaping and screen-reader selection still need review.
+  elision and sizes rows to their contents; unambiguous numeric values are math-rendered. Their raw
+  item text remains available for selection/accessibility but is visually transparent beneath the
+  formula widget, preventing duplicate overlapping values. `studyHubBrewsterConstantsDoNotDoublePaintTheirValues`
+  covers that regression; Arabic shaping and screen-reader selection still need review.
 - **Calculator:** the old capture shows dense, small keypad labels. The keypad now uses 36 px targets
   at 100% scale (capped at 45 px for larger text scales) with larger key labels. The existing
   `calculatorHasACompactScientificKeypadAndHistory` regression check covers the sizing and behavior;

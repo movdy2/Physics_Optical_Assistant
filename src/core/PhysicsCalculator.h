@@ -62,12 +62,20 @@ struct ImageResult {
 ImageResult imageFormation(double objectDistance, double focalLength);
 
 // ---- E: Young double slit ----
+/// Far-field fringe spacing β ≈ λL/d. Lengths are in metres and wavelength in metres.
 double fringeSpacing(double wavelength, double screenDistance, double slitSeparation);
+/// Small-angle bright-fringe position yₘ ≈ mβ. Lengths are in metres.
 double fringePosition(int order, double wavelength, double screenDistance, double slitSeparation);
-/// Exact fringe position using y = L * tan(asin(m*lambda/d)), valid for all angles.
+/// Exact signed path difference r₂-r₁ for sources at x=±d/2 and a screen coordinate y.
+/// Lengths are in metres; NaN is returned for non-finite inputs or a non-positive screen distance.
+double doubleSlitPathDifference(double y, double screenDistance, double slitSeparation);
+/// Screen coordinate solving the exact finite-distance condition r₂-r₁ = pathDifference.
+/// NaN when |pathDifference| >= d, where no finite screen point exists.
+double screenPositionForPathDifference(double pathDifference, double screenDistance, double slitSeparation);
+/// Exact finite-distance bright-fringe position solving r₂-r₁ = mλ.
 /// NaN when the order does not propagate (|mλ/d| >= 1): there is no finite screen position.
 double fringePositionExact(int order, double wavelength, double screenDistance, double slitSeparation);
-/// Relative intensity (0..1) at screen height y for ideal equal slits using exact planar-screen geometry.
+/// Relative intensity (0..1) at screen height y for ideal equal slits using exact path difference.
 double relativeIntensity(double y, double wavelength, double screenDistance, double slitSeparation);
 /// Single-slit envelope sinc²(beta), beta = pi*a*sin(theta)/lambda, with sin(theta)=y/sqrt(y²+L²).
 /// NaN unless lambda, L and the slit width are positive: with no slit there is no envelope.
