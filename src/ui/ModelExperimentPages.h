@@ -139,7 +139,7 @@ protected:
     QString runDescription() const override;
 private:
     UnitField *m_density, *m_lambda, *m_lambda2, *m_order, *m_slits;
-    QCheckBox* m_lambda2On = nullptr;                               // master switch for the λ₂ field (off forces λ₂ = 0)
+    ToggleBar* m_lambda2On = nullptr;                               // master switch for the λ₂ field (off forces λ₂ = 0)
     QWidget* m_uncertaintyPanel = nullptr;                          // Transmission/Orders σ foldout
     QWidget* m_resolutionUncertaintyPanel = nullptr;                // Resolution σ foldout (shown only on that tab)
     UnitField *m_sigmaDensity, *m_sigmaLambda, *m_sigmaIncidence;   // 1σ on N, λ and θᵢ
@@ -163,8 +163,8 @@ private:
     UnitField *m_width, *m_lambda, *m_screen, *m_separation;
     UnitField *m_sigmaWidth = nullptr, *m_sigmaLambda = nullptr;
     QComboBox *m_wave, *m_scale, *m_exactGeom;
-    QCheckBox *m_showEnvelopeOnly;
-    QCheckBox *m_centralZoom;
+    ToggleBar* m_showEnvelopeOnly;
+    ToggleBar* m_centralZoom;
     QWidget* m_envelopeDiagramOptions = nullptr;
     QPushButton *m_presetStandard, *m_presetGeometry, *m_presetEnvelope;
     bool m_syncing = false;
