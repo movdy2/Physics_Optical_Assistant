@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SolverPage</class>
+ <widget class="QWidget" name="SolverPage">
+  <layout class="QVBoxLayout" name="solverPageRootLayout">
+   <property name="spacing"><number>0</number></property>
+   <property name="leftMargin"><number>0</number></property>
+   <property name="topMargin"><number>0</number></property>
+   <property name="rightMargin"><number>0</number></property>
+   <property name="bottomMargin"><number>0</number></property>
+   <item>
+    <widget class="QSplitter" name="formulaSplitter">
+     <property name="orientation"><enum>Qt::Horizontal</enum></property>
+     <property name="childrenCollapsible"><bool>false</bool></property>
+     <widget class="QFrame" name="formulaBrowserPanel">
+       <property name="minimumSize"><size><width>340</width><height>0</height></size></property>
+       <property name="maximumSize"><size><width>560</width><height>16777215</height></size></property>
+       <layout class="QVBoxLayout" name="formulaBrowserLayout">
+        <property name="spacing"><number>8</number></property>
+        <property name="leftMargin"><number>12</number></property>
+        <property name="topMargin"><number>12</number></property>
+        <property name="rightMargin"><number>12</number></property>
+        <property name="bottomMargin"><number>12</number></property>
+        <item><widget class="QLabel" name="browserTitle"><property name="text"><string>Formulas</string></property></widget></item>
+        <item>
+         <widget class="QLineEdit" name="formulaSearch">
+          <property name="placeholderText"><string>Search by name or ID…</string></property>
+          <property name="clearButtonEnabled"><bool>true</bool></property>
+         </widget>
+        </item>
+        <item><widget class="QComboBox" name="chapterFilter"/></item>
+        <item>
+         <widget class="QFrame" name="recentFormulasPanel">
+          <layout class="QVBoxLayout" name="recentFormulasLayout">
+           <property name="spacing"><number>8</number></property>
+           <property name="leftMargin"><number>12</number></property>
+           <property name="topMargin"><number>12</number></property>
+           <property name="rightMargin"><number>12</number></property>
+           <property name="bottomMargin"><number>12</number></property>
+           <item><widget class="QLabel" name="recentFormulasTitle"><property name="text"><string>Recent formulas</string></property></widget></item>
+           <item>
+            <widget class="QListWidget" name="recentFormulaList">
+             <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
+             <property name="maximumSize"><size><width>16777215</width><height>140</height></size></property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="formulaEmptyState">
+          <property name="text"><string>No formulas match your search.&#10;Try a different keyword or clear the search box.</string></property>
+          <property name="alignment"><set>Qt::AlignCenter</set></property>
+          <property name="wordWrap"><bool>true</bool></property>
+          <property name="visible"><bool>false</bool></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QListWidget" name="formulaList">
+          <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
+          <property name="mouseTracking"><bool>true</bool></property>
+          <property name="verticalScrollMode"><enum>QAbstractItemView::ScrollPerPixel</enum></property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="formulaPageSizeLayout">
+          <property name="spacing"><number>6</number></property>
+          <item><widget class="QLabel" name="formulaPageSizeLabel"><property name="text"><string>Equations on screen</string></property></widget></item>
+          <item><spacer name="formulaPageSizeSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>20</height></size></property></spacer></item>
+          <item><widget class="QComboBox" name="formulaPageSize"/></item>
+         </layout>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="formulaPagerLayout">
+          <item><widget class="QPushButton" name="formulaPrev"><property name="minimumWidth"><number>40</number></property><property name="text"><string>◀</string></property></widget></item>
+          <item><widget class="QLabel" name="formulaPageLabel"><property name="alignment"><set>Qt::AlignCenter</set></property><property name="text"><string/></property></widget></item>
+          <item><widget class="QPushButton" name="formulaNext"><property name="minimumWidth"><number>40</number></property><property name="text"><string>▶</string></property></widget></item>
+         </layout>
+        </item>
+      </layout>
+     </widget>
+     <widget class="QFrame" name="formulaSolverControls">
+       <layout class="QVBoxLayout" name="solverControlsLayout">
+        <property name="spacing"><number>14</number></property>
+        <property name="leftMargin"><number>0</number></property>
+        <property name="topMargin"><number>0</number></property>
+        <property name="rightMargin"><number>0</number></property>
+        <property name="bottomMargin"><number>0</number></property>
+        <item><widget class="QLabel" name="formulaName"><property name="text"><string/></property></widget></item>
+        <item><widget class="QLabel" name="formulaChapter"><property name="text"><string/></property></widget></item>
+        <item>
+         <widget class="QFrame" name="formulaLatexHost">
+          <layout class="QVBoxLayout" name="formulaLatexLayout">
+           <property name="spacing"><number>0</number></property>
+           <property name="leftMargin"><number>0</number></property>
+           <property name="topMargin"><number>0</number></property>
+           <property name="rightMargin"><number>0</number></property>
+           <property name="bottomMargin"><number>0</number></property>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="solverHint">
+          <property name="text"><string>Fill in the known values and leave exactly &lt;b&gt;one&lt;/b&gt; field empty. Choose each field's unit; values convert to SI and angles to radians for the calculation.</string></property>
+          <property name="wordWrap"><bool>true</bool></property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QFormLayout" name="solverFields">
+          <property name="fieldGrowthPolicy"><enum>QFormLayout::AllNonFixedFieldsGrow</enum></property>
+          <property name="horizontalSpacing"><number>12</number></property>
+          <property name="verticalSpacing"><number>12</number></property>
+          <property name="labelAlignment"><set>Qt::AlignRight|Qt::AlignVCenter</set></property>
+         </layout>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="solverActionLayout">
+          <item><widget class="QPushButton" name="solveButton"><property name="text"><string>Solve</string></property></widget></item>
+          <item><widget class="QPushButton" name="clearButton"><property name="text"><string>Clear</string></property></widget></item>
+          <item><spacer name="solverActionSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>20</height></size></property></spacer></item>
+         </layout>
+        </item>
+        <item><widget class="QLabel" name="solverStatus"><property name="text"><string/></property><property name="wordWrap"><bool>true</bool></property><property name="visible"><bool>false</bool></property></widget></item>
+        <item>
+         <widget class="QFrame" name="solverAnswerHost">
+          <layout class="QVBoxLayout" name="solverAnswerLayout">
+           <property name="spacing"><number>0</number></property>
+           <property name="leftMargin"><number>0</number></property>
+           <property name="topMargin"><number>0</number></property>
+           <property name="rightMargin"><number>0</number></property>
+           <property name="bottomMargin"><number>0</number></property>
+          </layout>
+         </widget>
+        </item>
+        <item><spacer name="solverBottomSpacer"><property name="orientation"><enum>Qt::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property></spacer></item>
+       </layout>
+      </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

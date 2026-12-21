@@ -152,8 +152,9 @@ void Accessibility::nameControls(QWidget* root) {
         }
         // Focus policy is deliberately not touched here. Every interactive Qt widget already defaults to
         // a Tab-reachable policy (StrongFocus, or WheelFocus on a combo box), so a control that reports
-        // NoFocus was set that way on purpose: the virtual and scientific keyboards keep the caret in the
-        // field they type into, and the notes toolbar leaves it in the editor. Overriding those would
-        // break the flows they exist for.
+        // NoFocus is an intentional input helper: virtual/scientific/calculator keypads and unit-field
+        // steppers keep the caret in the field they type into. The Notes toolbar sets StrongFocus
+        // explicitly so its named formatting and snippet actions are keyboard-reachable; forcing focus
+        // onto every opt-out here would still break the input helpers.
     }
 }

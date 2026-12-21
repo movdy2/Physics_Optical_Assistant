@@ -132,6 +132,86 @@ void legendItem(QPainter& p, QPointF pos, const QString& s, const QColor& c, boo
     text(p, pos + QPointF(12, 0), s, th().muted, 10);
 }
 
+/// Paint a single-line annotation without letting its ink escape the canvas/sub-diagram bounds.
+void boundedText(QPainter& p, const QRectF& bounds, QPointF anchor, const QString& source,
+                 const QColor& color, int px = 10, Qt::Alignment align = Qt::AlignLeft) {
+    const QString display = LanguageManager::instance().text(source);
+    const QFontMetricsF metrics(monoFont(px));
+    const double width = metrics.horizontalAdvance(display);
+    const double pad = 8.0;
+    double left = anchor.x();
+    if (align & Qt::AlignRight) left -= width;
+    else if (align & Qt::AlignHCenter) left -= width / 2.0;
+    const double minLeft = bounds.left() + pad;
+    const double maxLeft = std::max(minLeft, bounds.right() - pad - width);
+    left = std::clamp(left, minLeft, maxLeft);
+    const double minY = bounds.top() + metrics.height() / 2.0;
+    const double maxY = std::max(minY, bounds.bottom() - metrics.height() / 2.0);
+    const double y = std::clamp(anchor.y(), minY, maxY);
+    const double adjustedAnchor = left + ((align & Qt::AlignRight) ? width : ((align & Qt::AlignHCenter) ? width / 2.0 : 0.0));
+    p.save();
+    p.setClipRect(bounds, Qt::IntersectClip);
+    text(p, QPointF(adjustedAnchor, y), source, color, px, align);
+    p.restore();
+}
+
+struct CanvasLegendItem {
+    QString label;
+    QColor color;
+    bool dashed = false;
+};
+
+/// Centre legend entries inside a bounded footer, wrapping complete entries onto a second row
+/// instead of painting the last labels past the edge on narrow or Arabic-language diagrams.
+void adaptiveLegend(QPainter& p, const QRectF& bounds, const QList<CanvasLegendItem>& items) {
+    if (items.isEmpty() || bounds.width() <= 0 || bounds.height() <= 0) return;
+
+    constexpr int fontPx = 9;
+    constexpr double sampleWidth = 8.0;
+    constexpr double labelGap = 4.0;
+    constexpr double itemGap = 8.0;
+    constexpr double sideMargin = 6.0;
+    const QFontMetricsF metrics(monoFont(fontPx));
+    const double available = std::max(1.0, bounds.width() - 2.0 * sideMargin);
+    QList<double> widths;
+    widths.reserve(items.size());
+    for (const CanvasLegendItem& item : items) {
+        const QString display = LanguageManager::instance().text(item.label);
+        widths.push_back(sampleWidth + labelGap + metrics.horizontalAdvance(display));
+    }
+
+    struct Row { QList<int> indexes; double width = 0.0; };
+    QList<Row> rows;
+    for (int i = 0; i < items.size(); ++i) {
+        if (rows.isEmpty() ||
+            (rows.last().width > 0.0 && rows.last().width + itemGap + widths[i] > available))
+            rows.push_back(Row{});
+        Row& row = rows.last();
+        if (!row.indexes.isEmpty()) row.width += itemGap;
+        row.indexes.push_back(i);
+        row.width += widths[i];
+    }
+
+    const double rowHeight = metrics.height() + 2.0;
+    const double totalHeight = rowHeight * rows.size();
+    const double firstY = bounds.center().y() - totalHeight / 2.0 + rowHeight / 2.0;
+    p.save();
+    p.setClipRect(bounds, Qt::IntersectClip);
+    for (int rowIndex = 0; rowIndex < rows.size(); ++rowIndex) {
+        const Row& row = rows[rowIndex];
+        double x = bounds.left() + sideMargin + std::max(0.0, (available - row.width) / 2.0);
+        const double y = firstY + rowIndex * rowHeight;
+        for (const int index : row.indexes) {
+            const CanvasLegendItem& item = items[index];
+            p.setPen(QPen(onCanvas(item.color), 1.8, item.dashed ? Qt::DotLine : Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(QPointF(x, y), QPointF(x + sampleWidth, y));
+            text(p, QPointF(x + sampleWidth + labelGap, y), item.label, th().muted, fontPx);
+            x += widths[index] + itemGap;
+        }
+    }
+    p.restore();
+}
+
 /// Extends the ray a->b until it leaves the canvas on the right (or left).
 QPointF extendTo(QPointF a, QPointF b, double xLimit) {
     const QPointF d = b - a;
@@ -158,7 +238,7 @@ QString num(double v, int dp = 4) { return QString::number(v, 'f', dp); }
 
 // ============================================================================ Refraction & TIR
 RefractionCanvas::RefractionCanvas(QWidget* parent) : GridCanvas(parent) {
-    setMinimumSize(220, 230);
+    setMinimumSize(220, 280);
     setMouseTracking(true);
     setCursor(Qt::ArrowCursor);
 }
@@ -265,29 +345,30 @@ void RefractionCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         text(p, O + unit(QPointF(0, -1) + inc) * 40, QString::number(theta, 'g', 4) + "°", t.text, 9, Qt::AlignHCenter);
         if (res.totalInternalReflection) {
             arcDirs(p, O, QPointF(0, -1), refl, 26, t.text);
-            text(p, O + unit(QPointF(0, -1) + refl) * 40, QString::number(theta, 'g', 4) + "°", t.text, 9, Qt::AlignHCenter);
-            text(p, O + QPointF(40, 30), "No transmitted ray", t.muted, 10);
+            boundedText(p, r, O + unit(QPointF(0, -1) + refl) * 40,
+                        QString::number(theta, 'g', 4) + "°", t.text, 9, Qt::AlignHCenter);
+            boundedText(p, r, O + QPointF(40, 30), "No transmitted ray", t.muted, 10);
         } else {
             const QPointF rd(std::sin(t2), std::cos(t2));
             ray(p, O, O + rd * L, t.amber, 1.8);
             arcDirs(p, O, QPointF(0, 1), rd, 30, t.text);
-            text(p, O + unit(QPointF(0, 1) + rd) * 48, num(res.refractedDeg, 2) + "°", t.text, 9, Qt::AlignHCenter);
-            if (labelRefracted) text(p, O + rd * L + QPointF(6, 4), "Refracted ray", t.text, 9);
+            boundedText(p, r, O + unit(QPointF(0, 1) + rd) * 48,
+                        num(res.refractedDeg, 2) + "°", t.text, 9, Qt::AlignHCenter);
+            if (labelRefracted)
+                boundedText(p, r, O + rd * L + QPointF(6, 4), "Refracted ray", t.text, 9);
         }
     };
 
     drawCase(QRectF(a.left(), a.top(), a.width(), a.height() * 0.47), "A / REFRACTION", thetaA, true);
     drawCase(QRectF(a.left(), a.top() + a.height() * 0.47, a.width(), a.height() * 0.45), "B / TOTAL INTERNAL REFLECTION", thetaB, false);
 
-    const double ly = a.bottom() - 14;
-    legendItem(p, QPointF(14, ly), "Incident / refracted", t.amber);
-    legendItem(p, QPointF(14 + 150, ly), "Reflected", t.text);
-    legendItem(p, QPointF(14 + 250, ly), "Normal", t.dim, true);
+    adaptiveLegend(p, QRectF(a.left() + 8, a.bottom() - 42, std::max(1.0, a.width() - 16), 38),
+                   {{"Incident / refracted", t.amber}, {"Reflected", t.text}, {"Normal", t.dim, true}});
 }
 
 // ============================================================================ TIR (single case)
 TirCanvas::TirCanvas(QWidget* parent) : GridCanvas(parent) {
-    setMinimumSize(220, 230);
+    setMinimumSize(220, 300);
     setMouseTracking(true);
     setCursor(Qt::ArrowCursor);
 }
@@ -362,54 +443,57 @@ void TirCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double L = std::min(a.height() * 0.50, a.width() * 0.34);
     const double t1 = m_in.theta1 * kDeg;
 
-    text(p, QPointF(14, a.top() + 18), res.totalInternalReflection ? "TOTAL INTERNAL REFLECTION" : "REFRACTION AND REFLECTION", t.amber, 10);
-    text(p, QPointF(18, a.top() + 44), QString::fromStdString(m_in.name1) + QString(" ") + num(m_in.n1), t.muted, 10);
-    text(p, QPointF(18, O.y() + 30), QString::fromStdString(m_in.name2) + QString(" ") + num(m_in.n2), t.muted, 10);
+    boundedText(p, a, QPointF(14, a.top() + 18),
+                res.totalInternalReflection ? "TOTAL INTERNAL REFLECTION" : "REFRACTION AND REFLECTION", t.amber, 10);
+    boundedText(p, a, QPointF(18, a.top() + 44),
+                QString::fromStdString(m_in.name1) + QString(" ") + num(m_in.n1), t.muted, 10);
+    boundedText(p, a, QPointF(18, O.y() + 24),
+                QString::fromStdString(m_in.name2) + QString(" ") + num(m_in.n2), t.muted, 10);
 
-    p.setPen(QPen(t.dim, 1, Qt::DashLine));                                         // normal
+    p.setPen(QPen(onCanvas(t.dim), 1, Qt::DashLine));                               // normal
     p.drawLine(QPointF(O.x(), a.top() + 28), QPointF(O.x(), a.bottom() - 40));
-    text(p, QPointF(O.x() + 12, a.top() + 46), "Normal", t.dim, 10);
-    p.setPen(QPen(t.sage, 1.6));                                                    // interface
+    boundedText(p, a, QPointF(O.x() + 12, a.top() + 46), "Normal", t.dim, 10);
+    p.setPen(QPen(onCanvas(t.sage), 1.6));                                          // interface
     p.drawLine(QPointF(20, O.y()), QPointF(a.right() - 20, O.y()));
-    text(p, QPointF(a.right() - 24, O.y() + 14), "Interface", t.sage, 10, Qt::AlignRight);
+    boundedText(p, a, QPointF(a.right() - 24, O.y() + 14), "Interface", t.sage, 10, Qt::AlignRight);
 
     const QPointF inc(-std::sin(t1), -std::cos(t1)), refl(std::sin(t1), -std::cos(t1));
     ray(p, O + inc * L, O, t.amber, 2.0);
     const QPointF dragHandle = O + inc * (L * 0.64);
-    p.setPen(QPen(t.amber, 1.3));
+    p.setPen(QPen(onCanvas(t.amber), 1.3));
     p.setBrush(t.canvas);
     p.drawEllipse(dragHandle, 4.0, 4.0);
     ray(p, O, O + refl * L, t.text, 1.8);
-    text(p, O + inc * L * 0.62 + QPointF(-70, 22), "Incident ray", t.amber, 10);
-    text(p, O + refl * L * 0.62 + QPointF(26, 6), "Reflected ray", t.text, 10);
+    boundedText(p, a, O + inc * L * 0.62 + QPointF(-70, 22), "Incident ray", t.amber, 10);
+    boundedText(p, a, O + refl * L * 0.62 + QPointF(26, 6), "Reflected ray", t.text, 10);
     arcDirs(p, O, QPointF(0, -1), inc, 56, t.text);
     arcDirs(p, O, QPointF(0, -1), refl, 56, t.text);
-    text(p, O + unit(QPointF(0, -1) + inc) * 78, QString::number(m_in.theta1, 'g', 5) + "°", t.text, 10, Qt::AlignHCenter);
-    text(p, O + unit(QPointF(0, -1) + refl) * 78, QString::number(m_in.theta1, 'g', 5) + "°", t.text, 10, Qt::AlignHCenter);
+    boundedText(p, a, O + unit(QPointF(0, -1) + inc) * 78,
+                QString::number(m_in.theta1, 'g', 5) + "°", t.text, 10, Qt::AlignHCenter);
+    boundedText(p, a, O + unit(QPointF(0, -1) + refl) * 78,
+                QString::number(m_in.theta1, 'g', 5) + "°", t.text, 10, Qt::AlignHCenter);
 
     if (res.totalInternalReflection) {
-        // Keep the explanation inside narrow canvases instead of clipping it at the right edge.
+        // The note occupies a dedicated footer row: it wraps inside the canvas and stays clear of
+        // both the critical-angle comparison and the responsive, potentially two-row legend.
         p.setFont(monoFont(10));
         p.setPen(onCanvas(t.text));
-        const QRectF message(a.left() + 14, O.y() + 60, std::max(1.0, a.width() - 28), 32);
-        p.drawText(message, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
+        const QRectF message(a.left() + 14, a.bottom() - 88, std::max(1.0, a.width() - 28), 24);
+        p.drawText(message, Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextWordWrap,
                    LanguageManager::instance().text("No propagating transmitted ray"));
     } else {
         const double t2 = res.refractedDeg * kDeg;
         const QPointF rd(std::sin(t2), std::cos(t2));
         ray(p, O, O + rd * L * 0.8, t.amber, 2.0);
-        text(p, O + rd * L * 0.8 + QPointF(8, 8), "Refracted ray", t.amber, 10);
+        boundedText(p, a, O + rd * L * 0.8 + QPointF(8, 8), "Refracted ray", t.amber, 10);
     }
     if (crit)
-        text(p, QPointF(18, a.bottom() - 46), QString(" ") + QString(m_in.theta1 > *crit ? ">" : "≤") + QString(" ") + num(*crit), t.amber, 10);
+        boundedText(p, a, QPointF(18, a.bottom() - 50),
+                    QString(" ") + QString(m_in.theta1 > *crit ? ">" : "≤") + QString(" ") + num(*crit), t.amber, 10);
     else
-        text(p, QPointF(18, a.bottom() - 46), "n₁ ≤ n₂: no critical angle", t.amber, 10);
-    const double ly = a.bottom() - 16;
-    legendItem(p, QPointF(14, ly), "Incident", t.amber);
-    legendItem(p, QPointF(14 + 90, ly), "Reflected", t.text);
-    legendItem(p, QPointF(14 + 190, ly), "Normal", t.dim, true);
-    // The page already states that angles are measured from the normal. Repeating that
-    // sentence after the legend clipped it on the normal-width experiment panel.
+        boundedText(p, a, QPointF(18, a.bottom() - 50), "n₁ ≤ n₂: no critical angle", t.amber, 10);
+    adaptiveLegend(p, QRectF(a.left() + 8, a.bottom() - 35, std::max(1.0, a.width() - 16), 31),
+                   {{"Incident", t.amber}, {"Reflected", t.text}, {"Normal", t.dim, true}});
 }
 
 // ============================================================================ thin lens

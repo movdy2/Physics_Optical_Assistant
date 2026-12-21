@@ -158,7 +158,9 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_constants->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_constants->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_constants->setWordWrap(true);
-    m_constants->verticalHeader()->setDefaultSectionSize(34);
+    m_constants->setTextElideMode(Qt::ElideNone);
+    m_constants->verticalHeader()->setMinimumSectionSize(ThemeManager::scaled(32));
+    m_constants->verticalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_constants->verticalHeader()->hide();
 
     m_noteViews = new ModeTabs({"Study material", "My notes"});

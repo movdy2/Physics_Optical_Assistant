@@ -5,6 +5,8 @@
 #include "LanguageManager.h"
 #include "OpticsCanvases.h"
 #include "ThemeManager.h"
+#include "ui_ExperimentControlsPanel.h"
+#include "ui_ModelResultsContent.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -28,25 +30,6 @@ namespace WE = WaveExperiments;
 namespace {
 QString q(const std::string& s) { return QString::fromStdString(s); }
 
-QWidget* compactLabeled(const QString& text, QWidget* field) {
-    auto* row = new QWidget;
-    auto* layout = new QVBoxLayout(row);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(3);
-    field->setAccessibleName(text);
-    field->setProperty("persistentStateKey", text);
-    field->setProperty("accessibleNameSourceKey", text);
-    auto* label = new QLabel(text);
-    label->setObjectName("fieldLabel");
-    label->setWordWrap(true);
-    label->setMinimumWidth(0);
-    label->setAlignment(Qt::AlignVCenter | (row->layoutDirection() == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft));
-    field->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    layout->addWidget(label);
-    layout->addWidget(field);
-    return row;
-}
-
 }
 
 // ============================================================================ ModelPage
@@ -54,19 +37,13 @@ ModelPage::ModelPage(const QString& title, const QString& subtitle, const QStrin
     : ExperimentPage(title, subtitle, experiment, ctx, parent) {
     useSaveExportHeader();
     m_controls = new Panel("Experiment controls");
-    m_controls->body()->setContentsMargins(8, 4, 8, 8);
-    m_controls->body()->setSpacing(0);
+    configureExperimentControls(m_controls);
     auto* controlsContent = new QWidget;
-    m_fieldLayout = new QVBoxLayout(controlsContent);
-    m_fieldLayout->setContentsMargins(2, 2, 4, 2);
-    m_fieldLayout->setSpacing(6);
-    auto* controlsScroll = new QScrollArea;
-    controlsScroll->setObjectName("controlsScroll");
-    controlsScroll->setWidgetResizable(true);
-    controlsScroll->setFrameShape(QFrame::NoFrame);
-    controlsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    controlsScroll->setWidget(controlsContent);
-    m_controls->body()->addWidget(controlsScroll, 1);
+    Ui::ExperimentControlsPanel controlsForm;
+    controlsForm.setupUi(controlsContent);
+    m_fieldLayout = controlsForm.experimentFieldsLayout;
+    m_actionFooterLayout = controlsForm.experimentActionFooterLayout;
+    m_controls->body()->addWidget(controlsContent, 1);
 
     // Slider debounce timer: coalesces rapid valueChanged calls into a single apply after 16 ms (~60 fps).
     m_debounceTimer = new QTimer(this);
@@ -93,7 +70,7 @@ UnitField* ModelPage::makeField(const QString& id, const QString& unit, double v
 UnitField* ModelPage::addField(const QString& id, const QString& label, const QString& unit, double value, int decimals, bool signedValue, bool spinner, double step) {
     UnitField* f = makeField(id, unit, value, decimals, signedValue);
     if (spinner) f->setSpinner(true, step);
-    m_fieldLayout->addWidget(compactLabeled(label, f));
+    m_fieldLayout->addWidget(labeled(label, f));
     return f;
 }
 
@@ -104,7 +81,7 @@ QComboBox* ModelPage::addCombo(const QString& label, const QStringList& items, c
     auto updateTooltip = [c] { c->setToolTip(c->currentText()); };
     updateTooltip();
     connect(c, &QComboBox::currentTextChanged, this, [updateTooltip] { updateTooltip(); });
-    m_fieldLayout->addWidget(compactLabeled(label, c));
+    m_fieldLayout->addWidget(labeled(label, c));
     connect(c, &QComboBox::activated, this, [this] { apply(false); });
     return c;
 }
@@ -120,15 +97,7 @@ ModeTabs* ModelPage::addTabs(const QStringList& tabs) {
 void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
                       int leftColumnWidth, int rightColumnWidth) {
     auto cols = addThreeColumns(leftColumnWidth, rightColumnWidth, true);
-    auto* actionFooter = new QFrame(m_controls);
-    actionFooter->setObjectName("experimentActionFooter");
-    actionFooter->setFrameShape(QFrame::NoFrame);
-    actionFooter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* footerLayout = new QVBoxLayout(actionFooter);
-    footerLayout->setContentsMargins(8, 8, 8, 8);
-    footerLayout->setSpacing(4);
-    m_controls->body()->addWidget(actionFooter);
-    buildButtons(m_fieldLayout, hint, footerLayout);
+    buildButtons(m_fieldLayout, hint, m_actionFooterLayout);
     if (m_hint) {
         m_calc->setToolTip(m_hint->text());
         m_hint->hide();
@@ -150,9 +119,9 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
     m_results->body()->setContentsMargins(8, 4, 8, 8);
     m_results->body()->setSpacing(0);
     auto* resultsContent = new QWidget;
-    auto* resultsLayout = new QVBoxLayout(resultsContent);
-    resultsLayout->setContentsMargins(2, 2, 4, 2);
-    resultsLayout->setSpacing(6);
+    Ui::ModelResultsContent resultsForm;
+    resultsForm.setupUi(resultsContent);
+    auto* resultsLayout = resultsForm.modelResultsItemsLayout;
     m_resultCard1 = new ResultCard;
     m_resultCard2 = new ResultCard;
     m_resultCard1->hide();
@@ -167,7 +136,6 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
     resultsLayout->addWidget(m_reg2);
     resultsLayout->addWidget(m_interpretation);
     resultsLayout->addWidget(m_guard);
-    resultsLayout->addStretch();
     m_results->body()->addWidget(resultsContent, 1);
     cols.right->addWidget(m_results, 1);
     cols.right->addStretch();
@@ -367,7 +335,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_source = new QComboBox;
     for (const auto& s : ctx->presets.sources) m_source->addItem(QString::fromStdString(s.name), s.wavelengthNm);
     m_source->addItem("Custom", -1.0);
-    m_fieldLayout->addWidget(compactLabeled("Source preset", m_source));
+    m_fieldLayout->addWidget(labeled("Source preset", m_source));
     m_source->setToolTip("Choose a standard light source preset, or Custom to enter λ manually.");
 
     m_dx = addField(QString::fromLatin1(FieldIds::mirrorDisplacement), "Movable mirror shift · d / Δx", "µm", 0.75, 4, true, true, 0.05);
@@ -383,7 +351,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_dxSlider->setTickInterval(5000);
     m_dxSlider->setAccessibleName("Movable mirror displacement in micrometres");
     m_dxSlider->setToolTip("Laser wavelength mode moves M1 vertically from 0 to 2 µm; legacy modes move M2 horizontally.");
-    m_fieldLayout->addWidget(compactLabeled("Mirror travel · d/Δx", m_dxSlider));
+    m_fieldLayout->addWidget(labeled("Mirror travel · d/Δx", m_dxSlider));
 
     m_fringeCount = addField(QString::fromLatin1(FieldIds::michelsonFringeCount), "Counted central fringes · N", "fringes", 2.3704, 4);
     m_fringeCount->setToolTip("Count the central fringes that pass while M1 moves. λ = 2d/N in air.");
@@ -393,7 +361,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_medium = new QComboBox;
     for (const auto& m : ctx->presets.media) m_medium->addItem(QString::fromStdString(m.name), m.n);
     m_medium->addItem("Custom · n = slider", -1.0);
-    m_fieldLayout->addWidget(compactLabeled("Arm medium · n", m_medium));
+    m_fieldLayout->addWidget(labeled("Arm medium · n", m_medium));
     m_medium->setToolTip("Medium filling the M2 arm. ΔOPD = 2n·Δx scales with n.");
 
     m_nSlider = new QSlider(Qt::Horizontal);
@@ -406,7 +374,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_nSlider->setValue(1000);                // default: air
     m_nSlider->setAccessibleName("Refractive index of the arm medium");
     m_nSlider->setToolTip("Adjust the refractive index n of the medium in the M2 arm. ΔOPD = 2nΔx.");
-    m_fieldLayout->addWidget(compactLabeled("Index n · 1.000–2.500", m_nSlider));
+    m_fieldLayout->addWidget(labeled("Index n · 1.000–2.500", m_nSlider));
 
     m_reference = addCombo("M2 drive", {"Manual micrometer", "Piezo actuator"}, {0, 1});
     m_reference->setToolTip("Manual: move M2 by dragging/slider. Piezo: sub-nanometre actuation for fine fringes.");
@@ -451,7 +419,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_tiltSlider->setValue(0);
     m_tiltSlider->setAccessibleName("M2 mirror tilt in milliradians");
     m_tiltSlider->setToolTip("Tilt M2 to change from straight fringes (tilt = 0) to circular bullseye fringes.");
-    m_fieldLayout->addWidget(compactLabeled("Mirror tilt · mrad", m_tiltSlider));
+    m_fieldLayout->addWidget(labeled("Mirror tilt · mrad", m_tiltSlider));
     // Item 15: glass plate in one arm
     m_plateThickness = addField(QString::fromLatin1(FieldIds::michelsonPlateThickness), "Plate thickness · t", "µm", 0.0, 2, false, true, 1);
     m_plateThickness->setToolTip("Plate thickness in µm inserted in one arm. Adds optical path (n_p−1)·t.");

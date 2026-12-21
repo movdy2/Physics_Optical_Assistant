@@ -1,4 +1,5 @@
 #include "ThemeManager.h"
+#include "NourElAin.h"
 
 #include <QApplication>
 #include <QFile>
@@ -21,6 +22,8 @@
 namespace phy104 {
 
 namespace {
+const QString kNourElAinUnlockedPreference = QStringLiteral("ui/theme/nourElAinUnlocked");
+
 const QStringList& themeColorKeys() {
     static const QStringList keys{
         "bg", "bgPage", "sidebar", "titleBar", "card", "cardHover", "input", "canvas", "grid", "border", "borderCard",
@@ -36,11 +39,10 @@ const BundledTheme* lookupTheme(const QString& id) {
     const QList<BundledTheme>& themes = themeCatalog().themes();
     for (const BundledTheme& theme : themes)
         if (theme.id == id) return &theme;
-    return nullptr;
+    return NourElAin::find(id);
 }
 
-/// The catalog rows are copied and checked at start-up (registerBundledContent); these are the
-/// same checks the resources used to run, kept so a hand-built catalog cannot slip through.
+/// Shared 41-key validation for the SQLite catalog rows and code-defined hidden palettes.
 bool validateTheme(const BundledTheme& theme, QString* error = nullptr) {
     if (theme.family.isEmpty() || theme.label.isEmpty()) {
         if (error) *error = QStringLiteral("Theme %1 has invalid metadata").arg(theme.id);
@@ -197,11 +199,31 @@ ThemeManager& ThemeManager::instance() {
     return manager;
 }
 
+bool ThemeManager::isNourElAinUnlocked() {
+    return preferences().value(kNourElAinUnlockedPreference, false).toBool();
+}
+
+bool ThemeManager::revealNourElAin() {
+    if (isNourElAinUnlocked()) return false;
+    IPreferences& settings = preferences();
+    const auto transaction = settings.transaction();
+    settings.setValue(kNourElAinUnlockedPreference, true);
+    if (!transaction->commit() || !isNourElAinUnlocked()) return false;
+    emit availableThemesChanged();
+    return true;
+}
+
 QList<ThemeDefinition> ThemeManager::availableThemes() {
     QList<ThemeDefinition> definitions;
     for (const BundledTheme& theme : themeCatalog().themes()) {
         if (!validateTheme(theme)) continue;
         definitions.push_back({theme.id, theme.family, theme.label, theme.order, theme.dark});
+    }
+    if (isNourElAinUnlocked()) {
+        for (const BundledTheme& theme : NourElAin::palettes()) {
+            if (!validateTheme(theme)) continue;
+            definitions.push_back({theme.id, theme.family, theme.label, theme.order, theme.dark});
+        }
     }
     std::sort(definitions.begin(), definitions.end(), [](const ThemeDefinition& left, const ThemeDefinition& right) {
         return left.order < right.order;
@@ -218,6 +240,19 @@ bool ThemeManager::validateThemeData(QString* error) {
     QSet<QString> ids;
     QSet<int> orders;
     for (const BundledTheme& theme : bundled) {
+        QString reason;
+        if (!validateTheme(theme, &reason)) {
+            if (error) *error = reason;
+            return false;
+        }
+        if (ids.contains(theme.id) || orders.contains(theme.order)) {
+            if (error) *error = QStringLiteral("Duplicate theme ID or order at theme %1").arg(theme.id);
+            return false;
+        }
+        ids.insert(theme.id);
+        orders.insert(theme.order);
+    }
+    for (const BundledTheme& theme : NourElAin::palettes()) {
         QString reason;
         if (!validateTheme(theme, &reason)) {
             if (error) *error = reason;
@@ -312,7 +347,9 @@ void ThemeManager::apply(QApplication& app, bool dark) {
     const QString current = themeId();
     QString family = current.left(current.lastIndexOf('-'));
     QString next;
-    if (family == "catppuccin") {
+    if (current == QLatin1String("nour-el-ain-light") || current == QLatin1String("nour-el-ain-dark-ocean")) {
+        next = dark ? QStringLiteral("nour-el-ain-dark-ocean") : QStringLiteral("nour-el-ain-light");
+    } else if (family == "catppuccin") {
         next = dark ? (current == "catppuccin-latte" ? QStringLiteral("catppuccin-mocha") : current)
                     : QStringLiteral("catppuccin-latte");
     } else {

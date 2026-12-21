@@ -4,13 +4,16 @@
 #include "LanguageManager.h"
 #include "MarkdownHighlighter.h"
 #include "ThemeManager.h"
+#include "ui_MarkdownWorkspace.h"
 
 #include <QApplication>
-#include <QHBoxLayout>
+#include <QFrame>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QRegularExpression>
+#include <QResizeEvent>
+#include <QSizePolicy>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSplitter>
@@ -23,8 +26,8 @@
 #include <QTimer>
 #include <QUrl>
 #include <QToolButton>
-#include <QVBoxLayout>
 #include <algorithm>
+#include <functional>
 
 namespace phy104 {
 
@@ -162,59 +165,42 @@ QString MarkdownWorkspace::toPreviewMarkdown(const QString& markdown) {
 }
 
 MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
-    auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(8);
+    Ui::MarkdownWorkspace form;
+    form.setupUi(this);
+    form.workspaceTitle->setObjectName("caption");
 
-    // header: title + mode switch
-    auto* header = new QHBoxLayout;
-    auto* title = new QLabel("MARKDOWN · FORMULA JOTTER");
-    title->setObjectName("caption");
     m_modeTabs = new ModeTabs({"Edit", "Split", "Preview"});
     m_modeTabs->setFixedWidth(ThemeManager::scaled(210));
     m_modeTabs->setCurrent(Split);
-    header->addWidget(title);
-    header->addStretch();
-    header->addWidget(m_modeTabs);
-    root->addLayout(header);
-    auto* toolbarScroll = new QScrollArea;                      // long toolbar: scrolls sideways instead of being clipped
-    toolbarScroll->setWidget(buildToolbar());
-    toolbarScroll->setWidgetResizable(true);
-    toolbarScroll->setFrameShape(QFrame::NoFrame);
-    toolbarScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    toolbarScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    toolbarScroll->setFixedHeight(ThemeManager::scaled(86));
-    root->addWidget(toolbarScroll);
+    form.modeTabsLayout->addWidget(m_modeTabs);
+
+    auto* toolbarScroll = form.markdownToolbarScroll;
+    toolbarScroll->setFixedHeight(ThemeManager::scaled(48));
+    buildToolbar(form);
     const auto refreshScaledGeometry = [this, toolbarScroll] {
         m_modeTabs->setFixedWidth(ThemeManager::scaled(210));
-        toolbarScroll->setFixedHeight(ThemeManager::scaled(86));
+        toolbarScroll->setFixedHeight(ThemeManager::scaled(48));
+        if (m_splitter) m_splitter->setHandleWidth(ThemeManager::scaled(6));
+        updateResponsiveSplitter();
     };
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshScaledGeometry);
 
     m_editor = new MarkdownEditor;
+    form.markdownEditorSlotLayout->addWidget(m_editor);
     m_highlighter = new GruvboxMarkdownHighlighter(m_editor->document());
-    m_preview = new QTextBrowser;
-    m_preview->setObjectName("mdPreview");
+    m_preview = form.mdPreview;
     QTextOption previewTextOption = m_preview->document()->defaultTextOption();
     previewTextOption.setTextDirection(Qt::LayoutDirectionAuto);
     m_preview->document()->setDefaultTextOption(previewTextOption);
     m_preview->setOpenExternalLinks(true);
-    m_splitter = new QSplitter(Qt::Horizontal);             // Obsidian-style editor | live preview split view
-    m_splitter->setChildrenCollapsible(false);
-    m_splitter->addWidget(m_editor);
-    m_splitter->addWidget(m_preview);
+    m_splitter = form.markdownSplitter;
+    m_splitter->setHandleWidth(ThemeManager::scaled(6));
     m_splitter->setSizes({1, 1});
-    root->addWidget(m_splitter, 1);
 
-    auto* footer = new QHBoxLayout;
-    m_stats = new QLabel;
+    m_stats = form.workspaceStats;
+    m_saved = form.workspaceSaved;
     m_stats->setObjectName("caption");
-    m_saved = new QLabel("Autosave on");
     m_saved->setObjectName("caption");
-    footer->addWidget(m_stats);
-    footer->addStretch();
-    footer->addWidget(m_saved);
-    root->addLayout(footer);
 
     // timers: autosave 0.7 s after the last keystroke; the preview and statistics refresh sooner
     m_saveTimer = new QTimer(this);
@@ -254,90 +240,168 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
 
     applyTheme();
     setMode(Split);
+    updateResponsiveSplitter();
     updateStats();
 }
 
-QWidget* MarkdownWorkspace::buildToolbar() {
-    auto* box = new QWidget;
-    auto* rows = new QVBoxLayout(box);
-    rows->setContentsMargins(0, 0, 0, 0);
-    rows->setSpacing(4);
+void MarkdownWorkspace::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    updateResponsiveSplitter();
+}
 
-    auto button = [this](QHBoxLayout* row, const QString& label, const QString& tip, const std::function<void()>& action) {
-        auto* b = new QToolButton;
-        b->setObjectName("fmt");
+void MarkdownWorkspace::updateResponsiveSplitter() {
+    if (!m_splitter) return;
+    const Qt::Orientation desired = width() < ThemeManager::scaled(900)
+        ? Qt::Vertical : Qt::Horizontal;
+    if (m_splitter->orientation() == desired) return;
+    m_splitter->setOrientation(desired);
+    const int extent = desired == Qt::Horizontal ? m_splitter->width() : m_splitter->height();
+    if (extent > 1) m_splitter->setSizes({extent / 2, extent - extent / 2});
+    else m_splitter->setSizes({1, 1});
+}
+
+void MarkdownWorkspace::buildToolbar(Ui::MarkdownWorkspace& form) {
+    const auto activate = [this](const std::function<void()>& action) {
+        if (m_mode == Preview) setMode(Split);
+        action();
+    };
+    auto button = [this, &activate](QToolButton* b, const QString& label, const QString& tip,
+                                    const std::function<void()>& action, bool verbatim,
+                                    const QString& accessibleSource) {
+        b->setObjectName(QStringLiteral("fmt"));
         b->setText(label);
         b->setToolTip(tip);
-        b->setFocusPolicy(Qt::NoFocus);                                  // the editor keeps the cursor
-        b->setCursor(Qt::PointingHandCursor);
+        b->setFocusPolicy(Qt::StrongFocus);                              // keyboard users can reach every toolbar action
         b->setMinimumWidth(30);
-        connect(b, &QToolButton::clicked, this, [this, action] { if (m_mode == Preview) setMode(Split); action(); });
-        row->addWidget(b);
+        b->setMinimumHeight(ThemeManager::scaled(30));
+        b->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
+        if (!accessibleSource.isEmpty()) {
+            b->setAccessibleName(accessibleSource);
+            b->setProperty("accessibleNameSourceKey", accessibleSource);
+        }
+        if (verbatim) LanguageManager::setVerbatimText(b);
+        connect(b, &QToolButton::clicked, this, [activate, action] { activate(action); });
         return b;
     };
-    auto separator = [](QHBoxLayout* row) {
-        auto* line = new QFrame;
+    auto popupButton = [this, &button](QToolButton* b, const QString& label,
+                                       const QString& accessibleSource, const QString& objectName) {
+        button(b, label, accessibleSource, [] {}, true, accessibleSource);
+        b->setObjectName(objectName);
+        b->setPopupMode(QToolButton::InstantPopup);
+        return b;
+    };
+    auto separator = [this](QFrame* line) {
         line->setFrameShape(QFrame::VLine);
-        line->setFixedHeight(18);
+        line->setFixedSize(1, ThemeManager::scaled(18));
         line->setStyleSheet(QString("background-color: %1; border: none;")
                                 .arg(ThemeManager::instance().theme().border.name()));
-        row->addSpacing(2);
-        row->addWidget(line);
-        row->addSpacing(2);
     };
+    separator(form.markdownSeparator1);
+    separator(form.markdownSeparator2);
 
-    // row 1: optics symbols
-    auto* r1 = new QHBoxLayout;
-    r1->setSpacing(2);
-    struct Sym { const char* label; const char* text; const char* tip; };
-    const Sym symbols[] = {{"θ", "θ", "theta - angle"}, {"λ", "λ", "lambda - wavelength"}, {"φ", "φ", "phi"}, {"α", "α", "alpha"}, {"β", "β", "beta"},
-                           {"γ", "γ", "gamma"}, {"δ", "δ", "delta - deviation"}, {"Δ", "Δ", "Delta - difference"}, {"π", "π", "pi"}, {"μ", "μ", "mu"},
-                           {"ε", "ε", "epsilon"}, {"n₁", "n₁", "refractive index 1"}, {"n₂", "n₂", "refractive index 2"}, {"°", "°", "degree"},
-                           {"×", "×", "times"}, {"√", "√(%1)", "square root"}, {"≈", "≈", "approximately"}, {"→", "→", "arrow"}, {"±", "±", "plus-minus"}};
-    for (const Sym& s : symbols) button(r1, s.label, s.tip, [this, t = QString(s.text)] { snippet(t); });
-    r1->addStretch();
-    rows->addLayout(r1);
+    struct Sym { const char* label; const char* insertion; const char* tip; };
+    const Sym quickSymbols[] = {{"θ", "θ", "theta - angle"}, {"λ", "λ", "lambda - wavelength"},
+                                {"n₁", "n₁", "refractive index 1"}, {"n₂", "n₂", "refractive index 2"}};
+    QToolButton* quickButtons[] = {form.markdownThetaKey, form.markdownLambdaKey,
+                                   form.markdownN1Key, form.markdownN2Key};
+    for (int i = 0; i < 4; ++i) {
+        const Sym& symbol = quickSymbols[i];
+        button(quickButtons[i], symbol.label, symbol.tip,
+               [this, insertion = QString(symbol.insertion)] { snippet(insertion); }, true, QString());
+    }
 
-    // row 2: functions, structure, formulas, template
-    auto* r2 = new QHBoxLayout;
-    r2->setSpacing(2);
-    for (const char* fn : {"sin", "arcsin", "cos", "tan"}) {
-        LanguageManager::setVerbatimText(button(r2, fn, QString("insert %1(…)").arg(fn), [this, t = QString(fn) + "(%1)"] { snippet(t); }));
-    }   // the key shows the function name that is typed: an identifier, not a word to translate
-    separator(r2);
-    button(r2, "$ $", "inline formula  $ … $  (wraps the selection)", [this] { snippet("$%1$"); });
-    button(r2, "H1", "Title (yellow, 18 pt)", [this] { m_editor->setHeadingLevel(1); });
-    button(r2, "H2", "Chapter (orange, 14 pt)", [this] { m_editor->setHeadingLevel(2); });
-    button(r2, "H3", "Section / formula name (green, 12 pt)", [this] { m_editor->setHeadingLevel(3); });
-    button(r2, "H4 ⚠", "Exam warning / note (red, 11 pt)", [this] { m_editor->setHeadingLevel(4); });
-    button(r2, "•", "bullet point", [this] { m_editor->toggleBullet(); });
-    separator(r2);
-
-    auto* formulas = new QToolButton;
-    formulas->setObjectName("fmt");
-    formulas->setText("Formulas ▾");
-    formulas->setToolTip("Insert a standard optics formula");
-    formulas->setPopupMode(QToolButton::InstantPopup);
-    formulas->setFocusPolicy(Qt::NoFocus);
-    auto* menu = new QMenu(formulas);
-    struct F { const char* name; const char* formula; };
-    const F list[] = {{"Snell's law", "n₁ sin θ₁ = n₂ sin θ₂"}, {"Critical angle", "sin θc = n₂ / n₁"}, {"Lens / mirror equation", "1/f = 1/dₒ + 1/dᵢ"},
-                      {"Magnification", "m = -dᵢ/dₒ = hᵢ/hₒ"}, {"Prism deviation", "δ = i₁ + i₂ - A"}, {"Double slit", "β = λL / d"},
-                      {"Malus' law", "I = I₀ cos²θ"}, {"Brewster's angle", "tan θp = n₂ / n₁"}};
-    for (const F& f : list) {
-        QAction* a = menu->addAction(f.name);
-        connect(a, &QAction::triggered, this, [this, n = QString(f.name), fm = QString(f.formula)] {
+    auto* symbolsButton = popupButton(form.markdownSymbolsButton, QString::fromUtf8("θ …"),
+                                      QStringLiteral("Symbols"), QStringLiteral("markdownSymbolsButton"));
+    auto* symbolsMenu = new QMenu(symbolsButton);
+    symbolsMenu->setObjectName(QStringLiteral("markdownSymbolsMenu"));
+    const Sym moreSymbols[] = {{"φ", "φ", "phi"}, {"α", "α", "alpha"}, {"β", "β", "beta"},
+                               {"γ", "γ", "gamma"}, {"δ", "δ", "delta - deviation"}, {"Δ", "Δ", "Delta - difference"},
+                               {"π", "π", "pi"}, {"μ", "μ", "mu"}, {"ε", "ε", "epsilon"}, {"°", "°", "degree"},
+                               {"×", "×", "times"}, {"√", "√(%1)", "square root"}, {"≈", "≈", "approximately"},
+                               {"→", "→", "arrow"}, {"±", "±", "plus-minus"}};
+    for (const Sym& symbol : moreSymbols) {
+        QAction* action = symbolsMenu->addAction(symbol.label);
+        action->setToolTip(symbol.tip);
+        connect(action, &QAction::triggered, this, [this, insertion = QString(symbol.insertion)] {
             if (m_mode == Preview) setMode(Split);
-            snippet(QString("### ") + LanguageManager::instance().text(n) + QString("\n- $") + fm + "$\n");
+            snippet(insertion);
         });
     }
-    formulas->setMenu(menu);
-    r2->addWidget(formulas);
-    auto* tmpl = button(r2, "Problem template", "Given / Formula / Substitution & Solution", [this] { insertTemplate(); });
-    tmpl->setObjectName("fmtAccent");
-    r2->addStretch();
-    rows->addLayout(r2);
-    return box;
+    symbolsButton->setMenu(symbolsMenu);
+
+    auto* functionsButton = popupButton(form.markdownFunctionsButton, QStringLiteral("f(x)"),
+                                        QStringLiteral("Functions"), QStringLiteral("markdownFunctionsButton"));
+    auto* functionsMenu = new QMenu(functionsButton);
+    functionsMenu->setObjectName(QStringLiteral("markdownFunctionsMenu"));
+    for (const QString& function : {QStringLiteral("sin"), QStringLiteral("arcsin"),
+                                    QStringLiteral("cos"), QStringLiteral("tan")}) {
+        QAction* action = functionsMenu->addAction(function);
+        action->setProperty("i18nSkip", true);                            // keep function identifiers verbatim
+        connect(action, &QAction::triggered, this, [this, function] {
+            if (m_mode == Preview) setMode(Split);
+            snippet(function + QStringLiteral("(%1)"));
+        });
+    }
+    functionsButton->setMenu(functionsMenu);
+
+    auto* inlineFormula = button(form.markdownInlineFormulaButton, QStringLiteral("$ $"),
+                                 QStringLiteral("Inline formula"), [this] { snippet(QStringLiteral("$%1$")); },
+                                 true, QStringLiteral("Inline formula"));
+    inlineFormula->setObjectName(QStringLiteral("markdownInlineFormulaButton"));
+
+    auto* formulas = form.markdownFormulaMenu;
+    formulas->setText(QStringLiteral("Formulas"));
+    formulas->setToolTip(QStringLiteral("Insert a standard optics formula"));
+    formulas->setAccessibleName(QStringLiteral("Formulas"));
+    formulas->setProperty("accessibleNameSourceKey", QStringLiteral("Formulas"));
+    formulas->setFocusPolicy(Qt::StrongFocus);
+    formulas->setCursor(Qt::PointingHandCursor);
+    formulas->setMinimumWidth(30);
+    formulas->setMinimumHeight(ThemeManager::scaled(30));
+    formulas->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
+    formulas->setPopupMode(QToolButton::InstantPopup);
+    auto* formulaMenu = new QMenu(formulas);
+    struct F { const char* name; const char* formula; };
+    const F formulaList[] = {{"Snell's law", "n₁ sin θ₁ = n₂ sin θ₂"}, {"Critical angle", "sin θc = n₂ / n₁"},
+                             {"Lens / mirror equation", "1/f = 1/dₒ + 1/dᵢ"}, {"Magnification", "m = -dᵢ/dₒ = hᵢ/hₒ"},
+                             {"Prism deviation", "δ = i₁ + i₂ - A"}, {"Double slit", "β = λL / d"},
+                             {"Malus' law", "I = I₀ cos²θ"}, {"Brewster's angle", "tan θp = n₂ / n₁"}};
+    for (const F& formula : formulaList) {
+        QAction* action = formulaMenu->addAction(formula.name);
+        connect(action, &QAction::triggered, this,
+                [this, name = QString(formula.name), expression = QString(formula.formula)] {
+            if (m_mode == Preview) setMode(Split);
+            snippet(QStringLiteral("### ") + LanguageManager::instance().text(name) +
+                    QStringLiteral("\n- $") + expression + QStringLiteral("$\n"));
+        });
+    }
+    formulas->setMenu(formulaMenu);
+
+    auto* headingsButton = popupButton(form.markdownHeadingsButton, QStringLiteral("H1–4"),
+                                       QStringLiteral("Heading levels"), QStringLiteral("markdownHeadingsButton"));
+    auto* headingsMenu = new QMenu(headingsButton);
+    headingsMenu->setObjectName(QStringLiteral("markdownHeadingsMenu"));
+    struct Heading { const char* label; const char* tip; int level; };
+    const Heading headingItems[] = {{"H1", "Title (yellow, 18 pt)", 1}, {"H2", "Chapter (orange, 14 pt)", 2},
+                                    {"H3", "Section / formula name (green, 12 pt)", 3},
+                                    {"H4 ⚠", "Exam warning / note (red, 11 pt)", 4}};
+    for (const Heading& heading : headingItems) {
+        QAction* action = headingsMenu->addAction(heading.label);
+        action->setToolTip(heading.tip);
+        connect(action, &QAction::triggered, this, [this, level = heading.level] {
+            if (m_mode == Preview) setMode(Split);
+            m_editor->setHeadingLevel(level);
+        });
+    }
+    headingsButton->setMenu(headingsMenu);
+
+    auto* bullet = button(form.markdownBulletButton, QStringLiteral("•"), QStringLiteral("Bullet list"),
+                          [this] { m_editor->toggleBullet(); }, true, QStringLiteral("Bullet list"));
+    bullet->setObjectName(QStringLiteral("markdownBulletButton"));
+    auto* tmpl = button(form.markdownTemplateButton, QStringLiteral("Problem template"),
+                        QStringLiteral("Problem template"), [this] { insertTemplate(); },
+                        false, QStringLiteral("Problem template"));
+    tmpl->setObjectName(QStringLiteral("fmtAccent"));
 }
 
 void MarkdownWorkspace::snippet(const QString& text) { m_editor->insertSnippet(text); }
@@ -389,6 +453,10 @@ void MarkdownWorkspace::setMode(Mode mode) {
     m_modeTabs->setCurrent(mode);
     m_editor->setVisible(mode != Preview);
     m_preview->setVisible(mode != Edit);
+    // The Designer splitter contains host slots so the MarkdownEditor subclass can keep its
+    // editing behavior. Hide those slots too, otherwise the empty half would still reserve space.
+    if (m_editor->parentWidget()) m_editor->parentWidget()->setVisible(mode != Preview);
+    if (m_preview->parentWidget()) m_preview->parentWidget()->setVisible(mode != Edit);
     if (mode != Edit) renderPreview();
 }
 

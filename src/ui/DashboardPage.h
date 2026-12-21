@@ -60,7 +60,9 @@ private:
     QList<QFrame*> m_featuredCards;
     QLabel* m_lastSaved;
 
-    // activity log sidebar
+    // Activity history is shown only when there are saved calculations; an empty fixed-width
+    // column would otherwise crowd the featured experiments on the first-run dashboard.
+    QWidget* m_activityColumn = nullptr;
     QVBoxLayout* m_logLayout = nullptr;
     QPushButton* m_clearLog = nullptr;
     QPushButton* m_deleteRun = nullptr;
