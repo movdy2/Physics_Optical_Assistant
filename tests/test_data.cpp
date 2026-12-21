@@ -316,11 +316,13 @@ int main(int argc, char* argv[]) {
                     if (text.at(i) == '%' && text.at(i + 1).isDigit() && text.at(i + 1) != '0') indexes.insert(text.at(i + 1).digitValue());
                 return indexes;
             };
-            // Strings that are the same in both languages: theme names, file types and formulas.
+            // Strings that are the same in both languages: theme names, file types, formulas,
+            // symbols and diagnostic codes (E_INPUT_RANGE is a stable token, not prose).
             const QSet<QString> languageNeutral{
                 "%1 (%2)", "= %1 × %2 / %3 + %4", "A4 · PDF", "CSV (.csv)", "Catppuccin", "Dracula",
-                "Excel (.xls)", "Excel + CSV", "FSR = λ / m", "Gruvbox", "I / Imax", "I = I₀ cos²θ",
-                "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Neon Cyber", "Nord", "R = |m| × N_used", "Solarized",
+                "E_INPUT_RANGE", "Excel (.xls)", "Excel + CSV", "FSR = λ / m", "Gruvbox", "I / Imax",
+                "I = I₀ cos²θ", "I/Imax", "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Neon Cyber",
+                "Nord", "R = |m| × N_used", "Solarized",
                 "Tokyo Night", "a = 0.1 mm", "a sin θ₁ = λ", "d", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
                 "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ", "Rₚ(θᵢ) = %1", "θB = %1° · R_p(θᵢ) = %2",
                 "θB = %1° · Rp(θB) = 0", "θB = atan(%1) = %2°", "θt = %1°", "θᵢ = %1°", "n = sin[(A) = %1°)",
