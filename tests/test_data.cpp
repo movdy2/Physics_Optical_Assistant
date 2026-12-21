@@ -132,8 +132,8 @@ int main(int argc, char* argv[]) {
                               "content database holds the 95 shipped variables");
                 QSqlQuery translationCount(check);
                 expectContent(translationCount.exec(QStringLiteral("SELECT COUNT(*) FROM translations")) && translationCount.next() &&
-                                  translationCount.value(0).toInt() == 2772,
-                              "content database holds the 2772 bundled translations");
+                                  translationCount.value(0).toInt() == 2781,
+                              "content database holds the 2781 bundled translations");
             }
             check.close();
             check = QSqlDatabase();
@@ -316,11 +316,13 @@ int main(int argc, char* argv[]) {
                     if (text.at(i) == '%' && text.at(i + 1).isDigit() && text.at(i + 1) != '0') indexes.insert(text.at(i + 1).digitValue());
                 return indexes;
             };
-            // Strings that are the same in both languages: theme names, file types and formulas.
+            // Strings that are the same in both languages: theme names, file types, formulas,
+            // symbols and diagnostic codes (E_INPUT_RANGE is a stable token, not prose).
             const QSet<QString> languageNeutral{
                 "%1 (%2)", "= %1 × %2 / %3 + %4", "A4 · PDF", "CSV (.csv)", "Catppuccin", "Dracula",
-                "Excel (.xls)", "Excel + CSV", "FSR = λ / m", "Gruvbox", "I / Imax", "I = I₀ cos²θ",
-                "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Neon Cyber", "Nord", "R = |m| × N_used", "Solarized",
+                "E_INPUT_RANGE", "Excel (.xls)", "Excel + CSV", "FSR = λ / m", "Gruvbox", "I / Imax",
+                "I = I₀ cos²θ", "I/Imax", "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Neon Cyber",
+                "Nord", "R = |m| × N_used", "Solarized",
                 "Tokyo Night", "a = 0.1 mm", "a sin θ₁ = λ", "d", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
                 "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ", "n = sin[(A) = %1°)",
                 "n = sin[(A+δmin)/2] / sin(A/2)", "sin θ₁ = %1", "tan θB = n₂ / n₁ = %1",
