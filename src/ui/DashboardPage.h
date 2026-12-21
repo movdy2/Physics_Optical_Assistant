@@ -32,7 +32,6 @@ public:
 
     void setNotesPage(int index) { m_notesPage = index; }
     void setExportPage(int index) { m_exportPage = index; }
-    void setSphericalRefractionPage(int index) { m_sphericalRefractionPage = index; }
 
 protected:
     bool eventFilter(QObject* obj, QEvent* event) override;
@@ -56,7 +55,6 @@ private:
 
     int m_notesPage = 5;
     int m_exportPage = 5;
-    int m_sphericalRefractionPage = -1;
     int m_selectedRunId = -1;                             // id of the currently highlighted log row
 
     QToolButton* m_browseExperiments = nullptr;

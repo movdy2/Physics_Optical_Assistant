@@ -12,7 +12,11 @@
 #include <QList>
 #include <QPair>
 #include <QPalette>
+#include <QPainter>
+#include <QProxyStyle>
 #include <QRegularExpression>
+#include <QSlider>
+#include <QStyleOption>
 #include "data/BundledContent.h"
 #include "data/Preferences.h"
 #include <QStringList>
@@ -23,6 +27,20 @@ namespace phy104 {
 
 namespace {
 const QString kNourElAinUnlockedPreference = QStringLiteral("ui/theme/nourElAinUnlocked");
+
+/// Fusion paints a full-widget PE_FrameFocusRect around focused sliders, which looks like a yellow
+/// selection box around the entire track in the experiment panels. Keep keyboard focus and the
+/// stylesheet's small handle cue, but suppress that redundant outer rectangle for every QSlider.
+class SliderFocusCueStyle final : public QProxyStyle {
+public:
+    SliderFocusCueStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))) {}
+
+    void drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
+                       const QWidget* widget = nullptr) const override {
+        if (element == PE_FrameFocusRect && qobject_cast<const QSlider*>(widget)) return;
+        QProxyStyle::drawPrimitive(element, option, painter, widget);
+    }
+};
 
 const QStringList& themeColorKeys() {
     static const QStringList keys{
@@ -416,7 +434,7 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     }
     const Theme& t = m_theme;
 
-    app.setStyle(QStyleFactory::create("Fusion"));
+    app.setStyle(new SliderFocusCueStyle);
     const qreal scale = uiScaleFactor();
     QFont font(uiFont());
     font.setFamilies(uiFontFamilies());

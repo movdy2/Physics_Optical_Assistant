@@ -158,7 +158,7 @@ if(TARGET phy104_ui)
         dashboardOverviewStartsAtTheTopOfItsScrollableWorkspace
         dashboardUsesAResponsiveExperimentGridAndSessionWorkspace
         dashboardCardsAndButtonsNavigate
-        dashboardBrowseListsAllTwelveExperiments
+        dashboardBrowseListsAllElevenExperiments
         dashboardActivityRowsShowFullTextAndStatusColours
         arabicLayoutMirrorsShellAndBundledFontCoversArabic
         dashboardComparesAndDeletesSavedRuns)

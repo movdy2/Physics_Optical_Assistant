@@ -27,11 +27,11 @@ $$
 
 ## Variables and units
 
-I₀ is incident intensity, θ the relative axis angle, and θB Brewster angle for indices n₁ and n₂.
+I₀ is incident intensity, θ the relative axis angle, θᵢ the Brewster-tab incidence angle measured from the normal, and θB the Brewster angle for indices n₁ and n₂.
 
 ## Using the experiment
 
-Vary the analyzer angle or use the Brewster view to compare polarization-dependent reflectance.
+Vary the analyzer angle or use the Brewster view to compare polarization-dependent reflectance. Set θᵢ directly or drag the incident or reflected ray; the chart keeps θB marked as the zero-Rₚ reference. If n₁ = n₂, reflectance is zero at every angle and there is no unique Brewster angle.
 
 ## Worked check
 
