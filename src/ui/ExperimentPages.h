@@ -63,7 +63,7 @@ private:
     bool m_lastModeTir = false;
 };
 
-/// Experiment 02: thin lens (two diagrams) and spherical mirror (one detailed diagram + chart).
+/// Experiment 02: thin lens and spherical mirror, each using the full central diagram workspace.
 class LensesPage : public ExperimentPage {
     Q_OBJECT
 public:
@@ -88,8 +88,7 @@ private:
     QWidget* m_mirrorRayControls = nullptr;
     LensCanvas* m_lens;
     MirrorCanvas *m_mirrorSmall, *m_mirrorBig;
-    LineChart* m_chart;
-    Panel *m_lensPanel, *m_mirrorSmallPanel, *m_mirrorBigPanel, *m_chartPanel, *m_results;
+    Panel *m_lensPanel, *m_mirrorSmallPanel, *m_mirrorBigPanel, *m_results;
     RegisterView *m_reg1, *m_reg2;
     NoticeCard* m_notice;
     QLabel* m_caption;

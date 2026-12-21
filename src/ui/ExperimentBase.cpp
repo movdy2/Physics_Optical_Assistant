@@ -5,6 +5,7 @@
 #include "Components.h"
 #include "LanguageManager.h"
 #include "data/Preferences.h"
+#include "ui_ExperimentActions.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -27,7 +28,7 @@ enum class StatefulKind { Mode, Combo, Check, Slider };
 struct StatefulControl { QWidget* widget; QString key; StatefulKind kind; };
 
 // A control is persisted under `control/<type>/<persistentStateKey>`, and only when the page
-// gave it that key (labeled(), compactLabeled() and the pages themselves set it). Object names,
+// gave it that key (labeled() and the pages themselves set it). Object names,
 // accessible names and the order of the controls are not stable: they change with the layout,
 // with the interface language and whenever a control is added, so they are never used as keys.
 QList<StatefulControl> statefulControls(const QWidget* root) {
@@ -295,27 +296,28 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     // Clipboard paste adds visual clutter to dense experiment controls; keep it for non-experiment UnitFields.
     for (UnitField* field : findChildren<UnitField*>()) field->setPasteButtonVisible(false);
 
-    m_calc = new QPushButton("Calculate & Simulate");
+    auto* actionsWidget = new QWidget;
+    Ui::ExperimentActions form;
+    form.setupUi(actionsWidget);
+    m_calc = form.calculateButton;
     m_calc->setObjectName("primary");
     m_calc->setAccessibleName("Calculate and simulate experiment");
     m_calc->setProperty("primaryAction", true);
     m_calc->setProperty("controlId", QStringLiteral("calculate"));
-    m_reset = new QPushButton("Reset parameters");
+    m_reset = form.resetButton;
     m_reset->setObjectName("secondary");
     m_reset->setProperty("controlId", QStringLiteral("resetParameters"));
-    m_restore = new QPushButton;
+    m_restore = form.restoreButton;
     m_restore->setObjectName("secondary");
     m_restore->setProperty("controlId", QStringLiteral("restoreInput"));
     m_restore->hide();
-    for (auto* b : {m_calc, m_reset, m_restore}) b->setCursor(Qt::PointingHandCursor);
-    m_hint = new QLabel(hint);
+    m_hint = form.experimentHint;
     m_hint->setObjectName("hint");
+    m_hint->setText(hint);
     m_hint->setWordWrap(true);
     m_hintText = hint;
-    QVBoxLayout* actions = footer ? footer : fields;
-    if (!footer) fields->addSpacing(2);
-    // One shared placement for every experiment: calculate and append the latest valid result.
-    auto* send = new QPushButton("Send to Notes");
+
+    auto* send = form.sendToNotesButton;
     send->setObjectName("sendToNotes");
     send->setAccessibleName("Send to Notes");
     send->setCursor(Qt::PointingHandCursor);
@@ -326,16 +328,16 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     m_calc->setToolTip("Calculate the current inputs and simulate the experiment.");
     m_calc->setMinimumHeight(34);
     m_calc->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* actionRow = new QHBoxLayout;
-    actionRow->setSpacing(6);
-    actionRow->addWidget(m_calc, 1, Qt::AlignTop);
-    actionRow->addWidget(send, 1, Qt::AlignTop);
-    actions->addLayout(actionRow);
+    for (auto* button : {m_calc, m_reset, m_restore}) button->setCursor(Qt::PointingHandCursor);
+
+    QVBoxLayout* actions = footer ? footer : fields;
+    if (!footer) {
+        fields->addSpacing(2);
+        form.experimentActionsLayout->setSpacing(fields->spacing());
+    }
+    actions->addWidget(actionsWidget);
+    if (!footer) fields->addStretch();
     connect(send, &QPushButton::clicked, this, [this] { sendToNotes(); });
-    actions->addWidget(m_reset);
-    actions->addWidget(m_restore);
-    actions->addWidget(m_hint);
-    if (!footer) actions->addStretch();
     connect(m_calc, &QPushButton::clicked, this, [this] { apply(true); });
     connect(m_reset, &QPushButton::clicked, this, [this] {
         reset();                                 // defaults for this module

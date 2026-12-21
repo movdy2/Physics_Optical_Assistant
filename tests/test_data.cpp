@@ -132,8 +132,8 @@ int main(int argc, char* argv[]) {
                               "content database holds the 95 shipped variables");
                 QSqlQuery translationCount(check);
                 expectContent(translationCount.exec(QStringLiteral("SELECT COUNT(*) FROM translations")) && translationCount.next() &&
-                                  translationCount.value(0).toInt() == 2435,
-                              "content database holds the 2435 bundled translations");
+                                  translationCount.value(0).toInt() == 2444,
+                              "content database holds the 2444 bundled translations");
             }
             check.close();
             check = QSqlDatabase();
@@ -375,6 +375,9 @@ int main(int argc, char* argv[]) {
                 QStringLiteral("LaTeX is nested too deeply (limit 64)"),
                 QStringLiteral("Michelson Interferometry curve"),
                 QStringLiteral("Nature of Light & Propagation (%1)"),
+                QStringLiteral("Nour El Ain"),                         // hidden family label in Settings → Appearance
+                QStringLiteral("Nour El Ain themes are now available in Appearance."), // Equation Lab unlock status
+                QStringLiteral("Dark Ocean"),                          // hidden Nour El Ain variant label
                 QStringLiteral("Newton's Rings curve"),
                 QStringLiteral("Polarization & Malus's Law (%1)"),
                 QStringLiteral("Polarization (Malus & Brewster) curve"),

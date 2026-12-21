@@ -171,6 +171,8 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     m_deleteRun->setObjectName("secondary");
     m_clearLog = activityForm.clearLogButton;
     m_clearLog->setObjectName("flat");
+    m_activityColumn = cols.left->parentWidget();
+    m_activityColumn->setObjectName("dashboardActivityColumn");
     cols.left->addWidget(logPanel, 1);
 
     // ===================================================================== center: Designer-defined metrics and featured experiment cards
@@ -242,9 +244,18 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
         kickers[i]->setObjectName("cardKicker");
         kickers[i]->setWordWrap(true);
         kickers[i]->setMinimumWidth(0);
+        kickers[i]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
         kickers[i]->setToolTip(kickers[i]->text());
         titles[i]->setObjectName("cardTitle");
+        titles[i]->setWordWrap(true);
+        titles[i]->setMinimumWidth(0);
+        titles[i]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+        titles[i]->setToolTip(titles[i]->text());
         descriptions[i]->setObjectName("cardText");
+        descriptions[i]->setWordWrap(true);
+        descriptions[i]->setMinimumWidth(0);
+        descriptions[i]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+        descriptions[i]->setToolTip(descriptions[i]->text());
         results[i]->setObjectName("cardResult");
         results[i]->setProperty("dashboardElide", true);
         auto* previewIcon = new PreviewIcon(kCards[i].kind);
@@ -286,7 +297,8 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     toolsForm.setupUi(dashboardTools);
     toolsForm.toolsColumnLayout->setStretch(0, 0);
     toolsForm.toolsColumnLayout->setStretch(1, 1);
-    toolsForm.notebookPanel->setFixedHeight(ThemeManager::scaled(200));
+    toolsForm.notebookPanel->setMinimumHeight(ThemeManager::scaled(180));
+    toolsForm.notebookPanel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     toolsForm.notebookPanel->setObjectName("panel");
     toolsForm.notebookHeader->setObjectName("panelHeader");
     toolsForm.notebookBody->setObjectName("panelBody");
@@ -323,38 +335,15 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     connect(m_comparisonFilter, &QComboBox::currentIndexChanged, this, &DashboardPage::refreshComparison);
     connect(toolsForm.openNotesButton, &QPushButton::clicked, this, [this] { emit openPageRequested(m_notesPage); });
     connect(toolsForm.exportDataButton, &QPushButton::clicked, this, [this] { emit openPageRequested(m_exportPage); });
-    // "Clear all" and "Delete selected" both destroy saved runs with no undo, so both ask first. The
-    // question is a bar inside the panel rather than a modal dialog: it cannot be dismissed by accident,
-    // it does not cover the row being deleted, and a keyboard user keeps their place.
-    m_confirm = new QFrame(activityForm.panelBody);
-    m_confirm->setObjectName("confirmBar");
-    m_confirm->setVisible(false);
-    auto* confirmLayout = new QVBoxLayout(m_confirm);
-    confirmLayout->setContentsMargins(0, 0, 0, 0);
-    confirmLayout->setSpacing(6);
-    m_confirmText = new QLabel(m_confirm);
+    // "Clear all" and "Delete selected" both destroy saved runs with no undo, so both ask first.
+    // The prompt is Designer-defined inside the panel; C++ only supplies its changing copy and behavior.
+    m_confirm = activityForm.confirmBar;
+    m_confirmText = activityForm.confirmText;
     m_confirmText->setObjectName("caption");
     m_confirmText->setMinimumWidth(0);
-    m_confirmText->setWordWrap(true);
-    confirmLayout->addWidget(m_confirmText);
-
-    // Keep the prompt and its controls on separate, layout-managed rows. The old single HBox forced
-    // a wrapped warning to compete with two buttons in the narrow activity column, especially in RTL.
-    auto* confirmActions = new QWidget(m_confirm);
-    confirmActions->setObjectName("confirmActionRow");
-    auto* confirmActionLayout = new QHBoxLayout(confirmActions);
-    confirmActionLayout->setContentsMargins(0, 0, 0, 0);
-    confirmActionLayout->setSpacing(6);
-    m_confirmYes = new QPushButton(confirmActions);
-    m_confirmYes->setObjectName("confirmDelete");
+    m_confirmYes = activityForm.confirmDelete;
     m_confirmYes->setProperty("destructive", true);
-    m_confirmNo = new QPushButton(confirmActions);
-    m_confirmNo->setObjectName("confirmCancel");
-    confirmActionLayout->addStretch(1);
-    confirmActionLayout->addWidget(m_confirmYes);
-    confirmActionLayout->addWidget(m_confirmNo);
-    confirmLayout->addWidget(confirmActions);
-    if (auto* body = qobject_cast<QVBoxLayout*>(activityForm.panelBody->layout())) body->addWidget(m_confirm);
+    m_confirmNo = activityForm.confirmCancel;
     connect(m_confirmNo, &QPushButton::clicked, this, &DashboardPage::hideConfirm);
     connect(m_confirmYes, &QPushButton::clicked, this, [this] {
         auto action = std::move(m_pendingAction);
@@ -385,13 +374,9 @@ void DashboardPage::refreshLog() {
 
     const auto recent = m_ctx->log.recent(10);
     m_selectedRunId = -1;
+    if (m_activityColumn) m_activityColumn->setVisible(!recent.empty());
 
     if (recent.empty()) {
-        auto* empty = new QLabel("No activity yet — press Calculate & Simulate");
-        empty->setObjectName("hint");
-        empty->setAlignment(Qt::AlignHCenter);
-        empty->setWordWrap(true);
-        m_logLayout->insertWidget(m_logLayout->count() - 1, empty);
         m_deleteRun->setEnabled(false);
         return;
     }

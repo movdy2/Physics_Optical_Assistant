@@ -154,6 +154,12 @@ private:
     void updateTextAlignment();
     void updateWrappedLabelHeights();
     QVBoxLayout* m_layout;
+    QLabel* m_title = nullptr;
+    QLabel* m_mode = nullptr;
+    QLabel* m_caption = nullptr;
+    QLabel* m_value = nullptr;
+    QToolButton* m_detailsToggle = nullptr;
+    QWidget* m_detailsBody = nullptr;
     bool m_detailsExpanded = false;
 };
 
@@ -183,8 +189,13 @@ private:
     QLabel* m_body;
 };
 
+/// Shared layout for an experiment controls panel; pages may add their own scroll area around its body.
+void configureExperimentControls(Panel* panel);
+
 /// Caption above a field: vertical widget (small muted label + field).
 QWidget* labeled(const QString& label, QWidget* field);
+/// Same shared caption layout for a label whose text changes with the selected mode.
+QWidget* labeled(QLabel* label, QWidget* field);
 
 /// Consistent sidebar group for controls that change what a diagram displays.
 QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent = nullptr);

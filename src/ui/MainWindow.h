@@ -47,6 +47,7 @@ public:
     QList<QPushButton*> navButtons() const;
     QPushButton* diagnosticsButton() const { return m_diagnosticsButton; }
     QToolButton* settingsButton() const { return m_settingsButton; }
+    bool sidebarCollapsed() const { return m_sidebarCollapsed; }
     QListWidget* activityLog() const { return m_activityLog; }
     QString statusLeftText() const;
     /// Drop the status bar's transient message now instead of when its timer fires. The screenshot
@@ -81,6 +82,7 @@ public slots:
 
 private:
     void addNavButton(const QString& title, const QString& icon, int pageIndex);
+    void setSidebarCollapsed(bool collapsed, bool persist);
     void installShortcuts();
     void refreshIcons();
     void closeEvent(QCloseEvent* event) override;
@@ -122,6 +124,9 @@ private:
     int m_lastRunCount = 0;
     QPushButton* m_diagnosticsButton;
     QToolButton* m_settingsButton = nullptr;
+    QToolButton* m_sidebarToggle = nullptr;
+    bool m_sidebarCollapsed = false;
+    int m_expandedMinimumWidth = 0;
     QStringList m_shortcutKeys;
     /// What each shortcut does, in the order installShortcuts() registered it. Shown beside the key
     /// in the reference dialog and translated when the dialog opens, never stored translated.

@@ -4,9 +4,12 @@
 #include <QWidget>
 
 class QLabel;
+class QResizeEvent;
 class QSplitter;
 class QTextBrowser;
 class QTimer;
+
+namespace Ui { class MarkdownWorkspace; }
 
 namespace phy104 {
 
@@ -63,8 +66,12 @@ public:
 signals:
     void contentChanged(const QString& markdown);
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
 private:
-    QWidget* buildToolbar();
+    void buildToolbar(Ui::MarkdownWorkspace& form);
+    void updateResponsiveSplitter();
     void insertTemplate();
     void snippet(const QString& text);
     void renderPreview();
@@ -74,9 +81,9 @@ private:
     void applyTheme();
 
     Mode m_mode = Split;
-    MarkdownEditor* m_editor;
-    QTextBrowser* m_preview;
-    QSplitter* m_splitter;
+    MarkdownEditor* m_editor = nullptr;
+    QTextBrowser* m_preview = nullptr;
+    QSplitter* m_splitter = nullptr;
     GruvboxMarkdownHighlighter* m_highlighter;
     ModeTabs* m_modeTabs;
     QLabel *m_stats, *m_saved;
