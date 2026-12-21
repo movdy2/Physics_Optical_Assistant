@@ -338,6 +338,10 @@ private:
         if (isDigit(c) || c == '.') {
             const std::size_t start = m_i;
             while (m_i < m_s.size() && (isDigit(m_s[m_i]) || m_s[m_i] == '.')) ++m_i;
+            // Scientific notation ("6e-07", "1.5E3"): solver substitutions use exponents
+            // for very small or large SI values. Normalize the exponent for stable math text,
+            // and reject incomplete exponents rather than letting the trailing 'e' parse as a
+            // separate primary and obscure the input error with a missing ')'.
             const std::size_t mantissaEnd = m_i;
             if (m_i < m_s.size() && (m_s[m_i] == 'e' || m_s[m_i] == 'E')) {
                 ++m_i;

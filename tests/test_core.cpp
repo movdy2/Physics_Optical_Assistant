@@ -1110,6 +1110,23 @@ int main() {
         CHECK(WE::thinFilm(obliqueTwo).report.registers[1].resultValue == "244.9490 nm");                  // λ/(2n·cosθₜ)
         ThinFilmInput atFirst = obliqueTwo; atFirst.thicknessNm = 244.9490;                                // the reported thickness is bright
         CHECK(near(std::stod(WE::thinFilm(atFirst).report.registers[0].resultValue), 1.0, 1e-4));
+        // Results, chart marker and chart curve agree for every index ordering, and T = 1 − R.
+        for (const double n2 : {1.0, 2.0})
+            for (const double lambda : {400.0, 550.0, 700.0})
+                for (const double t : {80.0, 250.0, 600.0}) {
+                    ThinFilmInput r; r.n2 = n2; r.lambdaNm = lambda; r.thicknessNm = t;
+                    ThinFilmInput tr = r; tr.transmission = true;
+                    ThinFilmInput col = r; col.colours = true;
+                    const auto fr = WE::thinFilm(r), ftr = WE::thinFilm(tr), fcol = WE::thinFilm(col);
+                    const double R = thinFilmReflectance(t, 1.0, r.n, n2, lambda, 0.0);
+                    CHECK(near(fr.chart.marker.front().second, R, 1e-12));
+                    CHECK(near(ftr.chart.marker.front().second, 1.0 - R, 1e-12));
+                    CHECK(near(fcol.chart.marker.front().second, R, 1e-12));
+                    CHECK(near(std::stod(fr.report.registers[0].resultValue), R, 1e-4));
+                    CHECK(near(std::stod(ftr.report.registers[0].resultValue), 1.0 - R, 1e-4));
+                }
+        // A film in air and the old "substrate = film" preset values give the same R; only the former has a bottom surface.
+        CHECK(near(thinFilmReflectance(100.0, 1.0, 1.333, 1.0, 600.0, 0.0), thinFilmReflectance(100.0, 1.0, 1.333, 1.333, 600.0, 0.0), 1e-12));
         ThinFilmInput noRay; noRay.n = 0.5; noRay.thetaDeg = 89.9;                                         // sin θₜ > 1: the ray never enters the film
         CHECK(WE::thinFilm(noRay).report.registers[1].resultValue == "—");
         // --- diffraction grating: N = 5000 lines/cm, λ = 600 nm, m = +1, M = 20
