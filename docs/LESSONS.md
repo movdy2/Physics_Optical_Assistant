@@ -113,6 +113,6 @@ All three were mechanical rather than defects:
   `metaObject()->className()` stripped of its namespace, so a renamed or moved page class fails
   the build the same day.
 - **The history moved here.** The DONE entries, the lesson narratives and the two items
-  checked and found not to be defects were moved out of `docs/PROJECT_TODO.md` into this file,
+  checked and found not to be defects were moved out of `docs/PHY104_PROJECT_TODO.md` into this file,
   linked from its header. That emptied §13, and the to-do list's convention is to remove a
   section once nothing in it is open.
