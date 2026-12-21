@@ -83,7 +83,7 @@
         </item>
         <item>
          <widget class="QLabel" name="solverHint">
-          <property name="text"><string>Fill in the known values and leave exactly &lt;b&gt;one&lt;/b&gt; field empty. Choose each field's unit; values convert to SI and angles to radians for the calculation.</string></property>
+          <property name="text"><string>&lt;b&gt;The single empty field is the unknown to solve for.&lt;/b&gt; Enter valid values or expressions in every other field; choose units where offered. Values convert to SI and angles to radians.</string></property>
           <property name="wordWrap"><bool>true</bool></property>
          </widget>
         </item>

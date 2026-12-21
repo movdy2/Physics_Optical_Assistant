@@ -21,6 +21,7 @@ constexpr SliderSpec sigmaAngle{0.0, 5.0, 0.01, 2};             // degrees
 constexpr SliderSpec focalLength{-200.0, 200.0, 0.1, 1};        // a concave lens has f < 0
 constexpr SliderSpec imageDistance{-100.0, 100.0, 0.1, 1};      // virtual images are negative
 constexpr SliderSpec positiveLength{0.0, 100.0, 0.1, 1};        // a thickness is never negative
+constexpr SliderSpec positiveLensDistance{0.1, 200.0, 0.1, 1};   // object distance and clear aperture must be > 0
 constexpr SliderSpec objectHeight{-10.0, 10.0, 0.1, 1};         // upright or inverted
 constexpr SliderSpec sigmaLength{0.0, 0.2, 0.001, 3};           // cm
 constexpr SliderSpec radiusOfCurvature{0.01, 10.0, 0.001, 3};   // m
@@ -123,10 +124,10 @@ constexpr Entry kTable[] = {
     // thin-film entry (nm): a second insert here used to win and silently give the thin-film
     // thickness a 0-100 cm slider. The page sets its own cm slider for t before bind() instead.
     {"n", refractiveIndex},
-    {"r1", focalLength},        // cm, and the sign matters: the two surfaces curve opposite ways
-    {"r2", focalLength},
-    {"D", positiveLength},      // diameter
-    {"do", positiveLength},     // object distance, measured forward from the first surface
+    // r1/r2 stay numeric-only: the type selector represents a plane with the large-radius sentinel,
+    // which a finite slider range would clamp and desynchronize from its numeric field.
+    {"D", positiveLensDistance}, // clear aperture, strictly positive
+    {"do", positiveLensDistance}, // object distance, measured forward from the first surface
     {FI::sigmaThickLensIndex, sigmaIndex},
     {FI::sigmaThickLensMedium, sigmaIndex},
     {FI::sigmaThickLensR1, sigmaLength},

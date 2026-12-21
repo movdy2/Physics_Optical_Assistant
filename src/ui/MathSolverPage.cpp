@@ -54,7 +54,7 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     m_keypad->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     ui.keypadLayout->addWidget(m_keypad);
     ui.calculatorSplitter->setChildrenCollapsible(false);
-    ui.calculatorSplitter->setHandleWidth(ThemeManager::scaled(10));
+    ui.calculatorSplitter->setHandleWidth(ThemeManager::scaled(8));
     ui.calculatorSplitter->setStretchFactor(0, 0);
     ui.calculatorSplitter->setStretchFactor(1, 1);
     ui.calculatorSplitter->setSizes({ThemeManager::scaled(180), ThemeManager::scaled(300)});

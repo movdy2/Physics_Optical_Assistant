@@ -40,9 +40,9 @@ struct Theme {
     QColor lime;        // valid / success
     QColor error, errorBg;
     /// `error` adjusted until it is readable as *small text* on every surface the stylesheet paints it on:
-    /// `QLabel#fieldError` is 10 px and can land on a card or directly on the page, and `QLabel#statusError`
+    /// field errors and Markdown warning headings can land on inputs, cards or the page, and `QLabel#statusError`
     /// sits on the 8 % `errorBg` tint over a card. Of the sixteen database palettes, six already clear
-    /// 4.5:1 on all three (Catppuccin Mocha, Dracula light, Gruvbox light, Neon Cyber magenta, Nord light,
+    /// 4.5:1 on the tint, card, page and input (Catppuccin Mocha, Dracula light, Gruvbox light, Neon Cyber magenta, Nord light,
     /// Tokyo Night dark); the other ten are adjusted toward white or black only where needed. No source
     /// palette is modified.
     QColor errorText;
@@ -58,20 +58,20 @@ struct Theme {
     /// left exactly as stored.
     QColor pageDim;
 
-    /// Accent colours that the interface paints as *small text*: the values on the cards, the hover
-    /// label of a key, the Equation Lab status line. Each is lifted (or deepened) until it clears
-    /// 4.5:1 on both the page and a card, the two surfaces those labels sit on. Without this,
+    /// Accent colours that the interface paints as *small text*: values on cards, hover labels,
+    /// Equation Lab status, and Markdown syntax. Each is lifted (or deepened) until it clears 4.5:1
+    /// on the page, a card, and input surfaces where the syntax is rendered. Without this,
     /// Catppuccin Latte's amber reached 2.49:1 on a card and Solarized light's 2.98:1. Equal to the
     /// stored colour wherever it already passes; the stored palette is never modified.
     QColor amberText, amberTextHover, limeText;
     /// The same treatment for the two inks the formula list paints as text (`yellow`, `aqua`).
     QColor yellowText, aquaText;
     /// `muted` lifted until it clears 4.5:1 on every surface the stylesheet paints it on: the page,
-    /// a card, the sidebar and the raised control surfaces. Solarized light's sidebar was 3.64:1.
+    /// a card, the sidebar, raised controls and Markdown inputs. Solarized light's sidebar was 3.64:1.
     QColor mutedText;
     /// `accentPrimary` as *text* — the palette's link colour and the values that use it. It is a
     /// background for the primary button too, so the stored colour stays as published and only the
-    /// text role is adjusted (Solarized light reached 3.41:1, Catppuccin Latte 4.34:1).
+    /// text role is adjusted on page, card and input surfaces (Solarized light reached 3.41:1, Catppuccin Latte 4.34:1).
     QColor primaryText;
     /// The status dots and bullets, painted as glyphs, so they take the 4.5:1 text floor. Nord dark's
     /// red reached 2.46:1 and Solarized light's green 2.97:1 against a card.
