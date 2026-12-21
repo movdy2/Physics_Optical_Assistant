@@ -194,7 +194,7 @@ void adaptiveLegend(QPainter& p, const QRectF& bounds, const QList<CanvasLegendI
     }
 
     const double rowHeight = metrics.height() + 2.0;
-    const double totalHeight = rowHeight * rows.size();
+    const double totalHeight = rowHeight * static_cast<double>(rows.size());
     const double firstY = bounds.center().y() - totalHeight / 2.0 + rowHeight / 2.0;
     p.save();
     p.setClipRect(bounds, Qt::IntersectClip);
@@ -1518,9 +1518,11 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.drawRoundedRect(strip, 3, 3);
         QPainterPath trace;
         const qsizetype count = m_display.detectorIntensity.size();
+        const double lastSample = static_cast<double>(std::max<qsizetype>(1, count - 1));
         for (qsizetype i = 0; i < count; ++i) {
-            const QPointF pt(strip.left() + 2 + (strip.width() - 4) * i / std::max<qsizetype>(1, count - 1),
-                             strip.bottom() - 1 - std::clamp(m_display.detectorIntensity[static_cast<std::size_t>(i)], 0.0, 1.0) * (stripH - 2));
+            const double sampleFraction = static_cast<double>(i) / lastSample;
+            const QPointF pt(strip.left() + 2.0 + (strip.width() - 4.0) * sampleFraction,
+                             strip.bottom() - 1.0 - std::clamp(m_display.detectorIntensity[static_cast<std::size_t>(i)], 0.0, 1.0) * (stripH - 2.0));
             if (i == 0) trace.moveTo(pt); else trace.lineTo(pt);
         }
         p.setPen(QPen(beam, 1.2));
