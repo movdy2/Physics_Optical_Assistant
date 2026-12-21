@@ -21,6 +21,10 @@ protected:
 private:
     void onTypeChosen();
     void updateFigures();
+    /// Re-selects the Element type entry the current radii actually describe, so the control,
+    /// the diagram label and the result register cannot disagree (a hand-edited sign used to
+    /// leave "Biconvex · converging" selected over a BICONCAVE drawing).
+    void syncTypeWithRadii();
 
     UnitField *m_n, *m_nMedium, *m_r1, *m_r2, *m_thickness, *m_diameter, *m_object;
     UnitField *m_sigmaN = nullptr, *m_sigmaNMedium = nullptr, *m_sigmaR1 = nullptr, *m_sigmaR2 = nullptr, *m_sigmaThickness = nullptr;

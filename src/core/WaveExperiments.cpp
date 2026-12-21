@@ -708,9 +708,9 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
         b.resultValue = fc.hex;
         rep.registers = {a, b};
         rep.notices = {interpretation(std::string("A ") + num(in.thicknessNm) + " nm film reflects " +
-                                      (fc.hueNm > 0 ? NF::fixed(fc.hueNm, 0) + std::string(" nm strongest, so it reads as ") + fc.lines[4].name +
-                                                       ". Thicker films reflect many orders at once and the colours add up to grey — which is why soap films show colour bands only where they are thin."
-                                                     : "many wavelengths at once with no clear winner: the film looks grey.")),
+                                      (fc.hueNm > 0 ? NF::fixed(fc.hueNm, 0) + std::string(" nm strongest (") + fc.dominantName +
+                                                       "), but the swatch integrates the whole reflected spectrum under a flat illuminant, so a broad peak looks paler than that single wavelength. Thicker films reflect many orders at once and the colours add up to grey — which is why soap films show colour bands only where they are thin."
+                                                     : "many wavelengths at once with no clear winner, so no single wavelength is named: the swatch is the integrated pale-grey colour of the whole spectrum.")),
                        guard("The swatch is a CIE 1931 integration of R(λ) under a flat illuminant, with equal-amplitude reflections. Real soap films vary in thickness across the surface.")};
         rep.headline = std::string("film ") + num(in.thicknessNm) + std::string(" nm · ") + (fc.hueNm > 0 ? NF::fixed(fc.hueNm, 0) + " nm" : std::string("grey"));
         rep.retained = retained({std::string("t = ") + NF::fixed(in.thicknessNm, 2) + std::string(" nm · n = ") + fx(in.n) + std::string(" · n₂ = ") + fx(in.n2), "λ range 400–700 nm"}, "RETAINED FILM COLOUR", fc.hex);
@@ -1204,6 +1204,7 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     std::vector<FieldIssue> issues;
     if (!std::isfinite(in.incidentIntensity) || in.incidentIntensity < 0) issues.push_back({FieldIds::incidentIntensity, "Enter Iᵢₙ ≥ 0.", "Iᵢₙ"});
     if (!std::isfinite(in.angleDeg) || in.angleDeg < 0 || in.angleDeg > 90) issues.push_back({FieldIds::relativeAngle, "Enter 0° ≤ θ ≤ 90°.", "θ"});
+    if (!std::isfinite(in.middleAngleDeg) || in.middleAngleDeg < 0 || in.middleAngleDeg > 90) issues.push_back({FieldIds::polarMiddleAngle, "Enter 0° ≤ θ₂ ≤ 90° for the middle polarizer.", "θ₂"});
     if (!std::isfinite(in.n1) || in.n1 <= 0) issues.push_back({FieldIds::refractiveIndex1, "Enter n₁ > 0.", "n₁"});
     if (!std::isfinite(in.n2) || in.n2 <= 0) issues.push_back({FieldIds::refractiveIndex2, "Enter n₂ > 0.", "n₂"});
     if (!std::isfinite(in.sigmaAngleDeg) || in.sigmaAngleDeg < 0) issues.push_back({FieldIds::sigmaPolarAngle, "Enter σ(θ) ≥ 0°.", "σ(θ)"});
@@ -1215,18 +1216,24 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
     const double i0 = in.unpolarized ? in.incidentIntensity / 2 : in.incidentIntensity;
-    const double c2 = std::pow(std::cos(in.angleDeg * kDeg), 2);
-    const double out2 = i0 * c2 < 1e-12 ? 0.0 : i0 * c2;   // clamp tiny floating-point residual at θ = 90°
+    // Three polarizers: P1 leaves I₀, the middle polarizer at θ₂ leaves I₁ = I₀ cos²θ₂, and the
+    // analyzer at θ (both measured from P1's axis) applies Malus' law to I₁ with the relative angle
+    // θ − θ₂ between the middle and analyzer axes.
+    const double cos2Middle = std::pow(std::cos(in.middleAngleDeg * kDeg), 2);
+    const double i1 = i0 * cos2Middle;
+    const double relAngleDeg = in.angleDeg - in.middleAngleDeg;
+    const double c2 = std::pow(std::cos(relAngleDeg * kDeg), 2);
+    const double out2 = i1 * c2 < 1e-12 ? 0.0 : i1 * c2;   // clamp tiny floating-point residual at θ − θ₂ = 90°
     const double brewster = std::atan(in.n2 / in.n1) / kDeg;
 
-    // Malus' law is I = I₀ cos²θ, so σ(I) = I₀·|sin 2θ|·σθ (radians). θ is bounded to the guarded
-    // [0°, 90°] range, so a σ larger than the distance to either end has no meaning: outside that
-    // window the analyser angle is not something the model describes, and the estimate is refused
-    // rather than clamped to an endpoint whose derivative is zero.
+    // Malus' law is I = I₁ cos²(θ − θ₂), so σ(I) = I₁·|sin 2(θ − θ₂)|·σθ (radians). θ is bounded to
+    // the guarded [0°, 90°] range, so a σ larger than the distance to either end has no meaning:
+    // outside that window the analyser angle is not something the model describes, and the estimate
+    // is refused rather than clamped to an endpoint whose derivative is zero.
     const UncertainEstimate analyzerEstimate = in.sigmaAngleDeg > 0.0
         ? propagateUncertainty({in.angleDeg}, {in.sigmaAngleDeg},
-                               [i0](const std::vector<double>& v) {
-                                   return i0 * std::pow(std::cos(v[0] * kDeg), 2);
+                               [i1, middle = in.middleAngleDeg](const std::vector<double>& v) {
+                                   return i1 * std::pow(std::cos((v[0] - middle) * kDeg), 2);
                                },
                                [](const std::vector<double>& v, const std::vector<double>& s) {
                                    return v[0] - s[0] >= 0.0 && v[0] + s[0] <= 90.0;
@@ -1313,7 +1320,11 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     }
     LcdRegister a;
     a.title = "MALUS / DEG";
-    a.lines = {in.unpolarized ? std::string("I₀ = Iᵢₙ / 2 = ") + num(i0) + " W/m²" : std::string("I₀ = Iᵢₙ = ") + num(i0) + " W/m²", "I = I₀ cos²θ", std::string("  = ") + num(i0) + std::string(" × cos²(") + num(in.angleDeg) + "°)", std::string("  = ") + num(i0) + std::string(" × ") + fx(c2)};
+    a.lines = {in.unpolarized ? std::string("I₀ = Iᵢₙ / 2 = ") + num(i0) + " W/m²" : std::string("I₀ = Iᵢₙ = ") + num(i0) + " W/m²",
+               std::string("I₁ = I₀ cos²θ₂ = ") + num(i0) + std::string(" × cos²(") + num(in.middleAngleDeg) + "°) = " + num(i1) + " W/m²",
+               "I = I₁ cos²(θ − θ₂)",
+               std::string("  = ") + num(i1) + std::string(" × cos²(") + num(relAngleDeg) + "°)",
+               std::string("  = ") + num(i1) + std::string(" × ") + fx(c2)};
     a.resultLabel = "ANALYZER OUTPUT";
     a.resultValue = fx(out2) + " W/m²";
     if (analyzerEstimate.valid) {
@@ -1326,21 +1337,21 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     b.resultLabel = "INCIDENCE FROM NORMAL";
     b.resultValue = fx(brewster) + "°";
     rep.registers = {a, b};
-    const double passed = c2 * 100, ofOriginal = in.incidentIntensity > 0 ? out2 / in.incidentIntensity * 100 : 0;
-    rep.notices = {interpretation(std::string("The analyzer passes ") + NF::general(passed, 4) + std::string("% of I₀, or ") + NF::general(ofOriginal, 4) + "% of the original beam. At θB the reflected beam is purely s-polarized for an ideal dielectric."), guard(guardText)};
+    const double passedMiddle = cos2Middle * 100, passed = c2 * 100, ofOriginal = in.incidentIntensity > 0 ? out2 / in.incidentIntensity * 100 : 0;
+    rep.notices = {interpretation(std::string("The middle polarizer passes ") + NF::general(passedMiddle, 4) + std::string("% of I₀ and the analyzer passes ") + NF::general(passed, 4) + "% of that, or " + NF::general(ofOriginal, 4) + "% of the original beam. With crossed polarizers (θ = 90°) a middle polarizer at 45° still lets light through. At θB the reflected beam is purely s-polarized for an ideal dielectric."), guard(guardText)};
     rep.headline = std::string("I = ") + fx(out2) + " W/m²";
     if (analyzerEstimate.valid) rep.headline += std::string(" ± ") + num(analyzerEstimate.standardUncertainty);
-    rep.retained = retained({std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + std::string(" W/m² · θ = ") + NF::fixed(in.angleDeg, 2) + "°"}, "RETAINED ANALYZER OUTPUT", a.resultValue);
-    rep.parameters = {{"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"θ", num(in.angleDeg) + " °"}, {"n₁", num(in.n1)}, {"n₂", num(in.n2)},
+    rep.retained = retained({std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + std::string(" W/m² · θ = ") + NF::fixed(in.angleDeg, 2) + std::string("° · θ₂ = ") + NF::fixed(in.middleAngleDeg, 2) + "°"}, "RETAINED ANALYZER OUTPUT", a.resultValue);
+    rep.parameters = {{"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"θ", num(in.angleDeg) + " °"}, {"θ₂", num(in.middleAngleDeg) + " °"}, {"n₁", num(in.n1)}, {"n₂", num(in.n2)},
                       {"Beam", in.unpolarized ? "Unpolarized" : "Polarized"}, {"mode", "malus"}};
 
     ChartData& c = out.chart;
     c.xLabel = "θ (degrees)"; c.yLabel = "I (W/m²)";
-    c.xMin = 0; c.xMax = 90; c.yMin = 0; c.yMax = std::max(1.0, i0); c.xTicks = 3; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 0;
+    c.xMin = 0; c.xMax = 90; c.yMin = 0; c.yMax = std::max(1.0, i1); c.xTicks = 3; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 0;
     c.curve.reserve(181);
-    for (int k = 0; k <= 180; ++k) c.curve.push_back({k * 0.5, i0 * std::pow(std::cos(k * 0.5 * kDeg), 2)});
+    for (int k = 0; k <= 180; ++k) c.curve.push_back({k * 0.5, i1 * std::pow(std::cos((k * 0.5 - in.middleAngleDeg) * kDeg), 2)});
     c.marker = {{in.angleDeg, out2}};
-    c.legend = std::string("Malus: I = I₀ cos²θ   ● θ = ") + num(in.angleDeg) + "°";
+    c.legend = std::string("Three polarizers: I = I₁ cos²(θ − θ₂)   ● θ = ") + num(in.angleDeg) + "°";
     return out;
 }
 
@@ -1595,7 +1606,12 @@ FilmColour thinFilmColour(double thicknessNm, double n, double n2) {
     const auto refl = [thicknessNm, n, n2](double w) { return thinFilmReflectance(thicknessNm, 1.0, n, n2, w, 0.0); };
     const Rgb rgb = Spectrum::reflectanceToRgb(refl);
     const double vis = thinFilmColourVisibility(thicknessNm, n);
-    // dominant hue: the strongest reflected line (a washed-out film has none -> neutral)
+    // Strongest reflected wavelength: the peak of R(λ). Naming it is only honest when the peak
+    // stands out from the whole spectrum - a broad, high reflectance (a thin film reflecting most
+    // of the visible band) integrates to a pale swatch, and labelling that swatch by its peak
+    // wavelength alone ("600 nm dominant" beside a cream swatch) is the mismatch this guards.
+    // So a hue is named only when the visibility is high AND the peak exceeds the mean reflectance
+    // by a clear margin; otherwise hueNm stays 0 and the readout calls the colour pale/grey.
     double best = -1, hue = 0, mean = 0;
     for (int w = 400; w <= 700; w += 10) {
         const double r = refl(w);
@@ -1604,7 +1620,7 @@ FilmColour thinFilmColour(double thicknessNm, double n, double n2) {
     }
     mean /= 31.0;
     out.meanReflectance = mean;
-    out.hueNm = vis > 0.35 ? hue : 0.0;
+    out.hueNm = (vis > 0.5 && best - mean > 0.05) ? hue : 0.0;
     const double lightness = std::clamp(0.45 + 0.55 * mean, 0.0, 1.0);  // many orders add up to a pale film
     static const char* names[] = {"Violet", "Blue", "Cyan", "Green", "Yellow", "Orange", "Red"};
     const auto describe = [](double w) {
@@ -1618,7 +1634,10 @@ FilmColour thinFilmColour(double thicknessNm, double n, double n2) {
     const double pale = 0.35 + 0.65 * lightness;
     out.hex = Rgb{(luma + (rgb.r - luma) * keep) * pale, (luma + (rgb.g - luma) * keep) * pale, (luma + (rgb.b - luma) * keep) * pale}.hex();
     for (int w = 400; w <= 700; w += 50) out.lines.push_back({double(w), std::clamp(refl(w), 0.0, 1.0), describe(w)});
-    if (out.lines.size() > 4) out.lines[4].name = out.hueNm > 0 ? describe(out.hueNm) : "Neutral grey";   // 600 nm row names the hue
+    // The line rows keep the name of their own wavelength; the dominant wavelength's name travels
+    // in dominantName. (The 600 nm row used to be renamed after the hue, so its label described a
+    // different wavelength from the reflectance beside it.)
+    out.dominantName = out.hueNm > 0 ? describe(out.hueNm) : std::string();
     return out;
 }
 

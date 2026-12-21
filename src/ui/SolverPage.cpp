@@ -54,9 +54,7 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     content()->addWidget(solverFormHost, 1);
 
     form.formulaBrowserPanel->setObjectName("card");
-    form.recentFormulasPanel->setObjectName("card");
     form.browserTitle->setObjectName("sectionTitle");
-    form.recentFormulasTitle->setObjectName("sectionTitle");
     form.formulaPageSizeLabel->setObjectName("muted");
     form.formulaPageLabel->setObjectName("muted");
     form.solveButton->setObjectName("primary");
@@ -65,9 +63,9 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_chapter = form.chapterFilter;
     m_pageSize = form.formulaPageSize;
     m_list = form.formulaList;
-    m_recentList = form.recentFormulaList;
     m_prev = form.formulaPrev;
     m_next = form.formulaNext;
+    m_solveButton = form.solveButton;
     m_pageLabel = form.formulaPageLabel;
     m_emptyState = form.formulaEmptyState;
     m_splitter = form.formulaSplitter;
@@ -76,11 +74,8 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_form = form.solverFields;
     m_status = form.solverStatus;
 
-    m_recentList->setFrameShape(QFrame::NoFrame);
-    m_recentList->setMaximumHeight(140);
-    m_recentList->setStyleSheet(
-        "QListWidget { background: transparent; border: none; } "
-        "QListWidget::item { border: none; padding: 4px; }");
+    // With no recent-formulas panel, the paged list takes the browser column's full height.
+    form.formulaBrowserLayout->setStretchFactor(m_list, 1);
     m_list->setItemDelegate(new FormulaListDelegate(m_list));
     m_list->setMouseTracking(true);
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -136,10 +131,6 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     connect(m_chapter, &QComboBox::currentIndexChanged, this, &SolverPage::onChapterChanged);
     connect(m_pageSize, &QComboBox::currentIndexChanged, this, &SolverPage::onPageSizeChanged);
     connect(m_list, &QListWidget::itemSelectionChanged, this, &SolverPage::onItemSelected);
-    connect(m_recentList, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
-        const QString id = item->data(Qt::UserRole).toString();
-        if (!id.isEmpty()) onRecentFormula(id);
-    });
     connect(m_prev, &QPushButton::clicked, this, &SolverPage::prevPage);
     connect(m_next, &QPushButton::clicked, this, &SolverPage::nextPage);
     connect(form.solveButton, &QPushButton::clicked, this, &SolverPage::onSolve);
@@ -156,7 +147,6 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
 
     refreshChapterCombo();
     refreshList(true);
-    refreshRecent();
     if (m_list->count() > 0) {                                     // select the first real formula
         for (int i = 0; i < m_list->count(); ++i) { m_list->setCurrentRow(i); break; }
     }
@@ -188,24 +178,6 @@ void SolverPage::refreshChapterCombo() {
     }
     const int idx = m_chapter->findData(previous);
     m_chapter->setCurrentIndex(idx >= 0 ? idx : 0);
-}
-
-void SolverPage::refreshRecent() {
-    m_recentList->clear();
-    if (m_recent.isEmpty()) {
-        m_recentList->addItem("(none yet)");
-        m_recentList->setEnabled(false);
-        return;
-    }
-    m_recentList->setEnabled(true);
-    for (const QString& id : m_recent) {
-        const Formula* f = m_engine->findById(id.toStdString());
-        if (!f) continue;
-        auto* item = new QListWidgetItem(QString::fromStdString(f->name));
-        item->setData(Qt::UserRole, id);
-        item->setToolTip(QString::fromStdString(f->chapter.empty() ? "" : m_manager->chapterTitle(f->chapter)));
-        m_recentList->addItem(item);
-    }
 }
 
 void SolverPage::refreshList(bool resetPage) {
@@ -260,22 +232,6 @@ void SolverPage::onItemSelected() {
     if (f && f != m_current) showFormula(*f);
 }
 
-void SolverPage::onRecentFormula(const QString& id) {
-    const Formula* f = m_engine->findById(id.toStdString());
-    if (!f) return;
-    m_search->clear();
-    QSignalBlocker block(m_chapter);
-    m_chapter->setCurrentIndex(0);
-    refreshChapterCombo();
-    m_results = m_manager->search("", "");
-    const int size = m_pageSize->currentData().toInt();
-    for (std::size_t i = 0; i < m_results.size(); ++i)
-        if (m_results[i] == f) { m_pageIndex = static_cast<int>(i) / size; break; }
-    m_current = f;
-    refreshList(false);
-    showFormula(*f);
-}
-
 void SolverPage::selectFormula(const QString& id) {
     const Formula* f = m_engine->findById(id.toStdString());
     if (!f) return;
@@ -292,18 +248,9 @@ void SolverPage::selectFormula(const QString& id) {
     showFormula(*f);
 }
 
-void SolverPage::addToRecent(const std::string& id) {
-    QString qid = QString::fromStdString(id);
-    m_recent.removeAll(qid);
-    m_recent.prepend(qid);
-    while (m_recent.size() > 8) m_recent.removeLast();
-    refreshRecent();
-}
-
 // ------------------------------------------------------------------ solver logic
 void SolverPage::showFormula(const Formula& formula) {
     m_current = &formula;
-    addToRecent(formula.id);
 
     m_formulaName->setText(QString::fromStdString(formula.name));
     m_formulaChapter->setText(QString::fromStdString(m_manager->chapterTitle(formula.chapter)));
@@ -315,6 +262,7 @@ void SolverPage::showFormula(const Formula& formula) {
     const auto invalidateResult = [this] {
         setStatus("", "");
         m_answer->hide();
+        updateSolveEnabled();
     };
     for (const auto& var : formula.variables) {
         auto* edit = new QLineEdit(QString::fromStdString(var.defaultValue));
@@ -417,6 +365,14 @@ void SolverPage::showFormula(const Formula& formula) {
     }
     setStatus("", "");
     m_answer->hide();
+    updateSolveEnabled();
+}
+
+void SolverPage::updateSolveEnabled() {
+    int blanks = 0;
+    for (const auto& entry : m_edits)
+        if (entry.second->text().trimmed().isEmpty()) ++blanks;
+    m_solveButton->setEnabled(blanks == 1);
 }
 
 void SolverPage::setStatus(const QString& kind, const QString& text) {
@@ -430,6 +386,22 @@ void SolverPage::setStatus(const QString& kind, const QString& text) {
 
 void SolverPage::onSolve() {
     if (!m_current) return;
+    // Enter in a field reaches here even while the button is disabled; say which shape the
+    // fields are in instead of solving for a guessed unknown (the solver would refuse anyway).
+    int blanks = 0;
+    for (const auto& entry : m_edits)
+        if (entry.second->text().trimmed().isEmpty()) ++blanks;
+    const auto& language = LanguageManager::instance();
+    if (blanks == 0) {
+        setStatus("Error", QStringLiteral(" ") +
+                  language.text(QStringLiteral("Leave exactly one field empty - that is the variable to calculate.")));
+        return;
+    }
+    if (blanks > 1) {
+        setStatus("Error", QStringLiteral(" ") +
+                  language.text(QStringLiteral("Too many empty fields. Fill all variables except the one you want to find.")));
+        return;
+    }
     std::map<std::string, std::string> inputs;
     for (const auto& [id, edit] : m_edits) inputs[id] = edit->text().toStdString();
     std::map<std::string, std::string> units;
