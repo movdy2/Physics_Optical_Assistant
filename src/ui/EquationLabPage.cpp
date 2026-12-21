@@ -420,7 +420,7 @@ void EquationLabPage::refreshSourceDecorations() {
     if (m_errorBlockNumber >= 0 && m_errorOffsetInBlock >= 0) {
         const QTextBlock block = m_source->document()->findBlockByNumber(m_errorBlockNumber);
         if (block.isValid()) {
-            const int lineLength = block.text().size();
+            const int lineLength = static_cast<int>(block.text().size());
             int start = block.position() + std::clamp(m_errorOffsetInBlock, 0, lineLength);
             int end = start;
             if (m_errorOffsetInBlock < lineLength) end = std::min(start + std::max(1, m_errorSpan), block.position() + lineLength);
@@ -514,7 +514,7 @@ void EquationLabPage::evaluate() {
         const QTextBlock block = activeEquationBlock();
         const std::size_t boundedOffset = std::min(byteOffset, static_cast<std::size_t>(sourceBytes.size()));
         const int byteCount = static_cast<int>(boundedOffset);
-        const int columnOffset = QString::fromUtf8(sourceBytes.constData(), byteCount).size();
+        const int columnOffset = static_cast<int>(QString::fromUtf8(sourceBytes.constData(), byteCount).size());
         const int lineNumber = block.isValid() ? block.blockNumber() + 1 : m_source->textCursor().blockNumber() + 1;
         const int columnNumber = columnOffset + 1;
         m_errorBlockNumber = block.isValid() ? block.blockNumber() : m_source->textCursor().blockNumber();
