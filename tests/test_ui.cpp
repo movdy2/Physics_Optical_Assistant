@@ -324,6 +324,13 @@ int main(int argc, char** argv) {
     // ---- every bundled palette is readable where the interface puts text ----
     // Check the loaded colours the UI paints, not just the stored palette. Solarized keeps its
     // published database colours but derives a higher-contrast body ink at load time.
+    // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
+    // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
+    const auto composite = [](const QColor& top, const QColor& bottom) {
+        const double a = top.alphaF();
+        const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
+        return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
+    };
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
         check(bundled.size() == 16, "the catalog offers all 16 database palettes");
@@ -435,13 +442,6 @@ int main(int argc, char** argv) {
     //     used as a surface, or declared a state-only colour. A palette that grows a key without a role
     //     fails here instead of shipping unmeasured.
     {
-        // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
-        // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
-        const auto composite = [](const QColor& top, const QColor& bottom) {
-            const double a = top.alphaF();
-            const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
-            return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
-        };
         struct Role { const char* what; const char* ink; const char* surface; double floor; };
         static const Role roles[] = {
             // Body text is measured by the block above; the secondary role is repeated here
