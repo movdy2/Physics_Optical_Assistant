@@ -55,6 +55,7 @@ private:
     NoticeCard *m_interpretation, *m_guard;
     QList<QWidget*> m_pending;                 // controls added before build()
     QTimer* m_debounceTimer = nullptr;         // 16 ms slider debounce
+    bool m_reportPaused = false;               // last compute() paused; updateCanvas() reads it
 };
 
 class NewtonRingsPage : public ModelPage {

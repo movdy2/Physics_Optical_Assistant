@@ -185,6 +185,11 @@ jobs:
           if [ -s failing-tests.txt ]; then
             echo "::error title=failing test::$(cat failing-tests.txt)"
           fi
+          # One annotation per unlisted Arabic label: the combined note above truncates its
+          # middle, which is exactly where a long label list ends up.
+          grep -aE "^FAIL!.*arabicInterfaceHasNoUnlistedUntranslatedLabels" "$log" | head -40 | while read -r line; do
+            echo "::error title=unlisted Arabic label::${line}"
+          done
 
       - name: Upload test logs
         if: failure()
