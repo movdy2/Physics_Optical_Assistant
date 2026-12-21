@@ -3620,8 +3620,12 @@ private slots:
             QVERIFY2(!canvases.isEmpty(), qPrintable(QStringLiteral("%1 has no optical visualization canvas").arg(name)));
             for (GridCanvas* canvas : canvases)
                 QVERIFY2(canvas->backgroundGrid(), qPrintable(QStringLiteral("%1 diagram is missing its background grid").arg(name)));
+            // A chart is optional per page: Lenses & Mirrors deliberately has none since the
+            // responsive redesign gave mirror mode the whole center workspace (pinned by
+            // prismAndImagingDiagramsUseSmoothGridAndResponsiveSizing). Any chart a page does
+            // carry must keep its background grid.
             auto* chart = page->findChild<LineChart*>();
-            QVERIFY2(chart && chart->backgroundGrid(), qPrintable(QStringLiteral("%1 chart is missing its background grid").arg(name)));
+            QVERIFY2(!chart || chart->backgroundGrid(), qPrintable(QStringLiteral("%1 chart is missing its background grid").arg(name)));
 
             auto* calculate = findControl(page, "calculate");
             auto* send = page->findChild<QPushButton*>("sendToNotes");

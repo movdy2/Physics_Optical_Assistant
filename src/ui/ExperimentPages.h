@@ -88,8 +88,7 @@ private:
     QWidget* m_mirrorRayControls = nullptr;
     LensCanvas* m_lens;
     MirrorCanvas *m_mirrorSmall, *m_mirrorBig;
-    LineChart* m_chart;
-    Panel *m_lensPanel, *m_mirrorSmallPanel, *m_mirrorBigPanel, *m_chartPanel, *m_results;
+    Panel *m_lensPanel, *m_mirrorSmallPanel, *m_mirrorBigPanel, *m_results;
     RegisterView *m_reg1, *m_reg2;
     NoticeCard* m_notice;
     QLabel* m_caption;
