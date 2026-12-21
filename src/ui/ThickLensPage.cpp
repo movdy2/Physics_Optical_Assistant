@@ -58,6 +58,9 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_diameter = new UnitField("cm");
     m_object = new UnitField("cm");
     bind("n", m_n); bind("nMedium", m_nMedium); bind("r1", m_r1); bind("r2", m_r2);
+    // "t" in the shared slider table is the thin-film thickness in nm; this page's t is in cm,
+    // so it claims its slider first (setSlider runs once - bind()'s call afterwards is a no-op).
+    m_thickness->setSlider(0.0, 10.0, 0.05, 2);
     bind("t", m_thickness); bind("D", m_diameter); bind("do", m_object);
 
     m_type->setToolTip("Selects a standard signed surface shape. Biconvex and biconcave keep the entered magnitudes; plano presets use a large-radius flat-surface sentinel; the meniscus uses 0.6 × |R₂|.");
@@ -96,8 +99,11 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::sigmaThickLensR1), m_sigmaR1);
     bind(QString::fromLatin1(FieldIds::sigmaThickLensR2), m_sigmaR2);
     bind(QString::fromLatin1(FieldIds::sigmaThickLensThickness), m_sigmaThickness);
-    for (UnitField* sigma : {m_sigmaN, m_sigmaNMedium, m_sigmaR1, m_sigmaR2, m_sigmaThickness})
-        sigma->setToolTip("Standard uncertainty (1σ) on this measurement. Enter 0 to treat it as exact.");
+    m_sigmaN->setToolTip("Standard uncertainty (1σ) on the lens index n. It propagates into f. Enter 0 to treat it as exact.");
+    m_sigmaNMedium->setToolTip("Standard uncertainty (1σ) on the surrounding index n₀. It propagates into f through n_rel = n/n₀. Enter 0 to treat it as exact.");
+    m_sigmaR1->setToolTip("Standard uncertainty (1σ) on R₁ (cm). It propagates into f; a radius known only loosely dominates σ(f). Enter 0 to treat it as exact.");
+    m_sigmaR2->setToolTip("Standard uncertainty (1σ) on R₂ (cm). It propagates into f. Enter 0 to treat it as exact.");
+    m_sigmaThickness->setToolTip("Standard uncertainty (1σ) on the centre thickness t (cm). It propagates into f. Enter 0 to treat it as exact.");
     f->addWidget(uncertaintyInputs({{"σ(n)", m_sigmaN}, {"σ(n₀)", m_sigmaNMedium}, {"σ(R₁)", m_sigmaR1},
                                     {"σ(R₂)", m_sigmaR2}, {"σ(t)", m_sigmaThickness}}));
     buildButtons(f, "Radius sign: positive means the centre of curvature is to the right (light travels left to right); negative means left. dₒ is measured from V₁; image distance is measured from H₂.");
@@ -126,6 +132,8 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Biconcave · diverging", 1, 1.5, 1.0, -10.0, +10.0, 2.0, 5.0, 30.0);
     (void)makePreset("Plano-convex", 2, 1.5, 1.0, +10.0, 0.0, 2.0, 5.0, 30.0);
     (void)makePreset("Magnifier · f≈5 cm", 0, 1.5, 1.0, +5.0, -5.0, 2.0, 5.0, 6.0);
+    // The meniscus type rule scales the typed R₂ by 0.6, so 16.67 lands on R₂ = +10 cm (f ≈ +25.7 cm).
+    (void)makePreset("Meniscus · converging", 4, 1.5, 1.0, +6.0, +16.67, 2.0, 5.0, 30.0);
     presetRow->addStretch(1);
     foldout(f, "Presets", presetRow, QStringLiteral("experimentFoldout"));
 
@@ -140,9 +148,9 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
         "<p><b>n / n₀:</b> lens and surrounding indices. Power scales with (n − n₀).</p>"
         "<p><b>t:</b> centre thickness in cm; shifts the principal planes H₁, H₂.</p>"
         "<p><b>D:</b> clear aperture in cm; limits accepted beam / marginal rays.</p>"
-        "<p><b>dₒ:</b> object distance from V₁; dᵢ is measured from H₂. The chart samples the Gaussian image equation over 1.15–8 focal lengths.</p>"
+        "<p><b>dₒ:</b> object distance from V₁; dᵢ is measured from H₂. The chart samples the Gaussian image equation over 1.15–8 focal lengths (the curve breaks where dₒ = f from H₁).</p>"
         "<p>Diagram focus distances are scaled in cm, but the glass outline is schematic. Wheel to zoom, drag to pan, double-click to reset.</p>"
-        "<p>Presets for biconvex / biconcave / plano-convex and a magnifier setup.</p>");
+        "<p>Presets for biconvex / biconcave / plano-convex / meniscus elements and a magnifier setup.</p>");
     auto* thickLensHelpBar = new QHBoxLayout;
     thickLensHelpBar->setContentsMargins(0, 0, 0, 0);
     thickLensHelpBar->addStretch(1);
@@ -277,12 +285,7 @@ void ThickLensPage::apply(bool record) {
             {"Green 588 nm", 587.6, spectralInk(587.6)},
             {"Blue 486 nm", 486.1, spectralInk(486.1)}
         };
-        const auto cauchy = [&] {
-            if (in.n < 1.45) return std::pair<double, double>{1.4750, 0.0140};
-            if (in.n < 1.62) return std::pair<double, double>{1.5046, 0.0042};
-            if (in.n < 1.75) return std::pair<double, double>{1.6030, 0.0100};
-            return std::pair<double, double>{1.7150, 0.0150};
-        }();
+        const TL::GlassCurve cauchy = TL::glassFor(in.n);   // the same glass the spectrum registers use
         double lo = 1e9, hi = -1e9;
         ChartSeries spectrumCurve;
         spectrumCurve.line = true;
@@ -290,7 +293,7 @@ void ThickLensPage::apply(bool record) {
         for (int i = 0; i <= 60; ++i) {
             const double nm = 400.0 + 5.0 * i;
             ThickLensInput sample = in;
-            sample.n = TL::cauchyIndex(cauchy.first, cauchy.second, nm);
+            sample.n = TL::cauchyIndex(cauchy.a, cauchy.b, nm);   // shared TL::glassFor curve, as in the markers loop below
             const auto res = TL::analyse(sample);
             if (!res.valid) continue;
             spectrumCurve.points << QPointF(nm, res.focalLength);
@@ -299,9 +302,9 @@ void ThickLensPage::apply(bool record) {
         }
         QList<ChartPoint> points;
         for (const Line& line : lines) {
-            ThickLensInput sample = in;
-            sample.n = TL::cauchyIndex(cauchy.first, cauchy.second, line.nm);
-            const auto res = TL::analyse(sample);
+            ThickLensInput s = in;
+            s.n = TL::cauchyIndex(cauchy.a, cauchy.b, line.nm);
+            const auto res = TL::analyse(s);
             if (!res.valid) continue;
             points << ChartPoint{line.nm, res.focalLength, QString::fromLatin1(line.name), line.colour, true};
         }
@@ -336,11 +339,23 @@ void ThickLensPage::apply(bool record) {
         m_chart->setAxes(0, xMax, 4, 0, "dₒ from V₁ (cm)", std::min(0.0, yMin - pad), yMax + pad, 3, 1, "dᵢ (cm)");
         m_chart->setSeries({line});
         m_chart->setLegend({}, QString("Gaussian image equation; dₒ = 1.15–8 |f| from H₁, plotted from V₁; dᵢ from H₂ · %1").arg(QString::fromStdString(res.element)));
-        m_chart->setAnnotations({}, {{0.0, "dᵢ = 0", t.dim}}, {}, {});
+        QList<ChartVLine> asymptotes;
+        QList<ChartPoint> current;
+        if (res.valid && res.converging) {
+            // The curve breaks where the object sits in the front focal plane: dₒ (from V₁) = f − h₁.
+            const double asymptote = res.focalLength - res.h1;
+            if (asymptote > 0.0 && asymptote < xMax) {
+                ChartVLine asym;
+                asym.x = asymptote;
+                asym.label = QStringLiteral("dₒ = f from H₁ → dᵢ ∞");
+                asym.color = t.amber;
+                asymptotes << asym;
+            }
+        }
         if (haveSample)
-            m_chart->setAnnotations({}, {{0.0, "dᵢ = 0", t.dim}}, {},
-                                    {{in.objectDistance, res.imageFromH2,
-                                      QString("Current dₒ = %1 cm, dᵢ = %2 cm").arg(in.objectDistance, 0, 'f', 2).arg(res.imageFromH2, 0, 'f', 3), t.sage, true}});
+            current << ChartPoint{in.objectDistance, res.imageFromH2,
+                                  QString("Current dₒ = %1 cm, dᵢ = %2 cm").arg(in.objectDistance, 0, 'f', 2).arg(res.imageFromH2, 0, 'f', 3), t.sage, true};
+        m_chart->setAnnotations(asymptotes, {{0.0, "dᵢ = 0", t.dim}}, {}, current);
     }
 
     m_ctx->publish({"Thick Lens & Aberration", r.parameters, r.registers, r.headline, ER::thickLensSweep(in), {}});
