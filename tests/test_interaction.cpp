@@ -5051,7 +5051,8 @@ private slots:
         QVERIFY2(list->count() >= 8, "the Study Hub chapter list is empty");
         QVERIFY(!m_app->studyHub->summaryLabel()->text().isEmpty());
         QVERIFY2(m_app->studyHub->constantTable()->rowCount() > 0, "no constants for the first chapter");
-        auto* constantsMeta = m_app->studyHub->findChild<QLabel*>("constantsMeta");
+        auto* constantsHeader = m_app->studyHub->findChild<QFrame*>("constantsHeader");
+        auto* constantsMeta = constantsHeader ? constantsHeader->findChild<QLabel*>("panelMeta") : nullptr;
         auto* chapterEyebrow = m_app->studyHub->findChild<QLabel*>("studyChapterEyebrow");
         QVERIFY(constantsMeta && chapterEyebrow);
         QCOMPARE(constantsMeta->text(), chapterEyebrow->text());
@@ -6189,6 +6190,8 @@ private slots:
         for (const QString& text : listed) if (!missing.contains(text)) removed << text;
         added.sort();
         removed.sort();
+        for (int first = 0; first < added.size(); first += 8)
+            qInfo().noquote() << "ARABIC-CATALOG-GAPS:" << added.mid(first, 8).join(QStringLiteral(" ; "));
         qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
                 << missing.size() << "static labels without a translation,"
                 << added.size() << "new," << removed.size() << "translated since the list was written";
