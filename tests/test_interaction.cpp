@@ -3092,6 +3092,11 @@ private slots:
         QCOMPARE(w->markdown(), QString("- first\n- second\n"));
     }
     void editorIsColourCoded() {
+        // Roles, not raw palette hexes: the highlighter paints the theme's derived semantic
+        // inks, whose exact values follow the contrast ladder in ThemeManager. Pinning hex
+        // literals here broke when the palette bases moved (#331 rework).
+        ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
+        const Theme theme = Theme::forId(QStringLiteral("gruvbox-dark"));
         auto* w = workspace();
         w->setMarkdown("# Title\n## Chapter\n### Section\n#### Warning\n- item with $x$\n");
         QApplication::processEvents();
@@ -3101,12 +3106,12 @@ private slots:
             for (const auto& r : formats) if (r.start <= column && column < r.start + r.length) return r.format.foreground().color();
             return QColor();
         };
-        QCOMPARE(colorOf(0), QColor("#d79921"));
-        QCOMPARE(colorOf(1), QColor("#e78a4e"));
-        QCOMPARE(colorOf(2), QColor("#a9b665"));
-        QCOMPARE(colorOf(3), QColor("#ea696c"));
-        QCOMPARE(colorOf(4, 2), QColor("#ebdbb2"));                                  // bullet text
-        QCOMPARE(colorOf(4, 14), QColor("#b8bb26"));                                 // the formula inside the bullet
+        QCOMPARE(colorOf(0), theme.primaryText);                                     // H1
+        QCOMPARE(colorOf(1), theme.amberText);                                       // H2
+        QCOMPARE(colorOf(2), theme.limeText);                                        // H3
+        QCOMPARE(colorOf(3), theme.errorText);                                       // H4
+        QCOMPARE(colorOf(4, 2), theme.text);                                         // bullet text
+        QCOMPARE(colorOf(4, 14), theme.aquaText);                                    // the formula inside the bullet
     }
     void previewShowsHeadingsAndFormulas() {
         auto* w = workspace();
