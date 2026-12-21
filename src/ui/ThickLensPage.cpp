@@ -62,7 +62,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_thickness->setSlider(0.0, 10.0, 0.05, 2);
     bind("t", m_thickness); bind("D", m_diameter); bind("do", m_object);
 
-    m_type->setToolTip("Selects a standard signed surface shape. Biconvex and biconcave keep the entered magnitudes; plano presets use a large-radius flat-surface sentinel; the meniscus uses 0.6 × |R₂|.");
+    m_type->setToolTip("Selects a standard signed surface shape. Every type keeps the entered magnitudes and only sets the signs; plano presets use a large-radius flat-surface sentinel.");
     m_r1->setToolTip("Signed radius R₁ (cm) from the first vertex V₁. Positive means the centre of curvature is to the right, in the direction light travels; negative means left. Radius must be finite and nonzero; |R| > 100,000 cm represents a flat surface.");
     m_r2->setToolTip("Signed radius R₂ (cm) from the second vertex V₂. Positive means the centre of curvature is to the right, in the direction light travels; negative means left. Radius must be finite and nonzero; |R| > 100,000 cm represents a flat surface.");
     m_n->setToolTip("Lens index n. Higher n = stronger power for the same radii.");
@@ -131,8 +131,8 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Biconcave · diverging", 1, 1.5, 1.0, -10.0, +10.0, 2.0, 5.0, 30.0);
     (void)makePreset("Plano-convex", 2, 1.5, 1.0, +10.0, 0.0, 2.0, 5.0, 30.0);
     (void)makePreset("Magnifier · f≈5 cm", 0, 1.5, 1.0, +5.0, -5.0, 2.0, 5.0, 6.0);
-    // The meniscus type rule scales the typed R₂ by 0.6, so 16.67 lands on R₂ = +10 cm (f ≈ +25.7 cm).
-    (void)makePreset("Meniscus · converging", 4, 1.5, 1.0, +6.0, +16.67, 2.0, 5.0, 30.0);
+    // R₁ = +6 cm, R₂ = +10 cm: a converging meniscus with f ≈ +25.7 cm.
+    (void)makePreset("Meniscus · converging", 4, 1.5, 1.0, +6.0, +10.0, 2.0, 5.0, 30.0);
     presetRow->addStretch(1);
     foldout(f, "Presets", presetRow, QStringLiteral("experimentFoldout"));
 
@@ -223,7 +223,7 @@ void ThickLensPage::onTypeChosen() {
     case 1: newR1 = -r1; newR2 = +r2; break;                  // biconcave
     case 2: newR1 = +r1; newR2 = 1.0e6; break;                // plano-convex: flat back surface
     case 3: newR1 = -r1; newR2 = -1.0e6; break;               // plano-concave
-    case 4: newR1 = +r1; newR2 = +r2 * 0.6; break;            // meniscus: first surface convex, second concave
+    case 4: newR1 = +r1; newR2 = +r2; break;                  // meniscus: both surfaces curve the same way (magnitude preserved, like every type)
     default: break;
     }
     m_r1->setValue(newR1, 2);
