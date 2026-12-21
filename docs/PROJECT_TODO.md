@@ -78,6 +78,41 @@ The list combines earlier review findings with the latest working-tree review. T
 6. [ ] **Verify Flatpak desktop integration.** Use `packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml` to check the launcher, display, file dialogs and portals on a real desktop. The offscreen launch in `.github/workflows/flatpak-check.yml` does not cover these interactions; record the results in the packaging guide.
 7. [ ] **Verify website publishing.** `docs/PUBLISHING.md` uses the checked-in `docs/Gemfile`, pinned to GitHub Pages gem v233; the Pages build check passed on base commit `824654b`. The Pages API returned 404, so the site/settings could not be confirmed through the available GitHub integration. Verify repository Pages settings and the published site in a real browser; the exact-code Pages CI for this patch passed (run 50768187582), but real-browser/settings confirmation remains open.
 
+
+## plz help
+# Work To-Do List
+
+## Study Hub
+- [ ] Fix conflicting text in the constants section.
+
+## Formula Solver and Notes
+- [ ] Make the recent-formula view fill the screen.
+- [ ] Remove the recent-formula feature from the UI and remove its functionality.
+- [ ] Improve the Markdown writing experience.
+- [ ] Fix the Markdown editor layout: after opening and closing the keyboard, the screen should return to its correct position and not remain shifted.
+- [ ] Add all formulas from the formula templates to Notes.
+
+## Keyboard
+- [ ] Rebuild the keyboard from scratch.
+- [ ] Improve its appearance and overall usability.
+
+## Experiments
+- [ ] Fix the experiment bars. Show the bars without checkboxes.
+- [ ] Apply the bar-style controls to experiments such as **Total Internal Reflection**.
+- [ ] Make experiment lines draggable with the mouse where applicable.
+- [ ] For the polarization experiment, include **Brewster’s law** and **Malus’s law**.
+- [ ] Update the Malus’s law experiment to use three polarizers instead of two.
+- [ ] Remove the **Surface Reflection** experiment.
+
+## Themes
+- [ ] Review every theme.
+- [ ] Give each theme its own complete color palette.
+- [ ] Ensure switching themes updates the whole app’s colors.
+- [ ] Do not derive theme colors from the Gruvbox palette; keep each theme’s colors separate.
+
+## Final Checks
+- [ ] Build and run the project.
+- [ ] Check for and fix errors and regressions.
 ## Definition of done for a release
 
 - [ ] Data migration is tested and user data is protected.
