@@ -3,6 +3,7 @@
 #include "WaveExperiments.h"
 
 class QCheckBox;
+class QLabel;
 class QSlider;
 class QTimer;
 class QVBoxLayout;
@@ -26,7 +27,7 @@ protected:
     ModeTabs* addTabs(const QStringList& tabs);
     /// Builds the three columns; call once, after the fields were added.
     void build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
-               int leftColumnWidth = 330, int rightColumnWidth = 290);
+               int leftColumnWidth = 330, int rightColumnWidth = 290, bool controlsOnRight = false);
     /// Re-captions the diagram and chart panels (the second tabs show a different picture).
     void retitle(const QString& diagramTitle, const QString& chartTitle);
     /// Use native-theme result cards instead of legacy calculation-register styling.
@@ -92,18 +93,33 @@ protected:
     QString runDescription() const override;
 private:
     void setMirrorDisplacement(double displacementUm);
+    void setMirrorComponents(int coarseNanometres, int fineTenthsNanometre);
+    void syncMirrorSliders(double displacementUm);
+    void recordMirrorTravel(double displacementUm);
+    void resetFringeCounter(double referencePositionUm);
+    void updateCounterReadout();
+    void syncWavelengthSlider(double wavelengthNm);
+    void updateSplitterReadout();
+    void setScenarioPreset(double wavelengthNm, int coarseNanometres, int fineTenthsNanometre,
+                           double coherenceLengthUm, int modeIndex, int solveFor);
     MichelsonInput currentInput() const;
 
     UnitField *m_lambda, *m_dx, *m_coherenceLength, *m_plateThickness, *m_plateIndex;
     UnitField *m_fringeCount, *m_viewAngle;
     UnitField *m_sigmaLambda = nullptr, *m_sigmaDx = nullptr, *m_sigmaN = nullptr, *m_sigmaFringeCount = nullptr;
     QComboBox* m_solveFor;
-    QSlider* m_dxSlider;
-    QSlider* m_nSlider;
-    QSlider* m_tiltSlider;
-    QComboBox *m_source, *m_medium, *m_reference, *m_balance;
+    QSlider *m_lambdaSlider, *m_dxSlider, *m_dxFineSlider, *m_nSlider, *m_tiltSlider, *m_balanceSlider;
+    QComboBox *m_medium, *m_reference;
     QCheckBox* m_fringeZoom = nullptr;
-    QPushButton *m_presetAir, *m_presetCrown, *m_presetFlint, *m_presetWater, *m_presetFringes;
+    QLabel *m_balanceReadout = nullptr, *m_counterReadout = nullptr;
+    QPushButton *m_measureLambda = nullptr;
+    QPushButton *m_presetHeNe = nullptr, *m_presetSodium = nullptr, *m_presetWhite = nullptr;
+    QPushButton *m_presetMeasureLambda = nullptr, *m_presetMeasureTravel = nullptr, *m_presetLigo = nullptr;
+    double m_measurementStartUm = 0.0;
+    double m_accumulatedTravelUm = 0.0;
+    double m_lastMirrorPositionUm = 0.0;
+    int m_lastTravelDirection = 0;
+    bool m_measurementReversed = false;
     bool m_syncing = false;
     class MichelsonCanvas* m_canvas;
 };

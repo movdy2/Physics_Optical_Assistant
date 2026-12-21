@@ -67,13 +67,15 @@ public:
 
 protected:
     struct Binding { QString id; UnitField* field; double lastValid = 0; bool hasValid = false; };
-    void bind(const QString& id, UnitField* field);
+    void bind(const QString& id, UnitField* field, bool attachGenericSlider = true);
     bool readFields();                          // parses all bound fields; marks bad ones; false on failure
     void captureValid();                        // remembers the current field values as "last valid"
     void applyIssues(const Report& report);     // inline errors, buttons, status bar, engine light
     void showRegisters(RegisterView* first, RegisterView* second, const Report& report);
     ReportContext reportContext() const;
     QString lastRunLabel() const;               // "RUN 021" for this experiment, or ""
+    /// Add the shared, vertically expanding Results surface to the experiment's right column.
+    void addResultsPanel(QVBoxLayout* column, Panel* results);
     void setPanels(Panel* diagram, Panel* chart, Panel* results,
                    const QString& diagramMeta, const QString& chartMeta);
     void refreshMetas(bool paused);

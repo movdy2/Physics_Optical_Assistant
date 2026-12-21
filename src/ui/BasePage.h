@@ -46,7 +46,8 @@ protected:
     /// Controls (fixed width) | centre (stretch) | right column (fixed width), below the header.
     struct Columns { QVBoxLayout* left; QVBoxLayout* center; QVBoxLayout* right; };
     /// Optionally switch experiment columns to Controls / Diagram / Results tabs on compact screens.
-    Columns addThreeColumns(int leftWidth = 280, int rightWidth = 274, bool responsive = false);
+    Columns addThreeColumns(int leftWidth = 280, int rightWidth = 274, bool responsive = false,
+                            bool controlsOnRight = false);
     QVBoxLayout* content() const { return m_content; }
     /// Reduce shell whitespace for dense experiment workspaces while retaining the shared header.
     void setCompactLayout();

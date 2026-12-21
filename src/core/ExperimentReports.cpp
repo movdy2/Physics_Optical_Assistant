@@ -867,9 +867,14 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
     const std::string m = std::to_string(in.order);
     static const char* sub[] = {"₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"};
     const std::string yName = (in.order >= 0 && in.order < 10) ? std::string("y") + sub[in.order] : "y(m)";
-    const std::string formula = in.useExactFormula ? yName + " = L tan(asin(mλ/d))" : yName + " = mλL / d";
+    const std::string formula = in.useExactFormula ? "Solve r₂ − r₁ = mλ"
+        : yName + " ≈ mβ = mλL/d (small angle)";
+    const double actualPathDifference = PC::doubleSlitPathDifference(ym, L, d);
+    const double targetPathDifferenceNm = static_cast<double>(in.order) * in.wavelengthNm;
     r2.lines = {std::string("m = ") + m, formula, yName + std::string(" = ") + NF::signedFixed(ym * 1e3) + " mm",
-                std::string("Δ = ") + m + std::string("λ = ") + NF::fixed(std::abs(in.order) * in.wavelengthNm, 1) + " nm", std::string("I(") + yName + std::string(") / I₀ = ") + fx(intensity)};
+                std::string("Actual Δr = ") + NF::signedFixed(actualPathDifference * 1e9, 1) + " nm",
+                std::string("Target mλ = ") + NF::signedFixed(targetPathDifferenceNm, 1) + " nm",
+                std::string("I(") + yName + std::string(") / Imax = ") + fx(intensity)};
     if (in.showEnvelope && in.slitWidthMm > 0.0)
         r2.lines.push_back(std::string("Envelope sinc² = ") + fx(env));
     if (in.intensityRatio != 1.0)
@@ -877,16 +882,21 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
     if (uncertain && fringeEstimate.valid)
         r2.extraLines.push_back(std::string("σ(") + yName + std::string(") = ") + num(fringeEstimate.standardUncertainty) + " mm (1σ)");
     if (uncertain && intensityEstimate.valid)
-        r2.extraLines.push_back(std::string("σ(I/I₀) = ") + num(intensityEstimate.standardUncertainty) + " (1σ)");
+        r2.extraLines.push_back(std::string("σ(I/Imax) = ") + num(intensityEstimate.standardUncertainty) + " (1σ)");
     rep.registers.push_back(r2);
-    std::string assumptions = "Equal slit intensities, coherent sources and L ≫ d.";
+    std::string assumptions = "Coherent, monochromatic, equal-phase sources. The graph and probe show I/Imax, "
+        "normalized to the on-axis constructive maximum Imax = (√I₁ + √I₂)².";
+    if (in.intensityRatio == 1.0)
+        assumptions += " Equal slit intensities.";
+    else
+        assumptions += std::string(" Unequal slit intensities I₂/I₁ = ") + fx(in.intensityRatio) + ".";
     if (in.showEnvelope && in.slitWidthMm > 0.0)
-        assumptions += std::string(" Single-slit envelope sinc²(π a sinθ / λ) applied with a = ") + NF::fixed(in.slitWidthMm, 3) + " mm.";
+        assumptions += std::string(" Finite-width envelope sinc²(π a sinθ / λ) applied with a = ") + NF::fixed(in.slitWidthMm, 3) + " mm.";
     else
         assumptions += " Ideal narrow slits; no diffraction envelope.";
-    if (in.intensityRatio != 1.0)
-        assumptions += std::string(" Unequal slit intensities I₂/I₁ = ") + fx(in.intensityRatio) + ".";
-    assumptions += std::string(" ") + (in.useExactFormula ? "Exact geometry y = L tan(asin(mλ/d))." : "Small-angle geometry y ≈ Lθ.");
+    assumptions += in.useExactFormula
+        ? " Selected bright-fringe position solves the exact finite-screen path difference r₂ − r₁ = mλ; β ≈ λL/d remains a far-field estimate."
+        : " β ≈ λL/d and yₘ ≈ mβ are far-field, small-angle estimates; the graph and probe intensity use exact path lengths.";
     assumptions += " Entered uncertainties are independent 1σ standard uncertainties.";
     rep.notices.push_back({"Model assumptions", assumptions, false});
     rep.headline = std::string("β = ") + fx(beta * 1e3) + " mm";
@@ -905,7 +915,7 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
         rep.parameters.emplace_back("Slit width a", measured(in.slitWidthMm, 0.0, "mm"));
     if (in.intensityRatio != 1.0)
         rep.parameters.emplace_back("Intensity ratio I₂/I₁", measured(in.intensityRatio, 0.0));
-    rep.parameters.emplace_back("Formula", in.useExactFormula ? "Exact" : "Small-angle");
+    rep.parameters.emplace_back("Formula", in.useExactFormula ? "Exact path difference" : "Small-angle estimate");
     return rep;
 }
 
@@ -915,10 +925,10 @@ DataSeries doubleSlitSweep(const SlitInput& in) {
         desc += std::string(" · envelope a = ") + NF::general(in.slitWidthMm, 3) + " mm";
     if (in.intensityRatio != 1.0)
         desc += std::string(" · I₂/I₁ = ") + NF::general(in.intensityRatio, 3);
-    desc += in.useExactFormula ? " · exact" : " · small-angle";
+    desc += in.useExactFormula ? " · exact finite-path position" : " · small-angle position";
     DataSeries s{"double_slit_sweep", "Double-slit intensity", desc,
-                 "ideal coherent sources; σ(I/I₀) is an independent-input 1σ uncertainty",
-                 {"y (mm)", "I / I₀", "σ(I / I₀)"}, {}, {}};
+                 "exact finite-screen path difference; Imax=(√I₁+√I₂)² on axis; σ(I/Imax) is an independent-input 1σ uncertainty",
+                 {"y (mm)", "I / Imax", "σ(I / Imax)"}, {}, {}};
     s.analysis = {{"Input wavelength λ", measured(in.wavelengthNm, in.sigmaWavelengthNm, "nm")},
                   {"Input slit separation d", measured(in.separationMm, in.sigmaSeparationMm, "mm")},
                   {"Input screen distance L", measured(in.screenM, in.sigmaScreenM, "m")}};
