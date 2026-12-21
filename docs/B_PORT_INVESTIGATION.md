@@ -23,7 +23,7 @@ ExperimentBase
         └── ThickLensPage
 ```
 
-`ModelPage` already derives from `ExperimentPage` (`ModelExperimentPages.h:14`).
+`ModelPage` already derives from `ExperimentPage` (`ModelExperimentPages.h:15`).
 So the concrete proposal — rename `ModelPage` to `ExperimentPage` — is a name
 collision, not a merge, and the eleven pages are one tree with two ways of
 building it rather than two trees.
@@ -114,6 +114,6 @@ That is proposal C's `makePanelScrollable`, and it is 18 duplicated lines.
 
 - Constructor extents measured with `awk` over the definitions in
   `ExperimentPages.cpp` / `ModelExperimentPages.cpp`.
-- `build()` read at `ModelExperimentPages.cpp:120–183`; family-A panel
+- `build()` read at `ModelExperimentPages.cpp:120–192`; family-A panel
   construction at `ExperimentPages.cpp:1149–1163`.
 - Screenshot naming from `takeScreenshots()` in `src/main.cpp`.

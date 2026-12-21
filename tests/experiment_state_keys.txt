@@ -85,6 +85,7 @@ Polarization (Malus & Brewster)	sigmaPolN2	double
 Polarization (Malus & Brewster)	sigmaPolTheta	double
 Polarization (Malus & Brewster)	stateVersion	int
 Polarization (Malus & Brewster)	theta	double
+Polarization (Malus & Brewster)	theta2Pol	double
 # owned by SingleSlitPage
 Single-Slit Diffraction	L	double
 Single-Slit Diffraction	a	double
@@ -101,6 +102,7 @@ Single-Slit Diffraction	stateVersion	int
 # owned by GratingPage
 Diffraction Grating	M	double
 Diffraction Grating	N	double
+Diffraction Grating	control/check/Second wavelength	bool
 Diffraction Grating	control/combo/Incidence	int
 Diffraction Grating	control/mode/Mode	int
 Diffraction Grating	lambda	double
@@ -127,6 +129,7 @@ Thin-Film Interference	t	double
 Thin-Film Interference	thetaFilm	double
 # owned by MichelsonPage
 Michelson Interferometry	cohLengthMichelson	double
+Michelson Interferometry	control/check/Fringe zoom	bool
 Michelson Interferometry	control/combo/Arm medium · n	int
 Michelson Interferometry	control/combo/Beam balance	int
 Michelson Interferometry	control/combo/M2 drive	int

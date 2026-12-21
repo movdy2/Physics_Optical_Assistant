@@ -47,6 +47,7 @@ private:
     void refreshList(bool resetPage);
     void refreshChapterCombo();
     void showFormula(const Formula& formula);
+    /// Keep Solve disabled unless exactly one field is blank and all known inputs are valid.
     void updateSolveEnabled();
     void setStatus(const QString& kind, const QString& text);   // kind: Ok | Warn | Error | "" (hide)
 
