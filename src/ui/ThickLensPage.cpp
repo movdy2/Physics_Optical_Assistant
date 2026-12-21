@@ -47,8 +47,8 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_type->setProperty("persistentStateKey", QStringLiteral("Element type"));
     m_type->setProperty("accessibleNameSourceKey", QStringLiteral("Element type"));
     m_typeLabel = new QLabel("Element type");
+    m_typeLabel->setObjectName("thickLensTypeLabel");
     auto* typeBox = labeled(m_typeLabel, m_type);
-    m_typeLabel->setObjectName("thickLensTypeLabel"); // labeled() assigns its shared fieldLabel name
 
     m_n = new UnitField;            m_n->setSpinner(true, 0.01);
     m_nMedium = new UnitField;      m_nMedium->setSpinner(true, 0.01);
