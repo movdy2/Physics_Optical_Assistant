@@ -31,6 +31,20 @@ namespace PC = PhysicsCalculator;
 namespace {
 
 QString q(const std::string& s) { return QString::fromStdString(s); }
+QString signedText(double v, int dp = 2) { return (v > 0 ? "+" : "") + QString::number(v, 'f', dp); }
+
+/// Axis range with "nice" ticks: [lo, hi] extended so that `intervals` equal steps hit round numbers.
+void niceRange(double lo, double hi, int intervals, double& outLo, double& outHi) {
+    if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+    const double raw = (hi - lo) / intervals;
+    const double mag = std::pow(10.0, std::floor(std::log10(raw)));
+    double step = mag;
+    for (double m : {1.0, 2.0, 2.5, 5.0, 10.0}) { step = m * mag; if (step >= raw) break; }
+    outLo = std::floor(lo / step) * step;
+    outHi = outLo + step * intervals;
+    while (outHi < hi - 1e-9) { outHi += step; outLo = outHi - step * intervals; }
+}
+
 /// "Glass · crown" -> "Glass"
 QString shortName(const QString& name) { return name.section(" · ", 0, 0); }
 
@@ -461,7 +475,12 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_mirrorBigPanel->body()->setContentsMargins(0, 0, 0, 0);
     m_mirrorBigPanel->body()->setSpacing(6);
     m_mirrorBigPanel->body()->addWidget(m_mirrorBig, 1);
-    centerForm.mirrorPanelLayout->addWidget(m_mirrorBigPanel, 1);
+    m_chart = new LineChart;
+    m_chartPanel = new Panel("Image distance vs object distance", "");
+    m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
+    m_chartPanel->body()->addWidget(m_chart);
+    centerForm.mirrorPanelLayout->addWidget(m_mirrorBigPanel, 3);
+    centerForm.mirrorPanelLayout->addWidget(m_chartPanel, 2);
     cols.center->addWidget(centerHost, 1);
 
     m_results = new Panel("Lenses & Mirrors calculation", ctx->nextRunLabel());
@@ -477,7 +496,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     cols.right->addWidget(m_notice);
     cols.right->addWidget(m_caption);
     cols.right->addStretch();
-    setPanels(m_lensPanel, nullptr, m_results, "SCALE: cm", "");
+    setPanels(m_lensPanel, m_chartPanel, m_results, "SCALE: cm", "");
 
     connect(m_mode, &ModeTabs::currentChanged, this, [this] { updateModeTexts(); apply(false); });
     connect(m_type, &QComboBox::activated, this, [this] { onTypeChosen(); });
@@ -499,7 +518,7 @@ void LensesPage::updateModeTexts() {
     m_lensRayControls->setVisible(!mirror);
     m_mirrorRayControls->setVisible(mirror);
     m_centerStack->setCurrentIndex(mirror ? 1 : 0);
-    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, nullptr, m_results, "SCALE: cm", "");
+    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, m_chartPanel, m_results, "SCALE: cm", "");
     setNormalHint(mirror ? "Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror."
                          : "Real-is-positive. Distances measured from the optical element.");
 }
@@ -586,6 +605,65 @@ void LensesPage::apply(bool record) {
         StatusInfo info;
         info.mid = q(r.statusText);
         setStatusInfo(info, false);
+    }
+
+    if (in.mirrorMode) {                                     // di(do) curve with the current sample
+        const double af = std::fabs(in.f);
+        QList<ChartSeries> series;
+        ChartSeries branch;
+        branch.line = true;
+        double lo = 1e9, hi = -1e9;
+        // The sweep covers the range the student is actually interested in: out to twice the far
+        // side of the focal point, or 60 cm when f is small, so the interesting curvature is never
+        // squeezed into the left edge of a fixed axis. The old fixed 0..60 cm stretched a 5 cm lens
+        // 12x flatter than a 60 cm one and left a short-focus curve unreadable.
+        // Fixed from f alone, not from dₒ: an axis that rescaled while the student dragged the
+        // object distance would slide the curve under the cursor.
+        const double sweepMax = std::max(60.0, 4.0 * af);
+        const double step = sweepMax / 240.0;      // 240 samples whatever the range: same point density
+        for (int si = 1; si * step <= sweepMax; ++si) {
+            const double so = si * step;
+            const auto img = PC::imageFormation(so, in.f);
+            // At dₒ = f the image is at infinity and the curve has a vertical asymptote there. Cut
+            // the branch where |dᵢ| leaves the plotted window instead of using a fixed 0.3 cm band
+            // around f, which drew a stub of curve right up to the axis limit and hid the shape of
+            // the approach on both sides.
+            if (img.atInfinity || std::fabs(img.imageDistance) > 4 * af) {
+                if (!branch.points.isEmpty()) { series << branch; branch = ChartSeries(); branch.line = true; }
+                continue;
+            }
+            const QPointF point(so, img.imageDistance);
+            // Crossing dₒ = f means crossing the asymptote: the image swaps between +∞ and −∞ there,
+            // so the two samples either side belong to different branches. Without this the series
+            // drew a near-vertical line through the whole plot at the focal point.
+            if (!branch.points.isEmpty() && (branch.points.back().x() < af) != (so < af)) {
+                series << branch;
+                branch = ChartSeries();
+                branch.line = true;
+            }
+            branch.points << point;
+            lo = std::min(lo, img.imageDistance);
+            hi = std::max(hi, img.imageDistance);
+        }
+        if (!branch.points.isEmpty()) series << branch;
+        const double cur = PC::imageFormation(in.s, in.f).imageDistance;
+        lo = std::min({lo, cur, in.f < 0 ? in.f : 0.0});
+        hi = std::max({hi, cur, in.f < 0 ? 0.0 : in.f});
+        double y0, y1;
+        niceRange(std::min(lo, 0.0), std::max(hi, 0.0), 2, y0, y1);
+        const Theme& t = ThemeManager::instance().theme();
+        m_chart->setAxes(0, sweepMax, 4, 0, "dₒ (cm)", y0, y1, 2, 0, "dᵢ / cm");
+        m_chart->setSeries(series);
+        const auto imageError = propagateUncertainty({in.f, in.s}, {in.sigmaF, in.sigmaS}, [](const std::vector<double>& v) {
+            const double denominator = 1.0 / v[0] - 1.0 / v[1];
+            return std::fabs(denominator) > 1e-15 ? 1.0 / denominator : kNaN;
+        });
+        ChartPoint currentPoint{in.s, cur, QString("Current: (%1, %2) cm").arg(signedText(in.s, 0), QString::number(cur, 'g', 4)), t.sage, true};
+        currentPoint.xUncertainty = in.sigmaS;
+        currentPoint.yUncertainty = imageError.valid ? imageError.standardUncertainty : 0.0;
+        m_chart->setAnnotations({{in.s, "", t.dim, false}}, {{in.f, QString(" ") + QString::number(in.f, 'g', 5) + " cm", t.dim}}, {}, {currentPoint});
+        const QString fText = QString::number(in.f, 'g', 5);
+        m_chart->setLegend({}, QString("▬ dᵢ = %1dₒ/(dₒ %2 %3)   ● Current · error bars = 1σ").arg(fText, in.f < 0 ? "+" : "−").arg(QString::number(af, 'g', 5)));
     }
 
     m_ctx->publish({"Lenses & Mirrors", r.parameters, r.registers, r.headline, ER::imagingSweep(in), {}});

@@ -4800,9 +4800,11 @@ private slots:
                  qPrintable(QStringLiteral("calculator key count: %1").arg(keypad->findChildren<QPushButton*>().size())));
         const int keypadKeyHeight = std::min(ThemeManager::scaled(36), 45);
         for (QPushButton* key : keypad->findChildren<QPushButton*>()) {
-            QVERIFY2(key->minimumHeight() == keypadKeyHeight && key->maximumHeight() == keypadKeyHeight,
-                     qPrintable(QStringLiteral("key '%1' height range %2..%3, expected %4")
-                                    .arg(key->text()).arg(key->minimumHeight()).arg(key->maximumHeight()).arg(keypadKeyHeight)));
+            // The rendered height is the contract: minimumHeight() reports the stylesheet's
+            // min-height for QPushButton (34 px), not the fixed height the keypad sets.
+            QVERIFY2(key->height() == keypadKeyHeight && key->maximumHeight() == keypadKeyHeight,
+                     qPrintable(QStringLiteral("key '%1' rendered height %2 (max %3), expected %4")
+                                    .arg(key->text()).arg(key->height()).arg(key->maximumHeight()).arg(keypadKeyHeight)));
         }
 
         // The inverse-function keys read sin⁻¹ / cos⁻¹, the notation the course uses, while still
