@@ -472,7 +472,7 @@ QWidget#studyHubNoteTabs QPushButton#modeTab:checked {
 }
 
 QLabel#muted { color: @mutedText@; }
-QLabel#caption {
+QLabel#caption, QLabel#workspaceStats, QLabel#workspaceSaved {
     font-family: 'JetBrains Mono';
     font-size: 10px;
     color: @dimText@;
@@ -1240,7 +1240,8 @@ QFrame#markdownFooterBar {
     padding-top: 4px;
 }
 
-QLabel#caption[hasUnsavedChanges="true"] {
+QLabel#caption[hasUnsavedChanges="true"],
+QLabel#workspaceSaved[hasUnsavedChanges="true"] {
     color: @amberText@;
     font-weight: 600;
 }
