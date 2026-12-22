@@ -31,7 +31,7 @@
 
 ## Version 6.0.0
 
-Version 6 expands the interactive optics experiments, upgrades the Markdown Notes workspace and Equation Lab, adds 16 accessible dark and light themes (including *Nour El Ain* / `نور العين`), completes Arabic RTL localization across 2,882 strings, and ships prebuilt packages for Windows, AppImage, Ubuntu/Debian, Arch Linux, and Flatpak. Prior v5 and v4 releases remain available on the [Releases page](https://github.com/movdy2/Physics_Optical_Assistant/releases).
+Version 6 expands the interactive optics experiments, upgrades the Markdown Notes workspace and Equation Lab, adds 16 accessible dark and light themes , completes Arabic RTL localization across 2,882 strings, and ships prebuilt packages for Windows, AppImage, Ubuntu/Debian, Arch Linux, and Flatpak. Prior v5 and v4 releases remain available on the [Releases page](https://github.com/movdy2/Physics_Optical_Assistant/releases).
 
 | Version 6 target | Download or recipe |
 |---|---|
@@ -44,35 +44,7 @@ Version 6 expands the interactive optics experiments, upgrades the Markdown Note
 | Nix (`x86_64` & `aarch64` Linux) | [Nix flake (`./packaging/nix`)](packaging/nix/flake.nix) |
 
 Verify downloads against the matching filename in the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/SHA256SUMS.txt). For example, on Linux run `sha256sum PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage`; in PowerShell run `Get-FileHash .\PHY104OpticalAssistant-6.0.0-Windows-x64-Setup.exe -Algorithm SHA256`. Compare the output with the matching manifest entry before installing. See the [v6 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v6.0.0) for notes and [packaging/README.md](packaging/README.md) for package build details and platform limitations. The experiment guides are educational drafts awaiting independent scientific and Arabic-language review; passing CI does not replace real desktop-integration checks.
-
-## Version 5.0.0
-
-Version 5 adds draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. The v4 links below remain available unchanged.
-
-| Version 5 target | Download or recipe |
-|---|---|
-| Windows x64 installer | [Setup `.exe`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe) |
-| Windows x64 portable | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip) |
-| Linux x86_64 | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage) |
-| Ubuntu 24.04 x86_64 | [Debian package](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/phy104-optical-assistant_5.0.0-1_amd64.deb) |
-| Arch Linux | [PKGBUILD source recipe](packaging/aur/PKGBUILD) |
-| Flatpak | [Manifest and build instructions](packaging/README.md#flatpak) |
-
-Verify downloads against the matching filename in the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). For example, on Linux run `sha256sum PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage`; in PowerShell run `Get-FileHash .\PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe -Algorithm SHA256`. Compare the output with the matching manifest entry before installing. See the [v5 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v5.0.0) for notes and [packaging/README.md](packaging/README.md) for package build details and platform limitations. The experiment guides are educational drafts awaiting independent scientific and Arabic-language review; passing CI does not replace real desktop-integration checks.
-
-## Download v4.0.0
-
-| Platform | Download | SHA-256 |
-|---|---|---|
-| **Windows x64 installer** | [Setup (.exe)](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Windows-x64-Setup.exe) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
-| **Windows x64 portable** | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Windows-x64-portable.zip) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
-| **Linux x86_64** | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/PHY104OpticalAssistant-4.0.0-Linux-x86_64.AppImage) | [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v4.0.0/SHA256SUMS.txt) |
-
-See the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v4.0.0) for release notes, downloads, and the generated SHA-256 manifest. Verify a file with `sha256sum -c SHA256SUMS.txt` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell on Windows.
-
-The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.0 files above. It uses Ubuntu's Qt 6 rather than bundling Qt, so it is tied to the release it was built on (see [`packaging/README.md`](packaging/README.md)).
-
-**Updates are manual:** the app does not check for updates or download them in the background. When you decide to update, download and install the full package for your platform from the release page. No update data is used unless you choose to download a release.
+.
 
 ### Installation
 
