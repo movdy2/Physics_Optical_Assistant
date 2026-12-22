@@ -77,19 +77,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Add formula descriptions/categories, define symbols such as `ΔOPD`, and align equation symbols with field labels.
 - [ ] Improve helper-text contrast, selected-formula state, and primary/secondary action hierarchy.
 
-### Notes / Markdown editor
-- [ ] Fix layout where content is compressed into a short block despite a large unused editor area; use space effectively and keep long notes readable.
-- [ ] Improve separation of editor, toolbar, preview, and status; verify headings, lists, equations, and special symbols.
-- [ ] Make Edit/Split/Preview states clear; ensure Split does not clip, Preview renders formatted Markdown, and scroll position is preserved.
-- [ ] Make on-screen keyboard opening/closing stable: no covering/shrinking unexpectedly or leaving the page shifted.
-- [ ] Improve toolbar spacing; insert formulas/symbols at the cursor; make title editable and save/unsaved status clear.
-- [ ] Keep word/character/line counts accurate and readable; provide an empty-note prompt.
-- [ ] Add all formulas from formula templates to Notes.
-- [ ] Test long notes, all modes, keyboard transitions, scrolling, and window sizes.
-
-### Equation Lab
-- [ ] Test symbol insertion, edits, values, calculations, keyboard transitions, layouts, and hand-calculated cases.
-
 ### Themes
 - [ ] Give each theme its own complete, independent palette; do not derive theme colors from Gruvbox.
 - [ ] Ensure switching themes updates the entire app; test all themes and semantic states.

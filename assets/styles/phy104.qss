@@ -1190,34 +1190,104 @@ QPushButton#modeTab:checked {
 }
 
 /* ---------- Markdown note toolbar ---------- */
-QToolButton#fmt, QToolButton#fmtAccent, QToolButton#markdownFormulaMenu {
+QScrollArea#markdownToolbarScroll {
+    background: @surface@;
+    border: 1px solid @border@;
+    border-radius: 8px;
+}
+
+QWidget#markdownToolbarContents {
+    background: transparent;
+}
+
+QFrame#markdownToolbarDivider1, QFrame#markdownToolbarDivider2 {
+    background: @border@;
+    border: none;
+}
+
+QLineEdit#noteTitleEdit {
+    background: @surface@;
+    color: @text@;
+    border: 1px solid @border@;
+    border-radius: 7px;
+    padding: 4px 10px;
+    min-height: 24px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+QLineEdit#noteTitleEdit:hover {
+    border-color: @accentAmber@;
+}
+
+QLineEdit#noteTitleEdit:focus {
+    border: 2px solid @accentPrimaryHover@;
+    padding: 3px 9px;
+}
+
+QSplitter#markdownSplitter::handle {
+    background: @border@;
+    border-radius: 3px;
+}
+
+QSplitter#markdownSplitter::handle:hover {
+    background: @accentPrimary@;
+}
+
+QFrame#markdownFooterBar {
+    background: transparent;
+    border-top: 1px solid @border@;
+    padding-top: 4px;
+}
+
+QLabel#caption[hasUnsavedChanges="true"] {
+    color: @amberText@;
+    font-weight: 600;
+}
+
+QToolButton#fmt, QToolButton#fmtAccent, QToolButton#markdownFormulaMenu,
+QToolButton#markdownSymbolsButton, QToolButton#markdownFunctionsButton,
+QToolButton#markdownInlineFormulaButton, QToolButton#markdownHeadingsButton,
+QToolButton#markdownBulletButton, QToolButton#notesKeyboard {
     background: @surfaceHover@;
     color: @text@;
     border: 1px solid @border@;
     border-radius: 6px;
-    padding: 3px 6px;
+    padding: 4px 8px;
     min-height: 24px;
     font-size: 11px;
 }
 
 QToolButton#fmt:hover, QToolButton#fmt:focus,
-QToolButton#markdownFormulaMenu:hover, QToolButton#markdownFormulaMenu:focus {
+QToolButton#markdownFormulaMenu:hover, QToolButton#markdownFormulaMenu:focus,
+QToolButton#markdownSymbolsButton:hover, QToolButton#markdownSymbolsButton:focus,
+QToolButton#markdownFunctionsButton:hover, QToolButton#markdownFunctionsButton:focus,
+QToolButton#markdownInlineFormulaButton:hover, QToolButton#markdownInlineFormulaButton:focus,
+QToolButton#markdownHeadingsButton:hover, QToolButton#markdownHeadingsButton:focus,
+QToolButton#markdownBulletButton:hover, QToolButton#markdownBulletButton:focus {
     background: @surface@;
     border-color: @accentAmber@;
     color: @amberTextHover@;
 }
 
-QToolButton#fmtAccent {
+QToolButton#fmtAccent, QToolButton#notesKeyboard {
     background: @accentAmberTint@;
     border-color: @accentAmber@;
     color: @amberText@;
     font-weight: 600;
 }
 
-QToolButton#fmtAccent:hover, QToolButton#fmtAccent:focus {
+QToolButton#fmtAccent:hover, QToolButton#fmtAccent:focus,
+QToolButton#notesKeyboard:hover, QToolButton#notesKeyboard:focus {
     background: @surface@;
     border-color: @accentAmberHover@;
     color: @amberTextHover@;
+}
+
+QToolButton#notesKeyboard:checked {
+    background: @accentPrimary@;
+    border-color: @accentPrimary@;
+    color: @primaryOnAccent@;
 }
 
 /* ---------- Scientific calculator popup ---------- */
