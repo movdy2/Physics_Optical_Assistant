@@ -5228,10 +5228,15 @@ private slots:
         QCOMPARE(lab->resultText(), QStringLiteral("Delta_y = 0.0006 mm"));
 
         source->clear();
+        QLabel* templateDiag = nullptr;
+        for (QLabel* label : lab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
+            if (label->property("hasDiagnosticError").isValid()) templateDiag = label;
+        QVERIFY(templateDiag);
         for (int idxAction = 0; idxAction < static_cast<int>(templateActions.size()); ++idxAction) {
             templateActions[idxAction]->trigger();
             lab->evaluate();
-            QVERIFY2(lab->parsed(), qPrintable(QStringLiteral("template failed to parse: ") + templateActions[idxAction]->text()));
+            QVERIFY2(!templateDiag->property("hasDiagnosticError").toBool() && table->rowCount() >= 3,
+                     qPrintable(QStringLiteral("template failed to parse: ") + templateActions[idxAction]->text()));
         }
         QCOMPARE(source->document()->blockCount(), 8);
 
