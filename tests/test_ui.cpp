@@ -258,9 +258,9 @@ int main(int argc, char** argv) {
         const QString primaryButtonPressed = ruleBlock(QStringLiteral("QPushButton#primary:pressed"));
         check(sliderGroove.contains(QStringLiteral("height: 6px;")) &&
                   sliderGroove.contains(QStringLiteral("border: none;")) &&
-                  sliderGroove.contains(QStringLiteral("border-radius: 999px;")) &&
+                  sliderGroove.contains(QStringLiteral("border-radius: 3px;")) &&
                   sliderFill.contains(QStringLiteral("border: none;")) &&
-                  sliderFill.contains(QStringLiteral("border-radius: 999px;")) &&
+                  sliderFill.contains(QStringLiteral("border-radius: 3px;")) &&
                   sliderThumb.contains(QStringLiteral("width: 16px;")) &&
                   sliderThumb.contains(QStringLiteral("border-radius: 8px;")) &&
                   sliderThumb.contains(QStringLiteral("border: none;")) &&
@@ -292,7 +292,7 @@ int main(int argc, char** argv) {
               "true on/off choices retain a visible, theme-colored checkbox indicator");
         check(dropdownCaret.contains(QStringLiteral("image: none;")) &&
                   dropdownCaret.contains(QStringLiteral("border-top: 5px solid")) &&
-                  segmentedShell.contains(QStringLiteral("border-radius: 999px;")) &&
+                  segmentedShell.contains(QStringLiteral("border-radius: 20px;")) &&
                   segmentedActive.contains(resolved.accentPrimary.name()),
               "dropdown carets are triangular and mode tabs use a themed segmented selector");
         // The tint tokens are substituted as rgba(r,g,b,alpha) strings, not hex colour names.
