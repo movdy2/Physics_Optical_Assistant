@@ -2,6 +2,7 @@
 #include "Accessibility.h"
 #include "AppContext.h"
 #include "Busy.h"
+#include "Components.h"
 #include "ExperimentBase.h"
 #include "ExportPage.h"
 #include "Icons.h"
@@ -355,6 +356,25 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     settingsMenu->addSeparator();
     // The manual page for the keyboard: every shortcut and what it does, generated from the same
     // registrations that install them. Ctrl+/ is the usual shortcut for a cheat sheet.
+    QAction* guideAction = settingsMenu->addAction(LanguageManager::instance().text("Student guide"));
+    guideAction->setObjectName(QStringLiteral("settingsStudentGuideAction"));
+    connect(guideAction, &QAction::triggered, this, [this] {
+        showHelpDialog(this, QStringLiteral("كيف استفاد من برنامج الفزياء"),
+            QStringLiteral(
+                "<div dir='rtl' align='right'>"
+                "<h3>كيف استفاد من برنامج الفزياء</h3>"
+                "<ol>"
+                "<li><b>ابدأ من مركز الدراسة (Study Hub):</b> اختر الفصل المرتبط بالدرس، واقرأ ملخص المفاهيم والقوانين الأساسية ومعاني الرموز والوحدات الدولية (SI) والثوابت الفيزيائية قبل تشغيل المحاكاة.</li>"
+                "<li><b>راجع المخططات البصرية (Optical Setups):</b> افتح تبويب الإعدادات البصرية لمعاينة مسار الأشعة وهندسة التجربة والمعادلات الحاكمة لكل جهاز بصري بصورة متجهية واضحة.</li>"
+                "<li><b>افتح التجربة التفاعلية وسجّل حالة الأساس:</b> انتقل إلى التجربة المقابلة من الشريط الجانبي، ولاحظ القيم الافتراضية والنتيجة المسجّلة في لوحة النتائج (مثل مقارنة زاوية السقوط بزاوية الانكسار المقاستين من العمود المقام).</li>"
+                "<li><b>توقّع أولًا ثم غيّر متغيرًا واحدًا في كل مرة:</b> ضع فرضيتك الفيزيائية قبل تحريك المنزلق أو تعديل الحقل الرقمي — كزيادة زاوية السقوط تدريجيًا لملاحظة الزاوية الحرجة والانعكاس الكلي الداخلي عند الانتقال من وسط أعلى معامل انكسار إلى وسط أقل.</li>"
+                "<li><b>استكشف مصادر الضوء والطيف المرئي:</b> جرّب مبدّل «مصدر الضوء» للمقارنة بين المصادر أحادية اللون (الأحمر 650 nm، الأخضر 532 nm، البنفسجي 405 nm) والضوء الأبيض متعدد الأطوال الموجية لمشاهدة التشتت اللوني في المنشور وأهداب التداخل الملونة في حلقات نيوتن ومحزوز الحيود والأغشية الرقيقة.</li>"
+                "<li><b>اختبر أثر اللايقين التجريبي (1σ):</b> افتح قسم «اللايقين في القياس» وأدخل خطأ أداة القياس لترى كيف ينتشر الخطأ حسابيًا وبيانيًا عبر أشرطة الخطأ في المنحنى والنتيجة النهائية.</li>"
+                "<li><b>حلّ المسائل وتحقّق من الوحدات:</b> استخدم «محلّل القوانين» (62 قانونًا) و«مختبر المعادلات» للتعويض بالقيم وتحويل الوحدات تلقائيًا ومطابقة حلك اليدوي مع نتيجة المحاكاة.</li>"
+                "<li><b>دوّن استنتاجاتك وصدّر تقريرك:</b> أرسل القياسات المهمة مباشرة إلى «الملاحظات» المدعومة بمعاينة LaTeX، ثم احفظ الجلسة أو صدّر البيانات والتقرير بصيغة PDF أو Excel أو CSV لمراجعتها ومناقشتها مع مدرّس المقرر.</li>"
+                "</ol>"
+                "</div>"));
+    });
     QAction* shortcutsAction = settingsMenu->addAction(LanguageManager::instance().text("Keyboard shortcuts"));
     shortcutsAction->setObjectName(QStringLiteral("settingsShortcutsAction"));
     shortcutsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Slash));
@@ -364,7 +384,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     connect(backupAction, &QAction::triggered, this, &MainWindow::chooseBackupDestination);
     m_settingsButton->setMenu(settingsMenu);
     const auto refreshSettingsMenu = [this, languageMenu, englishAction, arabicAction, scaleMenu, scaleActions,
-                                      scaleOptions, themeMenu, shortcutsAction, backupAction] {
+                                      scaleOptions, themeMenu, guideAction, shortcutsAction, backupAction] {
         const bool arabic = LanguageManager::instance().isArabic();
         languageMenu->setTitle(LanguageManager::instance().text("Interface language"));
         englishAction->setText(LanguageManager::instance().text("English"));
@@ -386,6 +406,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
                 action->setChecked(action->data().toString() == ThemeManager::themeId());
             }
         }
+        guideAction->setText(LanguageManager::instance().text("Student guide"));
         shortcutsAction->setText(LanguageManager::instance().text("Keyboard shortcuts"));
         backupAction->setText(LanguageManager::instance().text("Back up user data…"));
         m_settingsButton->setText(LanguageManager::instance().text("Settings"));
