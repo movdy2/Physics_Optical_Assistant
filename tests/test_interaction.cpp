@@ -162,7 +162,9 @@ int expandVisibleResultDetails(QWidget* root) {
 /// Types text like a keyboard does, including characters outside Latin-1 (QTest::keyClicks cannot send θ or ₁).
 void typeText(QWidget* w, const QString& text) {
     for (const QChar ch : text) {
-        if (ch.unicode() < 128) QTest::keyClick(w, ch.toLatin1());
+        if (ch == QLatin1Char('\n')) QTest::keyClick(w, Qt::Key_Return);
+        else if (ch == QLatin1Char('\t')) QTest::keyClick(w, Qt::Key_Tab);
+        else if (ch.unicode() < 128) QTest::keyClick(w, ch.toLatin1());
         else QTest::sendKeyEvent(QTest::Click, w, Qt::Key_unknown, QString(ch), Qt::NoModifier);
     }
 }
