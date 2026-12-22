@@ -318,10 +318,7 @@ AspectRatioBox::AspectRatioBox(QWidget* content, double widthOverHeight, QWidget
     : QWidget(parent), m_content(content), m_ratio(std::max(0.1, widthOverHeight)) {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setAttribute(Qt::WA_OpaquePaintEvent);
-    if (m_content) {
-        m_content->setParent(this);
-        m_content->setMinimumSize(1, 1);
-    }
+    if (m_content) m_content->setParent(this);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
 }
 
@@ -331,8 +328,15 @@ QSize AspectRatioBox::sizeHint() const {
 }
 
 QSize AspectRatioBox::minimumSizeHint() const {
-    const int w = 240;
-    return {w, std::max(1, qRound(w / m_ratio))};
+    int minW = 240;
+    int minH = std::max(1, qRound(minW / m_ratio));
+    if (m_content) {
+        minW = std::max(minW, m_content->minimumWidth());
+        minH = std::max(minH, m_content->minimumHeight());
+        minW = std::max(minW, qRound(minH * m_ratio));
+        minH = std::max(minH, qRound(minW / m_ratio));
+    }
+    return {minW, minH};
 }
 
 void AspectRatioBox::resizeEvent(QResizeEvent* event) {
