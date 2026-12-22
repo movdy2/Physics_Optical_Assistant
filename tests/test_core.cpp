@@ -1204,6 +1204,159 @@ int main() {
         bool threw = false;
         try { EquationText::expressionToLatex("2+"); } catch (const std::exception&) { threw = true; }
         CHECK(threw);
+
+        // Symbol insertion, compound identifiers, degrees, absolute value, escaped braces, and UTF-8 math/Greek
+        CHECK(near(eval(toExpr("\\sin 30^{\\circ}"), {}), 0.5, 1e-12));
+        CHECK(near(eval(toExpr("\\sin 30^\\circ"), {}), 0.5, 1e-12));
+        CHECK(near(eval(toExpr("\\sin 30°"), {}), 0.5, 1e-12));
+        CHECK(near(eval(toExpr("\\cos 60^{\\circ}"), {}), 0.5, 1e-12));
+        CHECK(near(eval(toExpr("45^{\\circ}"), {}), std::numbers::pi / 4.0, 1e-12));
+        CHECK(near(eval(toExpr("\\left|-5\\right|"), {}), 5.0, 1e-12));
+        CHECK(near(eval(toExpr("|-5|"), {}), 5.0, 1e-12));
+        CHECK(near(eval(toExpr("||-3| - 7|"), {}), 4.0, 1e-12));
+        CHECK(near(eval(toExpr("|-3||-4|"), {}), 12.0, 1e-12));
+        CHECK(near(eval(toExpr("\\ln\\left|-e\\right|"), {}), 1.0, 1e-12));
+        CHECK(near(eval(toExpr("\\ln|-e|"), {}), 1.0, 1e-12));
+        CHECK(near(eval(toExpr("\\{2 + 3\\} \\times 4"), {}), 20.0, 1e-12));
+        CHECK(near(eval(toExpr("\\left\\{2 + 3\\right\\} \\div 5"), {}), 1.0, 1e-12));
+        CHECK(near(eval(toExpr("2 × 3 + 8 ÷ 4 − 1"), {}), 7.0, 1e-12));
+        CHECK(near(eval(toExpr("\\sin^{-1}(0.5)"), {}), std::numbers::pi / 6.0, 1e-12));
+        CHECK(near(eval(toExpr("\\cos^{-1}(0.5)"), {}), std::numbers::pi / 3.0, 1e-12));
+        CHECK(near(eval(toExpr("\\tan^{-1}(1)"), {}), std::numbers::pi / 4.0, 1e-12));
+        CHECK(near(eval(toExpr("\\sqrt[3]{27}"), {}), 3.0, 1e-12));
+        CHECK(near(eval(toExpr("\\sqrt[2+1]{64}"), {}), 4.0, 1e-12));
+
+        CHECK(toExpr("\\Delta y = \\frac{\\lambda L}{d}") == "Delta_y=((lambda*L)/(d))");
+        CHECK(toExpr("Δy = \\frac{λ L}{d}") == "Delta_y=((lambda*L)/(d))");
+        CHECK(toExpr("\\Delta OPD = 2ny") == "Delta_OPD=2*n*y");
+        CHECK(toExpr("\\Delta N = \\frac{\\Delta OPD}{\\lambda_0}") == "Delta_N=((Delta_OPD)/(lambda_0))");
+        CHECK(toExpr("\\Delta\\theta_r = 2\\Delta\\theta_m") == "Delta_theta_r=2*Delta_theta_m");
+        CHECK(toExpr("\\Delta = b^2 - 4ac") == "Delta=b^(2)-4*a*c");
+        CHECK(toExpr("NA = \\sqrt{n_1^2 - n_2^2}") == "NA=sqrt(n_1^(2)-n_2^(2))");
+        CHECK(toExpr("\\text{NA} = n \\sin\\theta") == "NA=n*sin(theta)");
+        CHECK(toExpr("L_{\\mathrm{tel}} = f_o + f_e") == "L_tel=f_o+f_e");
+        CHECK(toExpr("I = I_{\\max} \\cos^2\\phi") == "I=I_max*(cos(phi))^(2)");
+        CHECK(toExpr("M_{\\infty} = \\frac{D}{f}") == "M_inf=((D)/(f))");
+        CHECK(toExpr("\\vec{S} = \\frac{1}{\\mu_0}(\\vec{E}\\times\\vec{B})") == "S=((1)/(mu_0))*(E*B)");
+        CHECK(toExpr("\\delta\\approx\\left(\\frac{n_e}{n_s}-1\\right)A") == "delta=(((n_e)/(n_s))-1)*A");
+        CHECK(toExpr("Α + Β + Γ + Δ + Θ + Λ + Π + Σ + Φ + Ψ + Ω") ==
+              "Alpha+Beta+Gamma+Delta+Theta+Lambda+Pi+Sigma+Phi+Psi+Omega");
+        CHECK(EquationText::expressionToLatex("Delta_y") == "\\Delta y");
+        CHECK(EquationText::expressionToLatex("Delta_OPD") == "\\Delta OPD");
+        CHECK(EquationText::expressionToLatex("Delta_theta_m") == "\\Delta\\theta_{m}");
+        CHECK(EquationText::expressionToLatex("NA") == "NA");
+
+        // Incomplete / malformed edits must raise ParseError with valid byte offsets, never silently pass
+        for (const char* invalidEdit : {
+                 "x = ", "= x", "a = b = c", "a \\approx b = c", "x + ", "1 - ", "* x", "/ x", "x * ",
+                 "(x + 1", "x + 1)", "[x + 1", "\\left( x", "\\left( x \\right]", "\\left| x \\right)",
+                 "\\frac{}{x}", "\\frac{x}{}", "\\sqrt{}", "\\sqrt[]{x}", "\\sqrt[3{x}",
+                 "\\sin()", "\\cos\\left(\\right)", "|x + 1", "||", "\\left|\\right|",
+                 ".", "1.2.3", "a_", "a_{}", "_x", "^2", "x^", "x^{}", "\\text{}", "\\mathrm{}"}) {
+            bool caughtParseError = false;
+            try {
+                (void)toExpr(invalidEdit);
+            } catch (const EquationText::ParseError& err) {
+                caughtParseError = err.byteOffset() <= std::string(invalidEdit).size() &&
+                                   std::string(err.what()).find("custom") == std::string::npos;
+            }
+            CHECK(caughtParseError);
+        }
+
+        // Hand-calculated Equation Lab optics cases solved through EquationText + SolverEngine
+        auto solveLabCase = [](const char* latexEq,
+                               const std::map<std::string, double>& knownSI,
+                               const std::string& unknownId,
+                               const std::string& unknownDeclaredUnit = "") -> SolveResult {
+            const std::string parsedEq = EquationText::latexToExpression(latexEq);
+            Formula labFormula;
+            labFormula.id = "custom";
+            labFormula.equation = parsedEq;
+            std::map<std::string, std::string> labInputs;
+            for (const auto& varId : ExpressionEvaluator::identifiers(parsedEq)) {
+                Variable varDef;
+                varDef.id = varId;
+                varDef.display = varId;
+                varDef.name = varId;
+                if (varId == unknownId) varDef.unit = unknownDeclaredUnit;
+                labFormula.variables.push_back(varDef);
+                if (varId == unknownId) {
+                    labInputs[varId] = "";
+                } else {
+                    char numBuf[40];
+                    std::snprintf(numBuf, sizeof numBuf, "%.12g", knownSI.at(varId));
+                    labInputs[varId] = numBuf;
+                }
+            }
+            return SolverEngine().solve(labFormula, labInputs);
+        };
+
+        // 1. Snell's law: 1.0 * sin(30°) = 1.5 * sin(theta_2) -> theta_2 = arcsin(1/3) = 19.4712206°
+        const auto snellOut = solveLabCase("n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2",
+                                           {{"n_1", 1.0}, {"theta_1", 30.0 * std::numbers::pi / 180.0}, {"n_2", 1.5}},
+                                           "theta_2", "deg");
+        CHECK(snellOut.ok && near(snellOut.value, 19.4712206, 1e-5));
+
+        // 2. Critical angle & Brewster angle: arcsin(1/1.5) = 41.8103149°, arctan(1.5) = 56.3099325°
+        const auto critOut = solveLabCase("\\sin\\theta_c = \\frac{n_2}{n_1}",
+                                          {{"n_1", 1.5}, {"n_2", 1.0}}, "theta_c", "deg");
+        CHECK(critOut.ok && near(critOut.value, 41.8103149, 1e-5));
+        const auto tirImpossible = solveLabCase("\\sin\\theta_c = \\frac{n_2}{n_1}",
+                                                {{"n_1", 1.0}, {"n_2", 1.5}}, "theta_c", "deg");
+        CHECK(!tirImpossible.ok);
+        const auto brewsterOut = solveLabCase("\\tan\\theta_B = \\frac{n_2}{n_1}",
+                                              {{"n_1", 1.0}, {"n_2", 1.5}}, "theta_B", "deg");
+        CHECK(brewsterOut.ok && near(brewsterOut.value, 56.3099325, 1e-5));
+
+        // 3. Near-grazing incidence: sin(theta) = 0.995 -> 84.2680320°, sin(theta) = 0.999 -> 87.4374413°
+        const auto grazing995 = solveLabCase("\\sin\\theta = 0.995", {}, "theta", "deg");
+        CHECK(grazing995.ok && near(grazing995.value, 84.2680320, 1e-5));
+        const auto grazing999 = solveLabCase("\\sin\\theta = 0.999", {}, "theta", "deg");
+        CHECK(grazing999.ok && near(grazing999.value, 87.4374413, 1e-5));
+
+        // 4. Thin lens: real image (f=0.10, d_o=0.30 -> d_i=0.15), virtual image (f=0.20, d_o=0.10 -> d_i=-0.20),
+        //    and diverging focal length (d_o=0.30, d_i=-0.10 -> f=-0.15)
+        const auto lensReal = solveLabCase("\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}",
+                                           {{"f", 0.10}, {"d_o", 0.30}}, "d_i");
+        CHECK(lensReal.ok && near(lensReal.value, 0.15, 1e-9));
+        const auto lensVirtual = solveLabCase("\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}",
+                                              {{"f", 0.20}, {"d_o", 0.10}}, "d_i");
+        CHECK(lensVirtual.ok && near(lensVirtual.value, -0.20, 1e-9));
+        const auto lensDiverging = solveLabCase("\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}",
+                                                {{"d_o", 0.30}, {"d_i", -0.10}}, "f");
+        CHECK(lensDiverging.ok && near(lensDiverging.value, -0.15, 1e-9));
+
+        // 5. Newton's rings: r_m = sqrt(4 * 600e-9 * 1 / 1) = 1.5491933e-3 m, inverse m = 9 for r_m = 2.32379e-3 m
+        const auto ringsAir = solveLabCase("r_m = \\sqrt{\\frac{m\\lambda R}{n}}",
+                                           {{"m", 4.0}, {"lambda", 600e-9}, {"R", 1.0}, {"n", 1.0}}, "r_m");
+        CHECK(ringsAir.ok && near(ringsAir.value, std::sqrt(2.4e-6), 1e-11));
+        const auto ringsOrder = solveLabCase("r_m = \\sqrt{\\frac{m\\lambda R}{n}}",
+                                             {{"r_m", 3.0 * std::sqrt(600e-9)}, {"lambda", 600e-9}, {"R", 1.0}, {"n", 1.0}}, "m");
+        CHECK(ringsOrder.ok && near(ringsOrder.value, 9.0, 1e-6));
+
+        // 6. Double-slit fringe spacing: Delta_y = 632.8e-9 * 1.5 / 0.25e-3 = 3.7968e-3 m (3.7968 mm)
+        const auto doubleSlit = solveLabCase("\\Delta y = \\frac{\\lambda L}{d}",
+                                             {{"lambda", 632.8e-9}, {"L", 1.5}, {"d", 0.25e-3}}, "Delta_y");
+        CHECK(doubleSlit.ok && near(doubleSlit.value, 3.7968e-3, 1e-10));
+
+        // 7. Malus' law forward & inverse: I = 12 * cos^2(30°) = 9, I_0 = 3 / cos^2(60°) = 12, theta = 45° for I=6, I_0=12
+        const auto malusFwd = solveLabCase("I = I_0 \\cos^2\\theta",
+                                           {{"I_0", 12.0}, {"theta", 30.0 * std::numbers::pi / 180.0}}, "I");
+        CHECK(malusFwd.ok && near(malusFwd.value, 9.0, 1e-9));
+        const auto malusI0 = solveLabCase("I = I_0 \\cos^2\\theta",
+                                          {{"I", 3.0}, {"theta", 60.0 * std::numbers::pi / 180.0}}, "I_0");
+        CHECK(malusI0.ok && near(malusI0.value, 12.0, 1e-9));
+        const auto malusTheta = solveLabCase("I = I_0 \\cos^2\\theta",
+                                             {{"I", 6.0}, {"I_0", 12.0}}, "theta", "deg");
+        CHECK(malusTheta.ok && near(malusTheta.value, 45.0, 1e-5));
+
+        // 8. Michelson & Numerical Aperture: Delta_N = 2*15e-6 / 600e-9 = 50, NA = sqrt(1.48^2 - 1.46^2) = 0.2424871
+        const auto michelsonOut = solveLabCase("\\Delta N = \\frac{2d}{\\lambda}",
+                                               {{"d", 15e-6}, {"lambda", 600e-9}}, "Delta_N");
+        CHECK(michelsonOut.ok && near(michelsonOut.value, 50.0, 1e-9));
+        const auto fiberNa = solveLabCase("NA = \\sqrt{n_1^2 - n_2^2}",
+                                          {{"n_1", 1.48}, {"n_2", 1.46}}, "NA");
+        CHECK(fiberNa.ok && near(fiberNa.value, std::sqrt(0.0588), 1e-9));
     }
     // ====================================================================== the six new Figma screens
     {
