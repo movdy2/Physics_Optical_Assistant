@@ -1278,6 +1278,23 @@ private slots:
         const int invalidId = ctx.log.runs().back().id;
         go(0);
 
+        const QString styleSheet = qApp->styleSheet();
+        const auto ruleBlock = [&styleSheet](const QString& selector) {
+            const QRegularExpression expression(QRegularExpression::escape(selector) + QStringLiteral("\\s*\\{([^}]*)\\}"));
+            const auto match = expression.match(styleSheet);
+            return match.hasMatch() ? match.captured(1) : QString();
+        };
+        const Theme& theme = ThemeManager::instance().theme();
+        const QString savedRunListStyle =
+            ruleBlock(QStringLiteral("QScrollArea#runListScroll, QWidget#runListContainer"));
+        const QString rowStyle = ruleBlock(QStringLiteral("QFrame#logRow"));
+        const QString rowInteractionStyle =
+            ruleBlock(QStringLiteral("QFrame#logRow:hover, QFrame#logRow[selected=\"true\"]"));
+        QVERIFY(savedRunListStyle.contains(QStringLiteral("background: %1;").arg(theme.surface.name())));
+        QVERIFY(rowStyle.contains(QStringLiteral("background: %1;").arg(theme.surface.name())));
+        QVERIFY(rowInteractionStyle.contains(QStringLiteral("background: %1;").arg(theme.surfaceHover.name())));
+        QVERIFY(rowInteractionStyle.contains(QStringLiteral("border-color: %1;").arg(theme.accentPrimary.name())));
+
         auto findRow = [this](int runId) -> QFrame* {
             for (QFrame* row : m_app->dashboard->findChildren<QFrame*>("logRow"))
                 if (row->property("runId").toInt() == runId) return row;
