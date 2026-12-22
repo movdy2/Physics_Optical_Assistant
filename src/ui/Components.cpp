@@ -643,6 +643,7 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
     setAccessibleName(labels.join(QStringLiteral(" / ")));
     setProperty("accessibleNameParts", labels);   // the language walk translates the tabs one by one
     setProperty("segmentedControl", true);
+    setAttribute(Qt::WA_StyledBackground, true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     Ui::ModeTabs form;
     form.setupUi(this);
