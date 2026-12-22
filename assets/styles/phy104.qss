@@ -1834,8 +1834,13 @@ QLabel[dashboardMetricValue="true"] {
     color: @amberTextHover@;
 }
 
+/* Recent-run controls and activity rows share the dashboard panel surface, not the darker window base. */
+QScrollArea#runListScroll, QWidget#runListContainer {
+    background: @surface@;
+}
+
 QFrame#logRow {
-    background: @card@;
+    background: @surface@;
     border: 1px solid @borderCard@;
     border-radius: 10px;
 }
