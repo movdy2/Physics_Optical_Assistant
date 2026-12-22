@@ -3,7 +3,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="840" height="500" viewBox="0 0 840 500" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision" text-rendering="geometricPrecision" role="img" aria-labelledby="diagram-title diagram-description">
 <title id="diagram-title">Michelson interferometer</title>
 <desc id="diagram-description">A Michelson interferometer splits, reflects, and recombines light along perpendicular arms.</desc>
-<text x="24.00" y="35.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="17" fill="@yellow@" text-anchor="start" font-weight="bold">MICHELSON INTERFEROMETER · TOP VIEW</text>
+<text x="24.00" y="35.00" font-family="Inter, sans-serif" font-size="17" fill="@yellow@" text-anchor="start" font-weight="bold">MICHELSON INTERFEROMETER · TOP VIEW</text>
 <line x1="65.00" y1="255.00" x2="374.00" y2="255.00" stroke="@red@" stroke-width="3.00" stroke-linecap="round"/><polygon points="241.95,255.00 227.95,260.32 227.95,249.68" fill="@red@"/>
 <line x1="385.00" y1="239.00" x2="385.00" y2="103.00" stroke="@yellow@" stroke-width="2.70" stroke-linecap="round"/><polygon points="385.00,157.20 390.32,171.20 379.68,171.20" fill="@yellow@"/>
 <line x1="395.00" y1="103.00" x2="395.00" y2="239.00" stroke="@yellow@" stroke-width="2.70" stroke-linecap="round"/><polygon points="395.00,184.80 389.68,170.80 400.32,170.80" fill="@yellow@"/>
@@ -15,13 +15,13 @@
 <line x1="365.00" y1="95.00" x2="415.00" y2="95.00" stroke="@yellow@" stroke-width="5.00" stroke-linecap="round"/>
 <line x1="650.00" y1="230.00" x2="650.00" y2="280.00" stroke="@green@" stroke-width="5.00" stroke-linecap="round"/>
 <line x1="632.00" y1="221.00" x2="632.00" y2="289.00" stroke="@muted@" stroke-width="1.50" stroke-linecap="round" stroke-dasharray="6 5"/>
-<text x="412.00" y="283.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="17" fill="@aqua@" text-anchor="start">BS</text>
-<text x="390.00" y="77.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="17" fill="@yellow@" text-anchor="middle">M₁ · fixed</text>
-<text x="680.00" y="260.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="16" fill="@green@" text-anchor="start">M₂ · movable</text>
-<text x="408.00" y="435.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="16" fill="@muted@" text-anchor="start">Detector</text>
-<text x="180.00" y="237.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="16" fill="@red@" text-anchor="start">Source</text>
-<text x="810.00" y="90.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="18" fill="@muted@" text-anchor="end">Perpendicular arms</text>
-<text x="810.00" y="125.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="23" fill="@yellow@" text-anchor="end" font-weight="bold">ΔOPD = 2nΔx</text>
-<text x="810.00" y="160.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" fill="@yellow@" text-anchor="end" font-weight="bold">m = 2nΔx / λ</text>
-<text x="810.00" y="195.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="16" fill="@muted@" text-anchor="end">One fringe per λ / (2n)</text>
+<text x="412.00" y="283.00" font-family="Inter, sans-serif" font-size="17" fill="@aqua@" text-anchor="start">BS</text>
+<text x="390.00" y="77.00" font-family="Inter, sans-serif" font-size="17" fill="@yellow@" text-anchor="middle">M₁ · fixed</text>
+<text x="680.00" y="260.00" font-family="Inter, sans-serif" font-size="16" fill="@green@" text-anchor="start">M₂ · movable</text>
+<text x="408.00" y="435.00" font-family="Inter, sans-serif" font-size="16" fill="@muted@" text-anchor="start">Detector</text>
+<text x="180.00" y="237.00" font-family="Inter, sans-serif" font-size="16" fill="@red@" text-anchor="start">Source</text>
+<text x="810.00" y="90.00" font-family="Inter, sans-serif" font-size="18" fill="@muted@" text-anchor="end">Perpendicular arms</text>
+<text x="810.00" y="125.00" font-family="JetBrains Mono, monospace" font-size="22" fill="@yellow@" text-anchor="end" font-weight="bold">ΔOPD = 2nΔx</text>
+<text x="810.00" y="160.00" font-family="JetBrains Mono, monospace" font-size="21" fill="@yellow@" text-anchor="end" font-weight="bold">m = 2nΔx / λ</text>
+<text x="810.00" y="195.00" font-family="Inter, sans-serif" font-size="16" fill="@muted@" text-anchor="end">One fringe per λ / (2n)</text>
 </svg>

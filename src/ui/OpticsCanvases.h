@@ -196,13 +196,15 @@ class WaveCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit WaveCanvas(QWidget* parent = nullptr);
-    void setInput(const SlitInput& in, bool wavefronts);
+    void setInput(const SlitInput& in, bool wavefronts, bool whiteLight = false);
     const SlitInput& input() const { return m_in; }
+    bool isWhiteLight() const { return m_whiteLight; }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
 private:
     SlitInput m_in;
     bool m_wavefronts = false;
+    bool m_whiteLight = false;
 };
 
 // ---- the six diagrams of the second Figma batch (each is a function of the same inputs as its report) ----
@@ -213,11 +215,13 @@ public:
         setBackgroundGrid(true);
         setMinimumSize(220, 260);
     }
-    void setInput(const NewtonInput& in) { m_in = in; update(); }
+    void setInput(const NewtonInput& in, bool whiteLight = false) { m_in = in; m_whiteLight = whiteLight; update(); }
+    bool isWhiteLight() const { return m_whiteLight; }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
 private:
     NewtonInput m_in;
+    bool m_whiteLight = false;
 };
 class MichelsonCanvas : public GridCanvas {
     Q_OBJECT
@@ -267,11 +271,13 @@ class GratingCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit GratingCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
-    void setInput(const GratingInput& in) { m_in = in; update(); }
+    void setInput(const GratingInput& in, bool whiteLight = false) { m_in = in; m_whiteLight = whiteLight; update(); }
+    bool isWhiteLight() const { return m_whiteLight; }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
 private:
     GratingInput m_in;
+    bool m_whiteLight = false;
 };
 class SingleSlitCanvas : public GridCanvas {
     Q_OBJECT

@@ -67,12 +67,14 @@ QByteArray localizeSvgText(const QByteArray& svg) {
 } // namespace
 
 SvgDiagramView::SvgDiagramView(QWidget* parent) : QWidget(parent) {
+    ThemeManager::loadFonts();
     setMinimumSize(0, 220);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { reload(); });
 }
 
 QByteArray SvgDiagramView::applyTheme(QByteArray svg) {
+    ThemeManager::loadFonts();
     const Theme& t = ThemeManager::instance().theme();
     const std::pair<const char*, QColor> tokens[] = {
         // The diagram inks are derived colours: each clears 3:1 against the card the drawing sits on,
@@ -83,13 +85,28 @@ QByteArray SvgDiagramView::applyTheme(QByteArray svg) {
         {"@card@", t.card}};
     for (const auto& [token, color] : tokens) svg.replace(token, color.name().toUtf8());
 
-    // Keep every optical setup visually consistent instead of inheriting the
-    // different serif/sans font declarations from older generated SVG files.
+    // Keep bundled SVG typography consistent: preserve JetBrains Mono on formula elements and
+    // normalize labels / legacy font stacks to Inter (with Noto Sans Arabic fallback in Arabic mode).
     QString normalized = QString::fromUtf8(svg);
-    const QRegularExpression fontFamily(QStringLiteral("font-family\\s*=\\s*(['\\\"])[^'\\\"]*\\1"));
-    const QString family = QApplication::font().family().toHtmlEscaped();
-    normalized.replace(fontFamily, QStringLiteral("font-family=\"") + family + QStringLiteral("\""));
-    return normalized.toUtf8();
+    const QString labelFamily = LanguageManager::instance().isArabic()
+        ? QStringLiteral("Inter, Noto Sans Arabic, sans-serif")
+        : QStringLiteral("Inter, sans-serif");
+    const QRegularExpression fontFamily(QStringLiteral("font-family\\s*=\\s*(['\\\"])([^'\\\"]*)\\1"));
+    QString output;
+    qsizetype copied = 0;
+    auto matches = fontFamily.globalMatch(normalized);
+    while (matches.hasNext()) {
+        const QRegularExpressionMatch match = matches.next();
+        output += normalized.mid(copied, match.capturedStart() - copied);
+        const QString declared = match.captured(2);
+        const QString target = declared.contains(QStringLiteral("JetBrains Mono"), Qt::CaseInsensitive)
+            ? QStringLiteral("JetBrains Mono, monospace")
+            : labelFamily;
+        output += QStringLiteral("font-family=\"") + target + QStringLiteral("\"");
+        copied = match.capturedEnd();
+    }
+    output += normalized.mid(copied);
+    return output.toUtf8();
 }
 
 bool SvgDiagramView::load(const QString& path) {

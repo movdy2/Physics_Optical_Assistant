@@ -129,15 +129,15 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
         "<p><b>Chart:</b> regression of sin θ₂ vs sin θ₁ gives slope n₁/n₂. Error bars show 1σ uncertainty.</p>"
         "<p>Try setting n₁=1.5, n₂=1.0, θ₁=50° to see total internal reflection.</p>");
     m_diagram->addHeaderWidget(refrHelpBtn);
-    m_diagram->body()->addWidget(m_canvasStack);
+    m_diagram->body()->addWidget(new AspectRatioBox(m_canvasStack, 16.0 / 9.0), 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Regression analysis", "");
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
-    m_chartPanel->body()->addWidget(m_chart);
-    cols.center->addWidget(m_diagram, 3);
-    cols.center->addWidget(m_chartPanel, 2);
+    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    cols.center->addWidget(m_diagram, 27);
+    cols.center->addWidget(m_chartPanel, 16);
 
     m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg1 = new RegisterView;
@@ -419,7 +419,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     centerForm.setupUi(centerHost);
     m_centerStack = centerForm.lensMirrorStack;
     m_lens = new LensCanvas;
-    m_lensPanel = new Panel("Thin lens / principal rays", "SCALE: cm");
+    m_lensPanel = new Panel("Thin lens / principal rays", "");
     m_lensPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
@@ -445,7 +445,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         m_s->setValue(std::clamp(s, 0.1, 1000.0), 2);
         apply(false);
     });
-    m_lensPanel->body()->addWidget(m_lens, 1);
+    m_lensPanel->body()->addWidget(new AspectRatioBox(m_lens, 16.0 / 9.0), 1);
     m_mirrorSmall = new MirrorCanvas;
     m_mirrorSmallPanel = new Panel("Spherical mirror / concave", "");
     m_mirrorSmallPanel->body()->setContentsMargins(
@@ -473,7 +473,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         0, 0,
         0, 0);
     m_mirrorBigPanel->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
-    m_mirrorBigPanel->body()->addWidget(m_mirrorBig, 1);
+    m_mirrorBigPanel->body()->addWidget(new AspectRatioBox(m_mirrorBig, 16.0 / 9.0), 1);
     centerForm.mirrorPanelLayout->addWidget(m_mirrorBigPanel, 1);
     cols.center->addWidget(centerHost, 1);
 
@@ -489,7 +489,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_results->body()->addWidget(m_notice);
     m_results->body()->addWidget(m_caption);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_lensPanel, nullptr, m_results, "SCALE: cm", "");
+    setPanels(m_lensPanel, nullptr, m_results, "", "");
 
     connect(m_mode, &ModeTabs::currentChanged, this, [this] { updateModeTexts(); apply(false); });
     connect(m_type, &QComboBox::activated, this, [this] { onTypeChosen(); });
@@ -511,7 +511,7 @@ void LensesPage::updateModeTexts() {
     m_lensRayControls->setVisible(!mirror);
     m_mirrorRayControls->setVisible(mirror);
     m_centerStack->setCurrentIndex(mirror ? 1 : 0);
-    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, nullptr, m_results, "SCALE: cm", "");
+    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, nullptr, m_results, "", "");
     setNormalHint(mirror ? "Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror."
                          : "Real-is-positive. Distances measured from the optical element.");
 }
@@ -620,6 +620,8 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     // Preserve the existing state key when the visible label changes.
     m_mode->setObjectName("modeTabs_single_ray_dispersion");
     m_mode->setProperty("persistentStateKey", QStringLiteral("Mode"));
+    m_lightSource = new QComboBox;
+    populateLightSourceCombo(m_lightSource);
     m_material = mediaCombo(ctx->presets, false);
     m_surround = mediaCombo(ctx->presets, true);
     m_apex = new UnitField("°");
@@ -651,6 +653,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_apex->setToolTip("Apex angle of the prism in degrees (typically 60° for equilateral).");
     f->addWidget(labeled("Incidence angle · i₁", m_incidence));
     m_incidence->setToolTip("Angle of incidence on the first face, measured from the normal, in degrees.");
+    f->addWidget(labeled("Light source", m_lightSource));
     f->addWidget(labeled("Wavelength · λ", m_lambda));
     m_lambda->setToolTip("Wavelength in nm. Used for Cauchy dispersion (e.g. 589.3 nm sodium D line).");
 
@@ -722,15 +725,15 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
         "<p><b>Dispersion mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
         "<p>Presets include equilateral crown (60°), minimum deviation finder, thin prism (10°), and high-index flint.</p>");
     m_diagram->addHeaderWidget(prismHelpBtn);
-    m_diagram->body()->addWidget(m_canvas, 1);
+    m_diagram->body()->addWidget(new AspectRatioBox(m_canvas, 16.0 / 9.0), 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Deviation vs. incidence angle", "");
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
-    m_chartPanel->body()->addWidget(m_chart);
-    cols.center->addWidget(m_diagram, 3);
-    cols.center->addWidget(m_chartPanel, 2);
+    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    cols.center->addWidget(m_diagram, 27);
+    cols.center->addWidget(m_chartPanel, 16);
 
     m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg = new RegisterView;
@@ -746,10 +749,34 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     addResultsPanel(cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "SYMMETRIC PASSAGE", "");
 
-    connect(m_mode, &ModeTabs::currentChanged, this, [this] { apply(false); });
+    connect(m_mode, &ModeTabs::currentChanged, this, [this](int modeIdx) {
+        if (!m_syncing && m_lightSource)
+            selectLightSourceForWavelength(m_lightSource, m_lambda->value(), modeIdx == 1);
+        apply(false);
+    });
+    connect(m_lightSource, &QComboBox::activated, this, [this] {
+        const double w = m_lightSource->currentData().toDouble();
+        if (w == 0.0) {
+            m_mode->setCurrent(1);
+        } else {
+            if (w > 0.0) m_lambda->setValue(w, 1);
+            m_mode->setCurrent(0);
+        }
+        apply(false);
+    });
     connect(m_material, &QComboBox::activated, this, [this] { apply(false); });
     connect(m_surround, &QComboBox::activated, this, [this] { apply(false); });
-    for (auto* field : {m_apex, m_incidence, m_lambda, m_sigmaNPrism, m_sigmaNMedium, m_sigmaApex, m_sigmaIncidence, m_sigmaLambda})
+    connect(m_lambda, &UnitField::edited, this, [this] {
+        bool ok = false;
+        const double v = m_lambda->value(&ok);
+        if (ok && m_lightSource && std::fabs(m_lightSource->currentData().toDouble() - v) > 1e-9) {
+            const QSignalBlocker block(m_lightSource);
+            m_lightSource->setCurrentIndex(m_lightSource->count() - 1);
+            if (m_mode->current() == 1) m_mode->setCurrent(0);
+        }
+        apply(false);
+    });
+    for (auto* field : {m_apex, m_incidence, m_sigmaNPrism, m_sigmaNMedium, m_sigmaApex, m_sigmaIncidence, m_sigmaLambda})
         connect(field, &UnitField::edited, this, [this] { apply(false); });
     connect(m_btnMinDev, &QPushButton::clicked, this, &PrismsPage::setMinimumDeviation);
     connect(m_chkNormals, &QCheckBox::toggled, m_canvas, &PrismCanvas::setShowNormals);
@@ -796,6 +823,7 @@ void PrismsPage::reset() {
     m_apex->setValue(60.0, 2);
     m_incidence->setValue(48.5904, 4);
     m_lambda->setValue(589.3, 1);
+    selectLightSourceForWavelength(m_lightSource, 589.3, false);
     m_sigmaNPrism->setValue(0.0, 5); m_sigmaNMedium->setValue(0.0, 5);
     m_sigmaApex->setValue(0.0, 4); m_sigmaIncidence->setValue(0.0, 4); m_sigmaLambda->setValue(0.0, 4);
     m_haveLast = false;
@@ -904,8 +932,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     cols.left->addWidget(controls, 1);
 
     m_source = new QComboBox;
-    for (const auto& s : ctx->presets.sources) m_source->addItem(q(s.name), s.wavelengthNm);
-    m_source->addItem("Custom", -1.0);
+    populateLightSourceCombo(m_source);
+    m_source->setProperty("persistentStateKey", QStringLiteral("Source preset"));
     m_lambda = new UnitField("nm");
     m_d = new UnitField("mm");
     m_L = new UnitField("m");
@@ -938,8 +966,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     // at compact sizes; the pinned action footer stays at the bottom of the controls panel.
     if (controlLayouts.panel) controlLayouts.panel->insertWidget(1, m_view);
     QVBoxLayout* f = controlLayouts.fields;
-    f->addWidget(labeled("Source preset", m_source));
-    m_source->setToolTip("Choose a standard light source preset (wavelength), or Custom to enter λ manually.");
+    f->addWidget(labeled("Light source", m_source));
+    m_source->setToolTip("Choose White light, a standard light source preset (wavelength), or Custom λ to enter λ manually.");
     f->addWidget(labeled("Wavelength · λ", m_lambda));
     m_lambda->setToolTip("Wavelength of the light in nm (e.g. 532 nm for a green laser).");
     f->addWidget(labeled("Slit separation · d", m_d));
@@ -973,6 +1001,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
         auto* b = presetButton(label, detail, ThemeManager::scaled(32), QSizePolicy::Preferred, 0);
         connect(b, &QPushButton::clicked, this, [this, lambda, d, L, slitWidth] {
             m_lambda->setValue(lambda, 1);
+            selectLightSourceForWavelength(m_source, lambda, false);
             m_d->setValue(d, 3);
             m_L->setValue(L, 3);
             m_slitWidth->setValue(slitWidth, 4);
@@ -989,7 +1018,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
 
     m_canvas = new WaveCanvas;
-    m_diagram = new Panel("Wavefronts and interference pattern", "SCHEMATIC");
+    m_diagram = new Panel("Wavefronts and interference pattern", "");
     m_diagram->body()->setContentsMargins(
         0, 0,
         0, 0);
@@ -1005,15 +1034,15 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
         "<p><b>Exact path position:</b> solve r₂−r₁ = mλ using r₁ = √[L²+(y−d/2)²] and r₂ = √[L²+(y+d/2)²]. The graph always uses these exact path lengths.</p>"
         "<p><b>Approximate position:</b> yₘ ≈ mβ with β ≈ λL/d; this is the far-field, small-angle result.</p>");
     m_diagram->addHeaderWidget(waveHelpBtn);
-    m_diagram->body()->addWidget(m_canvas);
+    m_diagram->body()->addWidget(new AspectRatioBox(m_canvas, 16.0 / 9.0), 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Screen intensity profile", "");
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
-    m_chartPanel->body()->addWidget(m_chart);
-    cols.center->addWidget(m_diagram, 3);
-    cols.center->addWidget(m_chartPanel, 2);
+    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    cols.center->addWidget(m_diagram, 27);
+    cols.center->addWidget(m_chartPanel, 16);
 
     m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg1 = new RegisterView;
@@ -1023,7 +1052,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_notice = new NoticeCard;
     m_results->body()->addWidget(m_notice);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_diagram, m_chartPanel, m_results, "SCHEMATIC", "");
+    setPanels(m_diagram, m_chartPanel, m_results, "", "");
 
     connect(m_source, &QComboBox::activated, this, [this] { onPresetChosen(); });
     connect(m_lambda, &UnitField::edited, this, [this] { onWavelengthEdited(); });
@@ -1049,8 +1078,8 @@ void WavePage::onWavelengthEdited() {
 }
 
 void WavePage::reset() {
-    m_source->setCurrentIndex(0);
     m_lambda->setValue(532.0, 1);
+    selectLightSourceForWavelength(m_source, 532.0, false);
     m_d->setValue(0.25, 3);
     m_L->setValue(1.5, 3);
     m_order->setValue(2, 0);
@@ -1084,7 +1113,8 @@ void WavePage::apply(bool record) {
     m_last = r;
     m_haveLast = true;
     captureValid();
-    m_canvas->setInput(in, m_view->current() == 1);
+    const bool whiteLight = m_source && m_source->currentData().toDouble() == 0.0;
+    m_canvas->setInput(in, m_view->current() == 1, whiteLight);
 
     ChartSeries curve;
     const double lam = in.wavelengthNm * 1e-9, d = in.separationMm * 1e-3;
@@ -1116,6 +1146,20 @@ void WavePage::apply(bool record) {
         errorSamples.xUncertainties << 0.0; errorSamples.yUncertainties << row[2];
     }
     QList<ChartSeries> seriesList = {curve, errorSamples};
+    if (whiteLight) {
+        for (double bandNm : {450.0, 650.0}) {
+            ChartSeries bandCurve;
+            bandCurve.line = true;
+            bandCurve.color = spectralInk(bandNm);
+            const double bandLam = bandNm * 1e-9;
+            for (int k = 0; k <= sampleCount; ++k) {
+                const double y = -plotRangeMm + 2.0 * plotRangeMm * k / sampleCount;
+                const double env = in.showEnvelope && slitWidthM > 0.0 ? PC::singleSlitEnvelope(y * 1e-3, bandLam, in.screenM, slitWidthM) : 1.0;
+                bandCurve.points << QPointF(y, PC::relativeIntensityUnequal(y * 1e-3, bandLam, in.screenM, d, in.intensityRatio) * env);
+            }
+            seriesList << bandCurve;
+        }
+    }
     if (in.showEnvelope && slitWidthM > 0.0) {
         ChartSeries envelope;
         envelope.line = true;

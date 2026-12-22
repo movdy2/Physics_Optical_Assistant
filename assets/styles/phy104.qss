@@ -59,7 +59,7 @@ QToolButton#sidebarToggle {
     background: transparent;
     color: @mutedText@;
     border: none;
-    border-radius: 9px;
+    border-radius: 6px;
     padding: 0;
     font-family: 'Inter', 'Noto Sans Arabic', 'DejaVu Sans', 'Segoe UI', 'Arial';
     font-size: 20px;
@@ -91,7 +91,7 @@ QFrame#sidebar QLabel {
 QFrame#sidebar QLabel#brandIconLabel {
     background: @accentPrimaryTint@;
     border: none;
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 6px;
 }
 
@@ -134,16 +134,22 @@ QWidget#sidebarFooter {
 
 QToolButton#settingsButton {
     background: transparent;
-    color: @mutedText@;
+    color: @text@;
     border: none;
-    border-radius: 9px;
+    border-radius: 6px;
     text-align: left;
     font-weight: 600;
     padding: 7px 11px;
     min-height: 36px;
 }
 
-QToolButton#settingsButton:hover, QToolButton#settingsButton:focus {
+QToolButton#settingsButton::menu-indicator {
+    image: none;
+    width: 0;
+    height: 0;
+}
+
+QToolButton#settingsButton:hover {
     background: @surfaceHover@;
     border: none;
     color: @text@;
@@ -170,7 +176,7 @@ QPushButton#navItem {
     text-align: left;
     padding: 7px 12px;
     border: none;
-    border-radius: 10px;
+    border-radius: 6px;
     background: transparent;
     color: @mutedText@;
     font-size: 13px;
@@ -186,13 +192,13 @@ QPushButton#navItem:hover {
 QPushButton#navItem:checked {
     background: @accentPrimaryTint@;
     color: @primaryText@;
-    border: 1px solid @accentPrimaryTint@;
+    border: none;
     font-weight: 700;
 }
 
 QPushButton#navItem:checked:hover {
     background: @surfaceHover@;
-    border-color: @accentPrimary@;
+    border: none;
 }
 
 QPushButton#navItem:pressed {
@@ -207,7 +213,7 @@ QPushButton#navItem:disabled {
 QPushButton#navItem[collapsed="true"] {
     padding: 0;
     min-height: 44px;
-    border-radius: 10px;
+    border-radius: 6px;
     text-align: center;
 }
 
@@ -270,7 +276,7 @@ QLabel#equationResultUnits {
     padding-top: 2px;
 }
 
-/* Study Hub chapter and material lists share a quiet, readable resting row and a distinct active row. */
+/* Study Hub chapter, material and optical-setup lists match sidebar navigation items. */
 QListWidget#studyTopics,
 QListWidget#studyMaterialList {
     background: @surface@;
@@ -280,26 +286,40 @@ QListWidget#studyMaterialList {
     padding: 4px;
 }
 
-QListWidget#studyTopics::item,
-QListWidget#studyMaterialList::item {
+QListWidget#diagramList {
+    background: @surface@;
     color: @text@;
-    padding: 9px 10px;
-    margin: 2px 1px;
-    border-bottom: 1px solid @border@;
-    border-radius: 5px;
-    min-height: 42px;
+    border: 1px solid @borderCard@;
+    border-radius: 8px;
+    outline: none;
+    padding: 6px;
+}
+
+QListWidget#studyTopics::item,
+QListWidget#studyMaterialList::item,
+QListWidget#diagramList::item {
+    background: transparent;
+    color: @mutedText@;
+    padding: 8px 12px;
+    margin: 2px 0;
+    border: none;
+    border-radius: 6px;
+    min-height: 38px;
 }
 
 QListWidget#studyTopics::item:hover,
-QListWidget#studyMaterialList::item:hover {
+QListWidget#studyMaterialList::item:hover,
+QListWidget#diagramList::item:hover {
     background: @surfaceHover@;
+    color: @text@;
 }
 
 QListWidget#studyTopics::item:selected,
-QListWidget#studyMaterialList::item:selected {
+QListWidget#studyMaterialList::item:selected,
+QListWidget#diagramList::item:selected {
     background: @accentPrimaryTint@;
-    color: @text@;
-    border-left: 3px solid @accentPrimary@;
+    color: @primaryText@;
+    border: none;
     font-weight: 700;
 }
 
@@ -398,30 +418,6 @@ QLabel#diagramGalleryPrompt {
     padding: 2px 0;
 }
 
-QListWidget#diagramList {
-    background: @surface@;
-    color: @text@;
-    border: none;
-    outline: none;
-    padding: 4px;
-}
-
-QListWidget#diagramList::item {
-    padding: 10px 9px;
-    margin: 2px 1px;
-    border-bottom: 1px solid @border@;
-    border-radius: 5px;
-    min-height: 36px;
-}
-
-QListWidget#diagramList::item:hover { background: @surfaceHover@; }
-QListWidget#diagramList::item:selected {
-    background: @accentPrimaryTint@;
-    color: @text@;
-    border-left: 3px solid @accentPrimary@;
-    font-weight: 700;
-}
-
 QFrame#diagramExplanation {
     background: @surface@;
     border: 1px solid @borderCard@;
@@ -448,26 +444,27 @@ QWidget#diagramEquations { background: transparent; }
 QScrollArea#diagramEquationScroll { background: transparent; border: none; }
 QPushButton#exportDiagramButton {
     background: @accentPrimary@;
-    color: @bg@;
+    color: @primaryOnAccent@;
     border: none;
+    border-radius: 6px;
     font-weight: 700;
 }
-QPushButton#exportDiagramButton:hover { background: @accentPrimaryHover@; }
-QPushButton#exportDiagramButton:pressed { background: @accentPrimaryPressed@; }
+QPushButton#exportDiagramButton:hover { background: @accentPrimaryHover@; color: @primaryOnAccentHover@; }
+QPushButton#exportDiagramButton:pressed { background: @accentPrimaryPressed@; color: @primaryOnAccentPressed@; }
 
 QWidget#studyHubTabs QPushButton#modeTab,
 QWidget#studyHubNoteTabs QPushButton#modeTab {
     min-width: 0;
-    min-height: 38px;
+    min-height: 32px;
     text-align: center;
-    padding-left: 8px;
-    padding-right: 8px;
+    padding-left: 10px;
+    padding-right: 10px;
     font-size: 12px;
 }
 
 QWidget#studyHubTabs QPushButton#modeTab:checked,
 QWidget#studyHubNoteTabs QPushButton#modeTab:checked {
-    border: 1px solid @accentPrimary@;
+    border: none;
     font-weight: 700;
 }
 
@@ -484,7 +481,7 @@ QLabel#equationSourcePosition {
 }
 QLabel#colourSwatch {
     border: 1px solid @border@;
-    border-radius: 4px;
+    border-radius: 6px;
     min-height: 28px;
 }
 
@@ -492,7 +489,7 @@ QLabel#colourSwatch {
 QFrame#panel {
     background: @surface@;
     border: 1px solid @borderCard@;
-    border-radius: 14px;
+    border-radius: 8px;
     padding: 0;
 }
 
@@ -546,10 +543,10 @@ QLabel#uiScaleLabel {
 }
 
 QToolButton#panelHeaderAction {
-    color: @mutedText@;
+    color: @text@;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: 6px;
     min-width: 24px;
     min-height: 24px;
     padding: 0;
@@ -566,7 +563,7 @@ QLabel#fieldLabel {
     font-size: 12px;
     font-weight: 600;
     color: @mutedText@;
-    padding-bottom: 4px;
+    padding-bottom: 0;
 }
 
 /* Controls use quiet labels; the active palette accent is reserved for actions and selection. */
@@ -609,7 +606,7 @@ QLineEdit {
     background: @surface@;
     color: @text@;
     border: 1px solid @border@;
-    border-radius: 9px;
+    border-radius: 6px;
     padding: 7px 11px;
     font-family: 'JetBrains Mono';
     font-size: 13px;
@@ -626,7 +623,7 @@ QSpinBox, QDoubleSpinBox {
     background: @surface@;
     color: @text@;
     border: 1px solid @border@;
-    border-radius: 9px;
+    border-radius: 6px;
     padding: 7px 11px;
     min-height: 34px;
     selection-background-color: @accentPrimary@;
@@ -652,12 +649,12 @@ QLineEdit[error="true"]:focus {
 QFrame#inputShell {
     background: @surface@;
     border: 1px solid @border@;
-    border-radius: 9px;
+    border-radius: 6px;
 }
 
 QFrame#inputShell[focused="true"] {
     background: @surfaceHover@;
-    border: 1px solid @accentPrimaryHover@;
+    border: 2px solid @accentPrimaryHover@;
 }
 
 QFrame#inputShell[error="true"] {
@@ -707,7 +704,7 @@ QComboBox {
     background: @surface@;
     color: @text@;
     border: 1px solid @border@;
-    border-radius: 9px;
+    border-radius: 6px;
     padding: 7px 30px 7px 12px;
     min-height: 34px;
     min-width: 0;
@@ -810,9 +807,9 @@ QLabel#lcdResult {
 QPushButton#calcMode {
     background: @surfaceHover@;
     color: @amberTextHover@;
-    border: 1px solid @border@;
-    border-radius: 5px;
-    padding: 2px 10px;
+    border: 1px solid @headerButtonBorder@;
+    border-radius: 999px;
+    padding: 2px 12px;
     min-height: 26px;
     max-height: 30px;
     font-family: 'JetBrains Mono';
@@ -827,8 +824,9 @@ QPushButton#calcMode:checked {
 
 QPushButton#calcCopy {
     background: transparent;
-    border: 1px solid @border@;
-    border-radius: 5px;
+    color: @text@;
+    border: 1px solid transparent;
+    border-radius: 6px;
     padding: 0;
     min-height: 28px;
     max-height: 28px;
@@ -841,7 +839,7 @@ QPushButton#calcNumber,
 QPushButton#calcOperator,
 QPushButton#calcAction,
 QPushButton#calcEquals {
-    border-radius: 5px;
+    border-radius: 6px;
     padding: 1px 4px;
     min-height: 30px;
     font-size: 12px;
@@ -902,7 +900,7 @@ QListWidget#calcHistory {
     background: @surface@;
     color: @text@;
     border: none;
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 6px;
     outline: none;
 }
@@ -928,16 +926,16 @@ QLabel#statusError {
     color: @error@;
     background: @errorBg@;
     border: 1px solid @error@;
-    border-radius: 5px;
+    border-radius: 6px;
     padding: 5px 8px;
     font-size: 10px;
 }
 
 QPushButton#calcHistoryClear {
     background: transparent;
-    color: @mutedText@;
-    border: 1px solid @border@;
-    border-radius: 5px;
+    color: @text@;
+    border: 1px solid transparent;
+    border-radius: 6px;
     padding: 2px 8px;
     min-height: 28px;
     max-height: 30px;
@@ -945,18 +943,18 @@ QPushButton#calcHistoryClear {
 }
 
 QPushButton#calcHistoryClear:hover {
-    color: @amberTextHover@;
-    border-color: @accentAmber@;
-    background: @accentAmberTint@;
+    color: @text@;
+    border-color: transparent;
+    background: @surfaceHover@;
 }
 
-/* ---------- Buttons (compact, no clipping) ---------- */
+/* ---------- Buttons (three shared roles: Primary, Secondary, Ghost — 6 px radius) ---------- */
 QPushButton {
     background: @surface@;
     color: @text@;
-    border: 1px solid @border@;
-    border-radius: 9px;
-    padding: 7px 14px;
+    border: 1px solid @headerButtonBorder@;
+    border-radius: 6px;
+    padding: 0 14px;
     font-size: 13px;
     font-weight: 600;
     min-height: 36px;
@@ -982,7 +980,7 @@ QToolButton {
     background: @surface@;
     color: @text@;
     border: 1px solid @border@;
-    border-radius: 8px;
+    border-radius: 6px;
     padding: 5px 9px;
     min-height: 30px;
     font-size: 12px;
@@ -1040,17 +1038,17 @@ QPushButton#primary {
     background: @accentPrimary@;
     color: @primaryOnAccent@;
     border: none;
-    border-radius: 10px;
+    border-radius: 6px;
     font-weight: 700;
     font-size: 13px;
-    min-height: 42px;
+    min-height: 36px;
     padding: 0 16px;
 }
 
 QPushButton#primary[primaryAction="true"] {
-    font-size: 11px;
+    font-size: 12px;
     min-height: 36px;
-    padding: 0 8px;
+    padding: 0 12px;
 }
 
 QPushButton#primary:hover {
@@ -1066,22 +1064,44 @@ QPushButton#primary:pressed {
 QPushButton#secondary {
     background: @surface@;
     color: @text@;
-    border: 1px solid @border@;
-    border-radius: 9px;
+    border: 1px solid @headerButtonBorder@;
+    border-radius: 6px;
     font-weight: 600;
     font-size: 12px;
     min-height: 36px;
     padding: 0 14px;
 }
 
+QPushButton#ghost, QPushButton[buttonRole="ghost"] {
+    background: transparent;
+    color: @text@;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 12px;
+    min-height: 36px;
+    padding: 0 12px;
+}
+
+QPushButton#ghost:hover, QPushButton[buttonRole="ghost"]:hover {
+    background: @surfaceHover@;
+    border-color: transparent;
+    color: @text@;
+}
+
+QPushButton#ghost:pressed, QPushButton[buttonRole="ghost"]:pressed {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+}
+
 QPushButton#saveSessionButton {
-    background: @card@;
+    background: @surface@;
     color: @text@;
     border: 1px solid @headerButtonBorder@;
     border-radius: 6px;
     font-size: 12px;
     font-weight: 600;
-    min-height: 34px;
+    min-height: 36px;
     padding: 0 14px;
 }
 
@@ -1098,17 +1118,17 @@ QPushButton#secondary:hover {
 QPushButton#outlineAmber, QPushButton#sendToNotes {
     background: @surface@;
     color: @text@;
-    border: 1px solid @border@;
+    border: 1px solid @headerButtonBorder@;
     border-radius: 6px;
     font-weight: 600;
     font-size: 12px;
-    min-height: 34px;
+    min-height: 36px;
     padding: 0 14px;
 }
 
 QPushButton#sendToNotes {
     font-size: 11px;
-    padding: 0 8px;
+    padding: 0 10px;
 }
 
 QPushButton#outlineAmber:hover, QPushButton#sendToNotes:hover {
@@ -1118,31 +1138,41 @@ QPushButton#outlineAmber:hover, QPushButton#sendToNotes:hover {
 }
 
 QToolButton#exportMenu {
-    background: @surface@;
-    color: @text@;
-    border: 1px solid @border@;
+    background: @accentPrimary@;
+    color: @primaryOnAccent@;
+    border: none;
     border-radius: 6px;
     font-size: 12px;
-    font-weight: 600;
-    min-height: 34px;
-    padding: 0 10px;
+    font-weight: 700;
+    min-height: 36px;
+    padding: 0 14px;
+}
+
+QToolButton#exportMenu::menu-indicator {
+    image: none;
+    width: 0;
+    height: 0;
 }
 
 QToolButton#exportMenu:hover {
-    color: @text@;
-    border-color: @accentPrimary@;
-    background: @surfaceHover@;
+    color: @primaryOnAccentHover@;
+    background: @accentPrimaryHover@;
+}
+
+QToolButton#exportMenu:pressed {
+    color: @primaryOnAccentPressed@;
+    background: @accentPrimaryPressed@;
 }
 
 QPushButton#presetBtn {
     background: @surface@;
     color: @text@;
-    border: 1px solid @border@;
-    border-radius: 8px;
-    padding: 7px 10px;
+    border: 1px solid @headerButtonBorder@;
+    border-radius: 999px;
+    padding: 5px 12px;
     font-size: 12px;
     font-weight: 600;
-    min-height: 32px;
+    min-height: 30px;
     text-align: center;
 }
 
@@ -1155,38 +1185,38 @@ QPushButton#presetBtn:pressed {
     background: @bg@;
 }
 
-/* ---------- Shared segmented mode selector ---------- */
+/* ---------- Shared segmented mode selector (pill) ---------- */
 QWidget[segmentedControl="true"] {
     background: @surfaceHover@;
     border: none;
-    border-radius: 10px;
+    border-radius: 999px;
     padding: 3px;
 }
 
 QPushButton#modeTab {
     background: transparent;
     color: @mutedText@;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    min-height: 34px;
+    border: none;
+    border-radius: 999px;
+    min-height: 32px;
     min-width: 0;
     font-size: 12px;
     font-weight: 500;
-    padding: 4px 5px;
+    padding: 4px 10px;
 }
 
 QPushButton#modeTab:hover {
     background: @surface@;
-    border-color: @border@;
+    border: none;
     color: @text@;
 }
 
 QPushButton#modeTab:checked {
     background: @accentPrimary@;
     color: @primaryOnAccent@;
-    border: 1px solid @accentPrimary@;
-    border-radius: 8px;
-    font-weight: 600;
+    border: none;
+    border-radius: 999px;
+    font-weight: 700;
 }
 
 /* ---------- Markdown note toolbar ---------- */
@@ -1294,8 +1324,8 @@ QToolButton#notesKeyboard:checked {
 /* ---------- Scientific calculator popup ---------- */
 QFrame#sciKeyboard {
     background: @surface@;
-    border: 2px solid @accentAmber@;
-    border-radius: 10px;
+    border: 1px solid @borderCard@;
+    border-radius: 8px;
 }
 
 QLabel#sciTitle {
@@ -1308,7 +1338,7 @@ QLabel#sciTitle {
 QFrame#lcd {
     background: @canvas@;
     border: 1px solid @border@;
-    border-radius: 4px;
+    border-radius: 6px;
 }
 
 QLabel#lcdKeyDisplay {
@@ -1330,8 +1360,8 @@ QScrollArea[scientificKeyboardKeysScroll="true"] QWidget#qt_scrollarea_viewport 
 QPushButton#rkey {
     background: @surfaceHover@;
     color: @text@;
-    border: 1px solid @border@;
-    border-radius: 8px;
+    border: 1px solid @headerButtonBorder@;
+    border-radius: 6px;
     padding: 1px 4px;
     min-height: 26px;
     font-family: 'JetBrains Mono';
@@ -1339,7 +1369,7 @@ QPushButton#rkey {
     font-weight: 600;
 }
 QPushButton#rkey[roomyKeys="true"] {
-    border-bottom: 3px solid @border@;
+    border-bottom: 2px solid @headerButtonBorder@;
     padding: 2px 6px;
     min-height: 30px;
     font-size: 13px;
@@ -1355,8 +1385,8 @@ QPushButton#rkey:pressed {
 QPushButton#rkeyCtl {
     background: @surface@;
     color: @primaryText@;
-    border: 1px solid @border@;
-    border-radius: 8px;
+    border: 1px solid @headerButtonBorder@;
+    border-radius: 6px;
     padding: 1px 5px;
     min-height: 26px;
     font-size: 10px;
@@ -1378,9 +1408,9 @@ QPushButton#rkeyCtl:pressed {
 }
 QToolButton#keyClose {
     background: transparent;
-    color: @mutedText@;
-    border: 1px solid @border@;
-    border-radius: 4px;
+    color: @text@;
+    border: 1px solid transparent;
+    border-radius: 6px;
     min-width: 24px;
     min-height: 22px;
     font-size: 16px;
@@ -1464,7 +1494,7 @@ QRadioButton:focus {
     border: none;
 }
 
-QRadioButton:focus::indicator {
+QRadioButton::indicator:focus {
     border: 2px solid @accentPrimaryHover@;
 }
 
@@ -1483,11 +1513,11 @@ QSlider:focus {
 }
 
 QSlider::groove:horizontal {
-    height: 4px;
+    height: 6px;
     background: @border@;
     border: none;
     border-radius: 999px;
-    margin: 0 5px;
+    margin: 0 8px;
 }
 
 QSlider::sub-page:horizontal {
@@ -1524,15 +1554,16 @@ QProgressBar::chunk {
 
 QSlider::handle:horizontal {
     background: @accentPrimary@;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     margin: -5px 0;
-    border-radius: 7px;
-    border: 1px solid @surface@;
+    border-radius: 8px;
+    border: none;
 }
 
 QSlider::handle:horizontal:hover {
-    border: 2px solid @accentPrimaryHover@;
+    background: @accentPrimaryHover@;
+    border: none;
 }
 
 
@@ -1623,7 +1654,7 @@ QToolButton[foldoutControl="true"] {
     background: transparent;
     color: @mutedText@;
     border: none;
-    border-radius: 8px;
+    border-radius: 6px;
     font-weight: 600;
     min-height: 34px;
     padding: 6px 8px;
@@ -1638,15 +1669,15 @@ QToolButton[foldoutControl="true"]:hover {
 
 /* The expanded button and its body read as one compact foldout without a bright box. */
 QToolButton[foldoutControl="true"]:checked {
-    background: @accentPrimaryTint@;
-    color: @primaryText@;
+    background: @surfaceHover@;
+    color: @text@;
     border: none;
 }
 
 QWidget[foldoutBody="true"] {
     background: @surfaceHover@;
     border: none;
-    border-radius: 10px;
+    border-radius: 8px;
 }
 
 QToolButton[foldoutControl="true"]::menu-indicator {
@@ -1670,7 +1701,7 @@ QLabel#resultCardDetails {
 QFrame#notice {
     background: @surfaceHover@;
     border: none;
-    border-radius: 12px;
+    border-radius: 8px;
     padding: 0;
 }
 
@@ -1772,14 +1803,14 @@ QStatusBar::item {
 QStatusBar QLabel#statusText {
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 8px;
-    padding: 4px 9px;
+    border-radius: 999px;
+    padding: 4px 10px;
     margin: 2px 3px;
 }
 
 QStatusBar QLabel#statusText[statusRole="left"] {
     background: @surface@;
-    border-color: @border@;
+    border-color: @headerButtonBorder@;
     color: @text@;
     font-weight: 600;
 }
@@ -1842,7 +1873,7 @@ QScrollArea#runListScroll, QWidget#runListContainer {
 QFrame#logRow {
     background: @surface@;
     border: 1px solid @borderCard@;
-    border-radius: 10px;
+    border-radius: 8px;
 }
 
 QFrame#logRow:hover, QFrame#logRow[selected="true"] {
@@ -1875,13 +1906,13 @@ QLabel#logStatus {
 QFrame#card, QFrame#formulaBrowserPanel {
     background: @card@;
     border: 1px solid @borderCard@;
-    border-radius: 12px;
+    border-radius: 8px;
 }
 
 QFrame#cardHot {
     background: @surface@;
     border: 1px solid @borderCard@;
-    border-radius: 12px;
+    border-radius: 8px;
 }
 
 QFrame#cardHot:hover {
@@ -1935,33 +1966,33 @@ QPushButton:focus, QToolButton:focus {
 QPushButton#navItem:focus, QToolButton#sidebarToggle:focus, QToolButton#settingsButton:focus {
     border: 2px solid @accentPrimaryHover@;
 }
-QPushButton#primary:focus, QPushButton#secondary:focus, QPushButton#outlineAmber:focus,
-QPushButton#sendToNotes:focus, QPushButton#presetBtn:focus, QPushButton#modeTab:focus,
-QPushButton#saveSessionButton:focus, QToolButton#exportMenu:focus {
+QPushButton#primary:focus, QPushButton#secondary:focus, QPushButton#ghost:focus,
+QPushButton#outlineAmber:focus, QPushButton#sendToNotes:focus, QPushButton#presetBtn:focus,
+QPushButton#modeTab:focus, QPushButton#saveSessionButton:focus, QToolButton#exportMenu:focus {
     border: 2px solid @accentPrimaryHover@;
 }
-QPushButton#primary:focus { border-color: @text@; }
+QPushButton#primary:focus, QToolButton#exportMenu:focus { border-color: @text@; }
 
 /* Segmented tabs and foldout headers keep a thin focus edge, not a second heavy box. */
 QPushButton#modeTab:focus,
 QPushButton#modeTab:checked:focus,
 QToolButton[foldoutControl="true"]:focus {
-    border: 1px solid @accentPrimaryHover@;
+    border: 2px solid @accentPrimaryHover@;
 }
 
 QCheckBox:focus {
     background: transparent;
     border: none;
 }
-QCheckBox:focus::indicator {
+QCheckBox::indicator:focus {
     border: 2px solid @accentPrimaryHover@;
 }
 QSlider:focus {
     background: transparent;
     border: none;
 }
-QSlider:focus::handle:horizontal {
-    border: 2px solid @accentPrimaryHover@;
+QSlider::handle:horizontal:focus {
+    border: 2px solid @text@;
 }
 QPlainTextEdit:focus, QTextEdit:focus, QTextBrowser:focus,
 QListWidget:focus, QTableWidget:focus, QTreeWidget:focus {
@@ -1993,7 +2024,7 @@ QMenu {
     background: @surface@;
     color: @text@;
     border: 1px solid @borderCard@;
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 6px;
 }
 
@@ -2022,7 +2053,7 @@ QMenu::separator {
 QGroupBox {
     color: @text@;
     border: 1px solid @borderCard@;
-    border-radius: 10px;
+    border-radius: 8px;
     margin-top: 12px;
     padding: 10px;
     font-weight: 600;
@@ -2039,7 +2070,7 @@ QGroupBox::title {
 QTabWidget::pane {
     background: @surface@;
     border: 1px solid @borderCard@;
-    border-radius: 10px;
+    border-radius: 8px;
     top: -1px;
 }
 
@@ -2074,7 +2105,7 @@ QTextEdit, QPlainTextEdit, QTextBrowser {
     background: @surface@;
     color: @text@;
     border: 1px solid @border@;
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 10px;
     selection-background-color: @accentPrimary@;
     selection-color: @primaryOnAccent@;
@@ -2094,7 +2125,7 @@ QListWidget, QTreeWidget, QTableWidget, QTableView {
     alternate-background-color: @surfaceHover@;
     color: @text@;
     border: none;
-    border-radius: 10px;
+    border-radius: 8px;
     gridline-color: @surface@;
     outline: none;
     selection-background-color: @accentPrimaryTint@;
