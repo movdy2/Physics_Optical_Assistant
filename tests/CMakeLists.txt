@@ -119,11 +119,11 @@ if(TARGET phy104_ui)
     # killed the suite before QtTest could say whether one function had stalled or the full suite
     # simply needed more time. Give the normal suite 20 minutes while capping any one function at
     # 10 minutes. Sanitizer instrumentation needs a larger budget, with a 30-minute function cap
-    # and a 40-minute suite cap.
+    # and a 60-minute suite cap; a CI sanitizer run exceeded the previous 40-minute limit.
     set(interaction_suite_timeout 1200)
     set(interaction_function_timeout 600)
     if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
-        set(interaction_suite_timeout 2400)
+        set(interaction_suite_timeout 3600)
         set(interaction_function_timeout 1800)
     endif()
     set_tests_properties(interaction_tests PROPERTIES
@@ -146,10 +146,24 @@ if(TARGET phy104_ui)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
         TIMEOUT 300)
 
+    # Pin Study Hub's first-visible responsive layout independently of later, slower interactions.
+    add_test(NAME interaction_study_hub_visibility_tests COMMAND test_interaction
+        studyHubRechecksItsChapterLayoutWheneverItBecomesVisible)
+    set_tests_properties(interaction_study_hub_visibility_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
     # Pin the shared full-height Results surface on every traditional and model experiment page.
     add_test(NAME interaction_results_surface_tests COMMAND test_interaction
         experimentResultsPanelsUseTheFullHeightSharedTemplate)
     set_tests_properties(interaction_results_surface_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    # A compact Prism calculation should immediately reveal the answer instead of leaving it in a hidden tab.
+    add_test(NAME interaction_prism_results_visibility_tests COMMAND test_interaction
+        prismCalculationOpensTheResultsTabOnCompactWindows)
+    set_tests_properties(interaction_prism_results_visibility_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
         TIMEOUT 300)
 
@@ -169,6 +183,15 @@ if(TARGET phy104_ui)
     add_test(NAME interaction_michelson_fringe_view_tests COMMAND test_interaction
         michelsonCircularFringeInsetScalesAndFollowsWavelength)
     set_tests_properties(interaction_michelson_fringe_view_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    add_test(NAME interaction_notes_workspace_tests COMMAND test_interaction
+        notesLayoutExpandsEditorAndKeepsLongNotesReadable
+        notesModesPreserveScrollAndSplitNeverClips
+        notesKeyboardOpenCloseKeepsLayoutAndAvoidsNestedDelimiters
+        notesEditableTitleSaveStatusCountsAndAllFormulas)
+    set_tests_properties(interaction_notes_workspace_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
         TIMEOUT 300)
 endif()

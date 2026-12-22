@@ -277,7 +277,11 @@ void ScientificKeyboard::handleControl(const QString& control, QPushButton* butt
     if (control == "@left" || control == "@right") {
         if (!m_target) return;
         QTextCursor c = sourceCursor();
-        c.movePosition(control == "@left" ? QTextCursor::PreviousCharacter : QTextCursor::NextCharacter);
+        if (c.hasSelection()) {
+            c.setPosition(control == "@left" ? c.selectionStart() : c.selectionEnd());
+        } else {
+            c.movePosition(control == "@left" ? QTextCursor::PreviousCharacter : QTextCursor::NextCharacter);
+        }
         m_target->setTextCursor(c);
         setFocus(Qt::OtherFocusReason);
         return;
@@ -329,6 +333,16 @@ void ScientificKeyboard::insertPending() {
 void ScientificKeyboard::keyPressEvent(QKeyEvent* e) {
     if (e->key() == Qt::Key_Escape) { emit closeRequested(); return; }
     if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) { insertPending(); return; }
+    if (e->key() == Qt::Key_Backspace) { handleControl("@back"); return; }
+    if (e->key() == Qt::Key_Left) { handleControl("@left"); return; }
+    if (e->key() == Qt::Key_Right) { handleControl("@right"); return; }
+    if (e->key() == Qt::Key_Delete && m_pending.isEmpty() && m_target) {
+        QTextCursor c = sourceCursor();
+        if (c.hasSelection()) c.removeSelectedText(); else c.deleteChar();
+        m_target->setTextCursor(c);
+        setFocus(Qt::OtherFocusReason);
+        return;
+    }
     QFrame::keyPressEvent(e);
 }
 
