@@ -6280,7 +6280,8 @@ private slots:
         bool localizedWorkspaceTitle = false;
         int localizedCaptionCount = 0;
         for (QLabel* label : workspaceLabels) {
-            if (label->objectName() != "caption") continue;
+            if (label->objectName() != "caption" && label->objectName() != "workspaceStats"
+                && label->objectName() != "workspaceSaved") continue;
             ++localizedCaptionCount;
             QVERIFY2(hasArabicText(label->text()), qPrintable("untranslated Notes status label: " + label->text()));
             if (label->text() == LanguageManager::instance().text("MARKDOWN · FORMULA JOTTER"))
