@@ -698,6 +698,20 @@ int main(int argc, char** argv) {
     const QStringList diagramFiles = QDir(":/diagrams").entryList({"*.svg"}, QDir::Files);
     check(diagramFiles.size() == 13, "all setup-diagram SVG resources are embedded");
     for (const QString& file : diagramFiles) {
+        QFile rawFile(":/diagrams/" + file);
+        check(rawFile.open(QIODevice::ReadOnly), "setup SVG opens: " + file);
+        const QByteArray rawSvg = rawFile.readAll();
+        check(!rawSvg.contains("DejaVu"), "setup SVG avoids DejaVu fallback: " + file);
+        check(rawSvg.contains("shape-rendering=\"geometricPrecision\"") && rawSvg.contains("viewBox="),
+              "setup SVG carries geometricPrecision and viewBox: " + file);
+        check(rawSvg.contains("font-family=\"Inter, sans-serif\""),
+              "setup SVG uses Inter for labels: " + file);
+        check(rawSvg.contains("font-family=\"JetBrains Mono, monospace\""),
+              "setup SVG uses JetBrains Mono for formulas: " + file);
+        const QByteArray themedSvg = SvgDiagramView::applyTheme(rawSvg);
+        check(themedSvg.contains("font-family=\"JetBrains Mono, monospace\"") &&
+              themedSvg.contains("font-family=\"Inter"),
+              "SvgDiagramView preserves Inter labels and JetBrains Mono formulas: " + file);
         SvgDiagramView view;
         check(view.load(":/diagrams/" + file), "setup SVG renders: " + file);
     }

@@ -195,4 +195,14 @@ if(TARGET phy104_ui)
     set_tests_properties(interaction_notes_workspace_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
         TIMEOUT 300)
+
+    add_test(NAME post_v6_ui_optics_regression_tests COMMAND test_interaction
+        modeTabsMaintainUniformFortyPixelHeight
+        experimentDiagramsAndChartsMaintainAspectRatioLock
+        experimentUiCarriesNoScaleOrSchematicDisclaimers
+        newtonRingsVectorRenderStaysSmoothAtOneXAndTwoXDpr
+        lightSourceSelectorSyncsWavelengthAndRendersWhiteLight)
+    set_tests_properties(post_v6_ui_optics_regression_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
 endif()

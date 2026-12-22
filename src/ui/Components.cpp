@@ -19,8 +19,10 @@
 #include "ui_UncertaintyInputs.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <QButtonGroup>
+#include <QComboBox>
 #include <QDialog>
 #include <QEvent>
 #include <QObject>
@@ -33,9 +35,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QLocale>
 #include <QTextBrowser>
+#include <QTextDocument>
+#include <QTextOption>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -328,14 +333,9 @@ QSize AspectRatioBox::sizeHint() const {
 }
 
 QSize AspectRatioBox::minimumSizeHint() const {
-    int minW = 240;
-    int minH = std::max(1, qRound(minW / m_ratio));
-    if (m_content) {
-        minW = std::max(minW, m_content->minimumWidth());
-        minH = std::max(minH, m_content->minimumHeight());
-        minW = std::max(minW, qRound(minH * m_ratio));
-        minH = std::max(minH, qRound(minW / m_ratio));
-    }
+    const int minW = std::max(220, m_content ? m_content->minimumWidth() : 220);
+    const int minH = m_content ? std::max(96, m_content->minimumHeight())
+                               : std::max(1, qRound(minW / m_ratio));
     return {minW, minH};
 }
 
@@ -1114,6 +1114,18 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
 }
 
 namespace {
+bool containsArabicScript(const QString& text) {
+    for (const QChar ch : text) {
+        const ushort code = ch.unicode();
+        if ((code >= 0x0600 && code <= 0x06FF) || (code >= 0x0750 && code <= 0x077F) ||
+            (code >= 0x08A0 && code <= 0x08FF) || (code >= 0xFB50 && code <= 0xFDFF) ||
+            (code >= 0xFE70 && code <= 0xFEFF)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// The help body is HTML, which the language walk never visits, so it is translated here. Only the
 /// text between two tags is looked up — never a tag or an attribute value — so the markup stays as
 /// written and the word-level fallback never sees a tag name. "<b>d:</b> slit separation…" splits
@@ -1128,7 +1140,10 @@ QString translatedHtml(const QString& html) {
         const QString run = html.mid(pos, textEnd - pos);
         // Only the text between tags is rewritten: a tag or an attribute may legitimately spell
         // asin( too, and rewriting it there would corrupt the markup.
-        out += run.trimmed().isEmpty() ? run : LanguageManager::inverseNotation(language.text(run));
+        if (run.trimmed().isEmpty() || containsArabicScript(run))
+            out += run;
+        else
+            out += LanguageManager::inverseNotation(language.text(run));
         if (tag < 0) break;
         const qsizetype end = html.indexOf(QLatin1Char('>'), tag);
         if (end < 0) { out += html.mid(tag); break; }
@@ -1174,8 +1189,11 @@ void showHelpDialog(QWidget* parent, const QString& title, const QString& html) 
     auto* dlg = new QDialog(parent);
     Ui::HelpDialog form;
     form.setupUi(dlg);
-    dlg->setWindowTitle(language.text(title));
+    dlg->setWindowTitle(containsArabicScript(title) ? title : language.text(title));
     form.helpContent->setOpenExternalLinks(false);
+    QTextOption textOpt = form.helpContent->document()->defaultTextOption();
+    textOpt.setTextDirection(Qt::LayoutDirectionAuto);
+    form.helpContent->document()->setDefaultTextOption(textOpt);
     form.helpContent->setHtml(translatedHtml(html));
     form.helpAcceptButton->setObjectName("primary");
     form.helpAcceptButton->setText(language.text("Got it"));
