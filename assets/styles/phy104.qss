@@ -1096,7 +1096,9 @@ QPushButton#saveSessionButton {
     border-radius: 6px;
     font-size: 12px;
     font-weight: 600;
-    min-height: 32px;
+    /* Stylesheet min-height is the content height and wins over the C++
+       setFixedHeight(36) when larger: 34px content + 2x1px border = 36px outer. */
+    min-height: 34px;
     padding: 0 14px;
 }
 
@@ -1139,7 +1141,9 @@ QToolButton#exportMenu {
     border-radius: 6px;
     font-size: 12px;
     font-weight: 700;
-    min-height: 32px;
+    /* No border, so the 36px content height is the 36px outer height that
+       matches the C++ setFixedHeight(36) (see saveSessionButton above). */
+    min-height: 36px;
     padding: 0 14px;
 }
 
