@@ -152,22 +152,16 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
         "<p><b>dₒ:</b> object distance from V₁; dᵢ is measured from H₂. The chart samples the Gaussian image equation over 1.15–8 focal lengths (the curve breaks where dₒ = f from H₁).</p>"
         "<p>Diagram focus distances are scaled in cm, but the glass outline is schematic. Wheel to zoom, drag to pan, double-click to reset.</p>"
         "<p>Presets for biconvex / biconcave / plano-convex / meniscus elements and a magnifier setup.</p>");
-    auto* thickLensHelpBar = new QHBoxLayout;
-    thickLensHelpBar->setContentsMargins(
-        0, 0,
-        0, 0);
-    thickLensHelpBar->addStretch(1);
-    thickLensHelpBar->addWidget(thickLensHelpBtn);
-    m_diagram->body()->addLayout(thickLensHelpBar);
-    m_diagram->body()->addWidget(m_canvas);
+    m_diagram->addHeaderWidget(thickLensHelpBtn);
+    m_diagram->body()->addWidget(new AspectRatioBox(m_canvas, 16.0 / 9.0), 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Image distance vs object distance", "");
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
-    m_chartPanel->body()->addWidget(m_chart);
-    cols.center->addWidget(m_diagram, 3);
-    cols.center->addWidget(m_chartPanel, 2);
+    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    cols.center->addWidget(m_diagram, 27);
+    cols.center->addWidget(m_chartPanel, 16);
 
     m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg1 = new RegisterView;

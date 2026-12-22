@@ -1653,14 +1653,16 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         ray(p, QPointF(x0 + 20, filmBot), QPointF(x0 + 6, filmTop), t.dim, 1.1, -1, Qt::DashLine);   // weak internal bounce
         text(p, QPointF(x0 + 24, filmBot - 8), "higher-order bounces neglected", t.dim, 8);
     } else {
-        ray(p, QPointF(x0, filmTop), QPointF(x0 + dx, a.top() + 54 + dy), beam, 1.6);                // R1: reflected at top
-        text(p, QPointF(a.right() - 12, a.top() + 54 + dy),
-             QString("R1 · ") + (topRev ? "reversal" : "no reversal"), beam, 10, Qt::AlignRight);
+        const QPointF r1End(x0 + dx, a.top() + 54 + dy);
+        ray(p, QPointF(x0, filmTop), r1End, beam, 1.6);                                                // R1: reflected at top
+        text(p, r1End + QPointF(8, 3),
+             QString("R₁ · ") + (topRev ? "reversal" : "no reversal"), beam, 9);
         ray(p, QPointF(x0, filmTop), QPointF(x0 + 14, filmBot), beam, 1.3);
         ray(p, QPointF(x0 + 14, filmBot), QPointF(x0 + 28, filmTop), beam, 1.3);
-        ray(p, QPointF(x0 + 28, filmTop), QPointF(x0 + dx + 28, a.top() + 92 + dy), beam, 1.6);        // R2
-        text(p, QPointF(a.right() - 12, a.top() + 92 + dy),
-             QString("R2 · ") + (botRev ? "reversal" : "no reversal"), beam, 10, Qt::AlignRight);
+        const QPointF r2End(x0 + dx + 28, a.top() + 92 + dy);
+        ray(p, QPointF(x0 + 28, filmTop), r2End, beam, 1.6);                                           // R2
+        text(p, r2End + QPointF(8, 3),
+             QString("R₂ · ") + (botRev ? "reversal" : "no reversal"), beam, 9);
     }
     p.setPen(QPen(t.text, 1)); p.drawLine(QPointF(right - 24, filmTop), QPointF(right - 24, filmBot));
     text(p, QPointF(right - 30, filmTop + thick / 2), QString("t = ") + num(m_in.thicknessNm) + " nm", t.text, 10, Qt::AlignRight);
@@ -1682,39 +1684,49 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
                                 QString(" ") + num(d * 1e6, 4) + " µm", t.amber, 10);
     if (m_in.orderList)                                                        // second tab: every peak is the subject
         text(p, QPointF(a.right() - 14, a.top() + 18), QString(" ") + num(d / lam, 4), t.amber, 10, Qt::AlignRight);
-    const QPointF g(a.left() + a.width() * 0.30, a.top() + a.height() * 0.40);
-    const double sx = a.right() - 60, len = sx - g.x();
+    const QPointF g(a.left() + a.width() * 0.28, a.top() + a.height() * 0.36);
+    const double by = a.bottom() - 62, bw = a.width() - 120, bx = a.left() + 60;
+    const double maxHalfV = std::max(38.0, std::min(g.y() - (a.top() + 34.0), (by - 40.0) - g.y()));
+    const double sx = a.right() - 72, len = sx - g.x();
     const QColor light = spectralInk(m_in.lambdaNm);
-    for (int k = -1; k <= 1; ++k) ray(p, QPointF(a.left() + 24, g.y() + k * 20), QPointF(g.x() - 6, g.y() + k * 20), light, 1.4, -1);
-    p.setPen(QPen(t.dim, 5, Qt::DotLine)); p.drawLine(QPointF(g.x(), g.y() - 70), QPointF(g.x(), g.y() + 70));
-    p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, g.y() - 100), QPointF(sx, g.y() + 100));
+    for (int k = -1; k <= 1; ++k) ray(p, QPointF(a.left() + 24, g.y() + k * 18), QPointF(g.x() - 6, g.y() + k * 18), light, 1.4, -1);
+    p.setPen(QPen(t.dim, 5, Qt::DotLine)); p.drawLine(QPointF(g.x(), g.y() - maxHalfV), QPointF(g.x(), g.y() + maxHalfV));
+    p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, g.y() - maxHalfV), QPointF(sx, g.y() + maxHalfV));
     const auto orders = WaveExperiments::allowedGratingOrders(m_in.linesPerCm, m_in.lambdaNm, m_in.incidenceDeg);
     const int mSel = static_cast<int>(std::lround(m_in.order));
     const double sSel = mSel * lam / d - std::sin(m_in.incidenceDeg * std::numbers::pi / 180);
     const bool selPropagates = std::fabs(sSel) <= 1.0;
     const double thSel = selPropagates ? std::asin(std::clamp(sSel, -1.0, 1.0)) : 0.0;
+    auto orderRayEnd = [&](double th2) {
+        double rLen = len * 0.92;
+        const double sinT = std::fabs(std::sin(th2));
+        const double cosT = std::max(0.15, std::cos(th2));
+        if (cosT > 0.0) rLen = std::min(rLen, (len - 4.0) / cosT);
+        if (sinT > 1e-4) rLen = std::min(rLen, maxHalfV / sinT);
+        return QPointF(g.x() + rLen * std::cos(th2), g.y() - rLen * std::sin(th2));
+    };
     for (int m : orders) {
         const double s = m * lam / d - std::sin(m_in.incidenceDeg * std::numbers::pi / 180);
         const double th2 = std::asin(std::clamp(s, -1.0, 1.0));
-        const QPointF end(g.x() + len * std::cos(th2) * 0.92, g.y() - len * std::sin(th2) * 0.92);
+        const QPointF end = orderRayEnd(th2);
         const bool selected = m == mSel || m_in.orderList;
         // The selected order is the one the register reports, so it is called out in amber; the rest are light.
         p.setPen(QPen(selected ? t.amber : light, selected ? 2.2 : 1.3));
         p.drawLine(g, end);
-        text(p, end + QPointF(6, 0), (m > 0 ? "+" : "") + QString::number(m), selected ? t.amber : t.muted, 10);
+        text(p, end + QPointF(6, 3), (m > 0 ? "+" : "") + QString::number(m), selected ? t.amber : t.muted, 9);
     }
     // Ray angle visualizer: incidence angle and selected diffracted order angle
-    text(p, QPointF(a.left() + 24, g.y() - 80), QString(" ") + num(m_in.incidenceDeg, 1) + "°", t.muted, 10);
+    text(p, QPointF(a.left() + 24, g.y() - maxHalfV - 6), QString("θᵢ = ") + num(m_in.incidenceDeg, 1) + "°", t.muted, 9);
     if (selPropagates) {
-        text(p, QPointF(g.x() + len * std::cos(thSel) * 0.92 + 10, g.y() - len * std::sin(thSel) * 0.92 - 14),
-             QString(" ") + num(thSel * 180 / std::numbers::pi, 2) + "°", t.amber, 10);
+        const QPointF selEnd = orderRayEnd(thSel);
+        text(p, QPointF(std::min(a.right() - 12.0, selEnd.x() + 26.0), std::max(a.top() + 30.0, selEnd.y() - 8.0)),
+             QString("θₘ = ") + num(thSel * 180 / std::numbers::pi, 2) + "°", t.amber, 9, Qt::AlignRight);
     } else {
-        text(p, QPointF(g.x() + 40, g.y() - 50), "θₘ: no real angle", t.muted, 9);
+        text(p, QPointF(g.x() + 40, g.y() - 40), "θₘ: no real angle", t.muted, 9);
     }
-    text(p, QPointF(a.center().x(), g.y() + 108), "Ray fan schematic", t.muted, 10, Qt::AlignHCenter);
+    text(p, QPointF(a.center().x(), g.y() + maxHalfV + 14), "Ray fan schematic", t.muted, 9, Qt::AlignHCenter);
     // angular screen: one sharp bar per allowed order
-    const double by = a.bottom() - 70, bw = a.width() - 120, bx = a.left() + 60;
-    text(p, QPointF(14, by - 26), "ANGULAR SCREEN · SHARP ALLOWED ORDERS", t.amber, 10);
+    text(p, QPointF(14, by - 22), "ANGULAR SCREEN · SHARP ALLOWED ORDERS", t.amber, 10);
     p.setPen(Qt::NoPen); p.setBrush(t.bg); p.drawRect(QRectF(bx, by - 14, bw, 30));
     for (int m : orders) {
         const double th2 = std::asin(std::clamp(m * lam / d - std::sin(m_in.incidenceDeg * std::numbers::pi / 180), -1.0, 1.0)) * 180 / std::numbers::pi;
@@ -1754,7 +1766,9 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setPen(QPen(t.text, 1.5, Qt::DashLine)); p.drawLine(QPointF(g.x(), a.top() + 40), QPointF(g.x(), g.y() - gap / 2)); p.drawLine(QPointF(g.x(), g.y() + gap / 2), QPointF(g.x(), a.bottom() - 40));
     p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, a.top() + 40), QPointF(sx, a.bottom() - 40));
     text(p, QPointF(sx - 6, a.top() + 34), QString("screen · L = ") + num(m_in.screenM, 2) + " m", t.sage, 9, Qt::AlignRight);
-    const double yEdge = std::min((a.height() - 90) / 2.0, (sx - g.x()) * std::tan(geometryTheta));
+    const double span = std::min(0.49 * std::numbers::pi, std::max(0.004, 3.2 * theta));
+    const double halfProfileH = std::max(24.0, (a.height() - 100.0) / 2.0);
+    const double yEdge = halfProfileH * std::clamp(geometryTheta / span, 0.08, 1.0);
     QColor lobe = spectralFill(m_in.lambdaNm); lobe.setAlpha(35);
     p.setPen(Qt::NoPen); p.setBrush(lobe);
     p.drawPolygon(QPolygonF({g, QPointF(sx, g.y() - yEdge), QPointF(sx, g.y() + yEdge)}));
@@ -1762,16 +1776,15 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.drawLine(g, QPointF(sx, g.y() - yEdge)); p.drawLine(g, QPointF(sx, g.y() + yEdge));
     p.setPen(QPen(t.dim, 1, Qt::DashLine));
     p.drawLine(QPointF(g.x(), g.y()), QPointF(sx, g.y()));
-    text(p, QPointF(g.x() + 6, g.y() + 5), "θ = 0", t.dim, 9);
-    const double minimumLabelOffset = std::max(yEdge, 11.0);
-    const double minimumLabelTop = std::clamp(g.y() - minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
-    const double minimumLabelBottom = std::clamp(g.y() + minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
-    text(p, QPointF(a.right() - 6, minimumLabelTop), "−1st min", t.muted, 9, Qt::AlignRight);
-    text(p, QPointF(a.right() - 6, minimumLabelBottom), "+1st min", t.muted, 9, Qt::AlignRight);
+    text(p, QPointF(g.x() + 6, g.y() - 5), "θ = 0", t.dim, 9);
+    const double minimumLabelOffset = std::max(yEdge, 14.0);
+    const double minimumLabelTop = std::clamp(g.y() - minimumLabelOffset, a.top() + 50.0, a.bottom() - 50.0);
+    const double minimumLabelBottom = std::clamp(g.y() + minimumLabelOffset, a.top() + 50.0, a.bottom() - 50.0);
+    text(p, QPointF(a.right() - 8, minimumLabelTop), "−1st min", t.muted, 9, Qt::AlignRight);
+    text(p, QPointF(a.right() - 8, minimumLabelBottom), "+1st min", t.muted, 9, Qt::AlignRight);
     // Intensity profile to the right of the screen. On the Envelope tab this
     // becomes the true two-slit pattern multiplied by the single-slit sinc² envelope.
     QPolygonF profile, envelopeProfile;
-    const double span = std::min(0.49 * std::numbers::pi, std::max(0.2, 4.2 * theta));
     for (int k = -200; k <= 200; ++k) {
         const double fraction = k / 200.0;
         const double ang = span * fraction;
@@ -1780,7 +1793,7 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         const double intensity = m_in.envelope && !m_in.envelopeOnly
             ? WE::doubleSlitEnvelopeIntensity(ang / kDeg, m_in.widthMm, m_in.separationMm, m_in.lambdaNm)
             : envelope;
-        const double y = g.y() - (a.height() - 100) / 2 * fraction;
+        const double y = g.y() - halfProfileH * fraction;
         if (m_in.envelope && !m_in.envelopeOnly)
             envelopeProfile << QPointF(sx + 8 + envelope * 70, y);
         profile << QPointF(sx + 8 + intensity * 70, y);
@@ -1941,8 +1954,10 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setBrush(t.sage);  p.drawEllipse(pM + QPointF(-std::sin(mid) * 34, -std::cos(mid) * 34), 3.5, 3.5);
     p.setBrush(t.amber); p.drawEllipse(p2 + QPointF(-std::sin(ang) * 34, -std::cos(ang) * 34), 3.5, 3.5);
     text(p, QPointF(a.left() + 14, cy - 22), QString("Iin = ") + num(m_in.incidentIntensity, 4) + " W/m²", t.muted, 9);
-    text(p, QPointF(p1.x() + 30, cy - 52), QString("I₁ = ") + num(i1, 4) + " W/m²" + (m_in.unpolarized ? " (½ Iin)" : ""), t.muted, 9);
-    text(p, QPointF(pM.x() + 30, cy - 52), QString("I₂ = ") + num(i2Disp, 4) + " W/m²", t.muted, 9);
+    text(p, QPointF((p1.x() + pM.x()) / 2.0, cy - 46), QString("I₁ = ") + num(i1, 4) + " W/m²", t.muted, 9, Qt::AlignHCenter);
+    if (m_in.unpolarized)
+        text(p, QPointF((p1.x() + pM.x()) / 2.0, cy - 32), "(½ Iin)", t.dim, 8, Qt::AlignHCenter);
+    text(p, QPointF((pM.x() + p2.x()) / 2.0, cy - 46), QString("I₂ = ") + num(i2Disp, 4) + " W/m²", t.muted, 9, Qt::AlignHCenter);
     if (m_in.unpolarized) {
         // star / mixed arrows showing multiple polarization directions before P1
         p.setPen(QPen(t.muted, 1.2));

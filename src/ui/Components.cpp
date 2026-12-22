@@ -43,7 +43,9 @@
 #include <QDebug>
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSizePolicy>
 #include <QStyle>
 #include <QStringList>
@@ -238,11 +240,19 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
         field->setProperty("accessibleNameSourceKey", accessibleKey);
     }
     field->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    if (auto* combo = qobject_cast<QComboBox*>(field)) {
+        combo->setFixedHeight(ThemeManager::scaled(40));
+        QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, combo,
+                         [combo] { combo->setFixedHeight(ThemeManager::scaled(40)); });
+    }
 
     auto* w = new QWidget;
     Ui::LabeledControl form;
     form.setupUi(w);
-    form.labeledControlLayout->setSpacing(ThemeManager::space(UiSpace::LabelGap));
+    form.labeledControlLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, w, [layout = form.labeledControlLayout] {
+        layout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    });
     w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     cap->setObjectName("fieldLabel");
     cap->setMinimumWidth(0);
@@ -301,6 +311,51 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
         });
     }
     return w;
+}
+
+// ---------------------------------------------------------------------------- AspectRatioBox
+AspectRatioBox::AspectRatioBox(QWidget* content, double widthOverHeight, QWidget* parent)
+    : QWidget(parent), m_content(content), m_ratio(std::max(0.1, widthOverHeight)) {
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setAttribute(Qt::WA_OpaquePaintEvent);
+    if (m_content) {
+        m_content->setParent(this);
+        m_content->setMinimumSize(1, 1);
+    }
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
+}
+
+QSize AspectRatioBox::sizeHint() const {
+    const int w = 640;
+    return {w, std::max(1, qRound(w / m_ratio))};
+}
+
+QSize AspectRatioBox::minimumSizeHint() const {
+    const int w = 240;
+    return {w, std::max(1, qRound(w / m_ratio))};
+}
+
+void AspectRatioBox::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    layoutContent();
+}
+
+void AspectRatioBox::paintEvent(QPaintEvent*) {
+    QPainter painter(this);
+    painter.fillRect(rect(), ThemeManager::instance().theme().canvas);
+}
+
+void AspectRatioBox::layoutContent() {
+    if (!m_content) return;
+    const int availW = std::max(1, width());
+    const int availH = std::max(1, height());
+    int cw = availW;
+    int ch = std::max(1, qRound(cw / m_ratio));
+    if (ch > availH) {
+        ch = availH;
+        cw = std::max(1, qRound(ch * m_ratio));
+    }
+    m_content->setGeometry((availW - cw) / 2, (availH - ch) / 2, cw, ch);
 }
 
 // ---------------------------------------------------------------------------- Panel
@@ -365,6 +420,9 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     form.setupUi(this);
     m_shell = form.inputShell;
     m_shell->setObjectName("inputShell");
+    m_shell->setFixedHeight(ThemeManager::scaled(40));
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            [this] { m_shell->setFixedHeight(ThemeManager::scaled(40)); });
     m_edit = form.numberEdit;
     m_edit->setMinimumWidth(100);
     m_unit = form.unitLabel;
@@ -648,10 +706,15 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
     Ui::ModeTabs form;
     form.setupUi(this);
     auto* l = form.tabsLayout;
-    l->setContentsMargins(
-        ThemeManager::space(UiSpace::Micro), ThemeManager::space(UiSpace::Micro),
-        ThemeManager::space(UiSpace::Micro), ThemeManager::space(UiSpace::Micro));
-    l->setSpacing(ThemeManager::space(UiSpace::Micro));
+    const auto applyTabMetrics = [this, l] {
+        const int inset = ThemeManager::scaled(4);
+        l->setContentsMargins(inset, inset, inset, inset);
+        l->setSpacing(ThemeManager::space(UiSpace::Micro));
+        setFixedHeight(ThemeManager::scaled(40));
+        const int btnH = std::max(24, ThemeManager::scaled(40) - 2 * inset);
+        for (QAbstractButton* btn : m_group->buttons())
+            btn->setFixedHeight(btnH);
+    };
     int id = 0;
     for (const QString& label : labels) {
         auto* b = new QPushButton(QString(label).replace("&", "&&"), this);
@@ -659,12 +722,14 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
         b->setCheckable(true);
         b->setCursor(Qt::PointingHandCursor);
         b->setMinimumWidth(0);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         b->setToolTip(label);
         b->setAccessibleName(label);
         m_group->addButton(b, id++);
         l->addWidget(b, 1);
     }
+    applyTabMetrics();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, applyTabMetrics);
     m_group->setExclusive(true);
     if (m_group->button(0)) m_group->button(0)->setChecked(true);
     repolishStyle(this);
@@ -902,10 +967,11 @@ void RegisterView::setRegister(const LcdRegister& reg) {
     const bool hasDetails = !reg.lines.empty() || !reg.extraLines.empty() ||
                             (!reg.footer.empty() && reg.footer != defaultFooter);
     if (!hasDetails) m_detailsExpanded = false;
-    m_detailsToggle->setVisible(hasDetails);
+    const bool inlineWithoutHeadline = !hasValue && hasDetails;
+    m_detailsToggle->setVisible(hasDetails && !inlineWithoutHeadline);
     m_detailsToggle->setChecked(m_detailsExpanded);
     m_detailsToggle->setArrowType(m_detailsExpanded ? Qt::DownArrow : Qt::RightArrow);
-    m_detailsBody->setVisible(hasDetails && m_detailsExpanded);
+    m_detailsBody->setVisible(inlineWithoutHeadline || (hasDetails && m_detailsExpanded));
     updateTextAlignment();
 }
 
