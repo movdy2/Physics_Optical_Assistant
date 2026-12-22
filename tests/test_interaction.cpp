@@ -2514,6 +2514,34 @@ private slots:
             QRect(lastUncertainty->mapTo(scroll->viewport(), QPoint(0, 0)), lastUncertainty->size())));
     }
 
+    void prismCalculationOpensTheResultsTabOnCompactWindows() {
+        const QSize originalSize = win().size();
+        win().resize(QSize(1080, 720));
+        goTo(m_app->prisms);
+        auto* responsiveTabs = m_app->prisms->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        QVERIFY(responsiveTabs);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()), 1500);
+        QCOMPARE(responsiveTabs->count(), 3);
+        responsiveTabs->setCurrentIndex(0);                       // Controls
+        click(findControl(m_app->prisms, QStringLiteral("resetParameters")));
+        QApplication::processEvents();
+
+        Panel* results = nullptr;
+        for (Panel* panel : m_app->prisms->findChildren<Panel*>())
+            if (panel->property("experimentResultsPanel").toBool()) results = panel;
+        QVERIFY(results);
+        QVERIFY(!results->isVisibleTo(&win()));
+        click(findControl(m_app->prisms, QStringLiteral("calculate")));
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->currentIndex() == 2, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(results->isVisibleTo(&win()), 1500);
+        const QString result = bigValue(m_app->prisms);
+        QVERIFY2(!result.trimmed().isEmpty(), "the prism calculation completed without showing its result");
+        QVERIFY2(result.endsWith(QChar(0x00b0)), qPrintable(QStringLiteral("unexpected prism result: ") + result));
+
+        win().resize(originalSize);
+        QApplication::processEvents();
+    }
+
     void prismDispersionShowsSevenWavelengthDependentColours() {
         goTo(m_app->prisms);
         click(findControl(m_app->prisms, "resetParameters"));
@@ -5874,6 +5902,25 @@ private slots:
         m_app->studyHub->selectSection(3);                                  // removed global Constants tab is ignored
         QCOMPARE(m_app->studyHub->currentSection(), 2);
         m_app->studyHub->selectSection(0);
+    }
+
+    void studyHubRechecksItsChapterLayoutWheneverItBecomesVisible() {
+        const QSize originalSize = win().size();
+        win().resize(QSize(1920, 1000));
+        goTo(m_app->studyHub);
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
+        QVERIFY(chaptersLayout);
+        QTRY_COMPARE_WITH_TIMEOUT(chaptersLayout->direction(), QBoxLayout::LeftToRight, 1500);
+
+        // Simulate a compact direction cached by the hidden-page startup geometry. Returning to
+        // Study Hub at the same window size must refresh the layout without requiring a resize.
+        go(0);
+        chaptersLayout->setDirection(QBoxLayout::TopToBottom);
+        goTo(m_app->studyHub);
+        QTRY_COMPARE_WITH_TIMEOUT(chaptersLayout->direction(), QBoxLayout::LeftToRight, 1500);
+
+        win().resize(originalSize);
+        QApplication::processEvents();
     }
 
     void studyHubResponsiveLayoutsKeepTabsAndContentWithinTheViewport() {
