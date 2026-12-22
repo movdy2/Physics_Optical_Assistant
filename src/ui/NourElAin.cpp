@@ -23,38 +23,41 @@ BundledTheme makePalette(const char* id, const char* label, int order, bool dark
 } // namespace
 
 const QList<BundledTheme>& palettes() {
-    // These are deliberately code-defined rather than inserted into the public, database-backed theme
-    // catalog. Equation Lab reveals them; the normal 16-theme menu stays unchanged until then.
+    // Inspired by the Amr Diab "Nour El Ain" (نور العين) album cover palette:
+    //   Ocean Blue (#3B74C4), Deep Navy (#16366B), Warm Olive / Khaki (#A4986B),
+    //   Sand Beige (#DCD3C6), Soft Lavender / Mauve (#E2DCEB), Crisp White (#F4F5F7).
+    // Deliberately code-defined rather than inserted into the public database-backed theme catalog;
+    // Equation Lab reveals them while keeping the standard 16-theme menu unchanged until unlocked.
     static const QList<BundledTheme> themes{
         makePalette("nour-el-ain-light", "Light", 16, false, {
-            {"bg", "#F2EEE7"}, {"bgPage", "#F7F4EE"}, {"sidebar", "#E7DED1"}, {"titleBar", "#ECE4D8"},
-            {"card", "#FBF9F5"}, {"cardHover", "#F4EEE5"}, {"input", "#FFFDF9"}, {"canvas", "#F7F4EE"},
-            {"grid", "#D7D0C4"}, {"border", "#C8BCAA"}, {"borderCard", "#BEB29F"},
-            {"surface", "#EEE8DE"}, {"surfaceHover", "#E3DBCE"}, {"headerButtonBorder", "#B6AA96"},
-            {"placeholder", "#72695E"}, {"okDot", "#2B7A58"}, {"badDot", "#A13B45"},
-            {"text", "#283B4A"}, {"muted", "#455B6B"}, {"dim", "#5E6F7C"},
-            {"accentPrimary", "#2F7198"}, {"accentPrimaryHover", "#286486"}, {"accentPrimaryPressed", "#20516E"},
-            {"accentPrimaryTint", "#242F7198"}, {"accentAmber", "#84612A"}, {"accentAmberHover", "#76531F"},
-            {"accentAmberPressed", "#624319"}, {"accentAmberTint", "#2484612A"},
-            {"accentTeal", "#246D68"}, {"accentTealHover", "#1D5954"},
-            {"lime", "#2A7754"}, {"error", "#A13B45"}, {"errorBg", "#14A13B45"},
-            {"yellow", "#8A611E"}, {"green", "#2A7754"}, {"red", "#9F3A44"}, {"orange", "#B45A2A"},
-            {"blue", "#2F7198"}, {"aqua", "#2E6F83"}, {"amber", "#9A6E31"}, {"sage", "#547453"},
+            {"bg", "#F4F5F7"}, {"bgPage", "#FAFBFD"}, {"sidebar", "#DCD3C6"}, {"titleBar", "#E2DCEB"},
+            {"card", "#FFFFFF"}, {"cardHover", "#EFEBF5"}, {"input", "#FFFFFF"}, {"canvas", "#F4F5F7"},
+            {"grid", "#C2B8AA"}, {"border", "#B2A796"}, {"borderCard", "#A4986B"},
+            {"surface", "#E2DCEB"}, {"surfaceHover", "#D5CDE2"}, {"headerButtonBorder", "#A4986B"},
+            {"placeholder", "#516485"}, {"okDot", "#247452"}, {"badDot", "#A63446"},
+            {"text", "#16366B"}, {"muted", "#2D4C80"}, {"dim", "#4B638C"},
+            {"accentPrimary", "#3B74C4"}, {"accentPrimaryHover", "#2E62AE"}, {"accentPrimaryPressed", "#224D8E"},
+            {"accentPrimaryTint", "#243B74C4"}, {"accentAmber", "#7D7144"}, {"accentAmberHover", "#6B6037"},
+            {"accentAmberPressed", "#574D2B"}, {"accentAmberTint", "#24A4986B"},
+            {"accentTeal", "#286D82"}, {"accentTealHover", "#1F586A"},
+            {"lime", "#287554"}, {"error", "#A63446"}, {"errorBg", "#14A63446"},
+            {"yellow", "#846A23"}, {"green", "#287554"}, {"red", "#A63446"}, {"orange", "#B55828"},
+            {"blue", "#3B74C4"}, {"aqua", "#276E8A"}, {"amber", "#A4986B"}, {"sage", "#786E49"},
         }),
         makePalette("nour-el-ain-dark-ocean", "Dark Ocean", 17, true, {
-            {"bg", "#102737"}, {"bgPage", "#0D2230"}, {"sidebar", "#122D3F"}, {"titleBar", "#18384B"},
-            {"card", "#18374A"}, {"cardHover", "#1D4257"}, {"input", "#102B3C"}, {"canvas", "#0F293A"},
-            {"grid", "#29485A"}, {"border", "#294B5F"}, {"borderCard", "#35596D"},
-            {"surface", "#21485E"}, {"surfaceHover", "#2A566D"}, {"headerButtonBorder", "#40667A"},
-            {"placeholder", "#A4B8C4"}, {"okDot", "#8BC5A5"}, {"badDot", "#F08A8A"},
-            {"text", "#E6EDF1"}, {"muted", "#C0D1DA"}, {"dim", "#9BB3C2"},
-            {"accentPrimary", "#7CBFE2"}, {"accentPrimaryHover", "#91CBE8"}, {"accentPrimaryPressed", "#67A6C8"},
-            {"accentPrimaryTint", "#247CBFE2"}, {"accentAmber", "#D6AA6F"}, {"accentAmberHover", "#E6BC80"},
-            {"accentAmberPressed", "#BD9058"}, {"accentAmberTint", "#24D6AA6F"},
-            {"accentTeal", "#67B7B1"}, {"accentTealHover", "#4F9F9A"},
-            {"lime", "#8BC5A5"}, {"error", "#F08A8A"}, {"errorBg", "#14F08A8A"},
-            {"yellow", "#E4C27A"}, {"green", "#8BC5A5"}, {"red", "#F08A8A"}, {"orange", "#EBA07C"},
-            {"blue", "#7CBFE2"}, {"aqua", "#75C6D3"}, {"amber", "#D6AA6F"}, {"sage", "#8DAD83"},
+            {"bg", "#16366B"}, {"bgPage", "#102952"}, {"sidebar", "#132F5E"}, {"titleBar", "#1B3F7A"},
+            {"card", "#1B3E78"}, {"cardHover", "#234B8E"}, {"input", "#122C57"}, {"canvas", "#122D59"},
+            {"grid", "#335795"}, {"border", "#3B62A3"}, {"borderCard", "#A4986B"},
+            {"surface", "#22498A"}, {"surfaceHover", "#2B569E"}, {"headerButtonBorder", "#6184C2"},
+            {"placeholder", "#DCD3C6"}, {"okDot", "#7FD4A8"}, {"badDot", "#F5939C"},
+            {"text", "#F4F5F7"}, {"muted", "#E2DCEB"}, {"dim", "#B8C5E0"},
+            {"accentPrimary", "#7EB2F2"}, {"accentPrimaryHover", "#96C2F7"}, {"accentPrimaryPressed", "#6EA4E7"},
+            {"accentPrimaryTint", "#247EB2F2"}, {"accentAmber", "#D1C494"}, {"accentAmberHover", "#DFD4AA"},
+            {"accentAmberPressed", "#A4986B"}, {"accentAmberTint", "#24A4986B"},
+            {"accentTeal", "#6EC5D8"}, {"accentTealHover", "#3B74C4"},
+            {"lime", "#7FD4A8"}, {"error", "#F5939C"}, {"errorBg", "#14F5939C"},
+            {"yellow", "#E3C978"}, {"green", "#7FD4A8"}, {"red", "#F5939C"}, {"orange", "#F0A67D"},
+            {"blue", "#7EB2F2"}, {"aqua", "#79CEE4"}, {"amber", "#C8BB8B"}, {"sage", "#B5AA7E"},
         }),
     };
     return themes;
@@ -68,7 +71,8 @@ const BundledTheme* find(const QString& id) {
 
 bool isUnlockAlias(const QString& text) {
     const QString alias = text.trimmed().toCaseFolded();
-    return alias == QStringLiteral("nour") || alias == QStringLiteral("nourelain");
+    return alias == QStringLiteral("nour") || alias == QStringLiteral("nourelain") ||
+           alias == QString::fromUtf8("نور العين") || alias == QString::fromUtf8("نورالعين");
 }
 
 } // namespace phy104::NourElAin

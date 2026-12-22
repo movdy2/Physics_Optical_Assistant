@@ -6,243 +6,922 @@
 #include <cctype>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
 namespace phy104::EquationText {
 namespace {
 
-const std::set<std::string> kFunctions = {"sin", "cos", "tan", "sec", "csc", "cot", "asin", "acos", "atan", "sqrt", "abs", "ln", "log",
-                                           "sinh", "cosh", "tanh", "exp", "floor", "ceil", "round", "sgn"};
-const std::set<std::string> kGreek = {"alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "pi", "phi", "rho",
-                                       "sigma", "tau", "omega", "nu", "eta", "kappa", "psi", "zeta", "xi", "chi", "Delta", "Omega", "Sigma", "Phi", "Theta", "Lambda", "Gamma", "Xi", "Psi", "Pi"};
+const std::set<std::string> kFunctions = {
+    "sin", "cos", "tan", "sec", "csc", "cot", "asin", "acos", "atan",
+    "sqrt", "abs", "ln", "log", "sinh", "cosh", "tanh", "exp",
+    "floor", "ceil", "round", "sgn"
+};
+
+const std::set<std::string> kGreek = {
+    "alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "pi", "phi", "rho",
+    "sigma", "tau", "omega", "nu", "eta", "kappa", "psi", "zeta", "xi", "chi",
+    "Delta", "Omega", "Sigma", "Phi", "Theta", "Lambda", "Gamma", "Xi", "Psi", "Pi",
+    "Alpha", "Beta", "Epsilon", "Zeta", "Eta", "Iota", "Kappa", "Mu", "Nu",
+    "Omicron", "Rho", "Tau", "Upsilon", "Chi", "iota", "omicron", "upsilon",
+    "varepsilon", "vartheta", "varpi", "varrho", "varsigma", "varphi"
+};
 
 bool isAlpha(char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0; }
 bool isDigit(char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; }
+bool isAlnum(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0; }
+
+struct Utf8Greek {
+    const char* bytes;
+    const char* name;
+};
+
+// Covers all lowercase/uppercase Greek symbols (including the 20 shifted uppercase Greek keys on
+// ScientificKeyboard and micro sign U+00B5).
+constexpr Utf8Greek kUtf8Greek[] = {
+    {"\xCE\x91", "Alpha"},   {"\xCE\x92", "Beta"},    {"\xCE\x93", "Gamma"},   {"\xCE\x94", "Delta"},
+    {"\xCE\x95", "Epsilon"}, {"\xCE\x96", "Zeta"},    {"\xCE\x97", "Eta"},     {"\xCE\x98", "Theta"},
+    {"\xCE\x99", "Iota"},    {"\xCE\x9A", "Kappa"},   {"\xCE\x9B", "Lambda"},  {"\xCE\x9C", "Mu"},
+    {"\xCE\x9D", "Nu"},      {"\xCE\x9E", "Xi"},      {"\xCE\x9F", "Omicron"}, {"\xCE\xA0", "Pi"},
+    {"\xCE\xA1", "Rho"},     {"\xCE\xA3", "Sigma"},   {"\xCE\xA4", "Tau"},     {"\xCE\xA5", "Upsilon"},
+    {"\xCE\xA6", "Phi"},     {"\xCE\xA7", "Chi"},     {"\xCE\xA8", "Psi"},     {"\xCE\xA9", "Omega"},
+    {"\xCE\xB1", "alpha"},   {"\xCE\xB2", "beta"},    {"\xCE\xB3", "gamma"},   {"\xCE\xB4", "delta"},
+    {"\xCE\xB5", "epsilon"}, {"\xCE\xB6", "zeta"},    {"\xCE\xB7", "eta"},     {"\xCE\xB8", "theta"},
+    {"\xCE\xB9", "iota"},    {"\xCE\xBA", "kappa"},   {"\xCE\xBB", "lambda"},  {"\xCE\xBC", "mu"},
+    {"\xC2\xB5", "mu"},      {"\xCE\xBD", "nu"},      {"\xCE\xBE", "xi"},      {"\xCE\xBF", "omicron"},
+    {"\xCF\x80", "pi"},      {"\xCF\x81", "rho"},     {"\xCF\x82", "sigma"},   {"\xCF\x83", "sigma"},
+    {"\xCF\x84", "tau"},     {"\xCF\x85", "upsilon"}, {"\xCF\x86", "phi"},     {"\xCF\x87", "chi"},
+    {"\xCF\x88", "psi"},     {"\xCF\x89", "omega"},   {"\xCF\x91", "theta"},   {"\xCF\x95", "phi"},
+    {"\xCF\xB5", "epsilon"}, {"\xE2\x88\x86", "Delta"}
+};
+
+const char* matchUtf8Greek(const std::string& s, std::size_t pos, std::size_t* len) {
+    for (const auto& entry : kUtf8Greek) {
+        const std::size_t n = std::char_traits<char>::length(entry.bytes);
+        if (s.compare(pos, n, entry.bytes) == 0) {
+            if (len) *len = n;
+            return entry.name;
+        }
+    }
+    return nullptr;
+}
+
+std::string sliceUtf8Char(const std::string& s, std::size_t pos) {
+    if (pos >= s.size()) return {};
+    const auto lead = static_cast<unsigned char>(s[pos]);
+    std::size_t len = 1;
+    if ((lead & 0xE0U) == 0xC0U) len = 2;
+    else if ((lead & 0xF0U) == 0xE0U) len = 3;
+    else if ((lead & 0xF8U) == 0xF0U) len = 4;
+    return s.substr(pos, std::min(len, s.size() - pos));
+}
 
 // =============================================================================== LaTeX -> expression
-// The converter produces a list of items; adjacent operands are joined with an implicit '*'.
-struct Item { std::string text; bool operandEnd = false; bool operandStart = false; };
-
 class FromLatex {
 public:
-    explicit FromLatex(const std::string& s, int depth = 0, std::size_t sourceBase = 0,
-                       std::vector<std::size_t> sourceOffsets = {})
-        : m_s(s), m_depth(depth), m_sourceBase(sourceBase), m_sourceOffsets(std::move(sourceOffsets)) {}
+    explicit FromLatex(const std::string& s) : m_s(s) {}
 
     std::string run() {
-        const std::string out = sequence(false);
-        if (m_i < m_s.size()) fail("Unexpected '}' in the LaTeX");
-        return out;
+        std::string lhs = parseExpr(Stop::TopLhs);
+        skipIgnorable();
+        std::size_t eqLen = 0;
+        if (matchEquality(&eqLen)) {
+            m_i += eqLen;
+            std::string rhs = parseExpr(Stop::TopRhs);
+            skipIgnorable();
+            if (!atEnd()) unexpectedCurrent();
+            return lhs + "=" + rhs;
+        }
+        if (!atEnd()) unexpectedCurrent();
+        return lhs;
     }
 
 private:
+    enum class Stop {
+        TopLhs,
+        TopRhs,
+        Brace,          // { ... }
+        Paren,          // ( ... )
+        Bracket,        // [ ... ]
+        EscBrace,       // \{ ... \}
+        Bar,            // | ... |
+        LeftParen,      // \left( ... \right) or \right.
+        LeftBracket,    // \left[ ... \right] or \right.
+        LeftEscBrace,   // \left\{ ... \right\} or \right.
+        LeftBar,        // \left| ... \right| or \right.
+        LeftDot         // \left. ... \right<any>
+    };
+
     const std::string& m_s;
     std::size_t m_i = 0;
     int m_depth = 0;
-    std::size_t m_sourceBase = 0;
-    std::vector<std::size_t> m_sourceOffsets; // child parsers map cleaned bytes back to the original source
 
-    std::size_t sourceOffset(std::size_t local) const {
-        if (!m_sourceOffsets.empty()) return m_sourceOffsets[std::min(local, m_sourceOffsets.size() - 1)];
-        return m_sourceBase + local;
+    [[noreturn]] void fail(const std::string& message, std::size_t pos = std::string::npos) const {
+        throw ParseError(message, pos == std::string::npos ? m_i : pos);
     }
-    [[noreturn]] void fail(const std::string& message, std::size_t local = std::string::npos) const {
-        throw ParseError(message, sourceOffset(local == std::string::npos ? m_i : local));
+
+    void enterDepth() {
+        if (m_depth >= kMaxParseDepth) fail("LaTeX is nested too deeply (limit 64)");
     }
 
     bool atEnd() const { return m_i >= m_s.size(); }
-    void skipSpaces() { while (!atEnd() && std::isspace(static_cast<unsigned char>(m_s[m_i]))) ++m_i; }
 
-    static std::string join(const std::vector<Item>& items) {
-        std::string out;
-        for (std::size_t k = 0; k < items.size(); ++k) {
-            if (k > 0 && items[k - 1].operandEnd && items[k].operandStart) out += "*";
-            out += items[k].text;
+    void skipSpaces() {
+        while (!atEnd() && std::isspace(static_cast<unsigned char>(m_s[m_i])) != 0) ++m_i;
+    }
+
+    // Skips whitespace and purely typographic spacing macros (\, \; \: \! \  \quad \qquad \displaystyle).
+    void skipIgnorable() {
+        for (;;) {
+            skipSpaces();
+            if (atEnd() || m_s[m_i] != '\\') return;
+            const std::size_t afterSlash = m_i + 1;
+            if (afterSlash >= m_s.size()) return;
+            const char ch = m_s[afterSlash];
+            if (ch == ',' || ch == ';' || ch == ':' || ch == '!' || ch == ' ') {
+                m_i = afterSlash + 1;
+                continue;
+            }
+            if (isAlpha(ch)) {
+                std::size_t end = afterSlash;
+                while (end < m_s.size() && isAlpha(m_s[end])) ++end;
+                const std::string cmd = m_s.substr(afterSlash, end - afterSlash);
+                if (cmd == "quad" || cmd == "qquad" || cmd == "displaystyle" || cmd == "textstyle") {
+                    m_i = end;
+                    continue;
+                }
+            }
+            return;
+        }
+    }
+
+    bool matchEquality(std::size_t* len) const {
+        if (atEnd()) return false;
+        if (m_s[m_i] == '=') {
+            if (len) *len = 1;
+            return true;
+        }
+        if (m_s.compare(m_i, 3, "\xE2\x89\x88") == 0) { // UTF-8 '≈'
+            if (len) *len = 3;
+            return true;
+        }
+        if (m_s.compare(m_i, 7, "\\approx") == 0 && (m_i + 7 >= m_s.size() || !isAlpha(m_s[m_i + 7]))) {
+            if (len) *len = 7;
+            return true;
+        }
+        return false;
+    }
+
+    bool matchCommandKeyword(const char* kw, std::size_t* totalLen = nullptr) const {
+        const std::size_t kwLen = std::char_traits<char>::length(kw);
+        if (m_i + 1 + kwLen > m_s.size() || m_s[m_i] != '\\') return false;
+        if (m_s.compare(m_i + 1, kwLen, kw) != 0) return false;
+        if (m_i + 1 + kwLen < m_s.size() && isAlpha(m_s[m_i + 1 + kwLen])) return false;
+        if (totalLen) *totalLen = 1 + kwLen;
+        return true;
+    }
+
+    bool isStopToken(Stop stop) const {
+        if (atEnd()) return true;
+        const char c = m_s[m_i];
+        if (c == '}') return true;
+        if (c == ')' || c == ']') return true;
+        if (c == '|' && stop == Stop::Bar) return true;
+        if (m_s.compare(m_i, 2, "\\}") == 0) return true;
+        if (matchCommandKeyword("right")) return true;
+        std::size_t eqLen = 0;
+        if (matchEquality(&eqLen)) return true;
+        return false;
+    }
+
+    [[noreturn]] void unexpectedCurrent() const {
+        if (atEnd()) fail("Unexpected end of the LaTeX");
+        const char c = m_s[m_i];
+        if (c == '}') fail("Unexpected '}' in the LaTeX");
+        if (c == ')' || c == ']') fail("Unbalanced brackets in the LaTeX");
+        if (m_s.compare(m_i, 2, "\\}") == 0) fail("Unbalanced brackets in the LaTeX");
+        if (matchCommandKeyword("right")) fail("Unbalanced brackets in the LaTeX");
+        if (m_s.compare(m_i, 7, "\\approx") == 0 && (m_i + 7 >= m_s.size() || !isAlpha(m_s[m_i + 7])))
+            fail("Unexpected '=' in the LaTeX");
+        fail(std::string("Unexpected '") + sliceUtf8Char(m_s, m_i) + "' in the LaTeX");
+    }
+
+    bool matchPlusOrMinus(char* op, std::size_t* len) const {
+        if (atEnd()) return false;
+        if (m_s[m_i] == '+' || m_s[m_i] == '-') {
+            *op = m_s[m_i];
+            *len = 1;
+            return true;
+        }
+        if (m_s.compare(m_i, 3, "\xE2\x88\x92") == 0) { // UTF-8 '−' (U+2212)
+            *op = '-';
+            *len = 3;
+            return true;
+        }
+        return false;
+    }
+
+    bool matchMulOrDiv(char* op, std::size_t* len) const {
+        if (atEnd()) return false;
+        if (m_s[m_i] == '*' || m_s[m_i] == '/') {
+            *op = m_s[m_i];
+            *len = 1;
+            return true;
+        }
+        if (m_s.compare(m_i, 2, "\xC3\x97") == 0 || m_s.compare(m_i, 2, "\xC2\xB7") == 0) { // '×' or '·'
+            *op = '*';
+            *len = 2;
+            return true;
+        }
+        if (m_s.compare(m_i, 2, "\xC3\xB7") == 0) { // '÷'
+            *op = '/';
+            *len = 2;
+            return true;
+        }
+        std::size_t cmdLen = 0;
+        if (matchCommandKeyword("cdot", &cmdLen) || matchCommandKeyword("times", &cmdLen)) {
+            *op = '*';
+            *len = cmdLen;
+            return true;
+        }
+        if (matchCommandKeyword("div", &cmdLen)) {
+            *op = '/';
+            *len = cmdLen;
+            return true;
+        }
+        return false;
+    }
+
+    // True when the upcoming token can start an implicitly multiplied factor inside `stop`.
+    bool canStartImplicitFactor(Stop stop) const {
+        if (atEnd() || isStopToken(stop)) return false;
+        char op = 0;
+        std::size_t opLen = 0;
+        if (matchPlusOrMinus(&op, &opLen) || matchMulOrDiv(&op, &opLen)) return false;
+        const char c = m_s[m_i];
+        if (c == '^' || c == '_' || c == '\'') return false;
+        if (isDigit(c) || c == '.' || isAlpha(c)) return true;
+        if (c == '(' || c == '[' || c == '{') return true;
+        if (c == '|') return stop != Stop::Bar;
+        if (c == '\\') return true;
+        std::size_t greekLen = 0;
+        if (matchUtf8Greek(m_s, m_i, &greekLen) != nullptr) return true;
+        return false;
+    }
+
+    std::string parseExpr(Stop stop) {
+        enterDepth();
+        const ParseDepthGuard guard(m_depth, "LaTeX");
+
+        skipIgnorable();
+        if (atEnd()) {
+            if (stop == Stop::TopLhs || stop == Stop::TopRhs) fail("Unexpected end of the LaTeX");
+            if (stop == Stop::Brace) fail("Missing '}' in the LaTeX");
+            if (stop == Stop::Bracket) fail("Missing ']' in the LaTeX");
+            fail("Unbalanced brackets in the LaTeX");
+        }
+        if (isStopToken(stop)) {
+            if (stop == Stop::Bar && m_s[m_i] == '|') {
+                std::size_t afterBar = m_i + 1;
+                while (afterBar < m_s.size() && std::isspace(static_cast<unsigned char>(m_s[afterBar])) != 0) ++afterBar;
+                if (afterBar >= m_s.size() || m_s[afterBar] == ')' || m_s[afterBar] == ']' ||
+                    m_s[afterBar] == '}' || m_s[afterBar] == '=') {
+                    fail("Missing argument in the LaTeX");
+                }
+                // Otherwise '|' at the start of an operand opens a nested |...| (e.g. ||x| - 1|).
+            } else {
+                // An empty delimiter pair — {}, (), [], \left(\right), =x — has a missing operand
+                // when the closing token actually matches `stop`, and an unbalanced/unexpected token otherwise.
+                if (matchesClosingFor(stop)) {
+                    if (stop == Stop::TopLhs) unexpectedCurrent();
+                    fail("Missing argument in the LaTeX");
+                }
+                unexpectedCurrent();
+            }
+        }
+
+        std::string out = parseTerm(stop);
+        for (;;) {
+            skipIgnorable();
+            char op = 0;
+            std::size_t opLen = 0;
+            if (!matchPlusOrMinus(&op, &opLen)) break;
+            m_i += opLen;
+            skipIgnorable();
+            if (atEnd()) fail("Unexpected end of the LaTeX");
+            if (isStopToken(stop)) unexpectedCurrent();
+            out += op;
+            out += parseTerm(stop);
         }
         return out;
     }
 
-    std::string group() {                                   // {...}
-        skipSpaces();
-        if (atEnd()) fail("Missing argument in the LaTeX");
-        if (m_s[m_i] != '{') return atom().text;            // single token argument: x^2, \frac12 is not supported
-        ++m_i;
-        const std::string inner = sequence(true);
-        if (atEnd() || m_s[m_i] != '}') fail("Missing '}' in the LaTeX");
-        ++m_i;
-        return inner;
+    bool matchesClosingFor(Stop stop) const {
+        if (atEnd()) return false;
+        switch (stop) {
+        case Stop::TopLhs: {
+            std::size_t eqLen = 0;
+            return matchEquality(&eqLen);
+        }
+        case Stop::TopRhs:
+            return false;
+        case Stop::Brace:
+            return m_s[m_i] == '}';
+        case Stop::Paren:
+            return m_s[m_i] == ')';
+        case Stop::Bracket:
+            return m_s[m_i] == ']';
+        case Stop::EscBrace:
+            return m_s.compare(m_i, 2, "\\}") == 0;
+        case Stop::Bar:
+            return m_s[m_i] == '|';
+        case Stop::LeftParen:
+        case Stop::LeftBracket:
+        case Stop::LeftEscBrace:
+        case Stop::LeftBar:
+        case Stop::LeftDot:
+            return matchCommandKeyword("right");
+        }
+        return false;
     }
 
-    std::string commandName() {
-        std::size_t start = m_i;
+    std::string parseTerm(Stop stop) {
+        std::string out = parseSignedFactor(stop);
+        for (;;) {
+            skipIgnorable();
+            char op = 0;
+            std::size_t opLen = 0;
+            if (matchMulOrDiv(&op, &opLen)) {
+                m_i += opLen;
+                skipIgnorable();
+                if (atEnd()) fail("Unexpected end of the LaTeX");
+                if (isStopToken(stop)) unexpectedCurrent();
+                out += op;
+                out += parseSignedFactor(stop);
+            } else if (canStartImplicitFactor(stop)) {
+                out += '*';
+                out += parsePowerFactor(stop);
+            } else {
+                break;
+            }
+        }
+        return out;
+    }
+
+    std::string parseSignedFactor(Stop stop) {
+        skipIgnorable();
+        char op = 0;
+        std::size_t opLen = 0;
+        if (matchPlusOrMinus(&op, &opLen)) {
+            enterDepth();
+            const ParseDepthGuard guard(m_depth, "LaTeX");
+            m_i += opLen;
+            skipIgnorable();
+            if (atEnd()) fail("Unexpected end of the LaTeX");
+            if (isStopToken(stop)) unexpectedCurrent();
+            const std::string inner = parseSignedFactor(stop);
+            return op == '-' ? std::string("-") + inner : inner;
+        }
+        return parsePowerFactor(stop);
+    }
+
+    // Matches postfix ^{\circ}, ^\circ, ^{ \circ } or UTF-8 '°', advancing m_i when present.
+    bool consumeDegreeSuffix() {
+        skipIgnorable();
+        if (atEnd()) return false;
+        if (m_s.compare(m_i, 2, "\xC2\xB0") == 0) { // UTF-8 '°'
+            m_i += 2;
+            return true;
+        }
+        if (m_s[m_i] != '^') return false;
+        std::size_t probe = m_i + 1;
+        while (probe < m_s.size() && std::isspace(static_cast<unsigned char>(m_s[probe])) != 0) ++probe;
+        if (probe < m_s.size() && m_s.compare(probe, 5, "\\circ") == 0 &&
+            (probe + 5 >= m_s.size() || !isAlpha(m_s[probe + 5]))) {
+            m_i = probe + 5;
+            return true;
+        }
+        if (probe < m_s.size() && m_s[probe] == '{') {
+            ++probe;
+            while (probe < m_s.size() && std::isspace(static_cast<unsigned char>(m_s[probe])) != 0) ++probe;
+            if (probe < m_s.size() && m_s.compare(probe, 5, "\\circ") == 0 &&
+                (probe + 5 >= m_s.size() || !isAlpha(m_s[probe + 5]))) {
+                probe += 5;
+                while (probe < m_s.size() && std::isspace(static_cast<unsigned char>(m_s[probe])) != 0) ++probe;
+                if (probe < m_s.size() && m_s[probe] == '}') {
+                    m_i = probe + 1;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    std::string parsePowerFactor(Stop stop) {
+        std::string base = parsePrimary(stop);
+        if (consumeDegreeSuffix()) {
+            base = std::string("(") + base + "*(pi/180))";
+        }
+        skipIgnorable();
+        if (!atEnd() && m_s[m_i] == '^') {
+            enterDepth();
+            const ParseDepthGuard guard(m_depth, "LaTeX");
+            ++m_i;
+            const std::string exponent = parseGroupArgument();
+            return base + std::string("^(") + exponent + ")";
+        }
+        return base;
+    }
+
+    // Parses either a braced {expr} argument or a single atomic token (e.g. x^2, \frac{a}{b}).
+    std::string parseGroupArgument() {
+        skipIgnorable();
+        if (atEnd()) fail("Missing argument in the LaTeX");
+        if (m_s[m_i] == '{') {
+            ++m_i;
+            skipIgnorable();
+            if (!atEnd() && m_s[m_i] == '}') fail("Missing argument in the LaTeX");
+            std::string inner = parseExpr(Stop::Brace);
+            skipIgnorable();
+            if (atEnd() || m_s[m_i] != '}') fail("Missing '}' in the LaTeX");
+            ++m_i;
+            return inner;
+        }
+        if (isStopToken(Stop::TopRhs)) fail("Missing argument in the LaTeX");
+        char op = 0;
+        std::size_t opLen = 0;
+        if (matchPlusOrMinus(&op, &opLen) || matchMulOrDiv(&op, &opLen) || m_s[m_i] == '^' || m_s[m_i] == '_') {
+            unexpectedCurrent();
+        }
+        return parsePrimary(Stop::TopRhs);
+    }
+
+    // Parses a subscript token after '_', flattening descriptive commands (\max, \text{film}, \infty, Greek).
+    std::string parseSubscriptToken() {
+        skipIgnorable();
+        if (atEnd()) fail("Missing argument in the LaTeX");
+        if (m_s[m_i] == '{') {
+            ++m_i;
+            std::string flat = flattenSubscriptBraces();
+            if (flat.empty()) fail("Missing argument in the LaTeX");
+            return flat;
+        }
+        if (isAlnum(m_s[m_i])) {
+            const char ch = m_s[m_i++];
+            return std::string(1, ch);
+        }
+        std::size_t greekLen = 0;
+        if (const char* g = matchUtf8Greek(m_s, m_i, &greekLen)) {
+            m_i += greekLen;
+            return g;
+        }
+        if (m_s[m_i] == '\\') {
+            ++m_i;
+            const std::string cmd = readCommandName();
+            if (cmd == "infty") return "inf";
+            if (cmd == "max" || cmd == "min" || kGreek.count(cmd) != 0) return cmd;
+            if (cmd == "text" || cmd == "mathrm" || cmd == "mathbf") {
+                const std::string label = readPlainBraceLabel();
+                if (label.empty()) fail("Missing argument in the LaTeX");
+                return label;
+            }
+            fail(std::string("Unsupported LaTeX command \\") + cmd);
+        }
+        fail("Missing argument in the LaTeX");
+    }
+
+    std::string flattenSubscriptBraces() {
+        std::string flat;
+        int braceDepth = 1;
+        while (!atEnd() && braceDepth > 0) {
+            const char ch = m_s[m_i];
+            if (ch == '{') {
+                ++braceDepth;
+                ++m_i;
+            } else if (ch == '}') {
+                --braceDepth;
+                ++m_i;
+            } else if (isAlnum(ch)) {
+                flat += ch;
+                ++m_i;
+            } else if (ch == '\\') {
+                ++m_i;
+                const std::string cmd = readCommandName();
+                if (cmd == "infty") flat += "inf";
+                else if (isAlpha(cmd.empty() ? '\0' : cmd[0])) {
+                    if (cmd != "text" && cmd != "mathrm" && cmd != "mathbf") flat += cmd;
+                }
+            } else {
+                std::size_t greekLen = 0;
+                if (const char* g = matchUtf8Greek(m_s, m_i, &greekLen)) {
+                    flat += g;
+                    m_i += greekLen;
+                } else {
+                    ++m_i;
+                }
+            }
+        }
+        if (braceDepth != 0) fail("Missing '}' in the LaTeX");
+        return flat;
+    }
+
+    std::string readPlainBraceLabel() {
+        skipIgnorable();
+        if (atEnd() || m_s[m_i] != '{') fail("Missing argument in the LaTeX");
+        ++m_i;
+        std::string out;
+        bool pendingUnderscore = false;
+        while (!atEnd() && m_s[m_i] != '}') {
+            const char ch = m_s[m_i];
+            if (isAlnum(ch)) {
+                if (pendingUnderscore && !out.empty()) out += '_';
+                pendingUnderscore = false;
+                out += ch;
+                ++m_i;
+            } else if (std::isspace(static_cast<unsigned char>(ch)) != 0 || ch == '_' || ch == '-') {
+                pendingUnderscore = true;
+                ++m_i;
+            } else {
+                std::size_t greekLen = 0;
+                if (const char* g = matchUtf8Greek(m_s, m_i, &greekLen)) {
+                    if (pendingUnderscore && !out.empty()) out += '_';
+                    pendingUnderscore = false;
+                    out += g;
+                    m_i += greekLen;
+                } else {
+                    ++m_i;
+                }
+            }
+        }
+        if (atEnd() || m_s[m_i] != '}') fail("Missing '}' in the LaTeX");
+        ++m_i;
+        return out;
+    }
+
+    std::string finishIdentifier(std::string name) {
+        for (;;) {
+            if (!atEnd() && m_s[m_i] == '_') {
+                ++m_i;
+                name += std::string("_") + parseSubscriptToken();
+            } else if (!atEnd() && m_s[m_i] == '\'') {
+                ++m_i;
+                name += "p"; // s' -> sp
+            } else {
+                break;
+            }
+        }
+        return name;
+    }
+
+    // \Delta y -> Delta_y, \Delta OPD -> Delta_OPD, \Delta\theta_m -> Delta_theta_m,
+    // while standalone \Delta = ... or \Delta_1 stays Delta / Delta_1.
+    std::string parseDeltaIdentifier() {
+        const std::size_t saved = m_i;
+        skipSpaces();
+        if (!atEnd()) {
+            if (m_s.compare(m_i, 3, "OPD") == 0 && (m_i + 3 >= m_s.size() || !isAlpha(m_s[m_i + 3]))) {
+                m_i += 3;
+                return finishIdentifier("Delta_OPD");
+            }
+            if (m_s.compare(m_i, 2, "NA") == 0 && (m_i + 2 >= m_s.size() || !isAlpha(m_s[m_i + 2]))) {
+                m_i += 2;
+                return finishIdentifier("Delta_NA");
+            }
+            if (isAlpha(m_s[m_i])) {
+                const char ch = m_s[m_i++];
+                return finishIdentifier(std::string("Delta_") + ch);
+            }
+            std::size_t greekLen = 0;
+            if (const char* g = matchUtf8Greek(m_s, m_i, &greekLen)) {
+                if (std::string(g) != "pi") {
+                    m_i += greekLen;
+                    return finishIdentifier(std::string("Delta_") + g);
+                }
+            }
+            if (m_s[m_i] == '\\') {
+                const std::size_t slashPos = m_i++;
+                const std::string nextCmd = readCommandName();
+                if (nextCmd != "pi" && kGreek.count(nextCmd) != 0) {
+                    return finishIdentifier(std::string("Delta_") + nextCmd);
+                }
+                if (nextCmd == "text" || nextCmd == "mathrm" || nextCmd == "mathbf") {
+                    const std::string label = readPlainBraceLabel();
+                    if (label.empty()) fail("Missing argument in the LaTeX");
+                    return finishIdentifier(std::string("Delta_") + label);
+                }
+                m_i = slashPos;
+            }
+        }
+        m_i = saved;
+        return finishIdentifier("Delta");
+    }
+
+    std::string readCommandName() {
+        const std::size_t start = m_i;
         while (!atEnd() && isAlpha(m_s[m_i])) ++m_i;
         if (m_i == start && !atEnd()) ++m_i;
         return m_s.substr(start, m_i - start);
     }
 
-    /// One operand: number, identifier (with subscript / prime), \command, group or bracket.
-    Item atom() {
+    void consumeRightDelimiter(Stop expected) {
+        skipIgnorable();
+        std::size_t rightLen = 0;
+        if (!matchCommandKeyword("right", &rightLen)) fail("Unbalanced brackets in the LaTeX");
+        const std::size_t rightStart = m_i;
+        m_i += rightLen;
         skipSpaces();
         if (atEnd()) fail("Unexpected end of the LaTeX");
+        if (m_s[m_i] == '.') {
+            ++m_i;
+            return;
+        }
+        if (m_s.compare(m_i, 2, "\\}") == 0) {
+            if (expected != Stop::LeftEscBrace && expected != Stop::LeftDot)
+                fail("Unbalanced brackets in the LaTeX", rightStart);
+            m_i += 2;
+            return;
+        }
+        const char ch = m_s[m_i++];
+        if (ch == ')') {
+            if (expected != Stop::LeftParen && expected != Stop::LeftDot)
+                fail("Unbalanced brackets in the LaTeX", rightStart);
+            return;
+        }
+        if (ch == ']') {
+            if (expected != Stop::LeftBracket && expected != Stop::LeftDot)
+                fail("Unbalanced brackets in the LaTeX", rightStart);
+            return;
+        }
+        if (ch == '|') {
+            if (expected != Stop::LeftBar && expected != Stop::LeftDot)
+                fail("Unbalanced brackets in the LaTeX", rightStart);
+            return;
+        }
+        fail("Unbalanced brackets in the LaTeX", m_i - 1);
+    }
+
+    std::string parseLeftDelimiter() {
+        skipSpaces();
+        if (atEnd()) fail("Unexpected end of the LaTeX");
+        if (m_s.compare(m_i, 2, "\\{") == 0) {
+            m_i += 2;
+            const std::string inner = parseExpr(Stop::LeftEscBrace);
+            consumeRightDelimiter(Stop::LeftEscBrace);
+            return std::string("(") + inner + ")";
+        }
+        const char open = m_s[m_i++];
+        if (open == '(') {
+            const std::string inner = parseExpr(Stop::LeftParen);
+            consumeRightDelimiter(Stop::LeftParen);
+            return std::string("(") + inner + ")";
+        }
+        if (open == '[') {
+            const std::string inner = parseExpr(Stop::LeftBracket);
+            consumeRightDelimiter(Stop::LeftBracket);
+            return std::string("(") + inner + ")";
+        }
+        if (open == '|') {
+            const std::string inner = parseExpr(Stop::LeftBar);
+            consumeRightDelimiter(Stop::LeftBar);
+            return std::string("abs(") + inner + ")";
+        }
+        if (open == '.') {
+            const std::string inner = parseExpr(Stop::LeftDot);
+            consumeRightDelimiter(Stop::LeftDot);
+            return std::string("(") + inner + ")";
+        }
+        fail("Unbalanced brackets in the LaTeX", m_i - 1);
+    }
+
+    std::string parseFunctionCall(std::string fn, Stop stop) {
+        skipIgnorable();
+        std::string power;
+        if (!atEnd() && m_s[m_i] == '^') {
+            enterDepth();
+            const ParseDepthGuard guard(m_depth, "LaTeX");
+            ++m_i;
+            power = parseGroupArgument();
+            if (power == "-1" && (fn == "sin" || fn == "cos" || fn == "tan")) {
+                fn = std::string("a") + fn;
+                power.clear();
+            }
+        }
+        skipIgnorable();
+        if (atEnd() || isStopToken(stop)) fail("Missing argument in the LaTeX");
+
+        std::string call;
+        if (m_s[m_i] == '(') {
+            ++m_i;
+            const std::string inner = parseExpr(Stop::Paren);
+            skipIgnorable();
+            if (atEnd() || m_s[m_i] != ')') fail("Unbalanced brackets in the LaTeX");
+            ++m_i;
+            call = fn + "(" + inner + ")";
+        } else if (m_s[m_i] == '[') {
+            ++m_i;
+            const std::string inner = parseExpr(Stop::Bracket);
+            skipIgnorable();
+            if (atEnd() || m_s[m_i] != ']') fail("Unbalanced brackets in the LaTeX");
+            ++m_i;
+            call = fn + "(" + inner + ")";
+        } else if (m_s.compare(m_i, 2, "\\{") == 0) {
+            m_i += 2;
+            const std::string inner = parseExpr(Stop::EscBrace);
+            skipIgnorable();
+            if (m_s.compare(m_i, 2, "\\}") != 0) fail("Unbalanced brackets in the LaTeX");
+            m_i += 2;
+            call = fn + "(" + inner + ")";
+        } else if (matchCommandKeyword("left")) {
+            std::size_t leftLen = 0;
+            matchCommandKeyword("left", &leftLen);
+            const std::size_t saved = m_i;
+            m_i += leftLen;
+            skipSpaces();
+            if (!atEnd() && m_s[m_i] == '|') {
+                m_i = saved + leftLen;
+                const std::string absExpr = parseLeftDelimiter();
+                call = fn + "(" + absExpr + ")";
+            } else {
+                m_i = saved + leftLen;
+                const std::string bracketed = parseLeftDelimiter(); // "(inner)"
+                call = fn + bracketed;
+            }
+        } else {
+            const std::string arg = parsePowerFactor(stop);
+            call = fn + "(" + arg + ")";
+        }
+
+        if (!power.empty()) {
+            return std::string("(") + call + std::string(")^(") + power + ")";
+        }
+        return call;
+    }
+
+    std::string parsePrimary(Stop stop) {
+        skipIgnorable();
+        if (atEnd()) fail("Unexpected end of the LaTeX");
         const char c = m_s[m_i];
+
         if (isDigit(c) || c == '.') {
-            std::size_t start = m_i;
-            while (!atEnd() && (isDigit(m_s[m_i]) || m_s[m_i] == '.')) ++m_i;
-            return {m_s.substr(start, m_i - start), true, true};
-        }
-        if (isAlpha(c)) { ++m_i; return identifier(std::string(1, c)); }
-        if (c == '{') {
-            std::string grouped{"("};
-            grouped += group();
-            grouped += ')';
-            return {std::move(grouped), true, true};
-        }
-        if (c == '\\') { ++m_i; return command(); }
-        fail(std::string("Unexpected '") + c + "' in the LaTeX");
-    }
-
-    Item identifier(std::string name) {                     // after the base letters: _sub and primes
-        for (;;) {
-            if (!atEnd() && m_s[m_i] == '_') {
-                ++m_i;
-                std::string sub = group();
-                std::string flat;
-                for (char ch : sub) if (std::isalnum(static_cast<unsigned char>(ch))) flat += ch;
-                name += std::string("_") + flat;
-            } else if (!atEnd() && m_s[m_i] == '\'') {
-                ++m_i;
-                name += "p";                                // s' -> sp
-            } else break;
-        }
-        return {name, true, true};
-    }
-
-    Item command() {
-        const std::size_t commandStart = m_i == 0 ? 0 : m_i - 1; // include the leading backslash
-        const std::string name = commandName();
-        if (name == "frac" || name == "dfrac") {
-            const std::string a = group(), b = group();
-            return {std::string("((") + a + std::string(")/(") + b + "))", true, true};
-        }
-        if (name == "sqrt") {
-            skipSpaces();
-            if (!atEnd() && m_s[m_i] == '[') {                       // \sqrt[n]{x} = x^(1/n)
-                ++m_i;
-                std::string n;
-                while (!atEnd() && m_s[m_i] != ']') n += m_s[m_i++];
-                if (atEnd()) fail("Missing ']' in the LaTeX");
-                ++m_i;
-                return {std::string("((") + group() + std::string(")^(1/") + n + "))", true, true};
-            }
-            return {std::string("sqrt(") + group() + ")", true, true};
-        }
-        if (name == "left" || name == "right") {
-            skipSpaces();
-            if (atEnd()) fail(std::string("Missing bracket after \\") + name);
-            const char b = m_s[m_i++];
-            const bool open = name == "left";
-            if (b == '(' || b == '[') return {"(", !open, open};
-            if (b == ')' || b == ']') return {")", true, false};
-            if (b == '.') return {"", false, false};
-            fail(std::string("Unsupported bracket after \\") + name, m_i - 1);
-        }
-        if (name == "cdot" || name == "times") return {"*", false, false};
-        if (name == "div") return {"/", false, false};
-        if (name == "operatorname") {                                  // \operatorname{sinh} -> the function name
-            const std::string fn = group();
-            if (!kFunctions.count(fn)) fail(std::string("Unsupported function ") + fn, commandStart);
-            return {fn, false, true};
-        }
-        if (name == "," || name == ";" || name == " " || name == "!" || name == "quad" || name == "qquad") return {"", false, false};
-        if (name == "pi") return {"pi", true, true};
-        if (name == "circ") return {"", false, false};
-        if (kGreek.count(name)) return identifier(name);
-        if (name == "arcsin" || name == "arccos" || name == "arctan") return {std::string("a") + name.substr(3), false, true};
-        if (kFunctions.count(name)) return {name, false, true};
-        fail(std::string("Unsupported LaTeX command \\") + name, commandStart);
-    }
-
-    std::string sequence(bool untilBrace) {
-        // Groups, \frac, exponents and bracketed function arguments all recurse through here.
-        if (m_depth >= kMaxParseDepth) fail("LaTeX is nested too deeply (limit 64)");
-        const ParseDepthGuard guard(m_depth, "LaTeX");
-        std::vector<Item> items;
-        for (;;) {
-            skipSpaces();
-            if (atEnd()) break;
-            if (m_s[m_i] == '}') { if (untilBrace) break; fail("Unexpected '}' in the LaTeX"); }
-            const char c = m_s[m_i];
-            if (c == '+' || c == '-' || c == '=' || c == '/' || c == '*') { items.push_back({std::string(1, c), false, false}); ++m_i; continue; }
-            if (c == '(' || c == '[') { items.push_back({"(", false, true}); ++m_i; continue; }
-            if (c == ')' || c == ']') { items.push_back({")", true, false}); ++m_i; continue; }
-            if (c == '^') {                                                   // exponent applies to the previous operand
-                const std::size_t powerStart = m_i++;
-                if (items.empty()) fail("'^' needs something before it", powerStart);
-                skipSpaces();
-                if (m_s.compare(m_i, 8, "{\\circ}") == 0 || m_s.compare(m_i, 5, "\\circ") == 0) {   // 30^{\circ} = 30 degrees
-                    m_i += m_s.compare(m_i, 8, "{\\circ}") == 0 ? 8 : 5;
-                    items.push_back({"*(pi/180)", true, false});
-                    continue;
-                }
-                const std::string e = group();
-                items.push_back({std::string("^(") + e + ")", true, false});
-                continue;
-            }
-            if (c == '_') fail("Subscript '_' must follow a letter");
-            Item a = atom();
-            // a function with an exponent: \sin^2\theta -> (sin(theta))^(2)
-            if (kFunctions.count(a.text) && !a.operandEnd) {
-                skipSpaces();
-                std::string power;
-                if (!atEnd() && m_s[m_i] == '^') { ++m_i; power = group(); }
-                skipSpaces();
-                std::string arg;
-                if (!atEnd() && (m_s[m_i] == '(' || (m_s[m_i] == '\\' && m_s.compare(m_i, 5, "\\left") == 0))) {
-                    // bracketed argument: let the main loop read it, wrap afterwards
-                    std::size_t depth = 0, begin = m_i;
-                    std::vector<Item> inner;
-                    do {
-                        skipSpaces();
-                        if (m_s.compare(m_i, 5, "\\left") == 0) { m_i += 5; skipSpaces(); }
-                        if (m_s.compare(m_i, 6, "\\right") == 0) { m_i += 6; skipSpaces(); }
-                        const char ch = m_s[m_i];
-                        if (ch == '(') ++depth;
-                        if (ch == ')') --depth;
-                        ++m_i;
-                    } while (depth > 0 && !atEnd());
-                    if (depth != 0) fail("Unbalanced brackets in the LaTeX");
-                    std::string raw = m_s.substr(begin, m_i - begin);
-                    std::string cleaned;
-                    std::vector<std::size_t> cleanedOffsets;
-                    for (std::size_t k = 0; k < raw.size();) {
-                        if (raw.compare(k, 5, "\\left") == 0) k += 5;
-                        else if (raw.compare(k, 6, "\\right") == 0) k += 6;
-                        else {
-                            cleaned += raw[k];
-                            cleanedOffsets.push_back(sourceOffset(begin + k));
-                            ++k;
-                        }
-                    }
-                    cleanedOffsets.push_back(sourceOffset(m_i));
-                    FromLatex sub(cleaned, m_depth, 0, std::move(cleanedOffsets)); // retain original source locations
-                    arg = sub.run();                                          // includes the brackets
+            const std::size_t start = m_i;
+            std::size_t digits = 0;
+            std::size_t dots = 0;
+            while (!atEnd() && (isDigit(m_s[m_i]) || m_s[m_i] == '.')) {
+                if (m_s[m_i] == '.') {
+                    if (dots > 0) fail("Unexpected '.' in the LaTeX", m_i);
+                    ++dots;
                 } else {
-                    Item operand = atom();
-                    arg = std::string("(") + operand.text + ")";
+                    ++digits;
                 }
-                const std::string call = a.text + arg;
-                items.push_back({power.empty() ? call : std::string("(") + call + std::string(")^(") + power + ")", true, true});
-                continue;
+                ++m_i;
             }
-            items.push_back(a);
+            if (digits == 0) fail("Unexpected '.' in the LaTeX", start);
+            return m_s.substr(start, m_i - start);
         }
-        return join(items);
+
+        if (isAlpha(c)) {
+            if (m_s.compare(m_i, 2, "NA") == 0 && (m_i + 2 >= m_s.size() || !isAlpha(m_s[m_i + 2]))) {
+                m_i += 2;
+                return finishIdentifier("NA");
+            }
+            if (m_s.compare(m_i, 3, "OPD") == 0 && (m_i + 3 >= m_s.size() || !isAlpha(m_s[m_i + 3]))) {
+                m_i += 3;
+                return finishIdentifier("OPD");
+            }
+            ++m_i;
+            return finishIdentifier(std::string(1, c));
+        }
+
+        std::size_t greekLen = 0;
+        if (const char* g = matchUtf8Greek(m_s, m_i, &greekLen)) {
+            m_i += greekLen;
+            if (std::string(g) == "pi") return "pi";
+            if (std::string(g) == "Delta") return parseDeltaIdentifier();
+            return finishIdentifier(g);
+        }
+
+        if (c == '{') {
+            ++m_i;
+            const std::string inner = parseExpr(Stop::Brace);
+            skipIgnorable();
+            if (atEnd() || m_s[m_i] != '}') fail("Missing '}' in the LaTeX");
+            ++m_i;
+            return std::string("(") + inner + ")";
+        }
+
+        if (c == '(') {
+            ++m_i;
+            const std::string inner = parseExpr(Stop::Paren);
+            skipIgnorable();
+            if (atEnd() || m_s[m_i] != ')') fail("Unbalanced brackets in the LaTeX");
+            ++m_i;
+            return std::string("(") + inner + ")";
+        }
+
+        if (c == '[') {
+            ++m_i;
+            const std::string inner = parseExpr(Stop::Bracket);
+            skipIgnorable();
+            if (atEnd() || m_s[m_i] != ']') fail("Unbalanced brackets in the LaTeX");
+            ++m_i;
+            return std::string("(") + inner + ")";
+        }
+
+        if (c == '|') {
+            ++m_i;
+            const std::string inner = parseExpr(Stop::Bar);
+            skipIgnorable();
+            if (atEnd() || m_s[m_i] != '|') fail("Unbalanced brackets in the LaTeX");
+            ++m_i;
+            return std::string("abs(") + inner + ")";
+        }
+
+        if (c == '\\') {
+            const std::size_t commandStart = m_i++;
+            if (atEnd()) fail("Unexpected end of the LaTeX", commandStart);
+            if (m_s[m_i] == '{') {
+                ++m_i;
+                const std::string inner = parseExpr(Stop::EscBrace);
+                skipIgnorable();
+                if (m_s.compare(m_i, 2, "\\}") != 0) fail("Unbalanced brackets in the LaTeX");
+                m_i += 2;
+                return std::string("(") + inner + ")";
+            }
+            if (m_s[m_i] == '}') {
+                fail("Unbalanced brackets in the LaTeX", commandStart);
+            }
+            const std::string name = readCommandName();
+            if (name == "frac" || name == "dfrac" || name == "tfrac") {
+                const std::string a = parseGroupArgument();
+                const std::string b = parseGroupArgument();
+                return std::string("((") + a + std::string(")/(") + b + "))";
+            }
+            if (name == "sqrt") {
+                skipIgnorable();
+                if (!atEnd() && m_s[m_i] == '[') {
+                    ++m_i;
+                    skipIgnorable();
+                    if (!atEnd() && m_s[m_i] == ']') fail("Missing argument in the LaTeX");
+                    const std::string n = parseExpr(Stop::Bracket);
+                    skipIgnorable();
+                    if (atEnd() || m_s[m_i] != ']') fail("Missing ']' in the LaTeX");
+                    ++m_i;
+                    const std::string radicand = parseGroupArgument();
+                    return std::string("((") + radicand + std::string(")^(1/(") + n + ")))";
+                }
+                return std::string("sqrt(") + parseGroupArgument() + ")";
+            }
+            if (name == "left") {
+                return parseLeftDelimiter();
+            }
+            if (name == "right") {
+                fail("Unbalanced brackets in the LaTeX", commandStart);
+            }
+            if (name == "operatorname") {
+                const std::string fn = readPlainBraceLabel();
+                if (kFunctions.count(fn) == 0)
+                    fail(std::string("Unsupported LaTeX command \\") + name, commandStart);
+                return parseFunctionCall(fn, stop);
+            }
+            if (name == "text" || name == "mathrm" || name == "mathbf") {
+                const std::string label = readPlainBraceLabel();
+                if (label.empty()) fail("Missing argument in the LaTeX", commandStart);
+                return finishIdentifier(label);
+            }
+            if (name == "vec" || name == "hat" || name == "bar" || name == "overline" || name == "tilde") {
+                skipIgnorable();
+                if (atEnd()) fail("Missing argument in the LaTeX");
+                if (m_s[m_i] == '{') {
+                    ++m_i;
+                    skipIgnorable();
+                    if (!atEnd() && m_s[m_i] == '}') fail("Missing argument in the LaTeX");
+                    const std::string inner = parsePrimary(Stop::Brace);
+                    skipIgnorable();
+                    if (atEnd() || m_s[m_i] != '}') fail("Missing '}' in the LaTeX");
+                    ++m_i;
+                    return finishIdentifier(inner);
+                }
+                return finishIdentifier(parsePrimary(stop));
+            }
+            if (name == "pi" || name == "varpi") return "pi";
+            if (name == "Delta") return parseDeltaIdentifier();
+            if (kGreek.count(name) != 0) return finishIdentifier(name);
+            if (name == "arcsin" || name == "arccos" || name == "arctan") {
+                return parseFunctionCall(std::string("a") + name.substr(3), stop);
+            }
+            if (kFunctions.count(name) != 0) {
+                return parseFunctionCall(name, stop);
+            }
+            fail(std::string("Unsupported LaTeX command \\") + name, commandStart);
+        }
+
+        unexpectedCurrent();
     }
 };
 
 // =============================================================================== expression -> LaTeX
-struct Piece { std::string latex; bool simple = false; };         // simple: a single symbol / number (no brackets needed)
+struct Piece { std::string latex; bool simple = false; }; // simple: a single symbol / number (no brackets needed)
 
 class ToLatex {
 public:
@@ -265,7 +944,7 @@ private:
     std::size_t m_i = 0;
     int m_depth = 0;
 
-    void skip() { while (m_i < m_s.size() && std::isspace(static_cast<unsigned char>(m_s[m_i]))) ++m_i; }
+    void skip() { while (m_i < m_s.size() && std::isspace(static_cast<unsigned char>(m_s[m_i])) != 0) ++m_i; }
     bool accept(char c) { skip(); if (m_i < m_s.size() && m_s[m_i] == c) { ++m_i; return true; } return false; }
 
     std::string expr() {
@@ -309,18 +988,52 @@ private:
         return base;
     }
 
+    static std::string greekCommandOrText(const std::string& s) {
+        if (s == "Alpha") return "A";
+        if (s == "Beta") return "B";
+        if (s == "Epsilon") return "E";
+        if (s == "Zeta") return "Z";
+        if (s == "Eta") return "H";
+        if (s == "Iota") return "I";
+        if (s == "Kappa") return "K";
+        if (s == "Mu") return "M";
+        if (s == "Nu") return "N";
+        if (s == "Omicron") return "O";
+        if (s == "Rho") return "P";
+        if (s == "Tau") return "T";
+        if (s == "Upsilon") return "\\Upsilon";
+        if (s == "Chi") return "X";
+        return kGreek.count(s) != 0 ? std::string("\\") + s : s;
+    }
+
     static std::string identifierLatex(const std::string& id) {
-        auto greek = [](const std::string& s) { return kGreek.count(s) ? std::string("\\") + s : s; };
+        if (id == "NA" || id == "OPD") return id;
+        if (id.compare(0, 6, "Delta_") == 0 && id.size() > 6) {
+            const std::string rest = id.substr(6);
+            const bool numericSub = std::all_of(rest.begin(), rest.end(), isDigit);
+            if (numericSub) return std::string("\\Delta_{") + rest + "}";
+            const std::string target = identifierLatex(rest);
+            return std::string("\\Delta") + (!target.empty() && target[0] == '\\' ? "" : " ") + target;
+        }
         // theta1 -> \theta_{1}, n1 -> n_{1}, n_a -> n_{a}, lambda0 -> \lambda_{0}, Emax -> E_{max}
+        // Sort longest-first by checking exact/underscore or digit/underscore suffixes so "eta"
+        // does not steal identifiers that merely begin with those letters.
+        const std::string* bestGreek = nullptr;
         for (const auto& g : kGreek) {
-            if (id.compare(0, g.size(), g) == 0) {
-                std::string rest = id.substr(g.size());
-                if (!rest.empty() && rest[0] == '_') rest.erase(0, 1);
-                return std::string("\\") + g + (rest.empty() ? "" : std::string("_{") + rest + "}");
+            if (id.compare(0, g.size(), g) == 0 && (!bestGreek || g.size() > bestGreek->size())) {
+                bestGreek = &g;
             }
         }
+        if (bestGreek) {
+            std::string rest = id.substr(bestGreek->size());
+            if (!rest.empty() && rest[0] == '_') rest.erase(0, 1);
+            const std::string head = greekCommandOrText(*bestGreek);
+            return head + (rest.empty() ? "" : std::string("_{") + rest + "}");
+        }
         const auto us = id.find('_');
-        if (us != std::string::npos) return greek(id.substr(0, us)) + std::string("_{") + id.substr(us + 1) + "}";
+        if (us != std::string::npos) {
+            return greekCommandOrText(id.substr(0, us)) + std::string("_{") + id.substr(us + 1) + "}";
+        }
         if (id.size() > 1) return id.substr(0, 1) + std::string("_{") + id.substr(1) + "}";
         return id;
     }
@@ -366,10 +1079,10 @@ private:
         }
         if (isAlpha(c) || c == '_') {
             std::size_t start = m_i;
-            while (m_i < m_s.size() && (std::isalnum(static_cast<unsigned char>(m_s[m_i])) || m_s[m_i] == '_')) ++m_i;
+            while (m_i < m_s.size() && (isAlnum(m_s[m_i]) || m_s[m_i] == '_')) ++m_i;
             std::string name = m_s.substr(start, m_i - start);
             skip();
-            if (m_i < m_s.size() && m_s[m_i] == '(' && kFunctions.count(name)) {
+            if (m_i < m_s.size() && m_s[m_i] == '(' && kFunctions.count(name) != 0) {
                 ++m_i;
                 std::string arg = expr();
                 if (!accept(')')) throw std::runtime_error(std::string("Missing ')' after ") + name);
@@ -389,12 +1102,12 @@ private:
 } // namespace
 
 std::string latexToExpression(const std::string& latex) {
-    if (latex.find_first_not_of(" \t\n") == std::string::npos) throw ParseError("Empty equation", 0);
+    if (latex.find_first_not_of(" \t\r\n") == std::string::npos) throw ParseError("Empty equation", 0);
     return FromLatex(latex).run();
 }
 
 std::string expressionToLatex(const std::string& expression) {
-    if (expression.find_first_not_of(" \t\n") == std::string::npos) throw std::runtime_error("Empty equation");
+    if (expression.find_first_not_of(" \t\r\n") == std::string::npos) throw std::runtime_error("Empty equation");
     return ToLatex(expression).run();
 }
 
