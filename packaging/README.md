@@ -4,7 +4,7 @@
 
 The [package workflow](../.github/workflows/package.yml) is the maintained build recipe for the Windows x64 installer and portable ZIP and the Linux x86_64 AppImage. It installs Qt and build tools, builds and smoke-tests the application, and uploads the resulting packages as workflow artifacts. For Windows, it stages the Qt runtime using `windeployqt` and builds the installer with NSIS; the installer is unsigned. The Linux job assembles an AppDir, bundles Qt and its SQLite driver, and builds the AppImage. Follow those job steps on matching hosts if building locally.
 
-For a tagged release the workflow expects `PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe`, `PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip`, `PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage`, and `phy104-optical-assistant_5.0.0-1_amd64.deb`, and produces `SHA256SUMS.txt`. These are the v5.0.0 asset names; `docs/releases/5.0.0.md` records the assets published from the existing `v5.0.0` tag. Source changes on this branch are not part of those binaries. Keep the release version and tag unchanged for this update; do not move the tag or replace public assets as part of a source-only change. The Arch job builds and smoke-tests a package from the checkout but does not upload it as a release asset. The Flatpak manifest builds locally; no Flatpak package or registry publication is provided by this workflow.
+For a tagged release (`v6.0.0`) the workflow builds, smoke-tests, and publishes `PHY104OpticalAssistant-6.0.0-Windows-x64-Setup.exe`, `PHY104OpticalAssistant-6.0.0-Windows-x64-portable.zip`, `PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage`, `phy104-optical-assistant_6.0.0-1_amd64.deb`, `phy104-optical-assistant-6.0.0-1-x86_64.pkg.tar.zst`, and `PHY104OpticalAssistant-6.0.0-Linux-x86_64.flatpak`, and produces `SHA256SUMS.txt`. `docs/releases/6.0.0.md` records the `v6.0.0` release notes and asset manifest.
 
 Before a release, run the full build and package workflows on the intended commit, review their results and artifacts, verify Flatpak on a real desktop, and obtain the scientific, language and accessibility reviews noted in the release checklist. The Nix workflow now builds and launches the flake offscreen for both declared Linux architectures; review its result, then verify desktop integration on a real system. Tagging can create a GitHub release through the package workflow. The publish job refuses to replace an existing release, protecting prior assets; do not reuse an existing tag.
 
@@ -36,7 +36,7 @@ Linux, so a release build produces the package with CPack itself:
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPHY104_BUILD_TESTS=OFF
 cmake --build build --parallel
 cpack --config build/CPackConfig.cmake -G DEB -B build/cpack
-sudo apt-get install ./build/cpack/phy104-optical-assistant_5.0.0-1_amd64.deb
+sudo apt-get install ./build/cpack/phy104-optical-assistant_6.0.0-1_amd64.deb
 ```
 
 The package uses the distribution's Qt 6, the way the Arch recipe uses `qt6-base`, rather than
@@ -64,9 +64,9 @@ Those four paths are the whole package - CPack's DEB generator adds no `/usr/sha
 page - and the project's GPL-3.0-only licence is the repository's `LICENSE`.
 
 The version is the project version - the `version` row of `data/content.sqlite3` - with Debian
-revision `-1`, so a release ships as `5.0.0-1`. A build that is not a tag appends a pre-release
-stamp to the upstream part (`-DPHY104_DEB_VERSION_STAMP="~dev.<sha7>"`), giving `5.0.0~dev.<sha7>-1`,
-which sorts before `5.0.0-1`. The `dev-<sha7>` string the AppImage and Windows file names carry
+revision `-1`, so a release ships as `6.0.0-1`. A build that is not a tag appends a pre-release
+stamp to the upstream part (`-DPHY104_DEB_VERSION_STAMP="~dev.<sha7>"`), giving `6.0.0~dev.<sha7>-1`,
+which sorts before `6.0.0-1`. The `dev-<sha7>` string the AppImage and Windows file names carry
 cannot be a Debian upstream version, which must start with a digit.
 
 ## Flatpak
