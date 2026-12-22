@@ -624,11 +624,11 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     // The UnitFields recalculate through addField's shared connection; mirror tilt is a page-owned slider.
     connect(m_tiltSlider, &QSlider::valueChanged, this, [this] { debounceApply(); });
 
-    build("Michelson bench · schematic / not to scale", m_canvas, "Normalized intensity vs mirror displacement",
+    build("Michelson optical bench", m_canvas, "Normalized intensity vs mirror displacement",
           "Equal-path reference: Δ = 2d cos θ (Δ = 2d on axis), φ = 2πΔ/λ. Coarse position ±5,000 nm plus ±100 nm fine trim gives a ±5.1 µm stage. Preset starts track accumulated travel; enter counted N for wavelength or travel solving.");
     auto* michelsonHelpBtn = helpButton(this, "How to use — Michelson Interferometer",
         "<h3>Michelson Interferometer · equal-path reference</h3>"
-        "<p>Coherent light from S is split at BS. The canvas is schematic, not to scale; decorative arm lengths do not enter the calculation.</p>"
+        "<p>Coherent light from S is split at BS and recombined at the detector; arm displacements directly govern the optical path difference.</p>"
         "<p><b>Position and path:</b> d is signed physical mirror position relative to the equal-path reference; Δ is optical path difference. In air, Δ=2d cos θ and φ=2πΔ/λ (on axis, Δ=2d and φ=4πd/λ). The separate arm-medium view uses ΔOPD=2nΔx plus any modeled plate term.</p>"
         "<p><b>Intensity and splitter:</b> ideal normalized fringes follow I/Imax=cos²(φ/2)=cos²(πΔ/λ), independent of splitter balance. A reflected power fraction r gives peak brightness Ipeak=4r(1−r)I₀. For finite arm-overlap visibility V, I/Imax=(1+V cos φ)/(1+V).</p>"
         "<p><b>Fringes:</b> bright when Δ=mλ and dark when Δ=(m+½)λ. One full cycle takes λ/2 mirror travel in air; bright-to-dark takes λ/4.</p>"

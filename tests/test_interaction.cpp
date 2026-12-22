@@ -3994,7 +3994,7 @@ private slots:
         QVERIFY(!thickLensChart->series().isEmpty() && thickLensChart->series().first().line);
         auto* thickLensCanvas = m_app->thickLens->findChild<ThickLensCanvas*>();
         QVERIFY(thickLensCanvas);
-        QVERIFY(thickLensCanvas->accessibleDescription().contains("not to scale"));
+        QVERIFY(thickLensCanvas->accessibleDescription().contains("centimetres"));
 
         // The clear-aperture slider and numeric input stay in sync in both directions.
         UnitField* aperture = nullptr;
