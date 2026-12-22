@@ -10,6 +10,7 @@
 #include <QString>
 
 class QButtonGroup;
+class QComboBox;
 class QEvent;
 class QSlider;
 class QTimer;

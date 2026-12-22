@@ -69,6 +69,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QKeySequence>
+#include <QPainter>
+#include <QSet>
 #include <QSignalSpy>
 #include <QRegularExpression>
 #include <QPalette>
@@ -7285,6 +7287,199 @@ private slots:
 
         toggleLanguage();
         QCOMPARE(language.language(), UiLanguage::English);
+    }
+
+    void modeTabsMaintainUniformFortyPixelHeight() {
+        const QList<QWidget*> pages = {
+            m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
+            m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm,
+            m_app->michelson, m_app->newton, m_app->thickLens, m_app->studyHub, m_app->exportPage
+        };
+        const int expectedStripH = ThemeManager::scaled(40);
+        int stripsChecked = 0;
+        for (QWidget* page : pages) {
+            goTo(page);
+            QApplication::processEvents();
+            for (ModeTabs* strip : page->findChildren<ModeTabs*>()) {
+                if (!strip->isVisibleTo(page)) continue;
+                QVERIFY2(std::abs(strip->height() - expectedStripH) <= 1,
+                         qPrintable(QStringLiteral("ModeTabs height %1 != %2 on %3")
+                                        .arg(strip->height()).arg(expectedStripH).arg(page->objectName())));
+                const auto buttons = strip->findChildren<QPushButton*>(QStringLiteral("modeTab"));
+                QVERIFY(buttons.size() >= 2);
+                const int refH = buttons.front()->height();
+                QVERIFY(refH >= ThemeManager::scaled(30));
+                for (QPushButton* btn : buttons) {
+                    QCOMPARE(btn->height(), refH);
+                }
+                ++stripsChecked;
+            }
+        }
+        QVERIFY(stripsChecked >= 12);
+    }
+
+    void experimentDiagramsAndChartsMaintainAspectRatioLock() {
+        const QSize originalSize = win().size();
+        const QList<ExperimentBase*> pages = {
+            m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
+            m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm,
+            m_app->michelson, m_app->newton, m_app->thickLens
+        };
+        for (const QSize& targetSize : {QSize(1920, 1080), QSize(1440, 900)}) {
+            win().resize(targetSize);
+            QApplication::processEvents();
+            for (ExperimentBase* page : pages) {
+                goTo(page);
+                QApplication::processEvents();
+                QWidget* diagram = page->diagramCanvas();
+                QVERIFY2(diagram != nullptr, qPrintable(page->experimentName() + QStringLiteral(": missing diagram widget")));
+                QVERIFY(diagram->width() > 200 && diagram->height() > 110);
+                const double diagRatio = static_cast<double>(diagram->width()) / diagram->height();
+                QVERIFY2(std::fabs(diagRatio - (16.0 / 9.0)) < 0.06,
+                         qPrintable(QStringLiteral("%1 diagram ratio %2 (%3x%4) drifted from 16:9 at %5x%6")
+                                        .arg(page->experimentName()).arg(diagRatio, 0, 'f', 3)
+                                        .arg(diagram->width()).arg(diagram->height())
+                                        .arg(targetSize.width()).arg(targetSize.height())));
+                if (QWidget* chart = page->chartWidget()) {
+                    QVERIFY(chart->width() > 200 && chart->height() > 65);
+                    const double chartRatio = static_cast<double>(chart->width()) / chart->height();
+                    QVERIFY2(std::fabs(chartRatio - 3.0) < 0.08,
+                             qPrintable(QStringLiteral("%1 chart ratio %2 (%3x%4) drifted from 3:1 at %5x%6")
+                                            .arg(page->experimentName()).arg(chartRatio, 0, 'f', 3)
+                                            .arg(chart->width()).arg(chart->height())
+                                            .arg(targetSize.width()).arg(targetSize.height())));
+                }
+            }
+        }
+        win().resize(originalSize);
+        QApplication::processEvents();
+    }
+
+    void experimentUiCarriesNoScaleOrSchematicDisclaimers() {
+        const QList<QWidget*> pages = {
+            m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
+            m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm,
+            m_app->michelson, m_app->newton, m_app->thickLens, m_app->reportPage
+        };
+        const QStringList forbidden = {
+            QStringLiteral("SCALE:"),
+            QStringLiteral("SCHEMATIC"),
+            QStringLiteral("not to scale"),
+            QStringLiteral("Ray fan schematic"),
+            QStringLiteral("vertical scale"),
+            QStringLiteral("LIVE · 1:1")
+        };
+        for (QWidget* page : pages) {
+            for (QLabel* label : page->findChildren<QLabel*>()) {
+                const QString text = label->text();
+                for (const QString& token : forbidden) {
+                    QVERIFY2(!text.contains(token, Qt::CaseInsensitive),
+                             qPrintable(QStringLiteral("Forbidden disclaimer '%1' in label '%2'").arg(token, text)));
+                }
+            }
+        }
+        auto* reportMeta = m_app->reportPage->findChild<QLabel*>(QStringLiteral("optionsMeta"));
+        QVERIFY(!reportMeta || reportMeta->text().trimmed().isEmpty());
+    }
+
+    void newtonRingsVectorRenderStaysSmoothAtOneXAndTwoXDpr() {
+        win().resize(1440, 900);
+        goTo(m_app->newton);
+        click(findControl(m_app->newton, QStringLiteral("resetParameters")));
+        QApplication::processEvents();
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        QVERIFY(canvas && canvas->width() > 260 && canvas->height() >= 260);
+
+        auto renderAtDpr = [&](qreal dpr) {
+            QImage img(canvas->size() * dpr, QImage::Format_ARGB32_Premultiplied);
+            img.setDevicePixelRatio(dpr);
+            img.fill(Qt::transparent);
+            QPainter painter(&img);
+            canvas->render(&painter);
+            painter.end();
+            return img;
+        };
+        const QImage img1x = renderAtDpr(1.0);
+        const QImage img2x = renderAtDpr(2.0);
+        QCOMPARE(img2x.size(), img1x.size() * 2);
+
+        auto countDistinctRingShades = [](const QImage& img) {
+            QSet<QRgb> shades;
+            for (int y = img.height() / 3; y < img.height() - 10; ++y) {
+                for (int x = img.width() * 55 / 100; x < img.width() - 10; ++x) {
+                    shades.insert(img.pixel(x, y));
+                }
+            }
+            return shades.size();
+        };
+        QVERIFY2(countDistinctRingShades(img1x) >= 32, "1x DPR Newton rings lack smooth antialiased gradient shades");
+        QVERIFY2(countDistinctRingShades(img2x) >= 48, "2x DPR Newton rings lack smooth antialiased gradient shades");
+        win().resize(1280, 800);
+        QApplication::processEvents();
+    }
+
+    void lightSourceSelectorSyncsWavelengthAndRendersWhiteLight() {
+        struct Entry { ExperimentBase* page; const char* name; };
+        const Entry entries[] = {
+            {m_app->prisms, "Prisms"},
+            {m_app->wave, "Wave Interference"},
+            {m_app->grating, "Diffraction Grating"},
+            {m_app->thinFilm, "Thin-Film Interference"},
+            {m_app->newton, "Newton's Rings"},
+        };
+        for (const Entry& entry : entries) {
+            goTo(entry.page);
+            click(findControl(entry.page, QStringLiteral("resetParameters")));
+            QApplication::processEvents();
+
+            auto* selector = entry.page->findChild<QComboBox*>(QStringLiteral("lightSourceSelector"));
+            QVERIFY2(selector != nullptr, qPrintable(QString::fromLatin1(entry.name) + QStringLiteral(": missing lightSourceSelector")));
+            QCOMPARE(selector->count(), 7);
+            QCOMPARE(selector->itemText(0), QStringLiteral("White light"));
+            QCOMPARE(selector->itemText(6), QStringLiteral("Custom λ"));
+
+            UnitField* lambdaField = nullptr;
+            for (UnitField* f : entry.page->findChildren<UnitField*>()) {
+                if (f->objectName() == QString::fromLatin1(FieldIds::wavelength) ||
+                    f->property("fieldId").toString() == QString::fromLatin1(FieldIds::wavelength)) {
+                    lambdaField = f;
+                    break;
+                }
+            }
+            QVERIFY2(lambdaField != nullptr, qPrintable(QString::fromLatin1(entry.name) + QStringLiteral(": missing wavelength field")));
+
+            // Selecting Red · 650 nm fills wavelength = 650 nm
+            chooseItem(selector, 1);
+            QApplication::processEvents();
+            QCOMPARE(lambdaField->value(), 650.0);
+
+            // Editing wavelength manually switches selector to Custom λ
+            typeInto(lambdaField, QStringLiteral("577"));
+            QApplication::processEvents();
+            QCOMPARE(selector->currentIndex(), 6);
+
+            // Selecting White light activates polychromatic rendering
+            chooseItem(selector, 0);
+            QApplication::processEvents();
+            if (entry.page == m_app->prisms) {
+                auto* c = entry.page->findChild<PrismCanvas*>();
+                QVERIFY(c && c->spectrumPaths().size() == 7);
+            } else if (entry.page == m_app->thinFilm) {
+                QVERIFY(!m_app->thinFilm->colourSwatch().isEmpty());
+            } else if (entry.page == m_app->newton) {
+                auto* c = entry.page->findChild<NewtonCanvas*>();
+                QVERIFY(c && c->isWhiteLight());
+            } else if (entry.page == m_app->grating) {
+                auto* c = entry.page->findChild<GratingCanvas*>();
+                QVERIFY(c && c->isWhiteLight());
+            } else if (entry.page == m_app->wave) {
+                auto* c = entry.page->findChild<WaveCanvas*>();
+                QVERIFY(c && c->isWhiteLight());
+            }
+
+            click(findControl(entry.page, QStringLiteral("resetParameters")));
+            QApplication::processEvents();
+        }
     }
 
 private:
