@@ -130,6 +130,7 @@ private:
     double m_scrollRatio = 0.0;
     bool m_splitterInitialized = false;
     bool m_syncingScroll = false;
+    bool m_restoringScroll = false;
     bool m_loading = false;
     bool m_pending = false;
     bool m_titlePending = false;

@@ -132,14 +132,14 @@ bool MarkdownEditor::isCursorInsideInlineMath() const {
     while (i < line.size()) {
         if (line[i] == QLatin1Char('$')) {
             if (i + 1 < line.size() && line[i + 1] == QLatin1Char('$')) {
-                const int closeDisplay = line.indexOf(QStringLiteral("$$"), i + 2);
+                const int closeDisplay = static_cast<int>(line.indexOf(QStringLiteral("$$"), i + 2));
                 if (closeDisplay >= 0) {
                     if (pos >= i + 2 && pos <= closeDisplay) return true;
                     i = closeDisplay + 2;
                     continue;
                 }
             }
-            const int closeInline = line.indexOf(QLatin1Char('$'), i + 1);
+            const int closeInline = static_cast<int>(line.indexOf(QLatin1Char('$'), i + 1));
             if (closeInline < 0) return false;
             if (pos >= i + 1 && pos <= closeInline) return true;
             i = closeInline + 1;
@@ -353,13 +353,11 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
 
     m_stats = form.workspaceStats;
     m_saved = form.workspaceSaved;
-    m_stats->setObjectName("caption");
-    m_saved->setObjectName("caption");
     setSavedState(QStringLiteral("Autosave on"), false);
 
     // Synchronize scroll ratios between Editor and Preview in Split mode and across mode switches.
     connect(m_editor->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        if (m_syncingScroll || m_loading) return;
+        if (m_syncingScroll || m_restoringScroll || m_loading) return;
         const int maxVal = m_editor->verticalScrollBar()->maximum();
         m_scrollRatio = maxVal > 0 ? std::clamp(static_cast<double>(value) / static_cast<double>(maxVal), 0.0, 1.0) : 0.0;
         if (m_mode == Split && m_preview && m_preview->isVisible()) {
@@ -372,7 +370,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
         }
     });
     connect(m_preview->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        if (m_syncingScroll || m_loading) return;
+        if (m_syncingScroll || m_restoringScroll || m_loading) return;
         const int maxVal = m_preview->verticalScrollBar()->maximum();
         m_scrollRatio = maxVal > 0 ? std::clamp(static_cast<double>(value) / static_cast<double>(maxVal), 0.0, 1.0) : 0.0;
         if (m_mode == Split && m_editor && m_editor->isVisible()) {
@@ -383,6 +381,18 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
                 m_syncingScroll = false;
             }
         }
+    });
+    connect(m_editor->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int maxVal) {
+        if (m_loading || maxVal <= 0 || m_mode == Preview) return;
+        m_syncingScroll = true;
+        m_editor->verticalScrollBar()->setValue(qRound(m_scrollRatio * maxVal));
+        m_syncingScroll = false;
+    });
+    connect(m_preview->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int maxVal) {
+        if (m_loading || maxVal <= 0 || m_mode == Edit) return;
+        m_syncingScroll = true;
+        m_preview->verticalScrollBar()->setValue(qRound(m_scrollRatio * maxVal));
+        m_syncingScroll = false;
     });
 
     // timers: autosave 0.7 s after the last keystroke; the preview and statistics refresh sooner
@@ -774,7 +784,9 @@ void MarkdownWorkspace::restoreScrollRatio() {
 
 void MarkdownWorkspace::setMode(Mode mode) {
     const Mode previous = m_mode;
-    captureScrollRatio(previous);
+    if (!m_restoringScroll) captureScrollRatio(previous);
+    const double savedRatio = m_scrollRatio;
+    m_restoringScroll = true;
     m_mode = mode;
     m_modeTabs->setCurrent(mode);
     m_editor->setVisible(mode != Preview);
@@ -786,7 +798,13 @@ void MarkdownWorkspace::setMode(Mode mode) {
     if (mode == Split) updateResponsiveSplitter(!m_splitterInitialized);
     if (mode != Edit) renderPreview();
     if (layout()) layout()->activate();
+    m_scrollRatio = savedRatio;
     restoreScrollRatio();
+    QTimer::singleShot(0, this, [this, savedRatio] {
+        m_scrollRatio = savedRatio;
+        restoreScrollRatio();
+        m_restoringScroll = false;
+    });
 }
 
 void MarkdownWorkspace::updateStats() {
