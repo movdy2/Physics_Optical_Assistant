@@ -171,4 +171,13 @@ if(TARGET phy104_ui)
     set_tests_properties(interaction_michelson_fringe_view_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
         TIMEOUT 300)
+
+    add_test(NAME interaction_notes_workspace_tests COMMAND test_interaction
+        notesLayoutExpandsEditorAndKeepsLongNotesReadable
+        notesModesPreserveScrollAndSplitNeverClips
+        notesKeyboardOpenCloseKeepsLayoutAndAvoidsNestedDelimiters
+        notesEditableTitleSaveStatusCountsAndAllFormulas)
+    set_tests_properties(interaction_notes_workspace_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
 endif()
