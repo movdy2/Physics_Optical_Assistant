@@ -227,7 +227,7 @@ int main(int argc, char** argv) {
         const QString sliderThumb = ruleBlock(QStringLiteral("QSlider::handle:horizontal"));
         const QString sliderFocus = ruleBlock(QStringLiteral("QSlider:focus"));
         const QString checkboxFocus = ruleBlock(QStringLiteral("QCheckBox:focus"));
-        const QString checkboxIndicatorFocus = ruleBlock(QStringLiteral("QCheckBox:focus::indicator"));
+        const QString checkboxIndicatorFocus = ruleBlock(QStringLiteral("QCheckBox::indicator:focus"));
         const QString checkboxIndicator = ruleBlock(QStringLiteral("QCheckBox::indicator:checked"));
         const QString dropdownCaret = ruleBlock(QStringLiteral("QComboBox::down-arrow"));
         const QString segmentedShell = ruleBlock(QStringLiteral("QWidget[segmentedControl=\"true\"]"));
@@ -256,13 +256,14 @@ int main(int argc, char** argv) {
         const QString primaryButton = ruleBlock(QStringLiteral("QPushButton#primary"));
         const QString primaryButtonHover = ruleBlock(QStringLiteral("QPushButton#primary:hover"));
         const QString primaryButtonPressed = ruleBlock(QStringLiteral("QPushButton#primary:pressed"));
-        check(sliderGroove.contains(QStringLiteral("height: 4px;")) &&
+        check(sliderGroove.contains(QStringLiteral("height: 6px;")) &&
                   sliderGroove.contains(QStringLiteral("border: none;")) &&
                   sliderGroove.contains(QStringLiteral("border-radius: 999px;")) &&
                   sliderFill.contains(QStringLiteral("border: none;")) &&
                   sliderFill.contains(QStringLiteral("border-radius: 999px;")) &&
-                  sliderThumb.contains(QStringLiteral("width: 14px;")) &&
-                  sliderThumb.contains(QStringLiteral("border-radius: 7px;")) &&
+                  sliderThumb.contains(QStringLiteral("width: 16px;")) &&
+                  sliderThumb.contains(QStringLiteral("border-radius: 8px;")) &&
+                  sliderThumb.contains(QStringLiteral("border: none;")) &&
                   scrollTrack.contains(QStringLiteral("width: 8px;")) &&
                   scrollHandle.contains(QStringLiteral("border: 1px solid")) &&
                   scrollHandle.contains(QStringLiteral("border-radius: 999px;")),
@@ -291,7 +292,7 @@ int main(int argc, char** argv) {
               "true on/off choices retain a visible, theme-colored checkbox indicator");
         check(dropdownCaret.contains(QStringLiteral("image: none;")) &&
                   dropdownCaret.contains(QStringLiteral("border-top: 5px solid")) &&
-                  segmentedShell.contains(QStringLiteral("border-radius: 10px;")) &&
+                  segmentedShell.contains(QStringLiteral("border-radius: 999px;")) &&
                   segmentedActive.contains(resolved.accentPrimary.name()),
               "dropdown carets are triangular and mode tabs use a themed segmented selector");
         // The tint tokens are substituted as rgba(r,g,b,alpha) strings, not hex colour names.
@@ -302,7 +303,7 @@ int main(int argc, char** argv) {
                                            .arg(resolved.accentPrimaryTint.alpha());
         check(baseWidget.contains(QStringLiteral("font-size: 13px;")) &&
                   !sheet.contains(QStringLiteral("font-size: 9px;")) &&
-                  controlsPanel.contains(QStringLiteral("border-radius: 14px;")) &&
+                  controlsPanel.contains(QStringLiteral("border-radius: 8px;")) &&
                   controlsPanel.contains(resolved.borderCard.name()) &&
                   controlsSurface.contains(resolved.surface.name()) &&
                   resultsSurface.contains(resolved.card.name()) &&

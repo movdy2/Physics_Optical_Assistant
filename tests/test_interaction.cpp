@@ -915,7 +915,7 @@ private slots:
         QVERIFY(save->width() >= 130 && exportButton->width() >= 100);
         QVERIFY(qApp->styleSheet().contains(QStringLiteral("QPushButton#saveSessionButton")));
         QVERIFY(qApp->styleSheet().contains(QStringLiteral("QToolButton#exportMenu")));
-        const QString saveBorder = ThemeManager::instance().theme().dark ? QStringLiteral("#7c6f64") : QStringLiteral("#87796d");
+        const QString saveBorder = ThemeManager::instance().theme().dark ? QStringLiteral("#504945") : QStringLiteral("#87796d");
         QVERIFY(qApp->styleSheet().contains(saveBorder));
         QVERIFY(calculate->width() > 0 && notes->width() > 0);
     }
