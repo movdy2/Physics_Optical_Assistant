@@ -195,7 +195,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_constants->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_constants->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_constants->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-    m_constants->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_constants->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_constants->setWordWrap(true);
     m_constants->setTextElideMode(Qt::ElideNone);
     m_constants->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -394,7 +394,7 @@ void StudyHubPage::updateResponsiveLayout() {
             column->setMinimumHeight(compactChapters ? ThemeManager::scaled(230) : 0);
         };
         setColumnWidth(m_chapterListColumn, ThemeManager::scaled(252));
-        setColumnWidth(m_constantsColumn, ThemeManager::scaled(250));
+        setColumnWidth(m_constantsColumn, ThemeManager::scaled(310));
         if (m_summaryColumn) m_summaryColumn->setMinimumHeight(compactChapters ? ThemeManager::scaled(340) : 0);
         if (m_list) m_list->setMinimumHeight(ThemeManager::scaled(compactChapters ? 200 : 160));
     }
@@ -639,7 +639,26 @@ void StudyHubPage::selectTopic(int row) {
     m_constants->setRowCount(int(topic.constants.size()));
     static const QRegularExpression simpleNumber(QStringLiteral("^[≈±+−-]?\\s*\\d+(?:\\.\\d+)?°?$"));
     static const QRegularExpression scientificNumber(
-        QStringLiteral("^([+-]?\\d+(?:\\.\\d+)?)[eE]([+-]?\\d+)\\s+([A-Za-z]+/[A-Za-z]+)$"));
+        QStringLiteral("^([+-]?\\d+(?:\\.\\d+)?)[eE]([+-]?\\d+)(?:\\s+(.+))?$"));
+    static const QRegularExpression quantityWithUnit(
+        QStringLiteral("^([≈±+−-]?\\s*\\d+(?:\\.\\d+)?)\\s+(/mm|nm|mm|µm|μm|cm|m|sr|C|m/s|F/m|H/m|J·s)$"));
+    const auto unitToLatex = [](const QString& rawUnit) -> QString {
+        const QString u = rawUnit.trimmed();
+        if (u.isEmpty()) return {};
+        if (u == QStringLiteral("/mm")) return QStringLiteral("\\mathrm{mm}^{-1}");
+        if (u == QStringLiteral("µm") || u == QStringLiteral("μm")) return QStringLiteral("\\mu\\mathrm{m}");
+        const qsizetype slash = u.indexOf(QLatin1Char('/'));
+        if (slash > 0 && slash + 1 < u.size()) {
+            return QStringLiteral("\\mathrm{%1}\\cdot\\mathrm{%2}^{-1}")
+                .arg(u.left(slash), u.mid(slash + 1));
+        }
+        const qsizetype midDot = u.indexOf(QChar(0x00B7));
+        if (midDot > 0 && midDot + 1 < u.size()) {
+            return QStringLiteral("\\mathrm{%1}\\cdot\\mathrm{%2}")
+                .arg(u.left(midDot), u.mid(midDot + 1));
+        }
+        return QStringLiteral("\\mathrm{%1}").arg(u);
+    };
     for (int r = 0; r < int(topic.constants.size()); ++r) {
         const QString name = QString::fromStdString(topic.constants[std::size_t(r)].name);
         const QString value = QString::fromStdString(topic.constants[std::size_t(r)].value);
@@ -653,17 +672,24 @@ void StudyHubPage::selectTopic(int row) {
         valueItem->setToolTip(QStringLiteral("%1: %2").arg(name, value));
         m_constants->setItem(r, 0, nameItem);
         m_constants->setItem(r, 1, valueItem);
-        // Convert only unambiguous numbers and scientific notation with simple compound
-        // units. Leave prose and other localized values unchanged, and retain the original
-        // table item as the accessible, selectable and copyable value.
+        // Convert numbers, scientific notation, and standard optical quantities with upright
+        // units + thin space, while retaining the original table item as the selectable/copyable text.
         QString latex;
         const QString trimmed = value.trimmed();
         const auto scientific = scientificNumber.match(trimmed);
+        const auto withUnit = quantityWithUnit.match(trimmed);
         if (simpleNumber.match(trimmed).hasMatch()) {
             latex = LatexRenderer::fromPlainMath(trimmed);
         } else if (scientific.hasMatch()) {
-            latex = scientific.captured(1) + QStringLiteral("\\times 10^{") + scientific.captured(2)
-                  + QStringLiteral("}\\mathrm{") + scientific.captured(3) + QLatin1Char('}');
+            const QString unitLatex = unitToLatex(scientific.captured(3));
+            latex = scientific.captured(1) + QStringLiteral("\\times 10^{") + scientific.captured(2) + QLatin1Char('}');
+            if (!unitLatex.isEmpty()) latex += QStringLiteral("\\,") + unitLatex;
+        } else if (withUnit.hasMatch()) {
+            latex = LatexRenderer::fromPlainMath(withUnit.captured(1)) + QStringLiteral("\\,") + unitToLatex(withUnit.captured(2));
+        } else if (trimmed == QStringLiteral("4π sr")) {
+            latex = QStringLiteral("4\\pi\\,\\mathrm{sr}");
+        } else if (trimmed.contains(QLatin1Char('=')) || trimmed.contains(QLatin1Char('<'))) {
+            latex = LatexRenderer::fromPlainMath(trimmed);
         }
         if (!latex.isEmpty() && LatexRenderer::validate(latex)) {
             // LatexWidget paints a transparent formula over this table cell. Keep the raw
@@ -687,6 +713,7 @@ void StudyHubPage::selectTopic(int row) {
             m_constants->setCellWidget(r, 1, math);
         }
     }
+    m_constants->resizeRowsToContents();
 }
 
 } // namespace phy104
