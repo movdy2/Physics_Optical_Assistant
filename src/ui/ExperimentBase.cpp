@@ -302,16 +302,24 @@ void ExperimentBase::setNormalHint(const QString& text) {
 QWidget* ExperimentBase::diagramCanvas() const {
     if (!m_diagramPanel) return nullptr;
     QVBoxLayout* body = m_diagramPanel->body();
-    for (int i = 0; i < body->count(); ++i)
-        if (QWidget* w = body->itemAt(i)->widget()) return w;      // the canvas inside the panel
+    for (int i = 0; i < body->count(); ++i) {
+        if (QWidget* w = body->itemAt(i)->widget()) {
+            if (auto* box = qobject_cast<AspectRatioBox*>(w)) return box->contentWidget();
+            return w;      // the canvas inside the panel
+        }
+    }
     return nullptr;
 }
 
 QWidget* ExperimentBase::chartWidget() const {
     if (!m_chartPanel) return nullptr;
     QVBoxLayout* body = m_chartPanel->body();
-    for (int i = 0; i < body->count(); ++i)
-        if (QWidget* w = body->itemAt(i)->widget()) return w;      // the LineChart inside the panel
+    for (int i = 0; i < body->count(); ++i) {
+        if (QWidget* w = body->itemAt(i)->widget()) {
+            if (auto* box = qobject_cast<AspectRatioBox*>(w)) return box->contentWidget();
+            return w;      // the LineChart inside the panel
+        }
+    }
     return nullptr;
 }
 
