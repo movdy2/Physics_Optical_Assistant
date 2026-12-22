@@ -710,6 +710,8 @@ void StudyHubPage::selectTopic(int row) {
                 math->style()->polish(math);
             }
             math->setLatex(latex);
+            valueItem->setSizeHint(QSize(math->sizeHint().width() + ThemeManager::scaled(18),
+                                         std::max(ThemeManager::scaled(36), math->sizeHint().height())));
             m_constants->setCellWidget(r, 1, math);
         }
     }
