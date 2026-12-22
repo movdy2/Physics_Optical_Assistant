@@ -573,7 +573,7 @@ QLabel#fieldLabel {
     font-size: 12px;
     font-weight: 600;
     color: @mutedText@;
-    padding-bottom: 4px;
+    padding-bottom: 0;
 }
 
 /* Controls use quiet labels; the active palette accent is reserved for actions and selection. */
