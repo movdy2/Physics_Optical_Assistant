@@ -447,6 +447,32 @@ QString LanguageManager::translateCatalog(const QString& source, bool* resolved)
             if (resolved) *resolved = true;
             return folded.value().value;
         }
+        // Paragraph-composed bodies (a validation sentence plus the retained-results frame, joined
+        // with a blank line in the core) are translated paragraph by paragraph when every paragraph
+        // has a catalog answer of its own; the segments go through translateCatalog itself, so each
+        // reports its own lookup kind. When any paragraph is unanswered the composed patterns below
+        // keep the whole string together, exactly as before.
+        const QStringList paragraphs = source.split(QStringLiteral("\n\n"), Qt::KeepEmptyParts);
+        if (paragraphs.size() > 1 && paragraphs.size() <= 6) {
+            QStringList translatedParagraphs;
+            bool everyParagraphResolved = true;
+            bool anyParagraphChanged = false;
+            for (const QString& paragraph : paragraphs) {
+                if (paragraph.trimmed().isEmpty()) {
+                    translatedParagraphs.push_back(paragraph);
+                    continue;
+                }
+                bool paragraphResolved = false;
+                const QString translated = translateCatalog(paragraph, &paragraphResolved);
+                everyParagraphResolved &= paragraphResolved;
+                anyParagraphChanged |= paragraphResolved && translated != paragraph;
+                translatedParagraphs.push_back(paragraphResolved ? translated : paragraph);
+            }
+            if (everyParagraphResolved && anyParagraphChanged) {
+                if (resolved) *resolved = true;
+                return translatedParagraphs.join(QStringLiteral("\n\n"));
+            }
+        }
         QString patterned, patternKey;
         if (translatePattern(source, &patterned, &patternKey, false)) {
             if (m_lookupObserver) m_lookupObserver(Lookup::Pattern, patternKey);
