@@ -14,6 +14,7 @@
 #include <limits>
 #include <QPainter>
 #include <QPainterPath>
+#include <QRadialGradient>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QtMath>
@@ -768,11 +769,9 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         text(p, QPointF(a.center().x(), a.top() + 60), "Image at infinity (object at F)", t.error, 10, Qt::AlignHCenter);
     }
     if (m_detailed) {
-        const double ratio = 18.0 / std::max(sc, 1e-6);
         const double ly = a.bottom() - 14;
         legendItem(p, QPointF(14, ly), "Physical rays", t.amber);
         legendItem(p, QPointF(14 + 130, ly), "Backward extensions", t.muted, true);
-        if (ratio > 1.5) text(p, QPointF(14 + 300, ly), QString("/   vertical scale ×%1").arg(qRound(ratio)), t.muted, 10);
     } else {
         text(p, QPointF(a.left() + 14, a.bottom() - 14), "Reflecting surface faces the object", t.muted, 10);
     }
@@ -1073,8 +1072,8 @@ bool PrismCanvas::event(QEvent* event) {
 // ============================================================================ double slit
 WaveCanvas::WaveCanvas(QWidget* parent) : GridCanvas(parent) { setMinimumSize(220, 230); }
 
-void WaveCanvas::setInput(const SlitInput& in, bool wavefronts) {
-    m_in = in; m_wavefronts = wavefronts;
+void WaveCanvas::setInput(const SlitInput& in, bool wavefronts, bool whiteLight) {
+    m_in = in; m_wavefronts = wavefronts; m_whiteLight = whiteLight;
     update();
 }
 
@@ -1082,12 +1081,10 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
     const double cy = a.top() + a.height() * 0.50, bx = a.left() + 106, sx = a.right() - 76;
     const QPointF S1(bx, cy - 22), S2(bx, cy + 22);
-    // The light on the bench is one wavelength: the incoming beam, the wavefronts and the fringes are all that colour.
-    const QColor light = spectralInk(m_in.wavelengthNm);
-    QColor wave = light; wave.setAlpha(m_wavefronts ? 200 : 80);
+    const QColor light = m_whiteLight ? t.text : spectralInk(m_in.wavelengthNm);
+    QColor wave = light; wave.setAlpha(m_wavefronts ? 185 : 70);
 
-    text(p, QPointF(14, a.top() + 18), "Plane wave", t.text, 10);
-    text(p, QPointF(14, a.top() + 33), "SCHEMATIC · NOT TO SCALE", t.muted, 8);
+    text(p, QPointF(14, a.top() + 18), m_whiteLight ? "White light" : "Plane wave", t.text, 10);
     for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 14, cy + k * 32), QPointF(bx - 12, cy + k * 32), light, 1.8, -1);
 
     p.save();
@@ -1145,30 +1142,61 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.save();
     p.setClipRect(QRectF(sx + 7, a.top() + 30, 28, a.height() - 60));
     p.setPen(Qt::NoPen);
-    for (int order = -visibleOrder; order <= visibleOrder; ++order) {
-        const double physicalY = PC::screenPositionForPathDifference(order * lambda, m_in.screenM, separation);
-        if (!std::isfinite(physicalY)) continue;
-        const double fringeIntensity = intensityAt(physicalY);
-        if (fringeIntensity < 0.015) continue;                 // an order missing under the finite-width envelope
-        QColor fringe = light;
-        fringe.setAlpha(45 + static_cast<int>(std::lround(180 * fringeIntensity)));
-        p.setBrush(fringe);
-        p.drawRoundedRect(QRectF(sx + 8, screenY(physicalY) - 3, 24, 6), 3, 3);
-    }
-    for (int order = -visibleOrder; order < visibleOrder; ++order) {
-        const double targetDifference = (order + 0.5) * lambda;
-        const double physicalY = PC::screenPositionForPathDifference(targetDifference, m_in.screenM, separation);
-        if (!std::isfinite(physicalY)) continue;
-        const double residual = intensityAt(physicalY);
-        QColor darkMark = t.dim;
-        darkMark.setAlpha(150);
-        p.setBrush(darkMark);
-        p.drawRoundedRect(QRectF(sx + 11, screenY(physicalY) - 1, 18, 2), 1, 1);
-        if (residual > 0.015) {
-            QColor residualLight = light;
-            residualLight.setAlpha(static_cast<int>(std::lround(170 * residual)));
-            p.setBrush(residualLight);
+    if (m_whiteLight) {
+        static constexpr double kBands[] = {420.0, 470.0, 520.0, 565.0, 610.0, 655.0};
+        const double topY = cy - displayHalfHeight;
+        const double botY = cy + displayHalfHeight;
+        constexpr int kRows = 120;
+        const double rowH = std::max(1.0, (botY - topY) / kRows + 0.6);
+        for (int row = 0; row < kRows; ++row) {
+            const double py = topY + (botY - topY) * (row + 0.5) / kRows;
+            const double physY = (cy - py) / displayHalfHeight * physicalHalfRange;
+            double rSum = 0.0, gSum = 0.0, bSum = 0.0;
+            for (double bandNm : kBands) {
+                const double lamBand = bandNm * 1e-9;
+                double val = PC::relativeIntensityUnequal(physY, lamBand, m_in.screenM, separation, m_in.intensityRatio);
+                if (m_in.showEnvelope && slitWidth > 0.0)
+                    val *= PC::singleSlitEnvelope(physY, lamBand, m_in.screenM, slitWidth);
+                val = std::clamp(val, 0.0, 1.0);
+                const QColor cBand = spectralInk(bandNm);
+                rSum += val * cBand.redF();
+                gSum += val * cBand.greenF();
+                bSum += val * cBand.blueF();
+            }
+            const double inv = 1.0 / 3.4;
+            const QColor rowCol = QColor::fromRgbF(
+                static_cast<float>(std::clamp(t.canvas.redF() * 0.25 + rSum * inv, 0.0, 1.0)),
+                static_cast<float>(std::clamp(t.canvas.greenF() * 0.25 + gSum * inv, 0.0, 1.0)),
+                static_cast<float>(std::clamp(t.canvas.blueF() * 0.25 + bSum * inv, 0.0, 1.0)));
+            p.setBrush(rowCol);
+            p.drawRect(QRectF(sx + 8, py - rowH * 0.5, 24, rowH));
+        }
+    } else {
+        for (int order = -visibleOrder; order <= visibleOrder; ++order) {
+            const double physicalY = PC::screenPositionForPathDifference(order * lambda, m_in.screenM, separation);
+            if (!std::isfinite(physicalY)) continue;
+            const double fringeIntensity = intensityAt(physicalY);
+            if (fringeIntensity < 0.015) continue;                 // an order missing under the finite-width envelope
+            QColor fringe = light;
+            fringe.setAlpha(45 + static_cast<int>(std::lround(180 * fringeIntensity)));
+            p.setBrush(fringe);
+            p.drawRoundedRect(QRectF(sx + 8, screenY(physicalY) - 3, 24, 6), 3, 3);
+        }
+        for (int order = -visibleOrder; order < visibleOrder; ++order) {
+            const double targetDifference = (order + 0.5) * lambda;
+            const double physicalY = PC::screenPositionForPathDifference(targetDifference, m_in.screenM, separation);
+            if (!std::isfinite(physicalY)) continue;
+            const double residual = intensityAt(physicalY);
+            QColor darkMark = t.dim;
+            darkMark.setAlpha(150);
+            p.setBrush(darkMark);
             p.drawRoundedRect(QRectF(sx + 11, screenY(physicalY) - 1, 18, 2), 1, 1);
+            if (residual > 0.015) {
+                QColor residualLight = light;
+                residualLight.setAlpha(static_cast<int>(std::lround(170 * residual)));
+                p.setBrush(residualLight);
+                p.drawRoundedRect(QRectF(sx + 11, screenY(physicalY) - 1, 18, 2), 1, 1);
+            }
         }
     }
     p.restore();
@@ -1191,7 +1219,7 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 
     text(p, QPointF(a.left() + 14, cy + 105), QString(" ") + QString::number(m_in.separationMm, 'g', 4) + " mm", t.amber, 10);
     text(p, QPointF((bx + sx) / 2, cy + 128), QString(" ") + QString::number(m_in.screenM, 'f', 3) + " m", t.text, 10, Qt::AlignHCenter);
-    text(p, QPointF(a.left() + 14, a.bottom() - 14), "Bright: Δr = mλ   ·   dark: Δr = (m + ½)λ   ·   schematic / not to scale", t.muted, 8);
+    text(p, QPointF(a.left() + 14, a.bottom() - 14), "Bright: Δr = mλ   ·   dark: Δr = (m + ½)λ", t.muted, 8);
 }
 
 
@@ -1205,20 +1233,6 @@ QColor mix(const QColor& a, const QColor& b, double t) {
     };
     return QColor::fromRgbF(blend(a.redF(), b.redF()), blend(a.greenF(), b.greenF()), blend(a.blueF(), b.blueF()));
 }
-/// A square image whose pixel value is intensity(x, y) in [0,1] blended between the canvas colour and `fringe`.
-QImage fringeImage(int size, const QColor& fringe, const std::function<double(double, double)>& intensity) {
-    const Theme& t = th();
-    QImage img(size, size, QImage::Format_ARGB32);
-    img.fill(Qt::transparent);
-    const double r0 = size / 2.0;
-    for (int y = 0; y < size; ++y)
-        for (int x = 0; x < size; ++x) {
-            const double dx = x - r0 + 0.5, dy = y - r0 + 0.5;
-            if (dx * dx + dy * dy > r0 * r0) continue;
-            img.setPixelColor(x, y, mix(t.canvas, fringe, intensity(dx, dy)));
-        }
-    return img;
-}
 } // namespace
 
 QColor spectralInk(double wavelengthNm, double darken) {
@@ -1226,7 +1240,8 @@ QColor spectralInk(double wavelengthNm, double darken) {
     const Rgb rgb = Spectrum::wavelengthToRgb(wavelengthNm);
     if (rgb.zero()) return t.lime;
     QColor ink = QColor::fromRgbF(float(rgb.r), float(rgb.g), float(rgb.b));
-    if (!t.dark) ink = mix(QColor(0, 0, 0), ink, darken);
+    if (t.dark) ink = mix(ink, QColor(0x28, 0x28, 0x28), 0.15);
+    else ink = mix(QColor(0, 0, 0), ink, darken);
     return ink;
 }
 
@@ -1244,58 +1259,120 @@ QColor spectralFill(double wavelengthNm) {
 
 void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
+    p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing, true);
     const int m = static_cast<int>(std::lround(std::max(0.0, m_in.order)));
     const bool transmitted = m_in.transmitted;
     const double order = transmitted ? m + 0.5 : double(m);                  // transmitted dark rings sit at half orders
     const double lam = m_in.lambdaNm * 1e-9, r = std::sqrt(order * lam * m_in.radiusM / m_in.n);
-    text(p, QPointF(14, a.top() + 18), QString(" ") + num(m_in.radiusM, 4) + " m", t.amber, 10);
+    text(p, QPointF(14, a.top() + 18), QString("R = ") + num(m_in.radiusM, 4) + " m", t.amber, 10);
 
-    const double cx = a.center().x(), hw = a.width() / 2 - 34, y0 = a.top() + 52;
-    const QRectF plate(a.left() + 30, a.top() + a.height() * 0.40, a.width() - 60, 14);
-    const double yb = plate.top() - 22;
+    // Left column: plano-convex lens resting on flat glass plate (zero overlap with the interference aperture)
+    const double leftZoneRight = a.left() + a.width() * 0.48;
+    const double cx = (a.left() + 18.0 + leftZoneRight) / 2.0;
+    const double hw = std::max(48.0, (leftZoneRight - (a.left() + 18.0)) / 2.0 - 8.0);
+    const double y0 = a.top() + 42.0;
+    const QRectF plate(cx - hw - 6.0, a.top() + a.height() * 0.40, 2.0 * hw + 12.0, 12.0);
+    const double yb = plate.top() - 20.0;
     QPainterPath lens;
-    lens.moveTo(cx - hw, y0); lens.lineTo(cx + hw, y0); lens.lineTo(cx + hw, yb);
-    lens.quadTo(cx, 2 * plate.top() - yb, cx - hw, yb);
+    lens.moveTo(cx - hw, y0);
+    lens.lineTo(cx + hw, y0);
+    lens.lineTo(cx + hw, yb);
+    lens.quadTo(cx, 2.0 * plate.top() - yb, cx - hw, yb);
     lens.closeSubpath();
-    QColor glass = t.blue; glass.setAlpha(40);
-    p.setPen(QPen(t.sage, 1.5)); p.setBrush(glass); p.drawPath(lens);
-    p.setBrush(Qt::NoBrush); p.drawRect(plate);
-    text(p, QPointF(cx - hw + 18, y0 + 22), "Glass lens", t.muted, 10);
-    text(p, QPointF(cx - hw + 18, plate.top() - 6), QString(" ") + num(m_in.n, 4), t.muted, 10);
-    text(p, QPointF(cx, plate.bottom() + 16), "Contact · t = 0", t.muted, 10, Qt::AlignHCenter);
-    const double gx = cx + hw * 0.5, k = (plate.top() - yb) / (hw * hw);                  // gap at x: parabola of the curved face
+    QColor glass = t.blue;
+    glass.setAlpha(44);
+    p.setPen(QPen(t.sage, 1.5));
+    p.setBrush(glass);
+    p.drawPath(lens);
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(plate);
+    text(p, QPointF(cx - hw + 10.0, y0 + 18.0), "Glass lens", t.muted, 9);
+    text(p, QPointF(cx - hw + 10.0, plate.top() - 6.0), QString("n = ") + num(m_in.n, 4), t.muted, 9);
+    text(p, QPointF(cx, plate.bottom() + 15.0), "Contact · t = 0", t.muted, 9, Qt::AlignHCenter);
+    const double gx = cx + hw * 0.58;
+    const double k = (plate.top() - yb) / (hw * hw);                         // gap at x: parabola of the curved face
     const double gap = k * (gx - cx) * (gx - cx);
-    p.setPen(QPen(t.text, 2)); p.drawLine(QPointF(gx, plate.top() - gap), QPointF(gx, plate.top()));
-    text(p, QPointF(gx + 6, plate.top() - gap / 2), "t(r)", t.muted, 10);
+    p.setPen(QPen(t.text, 1.6));
+    p.drawLine(QPointF(gx, plate.top() - gap), QPointF(gx, plate.top()));
+    text(p, QPointF(gx + 5.0, plate.top() - gap / 2.0 + 3.0), "t(r)", t.muted, 9);
 
-    // ring pattern: m(r) = (r/r₁)², I = sin²(π m) reflected (dark centre) / cos²(π m) transmitted (bright centre)
-    const int size = std::max(1, static_cast<int>(std::min(220.0, a.height() * 0.52)));
-    const double rs = 0.82 * (size / 2.0) / std::sqrt(std::max(1.0, order));
-    // The rings take the colour of the light being used, so changing the wavelength changes both the spacing and
-    // the hue -- a 750 nm laser is red, a 380 nm one violet, as on a real bench.
-    // Render the continuous intensity pattern at the screen's physical resolution rather
-    // than enlarging a logical-pixel image on high-DPI displays. The SVG guide uses vector
-    // circles separately; this simulation retains its continuous interference intensity.
-    const qreal dpr = std::clamp(devicePixelRatioF(), 1.0, 3.0);
-    const int physicalSize = std::max(1, qRound(size * dpr));
-    const double physicalRs = rs * (double(physicalSize) / size);
-    QImage img = fringeImage(physicalSize, spectralInk(m_in.lambdaNm), [physicalRs, transmitted](double dx, double dy) {
-        const double mm = (dx * dx + dy * dy) / (physicalRs * physicalRs);
-        return transmitted ? std::pow(std::cos(std::numbers::pi * mm), 2) : std::pow(std::sin(std::numbers::pi * mm), 2);
-    });
-    img.setDevicePixelRatio(double(physicalSize) / size);
-    const QPointF c(a.right() - size / 2.0 - 40, a.bottom() - size / 2.0 - 28);
-    p.drawImage(QPointF(c.x() - size / 2.0, c.y() - size / 2.0), img);
-    p.setPen(QPen(t.amber, 1.2)); p.setBrush(Qt::NoBrush);
-    p.drawEllipse(c, rs * std::sqrt(order), rs * std::sqrt(order));
-    text(p, QPointF(14, a.top() + a.height() * 0.62), transmitted ? "TRANSMITTED FIELD" : "REFLECTED FIELD", t.amber, 10);
+    // Right column: antialiased vector interference rings following r_m = sqrt(m * lambda * R / n)
+    const double rightAvailW = a.right() - (leftZoneRight + 16.0) - 20.0;
+    const double rightAvailH = a.height() - 48.0;
+    const double discRadius = std::clamp(std::min(rightAvailW, rightAvailH) / 2.0, 44.0, 145.0);
+    const QPointF c(a.right() - discRadius - 22.0, a.bottom() - discRadius - 18.0);
+    const double rs = 0.78 * discRadius / std::sqrt(std::max(1.0, order));
+    const QColor fringeInk = spectralInk(m_in.lambdaNm);
+
+    QRadialGradient ringGrad(c, discRadius);
+    constexpr int kStops = 160;
+    static constexpr double kWhiteBands[] = {415.0, 455.0, 500.0, 545.0, 585.0, 625.0, 665.0};
+    const double refLamNm = std::max(380.0, m_in.lambdaNm);
+    for (int i = 0; i < kStops; ++i) {
+        const double frac = static_cast<double>(i) / (kStops - 1);
+        const double rho = frac * discRadius;
+        if (m_whiteLight) {
+            double rAcc = 0.0, gAcc = 0.0, bAcc = 0.0, wAcc = 0.0;
+            for (double bandNm : kWhiteBands) {
+                const double mmBand = (rho * rho) / std::max(1e-9, rs * rs) * (refLamNm / bandNm);
+                const double bandI = transmitted ? std::pow(std::cos(std::numbers::pi * mmBand), 2)
+                                                 : std::pow(std::sin(std::numbers::pi * mmBand), 2);
+                const QColor cBand = spectralInk(bandNm);
+                rAcc += bandI * cBand.redF();
+                gAcc += bandI * cBand.greenF();
+                bAcc += bandI * cBand.blueF();
+                wAcc += bandI;
+            }
+            const double meanI = std::clamp(wAcc / std::size(kWhiteBands), 0.0, 1.0);
+            const QColor polyCol = wAcc > 1e-6
+                ? QColor::fromRgbF(static_cast<float>(std::clamp(rAcc / wAcc, 0.0, 1.0)),
+                                   static_cast<float>(std::clamp(gAcc / wAcc, 0.0, 1.0)),
+                                   static_cast<float>(std::clamp(bAcc / wAcc, 0.0, 1.0)))
+                : t.canvas;
+            ringGrad.setColorAt(frac, mix(t.canvas, polyCol, meanI));
+        } else {
+            const double mm = (rho * rho) / std::max(1e-9, rs * rs);
+            const double intensity = transmitted ? std::pow(std::cos(std::numbers::pi * mm), 2)
+                                                 : std::pow(std::sin(std::numbers::pi * mm), 2);
+            ringGrad.setColorAt(frac, mix(t.canvas, fringeInk, intensity));
+        }
+    }
+    p.setPen(QPen(t.border, 1.2));
+    p.setBrush(ringGrad);
+    p.drawEllipse(c, discRadius, discRadius);
+
+    // Crisp vector dark-ring contours at exact physical radii r_k = sqrt(k * lambda * R / n)
+    p.setBrush(Qt::NoBrush);
+    if (!m_whiteLight) {
+        const double maxOrderVisible = (discRadius * discRadius) / std::max(1e-9, rs * rs);
+        QColor darkStroke = t.canvas;
+        darkStroke.setAlpha(185);
+        p.setPen(QPen(darkStroke, 1.1));
+        for (int kRing = 1; kRing <= std::min(40, static_cast<int>(std::floor(maxOrderVisible))); ++kRing) {
+            const double rk = rs * std::sqrt(transmitted ? (kRing - 0.5) : double(kRing));
+            if (rk > 1.5 && rk < discRadius - 1.5)
+                p.drawEllipse(c, rk, rk);
+        }
+    }
+
+    // Selected order contour (tinted from the beam hue toward neutral text so channel dominance stays pure)
+    const double rSelPx = rs * std::sqrt(std::max(0.0, order));
+    if (rSelPx > 1.5 && rSelPx < discRadius - 1.0) {
+        QColor markerPen = m_whiteLight ? t.text : mix(fringeInk, t.text, 0.45);
+        p.setPen(QPen(markerPen, 1.5, Qt::DashLine));
+        p.drawEllipse(c, rSelPx, rSelPx);
+    }
+    text(p, QPointF(c.x(), c.y() - discRadius - 8.0),
+         m_whiteLight ? "WHITE LIGHT · SPECTRUM" : (transmitted ? "TRANSMITTED RINGS" : "REFLECTED RINGS"),
+         t.amber, 9, Qt::AlignHCenter);
+
+    const double infoTop = std::max(plate.bottom() + 34.0, a.top() + a.height() * 0.58);
+    text(p, QPointF(14, infoTop), transmitted ? "TRANSMITTED FIELD" : "REFLECTED FIELD", t.amber, 10);
     const QString sub = m < 10 ? QString(QChar(0x2080 + m)) : QString("(m)");
-    text(p, QPointF(14, a.top() + a.height() * 0.62 + 20), transmitted ? "Bright center · first dark at m = ½" : "Dark center: m = 0", t.muted, 10);
-    text(p, QPointF(14, a.top() + a.height() * 0.62 + 36), QString(" ") + QString::number(m), t.muted, 10);
-    text(p, QPointF(14, a.top() + a.height() * 0.62 + 52), QString("r") + sub + QString(" ") + num(r * 1e3, 4) + " mm", t.muted, 10);
-    text(p, QPointF(14, a.top() + a.height() * 0.62 + 68), QString("D") + sub + QString(" ") + num(2 * r * 1e3, 4) + " mm", t.muted, 10);
-    text(p, QPointF(14, a.bottom() - 30), "Radius ≠ diameter.", t.muted, 10);
-    text(p, QPointF(14, a.bottom() - 14), transmitted ? "Dark rings: 2nt = (m + ½)λ." : "Dark rings: 2nt = mλ.", t.muted, 10);
+    text(p, QPointF(14, infoTop + 18), transmitted ? "Bright center · first dark at m = ½" : "Dark center · m = 0", t.muted, 9);
+    text(p, QPointF(14, infoTop + 34), QString("m = ") + QString::number(m) + QString("   ·   r") + sub + QString(" = ") + num(r * 1e3, 4) + " mm", t.text, 9);
+    text(p, QPointF(14, infoTop + 50), QString("D") + sub + QString(" = ") + num(2 * r * 1e3, 4) + " mm", t.text, 9);
+    text(p, QPointF(14, a.bottom() - 14), transmitted ? "Dark rings: 2nt = (m + ½)λ" : "Dark rings: 2nt = mλ", t.muted, 9);
 }
 
 MichelsonCanvas::MichelsonCanvas(QWidget* parent) : GridCanvas(parent) {
@@ -1405,7 +1482,6 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(a.left() + 12, a.top() + 16),
          m_display.wavelengthMode ? "MICHELSON · LASER WAVELENGTH" : "MICHELSON · INTERFEROMETER",
          theme.amber, 10, Qt::AlignLeft, true);
-    text(p, QPointF(a.right() - 12, a.top() + 16), "Schematic · not to scale", theme.muted, 8, Qt::AlignRight);
 
     // Two perpendicular arms recombine at the beam splitter; all optical labels occupy fixed callout zones.
     ray(p, source + QPointF(8, 0), QPointF(splitter.x() - 14, splitter.y()), beam, 1.8);
@@ -1480,31 +1556,71 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // circular pattern is legible without covering the optical bench.
     const QRectF fieldRect = fringeFieldRect();
     const int imageSize = qRound(fieldRect.width());
-    const qreal pixelRatio = std::max<qreal>(1.0, devicePixelRatioF());
-    const int rasterSize = std::max(1, qRound(imageSize * pixelRatio));
-    QImage field(rasterSize, rasterSize, QImage::Format_ARGB32_Premultiplied);
-    field.setDevicePixelRatio(pixelRatio);
-    field.fill(Qt::transparent);
     const int resolution = m_display.fieldResolution;
     const QColor fringeColor = spectralFill(m_display.wavelengthNm);
-    if (resolution > 0 && m_display.circularIntensity.size() == static_cast<std::size_t>(resolution * resolution)) {
-        for (int y = 0; y < rasterSize; ++y) {
-            for (int x = 0; x < rasterSize; ++x) {
-                const double nx = (x + 0.5 - rasterSize / 2.0) / (rasterSize / 2.0);
-                const double ny = (y + 0.5 - rasterSize / 2.0) / (rasterSize / 2.0);
-                if (nx * nx + ny * ny > 1.0) continue;
-                const int sx = std::clamp(static_cast<int>((x + 0.5) * resolution / rasterSize), 0, resolution - 1);
-                const int sy = std::clamp(static_cast<int>((y + 0.5) * resolution / rasterSize), 0, resolution - 1);
-                const double value = m_display.circularIntensity[static_cast<std::size_t>(sy * resolution + sx)];
-                if (value >= 0.0) field.setPixelColor(x, y, mix(theme.canvas, fringeColor, value));
-            }
-        }
-    }
     const QPointF fieldTopLeft = fieldRect.topLeft();
-    p.drawImage(fieldRect, field);
-    p.setPen(QPen(theme.border, 1));
-    p.setBrush(Qt::NoBrush);
-    p.drawEllipse(fieldRect);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    if (resolution > 0 && m_display.circularIntensity.size() == static_cast<std::size_t>(resolution * resolution)) {
+        // Check whether the field is radially symmetric (untilt Haidinger rings) vs tilted Fizeau wedge fringes
+        const int mid = resolution / 2;
+        const double leftVal = m_display.circularIntensity[static_cast<std::size_t>(mid * resolution + std::max(0, mid - resolution / 4))];
+        const double rightVal = m_display.circularIntensity[static_cast<std::size_t>(mid * resolution + std::min(resolution - 1, mid + resolution / 4))];
+        const double upVal = m_display.circularIntensity[static_cast<std::size_t>(std::max(0, mid - resolution / 4) * resolution + mid)];
+        const bool symmetric = std::fabs(leftVal - rightVal) < 1e-3 && std::fabs(leftVal - upVal) < 1e-3;
+        if (symmetric) {
+            QRadialGradient grad(fieldRect.center(), fieldRect.width() / 2.0);
+            const int halfRes = std::max(1, resolution / 2);
+            for (int i = 0; i <= halfRes; ++i) {
+                const double frac = static_cast<double>(i) / halfRes;
+                const double fx = mid + frac * (resolution / 2.0 - 0.5);
+                const int x0 = std::clamp(static_cast<int>(std::floor(fx)), 0, resolution - 1);
+                const int x1 = std::clamp(x0 + 1, 0, resolution - 1);
+                const double alpha = fx - x0;
+                const double v0 = std::max(0.0, m_display.circularIntensity[static_cast<std::size_t>(mid * resolution + x0)]);
+                const double v1 = std::max(0.0, m_display.circularIntensity[static_cast<std::size_t>(mid * resolution + x1)]);
+                grad.setColorAt(frac, mix(theme.canvas, fringeColor, v0 + (v1 - v0) * alpha));
+            }
+            p.setPen(QPen(theme.border, 1.1));
+            p.setBrush(grad);
+            p.drawEllipse(fieldRect);
+        } else {
+            const qreal pixelRatio = std::max<qreal>(1.0, devicePixelRatioF());
+            const int rasterSize = std::max(1, qRound(imageSize * pixelRatio));
+            QImage field(rasterSize, rasterSize, QImage::Format_ARGB32_Premultiplied);
+            field.setDevicePixelRatio(pixelRatio);
+            field.fill(Qt::transparent);
+            for (int y = 0; y < rasterSize; ++y) {
+                for (int x = 0; x < rasterSize; ++x) {
+                    const double nx = (x + 0.5 - rasterSize / 2.0) / (rasterSize / 2.0);
+                    const double ny = (y + 0.5 - rasterSize / 2.0) / (rasterSize / 2.0);
+                    if (nx * nx + ny * ny > 1.0) continue;
+                    const double gx = std::clamp((x + 0.5) * resolution / rasterSize - 0.5, 0.0, resolution - 1.001);
+                    const double gy = std::clamp((y + 0.5) * resolution / rasterSize - 0.5, 0.0, resolution - 1.001);
+                    const int x0 = static_cast<int>(gx), y0 = static_cast<int>(gy);
+                    const double tx = gx - x0, ty = gy - y0;
+                    const auto at = [&](int ix, int iy) {
+                        return std::max(0.0, m_display.circularIntensity[static_cast<std::size_t>(iy * resolution + ix)]);
+                    };
+                    const double val = (1 - ty) * ((1 - tx) * at(x0, y0) + tx * at(x0 + 1, y0)) +
+                                       ty * ((1 - tx) * at(x0, y0 + 1) + tx * at(x0 + 1, y0 + 1));
+                    field.setPixelColor(x, y, mix(theme.canvas, fringeColor, val));
+                }
+            }
+            p.save();
+            QPainterPath clip;
+            clip.addEllipse(fieldRect);
+            p.setClipPath(clip);
+            p.drawImage(fieldRect, field);
+            p.restore();
+            p.setPen(QPen(theme.border, 1.1));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(fieldRect);
+        }
+    } else {
+        p.setPen(QPen(theme.border, 1.1));
+        p.setBrush(theme.canvas);
+        p.drawEllipse(fieldRect);
+    }
     text(p, QPointF(fieldTopLeft.x() + imageSize / 2.0, fieldTopLeft.y() - 7), "FRINGE VIEW", theme.amber, 8, Qt::AlignHCenter);
 
     // Detector response: the same sampled phase as a one-dimensional trace in the band between
@@ -1653,14 +1769,16 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         ray(p, QPointF(x0 + 20, filmBot), QPointF(x0 + 6, filmTop), t.dim, 1.1, -1, Qt::DashLine);   // weak internal bounce
         text(p, QPointF(x0 + 24, filmBot - 8), "higher-order bounces neglected", t.dim, 8);
     } else {
-        ray(p, QPointF(x0, filmTop), QPointF(x0 + dx, a.top() + 54 + dy), beam, 1.6);                // R1: reflected at top
-        text(p, QPointF(a.right() - 12, a.top() + 54 + dy),
-             QString("R1 · ") + (topRev ? "reversal" : "no reversal"), beam, 10, Qt::AlignRight);
+        const QPointF r1End(x0 + dx, a.top() + 54 + dy);
+        ray(p, QPointF(x0, filmTop), r1End, beam, 1.6);                                                // R1: reflected at top
+        text(p, r1End + QPointF(8, 3),
+             QString("R₁ · ") + (topRev ? "reversal" : "no reversal"), beam, 9);
         ray(p, QPointF(x0, filmTop), QPointF(x0 + 14, filmBot), beam, 1.3);
         ray(p, QPointF(x0 + 14, filmBot), QPointF(x0 + 28, filmTop), beam, 1.3);
-        ray(p, QPointF(x0 + 28, filmTop), QPointF(x0 + dx + 28, a.top() + 92 + dy), beam, 1.6);        // R2
-        text(p, QPointF(a.right() - 12, a.top() + 92 + dy),
-             QString("R2 · ") + (botRev ? "reversal" : "no reversal"), beam, 10, Qt::AlignRight);
+        const QPointF r2End(x0 + dx + 28, a.top() + 92 + dy);
+        ray(p, QPointF(x0 + 28, filmTop), r2End, beam, 1.6);                                           // R2
+        text(p, r2End + QPointF(8, 3),
+             QString("R₂ · ") + (botRev ? "reversal" : "no reversal"), beam, 9);
     }
     p.setPen(QPen(t.text, 1)); p.drawLine(QPointF(right - 24, filmTop), QPointF(right - 24, filmBot));
     text(p, QPointF(right - 30, filmTop + thick / 2), QString("t = ") + num(m_in.thicknessNm) + " nm", t.text, 10, Qt::AlignRight);
@@ -1682,46 +1800,108 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
                                 QString(" ") + num(d * 1e6, 4) + " µm", t.amber, 10);
     if (m_in.orderList)                                                        // second tab: every peak is the subject
         text(p, QPointF(a.right() - 14, a.top() + 18), QString(" ") + num(d / lam, 4), t.amber, 10, Qt::AlignRight);
-    const QPointF g(a.left() + a.width() * 0.30, a.top() + a.height() * 0.40);
-    const double sx = a.right() - 60, len = sx - g.x();
-    const QColor light = spectralInk(m_in.lambdaNm);
-    for (int k = -1; k <= 1; ++k) ray(p, QPointF(a.left() + 24, g.y() + k * 20), QPointF(g.x() - 6, g.y() + k * 20), light, 1.4, -1);
-    p.setPen(QPen(t.dim, 5, Qt::DotLine)); p.drawLine(QPointF(g.x(), g.y() - 70), QPointF(g.x(), g.y() + 70));
-    p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, g.y() - 100), QPointF(sx, g.y() + 100));
+    const QPointF g(a.left() + a.width() * 0.28, a.top() + a.height() * 0.36);
+    const double by = a.bottom() - 62, bw = a.width() - 120, bx = a.left() + 60;
+    const double maxHalfV = std::max(38.0, std::min(g.y() - (a.top() + 34.0), (by - 40.0) - g.y()));
+    const double sx = a.right() - 72, len = sx - g.x();
+    const QColor light = m_whiteLight ? t.text : spectralInk(m_in.lambdaNm);
+    for (int k = -1; k <= 1; ++k) ray(p, QPointF(a.left() + 24, g.y() + k * 18), QPointF(g.x() - 6, g.y() + k * 18), light, 1.4, -1);
+    p.setPen(QPen(t.dim, 5, Qt::DotLine)); p.drawLine(QPointF(g.x(), g.y() - maxHalfV), QPointF(g.x(), g.y() + maxHalfV));
+    p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, g.y() - maxHalfV), QPointF(sx, g.y() + maxHalfV));
     const auto orders = WaveExperiments::allowedGratingOrders(m_in.linesPerCm, m_in.lambdaNm, m_in.incidenceDeg);
     const int mSel = static_cast<int>(std::lround(m_in.order));
     const double sSel = mSel * lam / d - std::sin(m_in.incidenceDeg * std::numbers::pi / 180);
     const bool selPropagates = std::fabs(sSel) <= 1.0;
     const double thSel = selPropagates ? std::asin(std::clamp(sSel, -1.0, 1.0)) : 0.0;
-    for (int m : orders) {
-        const double s = m * lam / d - std::sin(m_in.incidenceDeg * std::numbers::pi / 180);
-        const double th2 = std::asin(std::clamp(s, -1.0, 1.0));
-        const QPointF end(g.x() + len * std::cos(th2) * 0.92, g.y() - len * std::sin(th2) * 0.92);
-        const bool selected = m == mSel || m_in.orderList;
-        // The selected order is the one the register reports, so it is called out in amber; the rest are light.
-        p.setPen(QPen(selected ? t.amber : light, selected ? 2.2 : 1.3));
-        p.drawLine(g, end);
-        text(p, end + QPointF(6, 0), (m > 0 ? "+" : "") + QString::number(m), selected ? t.amber : t.muted, 10);
+    auto orderRayEnd = [&](double th2) {
+        double rLen = len * 0.92;
+        const double sinT = std::fabs(std::sin(th2));
+        const double cosT = std::max(0.15, std::cos(th2));
+        if (cosT > 0.0) rLen = std::min(rLen, (len - 4.0) / cosT);
+        if (sinT > 1e-4) rLen = std::min(rLen, maxHalfV / sinT);
+        return QPointF(g.x() + rLen * std::cos(th2), g.y() - rLen * std::sin(th2));
+    };
+    static constexpr double kGratingBands[] = {405.0, 450.0, 500.0, 545.0, 590.0, 630.0, 670.0};
+    if (m_whiteLight) {
+        const double sinInc = std::sin(m_in.incidenceDeg * std::numbers::pi / 180.0);
+        for (int m : orders) {
+            if (m == 0) {
+                const QPointF end = orderRayEnd(std::asin(std::clamp(-sinInc, -1.0, 1.0)));
+                p.setPen(QPen(t.text, 2.0));
+                p.drawLine(g, end);
+                text(p, end + QPointF(6, 3), "0", t.text, 9);
+                continue;
+            }
+            QPointF midEnd;
+            bool anyBand = false;
+            for (double bandNm : kGratingBands) {
+                const double sBand = m * (bandNm * 1e-9) / d - sinInc;
+                if (std::fabs(sBand) > 1.0) continue;
+                const QPointF end = orderRayEnd(std::asin(sBand));
+                p.setPen(QPen(spectralInk(bandNm), 1.35));
+                p.drawLine(g, end);
+                midEnd = end;
+                anyBand = true;
+            }
+            if (anyBand)
+                text(p, midEnd + QPointF(6, 3), (m > 0 ? "+" : "") + QString::number(m),
+                     m == mSel ? t.amber : t.muted, 9);
+        }
+    } else {
+        for (int m : orders) {
+            const double s = m * lam / d - std::sin(m_in.incidenceDeg * std::numbers::pi / 180);
+            const double th2 = std::asin(std::clamp(s, -1.0, 1.0));
+            const QPointF end = orderRayEnd(th2);
+            const bool selected = m == mSel || m_in.orderList;
+            p.setPen(QPen(selected ? t.amber : light, selected ? 2.2 : 1.3));
+            p.drawLine(g, end);
+            text(p, end + QPointF(6, 3), (m > 0 ? "+" : "") + QString::number(m), selected ? t.amber : t.muted, 9);
+        }
     }
     // Ray angle visualizer: incidence angle and selected diffracted order angle
-    text(p, QPointF(a.left() + 24, g.y() - 80), QString(" ") + num(m_in.incidenceDeg, 1) + "°", t.muted, 10);
+    text(p, QPointF(a.left() + 24, g.y() - maxHalfV - 6), QString("θᵢ = ") + num(m_in.incidenceDeg, 1) + "°", t.muted, 9);
     if (selPropagates) {
-        text(p, QPointF(g.x() + len * std::cos(thSel) * 0.92 + 10, g.y() - len * std::sin(thSel) * 0.92 - 14),
-             QString(" ") + num(thSel * 180 / std::numbers::pi, 2) + "°", t.amber, 10);
+        const QPointF selEnd = orderRayEnd(thSel);
+        text(p, QPointF(std::min(a.right() - 12.0, selEnd.x() + 26.0), std::max(a.top() + 30.0, selEnd.y() - 8.0)),
+             QString("θₘ = ") + num(thSel * 180 / std::numbers::pi, 2) + "°", t.amber, 9, Qt::AlignRight);
     } else {
-        text(p, QPointF(g.x() + 40, g.y() - 50), "θₘ: no real angle", t.muted, 9);
+        text(p, QPointF(g.x() + 40, g.y() - 40), "θₘ: no real angle", t.muted, 9);
     }
-    text(p, QPointF(a.center().x(), g.y() + 108), "Ray fan schematic", t.muted, 10, Qt::AlignHCenter);
-    // angular screen: one sharp bar per allowed order
-    const double by = a.bottom() - 70, bw = a.width() - 120, bx = a.left() + 60;
-    text(p, QPointF(14, by - 26), "ANGULAR SCREEN · SHARP ALLOWED ORDERS", t.amber, 10);
+    // angular screen: sharp allowed orders (polychromatic spectral bands in white-light mode)
+    text(p, QPointF(14, by - 22),
+         m_whiteLight ? "WHITE LIGHT · SPECTRUM" : "ANGULAR SCREEN · SHARP ALLOWED ORDERS", t.amber, 10);
     p.setPen(Qt::NoPen); p.setBrush(t.bg); p.drawRect(QRectF(bx, by - 14, bw, 30));
-    for (int m : orders) {
-        const double th2 = std::asin(std::clamp(m * lam / d - std::sin(m_in.incidenceDeg * std::numbers::pi / 180), -1.0, 1.0)) * 180 / std::numbers::pi;
-        const double x = bx + bw / 2 + th2 / 90.0 * bw / 2;
-        const bool selected = m == static_cast<int>(std::lround(m_in.order));
-        p.setBrush(selected || m_in.orderList ? t.amber : light); p.drawRect(QRectF(x - 2, by - 12, 4, 26));
-        text(p, QPointF(x, by + 28), QString::number(m), t.muted, 9, Qt::AlignHCenter);
+    if (m_whiteLight) {
+        const double sinInc = std::sin(m_in.incidenceDeg * std::numbers::pi / 180.0);
+        for (int m : orders) {
+            if (m == 0) {
+                const double th0 = std::asin(std::clamp(-sinInc, -1.0, 1.0)) * 180.0 / std::numbers::pi;
+                const double x0 = bx + bw / 2.0 + th0 / 90.0 * bw / 2.0;
+                p.setBrush(t.text);
+                p.drawRect(QRectF(x0 - 2.0, by - 12.0, 4.0, 26.0));
+                text(p, QPointF(x0, by + 28.0), "0", t.muted, 9, Qt::AlignHCenter);
+                continue;
+            }
+            for (double bandNm : kGratingBands) {
+                const double sBand = m * (bandNm * 1e-9) / d - sinInc;
+                if (std::fabs(sBand) > 1.0) continue;
+                const double thDeg = std::asin(sBand) * 180.0 / std::numbers::pi;
+                const double xb = bx + bw / 2.0 + thDeg / 90.0 * bw / 2.0;
+                p.setBrush(spectralInk(bandNm));
+                p.drawRect(QRectF(xb - 1.5, by - 12.0, 3.0, 26.0));
+            }
+            const double thMid = std::asin(std::clamp(m * lam / d - sinInc, -1.0, 1.0)) * 180.0 / std::numbers::pi;
+            text(p, QPointF(bx + bw / 2.0 + thMid / 90.0 * bw / 2.0, by + 28.0),
+                 QString::number(m), t.muted, 9, Qt::AlignHCenter);
+        }
+    } else {
+        for (int m : orders) {
+            const double th2 = std::asin(std::clamp(m * lam / d - std::sin(m_in.incidenceDeg * std::numbers::pi / 180), -1.0, 1.0)) * 180 / std::numbers::pi;
+            const double x = bx + bw / 2 + th2 / 90.0 * bw / 2;
+            const bool selected = m == static_cast<int>(std::lround(m_in.order));
+            p.setBrush(selected || m_in.orderList ? t.amber : light); p.drawRect(QRectF(x - 2, by - 12, 4, 26));
+            text(p, QPointF(x, by + 28), QString::number(m), t.muted, 9, Qt::AlignHCenter);
+        }
     }
     if (!orders.empty()) {
         // Label the bar strip with the angles of its outermost orders. At oblique incidence the
@@ -1739,7 +1919,6 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double s1 = std::min(1.0, lam / aa), theta = std::asin(s1);
     const double geometryTheta = m_in.exactGeometry ? theta : s1;
     text(p, QPointF(14, a.top() + 24), QString("slit a = ") + num(m_in.widthMm, 4) + " mm", t.amber, 10);
-    text(p, QPointF(a.right() - 14, a.top() + 16), "Schematic · not to scale", t.dim, 9, Qt::AlignRight);
     if (m_in.envelope) {
         // Each half is a catalog key of its own; the joined label carries the measured distance.
         const QString pattern = LanguageManager::instance().text(m_in.envelopeOnly ? "envelope only" : "two-slit fringes");
@@ -1754,7 +1933,9 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setPen(QPen(t.text, 1.5, Qt::DashLine)); p.drawLine(QPointF(g.x(), a.top() + 40), QPointF(g.x(), g.y() - gap / 2)); p.drawLine(QPointF(g.x(), g.y() + gap / 2), QPointF(g.x(), a.bottom() - 40));
     p.setPen(QPen(t.sage, 2)); p.drawLine(QPointF(sx, a.top() + 40), QPointF(sx, a.bottom() - 40));
     text(p, QPointF(sx - 6, a.top() + 34), QString("screen · L = ") + num(m_in.screenM, 2) + " m", t.sage, 9, Qt::AlignRight);
-    const double yEdge = std::min((a.height() - 90) / 2.0, (sx - g.x()) * std::tan(geometryTheta));
+    const double span = std::min(0.49 * std::numbers::pi, std::max(0.004, 3.2 * theta));
+    const double halfProfileH = std::max(24.0, (a.height() - 100.0) / 2.0);
+    const double yEdge = halfProfileH * std::clamp(geometryTheta / span, 0.08, 1.0);
     QColor lobe = spectralFill(m_in.lambdaNm); lobe.setAlpha(35);
     p.setPen(Qt::NoPen); p.setBrush(lobe);
     p.drawPolygon(QPolygonF({g, QPointF(sx, g.y() - yEdge), QPointF(sx, g.y() + yEdge)}));
@@ -1762,16 +1943,15 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.drawLine(g, QPointF(sx, g.y() - yEdge)); p.drawLine(g, QPointF(sx, g.y() + yEdge));
     p.setPen(QPen(t.dim, 1, Qt::DashLine));
     p.drawLine(QPointF(g.x(), g.y()), QPointF(sx, g.y()));
-    text(p, QPointF(g.x() + 6, g.y() + 5), "θ = 0", t.dim, 9);
-    const double minimumLabelOffset = std::max(yEdge, 11.0);
-    const double minimumLabelTop = std::clamp(g.y() - minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
-    const double minimumLabelBottom = std::clamp(g.y() + minimumLabelOffset, a.top() + 54.0, a.bottom() - 54.0);
-    text(p, QPointF(a.right() - 6, minimumLabelTop), "−1st min", t.muted, 9, Qt::AlignRight);
-    text(p, QPointF(a.right() - 6, minimumLabelBottom), "+1st min", t.muted, 9, Qt::AlignRight);
+    text(p, QPointF(g.x() + 6, g.y() - 5), "θ = 0", t.dim, 9);
+    const double minimumLabelOffset = std::max(yEdge, 14.0);
+    const double minimumLabelTop = std::clamp(g.y() - minimumLabelOffset, a.top() + 50.0, a.bottom() - 50.0);
+    const double minimumLabelBottom = std::clamp(g.y() + minimumLabelOffset, a.top() + 50.0, a.bottom() - 50.0);
+    text(p, QPointF(a.right() - 8, minimumLabelTop), "−1st min", t.muted, 9, Qt::AlignRight);
+    text(p, QPointF(a.right() - 8, minimumLabelBottom), "+1st min", t.muted, 9, Qt::AlignRight);
     // Intensity profile to the right of the screen. On the Envelope tab this
     // becomes the true two-slit pattern multiplied by the single-slit sinc² envelope.
     QPolygonF profile, envelopeProfile;
-    const double span = std::min(0.49 * std::numbers::pi, std::max(0.2, 4.2 * theta));
     for (int k = -200; k <= 200; ++k) {
         const double fraction = k / 200.0;
         const double ang = span * fraction;
@@ -1780,7 +1960,7 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         const double intensity = m_in.envelope && !m_in.envelopeOnly
             ? WE::doubleSlitEnvelopeIntensity(ang / kDeg, m_in.widthMm, m_in.separationMm, m_in.lambdaNm)
             : envelope;
-        const double y = g.y() - (a.height() - 100) / 2 * fraction;
+        const double y = g.y() - halfProfileH * fraction;
         if (m_in.envelope && !m_in.envelopeOnly)
             envelopeProfile << QPointF(sx + 8 + envelope * 70, y);
         profile << QPointF(sx + 8 + intensity * 70, y);
@@ -1941,8 +2121,10 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setBrush(t.sage);  p.drawEllipse(pM + QPointF(-std::sin(mid) * 34, -std::cos(mid) * 34), 3.5, 3.5);
     p.setBrush(t.amber); p.drawEllipse(p2 + QPointF(-std::sin(ang) * 34, -std::cos(ang) * 34), 3.5, 3.5);
     text(p, QPointF(a.left() + 14, cy - 22), QString("Iin = ") + num(m_in.incidentIntensity, 4) + " W/m²", t.muted, 9);
-    text(p, QPointF(p1.x() + 30, cy - 52), QString("I₁ = ") + num(i1, 4) + " W/m²" + (m_in.unpolarized ? " (½ Iin)" : ""), t.muted, 9);
-    text(p, QPointF(pM.x() + 30, cy - 52), QString("I₂ = ") + num(i2Disp, 4) + " W/m²", t.muted, 9);
+    text(p, QPointF((p1.x() + pM.x()) / 2.0, cy - 46), QString("I₁ = ") + num(i1, 4) + " W/m²", t.muted, 9, Qt::AlignHCenter);
+    if (m_in.unpolarized)
+        text(p, QPointF((p1.x() + pM.x()) / 2.0, cy - 32), "(½ Iin)", t.dim, 8, Qt::AlignHCenter);
+    text(p, QPointF((pM.x() + p2.x()) / 2.0, cy - 46), QString("I₂ = ") + num(i2Disp, 4) + " W/m²", t.muted, 9, Qt::AlignHCenter);
     if (m_in.unpolarized) {
         // star / mixed arrows showing multiple polarization directions before P1
         p.setPen(QPen(t.muted, 1.2));
@@ -2303,7 +2485,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // ---- the labels of the design
     text(p, QPointF(20, a.top() + 18), "THICK LENS · PRINCIPAL PLANES", t.amber, 10);
     text(p, QPointF(a.right() - 20, a.top() + 18), QString::fromStdString(r.element).toUpper(), t.amber, 10, Qt::AlignRight);
-    text(p, QPointF(a.center().x(), a.top() + 34), "H₁ offset from V₁ · H₂ offset from V₂ · axial distances in cm · lens body not to scale", t.muted, 8, Qt::AlignHCenter);
+    text(p, QPointF(a.center().x(), a.top() + 34), "H₁ offset from V₁ · H₂ offset from V₂ · axial distances in cm", t.muted, 8, Qt::AlignHCenter);
     if (in.spectrum) {
         const TL::GlassCurve glassCurve = TL::glassFor(in.n);
         const auto focalAt = [&](double nm) {

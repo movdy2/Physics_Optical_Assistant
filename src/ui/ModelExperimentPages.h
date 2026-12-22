@@ -71,7 +71,7 @@ protected:
 private:
     UnitField *m_lambda, *m_radius, *m_order;
     UnitField *m_sigmaLambda, *m_sigmaRadius, *m_sigmaN;
-    QComboBox *m_medium, *m_viewing;
+    QComboBox *m_lightSource = nullptr, *m_medium, *m_viewing;
     QPushButton *m_presetAir, *m_presetWater, *m_presetOil, *m_presetTransmitted;
     bool m_syncing = false;
     class NewtonCanvas* m_canvas;
@@ -131,6 +131,7 @@ protected:
     void resetFields() override;
     QString runDescription() const override;
 private:
+    QComboBox* m_lightSource = nullptr;
     UnitField *m_lambda, *m_n, *m_n2, *m_t, *m_theta;
     UnitField *m_sigmaLambda, *m_sigmaN, *m_sigmaN2, *m_sigmaT, *m_sigmaTheta;
     QPushButton *m_presetSoap, *m_presetOil, *m_presetTransmission, *m_presetSoapColours, *m_presetOilColours;
@@ -149,6 +150,7 @@ protected:
     void resetFields() override;
     QString runDescription() const override;
 private:
+    QComboBox* m_lightSource = nullptr;
     UnitField *m_density, *m_lambda, *m_lambda2, *m_order, *m_slits;
     ToggleBar* m_lambda2On = nullptr;                               // master switch for the λ₂ field (off forces λ₂ = 0)
     QWidget* m_uncertaintyPanel = nullptr;                          // Transmission/Orders σ foldout

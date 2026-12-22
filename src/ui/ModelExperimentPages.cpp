@@ -123,13 +123,13 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
     m_diagram = new Panel(diagramTitle, "");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     m_diagram->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
-    m_diagram->body()->addWidget(canvas, 1);
+    m_diagram->body()->addWidget(new AspectRatioBox(canvas, 16.0 / 9.0), 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel(chartTitle, "");
     m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
-    m_chartPanel->body()->addWidget(m_chart);
-    cols.center->addWidget(m_diagram, 3);
-    cols.center->addWidget(m_chartPanel, 2);
+    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    cols.center->addWidget(m_diagram, 27);
+    cols.center->addWidget(m_chartPanel, 16);
 
     m_results = new Panel("Results", "");
     m_reg1 = new RegisterView;
@@ -156,6 +156,7 @@ void ModelPage::showChart(const ChartData& c) {
     for (const auto& [x, y] : c.curve) curve.points << QPointF(x, y);
     if (!c.curve2.empty()) {
         curve2.line = true;
+        curve2.color = ThemeManager::instance().theme().diagramAqua;
         for (const auto& [x, y] : c.curve2) curve2.points << QPointF(x, y);
     }
     marker.markers = true;
@@ -234,8 +235,27 @@ void ModelPage::apply(bool record) {
 NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Newton's Rings", "Dark rings in a thin air film, reflected or transmitted", "Newton's Rings", ctx, parent) {
     addTabs({"Reflected", "Dark rings"});
+    m_lightSource = new QComboBox;
+    populateLightSourceCombo(m_lightSource);
+    m_fieldLayout->addWidget(labeled("Light source", m_lightSource));
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Vacuum wavelength · λ", "nm", 600, 2);
     m_lambda->setToolTip("Wavelength of light in nm. Ring radius r ≈ sqrt(m·λ·R/n).");
+    connect(m_lightSource, &QComboBox::activated, this, [this] {
+        const double w = m_lightSource->currentData().toDouble();
+        if (w > 0.0) m_lambda->setValue(w, 2);
+        apply(false);
+    });
+    connect(m_lambda, &UnitField::edited, this, [this] {
+        bool ok = false;
+        const double v = m_lambda->value(&ok);
+        if (ok && m_lightSource && std::fabs(m_lightSource->currentData().toDouble() - v) > 1e-9) {
+            {
+                const QSignalBlocker block(m_lightSource);
+                m_lightSource->setCurrentIndex(m_lightSource->count() - 1);
+            }
+            updateCanvas();
+        }
+    });
     m_radius = addField(QString::fromLatin1(FieldIds::radiusOfCurvature), "Radius of curvature · R", "m", 1.0, 4);
     m_radius->setToolTip("Radius of curvature of the lens surface in m. For the same order and wavelength, larger R gives a larger ring radius.");
     m_order = addField(QString::fromLatin1(FieldIds::order), "Selected dark-ring order · m", "integer", 4, 0, false, true, 1);
@@ -262,6 +282,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
         connect(b, &QPushButton::clicked, this, [this, lambda, radius, order, mediumIdx, viewingIdx] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
+            selectLightSourceForWavelength(m_lightSource, lambda, false);
             m_radius->setValue(radius, 4);
             m_order->setValue(order, 0);
             m_medium->setCurrentIndex(mediumIdx);
@@ -299,11 +320,12 @@ ModelReport NewtonRingsPage::compute(const ReportContext& ctx) {
 }
 void NewtonRingsPage::updateCanvas() {
     const bool transmitted = m_viewing->currentData().toDouble() > 0.5;
-    m_canvas->setInput({m_lambda->value(), m_radius->value(), m_order->value(), m_medium->currentData().toDouble(), static_cast<double>(transmitted)});
+    const bool whiteLight = m_lightSource && m_lightSource->currentData().toDouble() == 0.0;
+    m_canvas->setInput({m_lambda->value(), m_radius->value(), m_order->value(), m_medium->currentData().toDouble(), static_cast<double>(transmitted)}, whiteLight);
     retitle(transmitted ? "Lens on plate / transmitted rings" : "Lens on plate / reflected rings",
             transmitted ? "Transmitted dark-ring radius squared vs half order" : "Dark-ring radius squared vs order");
 }
-void NewtonRingsPage::resetFields() { m_lambda->setValue(600, 2); m_radius->setValue(1.0, 4); m_order->setValue(4, 0); m_sigmaLambda->setValue(0.0, 4); m_sigmaRadius->setValue(0.0, 4); m_sigmaN->setValue(0.0, 4); m_medium->setCurrentIndex(0); m_viewing->setCurrentIndex(0); m_tabs->setCurrent(0); }
+void NewtonRingsPage::resetFields() { m_lambda->setValue(600, 2); selectLightSourceForWavelength(m_lightSource, 600.0, false); m_radius->setValue(1.0, 4); m_order->setValue(4, 0); m_sigmaLambda->setValue(0.0, 4); m_sigmaRadius->setValue(0.0, 4); m_sigmaN->setValue(0.0, 4); m_medium->setCurrentIndex(0); m_viewing->setCurrentIndex(0); m_tabs->setCurrent(0); }
 QString NewtonRingsPage::runDescription() const {
     // The last word of every description below is translated here: the record is read back in the
     // language it was written in, and a bare English word would reach the word fallback inside a
@@ -623,11 +645,11 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     // The UnitFields recalculate through addField's shared connection; mirror tilt is a page-owned slider.
     connect(m_tiltSlider, &QSlider::valueChanged, this, [this] { debounceApply(); });
 
-    build("Michelson bench · schematic / not to scale", m_canvas, "Normalized intensity vs mirror displacement",
+    build("Michelson optical bench", m_canvas, "Normalized intensity vs mirror displacement",
           "Equal-path reference: Δ = 2d cos θ (Δ = 2d on axis), φ = 2πΔ/λ. Coarse position ±5,000 nm plus ±100 nm fine trim gives a ±5.1 µm stage. Preset starts track accumulated travel; enter counted N for wavelength or travel solving.");
     auto* michelsonHelpBtn = helpButton(this, "How to use — Michelson Interferometer",
         "<h3>Michelson Interferometer · equal-path reference</h3>"
-        "<p>Coherent light from S is split at BS. The canvas is schematic, not to scale; decorative arm lengths do not enter the calculation.</p>"
+        "<p>Coherent light from S is split at BS and recombined at the detector; arm displacements directly govern the optical path difference.</p>"
         "<p><b>Position and path:</b> d is signed physical mirror position relative to the equal-path reference; Δ is optical path difference. In air, Δ=2d cos θ and φ=2πΔ/λ (on axis, Δ=2d and φ=4πd/λ). The separate arm-medium view uses ΔOPD=2nΔx plus any modeled plate term.</p>"
         "<p><b>Intensity and splitter:</b> ideal normalized fringes follow I/Imax=cos²(φ/2)=cos²(πΔ/λ), independent of splitter balance. A reflected power fraction r gives peak brightness Ipeak=4r(1−r)I₀. For finite arm-overlap visibility V, I/Imax=(1+V cos φ)/(1+V).</p>"
         "<p><b>Fringes:</b> bright when Δ=mλ and dark when Δ=(m+½)λ. One full cycle takes λ/2 mirror travel in air; bright-to-dark takes λ/4.</p>"
@@ -869,8 +891,36 @@ QString MichelsonPage::runDescription() const {
 ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Thin-Film Interference", "One film, two boundaries: reflection, transmission and film colours", "Thin-Film Interference", ctx, parent) {
     addTabs({"Reflection", "Transmission", "Colours"});
+    m_lightSource = new QComboBox;
+    populateLightSourceCombo(m_lightSource);
+    m_fieldLayout->addWidget(labeled("Light source", m_lightSource));
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Vacuum wavelength · λ", "nm", 600, 2);
     m_lambda->setToolTip("Vacuum wavelength in nm. Bright reflection at 2nt·cosθₜ = (q + ½)λ with one net phase reversal, qλ with two; transmission is the complement.");
+    connect(m_tabs, &ModeTabs::currentChanged, this, [this](int tab) {
+        if (!m_syncing && m_lightSource)
+            selectLightSourceForWavelength(m_lightSource, m_lambda->value(), tab == 2);
+    });
+    connect(m_lightSource, &QComboBox::activated, this, [this] {
+        const double w = m_lightSource->currentData().toDouble();
+        if (w == 0.0) {
+            m_tabs->setCurrent(2);
+        } else {
+            if (w > 0.0) m_lambda->setValue(w, 2);
+            if (m_tabs->current() == 2) m_tabs->setCurrent(0);
+        }
+        apply(false);
+    });
+    connect(m_lambda, &UnitField::edited, this, [this] {
+        bool ok = false;
+        const double v = m_lambda->value(&ok);
+        if (ok && m_lightSource && std::fabs(m_lightSource->currentData().toDouble() - v) > 1e-9) {
+            {
+                const QSignalBlocker block(m_lightSource);
+                m_lightSource->setCurrentIndex(m_lightSource->count() - 1);
+            }
+            updateCanvas();
+        }
+    });
     m_n = addField(QString::fromLatin1(FieldIds::refractiveIndex), "Film index · n", "", 1.5, 4, false, true, 0.01);
     m_n->setToolTip("Film refractive index n. Reflection at the top surface gains a π phase shift when n > n₀ = 1 (air side).");
     m_n2 = addField(QString::fromLatin1(FieldIds::filmSubstrateIndex), "Substrate index · n₂", "", 1.5, 4, false, true, 0.01);
@@ -907,6 +957,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
         connect(b, &QPushButton::clicked, this, [this, lambda, n, n2, tNm, tabIdx] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
+            selectLightSourceForWavelength(m_lightSource, lambda, tabIdx == 2);
             m_n->setValue(n, 4);
             m_n2->setValue(n2, 4);
             m_t->setValue(tNm, 2);
@@ -982,7 +1033,7 @@ void ThinFilmPage::updateCanvas() {
         }
     }
 }
-void ThinFilmPage::resetFields() { m_lambda->setValue(600, 2); m_n->setValue(1.5, 4); m_n2->setValue(1.5, 4); m_t->setValue(100, 2); m_theta->setValue(0.0, 2);
+void ThinFilmPage::resetFields() { m_lambda->setValue(600, 2); selectLightSourceForWavelength(m_lightSource, 600.0, false); m_n->setValue(1.5, 4); m_n2->setValue(1.5, 4); m_t->setValue(100, 2); m_theta->setValue(0.0, 2);
     m_sigmaLambda->setValue(0.0, 4); m_sigmaN->setValue(0.0, 4); m_sigmaN2->setValue(0.0, 4); m_sigmaT->setValue(0.0, 4); m_sigmaTheta->setValue(0.0, 4);
     m_tabs->setCurrent(0); }
 // (the Colours tab keeps the same three inputs: λ marks a point, n and t decide the swatch)
@@ -997,8 +1048,27 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     addTabs({"Transmission", "Orders", "Resolution"});
     m_density = addField(QString::fromLatin1(FieldIds::gratingDensity), "Line density · N", "lines/cm", 5000, 0, false, true, 100);
     m_density->setToolTip("Line density in lines/cm. Grating spacing d = 1/N; maxima at d·sin θ = mλ.");
+    m_lightSource = new QComboBox;
+    populateLightSourceCombo(m_lightSource);
+    m_fieldLayout->addWidget(labeled("Light source", m_lightSource));
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Wavelength · λ₁", "nm", 600, 2);
     m_lambda->setToolTip("Primary wavelength λ₁ in nm. Angular spread scales with λ/d.");
+    connect(m_lightSource, &QComboBox::activated, this, [this] {
+        const double w = m_lightSource->currentData().toDouble();
+        if (w > 0.0) m_lambda->setValue(w, 2);
+        apply(false);
+    });
+    connect(m_lambda, &UnitField::edited, this, [this] {
+        bool ok = false;
+        const double v = m_lambda->value(&ok);
+        if (ok && m_lightSource && std::fabs(m_lightSource->currentData().toDouble() - v) > 1e-9) {
+            {
+                const QSignalBlocker block(m_lightSource);
+                m_lightSource->setCurrentIndex(m_lightSource->count() - 1);
+            }
+            updateCanvas();
+        }
+    });
     // The checkbox is the visible on/off state: a λ₂ value left in the field by an earlier visit
     // (263 nm beside a "0 = off" label) read as if a second fan were showing when it was not.
     // Off forces the field to 0, so the number on screen and the chart can never disagree.
@@ -1044,6 +1114,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
             m_syncing = true;
             m_density->setValue(density, 0);
             m_lambda->setValue(lambda, 2);
+            selectLightSourceForWavelength(m_lightSource, lambda, false);
             m_order->setValue(order, 0);
             m_slits->setValue(slits, 0);
             m_tabs->setCurrent(tabIdx);
@@ -1121,16 +1192,17 @@ ModelReport GratingPage::compute(const ReportContext& ctx) {
 void GratingPage::updateCanvas() {
     const int tab = m_tabs->current();
     const bool orders = tab == 1;
+    const bool whiteLight = m_lightSource && m_lightSource->currentData().toDouble() == 0.0;
     // Every field up to `orderList` has to be present, in order: a short list silently shifts `orders`
     // into the first sigma, which the compiler accepts because bool -> double is a conversion.
     const double lambda2 = (m_lambda2On && m_lambda2On->isChecked()) ? m_lambda2->value() : 0.0;
     m_canvas->setInput({m_density->value(), m_lambda->value(), lambda2, m_order->value(), m_slits->value(),
                         m_incidence->currentData().toDouble(),
-                        m_sigmaDensity->value(), m_sigmaLambda->value(), m_sigmaIncidence->value(), orders});
+                        m_sigmaDensity->value(), m_sigmaLambda->value(), m_sigmaIncidence->value(), orders}, whiteLight);
     retitle(tab == 2 ? "Grating / two lines one Rayleigh step apart" : orders ? "Grating / every propagating order" : "Grating / angular observation screen",
             tab == 2 ? "Single line and a just-resolved pair" : orders ? "Order angles and where every peak sits" : "Diffracted intensity vs angle");
 }
-void GratingPage::resetFields() { m_density->setValue(5000, 0); m_lambda->setValue(600, 2); m_lambda2->setValue(0.0, 2); m_order->setValue(1, 0); m_slits->setValue(20, 0); m_incidence->setCurrentIndex(0);
+void GratingPage::resetFields() { m_density->setValue(5000, 0); m_lambda->setValue(600, 2); selectLightSourceForWavelength(m_lightSource, 600.0, false); m_lambda2->setValue(0.0, 2); m_order->setValue(1, 0); m_slits->setValue(20, 0); m_incidence->setCurrentIndex(0);
     { const QSignalBlocker block(m_lambda2On); m_lambda2On->setChecked(false); }
     m_lambda2->setEnabled(false);
     m_sigmaDensity->setValue(0.0, 4); m_sigmaLambda->setValue(0.0, 4); m_sigmaIncidence->setValue(0.0, 4);

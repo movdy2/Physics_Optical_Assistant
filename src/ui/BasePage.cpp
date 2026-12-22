@@ -74,7 +74,9 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
         }
         m_exportButton->setMenu(exportMenu);
         const auto refreshExportIcon = [this] {
-            m_exportButton->setIcon(Icons::pixmap("download", ThemeManager::instance().theme().amber, 18));
+            m_saveButton->setFixedHeight(ThemeManager::scaled(36));
+            m_exportButton->setFixedHeight(ThemeManager::scaled(36));
+            m_exportButton->setIcon(Icons::pixmap("download", ThemeManager::instance().theme().primaryOnAccent, 18));
         };
         refreshExportIcon();
         connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshExportIcon);

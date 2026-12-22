@@ -10,6 +10,7 @@
 #include <QString>
 
 class QButtonGroup;
+class QComboBox;
 class QEvent;
 class QSlider;
 class QTimer;
@@ -22,6 +23,27 @@ class QToolButton;
 class QVBoxLayout;
 
 namespace phy104 {
+
+/// Letterboxes a child widget at a fixed width:height ratio (e.g. 16:9 diagram, 3:1 chart) inside
+/// the active theme's canvas surface without stretching or distorting optical geometry.
+class AspectRatioBox : public QWidget {
+    Q_OBJECT
+public:
+    explicit AspectRatioBox(QWidget* content, double widthOverHeight, QWidget* parent = nullptr);
+    QWidget* contentWidget() const { return m_content; }
+    double aspectRatio() const { return m_ratio; }
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    void layoutContent();
+    QWidget* m_content = nullptr;
+    double m_ratio = 16.0 / 9.0;
+};
 
 /// Card with a header (title left, small mono meta text right) and a body layout.
 class Panel : public QFrame {
@@ -261,6 +283,12 @@ QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs);
 QPushButton* presetButton(const QString& label, const QString& tooltip, int minHeight,
                           QSizePolicy::Policy verticalPolicy, int minWidth = -1,
                           bool handCursor = true);
+
+/// Populate a "Light source" selector with White light, standard spectral presets, and Custom λ.
+void populateLightSourceCombo(QComboBox* combo);
+
+/// Select White light (if `whiteLight`), a matching spectral preset, or "Custom λ" without emitting signals.
+void selectLightSourceForWavelength(QComboBox* combo, double wavelengthNm, bool whiteLight = false);
 
 /// Removes and deletes every child item of a layout.
 void clearLayout(QLayout* layout);
