@@ -72,6 +72,7 @@ public:
     QString xAxisLabel() const { return m_xLabel; }
     const QList<ChartSeries>& series() const { return m_series; }
     double yAxisMinimum() const { return m_yMin; }
+    double yAxisMaximum() const { return m_yMax; }
 
 protected:
     void paintEvent(QPaintEvent*) override;

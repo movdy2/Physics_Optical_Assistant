@@ -1887,11 +1887,11 @@ private slots:
         light->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
         QVERIFY(!ThemeManager::storedDarkTheme());
-        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#F2EEE7")));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#F4F5F7")));
         darkOcean->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-dark-ocean"));
         QVERIFY(ThemeManager::storedDarkTheme());
-        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#102737")));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#16366B")));
         ThemeManager::instance().apply(*qApp, false);
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
 
@@ -2511,6 +2511,34 @@ private slots:
         QTRY_VERIFY(lastUncertainty->isVisibleTo(scroll));
         QTRY_VERIFY(scroll->viewport()->rect().contains(
             QRect(lastUncertainty->mapTo(scroll->viewport(), QPoint(0, 0)), lastUncertainty->size())));
+    }
+
+    void prismCalculationOpensTheResultsTabOnCompactWindows() {
+        const QSize originalSize = win().size();
+        win().resize(QSize(1080, 720));
+        goTo(m_app->prisms);
+        auto* responsiveTabs = m_app->prisms->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        QVERIFY(responsiveTabs);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()), 1500);
+        QCOMPARE(responsiveTabs->count(), 3);
+        responsiveTabs->setCurrentIndex(0);                       // Controls
+        click(findControl(m_app->prisms, QStringLiteral("resetParameters")));
+        QApplication::processEvents();
+
+        Panel* results = nullptr;
+        for (Panel* panel : m_app->prisms->findChildren<Panel*>())
+            if (panel->property("experimentResultsPanel").toBool()) results = panel;
+        QVERIFY(results);
+        QVERIFY(!results->isVisibleTo(&win()));
+        click(findControl(m_app->prisms, QStringLiteral("calculate")));
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->currentIndex() == 2, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(results->isVisibleTo(&win()), 1500);
+        const QString result = bigValue(m_app->prisms);
+        QVERIFY2(!result.trimmed().isEmpty(), "the prism calculation completed without showing its result");
+        QVERIFY2(result.endsWith(QChar(0x00b0)), qPrintable(QStringLiteral("unexpected prism result: ") + result));
+
+        win().resize(originalSize);
+        QApplication::processEvents();
     }
 
     void prismDispersionShowsSevenWavelengthDependentColours() {
@@ -3240,6 +3268,239 @@ private slots:
         QVERIFY(snap && !snap->registers.empty() && !snap->parameters.empty());      // parameters + calculator registers are in the snapshot
         QCOMPARE(QString::fromStdString(snap->notesContent), w2->markdown());
         QVERIFY(!snap->headline.empty());
+    }
+
+    void notesLayoutExpandsEditorAndKeepsLongNotesReadable() {
+        const QSize originalSize = win().size();
+        auto* w = workspace();
+        auto* splitter = w->findChild<QSplitter*>(QStringLiteral("markdownSplitter"));
+        QVERIFY(w && splitter);
+
+        QStringList sections;
+        sections << QStringLiteral("# PHY104 Optics Lab Notebook");
+        for (int i = 1; i <= 25; ++i) {
+            sections << QStringLiteral("\n## Experiment %1 · Interference & Diffraction").arg(i)
+                     << QStringLiteral("### Formula %1").arg(i)
+                     << QStringLiteral("- Inline formula: $n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2$ and symbols θ, λ, δ, ω, σ")
+                     << QStringLiteral("1. Ordered step %1 with `monospace` note").arg(i)
+                     << QStringLiteral("> Measurement note %1: measure from the normal.").arg(i)
+                     << QStringLiteral("$$\n\\Delta y = \\frac{\\lambda L}{d}\n$$");
+        }
+        w->setMarkdown(sections.join(QLatin1Char('\n')));
+        w->setMode(MarkdownWorkspace::Split);
+
+        for (const QSize& target : {QSize(ThemeManager::scaled(1280), ThemeManager::scaled(800)),
+                                    QSize(ThemeManager::scaled(1024), ThemeManager::scaled(720)),
+                                    QSize(ThemeManager::scaled(860), ThemeManager::scaled(680))}) {
+            win().resize(target);
+            QApplication::processEvents();
+            QTRY_VERIFY(w->height() > 260);
+            // The editor/preview splitter must claim the workspace's vertical stretch rather than compressing into a short band.
+            QVERIFY2(splitter->height() >= (w->height() * 60) / 100,
+                     qPrintable(QStringLiteral("splitter height %1 too small for workspace height %2 at %3x%4")
+                                    .arg(splitter->height()).arg(w->height()).arg(target.width()).arg(target.height())));
+            QVERIFY(w->editor()->isVisible() && w->preview()->isVisible());
+            QVERIFY(w->editor()->width() >= ThemeManager::scaled(150));
+            QVERIFY(w->preview()->width() >= ThemeManager::scaled(150));
+            QVERIFY(w->editor()->height() >= ThemeManager::scaled(95));
+            QVERIFY(w->preview()->height() >= ThemeManager::scaled(95));
+        }
+
+        // Verify logical 1x sizing of 2x high-DPI LaTeX formula images in preview (prevents formula clipping).
+        int checkedImages = 0;
+        for (QTextBlock b = w->preview()->document()->begin(); b.isValid(); b = b.next()) {
+            for (auto it = b.begin(); !it.atEnd(); ++it) {
+                if (!it.fragment().charFormat().isImageFormat()) continue;
+                const QTextImageFormat imgFmt = it.fragment().charFormat().toImageFormat();
+                if (!imgFmt.name().startsWith(QStringLiteral("latex://"))) continue;
+                const QPixmap pix = w->preview()->document()->resource(QTextDocument::ImageResource, QUrl(imgFmt.name())).value<QPixmap>();
+                QVERIFY(!pix.isNull());
+                const QSizeF logical = pix.deviceIndependentSize();
+                QVERIFY(std::fabs(imgFmt.width() - logical.width()) < 0.5);
+                QVERIFY(std::fabs(imgFmt.height() - logical.height()) < 0.5);
+                ++checkedImages;
+            }
+        }
+        QVERIFY2(checkedImages >= 50, qPrintable(QStringLiteral("expected >= 50 rendered inline + multiline formulas, got %1").arg(checkedImages)));
+
+        win().resize(originalSize);
+        QApplication::processEvents();
+    }
+
+    void notesModesPreserveScrollAndSplitNeverClips() {
+        const QSize originalSize = win().size();
+        win().resize(ThemeManager::scaled(1280), ThemeManager::scaled(800));
+        auto* w = workspace();
+        QVERIFY(w);
+
+        QStringList longLines;
+        for (int i = 1; i <= 140; ++i)
+            longLines << QStringLiteral("### Section %1\n- Fringe position $y_%1 = \\frac{%1 \\lambda L}{d}$ recorded in run %1.\n").arg(i);
+        w->setMarkdown(longLines.join(QLatin1Char('\n')));
+        w->setMode(MarkdownWorkspace::Edit);
+        QApplication::processEvents();
+
+        QScrollBar* edBar = w->editor()->verticalScrollBar();
+        QScrollBar* prBar = w->preview()->verticalScrollBar();
+        QTRY_VERIFY(edBar->maximum() > 50);
+        edBar->setValue((edBar->maximum() * 65) / 100);
+        QApplication::processEvents();
+        const double targetRatio = w->scrollRatio();
+        QVERIFY2(targetRatio > 0.55 && targetRatio < 0.75, qPrintable(QString::number(targetRatio)));
+
+        // Edit -> Split -> Preview -> Edit preserves scroll progress.
+        w->setMode(MarkdownWorkspace::Split);
+        QApplication::processEvents();
+        QVERIFY(w->editor()->isVisible() && w->preview()->isVisible());
+        QTRY_VERIFY(prBar->maximum() > 50);
+        QVERIFY(std::fabs(w->scrollRatio() - targetRatio) < 0.12);
+        QVERIFY(prBar->value() > (prBar->maximum() * 45) / 100);
+
+        w->setMode(MarkdownWorkspace::Preview);
+        QApplication::processEvents();
+        QVERIFY(!w->editor()->isVisible() && w->preview()->isVisible());
+        QVERIFY(prBar->value() > (prBar->maximum() * 45) / 100);
+
+        w->setMode(MarkdownWorkspace::Edit);
+        QApplication::processEvents();
+        QVERIFY(w->editor()->isVisible() && !w->preview()->isVisible());
+        QVERIFY(edBar->value() > (edBar->maximum() * 45) / 100);
+
+        w->setMode(MarkdownWorkspace::Split);
+        win().resize(originalSize);
+        QApplication::processEvents();
+    }
+
+    void notesKeyboardOpenCloseKeepsLayoutAndAvoidsNestedDelimiters() {
+        const QSize originalSize = win().size();
+        win().resize(ThemeManager::scaled(1280), ThemeManager::scaled(800));
+        auto* w = workspace();
+        auto* toggle = m_app->notes->findChild<QToolButton*>(QStringLiteral("notesKeyboard"));
+        auto* keyboard = m_app->notes->findChild<ScientificKeyboard*>();
+        QVERIFY(w && toggle && keyboard);
+        if (toggle->isChecked()) click(toggle);
+        w->setMode(MarkdownWorkspace::Split);
+        w->setMarkdown(QStringLiteral("# Optics note\n\nWrite formula here: "));
+        w->editor()->moveCursor(QTextCursor::End);
+        QApplication::processEvents();
+
+        const QRect workspaceBefore = w->geometry();
+        const QRect editorBefore = w->editor()->geometry();
+
+        // Open keyboard: inserts $…$ once, keeps editor usable, localizes toggle text.
+        click(toggle);
+        QApplication::processEvents();
+        QVERIFY(keyboard->isVisibleTo(&win()));
+        QCOMPARE(toggle->text(), QStringLiteral("⌨ Keyboard · open"));
+        QVERIFY(w->editor()->height() >= ThemeManager::scaled(100));
+        QCOMPARE(w->markdown(), QStringLiteral("# Optics note\n\nWrite formula here: $$"));
+        QVERIFY(w->editor()->isCursorInsideInlineMath());
+
+        // Close via toggle button: restores exact workspace & editor geometry without leftover shift.
+        click(toggle);
+        QApplication::processEvents();
+        QVERIFY(!keyboard->isVisibleTo(&win()));
+        QCOMPARE(toggle->text(), QStringLiteral("⌨ Keyboard"));
+        QCOMPARE(w->geometry(), workspaceBefore);
+        QCOMPARE(w->editor()->geometry(), editorBefore);
+        QVERIFY(w->editor()->hasFocus());
+
+        // Re-open while caret is still inside $…$: must NOT inject duplicate nested $$ delimiters.
+        click(toggle);
+        QApplication::processEvents();
+        QCOMPARE(w->markdown(), QStringLiteral("# Optics note\n\nWrite formula here: $$"));
+        click(toggle);
+        QApplication::processEvents();
+        QCOMPARE(w->geometry(), workspaceBefore);
+
+        win().resize(originalSize);
+        QApplication::processEvents();
+    }
+
+    void notesEditableTitleSaveStatusCountsAndAllFormulas() {
+        auto* w = workspace();
+        QVERIFY(w);
+        auto* statsLabel = w->findChild<QLabel*>(QStringLiteral("workspaceStats"));
+        auto* savedLabel = w->findChild<QLabel*>(QStringLiteral("workspaceSaved"));
+        auto* titleEdit = w->titleEdit();
+        auto* panelTitle = m_app->notes->findChild<QLabel*>(QStringLiteral("panelTitle"));
+        auto* panelMeta = m_app->notes->findChild<QLabel*>(QStringLiteral("panelMeta"));
+        auto* formulaBtn = w->findChild<QToolButton*>(QStringLiteral("markdownFormulaMenu"));
+        QVERIFY(statsLabel && savedLabel && titleEdit && panelTitle && panelMeta && formulaBtn && formulaBtn->menu());
+
+        // 1. Empty-note prompt & 0-line / 0-word / 0-char count accuracy.
+        w->setMarkdown(QString());
+        w->setMode(MarkdownWorkspace::Preview);
+        QApplication::processEvents();
+        QVERIFY(!w->preview()->placeholderText().isEmpty());
+        QVERIFY(w->preview()->toPlainText().isEmpty());
+        QCOMPARE(statsLabel->text(), QStringLiteral("0 words · 0 characters · 0 lines"));
+
+        // 2. Accurate word/character/line counts + clear Unsaved -> Saved status transition.
+        w->setMode(MarkdownWorkspace::Split);
+        w->editor()->setFocus();
+        typeText(w->editor(), QStringLiteral("# Snell\n- law"));
+        QApplication::processEvents();
+        QVERIFY(w->hasUnsavedChanges());
+        QCOMPARE(savedLabel->text(), QStringLiteral("Unsaved changes"));
+        QCOMPARE(panelMeta->text(), QStringLiteral("UNSAVED CHANGES"));
+        QTRY_COMPARE_WITH_TIMEOUT(statsLabel->text(), QStringLiteral("2 words · 13 characters · 2 lines"), 1000);
+        w->flush();
+        QVERIFY(!w->hasUnsavedChanges());
+        QVERIFY(savedLabel->text().startsWith(QStringLiteral("Saved ")));
+
+        // 3. Editable note title updates panel header, persists across restart, and resets cleanly when cleared.
+        titleEdit->setFocus();
+        titleEdit->setText(QStringLiteral("Prism Lab Run 4"));
+        emit titleEdit->textEdited(titleEdit->text());
+        QVERIFY(w->hasUnsavedChanges());
+        w->flush();
+        QCOMPARE(panelTitle->text(), QStringLiteral("Prism Lab Run 4"));
+        {
+            App reopened(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
+            auto* w2 = reopened.notes->findChild<MarkdownWorkspace*>();
+            QVERIFY(w2);
+            QCOMPARE(w2->noteTitle(), QStringLiteral("Prism Lab Run 4"));
+            QCOMPARE(reopened.notes->findChild<QLabel*>(QStringLiteral("panelTitle"))->text(),
+                     QStringLiteral("Prism Lab Run 4"));
+        }
+        titleEdit->clear();
+        emit titleEdit->textEdited(QString());
+        w->flush();
+        QCOMPARE(panelTitle->text(), QStringLiteral("Session notes"));
+
+        // 4. All quick formula templates + all 62 shipped course formulas across 7 chapters, inserted at cursor.
+        int directFormulaCount = 0;
+        int chapterSubmenuCount = 0;
+        int chapterFormulaCount = 0;
+        QAction* singleSlitQuick = nullptr;
+        QAction* courseFormulaAction = nullptr;
+        for (QAction* act : formulaBtn->menu()->actions()) {
+            if (QMenu* sub = act->menu()) {
+                ++chapterSubmenuCount;
+                chapterFormulaCount += sub->actions().size();
+                if (!courseFormulaAction && !sub->actions().isEmpty()) courseFormulaAction = sub->actions().front();
+            } else {
+                ++directFormulaCount;
+                if (act->text() == QStringLiteral("Single slit")) singleSlitQuick = act;
+            }
+        }
+        QVERIFY2(directFormulaCount >= 12, qPrintable(QString::number(directFormulaCount)));
+        QCOMPARE(chapterSubmenuCount, 7);
+        QCOMPARE(chapterFormulaCount, 62);
+        QVERIFY(singleSlitQuick && courseFormulaAction);
+
+        // Cursor-aware insertion: inline on non-empty bullet line vs section block on empty line.
+        w->setMarkdown(QStringLiteral("- Given: "));
+        w->editor()->moveCursor(QTextCursor::End);
+        singleSlitQuick->trigger();
+        QCOMPARE(w->markdown(), QStringLiteral("- Given: $a \\sin\\theta = m\\lambda$"));
+
+        w->setMarkdown(QString());
+        courseFormulaAction->trigger();
+        QVERIFY(w->markdown().startsWith(QStringLiteral("### ")));
+        QVERIFY(w->markdown().contains(QLatin1Char('$')));
+        w->flush();
     }
 
 
@@ -4943,6 +5204,488 @@ private slots:
                  "the final operator remains reachable by scrolling the compact key area");
     }
 
+    void equationLabSymbolInsertionTemplatesAndKeyboardTransitions() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* source = lab->source();
+        auto* table = lab->variablesTable();
+        auto* kb = lab->keyboard();
+        auto* toggle = lab->findChild<QToolButton*>(QStringLiteral("fmtAccent"));
+        auto* templateBtn = lab->findChild<QToolButton*>(QStringLiteral("fmt"));
+        QVERIFY(source && table && kb && toggle && templateBtn && templateBtn->menu());
+
+        // 1. All 8 shipped templates insert cleanly (both from whitespace-only state and multi-line append)
+        const auto templateActions = templateBtn->menu()->actions();
+        QVERIFY(templateActions.size() == 8);
+        source->setPlainText(QStringLiteral("   "));
+        templateActions[4]->trigger(); // Double slit: \Delta y = \frac{\lambda L}{d}
+        QCOMPARE(source->toPlainText(), QStringLiteral("\\Delta y = \\frac{\\lambda L}{d}"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(table->rowCount(), 4); // Delta_y, lambda, L, d (compound \Delta y, not Delta * y)
+        QCOMPARE(table->item(0, 0)->text(), QStringLiteral("Delta_y"));
+        QCOMPARE(lab->resultText(), QStringLiteral("Delta_y = 0.0006 mm"));
+
+        source->clear();
+        for (int idxAction = 0; idxAction < static_cast<int>(templateActions.size()); ++idxAction) {
+            templateActions[idxAction]->trigger();
+            lab->evaluate();
+            QVERIFY2(lab->parsed(), qPrintable(QStringLiteral("template failed to parse: ") + templateActions[idxAction]->text()));
+        }
+        QCOMPARE(source->document()->blockCount(), 8);
+
+        // 2. Scientific keyboard symbol insertion across Math operators, Functions, shifted Greek, and Variables
+        source->clear();
+        click(toggle);
+        QVERIFY(kb->isVisible() && kb->hasFocus());
+
+        // |x| places caret inside \left|\right| so typing -5 produces \left|-5\right| = 5.0000
+        click(findButton(kb, QStringLiteral("Math operators")));
+        click(sciKey(kb, QStringLiteral("|x|")));
+        QCOMPARE(kb->pending(), QStringLiteral("\\left|\\right|"));
+        kb->setFocus();
+        QTest::keyClick(kb, Qt::Key_Return);
+        QVERIFY(source->hasFocus());
+        QCOMPARE(source->toPlainText(), QStringLiteral("\\left|\\right|"));
+        QCOMPARE(source->textCursor().position(), 6);
+        typeText(source, QStringLiteral("-5"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QStringLiteral("5.0000"));
+
+        // Escaped braces \{ ... \} and degree key ^{\circ} after \sin 30
+        source->clear();
+        click(findButton(kb, QStringLiteral("Functions")));
+        click(sciKey(kb, QStringLiteral("sin")));
+        kb->setFocus();
+        QTest::keyClick(kb, Qt::Key_Return);
+        typeText(source, QStringLiteral("30"));
+        click(findButton(kb, QStringLiteral("Math operators")));
+        click(sciKey(kb, QStringLiteral("°")));
+        click(findButton(kb, QStringLiteral("INSERT / ENTER  ↵")));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QStringLiteral("0.5000"));
+
+        source->clear();
+        click(sciKey(kb, QStringLiteral("{")));
+        click(sciKey(kb, QStringLiteral("2")));
+        click(sciKey(kb, QStringLiteral("+")));
+        click(sciKey(kb, QStringLiteral("3")));
+        click(sciKey(kb, QStringLiteral("}")));
+        click(sciKey(kb, QStringLiteral("×")));
+        click(sciKey(kb, QStringLiteral("4")));
+        kb->setFocus();
+        QTest::keyClick(kb, Qt::Key_Return);
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QStringLiteral("20.0000"));
+
+        // Shifted uppercase UTF-8 Greek keys (Α, Δ) and Variables (\Delta OPD)
+        source->clear();
+        click(findButton(kb, QStringLiteral("Greek symbols")));
+        auto* shiftBtn = findButton(kb, QStringLiteral("SHIFT"));
+        QVERIFY(shiftBtn);
+        click(shiftBtn);
+        QVERIFY(shiftBtn->isChecked());
+        click(sciKey(kb, QStringLiteral("α")));
+        click(findButton(kb, QStringLiteral("Math operators")));
+        click(sciKey(kb, QStringLiteral("=")));
+        click(sciKey(kb, QStringLiteral("7")));
+        kb->setFocus();
+        QTest::keyClick(kb, Qt::Key_Return);
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QStringLiteral("Alpha = 7.0000"));
+        click(findButton(kb, QStringLiteral("Greek symbols")));
+        click(shiftBtn);
+        QVERIFY(!shiftBtn->isChecked());
+
+        source->clear();
+        click(findButton(kb, QStringLiteral("Variables")));
+        click(sciKey(kb, QStringLiteral("ΔOPD")));
+        click(findButton(kb, QStringLiteral("Math operators")));
+        click(sciKey(kb, QStringLiteral("=")));
+        click(sciKey(kb, QStringLiteral("2")));
+        click(findButton(kb, QStringLiteral("Variables")));
+        click(sciKey(kb, QStringLiteral("n")));
+        click(sciKey(kb, QStringLiteral("y")));
+        kb->setFocus();
+        QTest::keyClick(kb, Qt::Key_Return);
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(table->rowCount(), 3);
+        QCOMPARE(table->item(0, 0)->text(), QStringLiteral("Delta_OPD"));
+        QCOMPARE(lab->resultText(), QStringLiteral("Delta_OPD = 2.0000"));
+
+        // 3. Physical Left/Right selection collapse, Backspace/Delete, and hide/show + Arabic transitions
+        source->setPlainText(QStringLiteral("ab+cd"));
+        QTextCursor sel = source->textCursor();
+        sel.setPosition(1);
+        sel.setPosition(4, QTextCursor::KeepAnchor); // selects "b+c"
+        source->setTextCursor(sel);
+        kb->setFocus();
+        QTest::keyClick(kb, Qt::Key_Left);
+        QVERIFY(!source->textCursor().hasSelection());
+        QCOMPARE(source->textCursor().position(), 1);
+
+        sel.setPosition(1);
+        sel.setPosition(4, QTextCursor::KeepAnchor);
+        source->setTextCursor(sel);
+        kb->setFocus();
+        QTest::keyClick(kb, Qt::Key_Right);
+        QVERIFY(!source->textCursor().hasSelection());
+        QCOMPARE(source->textCursor().position(), 4);
+
+        QTest::keyClick(kb, Qt::Key_Delete); // deletes 'd' at position 4
+        QCOMPARE(source->toPlainText(), QStringLiteral("ab+c"));
+        QTest::keyClick(kb, Qt::Key_Backspace); // deletes 'c' before position 4
+        QCOMPARE(source->toPlainText(), QStringLiteral("ab+"));
+
+        // Pending buffer survives closing keyboard, switching to Arabic, and reopening
+        click(findButton(kb, QStringLiteral("Math operators")));
+        click(sciKey(kb, QStringLiteral("√")));
+        QCOMPARE(kb->pending(), QStringLiteral("\\sqrt{}"));
+        click(toggle);
+        QVERIFY(!kb->isVisible() && !toggle->isChecked() && source->hasFocus());
+        chooseLanguage(UiLanguage::Arabic);
+        QCOMPARE(toggle->text(), LanguageManager::instance().text(QStringLiteral("Keyboard · closed")));
+        click(toggle);
+        QVERIFY(kb->isVisible() && toggle->isChecked() && kb->hasFocus());
+        QCOMPARE(toggle->text(), LanguageManager::instance().text(QStringLiteral("Keyboard · open")));
+        QCOMPARE(kb->pending(), QStringLiteral("\\sqrt{}"));
+        QTest::keyClick(kb, Qt::Key_Escape);
+        QVERIFY(!kb->isVisible() && !toggle->isChecked() && source->hasFocus());
+        chooseLanguage(UiLanguage::English);
+    }
+
+    void equationLabEditsValuesMultiLineAndDiagnostics() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* source = lab->source();
+        auto* table = lab->variablesTable();
+        auto* position = lab->findChild<QLabel*>(QStringLiteral("equationSourcePosition"));
+        QLabel* diagnostic = nullptr;
+        for (QLabel* label : lab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
+            if (label->property("hasDiagnosticError").isValid()) diagnostic = label;
+        QVERIFY(source && table && position && diagnostic);
+
+        const auto rowOf = [table](const QString& symbol) {
+            for (int r = 0; r < table->rowCount(); ++r)
+                if (table->item(r, 0) && table->item(r, 0)->text() == symbol) return r;
+            return -1;
+        };
+        const auto setCell = [&](const QString& symbol, int col, const QString& val) {
+            const int r = rowOf(symbol);
+            if (r < 0 || !table->item(r, col)) return false;
+            table->item(r, col)->setText(val);
+            return true;
+        };
+
+        // 1. Incomplete and malformed edits produce syntax diagnostics (never leaking internal 'custom')
+        for (const QString& broken : {
+                 QStringLiteral("x = "), QStringLiteral("= x"), QStringLiteral("a = b = c"),
+                 QStringLiteral("x + "), QStringLiteral("(x + 1"), QStringLiteral("\\left( x \\right]"),
+                 QStringLiteral("\\frac{}{2}"), QStringLiteral("\\sqrt{}"), QStringLiteral("\\sin()"),
+                 QStringLiteral("\\left|\\right|"), QStringLiteral("1.2.3")}) {
+            source->setPlainText(broken);
+            lab->evaluate();
+            QVERIFY2(!lab->parsed(), qPrintable(QStringLiteral("broken input unexpectedly parsed: ") + broken));
+            QVERIFY(diagnostic->property("hasDiagnosticError").toBool());
+            QVERIFY2(!diagnostic->text().contains(QStringLiteral("custom")), qPrintable(diagnostic->text()));
+        }
+        // Typing invalid LaTeX while ALREADY in Arabic translates the outer diagnostic pattern too
+        chooseLanguage(UiLanguage::Arabic);
+        source->setPlainText(QStringLiteral("\\unknown{x}"));
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+        QVERIFY2(!diagnostic->text().contains(QStringLiteral("Invalid LaTeX at line")),
+                 qPrintable(QStringLiteral("Arabic diagnostic kept English wrapper: ") + diagnostic->text()));
+        QVERIFY(!source->extraSelections().isEmpty());
+        chooseLanguage(UiLanguage::English);
+
+        // Completing the equation clears the error immediately
+        source->setPlainText(QStringLiteral("x = 2 + 2"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY(!diagnostic->property("hasDiagnosticError").toBool());
+        QCOMPARE(lab->resultText(), QStringLiteral("x = 4.0000"));
+
+        // 2. Clearing an RHS variable switches the solved output; clearing 2+ variables keeps all editable
+        source->setPlainText(QStringLiteral("I = I_0 \\cos^2\\theta"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY(!(table->item(rowOf(QStringLiteral("I")), 1)->flags() & Qt::ItemIsEditable));
+
+        QVERIFY(setCell(QStringLiteral("theta"), 2, QStringLiteral("deg")));
+        QVERIFY(setCell(QStringLiteral("theta"), 1, QStringLiteral("60")));
+        QVERIFY(setCell(QStringLiteral("I_0"), 1, QString())); // clear RHS variable I_0
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        // With I = 1 (default) and theta = 60 deg (cos^2 = 0.25), I_0 = 4.0000 and I becomes editable!
+        QCOMPARE(lab->resultText(), QStringLiteral("I_0 = 4.0000"));
+        QVERIFY(table->item(rowOf(QStringLiteral("I")), 1)->flags().testFlag(Qt::ItemIsEditable));
+        QVERIFY(!table->item(rowOf(QStringLiteral("I_0")), 1)->flags().testFlag(Qt::ItemIsEditable));
+
+        QVERIFY(setCell(QStringLiteral("I"), 1, QStringLiteral("3")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("I_0 = 12.0000"));
+
+        // Clearing a second variable (theta = "") leaves 2 unknowns -> both cells stay editable
+        QVERIFY(setCell(QStringLiteral("theta"), 1, QString()));
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+        QVERIFY(table->item(rowOf(QStringLiteral("I_0")), 1)->flags().testFlag(Qt::ItemIsEditable));
+        QVERIFY(table->item(rowOf(QStringLiteral("theta")), 1)->flags().testFlag(Qt::ItemIsEditable));
+
+        // Filling I_0 = 12 and I = 6 solves for theta = 45.0000 deg
+        QVERIFY(setCell(QStringLiteral("I_0"), 1, QStringLiteral("12")));
+        QVERIFY(setCell(QStringLiteral("I"), 1, QStringLiteral("6")));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QStringLiteral("theta = 45.0000 deg"));
+
+        // 3. Multi-line switching & scientific-notation preview does not pollute m_values with LaTeX
+        source->setPlainText(QStringLiteral("c = f \\lambda\nn = \\frac{c}{v}"));
+        QTextCursor lineCursor(source->document()->findBlockByNumber(0));
+        source->setTextCursor(lineCursor);
+        lab->evaluate();
+        QVERIFY(setCell(QStringLiteral("f"), 1, QStringLiteral("500")));
+        QVERIFY(setCell(QStringLiteral("f"), 2, QStringLiteral("THz")));
+        QVERIFY(setCell(QStringLiteral("lambda"), 1, QStringLiteral("600")));
+        QVERIFY(setCell(QStringLiteral("lambda"), 2, QStringLiteral("nm")));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY2(!lab->resultText().contains(QLatin1Char('\\')), qPrintable(lab->resultText()));
+        QVERIFY2(!table->item(rowOf(QStringLiteral("c")), 1)->text().contains(QLatin1Char('\\')),
+                 qPrintable(table->item(rowOf(QStringLiteral("c")), 1)->text()));
+
+        // Move caret to line 2: default c = 1 is intact (not overwritten by "3\times10^{8}")
+        QTextCursor line2Cursor(source->document()->findBlockByNumber(1));
+        source->setTextCursor(line2Cursor);
+        lab->evaluate();
+        QVERIFY(position->text().contains(QStringLiteral("2")));
+        QVERIFY(lab->parsed());
+        QVERIFY(setCell(QStringLiteral("c"), 1, QStringLiteral("3e8")));
+        QVERIFY(setCell(QStringLiteral("v"), 1, QStringLiteral("2e8")));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QStringLiteral("n = 1.5000"));
+
+        // 4. Value formats: decimal comma, pi expression, degree sign, Eastern Arabic digits, and guards
+        source->setPlainText(QStringLiteral("y = n \\sin\\theta"));
+        lab->evaluate();
+        QVERIFY(setCell(QStringLiteral("n"), 1, QStringLiteral("1,5")));          // comma decimal
+        QVERIFY(setCell(QStringLiteral("theta"), 2, QString()));                  // unitless cell with 30°
+        QVERIFY(setCell(QStringLiteral("theta"), 1, QString::fromUtf8("30°")));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QStringLiteral("y = 0.7500"));
+
+        QVERIFY(setCell(QStringLiteral("n"), 1, QString::fromUtf8("٢")));          // Eastern Arabic 2
+        QVERIFY(setCell(QStringLiteral("theta"), 2, QStringLiteral("deg")));
+        QVERIFY(setCell(QStringLiteral("theta"), 1, QString::fromUtf8("٣٠°")));   // Eastern Arabic 30° in deg cell
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QStringLiteral("y = 1.0000"));
+
+        QVERIFY(setCell(QStringLiteral("n"), 1, QStringLiteral("1/0")));          // non-finite expression
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+        QVERIFY(setCell(QStringLiteral("n"), 1, QStringLiteral("1.5")));
+        QVERIFY(setCell(QStringLiteral("y"), 2, QStringLiteral("D")));            // dioptre/debye boundary rejected
+        lab->evaluate();
+        QVERIFY(!lab->parsed());
+    }
+
+    void equationLabLayoutsThemesPlotsAndHandCalculatedCases() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* source = lab->source();
+        auto* table = lab->variablesTable();
+        auto* chart = lab->findChild<LineChart*>();
+        auto* renderPane = lab->findChild<QWidget*>(QStringLiteral("EquationRenderPanel"));
+        auto* subHost = lab->findChild<QWidget*>(QStringLiteral("substitutionHost"));
+        QVERIFY(source && table && chart && renderPane && subHost);
+
+        const QString savedThemeId = ThemeManager::themeId();
+
+        // 1. Two-column layout geometry across sizes, RTL mirroring, and Dark/Light theme transitions
+        source->setPlainText(QStringLiteral("r_m = \\sqrt{\\frac{m\\lambda R}{n}}"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY(subHost->isVisibleTo(lab));
+
+        for (const QSize sz : {QSize(1280, 800), QSize(1024, 700)}) {
+            win().resize(ThemeManager::scaled(sz.width()), ThemeManager::scaled(sz.height()));
+            QApplication::processEvents();
+            const QRect srcRect(source->mapTo(lab, QPoint(0, 0)), source->size());
+            const QRect tblRect(table->mapTo(lab, QPoint(0, 0)), table->size());
+            const QRect rndRect(renderPane->mapTo(lab, QPoint(0, 0)), renderPane->size());
+            QVERIFY(!srcRect.intersects(tblRect));
+            QVERIFY(!srcRect.intersects(rndRect));
+            QVERIFY(!tblRect.intersects(rndRect));
+            QVERIFY(srcRect.left() < rndRect.left()); // LTR: source column on the left, preview on the right
+        }
+
+        chooseLanguage(UiLanguage::Arabic);
+        QApplication::processEvents();
+        {
+            const QRect srcRectRtl(source->mapTo(lab, QPoint(0, 0)), source->size());
+            const QRect rndRectRtl(renderPane->mapTo(lab, QPoint(0, 0)), renderPane->size());
+            QVERIFY(!srcRectRtl.intersects(rndRectRtl));
+            QVERIFY(rndRectRtl.left() < srcRectRtl.left()); // RTL mirrors the two columns cleanly
+        }
+        chooseLanguage(UiLanguage::English);
+
+        ThemeManager::instance().apply(*qApp, false); // switch to Light palette
+        QApplication::processEvents();
+        QCOMPARE(source->minimumHeight(), ThemeManager::scaled(120));
+        QCOMPARE(table->item(0, 0)->foreground().color(), ThemeManager::instance().theme().amberText);
+        ThemeManager::instance().apply(*qApp, true);  // switch back to Dark palette
+        QApplication::processEvents();
+        QCOMPARE(source->minimumHeight(), ThemeManager::scaled(120));
+        QCOMPARE(table->item(0, 0)->foreground().color(), ThemeManager::instance().theme().amberText);
+        if (!savedThemeId.isEmpty()) ThemeManager::instance().apply(*qApp, savedThemeId);
+
+        // 2. Single-variable bare-expression plots auto-scale smoothly and clamp poles
+        const auto setRow = [&](const QString& sym, const QString& val, const QString& unit) {
+            for (int r = 0; r < table->rowCount(); ++r) {
+                if (table->item(r, 0) && table->item(r, 0)->text() == sym) {
+                    table->item(r, 1)->setText(val);
+                    table->item(r, 2)->setText(unit);
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        source->setPlainText(QStringLiteral("\\sin(\\theta)"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("theta"), QStringLiteral("30"), QStringLiteral("deg")));
+        lab->evaluate();
+        QVERIFY(chart->isVisibleTo(lab));
+        QVERIFY(chart->yAxisMinimum() > -1.5 && chart->yAxisMinimum() <= -1.0);
+        QVERIFY(chart->yAxisMaximum() >= 1.0 && chart->yAxisMaximum() < 1.5);
+
+        source->setPlainText(QStringLiteral("x^2"));
+        lab->evaluate();
+        QVERIFY(chart->isVisibleTo(lab));
+        QVERIFY(chart->yAxisMaximum() >= 100.0);
+
+        source->setPlainText(QStringLiteral("\\tan(\\theta)"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("theta"), QStringLiteral("45"), QStringLiteral("deg")));
+        lab->evaluate();
+        QVERIFY(chart->isVisibleTo(lab));
+        QVERIFY(chart->yAxisMaximum() < 100.0); // pole near 90°/270° does not blow y-axis to 1e16
+
+        // 3. Hand-calculated PHY104 optics cases end-to-end through the UI
+        // (a) Snell's law: 1.0 * sin(30 deg) = 1.5 * sin(theta_2) -> theta_2 = 19.4712 deg
+        source->setPlainText(QStringLiteral("n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("n_1"), QStringLiteral("1"), QString()));
+        QVERIFY(setRow(QStringLiteral("theta_1"), QStringLiteral("30"), QStringLiteral("deg")));
+        QVERIFY(setRow(QStringLiteral("n_2"), QStringLiteral("1.5"), QString()));
+        QVERIFY(setRow(QStringLiteral("theta_2"), QString(), QStringLiteral("deg")));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QStringLiteral("theta_2 = 19.4712 deg"));
+
+        // (b) Critical angle (41.8103 deg) & Brewster's angle (56.3099 deg)
+        source->setPlainText(QStringLiteral("\\sin\\theta_c = \\frac{n_2}{n_1}"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("n_1"), QStringLiteral("1.5"), QString()));
+        QVERIFY(setRow(QStringLiteral("n_2"), QStringLiteral("1"), QString()));
+        QVERIFY(setRow(QStringLiteral("theta_c"), QString(), QStringLiteral("deg")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("theta_c = 41.8103 deg"));
+
+        source->setPlainText(QStringLiteral("\\tan\\theta_B = \\frac{n_2}{n_1}"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("n_1"), QStringLiteral("1"), QString()));
+        QVERIFY(setRow(QStringLiteral("n_2"), QStringLiteral("1.5"), QString()));
+        QVERIFY(setRow(QStringLiteral("theta_B"), QString(), QStringLiteral("deg")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("theta_B = 56.3099 deg"));
+
+        // (c) Near-grazing incidence (87.4374 deg) & negative diffraction grating order m = -1 (-17.4576 deg)
+        source->setPlainText(QStringLiteral("\\sin\\theta = 0.999"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("theta"), QString(), QStringLiteral("deg")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("theta = 87.4374 deg"));
+
+        source->setPlainText(QStringLiteral("d \\sin\\theta_m = m\\lambda"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("d"), QStringLiteral("2"), QStringLiteral("um")));
+        QVERIFY(setRow(QStringLiteral("lambda"), QStringLiteral("600"), QStringLiteral("nm")));
+        QVERIFY(setRow(QStringLiteral("m"), QStringLiteral("-1"), QString()));
+        QVERIFY(setRow(QStringLiteral("theta_m"), QString(), QStringLiteral("deg")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("theta_m = -17.4576 deg"));
+        QVERIFY(setRow(QStringLiteral("theta_m"), QString(), QStringLiteral("rad")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("theta_m = -0.3047 rad"));
+
+        // (d) Thin lens: real image (+15 cm), virtual image (-20 cm), diverging focal length (-15 cm)
+        source->setPlainText(QStringLiteral("\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("f"), QStringLiteral("10"), QStringLiteral("cm")));
+        QVERIFY(setRow(QStringLiteral("d_o"), QStringLiteral("30"), QStringLiteral("cm")));
+        QVERIFY(setRow(QStringLiteral("d_i"), QString(), QStringLiteral("cm")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("d_i = 15.0000 cm"));
+
+        QVERIFY(setRow(QStringLiteral("f"), QStringLiteral("20"), QStringLiteral("cm")));
+        QVERIFY(setRow(QStringLiteral("d_o"), QStringLiteral("10"), QStringLiteral("cm")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("d_i = -20.0000 cm"));
+
+        QVERIFY(setRow(QStringLiteral("f"), QString(), QStringLiteral("cm")));
+        QVERIFY(setRow(QStringLiteral("d_o"), QStringLiteral("30"), QStringLiteral("cm")));
+        QVERIFY(setRow(QStringLiteral("d_i"), QStringLiteral("-10"), QStringLiteral("cm")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("f = -15.0000 cm"));
+
+        // (e) Newton's rings in water (n = 1.333 -> 1.3418 mm) & He-Ne double slit (3.7968 mm)
+        source->setPlainText(QStringLiteral("r_m = \\sqrt{\\frac{m\\lambda R}{n}}"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("m"), QStringLiteral("4"), QString()));
+        QVERIFY(setRow(QStringLiteral("lambda"), QStringLiteral("600"), QStringLiteral("nm")));
+        QVERIFY(setRow(QStringLiteral("R"), QStringLiteral("1"), QStringLiteral("m")));
+        QVERIFY(setRow(QStringLiteral("n"), QStringLiteral("1.333"), QString()));
+        QVERIFY(setRow(QStringLiteral("r_m"), QString(), QStringLiteral("mm")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("r_m = 1.3418 mm"));
+
+        source->setPlainText(QStringLiteral("\\Delta y = \\frac{\\lambda L}{d}"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("lambda"), QStringLiteral("632.8"), QStringLiteral("nm")));
+        QVERIFY(setRow(QStringLiteral("L"), QStringLiteral("1.5"), QStringLiteral("m")));
+        QVERIFY(setRow(QStringLiteral("d"), QStringLiteral("0.25"), QStringLiteral("mm")));
+        QVERIFY(setRow(QStringLiteral("Delta_y"), QString(), QStringLiteral("mm")));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("Delta_y = 3.7968 mm"));
+
+        // (f) Michelson fringe shift (50.0000) & Optical fiber NA (0.2425)
+        source->setPlainText(QStringLiteral("\\Delta N = \\frac{2d}{\\lambda}"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("d"), QStringLiteral("15"), QStringLiteral("um")));
+        QVERIFY(setRow(QStringLiteral("lambda"), QStringLiteral("600"), QStringLiteral("nm")));
+        QVERIFY(setRow(QStringLiteral("Delta_N"), QString(), QString()));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("Delta_N = 50.0000"));
+
+        source->setPlainText(QStringLiteral("NA = \\sqrt{n_1^2 - n_2^2}"));
+        lab->evaluate();
+        QVERIFY(setRow(QStringLiteral("n_1"), QStringLiteral("1.48"), QString()));
+        QVERIFY(setRow(QStringLiteral("n_2"), QStringLiteral("1.46"), QString()));
+        QVERIFY(setRow(QStringLiteral("NA"), QString(), QString()));
+        lab->evaluate();
+        QCOMPARE(lab->resultText(), QStringLiteral("NA = 0.2425"));
+    }
+
     // ------------------------------------------------------------------ the export icon of the header (PDF / Excel / CSV)
     void exportIconOpensTheChosenFormat() {
         goTo(m_app->prisms);
@@ -5158,6 +5901,25 @@ private slots:
         m_app->studyHub->selectSection(3);                                  // removed global Constants tab is ignored
         QCOMPARE(m_app->studyHub->currentSection(), 2);
         m_app->studyHub->selectSection(0);
+    }
+
+    void studyHubRechecksItsChapterLayoutWheneverItBecomesVisible() {
+        const QSize originalSize = win().size();
+        win().resize(QSize(1920, 1000));
+        goTo(m_app->studyHub);
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
+        QVERIFY(chaptersLayout);
+        QTRY_COMPARE_WITH_TIMEOUT(chaptersLayout->direction(), QBoxLayout::LeftToRight, 1500);
+
+        // Simulate a compact direction cached by the hidden-page startup geometry. Returning to
+        // Study Hub at the same window size must refresh the layout without requiring a resize.
+        go(0);
+        chaptersLayout->setDirection(QBoxLayout::TopToBottom);
+        goTo(m_app->studyHub);
+        QTRY_COMPARE_WITH_TIMEOUT(chaptersLayout->direction(), QBoxLayout::LeftToRight, 1500);
+
+        win().resize(originalSize);
+        QApplication::processEvents();
     }
 
     void studyHubResponsiveLayoutsKeepTabsAndContentWithinTheViewport() {
