@@ -572,7 +572,7 @@ private slots:
         QVERIFY(tabs && envelope && source);
         QCOMPARE(tabs->current(), 0);                  // defaults: the positional keys are not read back
         QVERIFY(!envelope->isChecked());
-        QCOMPARE(source->currentIndex(), 0);
+        QCOMPARE(source->currentIndex(), 3);           // Green · 532 nm default
         UnitField* lambda = nullptr;
         for (UnitField* field : m_app->wave->findChildren<UnitField*>())
             if (field->property("accessibleNameSourceKey").toString() == QStringLiteral("Wavelength · λ")) lambda = field;
@@ -584,7 +584,7 @@ private slots:
         QCOMPARE(saved.value(group + QStringLiteral("stateVersion")).toInt(), ExperimentBase::kStateVersion);
         QCOMPARE(saved.value(group + QStringLiteral("control/mode/View")).toInt(), 0);
         QCOMPARE(saved.value(group + QStringLiteral("control/check/Show diffraction envelope")).toBool(), false);
-        QCOMPARE(saved.value(group + QStringLiteral("control/combo/Source preset")).toInt(), 0);
+        QCOMPARE(saved.value(group + QStringLiteral("control/combo/Source preset")).toInt(), 3);
     }
 
     void experimentPagesSaveAndRestoreThroughAnyPreferencesStore() {

@@ -1139,6 +1139,36 @@ QString translatedHtml(const QString& html) {
 }
 } // namespace
 
+void populateLightSourceCombo(QComboBox* combo) {
+    if (!combo) return;
+    combo->clear();
+    combo->setObjectName(QStringLiteral("lightSourceSelector"));
+    combo->addItem(QStringLiteral("White light"), 0.0);
+    combo->addItem(QStringLiteral("Red · 650 nm"), 650.0);
+    combo->addItem(QStringLiteral("Orange · 600 nm"), 600.0);
+    combo->addItem(QStringLiteral("Green · 532 nm"), 532.0);
+    combo->addItem(QStringLiteral("Blue · 450 nm"), 450.0);
+    combo->addItem(QStringLiteral("Violet · 405 nm"), 405.0);
+    combo->addItem(QStringLiteral("Custom λ"), -1.0);
+    combo->setToolTip(QStringLiteral("Choose White light, a monochromatic laser/lamp preset, or Custom λ."));
+}
+
+void selectLightSourceForWavelength(QComboBox* combo, double wavelengthNm, bool whiteLight) {
+    if (!combo || combo->count() == 0) return;
+    const QSignalBlocker block(combo);
+    if (whiteLight) {
+        combo->setCurrentIndex(0);
+        return;
+    }
+    for (int i = 1; i + 1 < combo->count(); ++i) {
+        if (std::fabs(combo->itemData(i).toDouble() - wavelengthNm) < 0.05) {
+            combo->setCurrentIndex(i);
+            return;
+        }
+    }
+    combo->setCurrentIndex(combo->count() - 1);
+}
+
 void showHelpDialog(QWidget* parent, const QString& title, const QString& html) {
     auto& language = LanguageManager::instance();
     auto* dlg = new QDialog(parent);
