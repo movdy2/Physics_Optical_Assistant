@@ -15,6 +15,7 @@ class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class QResizeEvent;
+class QShowEvent;
 class QSplitter;
 class QStackedWidget;
 class QTableWidget;
@@ -53,6 +54,7 @@ public slots:
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
 private:
     void updateResponsiveLayout();
