@@ -29,6 +29,22 @@
 
 ![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/dashboard.png)
 
+## Version 6.0.0
+
+Version 6 expands the interactive optics experiments, upgrades the Markdown Notes workspace and Equation Lab, adds 16 accessible dark and light themes (including *Nour El Ain* / `نور العين`), completes Arabic RTL localization across 2,882 strings, and ships prebuilt packages for Windows, AppImage, Ubuntu/Debian, Arch Linux, and Flatpak. Prior v5 and v4 releases remain available on the [Releases page](https://github.com/movdy2/Physics_Optical_Assistant/releases).
+
+| Version 6 target | Download or recipe |
+|---|---|
+| Windows x64 installer | [Setup `.exe`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Windows-x64-Setup.exe) |
+| Windows x64 portable | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Windows-x64-portable.zip) |
+| Linux x86_64 AppImage | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage) |
+| Ubuntu 24.04 x86_64 | [Debian `.deb`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/phy104-optical-assistant_6.0.0-1_amd64.deb) |
+| Arch Linux x86_64 | [Arch `.pkg.tar.zst`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/phy104-optical-assistant-6.0.0-1-x86_64.pkg.tar.zst) · [PKGBUILD recipe](packaging/aur/PKGBUILD) |
+| Linux x86_64 Flatpak | [Flatpak `.flatpak` bundle](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Linux-x86_64.flatpak) · [Manifest](packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml) |
+| Nix (`x86_64` & `aarch64` Linux) | [Nix flake (`./packaging/nix`)](packaging/nix/flake.nix) |
+
+Verify downloads against the matching filename in the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/SHA256SUMS.txt). For example, on Linux run `sha256sum PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage`; in PowerShell run `Get-FileHash .\PHY104OpticalAssistant-6.0.0-Windows-x64-Setup.exe -Algorithm SHA256`. Compare the output with the matching manifest entry before installing. See the [v6 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v6.0.0) for notes and [packaging/README.md](packaging/README.md) for package build details and platform limitations. The experiment guides are educational drafts awaiting independent scientific and Arabic-language review; passing CI does not replace real desktop-integration checks.
+
 ## Version 5.0.0
 
 Version 5 adds draft bilingual experiment guides, solver improvements, and an Ubuntu 24.04 Debian package alongside the existing desktop packages. The v4 links below remain available unchanged.
@@ -65,8 +81,8 @@ The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.
 - **Linux:** download the AppImage, make it executable, and run it:
 
   ```sh
-  chmod +x PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage
-  ./PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage
+  chmod +x PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage
+  ./PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage
   ```
 
   The AppImage is smoke-tested on Arch Linux. For normal AppImage mounting on Arch, install FUSE 2 and the runtime libraries if needed:
@@ -75,15 +91,15 @@ The Ubuntu 24.04 x86_64 Debian package is available with v5, not among the v4.0.
   sudo pacman -S --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon
   ```
 
-- **Linux (Ubuntu 24.04, `.deb`):** the v5 Debian package (x86_64) installs the application into `/usr/bin` and fetches its Qt 6 dependencies from Ubuntu's archive:
+- **Linux (Ubuntu 24.04, `.deb`):** the Debian package (x86_64) installs the application into `/usr/bin` and fetches its Qt 6 dependencies from Ubuntu's archive:
 
   ```sh
-  sudo apt-get install ./phy104-optical-assistant_5.0.0-1_amd64.deb
+  sudo apt-get install ./phy104-optical-assistant_6.0.0-1_amd64.deb
   PHY104OpticalAssistant
   ```
 
-- **Arch Linux:** from a checkout of the desired tagged version, run `cd packaging/aur && makepkg -si`. The recipe is not a published AUR listing and needs the corresponding release tag.
-- **Flatpak:** after installing Flatpak, Flatpak Builder, and the Flathub KDE 6.8 SDK and runtime, follow the [local build instructions](packaging/README.md#flatpak). A successful offscreen launch does not verify portals, file dialogs, or the graphical launcher on a real desktop; see the packaging guide for the remaining platform checks.
+- **Arch Linux:** install the prebuilt release archive with `sudo pacman -U ./phy104-optical-assistant-6.0.0-1-x86_64.pkg.tar.zst`, or from a checkout of the desired tagged version run `cd packaging/aur && makepkg -si`.
+- **Flatpak:** install the KDE 6.8 runtime from Flathub (`flatpak install flathub org.kde.Platform//6.8`) and install the release bundle with `flatpak install --user ./PHY104OpticalAssistant-6.0.0-Linux-x86_64.flatpak`, or follow the [local build instructions](packaging/README.md#flatpak). A successful offscreen launch does not verify portals, file dialogs, or the graphical launcher on a real desktop; see the packaging guide for the remaining platform checks.
 - **Nix:** build or run from the repository root using the flake in `packaging/nix/`:
 
   ```sh

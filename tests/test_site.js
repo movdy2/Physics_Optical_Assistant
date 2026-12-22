@@ -31,13 +31,15 @@ for (const slug of slugs) {
 assert(index.includes("{{ '/site/styles.css' | relative_url }}"));
 assert(index.includes("{{ '/site/site.js' | relative_url }}"));
 for (const asset of [
-  'PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe',
-  'PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip',
-  'PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage',
-  'phy104-optical-assistant_5.0.0-1_amd64.deb',
+  'PHY104OpticalAssistant-6.0.0-Windows-x64-Setup.exe',
+  'PHY104OpticalAssistant-6.0.0-Windows-x64-portable.zip',
+  'PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage',
+  'phy104-optical-assistant_6.0.0-1_amd64.deb',
+  'phy104-optical-assistant-6.0.0-1-x86_64.pkg.tar.zst',
+  'PHY104OpticalAssistant-6.0.0-Linux-x86_64.flatpak',
   'SHA256SUMS.txt',
 ]) {
-  assert(index.includes(`https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/${asset}`), `missing v5 download: ${asset}`);
+  assert(index.includes(`https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/${asset}`), `missing v6 download: ${asset}`);
 }
 assert(read('_layouts/guide.html').includes("{{ page.other_url | relative_url }}"));
 // Recalculate representative numerical examples independently of the prose.
