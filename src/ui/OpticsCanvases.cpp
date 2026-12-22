@@ -501,7 +501,7 @@ void TirCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 // ============================================================================ thin lens
 LensCanvas::LensCanvas(QWidget* parent) : GridCanvas(parent) {
     setBackgroundGrid(true);
-    setMinimumSize(280, 220);
+    setMinimumSize(280, 156);
     setAccessibleDescription("Drag the object arrow along the axis to change the object distance.");
     setToolTip("Drag the object arrow to change dₒ.");
 }
@@ -663,7 +663,7 @@ bool LensCanvas::event(QEvent* event) {
 // ============================================================================ spherical mirror
 MirrorCanvas::MirrorCanvas(QWidget* parent) : GridCanvas(parent) {
     setBackgroundGrid(true);
-    setMinimumSize(280, 220);
+    setMinimumSize(280, 156);
     setAccessibleDescription("Drag the object arrow along the axis to change the object distance.");
     setToolTip("Drag the object arrow to change dₒ.");
 }
@@ -1516,7 +1516,7 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 
     text(p, QPointF(source.x(), source.y() - 18), "S · laser", theme.text, 9, Qt::AlignHCenter);
     text(p, QPointF(splitter.x(), splitter.y() + 26), "BS · beam splitter", theme.text, 9, Qt::AlignHCenter);
-    text(p, QPointF(splitter.x() + 20, cpY + 3), "CP · compensator", theme.blue, 9);
+    text(p, QPointF(splitter.x() + 18, cpY + 14), "CP · compensator", theme.blue, 8);
     text(p, QPointF(splitter.x() - 10, (splitter.y() + m1.y()) / 2), "M1 arm", theme.muted, 8, Qt::AlignRight);
     text(p, QPointF((splitter.x() + m2.x()) / 2, splitter.y() - 12), "M2 arm", theme.muted, 8, Qt::AlignHCenter);
     text(p, QPointF(m1.x() - 24, m1.y() + (m_display.wavelengthMode ? 18.0 : -11.0)),
@@ -1524,7 +1524,7 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
          m_display.wavelengthMode ? theme.amber : theme.muted, 9, Qt::AlignRight);
     text(p, QPointF(m2.x() - 7, m2.y() - 27), m_display.wavelengthMode ? "M2 · fixed" : "M2 · movable",
          m_display.wavelengthMode ? theme.muted : theme.amber, 9, Qt::AlignRight);
-    text(p, QPointF(detector.x(), detector.y() + 15), "Detector", theme.muted, 9, Qt::AlignHCenter);
+    text(p, QPointF(detector.x(), detector.y() + 14), "Detector", theme.muted, 9, Qt::AlignHCenter);
 
     if (m_display.wavelengthMode) {
         // Virtual images are shown in a separate, dimensioned inset so they do not imply
@@ -1625,7 +1625,7 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 
     // Detector response: the same sampled phase as a one-dimensional trace in the band between
     // the Detector label and the metrics row (drawn only when the canvas has room for it).
-    if (!m_display.detectorIntensity.empty() && a.height() > 240.0) {
+    if (!m_display.detectorIntensity.empty() && a.height() > 320.0) {
         const double stripW = std::min(96.0, a.width() * 0.26);
         const double stripH = 10.0;
         const QRectF strip(detector.x() - stripW / 2, a.bottom() - 52.0, stripW, stripH);
@@ -2501,7 +2501,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         text(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness, 2) + QString(" cm · D = ") + num(in.diameter, 2) + QString(" cm · ") + QString::fromStdString(r.saClass), t.muted, 10);
     }
     if (!in.spectrum && r.converging)
-        text(p, QPointF(a.right() - 20, a.bottom() - 18), QString("marginal (h = %1 cm) vs paraxial focus").arg(num(h, 2)), t.dim, 9, Qt::AlignRight);
+        text(p, QPointF(a.right() - 20, a.bottom() - 34), QString("marginal (h = %1 cm) vs paraxial focus").arg(num(h, 2)), t.dim, 9, Qt::AlignRight);
     p.restore();
 }
 

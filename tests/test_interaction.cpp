@@ -7455,8 +7455,8 @@ private slots:
 
             // Editing wavelength manually switches selector to Custom λ
             typeInto(lambdaField, QStringLiteral("577"));
-            QApplication::processEvents();
-            QCOMPARE(selector->currentIndex(), 6);
+            QTest::keyClick(lambdaField->edit(), Qt::Key_Return);
+            QTRY_COMPARE(selector->currentIndex(), 6);
 
             // Selecting White light activates polychromatic rendering
             chooseItem(selector, 0);
