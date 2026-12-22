@@ -447,11 +447,22 @@ QString LanguageManager::translateCatalog(const QString& source, bool* resolved)
             if (resolved) *resolved = true;
             return folded.value().value;
         }
+        QString patterned, patternKey;
+        if (translatePattern(source, &patterned, &patternKey, false)) {
+            if (m_lookupObserver) m_lookupObserver(Lookup::Pattern, patternKey);
+            if (resolved) *resolved = true;
+            return patterned;
+        }
+        // "04 · Wave Interference (Double-Slit)": each part is a sentence of its own, so they are
+        // translated before the generic "%1 (%2)" guard, which would keep the whole line verbatim.
+        const QString separated = translateSeparatedParts(source);
+        if (separated != source) return separated;
         // Paragraph-composed bodies (a validation sentence plus the retained-results frame, joined
         // with a blank line in the core) are translated paragraph by paragraph when every paragraph
         // has a catalog answer of its own; the segments go through translateCatalog itself, so each
-        // reports its own lookup kind. When any paragraph is unanswered the composed patterns below
-        // keep the whole string together, exactly as before.
+        // reports its own lookup kind. This runs after the composed patterns above, so a body with a
+        // pattern of its own keeps the whole-string answer; when any paragraph is unanswered the
+        // generic patterns below decide, exactly as before.
         const QStringList paragraphs = source.split(QStringLiteral("\n\n"), Qt::KeepEmptyParts);
         if (paragraphs.size() > 1 && paragraphs.size() <= 6) {
             QStringList translatedParagraphs;
@@ -473,16 +484,6 @@ QString LanguageManager::translateCatalog(const QString& source, bool* resolved)
                 return translatedParagraphs.join(QStringLiteral("\n\n"));
             }
         }
-        QString patterned, patternKey;
-        if (translatePattern(source, &patterned, &patternKey, false)) {
-            if (m_lookupObserver) m_lookupObserver(Lookup::Pattern, patternKey);
-            if (resolved) *resolved = true;
-            return patterned;
-        }
-        // "04 · Wave Interference (Double-Slit)": each part is a sentence of its own, so they are
-        // translated before the generic "%1 (%2)" guard, which would keep the whole line verbatim.
-        const QString separated = translateSeparatedParts(source);
-        if (separated != source) return separated;
         if (translatePattern(source, &patterned, &patternKey)) {
             if (m_lookupObserver) m_lookupObserver(Lookup::Pattern, patternKey);
             if (resolved) *resolved = true;
