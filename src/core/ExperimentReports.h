@@ -6,8 +6,6 @@
 #include <utility>
 #include <vector>
 
-#include "SphericalRefraction.h"
-
 namespace phy104 {
 
 /// One formatted calculation register.
@@ -115,15 +113,6 @@ struct ReportContext {
 
 namespace ExperimentReports {
 
-/// Paraxial refraction at one spherical interface; distances in metres.
-Report sphericalRefraction(const SphericalRefraction::Input& in, const ReportContext& ctx = {});
-/// Finite samples of image distance against object distance. Separate series never bridge a focal
-/// pole or invalid sample. The interval must be finite, increasing and entirely on one side of zero.
-std::vector<DataSeries> sphericalRefractionSweep(const SphericalRefraction::Input& in,
-                                                double minimum, double maximum, int samples = 201);
-/// Export all sweep segments in one table, with a segment column to mark discontinuities.
-DataSeries sphericalRefractionExport(const SphericalRefraction::Input& in,
-                                    double minimum, double maximum, int samples = 201);
 Report refraction(const RefractionInput& in, const ReportContext& ctx = {});     // both modes
 Report imaging(const ImagingInput& in, const ReportContext& ctx = {});
 Report prism(const PrismInput& in, const ReportContext& ctx = {});

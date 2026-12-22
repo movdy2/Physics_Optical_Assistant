@@ -926,8 +926,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_view = new ModeTabs({"Intensity", "Wavefronts"});
     m_view->setObjectName("waveModeTabs");
     m_view->setProperty("persistentStateKey", QStringLiteral("View"));
-    // The mode tabs sit between the scroll area and the pinned action footer, so switching views
-    // never requires scrolling to them.
+    // Keep the mode tabs outside the scrolling fields so either display mode remains reachable
+    // at compact sizes; the pinned action footer stays at the bottom of the controls panel.
     if (controlLayouts.panel) controlLayouts.panel->insertWidget(1, m_view);
     QVBoxLayout* f = controlLayouts.fields;
     f->addWidget(labeled("Source preset", m_source));

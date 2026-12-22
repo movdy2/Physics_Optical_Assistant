@@ -86,6 +86,7 @@ Polarization (Malus & Brewster)	sigmaPolTheta	double
 Polarization (Malus & Brewster)	stateVersion	int
 Polarization (Malus & Brewster)	theta	double
 Polarization (Malus & Brewster)	theta2Pol	double
+Polarization (Malus & Brewster)	thetaIPol	double
 # owned by SingleSlitPage
 Single-Slit Diffraction	L	double
 Single-Slit Diffraction	a	double
@@ -179,9 +180,3 @@ Thick Lens & Aberration	sigmaThickR2	double
 Thick Lens & Aberration	sigmaThickT	double
 Thick Lens & Aberration	stateVersion	int
 Thick Lens & Aberration	t	double
-# owned by SphericalRefractionPage
-Spherical Surface Refraction	R	double
-Spherical Surface Refraction	n1	double
-Spherical Surface Refraction	n2	double
-Spherical Surface Refraction	s	double
-Spherical Surface Refraction	stateVersion	int

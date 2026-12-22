@@ -143,12 +143,15 @@ struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order 
                                 /// student can enter, and the derivative in M is large (δλ ∝ 1/M), so a σ(M) of
                                 /// half a line would claim a precision the count does not have. They are exact.
                                 double sigmaLinesPerCm = 0.0, sigmaLambdaNm = 0.0; };
-/// `brewster` is the second tab: the interface at θB with the Fresnel reflectances instead of Malus' law.
+/// `brewster` is the second tab: an interface at the selected θᵢ, with Fresnel reflectances and θB as the zero-Rp reference.
 /// The Malus tab is three polarizers: P1 (axis 0°), a middle polarizer P2 at `middleAngleDeg` (θ₂) to P1,
 /// and the analyzer at `angleDeg` (θ) to P1, so I = I₀·cos²θ₂·cos²(θ − θ₂). θ₂ = 0 keeps P2 aligned with
 /// P1 and reproduces the two-polarizer result; θ = 90° with θ₂ = 45° is the classic crossed-polarizer
 /// demonstration (light passes where two crossed polarizers alone would block it).
 struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, middleAngleDeg = 0.0, n1 = 1.0, n2 = 1.5;
+                          /// The independently selected incidence angle on the Brewster tab; the ray can
+                          /// be dragged in the diagram while θB remains the material-pair reference.
+                          double incidenceAngleDeg = 56.309932474020215;
                           /// Independent 1σ measurement uncertainties; 0 means "exact". σ(θ) propagates
                           /// to the analyzer output on the Malus tab, and σ(n₁)/σ(n₂) to the Brewster
                           /// angle; each tab reports the one its own number depends on.
