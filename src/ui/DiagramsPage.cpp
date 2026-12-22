@@ -57,7 +57,7 @@ const QList<DiagramInfo>& diagrams() {
         {"Prisms", {
             {"Prism & Deviation", ":/diagrams/prism.svg",
              "The ray bends at both prism faces. At minimum deviation, the path is symmetric and the refractive index follows from A and δmin.",
-             {"\\delta=\\theta_1+\\theta_2-A", "n=\\frac{\\sin((A+\\delta_{min})/2)}{\\sin(A/2)}"}}
+             {"\\delta=\\theta_1+\\theta_2-A", "n=\\frac{\\sin((A+\\delta_{\\mathrm{min}})/2)}{\\sin(A/2)}"}}
         }},
         {"Wave Interference (Double-Slit)", {
             {"Young Double Slit", ":/diagrams/double_slit.svg",
@@ -114,6 +114,12 @@ DiagramsPage::DiagramsPage(QWidget* parent) : QWidget(parent) {
     m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_viewSelector = form.diagramVariantSelector;
     m_viewSelector->setAccessibleName(QStringLiteral("Diagram view"));
+    m_viewSelector->setFixedHeight(ThemeManager::scaled(40));
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            [selector = m_viewSelector] { selector->setFixedHeight(ThemeManager::scaled(40)); });
+    form.exportDiagramButton->setObjectName(QStringLiteral("secondary"));
+    form.exportDiagramButton->setCursor(Qt::PointingHandCursor);
+    form.exportDiagramButton->setMinimumHeight(ThemeManager::scaled(36));
     m_title = form.sectionTitle;
     m_title->setObjectName("sectionTitle");
     m_title->setProperty("diagramTitle", true);
@@ -207,7 +213,7 @@ void DiagramsPage::showDiagramView(int index) {
         equationScroll->setObjectName("diagramEquationScroll");
         equationScroll->setAccessibleName(QStringLiteral("Reference equation"));
         equationScroll->setFrameShape(QFrame::NoFrame);
-        equationScroll->setWidgetResizable(false);
+        equationScroll->setWidgetResizable(true);
         equationScroll->setMinimumWidth(0);
         equationScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         equationScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -216,7 +222,9 @@ void DiagramsPage::showDiagramView(int index) {
         equation->setAccessibleName(tex);
         equation->setPointSize(15);
         equation->setCardStyle(true);
+        equation->setAlignLeft(true);
         equation->setLatex(tex);
+        equation->setMinimumWidth(equation->sizeHint().width());
         equationScroll->setWidget(equation);
         equationScroll->setFixedHeight(qMax(58, equation->sizeHint().height() + 12));
         layout->addWidget(equationScroll);

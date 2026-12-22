@@ -276,7 +276,7 @@ QLabel#equationResultUnits {
     padding-top: 2px;
 }
 
-/* Study Hub chapter and material lists share a quiet, readable resting row and a distinct active row. */
+/* Study Hub chapter, material and optical-setup lists match sidebar navigation items. */
 QListWidget#studyTopics,
 QListWidget#studyMaterialList {
     background: @surface@;
@@ -286,26 +286,40 @@ QListWidget#studyMaterialList {
     padding: 4px;
 }
 
-QListWidget#studyTopics::item,
-QListWidget#studyMaterialList::item {
+QListWidget#diagramList {
+    background: @surface@;
     color: @text@;
-    padding: 9px 10px;
-    margin: 2px 1px;
-    border-bottom: 1px solid @border@;
-    border-radius: 5px;
-    min-height: 42px;
+    border: 1px solid @borderCard@;
+    border-radius: 8px;
+    outline: none;
+    padding: 6px;
+}
+
+QListWidget#studyTopics::item,
+QListWidget#studyMaterialList::item,
+QListWidget#diagramList::item {
+    background: transparent;
+    color: @mutedText@;
+    padding: 8px 12px;
+    margin: 2px 0;
+    border: none;
+    border-radius: 6px;
+    min-height: 38px;
 }
 
 QListWidget#studyTopics::item:hover,
-QListWidget#studyMaterialList::item:hover {
+QListWidget#studyMaterialList::item:hover,
+QListWidget#diagramList::item:hover {
     background: @surfaceHover@;
+    color: @text@;
 }
 
 QListWidget#studyTopics::item:selected,
-QListWidget#studyMaterialList::item:selected {
+QListWidget#studyMaterialList::item:selected,
+QListWidget#diagramList::item:selected {
     background: @accentPrimaryTint@;
-    color: @text@;
-    border-left: 3px solid @accentPrimary@;
+    color: @primaryText@;
+    border: none;
     font-weight: 700;
 }
 
@@ -402,30 +416,6 @@ QLabel#diagramGalleryPrompt {
     font-size: 12px;
     font-weight: 600;
     padding: 2px 0;
-}
-
-QListWidget#diagramList {
-    background: @surface@;
-    color: @text@;
-    border: none;
-    outline: none;
-    padding: 4px;
-}
-
-QListWidget#diagramList::item {
-    padding: 10px 9px;
-    margin: 2px 1px;
-    border-bottom: 1px solid @border@;
-    border-radius: 5px;
-    min-height: 36px;
-}
-
-QListWidget#diagramList::item:hover { background: @surfaceHover@; }
-QListWidget#diagramList::item:selected {
-    background: @accentPrimaryTint@;
-    color: @text@;
-    border-left: 3px solid @accentPrimary@;
-    font-weight: 700;
 }
 
 QFrame#diagramExplanation {
