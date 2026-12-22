@@ -27,8 +27,10 @@
 #include <QHash>
 #include <QImage>
 #include <QEventLoop>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QSlider>
+#include <QStyleOptionFocusRect>
 #include <QTimer>
 #include <QSet>
 #include <QStringList>
@@ -132,6 +134,14 @@ int main(int argc, char** argv) {
         const double la = 0.2126 * channelLuminance(a.red()) + 0.7152 * channelLuminance(a.green()) + 0.0722 * channelLuminance(a.blue());
         const double lb = 0.2126 * channelLuminance(b.red()) + 0.7152 * channelLuminance(b.green()) + 0.0722 * channelLuminance(b.blue());
         return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+    };
+    const auto composite = [](const QColor& top, const QColor& bottom) {
+        const double alpha = top.alphaF();
+        const auto blend = [alpha](int foreground, int background) {
+            return int(std::lround(foreground * alpha + background * (1.0 - alpha)));
+        };
+        return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()),
+                      blend(top.blue(), bottom.blue()));
     };
     check(contrastRatio(light.text, light.bg) >= 4.5 && contrastRatio(light.text, light.card) >= 4.5 &&
           contrastRatio(light.accentPrimary, light.card) >= 4.5,
@@ -261,6 +271,21 @@ int main(int argc, char** argv) {
                   checkboxFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxIndicatorFocus.contains(QStringLiteral("border: 2px solid")),
               "keyboard focus stays on the slider thumb and checkbox indicator, not the whole row");
+        {
+            QSlider slider(Qt::Horizontal);
+            QStyleOptionFocusRect focusRect;
+            focusRect.initFrom(&slider);
+            focusRect.rect = QRect(0, 0, 80, 28);
+            focusRect.state |= QStyle::State_HasFocus;
+            QImage focusFrame(focusRect.rect.size(), QImage::Format_ARGB32_Premultiplied);
+            focusFrame.fill(Qt::transparent);
+            const QImage untouched = focusFrame.copy();
+            QPainter painter(&focusFrame);
+            app.style()->drawPrimitive(QStyle::PE_FrameFocusRect, &focusRect, &painter, &slider);
+            painter.end();
+            check(focusFrame == untouched,
+                  "focused sliders do not paint an outer yellow selection rectangle");
+        }
         check(checkboxIndicator.contains(resolved.accentPrimary.name()) &&
                   checkboxIndicator.contains(QStringLiteral("url(:/icons/check.svg)")),
               "true on/off choices retain a visible, theme-colored checkbox indicator");
@@ -342,13 +367,6 @@ int main(int argc, char** argv) {
     // ---- every bundled palette is readable where the interface puts text ----
     // Check the loaded colours the UI paints, not just the stored palette. Solarized keeps its
     // published database colours but derives a higher-contrast body ink at load time.
-    // Source-over: the top colour at its own alpha over an opaque bottom one. An 8-digit ARGB
-    // value (Qt reads #AARRGGBB) keeps its alpha in QColor::alphaF().
-    const auto composite = [](const QColor& top, const QColor& bottom) {
-        const double a = top.alphaF();
-        const auto blend = [a](int t, int b) { return int(std::lround(t * a + b * (1.0 - a))); };
-        return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()), blend(top.blue(), bottom.blue()));
-    };
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
         check(bundled.size() == 16, "the catalog offers all 16 database palettes");

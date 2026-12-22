@@ -1856,13 +1856,37 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
     if (m_in.brewster) {
-        // Second tab: one interface at θB — incident, reflected (s only) and refracted ray.
-        const double thB = std::atan(m_in.n2 / m_in.n1), deg = thB * 180 / std::numbers::pi;
-        const double s2 = (m_in.n1 / m_in.n2) * std::sin(thB);
-        const double ct = std::sqrt(std::max(0.0, 1 - s2 * s2)), c = std::cos(thB);
-        const double as = (m_in.n1 * c - m_in.n2 * ct) / (m_in.n1 * c + m_in.n2 * ct);
-        const double rsB = as * as;
-        text(p, QPointF(14, a.top() + 18), "BREWSTER · REFLECTED BEAM IS s-POLARIZED", t.amber, 10);
+        // The selected θᵢ drives the rays; θB stays visible as the material-pair reference where Rp = 0.
+        const bool matchedMedia = m_in.n1 == m_in.n2;
+        const double thB = std::atan(m_in.n2 / m_in.n1), degB = thB * 180 / std::numbers::pi;
+        const double thI = std::clamp(m_in.incidenceAngleDeg, 0.0, 90.0) * kDeg;
+        const double sinT = (m_in.n1 / m_in.n2) * std::sin(thI);
+        const double criticalAngle = m_in.n1 > m_in.n2 ? std::asin(m_in.n2 / m_in.n1) : 0.0;
+        const double criticalTolerance = 8.0 * std::numeric_limits<double>::epsilon();
+        const bool totalInternalReflection = m_in.n1 > m_in.n2 && thI > criticalAngle + criticalTolerance;
+        const double thT = totalInternalReflection ? 0.0 : std::asin(std::clamp(sinT, -1.0, 1.0));
+        const double brewsterSinT = (m_in.n1 / m_in.n2) * std::sin(thB);
+        const double brewsterCt = std::sqrt(std::max(0.0, 1 - brewsterSinT * brewsterSinT));
+        const double brewsterC = std::cos(thB);
+        const double asB = (m_in.n1 * brewsterC - m_in.n2 * brewsterCt) /
+                           (m_in.n1 * brewsterC + m_in.n2 * brewsterCt);
+        const double rsB = asB * asB;
+        auto reflectance = [&](double theta, bool pPolarized) {
+            if (m_in.n1 == m_in.n2) return 0.0;
+            const double transmittedSine = (m_in.n1 / m_in.n2) * std::sin(theta);
+            if (transmittedSine >= 1.0) return 1.0;
+            const double ct = std::sqrt(std::max(0.0, 1 - transmittedSine * transmittedSine));
+            const double c = std::cos(theta);
+            const double numerator = pPolarized ? m_in.n2 * c - m_in.n1 * ct : m_in.n1 * c - m_in.n2 * ct;
+            const double denominator = pPolarized ? m_in.n2 * c + m_in.n1 * ct : m_in.n1 * c + m_in.n2 * ct;
+            const double amplitude = numerator / denominator;
+            return amplitude * amplitude;
+        };
+        const double rpI = reflectance(thI, true), rsI = reflectance(thI, false);
+        text(p, QPointF(14, a.top() + 18), matchedMedia ? QStringLiteral("MATCHED MEDIA · NO REFLECTION")
+                                                        : QStringLiteral("BREWSTER · DRAG THE RAY"), t.amber, 10);
+        text(p, QPointF(14, a.top() + 34), matchedMedia ? QStringLiteral("Rₚ = Rₛ = 0 for every θᵢ")
+                                                        : QString("θB = ") + num(degB, 4) + "° · Rp(θB) = 0", t.muted, 9);
         const double y0 = a.top() + a.height() * 0.42;
         const QPointF o(a.center().x(), y0);
         const double L = std::min(a.height() * 0.30, 110.0);
@@ -1870,19 +1894,25 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.setPen(Qt::NoPen); p.setBrush(glass);
         p.drawRect(QRectF(a.left() + 20, y0, a.width() - 40, a.bottom() - y0 - 76));
         p.setPen(QPen(t.sage, 1.8)); p.drawLine(QPointF(a.left() + 20, y0), QPointF(a.right() - 20, y0));
-        text(p, QPointF(a.left() + 26, y0 - 8), QString(" ") + num(m_in.n1, 4) + "  (air side)", t.muted, 10);
-        text(p, QPointF(a.left() + 26, y0 + 18), QString(" ") + num(m_in.n2, 4) + "  (glass side)", t.muted, 10);
+        text(p, QPointF(a.left() + 26, y0 - 8), QString("n₁ = ") + num(m_in.n1, 4), t.muted, 10);
+        text(p, QPointF(a.left() + 26, y0 + 18), QString("n₂ = ") + num(m_in.n2, 4), t.muted, 10);
         p.setPen(QPen(t.dim, 1, Qt::DashLine)); p.drawLine(o + QPointF(0, -L - 12), o + QPointF(0, L));
-        ray(p, o + QPointF(-std::sin(thB) * L, -std::cos(thB) * L), o, t.amber, 1.8);            // incident at θB
-        ray(p, o, o + QPointF(std::sin(thB) * L, -std::cos(thB) * L), t.amber, 1.6);             // reflected: s only
-        ray(p, o, o + QPointF(std::cos(thB) * L, std::sin(thB) * L), t.amber, 1.4);              // refracted at 90° − θB
-        text(p, o + QPointF(-L * 0.70, -L * 0.30), QString("θB = ") + num(deg, 4) + "°", t.text, 10, Qt::AlignRight);
-        text(p, o + QPointF(L * 0.26, -L * 0.62), "reflected · s only", t.amber, 9);
-        text(p, o + QPointF(L * 0.26, L * 0.55), QString("θt = ") + num(90 - deg, 4) + "°", t.muted, 9);
+        ray(p, o + QPointF(-std::sin(thI) * L, -std::cos(thI) * L), o, t.amber, 1.8);        // incident at θᵢ
+        if (!matchedMedia)
+            ray(p, o, o + QPointF(std::sin(thI) * L, -std::cos(thI) * L), t.amber, 1.6);       // reflected at θᵢ
+        if (!totalInternalReflection)
+            ray(p, o, o + QPointF(std::sin(thT) * L, std::cos(thT) * L), t.amber, 1.4);        // Snell's law
+        text(p, o + QPointF(-L * 0.70, -L * 0.30), QString("θᵢ = ") + num(m_in.incidenceAngleDeg, 2) + "°", t.text, 10, Qt::AlignRight);
+        text(p, o + QPointF(L * 0.26, -L * 0.62), QString("Rₚ(θᵢ) = ") + num(rpI, 4), t.amber, 9);
+        text(p, o + QPointF(L * 0.26, L * 0.55), totalInternalReflection
+                  ? QStringLiteral("total internal reflection")
+                  : QString("θt = ") + num(thT / kDeg, 2) + "°", t.muted, 9);
         text(p, QPointF(14, a.bottom() - 58), QString("n₂/n₁ = ") + num(m_in.n2 / m_in.n1, 5), t.muted, 10);
-        text(p, QPointF(14, a.bottom() - 42), QString("Rₛ(θB) = ") + num(rsB, 4), t.text, 10);
-        text(p, QPointF(14, a.bottom() - 26), "reflected and refracted rays are perpendicular", t.muted, 10);
-        text(p, QPointF(14, a.bottom() - 10), QString("unpolarized reflected = ") + num((rsB / 2) * 100, 3) + "%", t.muted, 10);
+        text(p, QPointF(14, a.bottom() - 42), QString("at θᵢ: Rₚ = ") + num(rpI, 4) + " · Rₛ = " + num(rsI, 4), t.text, 10);
+        text(p, QPointF(14, a.bottom() - 26), matchedMedia ? QStringLiteral("matched indices · θB not unique")
+                                                          : QString("at θB: Rₚ = 0 · Rₛ = ") + num(rsB, 4) + " · rays perpendicular", t.muted, 9);
+        text(p, QPointF(14, a.bottom() - 10), matchedMedia ? QStringLiteral("unpolarized reflectance = 0%")
+                                                           : QString("unpolarized at θB = ") + num((rsB / 2) * 100, 3) + "%", t.muted, 10);
         return;
     }
     // Three polarizers in a row; the middle axis sits θ₂ from P₁ so crossed P₁/P₂ still pass light at 45°.
@@ -1958,6 +1988,26 @@ bool PolarizationCanvas::isNearAxis(const QPointF& point, const QPointF& center,
     return distanceToSegment(point, center - dir, center + dir) <= 12.0;
 }
 
+QPointF PolarizationCanvas::brewsterInterfacePoint() const {
+    const QRectF area(rect());
+    return QPointF(area.center().x(), area.top() + area.height() * 0.42);
+}
+
+double PolarizationCanvas::brewsterRayLength() const {
+    return std::min(height() * 0.30, 110.0);
+}
+
+bool PolarizationCanvas::isNearBrewsterRay(const QPointF& point) const {
+    const QPointF pivot = brewsterInterfacePoint();
+    const double angle = std::clamp(m_in.incidenceAngleDeg, 0.0, 90.0) * kDeg;
+    const double length = brewsterRayLength();
+    const QPointF incident = pivot + QPointF(-std::sin(angle), -std::cos(angle)) * length;
+    if (distanceToSegment(point, incident, pivot) <= 14.0) return true;
+    if (m_in.n1 == m_in.n2) return false;
+    const QPointF reflected = pivot + QPointF(std::sin(angle), -std::cos(angle)) * length;
+    return distanceToSegment(point, pivot, reflected) <= 14.0;
+}
+
 double PolarizationCanvas::axisAngleFromPoint(const QPointF& point, const QPointF& center) const {
     const QPointF d = point - center;
     double deg = std::atan2(d.x(), -d.y()) / kDeg;      // 0 = vertical axis, 90 = horizontal
@@ -1968,13 +2018,27 @@ double PolarizationCanvas::axisAngleFromPoint(const QPointF& point, const QPoint
 }
 
 void PolarizationCanvas::updateCursor(const QPointF& point) {
-    if (m_in.brewster) { setCursor(Qt::ArrowCursor); return; }
+    if (m_in.brewster) {
+        const bool nearRay = isNearBrewsterRay(point);
+        setCursor(m_dragKind == 3 ? Qt::ClosedHandCursor : (nearRay ? Qt::OpenHandCursor : Qt::ArrowCursor));
+        return;
+    }
     const bool near = isNearAxis(point, polarizerCenter(0.52), m_in.middleAngleDeg)
                    || isNearAxis(point, polarizerCenter(0.78), m_in.angleDeg);
     setCursor(m_dragKind != 0 ? Qt::ClosedHandCursor : (near ? Qt::OpenHandCursor : Qt::ArrowCursor));
 }
 
 void PolarizationCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_in.brewster) {
+        const QPointF pos = event->position();
+        if (isNearBrewsterRay(pos)) {
+            m_dragKind = 3;
+            grabMouse();
+            updateCursor(pos);
+            event->accept();
+            return;
+        }
+    }
     if (event->button() == Qt::LeftButton && !m_in.brewster) {
         const QPointF pos = event->position();
         const QPointF cM = polarizerCenter(0.52), cA = polarizerCenter(0.78);
@@ -1996,6 +2060,11 @@ void PolarizationCanvas::mousePressEvent(QMouseEvent* event) {
 }
 
 void PolarizationCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_dragKind == 3) {
+        emit brewsterIncidenceAngleChanged(axisAngleFromPoint(event->position(), brewsterInterfacePoint()));
+        event->accept();
+        return;
+    }
     if (m_dragKind == 1) {
         emit middleAngleChanged(axisAngleFromPoint(event->position(), polarizerCenter(0.52)));
         event->accept();
@@ -2085,56 +2154,6 @@ void PreviewIcon::paintEvent(QPaintEvent*) {
 }
 
 // ============================================================================ Thick lens
-void ThickLensCanvas::wheelEvent(QWheelEvent* event) {
-    const double steps = event->angleDelta().y() / 120.0;
-    if (steps == 0.0) return;
-    m_zoom = std::clamp(m_zoom * std::pow(1.15, steps), 0.25, 10.0);
-    update();
-    event->accept();
-}
-
-void ThickLensCanvas::mousePressEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton) {
-        m_panning = true;
-        m_lastPanPoint = event->position().toPoint();
-        grabMouse();
-        setCursor(Qt::ClosedHandCursor);
-        event->accept();
-        return;
-    }
-    GridCanvas::mousePressEvent(event);
-}
-
-void ThickLensCanvas::mouseMoveEvent(QMouseEvent* event) {
-    if (m_panning) {
-        const QPoint delta = event->position().toPoint() - m_lastPanPoint;
-        m_pan += delta;
-        m_lastPanPoint = event->position().toPoint();
-        update();
-        event->accept();
-        return;
-    }
-    GridCanvas::mouseMoveEvent(event);
-}
-
-void ThickLensCanvas::mouseReleaseEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton && m_panning) {
-        m_panning = false;
-        releaseMouse();
-        unsetCursor();
-        event->accept();
-        return;
-    }
-    GridCanvas::mouseReleaseEvent(event);
-}
-
-void ThickLensCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
-    m_zoom = 1.0;
-    m_pan = QPointF();
-    update();
-    event->accept();
-}
-
 void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
     p.save();
@@ -2302,6 +2321,88 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     if (!in.spectrum && r.converging)
         text(p, QPointF(a.right() - 20, a.bottom() - 18), QString("marginal (h = %1 cm) vs paraxial focus").arg(num(h, 2)), t.dim, 9, Qt::AlignRight);
     p.restore();
+}
+
+void ThickLensCanvas::wheelEvent(QWheelEvent* event) {
+    const QPoint angleDelta = event->angleDelta();
+    const QPoint pixelDelta = event->pixelDelta();
+    const double steps = angleDelta.y() != 0 ? angleDelta.y() / 120.0 : pixelDelta.y() / 120.0;
+    if (steps == 0.0) {
+        event->ignore();
+        return;
+    }
+
+    const double oldZoom = m_zoom;
+    const double factor = std::pow(1.2, std::clamp(steps, -8.0, 8.0));
+    const double newZoom = std::clamp(oldZoom * factor, 0.5, 4.0);
+    if (std::abs(newZoom - oldZoom) < 1.0e-9) {
+        event->accept();
+        return;
+    }
+
+    // Keep the point under the pointer fixed as the user zooms in or out.
+    const QPointF centre = rect().center();
+    const QPointF offset = event->position() - centre;
+    m_pan = offset - (offset - m_pan) * (newZoom / oldZoom);
+    m_zoom = newZoom;
+    update();
+    event->accept();
+}
+
+void ThickLensCanvas::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        m_panning = true;
+        m_lastPanPoint = event->position();
+        setCursor(Qt::ClosedHandCursor);
+        event->accept();
+        return;
+    }
+    GridCanvas::mousePressEvent(event);
+}
+
+void ThickLensCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (m_panning) {
+        m_pan += event->position() - m_lastPanPoint;
+        m_lastPanPoint = event->position();
+        update();
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseMoveEvent(event);
+}
+
+void ThickLensCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && m_panning) {
+        m_panning = false;
+        m_lastPanPoint = {};
+        setCursor(Qt::OpenHandCursor);
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseReleaseEvent(event);
+}
+
+void ThickLensCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        m_panning = false;
+        m_lastPanPoint = {};
+        m_zoom = 1.0;
+        m_pan = {};
+        setCursor(Qt::OpenHandCursor);
+        update();
+        event->accept();
+        return;
+    }
+    GridCanvas::mouseDoubleClickEvent(event);
+}
+
+bool ThickLensCanvas::event(QEvent* event) {
+    if (event->type() == QEvent::UngrabMouse && m_panning) {
+        m_panning = false;
+        m_lastPanPoint = {};
+        setCursor(Qt::OpenHandCursor);
+    }
+    return GridCanvas::event(event);
 }
 
 } // namespace phy104

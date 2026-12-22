@@ -43,6 +43,17 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     m_angleButton->setObjectName("calcMode");
     m_input = ui.expressionInput;
     m_input->setObjectName("lcdInput");
+    m_input->ensurePolished(); // resolve the QLineEdit stylesheet first, then set its distinct placeholder role
+    // The stylesheet's QLineEdit text rule otherwise gives the placeholder a half-alpha copy of
+    // the text ink. Keep Qt's PlaceholderText palette role explicit so the calculator uses the
+    // theme's contrast-resolved placeholder ink (and follows appearance changes).
+    const auto refreshInputPalette = [this] {
+        QPalette palette = m_input->palette();
+        palette.setColor(QPalette::PlaceholderText, ThemeManager::instance().theme().placeholderText);
+        m_input->setPalette(palette);
+    };
+    refreshInputPalette();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshInputPalette);
     m_result = ui.resultValue;
     m_result->setObjectName("lcdResult");
     m_input->setFont(qApp->font());

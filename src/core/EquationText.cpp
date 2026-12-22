@@ -1049,23 +1049,31 @@ private:
             return {std::string("\\left(") + inner + "\\right)", false};
         }
         if (isDigit(c) || c == '.') {
-            std::size_t start = m_i;
+            const std::size_t start = m_i;
             while (m_i < m_s.size() && (isDigit(m_s[m_i]) || m_s[m_i] == '.')) ++m_i;
-            // Scientific notation ("6e-07", "1.5E3"): the solver's substituted-value steps are
-            // built from NumberFormat output, which uses exponents for very small or large SI
-            // values (a wavelength entered in nm becomes 6e-07). Without this the 'e' starts a
-            // new primary here and the enclosing call reports a missing ')'.
+            // Scientific notation ("6e-07", "1.5E3"): solver substitutions use exponents
+            // for very small or large SI values. Normalize the exponent for stable math text,
+            // and reject incomplete exponents rather than letting the trailing 'e' parse as a
+            // separate primary and obscure the input error with a missing ')'.
+            const std::size_t mantissaEnd = m_i;
             if (m_i < m_s.size() && (m_s[m_i] == 'e' || m_s[m_i] == 'E')) {
-                std::size_t j = m_i + 1;
-                if (j < m_s.size() && (m_s[j] == '+' || m_s[j] == '-')) ++j;
-                if (j < m_s.size() && isDigit(m_s[j])) {
-                    const std::string mantissa = m_s.substr(start, m_i - start);
-                    std::string exponent;
-                    if (m_s[m_i + 1] == '-') exponent = "-";
-                    m_i = j;
-                    while (m_i < m_s.size() && isDigit(m_s[m_i])) exponent += m_s[m_i++];
-                    return {mantissa + "\\times 10^{" + exponent + "}", false};
+                ++m_i;
+                bool negativeExponent = false;
+                if (m_i < m_s.size() && (m_s[m_i] == '+' || m_s[m_i] == '-')) {
+                    negativeExponent = m_s[m_i] == '-';
+                    ++m_i;
                 }
+                const std::size_t exponentStart = m_i;
+                while (m_i < m_s.size() && isDigit(m_s[m_i])) ++m_i;
+                if (m_i == exponentStart)
+                    throw std::runtime_error("Missing digits in scientific exponent");
+
+                std::string exponent = m_s.substr(exponentStart, m_i - exponentStart);
+                const std::size_t firstNonZero = exponent.find_first_not_of('0');
+                exponent = firstNonZero == std::string::npos ? "0" : exponent.substr(firstNonZero);
+                if (negativeExponent && exponent != "0") exponent.insert(exponent.begin(), '-');
+                const std::string mantissa = m_s.substr(start, mantissaEnd - start);
+                return {mantissa + " \\times 10^{" + exponent + "}", false};
             }
             return {m_s.substr(start, m_i - start), true};
         }

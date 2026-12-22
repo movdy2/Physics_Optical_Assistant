@@ -16,7 +16,6 @@ footer: "Optics guides"
 > These are draft learning guides awaiting independent scientific and Arabic-language review.
 
 - [Refraction & total internal reflection](refraction.html)
-- [Spherical surface refraction](spherical-surface.html)
 - [Lenses & mirrors](lenses-mirrors.html)
 - [Prisms](prism.html)
 - [Double-slit interference](double-slit.html)
