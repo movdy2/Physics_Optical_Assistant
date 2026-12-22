@@ -117,7 +117,7 @@ DiagramsPage::DiagramsPage(QWidget* parent) : QWidget(parent) {
     m_viewSelector->setFixedHeight(ThemeManager::scaled(40));
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this,
             [selector = m_viewSelector] { selector->setFixedHeight(ThemeManager::scaled(40)); });
-    form.exportDiagramButton->setObjectName(QStringLiteral("secondary"));
+    form.exportDiagramButton->setProperty("buttonRole", QStringLiteral("secondary"));
     form.exportDiagramButton->setCursor(Qt::PointingHandCursor);
     form.exportDiagramButton->setMinimumHeight(ThemeManager::scaled(36));
     m_title = form.sectionTitle;

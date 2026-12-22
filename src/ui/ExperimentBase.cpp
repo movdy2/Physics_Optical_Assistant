@@ -77,6 +77,7 @@ ExperimentBase::ExperimentBase(const QString& title, const QString& subtitle, co
 
 void ExperimentBase::bind(const QString& id, UnitField* field, bool attachGenericSlider) {
     field->setPasteButtonVisible(false);
+    field->setProperty("fieldId", id);
     // One place decides whether a numeric input gets the shared generic slider. A page with a
     // domain-specific slider keeps the field binding for validation/state but opts out of a duplicate.
     if (attachGenericSlider) {
