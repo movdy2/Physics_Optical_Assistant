@@ -33,6 +33,8 @@ public:
     bool isPaused() const { return m_paused; }
     /// Kept for page compatibility; the shared Save + Export header is already applied by the base constructor.
     void useSaveExportHeader();
+    /// The Save button in the shared page header.
+    QPushButton* saveButton() const { return m_saveButton; }
     /// The download icon of the header: one button, three formats (PDF report, Excel .xls, CSV).
     QToolButton* exportButton() const { return m_exportButton; }
 
