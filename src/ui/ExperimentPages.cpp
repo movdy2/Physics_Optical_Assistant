@@ -419,7 +419,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     centerForm.setupUi(centerHost);
     m_centerStack = centerForm.lensMirrorStack;
     m_lens = new LensCanvas;
-    m_lensPanel = new Panel("Thin lens / principal rays", "SCALE: cm");
+    m_lensPanel = new Panel("Thin lens / principal rays", "");
     m_lensPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
@@ -489,7 +489,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_results->body()->addWidget(m_notice);
     m_results->body()->addWidget(m_caption);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_lensPanel, nullptr, m_results, "SCALE: cm", "");
+    setPanels(m_lensPanel, nullptr, m_results, "", "");
 
     connect(m_mode, &ModeTabs::currentChanged, this, [this] { updateModeTexts(); apply(false); });
     connect(m_type, &QComboBox::activated, this, [this] { onTypeChosen(); });
@@ -511,7 +511,7 @@ void LensesPage::updateModeTexts() {
     m_lensRayControls->setVisible(!mirror);
     m_mirrorRayControls->setVisible(mirror);
     m_centerStack->setCurrentIndex(mirror ? 1 : 0);
-    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, nullptr, m_results, "SCALE: cm", "");
+    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, nullptr, m_results, "", "");
     setNormalHint(mirror ? "Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror."
                          : "Real-is-positive. Distances measured from the optical element.");
 }
@@ -989,7 +989,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
 
     m_canvas = new WaveCanvas;
-    m_diagram = new Panel("Wavefronts and interference pattern", "SCHEMATIC");
+    m_diagram = new Panel("Wavefronts and interference pattern", "");
     m_diagram->body()->setContentsMargins(
         0, 0,
         0, 0);
@@ -1023,7 +1023,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_notice = new NoticeCard;
     m_results->body()->addWidget(m_notice);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_diagram, m_chartPanel, m_results, "SCHEMATIC", "");
+    setPanels(m_diagram, m_chartPanel, m_results, "", "");
 
     connect(m_source, &QComboBox::activated, this, [this] { onPresetChosen(); });
     connect(m_lambda, &UnitField::edited, this, [this] { onWavelengthEdited(); });

@@ -768,11 +768,9 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         text(p, QPointF(a.center().x(), a.top() + 60), "Image at infinity (object at F)", t.error, 10, Qt::AlignHCenter);
     }
     if (m_detailed) {
-        const double ratio = 18.0 / std::max(sc, 1e-6);
         const double ly = a.bottom() - 14;
         legendItem(p, QPointF(14, ly), "Physical rays", t.amber);
         legendItem(p, QPointF(14 + 130, ly), "Backward extensions", t.muted, true);
-        if (ratio > 1.5) text(p, QPointF(14 + 300, ly), QString("/   vertical scale ×%1").arg(qRound(ratio)), t.muted, 10);
     } else {
         text(p, QPointF(a.left() + 14, a.bottom() - 14), "Reflecting surface faces the object", t.muted, 10);
     }
@@ -1087,7 +1085,6 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     QColor wave = light; wave.setAlpha(m_wavefronts ? 200 : 80);
 
     text(p, QPointF(14, a.top() + 18), "Plane wave", t.text, 10);
-    text(p, QPointF(14, a.top() + 33), "SCHEMATIC · NOT TO SCALE", t.muted, 8);
     for (int k = -2; k <= 2; ++k) ray(p, QPointF(a.left() + 14, cy + k * 32), QPointF(bx - 12, cy + k * 32), light, 1.8, -1);
 
     p.save();
@@ -1191,7 +1188,7 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 
     text(p, QPointF(a.left() + 14, cy + 105), QString(" ") + QString::number(m_in.separationMm, 'g', 4) + " mm", t.amber, 10);
     text(p, QPointF((bx + sx) / 2, cy + 128), QString(" ") + QString::number(m_in.screenM, 'f', 3) + " m", t.text, 10, Qt::AlignHCenter);
-    text(p, QPointF(a.left() + 14, a.bottom() - 14), "Bright: Δr = mλ   ·   dark: Δr = (m + ½)λ   ·   schematic / not to scale", t.muted, 8);
+    text(p, QPointF(a.left() + 14, a.bottom() - 14), "Bright: Δr = mλ   ·   dark: Δr = (m + ½)λ", t.muted, 8);
 }
 
 
@@ -1405,7 +1402,6 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(a.left() + 12, a.top() + 16),
          m_display.wavelengthMode ? "MICHELSON · LASER WAVELENGTH" : "MICHELSON · INTERFEROMETER",
          theme.amber, 10, Qt::AlignLeft, true);
-    text(p, QPointF(a.right() - 12, a.top() + 16), "Schematic · not to scale", theme.muted, 8, Qt::AlignRight);
 
     // Two perpendicular arms recombine at the beam splitter; all optical labels occupy fixed callout zones.
     ray(p, source + QPointF(8, 0), QPointF(splitter.x() - 14, splitter.y()), beam, 1.8);
@@ -1724,7 +1720,6 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     } else {
         text(p, QPointF(g.x() + 40, g.y() - 40), "θₘ: no real angle", t.muted, 9);
     }
-    text(p, QPointF(a.center().x(), g.y() + maxHalfV + 14), "Ray fan schematic", t.muted, 9, Qt::AlignHCenter);
     // angular screen: one sharp bar per allowed order
     text(p, QPointF(14, by - 22), "ANGULAR SCREEN · SHARP ALLOWED ORDERS", t.amber, 10);
     p.setPen(Qt::NoPen); p.setBrush(t.bg); p.drawRect(QRectF(bx, by - 14, bw, 30));
@@ -1751,7 +1746,6 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double s1 = std::min(1.0, lam / aa), theta = std::asin(s1);
     const double geometryTheta = m_in.exactGeometry ? theta : s1;
     text(p, QPointF(14, a.top() + 24), QString("slit a = ") + num(m_in.widthMm, 4) + " mm", t.amber, 10);
-    text(p, QPointF(a.right() - 14, a.top() + 16), "Schematic · not to scale", t.dim, 9, Qt::AlignRight);
     if (m_in.envelope) {
         // Each half is a catalog key of its own; the joined label carries the measured distance.
         const QString pattern = LanguageManager::instance().text(m_in.envelopeOnly ? "envelope only" : "two-slit fringes");
@@ -2318,7 +2312,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // ---- the labels of the design
     text(p, QPointF(20, a.top() + 18), "THICK LENS · PRINCIPAL PLANES", t.amber, 10);
     text(p, QPointF(a.right() - 20, a.top() + 18), QString::fromStdString(r.element).toUpper(), t.amber, 10, Qt::AlignRight);
-    text(p, QPointF(a.center().x(), a.top() + 34), "H₁ offset from V₁ · H₂ offset from V₂ · axial distances in cm · lens body not to scale", t.muted, 8, Qt::AlignHCenter);
+    text(p, QPointF(a.center().x(), a.top() + 34), "H₁ offset from V₁ · H₂ offset from V₂ · axial distances in cm", t.muted, 8, Qt::AlignHCenter);
     if (in.spectrum) {
         const TL::GlassCurve glassCurve = TL::glassFor(in.n);
         const auto focalAt = [&](double nm) {
