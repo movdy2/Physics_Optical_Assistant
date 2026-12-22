@@ -191,6 +191,19 @@ jobs:
             echo "::error title=unlisted Arabic label::${line}"
           done
 
+      # Keep assertion diagnostics and the full translation-gap list visible in check annotations;
+      # the signed artifact-download URLs are not reachable from every development environment.
+      - name: Annotate Qt failure context
+        if: failure()
+        run: |
+          log=ctest.log
+          [ -f "$log" ] || exit 0
+          grep -a -E 'ARABIC-CATALOG-GAP(-GROUP)?S?:' "$log" | head -20 |
+            awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }' > failure-context.txt
+          if [ -s failure-context.txt ]; then
+            echo "::notice title=Qt failure context::$(cat failure-context.txt)"
+          fi
+
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

@@ -4,6 +4,7 @@
 #include "Plots.h"
 
 #include <QColor>
+#include <QCursor>
 #include <QList>
 #include <QPair>
 #include <QPoint>
@@ -291,11 +292,26 @@ public:
         setAccessibleDescription("Drag the analyzer or middle polarizer axis to rotate that polarizer.");
         setToolTip("Drag a transmission axis to rotate that polarizer (θ₂ middle, θ analyzer).");
     }
-    void setInput(const PolarizationInput& in) { m_in = in; update(); }
+    void setInput(const PolarizationInput& in) {
+        m_in = in;
+        if (m_in.brewster && m_in.n1 == m_in.n2) {
+            setAccessibleDescription("Matched media do not reflect light. Drag the incident ray to change θᵢ.");
+            setToolTip("Matched indices give zero reflection at every angle. Drag the incident ray to vary θᵢ.");
+        } else if (m_in.brewster) {
+            setAccessibleDescription("Drag the incident or reflected ray to change θᵢ; the chart marks Brewster's angle θB.");
+            setToolTip("Drag the incident or reflected ray to vary θᵢ. Brewster's angle θB remains the zero-Rp reference.");
+        } else {
+            setAccessibleDescription("Drag the analyzer or middle polarizer axis to rotate that polarizer.");
+            setToolTip("Drag a transmission axis to rotate that polarizer (θ₂ middle, θ analyzer).");
+        }
+        update();
+    }
 signals:
     /// A transmission axis was dragged; the page re-enters these as θ / θ₂.
     void analyzerAngleChanged(double angleDegrees);
     void middleAngleChanged(double angleDegrees);
+    /// The Brewster interface ray was dragged; the page re-enters this as the incidence angle θᵢ.
+    void brewsterIncidenceAngleChanged(double angleDegrees);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -305,10 +321,13 @@ protected:
 private:
     QPointF polarizerCenter(double fraction) const;   // Malus-row centres, as paintDiagram places them
     bool isNearAxis(const QPointF& point, const QPointF& center, double angleDeg) const;
+    QPointF brewsterInterfacePoint() const;
+    double brewsterRayLength() const;
+    bool isNearBrewsterRay(const QPointF& point) const;
     double axisAngleFromPoint(const QPointF& point, const QPointF& center) const;
     void updateCursor(const QPointF& point);
     PolarizationInput m_in;
-    int m_dragKind = 0;                               // 0 none, 1 middle (θ₂), 2 analyzer (θ)
+    int m_dragKind = 0;                               // 0 none, 1 middle (θ₂), 2 analyzer (θ), 3 Brewster ray
 };
 
 /// Thick lens: the real glass shape with both vertices, the principal planes H1/H2, the focal points and
@@ -316,7 +335,10 @@ private:
 class ThickLensCanvas : public GridCanvas {
     Q_OBJECT
 public:
-    explicit ThickLensCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
+    explicit ThickLensCanvas(QWidget* p = nullptr) : GridCanvas(p) {
+        setMinimumSize(220, 230);
+        setCursor(Qt::OpenHandCursor);
+    }
     void setInput(const ThickLensInput& in) { m_in = in; update(); }
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
@@ -325,11 +347,12 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
 private:
     ThickLensInput m_in;
     double m_zoom = 1.0;
     QPointF m_pan;
-    QPoint m_lastPanPoint;
+    QPointF m_lastPanPoint;
     bool m_panning = false;
 };
 
