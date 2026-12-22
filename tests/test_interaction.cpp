@@ -76,6 +76,7 @@
 #include <QTextLayout>
 #include <QSqlDatabase>
 #include <QSqlQuery>
+#include <QUrl>
 #include <QUuid>
 #include <QSplitter>
 #include <QSizePolicy>
