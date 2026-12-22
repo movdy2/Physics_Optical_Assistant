@@ -137,9 +137,9 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     foldout(f, "Presets", presetRow, QStringLiteral("experimentFoldout"));
 
     m_canvas = new ThickLensCanvas;
-    m_diagram = new Panel("Thick element / principal planes", "AXIAL DISTANCES: CM · BODY SCHEMATIC");
-    m_canvas->setToolTip("Axial focal and principal-plane distances are scaled in cm; the glass outline is schematic. Wheel: zoom. Drag: pan. Double-click: reset view.");
-    m_canvas->setAccessibleDescription("Thick-lens ray diagram. Principal-plane and focus distances are scaled in centimetres; the lens body outline is not to scale. Use the mouse wheel to zoom, drag to pan, and double-click to reset.");
+    m_diagram = new Panel("Thick element / principal planes", "");
+    m_canvas->setToolTip("Axial focal and principal-plane distances are measured in cm. Wheel: zoom. Drag: pan. Double-click: reset view.");
+    m_canvas->setAccessibleDescription("Thick-lens ray diagram. Principal-plane and focus distances are measured in centimetres. Use the mouse wheel to zoom, drag to pan, and double-click to reset.");
     m_diagram->body()->setContentsMargins(
         0, 0,
         0, 0);
@@ -150,24 +150,18 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
         "<p><b>t:</b> centre thickness in cm; shifts the principal planes H₁, H₂.</p>"
         "<p><b>D:</b> clear aperture in cm; limits accepted beam / marginal rays.</p>"
         "<p><b>dₒ:</b> object distance from V₁; dᵢ is measured from H₂. The chart samples the Gaussian image equation over 1.15–8 focal lengths (the curve breaks where dₒ = f from H₁).</p>"
-        "<p>Diagram focus distances are scaled in cm, but the glass outline is schematic. Wheel to zoom, drag to pan, double-click to reset.</p>"
+        "<p>Axial focal and principal-plane distances are shown in cm. Wheel to zoom, drag to pan, double-click to reset.</p>"
         "<p>Presets for biconvex / biconcave / plano-convex / meniscus elements and a magnifier setup.</p>");
-    auto* thickLensHelpBar = new QHBoxLayout;
-    thickLensHelpBar->setContentsMargins(
-        0, 0,
-        0, 0);
-    thickLensHelpBar->addStretch(1);
-    thickLensHelpBar->addWidget(thickLensHelpBtn);
-    m_diagram->body()->addLayout(thickLensHelpBar);
-    m_diagram->body()->addWidget(m_canvas);
+    m_diagram->addHeaderWidget(thickLensHelpBtn);
+    m_diagram->body()->addWidget(new AspectRatioBox(m_canvas, 16.0 / 9.0), 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Image distance vs object distance", "");
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
-    m_chartPanel->body()->addWidget(m_chart);
-    cols.center->addWidget(m_diagram, 3);
-    cols.center->addWidget(m_chartPanel, 2);
+    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    cols.center->addWidget(m_diagram, 27);
+    cols.center->addWidget(m_chartPanel, 16);
 
     m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg1 = new RegisterView;
@@ -181,7 +175,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_results->body()->addWidget(m_notice);
     m_results->body()->addWidget(m_caption);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_diagram, m_chartPanel, m_results, "SCALE: cm", "");
+    setPanels(m_diagram, m_chartPanel, m_results, "", "");
 
     connect(m_tabs, &ModeTabs::currentChanged, this, [this] { apply(false); });
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { apply(false); });

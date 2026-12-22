@@ -12,8 +12,8 @@ end
 local script_dir = script_directory()
 local out_dir = (arg and arg[1]) or (script_dir .. "/../assets/diagrams")
 assert(os.setlocale("C", "numeric"), "cannot set a stable C numeric locale for SVG output")
-local SANS = "DejaVu Sans, Arial, Helvetica, sans-serif"
-local SERIF = "DejaVu Serif, Times New Roman, serif"
+local SANS = "Inter, sans-serif"
+local MONO = "JetBrains Mono, monospace"
 local pi = math.pi
 local rad, deg = math.rad, math.deg
 local function fmt(v, nd)
@@ -62,18 +62,30 @@ local function dimension(p, q, color, width)
     return line(pt(p, direction, 9), pt(q, direction, -9), color or "@muted@", width or 2) ..
            head(q, direction, color or "@muted@", 11) .. head(p, vec(-direction.x, -direction.y), color or "@muted@", 11)
 end
-local function text(x, y, value, size, color, anchor, italic, bold, serif)
+local function text(x, y, value, size, color, anchor, italic, bold, mono)
     size, color, anchor = size or 18, color or "@fg@", anchor or "start"
-    local family = (italic or serif) and SERIF or SANS
+    local family = mono and MONO or SANS
     local style = italic and ' font-style="italic"' or ""
     local weight = bold and ' font-weight="bold"' or ""
     return string.format('<text x="%s" y="%s" font-family="%s" font-size="%s" fill="%s" text-anchor="%s"%s%s>%s</text>',
         fmt(x), fmt(y), family, tostring(size), color, anchor, style, weight, value)
 end
+local function formula(x, y, value, size, color, anchor, bold)
+    return text(x, y, value, size or 21, color or "@yellow@", anchor or "end", false, bold ~= false, true)
+end
+local function halo_text(x, y, value, size, color, anchor, pad_w)
+    size, anchor = size or 15, anchor or "middle"
+    local w = pad_w or math.max(96, #value * (size * 0.58) + 20)
+    local h = size + 10
+    local rx = anchor == "middle" and (x - w / 2) or (anchor == "end" and (x - w + 8) or (x - 8))
+    local ry = y - size + 2
+    return string.format('<rect x="%s" y="%s" width="%s" height="%s" rx="5" fill="@card@" fill-opacity="0.92"/>',
+        fmt(rx), fmt(ry), fmt(w), fmt(h)) .. text(x, y, value, size, color, anchor)
+end
 local function sym(x, y, base, sub, size, color, anchor, bold)
     size = size or 22
     local value = base .. (sub and string.format('<tspan dy="%.1f" font-size="%.1f">%s</tspan>', size * 0.28, size * 0.68, sub) or "")
-    return text(x, y, value, size, color, anchor, true, bold)
+    return text(x, y, value, size, color, anchor, true, bold, true)
 end
 local function arc(center, u, v, radius, color, width)
     local p, q = pt(center, u, radius), pt(center, v, radius)
@@ -157,8 +169,8 @@ local function refraction()
     b[#b+1] = text(54,38,"= 1.00  (air)",20)
     b[#b+1] = sym(22,500,"n","2",24,"@fg@")
     b[#b+1] = text(54,500,"= 1.50  (glass)",20)
-    b[#b+1] = text(778,38,"n₁ sin θ₁ = n₂ sin θ₂",21,"@yellow@","end",false,true)
-    b[#b+1] = text(778,64,string.format("θr = θ₁   ·   θ₂ = %.1f°  (θ₁ = %.0f°)",deg(t2),th1),16,"@muted@","end")
+    b[#b+1] = formula(778,38,"n₁ sin θ₁ = n₂ sin θ₂",21,"@yellow@","end")
+    b[#b+1] = formula(778,64,string.format("θr = θ₁   ·   θ₂ = %.1f°  (θ₁ = %.0f°)",deg(t2),th1),15,"@muted@","end",false)
     b[#b+1] = dot(O)
     write("refraction",W,H,b)
 end
@@ -172,14 +184,14 @@ local function tir()
     for _,item in ipairs(cases) do
         local ang,label=item[1],item[2]; local t=rad(ang); local inc=vec(-math.sin(t),math.cos(t)); local refl=vec(math.sin(t),math.cos(t))
         local S=pt(O,inc,L); local E=pt(O,refl,L*(ang<30 and 0.7 or 1.0))
-        b[#b+1]=ray(S,O,"@red@"); b[#b+1]=ray(O,E,"@blue@"); b[#b+1]=text(S.x-8,S.y+5,label,19,"@red@","end",false,true)
+        b[#b+1]=ray(S,O,"@red@"); b[#b+1]=ray(O,E,"@blue@"); b[#b+1]=formula(S.x-8,S.y+5,label,18,"@red@","end")
     end
     local t=rad(25.0); local exit=math.asin(n1*math.sin(t)/n2); local E=pt(O,vec(math.sin(exit),-math.cos(exit)),235)
     b[#b+1]=ray(O,E,"@green@"); b[#b+1]=text(E.x+8,E.y+4,"refracted ray",18,"@green@")
     b[#b+1]=ray(O,vec(O.x+235,O.y-4),"@green@",3.5,0.6,"10 6"); b[#b+1]=text(O.x+240,O.y+20,"refracted at 90°",17,"@green@")
     t=rad(60.0); E=pt(O,vec(math.sin(t),math.cos(t)),L); b[#b+1]=text(E.x+10,E.y+6,"Total internal reflection",17,"@orange@","start",false,true)
     b[#b+1]=text(22,40,"Air   n₂ = 1.00",20); b[#b+1]=text(22,522,"Glass   n₁ = 1.50",20)
-    b[#b+1]=text(878,470,string.format("sin θc = n₂ / n₁   →   θc = %.1f°",critical),21,"@yellow@","end",false,true)
+    b[#b+1]=formula(878,470,string.format("sin θc = n₂ / n₁   →   θc = %.1f°",critical),20,"@yellow@","end")
     b[#b+1]=text(878,498,"possible only when light goes from n₁ to a smaller n₂",16,"@muted@","end"); b[#b+1]=dot(O)
     write("tir",W,H,b)
 end
@@ -202,8 +214,8 @@ local function thin_lens()
     for _,x in ipairs({ox,lx,ix}) do b[#b+1]=line(vec(x,axis+6),vec(x,yd+8),"@muted@",1.2,"4 4") end
     b[#b+1]=dimension(vec(ox,yd),vec(lx,yd)); b[#b+1]=sym((ox+lx)/2,yd-8,"s",nil,22,"@fg@","middle")
     b[#b+1]=dimension(vec(lx,yd),vec(ix,yd)); b[#b+1]=sym((lx+ix)/2,yd-8,"s′",nil,22,"@fg@","middle")
-    b[#b+1]=text(870,48,"1/s + 1/s′ = 1/f",22,"@yellow@","end",false,true)
-    b[#b+1]=text(870,78,"m = −s′/s = "..signed(magnification),20,"@yellow@","end",false,true)
+    b[#b+1]=formula(870,48,"1/s + 1/s′ = 1/f",21,"@yellow@","end")
+    b[#b+1]=formula(870,78,"m = −s′/s = "..signed(magnification),19,"@yellow@","end")
     b[#b+1]=text(870,106,"Real, inverted, reduced image",17,"@muted@","end"); b[#b+1]=text(870,130,"(object beyond 2F)",15,"@muted@","end")
     write("thin_lens",W,H,b)
 end
@@ -226,8 +238,8 @@ local function mirror()
     b[#b+1]=line(vec(ox,axis+6),vec(ox,y2+8),"@muted@",1.2,"4 4")
     b[#b+1]=dimension(vec(ix,y1),vec(Vx,y1)); b[#b+1]=sym((ix+Vx)/2,y1-8,"s′",nil,22,"@fg@","middle")
     b[#b+1]=dimension(vec(ox,y2),vec(Vx,y2)); b[#b+1]=sym((ox+Vx)/2,y2-8,"s",nil,22,"@fg@","middle")
-    b[#b+1]=text(40,48,"1/s + 1/s′ = 1/f",22,"@yellow@","start",false,true); b[#b+1]=text(40,78,"f = R / 2",20,"@yellow@","start",false,true)
-    b[#b+1]=text(40,106,"m = −s′/s = "..signed(magnification),20,"@yellow@","start",false,true)
+    b[#b+1]=formula(40,48,"1/s + 1/s′ = 1/f",21,"@yellow@","start"); b[#b+1]=formula(40,78,"f = R / 2",19,"@yellow@","start")
+    b[#b+1]=formula(40,106,"m = −s′/s = "..signed(magnification),19,"@yellow@","start")
     b[#b+1]=text(40,134,"Real, inverted, reduced image",17,"@muted@"); b[#b+1]=text(40,158,"(concave mirror, object beyond C)",15,"@muted@")
     write("spherical_mirror",W,H,b)
 end
@@ -245,17 +257,17 @@ local function double_slit()
     for y=40,478,2 do local I=math.cos(pi*(y+1-yc)/dy)^2; b[#b+1]=string.format('<rect x="%d" y="%d" width="26" height="2" fill="@yellow@" fill-opacity="%.2f"/>',sx+6,y,I) end
     local pts={}; for y=40,480,2 do local I=math.cos(pi*(y-yc)/dy)^2; pts[#pts+1]=fmt(sx+44+I*62)..","..tostring(y) end
     b[#b+1]='<polyline points="'..table.concat(pts," ")..'" fill="none" stroke="@yellow@" stroke-width="2.2"/>'
-    b[#b+1]=text(sx+75,28,"I(y)",18,"@yellow@","middle",false,true)
+    b[#b+1]=formula(sx+75,28,"I(y)",18,"@yellow@","middle")
     local P,P0=vec(sx,yc-dy),vec(sx,yc)
     b[#b+1]=ray(S1,P,"@aqua@",2.6); b[#b+1]=ray(S2,P,"@aqua@",2.6); b[#b+1]=line(S1,P0,"@muted@",1.6,"7 6"); b[#b+1]=line(S2,P0,"@muted@",1.6,"7 6")
     local u=unit(P.x-S2.x,P.y-S2.y); local t=(S1.x-S2.x)*u.x+(S1.y-S2.y)*u.y; local Fq=pt(S2,u,t)
-    b[#b+1]=line(S1,Fq,"@orange@",2,"4 3"); b[#b+1]=line(S2,Fq,"@orange@",4.2); b[#b+1]=text(Fq.x+4,Fq.y+38,"Δr = d sin θ",17,"@orange@")
-    for m=-2,2 do local y=yc-m*dy; local label=tostring(m):gsub("-","−"); b[#b+1]=line(vec(sx-12,y),vec(sx,y),"@fg@",2.5); b[#b+1]=text(sx+116,y+6,"m = "..label,15,"@muted@") end
+    b[#b+1]=line(S1,Fq,"@orange@",2,"4 3"); b[#b+1]=line(S2,Fq,"@orange@",4.2); b[#b+1]=formula(Fq.x+4,Fq.y+38,"Δr = d sin θ",16,"@orange@","start",false)
+    for m=-2,2 do local y=yc-m*dy; local label=tostring(m):gsub("-","−"); b[#b+1]=line(vec(sx-12,y),vec(sx,y),"@fg@",2.5); b[#b+1]=formula(sx+116,y+6,"m = "..label,14,"@muted@","start",false) end
     b[#b+1]=dimension(vec(bx-38,S1.y),vec(bx-38,S2.y)); b[#b+1]=sym(bx-48,yc+7,"d",nil,22,"@fg@","end")
     b[#b+1]=dimension(vec(bx,508),vec(sx,508)); b[#b+1]=sym((bx+sx)/2,500,"R",nil,22,"@fg@","middle")
     b[#b+1]=line(vec(bx,482),vec(bx,516),"@muted@",1.2,"4 4"); b[#b+1]=line(vec(sx,482),vec(sx,516),"@muted@",1.2,"4 4")
     b[#b+1]=dimension(vec(sx-34,yc-dy),vec(sx-34,yc),"@yellow@"); b[#b+1]=sym(sx-44,yc-dy/2+7,"Δy",nil,20,"@yellow@","end")
-    b[#b+1]=text(bx+20,66,"Δy = λR / d",22,"@yellow@","start",false,true); b[#b+1]=text(bx+20,96,"yₘ = m λ R / d",22,"@yellow@","start",false,true)
+    b[#b+1]=formula(bx+20,66,"Δy = λR / d",21,"@yellow@","start"); b[#b+1]=formula(bx+20,96,"yₘ = m λ R / d",21,"@yellow@","start")
     b[#b+1]=text(bx+20,124,"bright fringes: d sin θ = m λ",16,"@muted@"); b[#b+1]=text(40,150,"coherent",16,"@aqua@"); b[#b+1]=text(40,170,"light",16,"@aqua@")
     b[#b+1]=text(bx,30,"double slit",16,"@muted@","middle"); b[#b+1]=text(sx,30,"screen",16,"@muted@","middle")
     write("double_slit",W,H,b)
@@ -292,8 +304,8 @@ local function prism()
     m=pt(Ap,mid_dir(eL,eR),78); b[#b+1]=sym(m.x-8,m.y+8,"A",nil,24,"@orange@")
     m=pt(X,mid_dir(d0,d2),86); b[#b+1]=sym(m.x-2,m.y+8,"δ",nil,24,"@orange@")
     b[#b+1]=text(S.x+4,S.y-12,"Incident ray",18,"@red@"); b[#b+1]=text(E.x-4,E.y+24,"Emergent ray",18,"@green@","end")
-    b[#b+1]=text(400,372,"n = 1.50",20,"@fg@","middle"); b[#b+1]=text(780,58,"δ = θ₁ + θ₂ − A",22,"@yellow@","end",false,true)
-    b[#b+1]=text(780,88,string.format("A = %.0f°   θ₁ = %.0f°   θ₂ = %.1f°   δ = %.1f°",A,th1,th4,delta),16,"@muted@","end")
+    b[#b+1]=formula(400,372,"n = 1.50",19,"@fg@","middle",false); b[#b+1]=formula(780,58,"δ = θ₁ + θ₂ − A",21,"@yellow@","end")
+    b[#b+1]=formula(780,88,string.format("A = %.0f°   θ₁ = %.0f°   θ₂ = %.1f°   δ = %.1f°",A,th1,th4,delta),15,"@muted@","end",false)
     b[#b+1]=text(780,112,"sin((A + δmin)/2) = n sin(A/2) at minimum deviation",15,"@muted@","end")
     write("prism",W,H,b)
 end
@@ -310,8 +322,8 @@ local function polarization()
     b[#b+1]=arc(vec(cx,cy),vec(0,-1),vec(ux,uy),52,"@orange@"); b[#b+1]=sym(cx+40,cy-52,"θ",nil,22,"@orange@")
     b[#b+1]=ray(vec(450,y),vec(650,y),"@green@",3*math.cos(theta)^2)
     b[#b+1]='<rect x="662" y="195" width="28" height="110" fill="@card@" stroke="@muted@" stroke-width="3"/>'
-    b[#b+1]=text(676,170,"Detector",16,"@muted@","middle"); b[#b+1]=text(805,385,"I = I₀ cos²θ",24,"@yellow@","end",false,true)
-    b[#b+1]=text(805,415,"Brewster: reflected ⟂ refracted",17,"@muted@","end"); b[#b+1]=text(805,442,"tan θB = n₂ / n₁",20,"@yellow@","end",false,true)
+    b[#b+1]=text(676,170,"Detector",16,"@muted@","middle"); b[#b+1]=formula(805,385,"I = I₀ cos²θ",23,"@yellow@","end")
+    b[#b+1]=text(805,415,"Brewster: reflected ⟂ refracted",17,"@muted@","end"); b[#b+1]=formula(805,442,"tan θB = n₂ / n₁",19,"@yellow@","end")
     write("polarization",W,H,b)
 end
 
@@ -324,8 +336,8 @@ local function single_slit()
     b[#b+1]=ray(vec(sx+5,cy+gap/2),vec(screen-4,cy+142),"@yellow@",2.3)
     b[#b+1]=ray(vec(sx,cy),vec(screen-4,cy),"@green@",2.5)
     for _,item in ipairs({{cy-142,"@red@",5},{cy-72,"@yellow@",5},{cy,"@green@",8},{cy+72,"@yellow@",5},{cy+142,"@red@",5}}) do b[#b+1]=line(vec(screen-18,item[1]),vec(screen+18,item[1]),item[2],item[3]) end
-    b[#b+1]=text(805,65,"Minima",17,"@muted@","end"); b[#b+1]=text(805,92,"a sin θ = mλ",22,"@yellow@","end",false,true)
-    b[#b+1]=text(805,125,"Central width",17,"@muted@","end"); b[#b+1]=text(805,153,"w₀ ≈ 2Lλ / a",22,"@yellow@","end",false,true)
+    b[#b+1]=text(805,65,"Minima",17,"@muted@","end"); b[#b+1]=formula(805,92,"a sin θ = mλ",21,"@yellow@","end")
+    b[#b+1]=text(805,125,"Central width",17,"@muted@","end"); b[#b+1]=formula(805,153,"w₀ ≈ 2Lλ / a",21,"@yellow@","end")
     b[#b+1]=dimension(vec(screen+35,cy-142),vec(screen+35,cy+142),"@muted@",1.6); b[#b+1]=text(screen+48,cy+6,"central maximum",15,"@muted@")
     write("single_slit",W,H,b)
 end
@@ -340,10 +352,10 @@ local function grating()
         local color=m==0 and "@green@" or "@yellow@"
         b[#b+1]=ray(vec(gx+5,gy),vec(screen-8,targetY),color,2.5)
         b[#b+1]=line(vec(screen-14,targetY),vec(screen+14,targetY),color,m==0 and 6 or 4)
-        b[#b+1]=text(screen+25,targetY+6,"m = "..tostring(m),16,color)
+        b[#b+1]=formula(screen+25,targetY+6,"m = "..tostring(m),15,color,"start",false)
     end
-    b[#b+1]=text(810,66,"Principal maxima",17,"@muted@","end"); b[#b+1]=text(810,96,"d sin θₘ = mλ",23,"@yellow@","end",false,true)
-    b[#b+1]=text(810,128,"d = 1 / N",21,"@yellow@","end",false,true); b[#b+1]=text(810,158,"Higher N separates close wavelengths",15,"@muted@","end")
+    b[#b+1]=text(810,66,"Principal maxima",17,"@muted@","end"); b[#b+1]=formula(810,96,"d sin θₘ = mλ",22,"@yellow@","end")
+    b[#b+1]=formula(810,128,"d = 1 / N",20,"@yellow@","end"); b[#b+1]=text(810,158,"Higher N separates close wavelengths",15,"@muted@","end")
     write("grating",W,H,b)
 end
 
@@ -355,8 +367,8 @@ local function thin_film()
     b[#b+1]=ray(p0,p1,"@red@",3); b[#b+1]=ray(p1,p2,"@yellow@",3); b[#b+1]=ray(p2,p3,"@yellow@",3); b[#b+1]=ray(p3,p4,"@yellow@",3); b[#b+1]=ray(p4,p5,"@green@",3)
     b[#b+1]=ray(p1,vec(220,70),"@orange@",3); b[#b+1]=line(vec(400,120),vec(400,205),"@muted@",1.5,"7 5")
     b[#b+1]=text(260,98,"Incident",16,"@red@"); b[#b+1]=text(190,72,"Reflected rays",16,"@orange@"); b[#b+1]=text(655,450,"Transmitted",16,"@green@"); b[#b+1]=dimension(vec(745,top),vec(745,bottom),"@muted@",1.6); b[#b+1]=sym(758,286,"t",nil,20,"@muted@")
-    b[#b+1]=text(810,65,"Optical path difference",16,"@muted@","end"); b[#b+1]=text(810,95,"Δ = 2nt cos θₜ",22,"@yellow@","end",false,true)
-    b[#b+1]=text(810,130,"One phase reversal",16,"@muted@","end"); b[#b+1]=text(810,160,"2nt cos θₜ = (q + ½)λ",20,"@yellow@","end",false,true)
+    b[#b+1]=text(810,65,"Optical path difference",16,"@muted@","end"); b[#b+1]=formula(810,95,"Δ = 2nt cos θₜ",21,"@yellow@","end")
+    b[#b+1]=text(810,130,"One phase reversal",16,"@muted@","end"); b[#b+1]=formula(810,160,"2nt cos θₜ = (q + ½)λ",19,"@yellow@","end")
     write("thin_film",W,H,b)
 end
 
@@ -368,17 +380,22 @@ local function michelson()
         '<rect x="374" y="239" width="32" height="32" fill="@card@" stroke="@aqua@" stroke-width="2.5"/>',line(vec(bs.x-15,bs.y+15),vec(bs.x+15,bs.y-15),"@aqua@",3),
         line(vec(m1.x-25,m1.y),vec(m1.x+25,m1.y),"@yellow@",5),line(vec(m2.x,m2.y-25),vec(m2.x,m2.y+25),"@green@",5),line(vec(m2.x-18,m2.y-34),vec(m2.x-18,m2.y+34),"@muted@",1.5,"6 5")}
     b[#b+1]=text(bs.x+22,bs.y+28,"BS",17,"@aqua@"); b[#b+1]=text(m1.x,m1.y-18,"M₁ · fixed",17,"@yellow@","middle"); b[#b+1]=text(m2.x+30,m2.y+5,"M₂ · movable",16,"@green@"); b[#b+1]=text(det.x+18,det.y+5,"Detector",16,"@muted@"); b[#b+1]=text(180,bs.y-18,"Source",16,"@red@");
-    b[#b+1]=text(810,90,"Perpendicular arms",18,"@muted@","end"); b[#b+1]=text(810,125,"ΔOPD = 2nΔx",23,"@yellow@","end",false,true); b[#b+1]=text(810,160,"m = 2nΔx / λ",22,"@yellow@","end",false,true); b[#b+1]=text(810,195,"One fringe per λ / (2n)",16,"@muted@","end")
+    b[#b+1]=text(810,90,"Perpendicular arms",18,"@muted@","end"); b[#b+1]=formula(810,125,"ΔOPD = 2nΔx",22,"@yellow@","end"); b[#b+1]=formula(810,160,"m = 2nΔx / λ",21,"@yellow@","end"); b[#b+1]=text(810,195,"One fringe per λ / (2n)",16,"@muted@","end")
     write("michelson",W,H,b)
 end
 
 local function newton_rings()
     local W,H=840,500; local b={text(24,35,"NEWTON’S RINGS · REFLECTED LIGHT",18,"@yellow@","start",false,true),line(vec(65,330),vec(425,330),"@muted@",4),
-        '<path d="M 95 185 Q 245 365 405 185" fill="@blue@" fill-opacity="0.16" stroke="@blue@" stroke-width="4"/>',text(250,150,"Plano-convex lens",17,"@blue@","middle"),text(250,360,"Flat glass plate",16,"@muted@","middle"),line(vec(250,245),vec(250,328),"@orange@",2,"5 4"),dimension(vec(250,300),vec(340,300),"@muted@",1.5),sym(295,290,"r",nil,20,"@muted@"),text(265,318,"t(r)",17,"@orange@")}
+        '<path d="M 95 185 Q 245 365 405 185" fill="@blue@" fill-opacity="0.16" stroke="@blue@" stroke-width="4"/>',text(250,150,"Plano-convex lens",17,"@blue@","middle"),text(250,360,"Flat glass plate",16,"@muted@","middle"),line(vec(250,245),vec(250,328),"@orange@",2,"5 4"),dimension(vec(250,300),vec(340,300),"@muted@",1.5),sym(295,290,"r",nil,20,"@muted@"),formula(265,318,"t(r)",16,"@orange@","start",false)}
     b[#b+1]=ray(vec(115,75),vec(215,235),"@red@",2.6); b[#b+1]=ray(vec(215,235),vec(165,82),"@yellow@",2.5); b[#b+1]=ray(vec(215,235),vec(275,82),"@green@",2.5); b[#b+1]=text(95,65,"Monochromatic light",15,"@muted@");
     local cx,cy=645,255
-    for i,radius in ipairs({22,42,63,84,105}) do local color=(i%2==0) and "@yellow@" or "@green@"; b[#b+1]=string.format('<circle cx="%d" cy="%d" r="%d" fill="none" stroke="%s" stroke-width="5"/>',cx,cy,radius,color) end
-    b[#b+1]=dot(vec(cx,cy),6,"@red@"); b[#b+1]=text(cx,125,"Concentric fringes",17,"@muted@","middle"); b[#b+1]=text(810,405,"rₘ² = mλR / n",23,"@yellow@","end",false,true); b[#b+1]=text(810,435,"t(r) ≈ r² / (2R)",19,"@muted@","end")
+    for m=1,7 do
+        local radius = 38.0 * math.sqrt(m)
+        local color = (m % 2 == 0) and "@yellow@" or "@green@"
+        b[#b+1]=string.format('<circle cx="%d" cy="%d" r="%s" fill="none" stroke="%s" stroke-width="3.2"/>',cx,cy,fmt(radius),color)
+    end
+    b[#b+1]=dot(vec(cx,cy),6,"@card@"); b[#b+1]=string.format('<circle cx="%d" cy="%d" r="6" fill="none" stroke="@muted@" stroke-width="1.5"/>',cx,cy)
+    b[#b+1]=text(cx,125,"Concentric fringes",17,"@muted@","middle"); b[#b+1]=formula(810,405,"rₘ² = mλR / n",22,"@yellow@","end"); b[#b+1]=formula(810,435,"t(r) ≈ r² / (2R)",18,"@muted@","end",false)
     write("newton_rings",W,H,b)
 end
 
@@ -391,10 +408,11 @@ local function thick_lens()
         b[#b+1]=ray(vec(350,rayPath[1]),vec(rayPath[2],axis),"@yellow@",2.7)
     end
     b[#b+1]=ray(vec(350,axis),vec(575,axis),"@green@",2.7)
-    b[#b+1]=line(vec(575,245),vec(575,295),"@green@",2.5); b[#b+1]=line(vec(640,245),vec(640,295),"@orange@",2.5)
-    b[#b+1]=text(575,230,"Paraxial focus",15,"@green@","middle"); b[#b+1]=text(640,315,"Marginal focus",15,"@orange@","middle")
+    b[#b+1]=line(vec(575,186),vec(575,295),"@green@",2.0,"5 4"); b[#b+1]=line(vec(640,245),vec(640,308),"@orange@",2.2)
+    b[#b+1]=halo_text(575,176,"Paraxial focus",15,"@green@","middle",126)
+    b[#b+1]=halo_text(640,326,"Marginal focus",15,"@orange@","middle",126)
     b[#b+1]=text(810,75,"Different rays, different foci",16,"@muted@","end"); b[#b+1]=text(810,105,"Spherical aberration",20,"@yellow@","end",false,true)
-    b[#b+1]=text(810,405,"Thick lens-maker relation",16,"@muted@","end"); b[#b+1]=text(810,435,"1/f = (n−1)[1/R₁−1/R₂+…]",19,"@yellow@","end",false,true)
+    b[#b+1]=text(810,405,"Thick lens-maker relation",16,"@muted@","end"); b[#b+1]=formula(810,435,"1/f = (n−1)[1/R₁−1/R₂+…]",18,"@yellow@","end")
     write("thick_lens",W,H,b)
 end
 

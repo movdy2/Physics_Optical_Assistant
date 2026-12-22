@@ -132,7 +132,7 @@ void GridCanvas::paintEvent(QPaintEvent*) {
 
 // ---------------------------------------------------------------------------------- LineChart
 LineChart::LineChart(QWidget* parent) : QWidget(parent) {
-    setMinimumHeight(132);
+    setMinimumHeight(96);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
 }
 
@@ -175,18 +175,27 @@ void LineChart::paintEvent(QPaintEvent*) {
     const double plotWidth = std::max(1.0, double(width() - 64));
     const double legendLeft = 46.0;
     const double legendWidth = std::max(1.0, double(width()) - legendLeft - 10.0);
-    struct LegendDrawItem { QStringList lines; bool marker = false; };
+    struct LegendDrawItem { QStringList lines; bool marker = false; QColor color; };
     QList<LegendDrawItem> legendItems;
     int legendLineCount = 0;
-    auto addLegendItem = [&](const QString& source, bool marker) {
+    auto addLegendItem = [&](const QString& source, bool marker, const QColor& color = QColor()) {
         if (source.isEmpty()) return;
         const int textWidth = std::max(1, static_cast<int>(std::floor(legendWidth - (marker ? 24.0 : 0.0))));
         QStringList lines = wrapText(fm, displayText(source), textWidth);
         if (lines.isEmpty()) return;
         legendLineCount += static_cast<int>(lines.size());
-        legendItems.push_back({lines, marker});
+        legendItems.push_back({lines, marker, color});
     };
-    for (const QString& item : m_legend) addLegendItem(item, true);
+    int seriesIdx = 0;
+    for (const QString& item : m_legend) {
+        QColor swatch = t.sage;
+        if (seriesIdx < m_series.size()) {
+            const ChartSeries& s = m_series[seriesIdx];
+            swatch = s.color.isValid() ? s.color : (s.line ? t.amber : t.sage);
+        }
+        addLegendItem(item, true, swatch);
+        ++seriesIdx;
+    }
     addLegendItem(m_caption, false);
 
     const QStringList yLabelLines = wrapText(fm, displayText(m_yLabel), std::max(1, width() - 16));
@@ -196,7 +205,12 @@ void LineChart::paintEvent(QPaintEvent*) {
     const int lowerReserve = legendLineCount > 0
         ? 54 + (xLineCount + legendLineCount - 2) * lineHeight
         : 42 + (xLineCount - 1) * lineHeight;
-    const int plotTop = 12 + std::max(1, static_cast<int>(yLabelLines.size())) * lineHeight;
+    bool hasTopVLineLabel = false;
+    for (const ChartVLine& v : m_vlines) {
+        if (!v.label.isEmpty() && v.labelAtTop) { hasTopVLineLabel = true; break; }
+    }
+    const int plotTop = 12 + std::max(1, static_cast<int>(yLabelLines.size())) * lineHeight +
+                        (hasTopVLineLabel ? lineHeight : 0);
     const QRectF plot(46, plotTop,
                       std::max(1.0, static_cast<double>(width() - 64)),
                       std::max(1.0, static_cast<double>(height() - plotTop - lowerReserve)));
@@ -381,7 +395,7 @@ void LineChart::paintEvent(QPaintEvent*) {
         for (int line = 0; line < item.lines.size(); ++line) {
             if (item.marker && line == 0) {
                 p.setPen(Qt::NoPen);
-                p.setBrush(t.sage);
+                p.setBrush(item.color.isValid() ? item.color : t.sage);
                 p.drawEllipse(QPointF(legendLeft + 3.0, legendY - 3.0), 3.0, 3.0);
             }
             p.setPen(t.muted);

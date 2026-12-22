@@ -712,7 +712,7 @@ Report prism(const PrismInput& in, const ReportContext& ctx) {
 
     if (dmin) {
         const auto nBack = PC::indexFromMinimumDeviation(*dmin, in.apex);
-        rep.footnote = std::string("n = sin[(A) = ") + fx(nBack.value_or(n)) + std::string("°)");
+        rep.footnote = std::string("n = sin[(A + δm)/2] / sin(A/2) = ") + fx(nBack.value_or(n));
     }
     rep.headline = std::string(symmetric ? "δmin" : "δ") + std::string(" = ") + fx(p.deviation) + "°";
     if (uncertain && deviationEstimate.valid) rep.headline += std::string(" ± ") + num(deviationEstimate.standardUncertainty) + "°";
