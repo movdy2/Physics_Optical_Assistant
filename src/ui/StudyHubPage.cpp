@@ -27,6 +27,7 @@
 #include <QScrollArea>
 #include <QSet>
 #include <QSizePolicy>
+#include <QShowEvent>
 #include <QStringList>
 #include <QStackedWidget>
 #include <QSplitter>
@@ -343,7 +344,14 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     // ---------------------------------------------------------------- full optical setup gallery
     ui.opticalSetupsLayout->addWidget(opticalSetups);
 
-    connect(m_sections, &ModeTabs::currentChanged, m_sectionStack, &QStackedWidget::setCurrentIndex);
+    connect(m_sections, &ModeTabs::currentChanged, this, [this](int index) {
+        m_sectionStack->setCurrentIndex(index);
+        updateResponsiveLayout();
+        // The stack applies its new page geometry after the signal returns. Re-read the actual
+        // viewport width then, rather than keeping the compact mode measured while this page was
+        // still hidden.
+        QTimer::singleShot(0, this, [this] { updateResponsiveLayout(); });
+    });
     connect(m_list, &QListWidget::currentRowChanged, this, &StudyHubPage::selectTopic);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &StudyHubPage::updateResponsiveLayout);
     if (!m_topics.empty()) m_list->setCurrentRow(0);
@@ -355,6 +363,16 @@ StudyHubPage::~StudyHubPage() { flushStudyNotes(); }
 void StudyHubPage::resizeEvent(QResizeEvent* event) {
     BasePage::resizeEvent(event);
     updateResponsiveLayout();
+    QTimer::singleShot(0, this, [this] { updateResponsiveLayout(); });
+}
+
+void StudyHubPage::showEvent(QShowEvent* event) {
+    BasePage::showEvent(event);
+    // Study Hub is constructed while it is a hidden page in the main stack. At that point its
+    // Designer geometry can be narrower than the eventual window, so the first responsive pass
+    // may choose the compact layout. Re-evaluate both now and after the parent layout has settled.
+    updateResponsiveLayout();
+    QTimer::singleShot(0, this, [this] { updateResponsiveLayout(); });
 }
 
 void StudyHubPage::updateResponsiveLayout() {
@@ -586,6 +604,8 @@ void StudyHubPage::selectSection(int index) {
     if (index < 0 || index >= m_sectionStack->count()) return;
     m_sections->setCurrent(index);             // ModeTabs does not emit for programmatic changes
     m_sectionStack->setCurrentIndex(index);
+    updateResponsiveLayout();
+    QTimer::singleShot(0, this, [this] { updateResponsiveLayout(); });
 }
 
 void StudyHubPage::selectTopic(int row) {

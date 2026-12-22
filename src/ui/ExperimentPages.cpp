@@ -17,6 +17,7 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QSizePolicy>
+#include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -881,6 +882,13 @@ void PrismsPage::apply(bool record) {
     if (record) {
         m_ctx->recordRun("Prisms", QString("Prism A %1° · i₁ %2°").arg(in.apex).arg(in.incidence, 0, 'f', 2), q(r.headline), true);
         refreshMetas(false);
+        // At compact widths the controls and Results live in separate tabs. A successful explicit
+        // calculation should take the student to its answer instead of leaving it hidden behind
+        // the Controls tab. In the desktop layout there is no responsive tab to change.
+        if (auto* responsiveTabs = findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"))) {
+            const int resultsTab = responsiveTabs->indexOf(m_results->parentWidget());
+            if (resultsTab >= 0) responsiveTabs->setCurrentIndex(resultsTab);
+        }
     }
 }
 
