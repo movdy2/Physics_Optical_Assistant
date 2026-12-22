@@ -204,8 +204,11 @@ for index, name in ipairs(outputs) do
         or description.attributes.id ~= "diagram-description" or root.attributes.role ~= "img" then
         fail(output .. " is missing accessible SVG metadata")
     end
-    if root.attributes["shape-rendering"] ~= "geometricPrecision" then
+    if root.attributes["shape-rendering"] ~= "geometricPrecision" or not root.attributes.viewBox then
         fail(output .. " is missing high-quality rendering settings")
+    end
+    if data:find("DejaVu", 1, true) then
+        fail(output .. " still references DejaVu font fallback instead of Inter / JetBrains Mono")
     end
     if data ~= read_bytes(asset) then
         fail("assets/diagrams/" .. name .. " is stale; regenerate with tools/make_diagrams.lua")
