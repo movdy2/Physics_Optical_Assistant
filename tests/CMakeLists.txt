@@ -146,10 +146,24 @@ if(TARGET phy104_ui)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
         TIMEOUT 300)
 
+    # Pin Study Hub's first-visible responsive layout independently of later, slower interactions.
+    add_test(NAME interaction_study_hub_visibility_tests COMMAND test_interaction
+        studyHubRechecksItsChapterLayoutWheneverItBecomesVisible)
+    set_tests_properties(interaction_study_hub_visibility_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
     # Pin the shared full-height Results surface on every traditional and model experiment page.
     add_test(NAME interaction_results_surface_tests COMMAND test_interaction
         experimentResultsPanelsUseTheFullHeightSharedTemplate)
     set_tests_properties(interaction_results_surface_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    # A compact Prism calculation should immediately reveal the answer instead of leaving it in a hidden tab.
+    add_test(NAME interaction_prism_results_visibility_tests COMMAND test_interaction
+        prismCalculationOpensTheResultsTabOnCompactWindows)
+    set_tests_properties(interaction_prism_results_visibility_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
         TIMEOUT 300)
 
