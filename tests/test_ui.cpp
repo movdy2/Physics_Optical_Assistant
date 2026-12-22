@@ -5,6 +5,7 @@
 #include "Components.h"
 #include "Icons.h"
 #include "MarkdownHighlighter.h"
+#include "MarkdownWorkspace.h"
 #include "SqliteContent.h"
 #include "data/BundledContent.h"
 #include "LanguageManager.h"
@@ -170,13 +171,22 @@ int main(int argc, char** argv) {
           "Neon Cyber magenta palette is available beside the cyan one");
     const Theme nourLight = Theme::forId(QStringLiteral("nour-el-ain-light"));
     const Theme nourOcean = Theme::forId(QStringLiteral("nour-el-ain-dark-ocean"));
-    check(!nourLight.dark && nourLight.bg == QColor(QStringLiteral("#F2EEE7")) &&
-              nourLight.accentPrimary == QColor(QStringLiteral("#2F7198")) &&
-              nourOcean.dark && nourOcean.bg == QColor(QStringLiteral("#102737")) &&
-              nourOcean.accentPrimary == QColor(QStringLiteral("#7CBFE2")),
-          "Nour El Ain light and Dark Ocean palettes load from their code-defined file");
+    check(!nourLight.dark && nourLight.bg == QColor(QStringLiteral("#F4F5F7")) &&
+              nourLight.text == QColor(QStringLiteral("#16366B")) &&
+              nourLight.sidebar == QColor(QStringLiteral("#DCD3C6")) &&
+              nourLight.surface == QColor(QStringLiteral("#E2DCEB")) &&
+              nourLight.borderCard == QColor(QStringLiteral("#A4986B")) &&
+              nourLight.accentPrimary == QColor(QStringLiteral("#3B74C4")) &&
+              nourOcean.dark && nourOcean.bg == QColor(QStringLiteral("#16366B")) &&
+              nourOcean.text == QColor(QStringLiteral("#F4F5F7")) &&
+              nourOcean.muted == QColor(QStringLiteral("#E2DCEB")) &&
+              nourOcean.placeholder == QColor(QStringLiteral("#DCD3C6")) &&
+              nourOcean.borderCard == QColor(QStringLiteral("#A4986B")) &&
+              nourOcean.accentTealHover == QColor(QStringLiteral("#3B74C4")),
+          "Nour El Ain light and Dark Ocean palettes load the album-cover colours from their code-defined file");
     for (const QString& alias : {QStringLiteral("nour"), QStringLiteral("NourElAin"),
-                                 QStringLiteral("nourelAin"), QStringLiteral("Nour")})
+                                 QStringLiteral("nourelAin"), QStringLiteral("Nour"),
+                                 QString::fromUtf8("نور العين")})
         check(NourElAin::isUnlockAlias(alias), QStringLiteral("Equation Lab recognizes the Nour El Ain alias: ") + alias);
     check(!NourElAin::isUnlockAlias(QStringLiteral("Nour El Ain")) &&
               !NourElAin::isUnlockAlias(QStringLiteral("nour + x")),
@@ -438,9 +448,12 @@ int main(int argc, char** argv) {
                   QString("%1: dim text on the page stays legible (got %2)")
                       .arg(palette.id).arg(contrastRatio(colour("dim"), colour("bg")), 0, 'f', 2));
             if (palette.id.startsWith(QLatin1String("nour-el-ain-"))) {
-                for (const QColor& buttonFill : {loaded.accentPrimary, loaded.accentPrimaryHover,
-                                                 loaded.accentPrimaryPressed})
-                    check(contrastRatio(loaded.bg, buttonFill) >= 4.5,
+                const QPair<QColor, QColor> buttonPairs[] = {
+                    {loaded.primaryOnAccent, loaded.accentPrimary},
+                    {loaded.primaryOnAccentHover, loaded.accentPrimaryHover},
+                    {loaded.primaryOnAccentPressed, loaded.accentPrimaryPressed}};
+                for (const auto& [buttonInk, buttonFill] : buttonPairs)
+                    check(contrastRatio(buttonInk, buttonFill) >= 4.5,
                           QString("%1: primary-button text on its resting, hover and pressed fills meets 4.5:1")
                               .arg(palette.id));
             }
@@ -774,6 +787,18 @@ int main(int argc, char** argv) {
         check(inlineMath.contains("$n₁ sin θ₁ = n₂ sin θ₂$"), "inline math span is highlighted in the active theme's formula colour");
         const QStringList displayMath = mathColor("Result: $$\\frac{1}{f}$$");
         check(displayMath.contains("$$\\frac{1}{f}$$"), "display math span is highlighted");
+
+        check(MarkdownWorkspace::countWords(QString()) == 0, "empty note has 0 words");
+        check(MarkdownWorkspace::countWords(QStringLiteral("# Optics\n- n₁ sin θ₁\n```\ncode\n```")) == 5,
+              "Markdown word counter ignores standalone heading/bullet/fence markers");
+        check(MarkdownWorkspace::toPreviewMarkdown(QStringLiteral("$$\n\\Delta y = \\frac{\\lambda L}{d}\n$$"))
+                  .contains(QStringLiteral("`\\Delta y = \\frac{\\lambda L}{d}`")),
+              "multiline display math collapses into preview formula span");
+        check(LatexRenderer::fromPlainMath(QStringLiteral("sin θc = n₂ / n₁")).contains(QStringLiteral("\\theta _{c}")) ||
+                  LatexRenderer::fromPlainMath(QStringLiteral("sin θc = n₂ / n₁")).contains(QStringLiteral("\\theta_{c}")),
+              "plain math converts optical Greek subscripts cleanly");
+        check(LatexRenderer::fromPlainMath(QStringLiteral("β = λL / d")).contains(QStringLiteral("\\frac{\\lambda L}{d}")),
+              "plain math preserves λL product without turning L into a subscript");
 
         ThemeManager::instance().apply(app, QStringLiteral("nord-light"));
         const Theme lightTheme = ThemeManager::instance().theme();
