@@ -53,7 +53,7 @@ The table records the sixteen database-backed palettes. The two hidden Nour El A
 | neon-cyber-dark | 13.36 | 8.27 | 9.54 | 4.62 | 10.64 | 1.54 |
 | neon-cyber-magenta | 16.40 | 10.45 | 12.61 | 5.08 | 7.60 | 1.42 |
 
-Solarized’s stored body-text colours are below 4.5:1 on a card. The loader now adjusts the displayed body ink against the listed surfaces without changing the stored palette; the UI test enforces 4.5:1 and no longer grants a Solarized exception.
+Solarized’s catalogued body-text colours meet 4.5:1 on every listed surface, so the loader adjustment is a no-op for them. The UI test enforces 4.5:1 on the stored ink of every palette and grants no Solarized exception.
 
 ## Shared PHY104 interface template
 

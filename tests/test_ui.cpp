@@ -367,8 +367,8 @@ int main(int argc, char** argv) {
     }
 
     // ---- every bundled palette is readable where the interface puts text ----
-    // Check the loaded colours the UI paints, not just the stored palette. Solarized keeps its
-    // published database colours but derives a higher-contrast body ink at load time.
+    // Check the loaded colours the UI paints, not just the stored palette. Every catalogued
+    // body ink already meets the floor, so loading must not alter it.
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
         check(bundled.size() == 16, "the catalog offers all 16 database palettes");
@@ -420,6 +420,8 @@ int main(int argc, char** argv) {
                 check(contrastRatio(loaded.primaryText, surface) >= 4.5,
                       QString("%1: primary accent ink on its page, control and tinted surfaces reaches 4.5:1 (got %2)")
                           .arg(palette.id).arg(contrastRatio(loaded.primaryText, surface), 0, 'f', 2));
+            const bool isSolarized = palette.id == QLatin1String("solarized-dark") ||
+                                     palette.id == QLatin1String("solarized-light");
             check(loaded.text == colour("text"),
                   QString("%1: body text matches catalog ink directly (already meets 4.5:1)").arg(palette.id));
             for (const char* surfaceKey : {"bg", "card", "input"}) {
