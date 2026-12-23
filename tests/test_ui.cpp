@@ -256,18 +256,18 @@ int main(int argc, char** argv) {
         const QString primaryButton = ruleBlock(QStringLiteral("QPushButton#primary"));
         const QString primaryButtonHover = ruleBlock(QStringLiteral("QPushButton#primary:hover"));
         const QString primaryButtonPressed = ruleBlock(QStringLiteral("QPushButton#primary:pressed"));
-        check(sliderGroove.contains(QStringLiteral("height: 6px;")) &&
+        check(sliderGroove.contains(QStringLiteral("height: 5px;")) &&
                   sliderGroove.contains(QStringLiteral("border: none;")) &&
-                  sliderGroove.contains(QStringLiteral("border-radius: 3px;")) &&
+                  sliderGroove.contains(QStringLiteral("border-radius: 2px;")) &&
                   sliderFill.contains(QStringLiteral("border: none;")) &&
-                  sliderFill.contains(QStringLiteral("border-radius: 3px;")) &&
-                  sliderThumb.contains(QStringLiteral("width: 16px;")) &&
-                  sliderThumb.contains(QStringLiteral("border-radius: 8px;")) &&
+                  sliderFill.contains(QStringLiteral("border-radius: 2px;")) &&
+                  sliderThumb.contains(QStringLiteral("width: 15px;")) &&
+                  sliderThumb.contains(QStringLiteral("border-radius: 7px;")) &&
                   sliderThumb.contains(QStringLiteral("border: none;")) &&
                   scrollTrack.contains(QStringLiteral("width: 8px;")) &&
                   scrollHandle.contains(QStringLiteral("border: 1px solid")) &&
                   scrollHandle.contains(QStringLiteral("border-radius: 999px;")),
-              "sliders and scrollbars use larger, rounded shared tracks and handles");
+              "sliders and scrollbars use slim, rounded shared tracks and handles");
         check(sliderFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxIndicatorFocus.contains(QStringLiteral("border: 2px solid")),
@@ -329,7 +329,8 @@ int main(int argc, char** argv) {
                   spinnerToolButtons.contains(QStringLiteral("padding: 0;")) &&
                   tab.contains(resolved.surface.name()) && tab.contains(resolved.mutedText.name()) &&
                   tabSelected.contains(resolved.primaryText.name()) && tabSelected.contains(resolved.accentPrimary.name()) &&
-                  foldout.contains(QStringLiteral("border: none;")) &&
+                  foldout.contains(QStringLiteral("border: 1px solid")) &&
+                  foldout.contains(resolved.border.name()) &&
                   formulaList.contains(QStringLiteral("background: transparent;")) &&
                   diagnosticError.contains(resolved.errorText.name()),
               "dialogs, tool buttons, tabs, foldouts, solver rows and diagnostics share the themed control system");
