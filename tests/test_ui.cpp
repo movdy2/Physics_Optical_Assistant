@@ -381,15 +381,16 @@ int main(int argc, char** argv) {
             completePaletteSignatures.insert(signature);
         }
         // Variant naming, as documented in docs/THEMES.md: <family>-<variant>, where the variant is the
-        // one a family publishes. Catppuccin names its flavours rather than its lightness, and the
-        // magenta Neon Cyber palette is a second dark variant rather than a light counterpart.
+        // one a family publishes. Catppuccin names its flavours rather than its lightness, the
+        // magenta Neon Cyber palette is a second dark variant rather than a light counterpart, and
+        // Nour El Ain's dark variant is its Dark Ocean palette.
         for (const BundledTheme& palette : bundled) {
             const QStringList parts = palette.id.split(QLatin1Char('-'));
             const QString variant = parts.size() > 1 ? parts.last() : QString();
             check(parts.size() >= 2 &&
                       QStringList({QStringLiteral("dark"), QStringLiteral("light"), QStringLiteral("latte"),
                                    QStringLiteral("frappe"), QStringLiteral("macchiato"), QStringLiteral("mocha"),
-                                   QStringLiteral("magenta")})
+                                   QStringLiteral("magenta"), QStringLiteral("ocean")})
                           .contains(variant),
                   QString("palette id '%1' names its family and a published variant").arg(palette.id));
         }
