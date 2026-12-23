@@ -902,7 +902,7 @@ void MainWindow::setCurrentPage(int index) {
         if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(index))) {
             if (!page->stateRestored()) page->restoreState(preferences());
         }
-        animatePageSwitch(m_stack->widget(index), index > previousIndex ? 1 : -1);
+        animatePageSwitch(m_stack->widget(index));
     }
 }
 
@@ -921,34 +921,21 @@ void MainWindow::animateStartup() {
     animation->start();
 }
 
-void MainWindow::animatePageSwitch(QWidget* page, int direction) {
-    if (!ThemeManager::animationsEnabled() || !page || direction == 0) return;
-    finishPageAnimation();   // a rapid second switch starts from the settled page, never mid-slide
+void MainWindow::animatePageSwitch(QWidget* page) {
+    if (!ThemeManager::animationsEnabled() || !page) return;
+    finishPageAnimation();   // a rapid second switch starts from the settled page, never mid-fade
     m_animatingPage = page;
     m_pageEffect = new QGraphicsOpacityEffect(page);
     m_pageEffect->setOpacity(0.0);
     page->setGraphicsEffect(m_pageEffect);
-
-    const QRect target = page->geometry().width() > 0 ? page->geometry()
-                                                      : QRect(QPoint(0, 0), m_stack->size());
-    m_pageTargetGeometry = target;
-    const QRect start = target.translated(direction > 0 ? 14 : -14, 0);
-    page->setGeometry(start);
 
     m_pageFade = new QPropertyAnimation(m_pageEffect, QByteArrayLiteral("opacity"), this);
     m_pageFade->setDuration(200);
     m_pageFade->setStartValue(0.0);
     m_pageFade->setEndValue(1.0);
     m_pageFade->setEasingCurve(QEasingCurve::OutCubic);
-    m_pageSlide = new QPropertyAnimation(page, QByteArrayLiteral("geometry"), this);
-    m_pageSlide->setDuration(210);
-    m_pageSlide->setStartValue(start);
-    m_pageSlide->setEndValue(target);
-    m_pageSlide->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_pageFade, &QPropertyAnimation::finished, this, [this] { finishPageAnimation(); });
-    connect(m_pageSlide, &QPropertyAnimation::finished, this, [this] { finishPageAnimation(); });
     m_pageFade->start();
-    m_pageSlide->start();
 }
 
 void MainWindow::finishPageAnimation() {
@@ -958,20 +945,12 @@ void MainWindow::finishPageAnimation() {
         m_pageFade->deleteLater();
         m_pageFade = nullptr;
     }
-    if (m_pageSlide) {
-        disconnect(m_pageSlide, nullptr, this, nullptr);
-        m_pageSlide->stop();
-        m_pageSlide->deleteLater();
-        m_pageSlide = nullptr;
-    }
     if (m_animatingPage) {
-        if (!m_pageTargetGeometry.isNull()) m_animatingPage->setGeometry(m_pageTargetGeometry);
         // The effect is parented to the page: setGraphicsEffect(nullptr) already deletes
         // it, so the cached pointer is dropped without a second delete (which double-frees).
         m_animatingPage->setGraphicsEffect(nullptr);
         m_animatingPage = nullptr;
     }
-    m_pageTargetGeometry = QRect();
     m_pageEffect = nullptr;
 }
 
