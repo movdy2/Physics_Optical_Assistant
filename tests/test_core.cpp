@@ -471,6 +471,12 @@ int main() {
         CHECK(errorOf("cosh(1000)") == "cosh is not finite for this argument");
         CHECK(errorOf("sqrt(-1)") == "sqrt requires a non-negative argument, got -1.000000");
         CHECK(errorOf("asin(2)") == "asin requires argument in [-1, 1], got 2.000000");
+        // a numeric literal that overflows double is rejected, not read back as infinity
+        CHECK(errorOf("1e999") == "Number is too large");
+        CHECK(errorOf("2 + 1e999") == "Number is too large");
+        // log names itself in its own domain error (it used to say "ln")
+        CHECK(errorOf("log(0)").rfind("log requires a positive argument", 0) == 0);
+        CHECK(errorOf("ln(0)").rfind("ln requires a positive argument", 0) == 0);
         // a finite argument still works, and the guard does not change ordinary results
         CHECK(near(ExpressionEvaluator::evaluate("exp(1)"), std::exp(1.0), 1e-12));
         CHECK(near(ExpressionEvaluator::evaluate("floor(-1.5)"), -2.0, 1e-12));
@@ -1068,6 +1074,13 @@ int main() {
         CHECK(scientific.find("\\times 10^{-7}") != std::string::npos);
         bool threw = false;
         try { EquationText::expressionToLatex("2+"); } catch (const std::exception&) { threw = true; }
+        CHECK(threw);
+        // malformed numbers are rejected here too, not passed through to the page as-is
+        threw = false;
+        try { EquationText::expressionToLatex("1.2.3"); } catch (const std::exception&) { threw = true; }
+        CHECK(threw);
+        threw = false;
+        try { EquationText::expressionToLatex("1+.+2"); } catch (const std::exception&) { threw = true; }
         CHECK(threw);
 
         // Symbol insertion, compound identifiers, degrees, absolute value, escaped braces, and UTF-8 math/Greek
@@ -2092,6 +2105,11 @@ int main() {
             // A white sample reflects every wavelength: the film colour path must return near-white, not a hue.
             const Rgb white = Spectrum::reflectanceToRgb([](double) { return 1.0; }, 81);
             CHECK(std::min({white.r, white.g, white.b}) > 0.85);
+            // A reflectance answering NaN/infinity reads as 0 instead of poisoning the colour.
+            CHECK(Spectrum::reflectanceToRgb([](double) { return std::numeric_limits<double>::quiet_NaN(); }).zero());
+            CHECK(Spectrum::reflectanceToRgb([](double) { return std::numeric_limits<double>::infinity(); }).zero());
+            const Rgb nanRed{std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0};
+            CHECK(nanRed.hex() == "#000000");
         }
 
         // ---- single slit + a second slit: envelope, fringes and the missing order

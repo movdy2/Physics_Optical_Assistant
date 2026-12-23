@@ -79,7 +79,10 @@ Rgb reflectanceToRgb(const std::function<double(double)>& reflectance, int sampl
         const double y = cieY(w);
         double xr = 0, zr = 0;
         chromaticity(w, xr, zr);                             // same red-limit hold as one line above
-        const double r = std::clamp(reflectance(w), 0.0, 1.0);
+        // A callback that answers NaN or infinity at some wavelength must not poison the sums:
+        // clamp() alone passes NaN straight through (both comparisons are false for it).
+        const double sample = reflectance(w);
+        const double r = std::isfinite(sample) ? std::clamp(sample, 0.0, 1.0) : 0.0;
         sx += r * xr * y; sy += r * y; sz += r * zr * y;
     }
     if (sy <= 1e-12) return {};
@@ -103,7 +106,10 @@ Rgb reflectanceToRgb(const std::function<double(double)>& reflectance, int sampl
 } // namespace Spectrum
 
 std::string Rgb::hex() const {
-    const auto channel = [](double v) { return static_cast<int>(std::lround(std::clamp(v, 0.0, 1.0) * 255.0)); };
+    // A non-finite channel has no byte value (and lround of NaN is unspecified): read it as 0.
+    const auto channel = [](double v) {
+        return static_cast<int>(std::lround((std::isfinite(v) ? std::clamp(v, 0.0, 1.0) : 0.0) * 255.0));
+    };
     char out[8];
     std::snprintf(out, sizeof out, "#%02x%02x%02x", channel(r), channel(g), channel(b));
     return out;
