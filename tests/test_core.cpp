@@ -298,6 +298,20 @@ int main() {
     CHECK(ta.ok && near(ta.value, 30.0, 1e-3));
     CHECK(!solver.solve(snell, {{"na","1.5"},{"thetaa","60"},{"nb","1"},{"thetab",""}}).ok);   // TIR
     CHECK(solver.solve(snell, {{"na","1"},{"thetaa","30°"},{"nb","1.5"},{"thetab",""}}).ok);   // ° is allowed
+    // evaluateSides drives the Formula Solver graph: the solved angle balances both sides
+    // (evaluated in SI), and the sides cross there - below the root LHS < RHS is false here
+    // because the swept side is the right-hand one.
+    double lhs = 0.0, rhs = 0.0;
+    const std::map<std::string, std::string> snellKnowns{{"na", "1"}, {"thetaa", "30"}, {"nb", "1.5"}};
+    CHECK(solver.evaluateSides(snell, snellKnowns, {}, "thetab", r.value, lhs, rhs));
+    CHECK(near(lhs, rhs, 1e-3));
+    CHECK(solver.evaluateSides(snell, snellKnowns, {}, "thetab", 10.0, lhs, rhs) && lhs > rhs);
+    CHECK(solver.evaluateSides(snell, snellKnowns, {}, "thetab", 30.0, lhs, rhs) && lhs < rhs);
+    CHECK(solver.evaluateSides(snell, snellKnowns, {{"thetab", "rad"}}, "thetab", r.value * 3.141592653589793 / 180.0, lhs, rhs)
+          && near(lhs, rhs, 1e-3));                     // swept in the selected display unit
+    CHECK(!solver.evaluateSides(snell, {{"na", "1"}, {"thetaa", "30"}}, {}, "thetab", 10.0, lhs, rhs));  // missing known
+    CHECK(!solver.evaluateSides(snell, snellKnowns, {}, "thetab", std::numeric_limits<double>::quiet_NaN(), lhs, rhs));
+    CHECK(!solver.evaluateSides(snell, snellKnowns, {}, "nosuch", 10.0, lhs, rhs));
 
     auto crit = solver.solve(*engine.findById("crit"), {{"thetac",""},{"na","1.5"},{"nb","1"}});
     CHECK(crit.ok && near(crit.value, 41.8103, 1e-3));
@@ -1546,6 +1560,21 @@ int main() {
         CHECK(near(WE::polarization(mid).chart.marker[0].second, 28.125, 1e-9));   // chart marker is the same number
         PolarizationInput badMid; badMid.middleAngleDeg = 120;
         CHECK(WE::polarization(badMid).report.paused);
+        // Wave plates between P1 and the middle polarizer (Jones calculus): a quarter-wave plate
+        // at 45° makes circular light, half of which any polarizer passes; a half-wave plate at
+        // 22.5° rotates linear light to 45°, so a middle polarizer there passes all of it.
+        PolarizationInput qwp; qwp.wavePlate = 1; qwp.plateAxisDeg = 45; qwp.angleDeg = 0;
+        CHECK(near(std::stod(WE::polarization(qwp).report.registers[0].resultValue), 25.0, 1e-4));
+        CHECK(WE::polarization(qwp).report.registers[0].lines[2].find("circular") != std::string::npos);
+        CHECK(WE::polarization(qwp).report.registers[0].lines[1].find("quarter-wave") != std::string::npos);
+        PolarizationInput hwp; hwp.wavePlate = 2; hwp.plateAxisDeg = 22.5; hwp.middleAngleDeg = 45; hwp.angleDeg = 45;
+        CHECK(near(std::stod(WE::polarization(hwp).report.registers[0].resultValue), 50.0, 1e-4));
+        PolarizationInput hwpBlocked; hwpBlocked.wavePlate = 2; hwpBlocked.plateAxisDeg = 22.5; hwpBlocked.angleDeg = 90;
+        CHECK(near(std::stod(WE::polarization(hwpBlocked).report.registers[0].resultValue), 0.0, 1e-9));
+        PolarizationInput qwpAligned; qwpAligned.wavePlate = 1; qwpAligned.plateAxisDeg = 0; qwpAligned.angleDeg = 0;
+        CHECK(near(std::stod(WE::polarization(qwpAligned).report.registers[0].resultValue), 50.0, 1e-4));
+        PolarizationInput badPlate = qwp; badPlate.plateAxisDeg = 120;
+        CHECK(WE::polarization(badPlate).report.paused);
         // --- Michelson (values derived from the physics; the frame was not read number by number)
         MichelsonInput mi; mi.displacementUm = 0.31640;                                                    // ≈ λ/(2n): one fringe
         auto mm = WE::michelson(mi);

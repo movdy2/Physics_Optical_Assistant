@@ -10,7 +10,6 @@
 #include "data/BundledContent.h"
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
-#include "NourElAin.h"
 #include "SliderRanges.h"
 #include "SqliteSettings.h"
 #include "SvgDiagramView.h"
@@ -183,14 +182,7 @@ int main(int argc, char** argv) {
               nourOcean.placeholder == QColor(QStringLiteral("#DCD3C6")) &&
               nourOcean.borderCard == QColor(QStringLiteral("#A4986B")) &&
               nourOcean.accentTealHover == QColor(QStringLiteral("#3B74C4")),
-          "Nour El Ain light and Dark Ocean palettes load the album-cover colours from their code-defined file");
-    for (const QString& alias : {QStringLiteral("nour"), QStringLiteral("NourElAin"),
-                                 QStringLiteral("nourelAin"), QStringLiteral("Nour"),
-                                 QString::fromUtf8("نور العين")})
-        check(NourElAin::isUnlockAlias(alias), QStringLiteral("Equation Lab recognizes the Nour El Ain alias: ") + alias);
-    check(!NourElAin::isUnlockAlias(QStringLiteral("Nour El Ain")) &&
-              !NourElAin::isUnlockAlias(QStringLiteral("nour + x")),
-          "Nour El Ain unlock aliases match only a complete line");
+          "Nour El Ain light and Dark Ocean palettes load the album-cover colours from the bundled catalog");
     // ---- the theme is applied in an order the application can rely on ----
     // A theme resolves only against the bundled catalog, which App fills from the content database.
     // main() used to apply the theme before that, so nothing matched: ThemeManager fell back to a
@@ -352,12 +344,12 @@ int main(int argc, char** argv) {
                   palette.color(QPalette::Highlight).isValid() &&
                   palette.color(QPalette::HighlightedText) == resolved.primaryOnAccent,
               "the palette the window receives carries real colours and legible selected text");
-        for (const QString& id : {QStringLiteral("solarized-dark"), QStringLiteral("solarized-light")}) {
+        for (const QString& id : {QStringLiteral("nour-el-ain-light"), QStringLiteral("nour-el-ain-dark-ocean")}) {
             ThemeManager::instance().apply(app, id);
-            const Theme solarized = ThemeManager::instance().theme();
-            check(app.palette().color(QPalette::Text) == solarized.text &&
-                  app.palette().color(QPalette::WindowText) == solarized.text &&
-                  app.styleSheet().contains(solarized.text.name()),
+            const Theme nour = ThemeManager::instance().theme();
+            check(app.palette().color(QPalette::Text) == nour.text &&
+                  app.palette().color(QPalette::WindowText) == nour.text &&
+                  app.styleSheet().contains(nour.text.name()),
                   id + ": the adjusted body ink reaches the Qt palette and stylesheet");
         }
         ThemeManager::instance().apply(app, QStringLiteral("gruvbox-light"));
@@ -372,11 +364,9 @@ int main(int argc, char** argv) {
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
         check(bundled.size() == 16, "the catalog offers all 16 database palettes");
-        check(!ThemeManager::isNourElAinUnlocked() && ThemeManager::availableThemes().size() == 16,
-              "code-defined Nour El Ain variants stay hidden until Equation Lab reveals them");
-        QList<BundledTheme> palettesForContrast = bundled;
-        palettesForContrast.append(NourElAin::palettes());
-        check(NourElAin::palettes().size() == 2, "both hidden Nour El Ain variants are defined in NourElAin.cpp");
+        check(ThemeManager::availableThemes().size() == 16,
+              "all 16 catalog palettes are available in the Appearance menu");
+        const QList<BundledTheme> palettesForContrast = bundled;
         QSet<QString> completePaletteSignatures;
         for (const BundledTheme& palette : palettesForContrast) {
             QStringList entries;
@@ -420,8 +410,6 @@ int main(int argc, char** argv) {
                 check(contrastRatio(loaded.primaryText, surface) >= 4.5,
                       QString("%1: primary accent ink on its page, control and tinted surfaces reaches 4.5:1 (got %2)")
                           .arg(palette.id).arg(contrastRatio(loaded.primaryText, surface), 0, 'f', 2));
-            const bool isSolarized = palette.id == QLatin1String("solarized-dark") ||
-                                     palette.id == QLatin1String("solarized-light");
             check(loaded.text == colour("text"),
                   QString("%1: body text matches catalog ink directly (already meets 4.5:1)").arg(palette.id));
             for (const char* surfaceKey : {"bg", "card", "input"}) {
@@ -432,17 +420,6 @@ int main(int argc, char** argv) {
                           QString("%1: body or secondary ink on %2 reaches 4.5:1 (got %3)")
                               .arg(palette.id, QString::fromLatin1(surfaceKey))
                               .arg(ink.isValid() ? contrastRatio(ink, surface) : 0.0, 0, 'f', 2));
-                }
-            }
-            if (isSolarized) {
-                // These are the surfaces passed to readableOn for the body ink, including hover.
-                for (const char* surfaceKey : {"bg", "bgPage", "sidebar", "titleBar", "card", "cardHover",
-                                               "input", "canvas", "surface", "surfaceHover"}) {
-                    const QColor surface = colour(surfaceKey);
-                    check(surface.isValid() && contrastRatio(loaded.text, surface) >= 4.5,
-                          QString("%1: body ink on %2 reaches 4.5:1 (got %3)")
-                              .arg(palette.id, QString::fromLatin1(surfaceKey))
-                              .arg(surface.isValid() ? contrastRatio(loaded.text, surface) : 0.0, 0, 'f', 2));
                 }
             }
             // Secondary text is dimmer by design, but must still clear the AA large-text floor.
@@ -585,8 +562,7 @@ int main(int argc, char** argv) {
         measuredStored.insert(QStringLiteral("errorBg"));   // measured composited, below
         measuredStored.insert(QStringLiteral("text"));      // measured as loaded body text, above
 
-        QList<BundledTheme> palettesForRoles = themeCatalog().themes();
-        palettesForRoles.append(NourElAin::palettes());
+        const QList<BundledTheme> palettesForRoles = themeCatalog().themes();
         for (const BundledTheme& palette : palettesForRoles) {
             QHash<QString, QColor> inks;
             for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
@@ -642,11 +618,7 @@ int main(int argc, char** argv) {
         // adding a palette key without measuring it fails here rather than shipping unseen.
         const QSet<QString> paletteKeys = [] {
             QSet<QString> keys;
-            const QList<BundledTheme> allPalettes = [] {
-                QList<BundledTheme> result = themeCatalog().themes();
-                result.append(NourElAin::palettes());
-                return result;
-            }();
+            const QList<BundledTheme> allPalettes = themeCatalog().themes();
             for (const BundledTheme& palette : allPalettes) {
                 for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
                     keys.insert(it.key());
@@ -673,8 +645,8 @@ int main(int argc, char** argv) {
     check(themeDefinitions.size() == 16, "all 16 palettes are discovered from bundled theme definitions");
     const Theme alternatePalettes[]{Theme::catppuccinLatte(), Theme::catppuccinFrappe(), Theme::catppuccinMacchiato(),
                                     Theme::catppuccinMocha(), Theme::draculaDark(), Theme::draculaLight(),
-                                    Theme::tokyoNightDark(), Theme::tokyoNightLight(), Theme::solarizedDark(),
-                                    Theme::solarizedLight()};
+                                    Theme::tokyoNightDark(), Theme::tokyoNightLight(), Theme::nourElAinLight(),
+                                    Theme::nourElAinDarkOcean()};
     for (const Theme& palette : alternatePalettes)
         check(palette.bg.isValid() && palette.card.isValid() && palette.text.isValid() &&
                   palette.accentPrimary.isValid() && palette.accentAmber.isValid() && palette.okDot.isValid() &&
