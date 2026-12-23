@@ -801,31 +801,39 @@ void MainWindow::refreshStatus() {
     statusBar()->setMinimumHeight(ThemeManager::scaled(36));
     statusBar()->setContentsMargins(ThemeManager::space(UiSpace::Standard), 0,
                                     ThemeManager::space(UiSpace::Standard), 0);
-    QString leftText;
     if (!m_transient.isEmpty() && m_transientIsUserText) {
         LanguageManager::setUserContent(m_statusLeft);               // a path or file name: shown as it is
-        leftText = m_transient;
+        m_statusLeftFull = m_transient;
     } else {
         const QString source = m_transient.isEmpty() ? info.left : m_transient;
         LanguageManager::instance().setTranslatedText(m_statusLeft, source);
-        leftText = LanguageManager::instance().text(source);
+        m_statusLeftFull = LanguageManager::instance().text(source);
     }
-    const QString midText = LanguageManager::instance().text(info.mid);
-    const QString rightText = LanguageManager::instance().text(info.right);
+    m_statusMidFull = LanguageManager::instance().text(info.mid);
+    m_statusRightFull = LanguageManager::instance().text(info.right);
+    // Full text now; the elision below is queued so it measures the settled layout widths,
+    // never the transient ones of the moment a refresh happens to fire.
+    m_statusLeft->setText(m_statusLeftFull);
+    m_statusMid->setText(m_statusMidFull);
+    m_statusRight->setText(m_statusRightFull);
+    for (QLabel* label : {m_statusLeft, m_statusMid, m_statusRight}) {
+        label->setProperty("error", info.error);
+        label->style()->unpolish(label);
+        label->style()->polish(label);
+    }
+    QMetaObject::invokeMethod(this, "applyStatusElision", Qt::QueuedConnection);
+}
+
+void MainWindow::applyStatusElision() {
     // The three segments share one fixed-height row: elide a segment that no longer fits
     // instead of clipping its middle words away (the Arabic segments are long).
     const auto showElided = [](QLabel* label, const QString& full) {
         const int width = label->width();
         label->setText(width > 0 ? QFontMetricsF(label->font()).elidedText(full, Qt::ElideRight, width) : full);
     };
-    showElided(m_statusLeft, leftText);
-    showElided(m_statusMid, midText);
-    showElided(m_statusRight, rightText);
-    for (QLabel* label : {m_statusLeft, m_statusMid, m_statusRight}) {
-        label->setProperty("error", info.error);
-        label->style()->unpolish(label);
-        label->style()->polish(label);
-    }
+    if (m_statusLeft) showElided(m_statusLeft, m_statusLeftFull);
+    if (m_statusMid) showElided(m_statusMid, m_statusMidFull);
+    if (m_statusRight) showElided(m_statusRight, m_statusRightFull);
 }
 
 void MainWindow::showMessage(const QString& text, bool userText) {
@@ -1001,7 +1009,8 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     if (m_transitionOverlay)
         m_transitionOverlay->setGeometry(QRect(QPoint(0, 0), size()));
-    refreshStatus();   // the status segments elide to the new width
+    // Re-elide the status segments once the new layout has settled.
+    QMetaObject::invokeMethod(this, "applyStatusElision", Qt::QueuedConnection);
 }
 
 void MainWindow::refreshIcons() {
