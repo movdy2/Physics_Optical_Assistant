@@ -1102,14 +1102,14 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     // Every propagating order with the angle it lands at. The pattern is only symmetric at normal
     // incidence, so each order gets its own angle and orders without a real angle are left out.
     const auto angleOf = [&](int k) { return std::asin(std::clamp(k * lam / d - sinIncidence, -1.0, 1.0)) / kDeg; };
-    const auto orderText = [&](int k) { return signedOrder(k) + std::string(" at ") + signedAngle(angleOf(k)) + "°"; };
+    const auto orderText = [&](int k) { return signedOrder(k) + std::string(" @ ") + signedAngle(angleOf(k)) + "°"; };
     constexpr std::size_t edge = 6;                                    // keep both ends when the list is long
     std::vector<std::string> orderTexts;
     if (orders.size() <= 2 * edge + 1) {
         for (int k : orders) orderTexts.push_back(orderText(k));
     } else {
         for (std::size_t i = 0; i < edge; ++i) orderTexts.push_back(orderText(orders[i]));
-        orderTexts.push_back(std::string("… ") + std::to_string(orders.size() - 2 * edge) + " more orders");
+        orderTexts.push_back(std::string("… %MORE%(") + std::to_string(orders.size() - 2 * edge) + ") more");
         for (std::size_t i = orders.size() - edge; i < orders.size(); ++i) orderTexts.push_back(orderText(orders[i]));
     }
 
@@ -1190,7 +1190,7 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
         for (std::size_t i = 0; i < orders.size(); ++i) list += (i ? ", " : "") + std::to_string(orders[i]);
     } else {
         for (std::size_t i = 0; i < edge; ++i) list += (i ? ", " : "") + std::to_string(orders[i]);
-        list += std::string(", … ") + std::to_string(orders.size() - 2 * edge) + " more orders";
+        list += std::string(", … %MORE%(") + std::to_string(orders.size() - 2 * edge) + ") more";
         for (std::size_t i = orders.size() - edge; i < orders.size(); ++i) list += ", " + std::to_string(orders[i]);
     }
     // At oblique incidence the bound is not |m| ≤ d/λ: the allowed range of m shifts with sin θᵢ.
