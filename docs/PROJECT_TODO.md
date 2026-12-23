@@ -33,14 +33,11 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Ensure Reflection, Transmission, and Colours modes have clear selected states; improve controls/presets/uncertainty layout and action feedback.
 
 #### Thick Lens & Aberration
-- [ ] Verify lens shape, radius signs, ray diagram, focal length, and convergence status stay synchronized; check thick-lens formulas against known examples.
 - [ ] Visually review lens/ray visibility, labels, zoom/pan, and scale/not-to-scale indication across supported window sizes.
 - [ ] Improve graph axes, curve explanation, current-point marker, limits, and live updates.
 - [ ] Make controls accessible while scrolling; synchronize sliders/numeric inputs and clarify radius signs/ranges.
-- [ ] Test supported lens types and parameter changes; compare against hand-calculated examples.
 
 #### Diffraction Grating
-- [ ] Verify line-density-to-spacing conversion, angular separation, allowed-order count, incidence convention, and consistency between table, diagram, graph, and results.
 - [ ] Group and clarify right-panel controls and units/ranges.
 - [ ] Improve ray fan/angle/order labels and angular-screen distinction; keep graph readable as order count changes.
 
@@ -48,8 +45,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Improve slit/screen/axis/minimum labels and make the central maximum width clear. Ensure scale matches parameters or mark the drawing schematic.
 - [ ] Improve graph angle range/units and mark central maximum and first minima; provide a useful adjustable range for side lobes.
 - [ ] Explain Incident Wave, Intensity Scale, and Geometry Model options; synchronize numeric inputs, sliders, and units.
-- [ ] Validate `a sin θ = λ`, screen-width geometry, normalized intensity, and side-lobe locations.
-- [ ] Test parameter variations and edge cases where the first minimum cannot occur on screen.
 
 ## 6. UI/UX and GUI quality
 
@@ -63,7 +58,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Verify older observations in `docs/UI_AUDIT.md` against a fresh build. Recheck Dashboard headings, Refraction/TIR legend, Study Hub constants, empty states, draggable-ray targets, Calculator keypad/scrolling, and Notes toolbar/split view in compact/wide captures and English/Arabic.
 - [ ] Visually review the docked Equation Lab keyboard at 1280×800 and collapsed-sidebar minimum size. Confirm usable editor/variable-table heights and Escape focus restoration; consider a resizable dock only if review shows need.
 - [ ] Visually review sidebar hierarchy, expanded/collapsed states, selected/hover/focus, footer/status, LTR/RTL, light/dark, and high-DPI behavior; confirm 224 px expanded width and 1080×700 expanded minimum.
-- [ ] Visually review Solarized body-text ink in both palettes; verify readability before release.
 
 ### Study Hub
 - [ ] Make Chapters, Notes, and Optical Setups tabs consistent in width, alignment, and selected state; improve page spacing and responsive behavior.
@@ -75,11 +69,9 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 
 ### Formula Solver
 - [ ] Standardize value/unit fields, placeholders, and inline validation; verify unit conversions.
-- [ ] Add formula descriptions/categories, define symbols such as `ΔOPD`, and align equation symbols with field labels.
 - [ ] Improve helper-text contrast, selected-formula state, and primary/secondary action hierarchy.
 
 ### Themes
-- [ ] Give each theme its own complete, independent palette; do not derive theme colors from Gruvbox.
 - [ ] Ensure switching themes updates the entire app; test all themes and semantic states.
 
 ## 7. Architecture and design

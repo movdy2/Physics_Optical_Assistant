@@ -25,7 +25,7 @@ public:
     static bool validate(const QString& latex, QString* error = nullptr);
 };
 
-/// Shows one formula on the normal background or inside a Gruvbox card.
+/// Shows one formula on the normal background or inside a themed card.
 class LatexWidget : public QWidget {
     Q_OBJECT
 public:
@@ -34,7 +34,7 @@ public:
     void setLatex(const QString& latex);
     const QString& latex() const { return m_latex; }
     void setPointSize(qreal points);
-    void setCardStyle(bool card);               // true: draw a Gruvbox card behind the formula
+    void setCardStyle(bool card);               // true: draw a themed card behind the formula
     void setInkColor(const QColor& color);      // overrides the automatic colour (e.g. green answer)
     void setAlignLeft(bool left) { m_left = left; update(); }
 
