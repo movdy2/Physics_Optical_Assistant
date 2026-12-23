@@ -86,6 +86,11 @@ public slots:
     /// Fade the window in on start-up (the composition root calls this once shown).
     void animateStartup();
 
+private slots:
+    /// Elides the three status segments to their current widths. Queued after refreshes and
+    /// resizes so it measures the settled layout, never a transient early width.
+    void applyStatusElision();
+
 private:
     void addNavButton(const QString& title, const QString& icon, int pageIndex);
     void setSidebarCollapsed(bool collapsed, bool persist);
@@ -128,6 +133,8 @@ private:
     struct NavEntry { QPushButton* button; QString icon; int page; };
     std::vector<NavEntry> m_nav;
     QLabel *m_statusLeft = nullptr, *m_statusMid = nullptr, *m_statusRight = nullptr;
+    /// The full (unelided) status segment texts; applyStatusElision fits them to the labels.
+    QString m_statusLeftFull, m_statusMidFull, m_statusRightFull;
     QString m_transient;
     bool m_transientIsUserText = false;
     QTimer* m_messageTimer = nullptr;
