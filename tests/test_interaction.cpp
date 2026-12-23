@@ -2632,7 +2632,7 @@ private slots:
         const QString singleRayResult = bigValue(m_app->prisms);
         QVERIFY(!singleRayResult.isEmpty());
 
-        click(modeTab(m_app->prisms, "White light / dispersion"));
+        click(modeTab(m_app->prisms, "White light"));
         const auto& paths = canvas->spectrumPaths();
         QCOMPARE(paths.size(), qsizetype(7));
         const double wavelengths[] = {700.0, 620.0, 580.0, 540.0, 490.0, 450.0, 400.0};
@@ -2988,7 +2988,7 @@ private slots:
     }
     void prismHelpButtonDoesNotCoverMetaLabel() {
         goTo(m_app->prisms);
-        click(modeTab(m_app->prisms, "White light / dispersion"));
+        click(modeTab(m_app->prisms, "White light"));
         Panel* diagramPanel = nullptr;
         for (Panel* panel : m_app->prisms->findChildren<Panel*>()) {
             auto* title = panel->findChild<QLabel*>(QStringLiteral("panelTitle"));

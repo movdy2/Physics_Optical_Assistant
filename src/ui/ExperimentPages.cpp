@@ -616,7 +616,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     const ExperimentControlLayouts controlLayouts = createExperimentControls(controls, "prismControlsScroll");
     cols.left->addWidget(controls, 1);
 
-    m_mode = new ModeTabs({"Single ray", "White light / dispersion"});
+    m_mode = new ModeTabs({"Single ray", "White light"});
     // Preserve the existing state key when the visible label changes.
     m_mode->setObjectName("modeTabs_single_ray_dispersion");
     m_mode->setProperty("persistentStateKey", QStringLiteral("Mode"));
@@ -644,7 +644,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_surroundLabel->setObjectName("fieldLabel");
     QVBoxLayout* f = controlLayouts.fields;
     f->addWidget(m_mode);
-    m_mode->setToolTip("Single ray: trace one ray through the prism.  Dispersion: show how different wavelengths bend differently.");
+    m_mode->setToolTip("Single ray: trace one ray through the prism.  White light: show how different wavelengths bend differently.");
     f->addWidget(labeled(m_materialLabel, m_material));
     m_material->setToolTip("Prism material preset (uses Cauchy dispersion if available).");
     f->addWidget(labeled(m_surroundLabel, m_surround));
@@ -722,7 +722,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
         "<p><b>λ:</b> wavelength in nm (for dispersion calculations).</p>"
         "<p><b>Diagram options:</b> use the Experiment controls toggle bars to show or hide surface normals and bend-angle labels.</p>"
         "<p><b>Minimum deviation:</b> press the Set i → i_min button to find the angle of minimum deviation, where the ray passes symmetrically through the prism.</p>"
-        "<p><b>Dispersion mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
+        "<p><b>White light mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
         "<p>Presets include equilateral crown (60°), minimum deviation finder, thin prism (10°), and high-index flint.</p>");
     m_diagram->addHeaderWidget(prismHelpBtn);
     m_diagram->body()->addWidget(new AspectRatioBox(m_canvas, 16.0 / 9.0), 1);
