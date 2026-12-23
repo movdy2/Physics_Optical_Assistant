@@ -131,7 +131,7 @@ ExportPage::ExportPage(AppContext* ctx, QWidget* parent)
 
     connect(m_folder, &QComboBox::activated, this, [this](int index) {
         if (m_folder->itemData(index).toString().isEmpty()) {
-            const QString dir = QFileDialog::getExistingDirectory(this, "Destination folder");
+            const QString dir = QFileDialog::getExistingDirectory(this, LanguageManager::instance().text("Destination folder"));
             if (!dir.isEmpty()) {
                 m_folder->insertItem(index, dir, dir);
                 LanguageManager::setUserContent(m_folder, index);   // a path the student chose, not a label
@@ -383,9 +383,9 @@ void ExportPage::printTable() {
     const Snapshot* snap = currentSnapshot();
     if (!snap || snap->series.rows.empty()) { emit m_ctx->message("Nothing to print: publish a sweep first"); return; }
     QPrinter printer(QPrinter::HighResolution);
-    printer.setDocName("PHY104 data");
+    printer.setDocName(LanguageManager::instance().text("PHY104 data"));
     QPrintDialog dialog(&printer, this);
-    dialog.setWindowTitle("Print the data table");
+    dialog.setWindowTitle(LanguageManager::instance().text("Print the data table"));
     if (dialog.exec() != QDialog::Accepted) return;
 
     // the same table as the preview, as simple HTML (no CSS tricks: Qt's rich text engine prints it as it is shown)
