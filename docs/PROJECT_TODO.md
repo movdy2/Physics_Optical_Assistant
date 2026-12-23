@@ -48,8 +48,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Improve slit/screen/axis/minimum labels and make the central maximum width clear. Ensure scale matches parameters or mark the drawing schematic.
 - [ ] Improve graph angle range/units and mark central maximum and first minima; provide a useful adjustable range for side lobes.
 - [ ] Explain Incident Wave, Intensity Scale, and Geometry Model options; synchronize numeric inputs, sliders, and units.
-- [ ] Validate `a sin θ = λ`, screen-width geometry, normalized intensity, and side-lobe locations.
-- [ ] Test parameter variations and edge cases where the first minimum cannot occur on screen.
 
 ## 6. UI/UX and GUI quality
 
@@ -79,7 +77,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Improve helper-text contrast, selected-formula state, and primary/secondary action hierarchy.
 
 ### Themes
-- [ ] Give each theme its own complete, independent palette; do not derive theme colors from Gruvbox.
 - [ ] Ensure switching themes updates the entire app; test all themes and semantic states.
 
 ## 7. Architecture and design
