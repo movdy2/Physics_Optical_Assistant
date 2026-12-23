@@ -238,9 +238,9 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
     const QString label = cap->text();
     auto* unitField = qobject_cast<UnitField*>(field);
     if (unitField) unitField->setPasteButtonVisible(false);
-    // UnitField carries an (initially hidden) caption slot beside its value box; when present,
-    // the caption moves into the field's own row instead of stacking above it.
-    QLabel* internalCaption = unitField ? unitField->findChild<QLabel*>(QStringLiteral("fieldLabel")) : nullptr;
+    // UnitField's first row has room for a caption beside its value box; when the field is a
+    // UnitField the caller's label moves into that row instead of stacking above the field.
+    const bool inFieldCaption = unitField && unitField->findChild<QHBoxLayout*>(QStringLiteral("fieldLayout")) != nullptr;
 
     // Preserve an explicit state/accessibility key supplied by a page (for example, the mode-aware
     // lens-type selector); ordinary controls inherit the visible caption as their stable key.
@@ -266,7 +266,7 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
     form.setupUi(w);
     // A field carrying its caption internally needs only the error line's small gap beneath it;
     // a stacked caption sits closer to its control than the old standard gap.
-    const auto applySpacing = [layout = form.labeledControlLayout, internal = internalCaption != nullptr] {
+    const auto applySpacing = [layout = form.labeledControlLayout, internal = inFieldCaption] {
         layout->setSpacing(ThemeManager::space(internal ? UiSpace::Tight : UiSpace::LabelGap));
     };
     applySpacing();
@@ -291,17 +291,25 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
         field->setAccessibleName(accessibleKey);
     }
 
-    if (internalCaption) {
-        // The caption sits inside the field's own row, left of the value box, so a labelled numeric
-        // field reads as one line (caption · box, with the slider beneath the pair). The caller's
-        // label stays alive but hidden: mode-aware pages keep rewriting its text, and this mirror
-        // carries every rewrite into the in-field caption.
-        internalCaption->setText(label);
-        internalCaption->setBuddy(unitField->edit());
-        internalCaption->show();
+    // A UnitField carries a caption slot in its own first row (left of the value box): when one is
+    // present the caption moves there — so a labelled numeric field reads as one line — and the
+    // caller's label is parked hidden. Mode-aware pages keep rewriting that label's text, so a
+    // short repeating timer mirrors every rewrite into the in-field caption. Any other field keeps
+    // the stacked caption above its control, exactly as before.
+    QLabel* inFieldLabel = inFieldCaption ? unitField->findChild<QLabel*>(QStringLiteral("fieldLabel")) : nullptr;
+    if (inFieldLabel) {
+        inFieldLabel->setText(label);
+        inFieldLabel->setBuddy(unitField->edit());
+        inFieldLabel->show();
         cap->setParent(w);
         cap->hide();
-        QObject::connect(cap, &QLabel::textChanged, internalCaption, &QLabel::setText);
+        auto* mirror = new QTimer(w);
+        mirror->setInterval(120);
+        mirror->setSingleShot(false);
+        mirror->start();
+        QObject::connect(mirror, &QTimer::timeout, cap, [cap, caption = inFieldLabel] {
+            if (caption->text() != cap->text()) caption->setText(cap->text());
+        });
     } else {
         cap->setObjectName("fieldLabel");
         cap->setMinimumWidth(0);
