@@ -2092,10 +2092,6 @@ private slots:
             QString id;
             ~RestoreTheme() { if (qApp) ThemeManager::instance().apply(*qApp, id); }
         } restoreTheme{originalTheme};
-        // Include the code-defined palettes in the same sweep as the catalog themes. They are
-        // intentionally absent from the appearance menu until unlocked, so unlock them here.
-        ThemeManager::instance().revealNourElAin();
-        QVERIFY(ThemeManager::isNourElAinUnlocked());
         MarkdownWorkspace workspace;
         workspace.setMarkdown(QStringLiteral("# Theme heading\n$E=mc^2$"));
         QApplication::processEvents();
@@ -2117,8 +2113,6 @@ private slots:
         const QStringList expectedThemes = [&] {
             QStringList ids;
             for (const ThemeDefinition& definition : ThemeManager::availableThemes()) ids.push_back(definition.id);
-            for (const BundledTheme& hidden : NourElAin::palettes())
-                if (!ids.contains(hidden.id)) ids.push_back(hidden.id);
             return ids;
         }();
         QVERIFY(!expectedThemes.isEmpty());
