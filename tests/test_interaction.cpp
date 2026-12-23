@@ -4192,9 +4192,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("56.3099°"), 1500);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization, 1) == QString("0.1479"), 1500);
         QVERIFY(allLabelTexts(m_app->polarization).contains("Fresnel interface / Brewster reference"));
-        auto fields = m_app->polarization->findChildren<UnitField*>();   // Iᵢₙ, θ, θ₂, n₁, n₂, θᵢ, then the three σ
-        QCOMPARE(fields.size(), 9);
-        typeInto(fields[4], "1.333");                                                        // water instead of glass
+        auto fields = m_app->polarization->findChildren<UnitField*>();   // Iᵢₙ, θ, θ₂, θp, n₁, n₂, θᵢ, then the three σ
+        QCOMPARE(fields.size(), 10);
+        typeInto(fields[5], "1.333");                                                        // water instead of glass
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("53.1232°"), 1500);
         click(findControl(m_app->polarization, "resetParameters"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("12.5000 W/m²"), 1500);
