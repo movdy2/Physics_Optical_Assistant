@@ -996,7 +996,7 @@ void PrismCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     arcDirs(p, apex, unit(left - apex), unit(right - apex), 26, t.text);
     text(p, apex + QPointF(0, 44), QString(" ") + QString::number(m_in.apex, 'g', 5) + "°", t.text, 9, Qt::AlignHCenter);
     text(p, QPointF(apex.x(), left.y() - 22), QString(" ") + num(m_in.nPrism / m_in.nMedium), t.text, 9, Qt::AlignHCenter);
-    text(p, QPointF(16, P1.y() + 70), spectrumMode ? "White-light dispersion" : "Incident ray",
+    text(p, QPointF(16, P1.y() + 70), spectrumMode ? "White light" : "Incident ray",
          spectrumMode ? t.text : t.amber, 10);
 
     text(p, QPointF(16, a.bottom() - 36), "δ = i₁ + i₂ - A", t.text, 10);

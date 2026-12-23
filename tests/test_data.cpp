@@ -272,7 +272,7 @@ int main(int argc, char* argv[]) {
                 expectBundled(false, std::string("registerBundledContent: ") + e.what());
             }
             const QHash<QString, QString>& arabic = translationCatalog().arabic();
-            for (const QString& key : {QStringLiteral("White light / dispersion"),
+            for (const QString& key : {QStringLiteral("White light"),
                                        QStringLiteral("SCHEMATIC"),
                                        QStringLiteral("Ray fan schematic")}) {
                 expectBundled(arabic.contains(key) && !arabic.value(key).isEmpty(),
