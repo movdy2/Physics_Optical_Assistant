@@ -514,7 +514,25 @@ QString LanguageManager::inverseNotation(QString text) {
 QString expandMoreOrdersMark(const QString& source, bool arabic) {
     static const QRegularExpression mark(QStringLiteral("%MORE%\\s*\\((\\d+)\\)\\s*more"));
     QString expanded = source;
-    expanded.replace(mark, arabic ? QStringLiteral("\\1 رتبة أخرى") : QStringLiteral("\\1 more orders"));
+    if (!arabic) {
+        expanded.replace(mark, QStringLiteral("\\1 more orders"));
+        return expanded;
+    }
+    // Arabic number agreement: the dual for two omitted orders, the plural for 3-10, and the
+    // singular for 11 or more (21 رتبة أخرى, 5 رتب أخرى, رتبتان أخريتان).
+    qsizetype offset = 0;
+    QRegularExpressionMatch match;
+    while ((match = mark.match(expanded, offset)).hasMatch()) {
+        const QString count = match.captured(1);
+        const int n = count.toInt();
+        const QString tail = n == 2 ? QStringLiteral("رتتبان أخريتان")
+                             : (n >= 3 && n <= 10 ? QStringLiteral("رتب أخرى")
+                                                 : QStringLiteral("رتبة أخرى"));
+        const qsizetype start = match.capturedStart();
+        const QString replacement = count + QLatin1Char(' ') + tail;
+        expanded.replace(start, match.capturedLength(), replacement);
+        offset = start + replacement.size();
+    }
     return expanded;
 }
 
