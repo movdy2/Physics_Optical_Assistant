@@ -148,7 +148,7 @@ ReportPage::ReportPage(AppContext* ctx, QWidget* parent)
     m_folder->addItem("Choose folder…", QString());
     connect(m_folder, &QComboBox::activated, this, [this](int index) {
         if (m_folder->itemData(index).toString().isEmpty()) {
-            const QString dir = QFileDialog::getExistingDirectory(this, "Destination folder");
+            const QString dir = QFileDialog::getExistingDirectory(this, LanguageManager::instance().text("Destination folder"));
             if (!dir.isEmpty()) {
                 m_folder->insertItem(index, dir, dir);
                 LanguageManager::setUserContent(m_folder, index);   // a path the student chose, not a label
@@ -465,7 +465,7 @@ void ReportPage::printReport() {
     printer.setPageOrientation(m_paper->current() == 1 ? QPageLayout::Landscape : QPageLayout::Portrait);
     printer.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
     QPrintDialog dialog(&printer, this);
-    dialog.setWindowTitle("Print laboratory report");
+    dialog.setWindowTitle(LanguageManager::instance().text("Print laboratory report"));
     if (dialog.exec() != QDialog::Accepted) return;
     renderTo(printer);
 }

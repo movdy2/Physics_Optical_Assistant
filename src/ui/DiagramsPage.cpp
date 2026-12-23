@@ -233,13 +233,14 @@ void DiagramsPage::showDiagramView(int index) {
 
 void DiagramsPage::exportPng() {
     const QString name = m_title->text().toLower().replace(" ", "_").replace("&", "and");
-    const QString file = QFileDialog::getSaveFileName(this, "Export diagram", name + ".png", "PNG image (*.png)");
+    const QString file = QFileDialog::getSaveFileName(this, LanguageManager::instance().text("Export diagram"),
+                                                      name + ".png", LanguageManager::instance().text("PNG image (*.png)"));
     if (file.isEmpty()) return;
     const Busy busy(findChild<QPushButton*>(QStringLiteral("exportDiagramButton")));
     // Rendering a 2400 px diagram takes long enough that an unresponsive window looks like a crash.
     if (!m_view->exportPng(file, 2400)) {
         // The message is the path the student chose: the language walk must not rewrite a word in it.
-        QMessageBox box(QMessageBox::Warning, "Export", QString(" ") + file, QMessageBox::Ok, this);
+        QMessageBox box(QMessageBox::Warning, LanguageManager::instance().text("Export"), QString(" ") + file, QMessageBox::Ok, this);
         if (auto* label = box.findChild<QLabel*>(QStringLiteral("qt_msgbox_label"))) LanguageManager::setUserContent(label);
         box.exec();
     }
