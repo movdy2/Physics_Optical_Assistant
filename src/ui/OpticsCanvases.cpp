@@ -70,6 +70,27 @@ void text(QPainter& p, QPointF pos, const QString& s, const QColor& c, int px = 
     p.drawText(QPointF(x, pos.y() + fm.ascent() / 2 - 1), display);
 }
 
+
+/// Like text(), but the glyphs sit on a canvas-coloured plate so a label that crosses rays or
+/// gridlines stays readable where it lands.
+void platedText(QPainter& p, QPointF pos, const QString& s, const QColor& c, int px = 10, Qt::Alignment a = Qt::AlignLeft,
+                bool bold = false, bool translated = false) {
+    const QString display = translated ? s : LanguageManager::instance().text(s);
+    const QFont f = monoFont(px, bold);
+    const QFontMetricsF metrics(f);
+    const double w = metrics.horizontalAdvance(display);
+    double x = pos.x();
+    if (a & Qt::AlignRight) x -= w; else if (a & Qt::AlignHCenter) x -= w / 2;
+    QColor plate = th().canvas;
+    plate.setAlpha(215);
+    p.save();
+    p.setPen(Qt::NoPen);
+    p.setBrush(plate);
+    p.drawRoundedRect(QRectF(x - 4, pos.y() - metrics.height() / 2.0 - 1, w + 8, metrics.height() + 2), 3, 3);
+    p.restore();
+    text(p, pos, s, c, px, a, bold, translated);
+}
+
 /// Equation and numeric callouts are explicit LTR runs, independent of the page's Arabic direction.
 void mathText(QPainter& p, QPointF pos, const QString& value, const QColor& color, int px = 9,
               Qt::Alignment align = Qt::AlignLeft, bool bold = false) {
@@ -148,7 +169,7 @@ void arcDirs(QPainter& p, QPointF center, QPointF u, QPointF v, double r, const 
 void legendItem(QPainter& p, QPointF pos, const QString& s, const QColor& c, bool dashed = false) {
     p.setPen(QPen(c, 2, dashed ? Qt::DotLine : Qt::SolidLine));
     p.drawLine(pos + QPointF(0, 0), pos + QPointF(8, 0));
-    text(p, pos + QPointF(12, 0), s, th().muted, 10);
+    platedText(p, pos + QPointF(12, 0), s, th().muted, 10);
 }
 
 /// Paint a single-line annotation without letting its ink escape the canvas/sub-diagram bounds.
@@ -705,10 +726,10 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const QString mirrorKind = LanguageManager::instance().text(concave ? "CONCAVE" : "CONVEX");
     const QString imageKind = LanguageManager::instance().text(
         m_detailed ? "PARAXIAL PRINCIPAL RAYS" : (img.atInfinity ? "NO IMAGE" : (img.real ? "REAL IMAGE" : "VIRTUAL IMAGE")));
-    text(p, QPointF(14, a.top() + 16), mirrorKind + " / " + imageKind, t.amber, 10, Qt::AlignLeft, false, true);
+    platedText(p, QPointF(14, a.top() + 16), mirrorKind + " / " + imageKind, t.amber, 10, Qt::AlignLeft, false, true);
     if (m_detailed) {
-        text(p, QPointF(18, a.top() + 42), "In front · real space", t.muted, 10);
-        text(p, QPointF(a.right() - 16, a.top() + 42), "Behind · virtual space", t.muted, 10, Qt::AlignRight);
+        platedText(p, QPointF(18, a.top() + 42), "In front · real space", t.muted, 10);
+        platedText(p, QPointF(a.right() - 16, a.top() + 42), "Behind · virtual space", t.muted, 10, Qt::AlignRight);
     }
     p.setPen(QPen(t.dim, 1));
     p.drawLine(QPointF(24, axisY), QPointF(a.right() - 24, axisY));
@@ -739,7 +760,7 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     head(p, tip, QPointF(0, -1), t.amber, 8);
     p.setPen(Qt::NoPen); p.setBrush(t.amber);                                    // drag handle on the object shaft
     p.drawEllipse(base + (tip - base) * 0.35, 3.5, 3.5);
-    if (m_detailed) text(p, tip + QPointF(-4, -14), QString(" ") + QString(m_in.h > 0 ? "+" : "") + num(m_in.h, 2) + " cm", t.text, 10);
+    if (m_detailed) platedText(p, tip + QPointF(-4, -14), QString(" ") + QString(m_in.h > 0 ? "+" : "") + num(m_in.h, 2) + " cm", t.text, 10);
 
     if (!img.atInfinity) {
         const double ix = vx - di * sc;
@@ -764,8 +785,8 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.drawLine(QPointF(T.x(), axisY), T);
         head(p, T, QPointF(0, T.y() < axisY ? -1 : 1), img.real ? t.text : t.sage, 8);
         if (m_detailed) {
-            text(p, T + QPointF(-4, -26), img.real ? "Real image" : "Virtual image", t.sage, 10, Qt::AlignHCenter);
-            text(p, T + QPointF(-4, -12), QString(img.magnification * m_in.h >= 0 ? "+" : "") + num(img.magnification * m_in.h, 4) + " cm", t.sage, 10, Qt::AlignHCenter);
+            platedText(p, T + QPointF(-4, -26), img.real ? "Real image" : "Virtual image", t.sage, 10, Qt::AlignHCenter);
+            platedText(p, T + QPointF(-4, -12), QString(img.magnification * m_in.h >= 0 ? "+" : "") + num(img.magnification * m_in.h, 4) + " cm", t.sage, 10, Qt::AlignHCenter);
             // dimension lines under the axis
             const double y1 = axisY + hp + 36, y2 = y1 + 36;
             auto dim = [&](double x0, double x1, double y, const QString& label, const QColor& c) {
@@ -773,7 +794,7 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
                 p.drawLine(QPointF(x0, y), QPointF(x1, y));
                 p.drawLine(QPointF(x0, y - 5), QPointF(x0, y + 5));
                 p.drawLine(QPointF(x1, y - 5), QPointF(x1, y + 5));
-                text(p, QPointF((x0 + x1) / 2, y + 16), label, c, 10, Qt::AlignHCenter);
+                platedText(p, QPointF((x0 + x1) / 2, y + 16), label, c, 10, Qt::AlignHCenter);
             };
             dim(std::min(base.x(), vx), std::max(base.x(), vx), y1, QString(" ") + QString(m_in.s > 0 ? "+" : "") + num(m_in.s, 2) + " cm", t.muted);
             dim(std::min(ix, vx), std::max(ix, vx), y2, QString(" ") + num(di, 4) + " cm", t.sage);
@@ -1499,7 +1520,7 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const QColor beam = spectralInk(m_display.wavelengthNm);
     const QColor returnBeam = mix(theme.canvas, beam, 0.55);
 
-    text(p, QPointF(a.left() + 12, a.top() + 16),
+    platedText(p, QPointF(a.left() + 12, a.top() + 16),
          m_display.wavelengthMode ? "MICHELSON · LASER WAVELENGTH" : "MICHELSON · INTERFEROMETER",
          theme.amber, 10, Qt::AlignLeft, true);
 
@@ -1534,17 +1555,17 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     if (!m_display.wavelengthMode && std::fabs(dUm) > 1e-5)
         p.drawLine(QPointF(m2HomeX, splitter.y() - 24), QPointF(m2HomeX, splitter.y() + 24));
 
-    text(p, QPointF(source.x(), source.y() - 18), "S · laser", theme.text, 9, Qt::AlignHCenter);
-    text(p, QPointF(splitter.x(), splitter.y() + 26), "BS · beam splitter", theme.text, 9, Qt::AlignHCenter);
-    text(p, QPointF(splitter.x() + 18, cpY + 14), "CP · compensator", theme.blue, 8);
-    text(p, QPointF(splitter.x() - 10, (splitter.y() + m1.y()) / 2), "M1 arm", theme.muted, 8, Qt::AlignRight);
-    text(p, QPointF((splitter.x() + m2.x()) / 2, splitter.y() - 12), "M2 arm", theme.muted, 8, Qt::AlignHCenter);
-    text(p, QPointF(m1.x() - 24, m1.y() + (m_display.wavelengthMode ? 18.0 : -11.0)),
+    platedText(p, QPointF(source.x(), source.y() - 18), "S · laser", theme.text, 9, Qt::AlignHCenter);
+    platedText(p, QPointF(splitter.x(), splitter.y() + 26), "BS · beam splitter", theme.text, 9, Qt::AlignHCenter);
+    platedText(p, QPointF(splitter.x() + 18, cpY + 14), "CP · compensator", theme.blue, 8);
+    platedText(p, QPointF(splitter.x() - 10, (splitter.y() + m1.y()) / 2), "M1 arm", theme.muted, 8, Qt::AlignRight);
+    platedText(p, QPointF((splitter.x() + m2.x()) / 2, splitter.y() - 12), "M2 arm", theme.muted, 8, Qt::AlignHCenter);
+    platedText(p, QPointF(m1.x() - 24, m1.y() + (m_display.wavelengthMode ? 18.0 : -11.0)),
          m_display.wavelengthMode ? "M1 · movable" : "M1 · fixed",
          m_display.wavelengthMode ? theme.amber : theme.muted, 9, Qt::AlignRight);
-    text(p, QPointF(m2.x() - 7, m2.y() - 27), m_display.wavelengthMode ? "M2 · fixed" : "M2 · movable",
+    platedText(p, QPointF(m2.x() - 7, m2.y() - 27), m_display.wavelengthMode ? "M2 · fixed" : "M2 · movable",
          m_display.wavelengthMode ? theme.muted : theme.amber, 9, Qt::AlignRight);
-    text(p, QPointF(detector.x(), detector.y() + 14), "Detector", theme.muted, 9, Qt::AlignHCenter);
+    platedText(p, QPointF(detector.x(), detector.y() + 14), "Detector", theme.muted, 9, Qt::AlignHCenter);
 
     if (m_display.wavelengthMode) {
         // Virtual images are shown in a separate, dimensioned inset so they do not imply
@@ -1641,7 +1662,7 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.setBrush(theme.canvas);
         p.drawEllipse(fieldRect);
     }
-    text(p, QPointF(fieldTopLeft.x() + imageSize / 2.0, fieldTopLeft.y() - 7), "FRINGE VIEW", theme.amber, 8, Qt::AlignHCenter);
+    platedText(p, QPointF(fieldTopLeft.x() + imageSize / 2.0, fieldTopLeft.y() - 7), "FRINGE VIEW", theme.amber, 8, Qt::AlignHCenter);
 
     // Detector response: the same sampled phase as a one-dimensional trace in the band between
     // the Detector label and the metrics row (drawn only when the canvas has room for it).
@@ -2503,9 +2524,9 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
 
     // ---- the labels of the design
-    text(p, QPointF(20, a.top() + 18), "THICK LENS · PRINCIPAL PLANES", t.amber, 10);
-    text(p, QPointF(a.right() - 20, a.top() + 18), QString::fromStdString(r.element).toUpper(), t.amber, 10, Qt::AlignRight);
-    text(p, QPointF(a.center().x(), a.top() + 34), "H₁ offset from V₁ · H₂ offset from V₂ · axial distances in cm", t.muted, 8, Qt::AlignHCenter);
+    platedText(p, QPointF(20, a.top() + 18), "THICK LENS · PRINCIPAL PLANES", t.amber, 10);
+    platedText(p, QPointF(a.right() - 20, a.top() + 18), QString::fromStdString(r.element).toUpper(), t.amber, 10, Qt::AlignRight);
+    platedText(p, QPointF(a.center().x(), a.top() + 52), "H₁ offset from V₁ · H₂ from V₂ · distances in cm", t.muted, 8, Qt::AlignHCenter);
     if (in.spectrum) {
         const TL::GlassCurve glassCurve = TL::glassFor(in.n);
         const auto focalAt = [&](double nm) {
@@ -2514,14 +2535,14 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             const TL::Result rs = TL::analyse(s);
             return rs.valid ? rs.focalLength : 0.0;
         };
-        text(p, QPointF(20, a.bottom() - 34), QString("f(486.1 nm) = ") + num(focalAt(486.1), 2) + QString(" cm · f(656.3 nm) = ") + num(focalAt(656.3), 2) + " cm", t.muted, 10);
-        text(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness, 2) + QString(" cm · D = ") + num(in.diameter, 2) + " cm", t.muted, 10);
+        platedText(p, QPointF(20, a.bottom() - 34), QString("f(486.1 nm) = ") + num(focalAt(486.1), 2) + QString(" cm · f(656.3 nm) = ") + num(focalAt(656.3), 2) + " cm", t.muted, 10);
+        platedText(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness, 2) + QString(" cm · D = ") + num(in.diameter, 2) + " cm", t.muted, 10);
     } else {
-        text(p, QPointF(20, a.bottom() - 34), QString("f = ") + num(r.focalLength, 2) + QString(" cm · BFL = ") + num(r.backFocal, 2) + " cm", t.muted, 10);
-        text(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness, 2) + QString(" cm · D = ") + num(in.diameter, 2) + QString(" cm · ") + QString::fromStdString(r.saClass), t.muted, 10);
+        platedText(p, QPointF(20, a.bottom() - 34), QString("f = ") + num(r.focalLength, 2) + QString(" cm · BFL = ") + num(r.backFocal, 2) + " cm", t.muted, 10);
+        platedText(p, QPointF(20, a.bottom() - 18), QString("t = ") + num(in.thickness, 2) + QString(" cm · D = ") + num(in.diameter, 2) + QString(" cm · ") + QString::fromStdString(r.saClass), t.muted, 10);
     }
     if (!in.spectrum && r.converging)
-        text(p, QPointF(a.right() - 20, a.bottom() - 34), QString("marginal (h = %1 cm) vs paraxial focus").arg(num(h, 2)), t.dim, 9, Qt::AlignRight);
+        platedText(p, QPointF(a.right() - 20, a.bottom() - 52), QString("marginal (h = %1 cm) vs paraxial focus").arg(num(h, 2)), t.dim, 9, Qt::AlignRight);
     p.restore();
 }
 

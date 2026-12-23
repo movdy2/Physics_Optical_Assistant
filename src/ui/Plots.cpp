@@ -205,7 +205,7 @@ void LineChart::paintEvent(QPaintEvent*) {
     const int lineHeight = std::max(12, static_cast<int>(std::ceil(fm.height())) + 2);
     const int xLineCount = std::max(1, static_cast<int>(xLabelLines.size()));
     const int lowerReserve = legendLineCount > 0
-        ? 54 + (xLineCount + legendLineCount - 2) * lineHeight
+        ? 66 + (xLineCount + legendLineCount - 2) * lineHeight
         : 42 + (xLineCount - 1) * lineHeight;
     bool hasTopVLineLabel = false;
     for (const ChartVLine& v : m_vlines) {
@@ -392,7 +392,7 @@ void LineChart::paintEvent(QPaintEvent*) {
     }
 
     // Legend items occupy their own wrapped rows below the x-axis title; every label stays visible.
-    double legendY = plot.bottom() + 30 + (xLineCount - 1) * lineHeight + 16;
+    double legendY = plot.bottom() + 30 + (xLineCount - 1) * lineHeight + 24;
     for (const LegendDrawItem& item : legendItems) {
         for (int line = 0; line < item.lines.size(); ++line) {
             if (item.marker && line == 0) {
