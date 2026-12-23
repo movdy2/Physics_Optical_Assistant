@@ -71,22 +71,12 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 ### Formula Solver
 - [ ] Standardize value/unit fields, placeholders, and inline validation; verify unit conversions.
 - [ ] Improve helper-text contrast, selected-formula state, and primary/secondary action hierarchy.
-- [ ] make a grpah that show the visuatlan data about the formal
-- [ ]   
+- [ ] Formula Solver graph: also sweep a known variable live (the equation-vs-unknown chart already shipped).
 
 ### Themes
 - [ ] Ensure switching themes updates the entire app; test all themes and semantic states.
-- [ ]  make font color not be yellow and make it match the whloe theme
-- [ ]   dont make a at all color flilter it  make it clear and change the object color like the lies on exp fonts else ...
-- [ ] on sloraized theme
-- [ ] make font color not be yellow and make it match the whloe theme 
-- dont make a at all color flilter it  make it clear and change the object color like the lies on exp fonts else ...
-- after doing this delte sloraized theme and take its plaet and replaced with nour elan
-- make the nosloraizedrd theme copy it and make it for nour eland and after it delte the nord
-- get anmtion for static lines on movable place on exp
-- remove the thikns  line on the  expment controls 
-make it show like the result screen small line around the   expment controls  andd all with same color 
-make the  expment controls  show same as result panel  remove this dark thiknes line around the panel
+- [ ] Decide whether the Nord themes stay now that Nour El Ain is in the catalog (Solarized was retired instead of recolored).
+- [ ] Experiment canvases: glide movable parts to their new values on change (travelling pulses while running already shipped).
 
 
 z<img width="1920" height="1080" alt="Screenshot_20261223_151549" src="https://github.com/user-attachments/assets/1b5fb7c8-014e-46e4-9954-c7ebda4bf401" />
