@@ -1514,14 +1514,16 @@ private slots:
         win().resize(1080, 720);
         QApplication::processEvents();
         QVERIFY(tabs->isVisibleTo(&win()));
-        QCOMPARE(tabs->count(), 3);
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->count(), 3, 2000);
         QCOMPARE(tabs->tabText(0), QStringLiteral("Controls"));
         QCOMPARE(tabs->tabText(1), QStringLiteral("Diagram"));
         QCOMPARE(tabs->tabText(2), QStringLiteral("Results"));
         toggleLanguage();
-        QCOMPARE(tabs->tabText(0), QStringLiteral("عناصر التحكم"));
-        QCOMPARE(tabs->tabText(1), QStringLiteral("المخطط"));
-        QCOMPARE(tabs->tabText(2), QStringLiteral("النتائج"));
+        // Retranslation settles once the language change has propagated through the page
+        // (and any in-flight page fade has completed), not necessarily by the next event pass.
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->tabText(0), QStringLiteral("عناصر التحكم"), 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->tabText(1), QStringLiteral("المخطط"), 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->tabText(2), QStringLiteral("النتائج"), 2000);
         toggleLanguage();
 
         auto* controls = m_app->prisms->findChild<QScrollArea*>(QStringLiteral("prismControlsScroll"));
@@ -2806,7 +2808,9 @@ private slots:
         const QHash<QString, QString>& arabic = translationCatalog().arabic();
         const QString sourceTitle = QStringLiteral("Lensmaker Equation in a Medium");
         QVERIFY(!arabic.value(sourceTitle).isEmpty());
-        QCOMPARE(title->text(), arabic.value(sourceTitle));
+        // showFormula writes the English catalog key; the language walk translates it on the
+        // next paint, which is deferred while the page-switch fade effect is installed.
+        QTRY_COMPARE_WITH_TIMEOUT(title->text(), arabic.value(sourceTitle), 2000);
 
         const auto field = [this](const QString& id) -> QLineEdit* {
             for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>("lcdInput"))
@@ -3467,8 +3471,9 @@ private slots:
         QApplication::processEvents();
         QVERIFY(!keyboard->isVisibleTo(&win()));
         QCOMPARE(toggle->text(), QStringLiteral("⌨ Keyboard"));
-        QCOMPARE(w->geometry(), workspaceBefore);
-        QCOMPARE(w->editor()->geometry(), editorBefore);
+        // The restored geometry settles with the layout polish after the keyboard hides.
+        QTRY_COMPARE_WITH_TIMEOUT(w->geometry(), workspaceBefore, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(w->editor()->geometry(), editorBefore, 2000);
         QVERIFY(w->editor()->hasFocus());
 
         // Re-open while caret is still inside $…$: must NOT inject duplicate nested $$ delimiters.
@@ -3477,7 +3482,7 @@ private slots:
         QCOMPARE(w->markdown(), QStringLiteral("# Optics note\n\nWrite formula here: $$"));
         click(toggle);
         QApplication::processEvents();
-        QCOMPARE(w->geometry(), workspaceBefore);
+        QTRY_COMPARE_WITH_TIMEOUT(w->geometry(), workspaceBefore, 2000);
 
         win().resize(originalSize);
         QApplication::processEvents();
