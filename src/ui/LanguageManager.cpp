@@ -525,7 +525,7 @@ QString expandMoreOrdersMark(const QString& source, bool arabic) {
     while ((match = mark.match(expanded, offset)).hasMatch()) {
         const QString count = match.captured(1);
         const int n = count.toInt();
-        const QString tail = n == 2 ? QStringLiteral("رتتبان أخريتان")
+        const QString tail = n == 2 ? QStringLiteral("رتبتان أخريتان")
                              : (n >= 3 && n <= 10 ? QStringLiteral("رتب أخرى")
                                                  : QStringLiteral("رتبة أخرى"));
         const qsizetype start = match.capturedStart();

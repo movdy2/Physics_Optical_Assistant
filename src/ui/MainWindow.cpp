@@ -19,6 +19,7 @@
 #include <QCloseEvent>
 #include <QActionGroup>
 #include <QEasingCurve>
+#include <QFontMetricsF>
 #include <QGraphicsOpacityEffect>
 #include <QMenu>
 #include <QMessageBox>
