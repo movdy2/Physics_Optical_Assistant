@@ -951,18 +951,24 @@ private slots:
         QVERIFY(win().windowOpacity() < 1.0);
         QTRY_VERIFY_WITH_TIMEOUT(qAbs(win().windowOpacity() - 1.0) < 1e-9, 2000);
 
+        // Page switches and theme changes fade a cover over the whole window: it is present
+        // synchronously after the switch, spans the entire screen, ignores input, and is
+        // removed once the fade settles.
+        const auto overlay = [this] {
+            return win().findChild<QWidget*>(QStringLiteral("screenTransitionOverlay"));
+        };
         goTo(m_app->refraction);
-        QTRY_VERIFY_WITH_TIMEOUT(m_app->refraction->graphicsEffect() == nullptr, 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(overlay() == nullptr, 2000);
         win().setCurrentPage(idx(m_app->lenses));
-        QVERIFY(m_app->lenses->graphicsEffect() != nullptr);
-        QTRY_VERIFY_WITH_TIMEOUT(m_app->lenses->graphicsEffect() == nullptr, 2000);
+        QVERIFY(overlay() != nullptr);
+        QCOMPARE(overlay()->geometry(), QRect(QPoint(0, 0), win().size()));
+        QVERIFY(overlay()->testAttribute(Qt::WA_TransparentForMouseEvents));
+        QTRY_VERIFY_WITH_TIMEOUT(overlay() == nullptr, 2000);
         QCOMPARE(win().currentPage(), idx(m_app->lenses));
 
-        auto* stack = win().findChild<QStackedWidget*>(QStringLiteral("pageStack"));
-        QVERIFY(stack && stack->graphicsEffect() == nullptr);
         ThemeManager::instance().apply(*qApp, QStringLiteral("nord-light"));
-        QVERIFY(stack->graphicsEffect() != nullptr);
-        QTRY_VERIFY_WITH_TIMEOUT(stack->graphicsEffect() == nullptr, 2000);
+        QVERIFY(overlay() != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(overlay() == nullptr, 2000);
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
     }
 
