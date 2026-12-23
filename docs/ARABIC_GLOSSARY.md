@@ -85,6 +85,7 @@ leading و ب ك ل ف, so a banned form is caught in every spelling (`المو�
 | Prism | المنشور | موشور، موشورات | Plural المنشورات. |
 | Focal length | البعد البؤري | | |
 | Focal point | البؤرة | | |
+| Virtual image | صورة وهمية | صورة افتراضية، صورة خيالية | Also virtual space is حيز وهمي. |
 | Focal plane | المستوى البؤري | | |
 | Principal plane | المستوى الرئيسي | | Dual المستويان الرئيسيان. |
 | Object | الجسم | | |
