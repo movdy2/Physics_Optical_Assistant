@@ -1,5 +1,7 @@
 #include "EquationSolver.h"
 
+#include "RoundingError.h"
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -19,12 +21,6 @@ struct Residual {
     double second = kNaN;
     double roundoff = kNaN;
 };
-
-double roundingError(double value) {
-    if (!std::isfinite(value)) return std::numeric_limits<double>::infinity();
-    return 0.5 * (std::numeric_limits<double>::epsilon() * std::fabs(value) +
-                  std::numeric_limits<double>::denorm_min());
-}
 
 double ulp(double value) {
     if (value == 0.0) return std::numeric_limits<double>::denorm_min();
