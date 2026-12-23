@@ -78,6 +78,7 @@ Wave Interference	stateVersion	int
 # owned by PolarizationPage
 Polarization (Malus & Brewster)	I	double
 Polarization (Malus & Brewster)	control/combo/Incident beam	int
+Polarization (Malus & Brewster)	control/combo/Wave plate	int
 Polarization (Malus & Brewster)	control/mode/Mode	int
 Polarization (Malus & Brewster)	n1	double
 Polarization (Malus & Brewster)	n2	double
@@ -88,6 +89,7 @@ Polarization (Malus & Brewster)	stateVersion	int
 Polarization (Malus & Brewster)	theta	double
 Polarization (Malus & Brewster)	theta2Pol	double
 Polarization (Malus & Brewster)	thetaIPol	double
+Polarization (Malus & Brewster)	thetaPPol	double
 # owned by SingleSlitPage
 Single-Slit Diffraction	L	double
 Single-Slit Diffraction	a	double
