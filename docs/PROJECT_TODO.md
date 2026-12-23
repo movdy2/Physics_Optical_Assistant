@@ -70,7 +70,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 
 ### Formula Solver
 - [ ] Standardize value/unit fields, placeholders, and inline validation; verify unit conversions.
-- [ ] Add formula descriptions/categories, define symbols such as `ΔOPD`, and align equation symbols with field labels.
 - [ ] Improve helper-text contrast, selected-formula state, and primary/secondary action hierarchy.
 
 ### Themes
