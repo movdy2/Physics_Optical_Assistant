@@ -40,7 +40,6 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Test supported lens types and parameter changes; compare against hand-calculated examples.
 
 #### Diffraction Grating
-- [ ] Verify line-density-to-spacing conversion, angular separation, allowed-order count, incidence convention, and consistency between table, diagram, graph, and results.
 - [ ] Group and clarify right-panel controls and units/ranges.
 - [ ] Improve ray fan/angle/order labels and angular-screen distinction; keep graph readable as order count changes.
 
