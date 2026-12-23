@@ -24,6 +24,7 @@ inline constexpr char sigmaScreenDistance[] = "sigmaL";
 inline constexpr char relativeAngle[] = "theta";
 inline constexpr char polarMiddleAngle[] = "theta2Pol";
 inline constexpr char polarIncidenceAngle[] = "thetaIPol";
+inline constexpr char polarPlateAxis[] = "thetaPPol";
 inline constexpr char focalLength[] = "f";
 inline constexpr char objectDistance[] = "s";
 inline constexpr char objectHeight[] = "h";
