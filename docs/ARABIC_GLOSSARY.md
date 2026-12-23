@@ -41,6 +41,7 @@ leading و ب ك ل ف, so a banned form is caught in every spelling (`المو�
 | Wavefront | جبهات الموجة | | |
 | Wavelet | المويجات | | |
 | Coherent | مترابطة | | Agrees with the noun: ضوء مترابط، موجة مترابطة. |
+| Coherence | الترابط | التماسك | The noun of Coherent above: coherence length is طول الترابط. |
 | Monochromatic | أحادي اللون | | |
 | Interference | التداخل | | |
 | Constructive interference | التداخل البنّاء | | |
