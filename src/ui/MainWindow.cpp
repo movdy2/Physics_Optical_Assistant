@@ -966,14 +966,13 @@ void MainWindow::finishPageAnimation() {
     }
     if (m_animatingPage) {
         if (!m_pageTargetGeometry.isNull()) m_animatingPage->setGeometry(m_pageTargetGeometry);
+        // The effect is parented to the page: setGraphicsEffect(nullptr) already deletes
+        // it, so the cached pointer is dropped without a second delete (which double-frees).
         m_animatingPage->setGraphicsEffect(nullptr);
         m_animatingPage = nullptr;
     }
     m_pageTargetGeometry = QRect();
-    if (m_pageEffect) {
-        delete m_pageEffect;
-        m_pageEffect = nullptr;
-    }
+    m_pageEffect = nullptr;
 }
 
 void MainWindow::animateThemeChange() {
@@ -998,11 +997,8 @@ void MainWindow::finishThemeAnimation() {
         m_themeFade->deleteLater();
         m_themeFade = nullptr;
     }
-    if (m_stack) m_stack->setGraphicsEffect(nullptr);
-    if (m_themeEffect) {
-        delete m_themeEffect;
-        m_themeEffect = nullptr;
-    }
+    if (m_stack) m_stack->setGraphicsEffect(nullptr);   // removes (and deletes) the effect
+    m_themeEffect = nullptr;
 }
 
 void MainWindow::refreshIcons() {
