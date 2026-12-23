@@ -419,10 +419,8 @@ int main(int argc, char** argv) {
                 check(contrastRatio(loaded.primaryText, surface) >= 4.5,
                       QString("%1: primary accent ink on its page, control and tinted surfaces reaches 4.5:1 (got %2)")
                           .arg(palette.id).arg(contrastRatio(loaded.primaryText, surface), 0, 'f', 2));
-            const bool isSolarized = palette.id == QLatin1String("solarized-dark") ||
-                                     palette.id == QLatin1String("solarized-light");
-            check(isSolarized ? loaded.text != colour("text") : loaded.text == colour("text"),
-                  QString("%1: only Solarized body text is adjusted").arg(palette.id));
+            check(loaded.text == colour("text"),
+                  QString("%1: body text matches catalog ink directly (already meets 4.5:1)").arg(palette.id));
             for (const char* surfaceKey : {"bg", "card", "input"}) {
                 const QColor surface = colour(surfaceKey);
                 check(surface.isValid(), QString("%1: surface %2 is a valid colour").arg(palette.id, QString::fromLatin1(surfaceKey)));
