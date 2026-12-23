@@ -43,19 +43,6 @@ QFont monoFont(int px, bool bold = false) {
     return f;
 }
 
-/// Diagrams and charts draw on `canvas`, not on a page or a card, so a palette whose `muted`, `dim`, `amber`
-/// or `sage` falls short of the WCAG floor there gets the adjusted variant instead. Only the four colours
-/// with a derived counterpart are touched; every other line and fill keeps exactly what the palette author
-/// chose, and no palette's stored values are modified.
-QColor onCanvas(const QColor& c) {
-    const Theme& t = th();
-    if (c == t.muted) return t.canvasText;
-    if (c == t.dim) return t.canvasTick;
-    if (c == t.amber) return t.canvasAmber;
-    if (c == t.sage) return t.canvasSage;
-    return c;
-}
-
 /// Text anchored at `pos`: Qt::AlignLeft / AlignRight / AlignHCenter, vertically centred.
 /// A caller that assembled the string from parts it translated itself passes translated = true,
 /// so that the joined text is not looked up a second time.
@@ -68,7 +55,7 @@ void text(QPainter& p, QPointF pos, const QString& s, const QColor& c, int px = 
     double x = pos.x();
     if (a & Qt::AlignRight) x -= w; else if (a & Qt::AlignHCenter) x -= w / 2;
     p.setFont(f);
-    p.setPen(onCanvas(c));
+    p.setPen(c);
     p.drawText(QPointF(x, pos.y() + fm.ascent() / 2 - 1), display);
 }
 
@@ -82,7 +69,7 @@ void mathText(QPainter& p, QPointF pos, const QString& value, const QColor& colo
     if (align & Qt::AlignRight) x -= width;
     else if (align & Qt::AlignHCenter) x -= width / 2.0;
     p.setFont(f);
-    p.setPen(onCanvas(color));
+    p.setPen(color);
     const QRectF bounds(x, pos.y() - fm.height() / 2.0, width + 2.0, fm.height() + 2.0);
     p.drawText(bounds, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextForceLeftToRight, value);
 }
@@ -124,7 +111,7 @@ void travelPulses(QPainter& p, QPointF a, QPointF b, const QColor& c) {
 /// Stroke of a part the experimenter can move (a mirror face, an object arrow, a slit
 /// screen, a polarizer axis): a plain round-capped line like the canvases already drew,
 /// plus the travelling pulses while a simulation runs, so the part reads as live rather
-/// than fixture. No arrow head, and no onCanvas() remap: the static stroke stays exactly
+/// than fixture. No arrow head and no colour remap: the static stroke stays exactly
 /// what the canvas drew before, pixel for pixel.
 void partLine(QPainter& p, QPointF a, QPointF b, const QColor& c, double w = 1.6) {
     p.setPen(QPen(c, w, Qt::SolidLine, Qt::RoundCap));
@@ -137,10 +124,10 @@ void partLine(QPainter& p, QPointF a, QPointF b, const QColor& c, double w = 1.6
 /// GridCanvas::paintEvent) solid rays also carry three light pulses travelling from a
 /// to b, so every ray diagram moves the same way without each canvas opting in.
 void ray(QPainter& p, QPointF a, QPointF b, const QColor& c, double w = 1.6, double arrowAt = 0.5, Qt::PenStyle style = Qt::SolidLine) {
-    p.setPen(QPen(onCanvas(c), w, style, Qt::RoundCap));
+    p.setPen(QPen(c, w, style, Qt::RoundCap));
     p.drawLine(a, b);
-    if (arrowAt >= 0 && style == Qt::SolidLine) head(p, a + (b - a) * arrowAt + unit(b - a) * 4, b - a, onCanvas(c), 7);
-    if (style == Qt::SolidLine) travelPulses(p, a, b, onCanvas(c));
+    if (arrowAt >= 0 && style == Qt::SolidLine) head(p, a + (b - a) * arrowAt + unit(b - a) * 4, b - a, c, 7);
+    if (style == Qt::SolidLine) travelPulses(p, a, b, c);
 }
 
 double angleOf(QPointF d) { return std::atan2(-d.y(), d.x()) / kDeg; }
@@ -241,7 +228,7 @@ void adaptiveLegend(QPainter& p, const QRectF& bounds, const QList<CanvasLegendI
         const double y = firstY + rowIndex * rowHeight;
         for (const int index : row.indexes) {
             const CanvasLegendItem& item = items[index];
-            p.setPen(QPen(onCanvas(item.color), 1.8, item.dashed ? Qt::DotLine : Qt::SolidLine, Qt::RoundCap));
+            p.setPen(QPen(item.color, 1.8, item.dashed ? Qt::DotLine : Qt::SolidLine, Qt::RoundCap));
             p.drawLine(QPointF(x, y), QPointF(x + sampleWidth, y));
             text(p, QPointF(x + sampleWidth + labelGap, y), item.label, th().muted, fontPx);
             x += widths[index] + itemGap;
@@ -488,17 +475,17 @@ void TirCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     boundedText(p, a, QPointF(18, O.y() + 24),
                 QString::fromStdString(m_in.name2) + QString(" ") + num(m_in.n2), t.muted, 10);
 
-    p.setPen(QPen(onCanvas(t.dim), 1, Qt::DashLine));                               // normal
+    p.setPen(QPen(t.dim, 1, Qt::DashLine));                               // normal
     p.drawLine(QPointF(O.x(), a.top() + 28), QPointF(O.x(), a.bottom() - 40));
     boundedText(p, a, QPointF(O.x() + 12, a.top() + 46), "Normal", t.dim, 10);
-    p.setPen(QPen(onCanvas(t.sage), 1.6));                                          // interface
+    p.setPen(QPen(t.sage, 1.6));                                          // interface
     p.drawLine(QPointF(20, O.y()), QPointF(a.right() - 20, O.y()));
     boundedText(p, a, QPointF(a.right() - 24, O.y() + 14), "Interface", t.sage, 10, Qt::AlignRight);
 
     const QPointF inc(-std::sin(t1), -std::cos(t1)), refl(std::sin(t1), -std::cos(t1));
     ray(p, O + inc * L, O, t.amber, 2.0);
     const QPointF dragHandle = O + inc * (L * 0.64);
-    p.setPen(QPen(onCanvas(t.amber), 1.3));
+    p.setPen(QPen(t.amber, 1.3));
     p.setBrush(t.canvas);
     p.drawEllipse(dragHandle, 4.0, 4.0);
     ray(p, O, O + refl * L, t.text, 1.8);
@@ -515,7 +502,7 @@ void TirCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         // The note occupies a dedicated footer row: it wraps inside the canvas and stays clear of
         // both the critical-angle comparison and the responsive, potentially two-row legend.
         p.setFont(monoFont(10));
-        p.setPen(onCanvas(t.text));
+        p.setPen(t.text);
         const QRectF message(a.left() + 14, a.bottom() - 88, std::max(1.0, a.width() - 28), 24);
         p.drawText(message, Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextWordWrap,
                    LanguageManager::instance().text("No propagating transmitted ray"));
