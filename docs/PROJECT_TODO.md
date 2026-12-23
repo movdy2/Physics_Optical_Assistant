@@ -1,4 +1,4 @@
-# PHY104 Optical Assistant — Project To-Do
+<img width="1920" height="1080" alt="Screenshot_20261223_171414" src="https://github.com/user-attachments/assets/db0af6ef-cad5-41c2-9382-9d6651c86dba" /># PHY104 Optical Assistant — Project To-Do
 
 A practical roadmap of **open work only**. Remove items when completed; Git history and `LESSONS.md` preserve the record of resolved work. Section numbers are stable; gaps indicate closed sections. Start with §12 for concrete repository-review findings, then work through the broader quality and release sections.
 
@@ -71,9 +71,66 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 ### Formula Solver
 - [ ] Standardize value/unit fields, placeholders, and inline validation; verify unit conversions.
 - [ ] Improve helper-text contrast, selected-formula state, and primary/secondary action hierarchy.
+- [ ] make a grpah that show the visuatlan data about the formal
+- [ ]   
 
 ### Themes
 - [ ] Ensure switching themes updates the entire app; test all themes and semantic states.
+- [ ]  make font color not be yellow and make it match the whloe theme
+- [ ]   dont make a at all color flilter it  make it clear and change the object color like the lies on exp fonts else ...
+- [ ] on sloraized theme
+- [ ] make font color not be yellow and make it match the whloe theme 
+- dont make a at all color flilter it  make it clear and change the object color like the lies on exp fonts else ...
+- after doing this delte sloraized theme and take its plaet and replaced with nour elan
+- make the nosloraizedrd theme copy it and make it for nour eland and after it delte the nord
+- get anmtion for static lines on movable place on exp
+- remove the thikns  line on the  expment controls 
+make it show like the result screen small line around the   expment controls  andd all with same color 
+make the  expment controls  show same as result panel  remove this dark thiknes line around the panel
+
+
+z<img width="1920" height="1080" alt="Screenshot_20261223_151549" src="https://github.com/user-attachments/assets/1b5fb7c8-014e-46e4-9954-c7ebda4bf401" />
+
+<img width="1920" height="1080" alt="Screenshot_20261223_170407" src="https://github.com/user-attachments/assets/e56cb6d5-0437-4e61-97fd-49b718b11cb1" />
+<img width="340" height="846" alt="Screenshot_20261223_150301" src="https://github.com/user-attachments/assets/95061a82-2cad-48f5-8c61-d33e0764af0f" />
+
+
+<img width="1920" height="1080" alt="Screenshot_20261223_152053" src="https://github.com/user-attachments/assets/c7a77d08-8dc9-44dd-a716-ef51953d2995" />
+<img width="1920" height="1080" alt="Screenshot_20261223_163420" src="https://github.com/user-attachments/assets/8188bc21-6ff7-42f5-afd8-285083bc0da4" /><img width="1920" height="1080" alt="Screenshot_20261223_151549" src="https://github.com/user-attachments/assets/4737a984-6e12-4015-b49d-b176fc5e1ea7" />
+
+
+<img width="1920" height="1080" alt="Screenshot_20261222_025606" src="https://github.com/user-attachments/assets/a2f5d2b3-d9a2-4e65-8add-c88ae9fb1c25" />
+<img width="1920" height="1080" alt="Screenshot_20261222_025639" src="https://github.com/user-attachments/assets/844405a3-56e9-4d0c-bd3c-47e75031f780" />
+<img width="1920" height="1080" alt="Screenshot_20261222_031150" src="https://github.com/user-attachments/assets/7c06b66a-483d-4eb7-bee6-875f1043456a" />
+<img width="1920" height="1080" alt="Screenshot_20261222_061026" src="https://github.com/user-attachments/assets/cb8ba388-4fe6-4453-abff-9b3d86ce69e7" />
+<img width="1920" height="1080" alt="Screenshot_20261222_061038" src="https://github.com/user-attachments/assets/63f6b700-5555-4db3-9896-0f6cb4a47e07" />
+<img width="1920" height="1080" alt="Screenshot_20261222_061042" src="https://github.com/user-attachments/assets/36c94b59-0893-48f1-a6ae-1fd0fa299a0f" />
+<img width="1920" height="1080" alt="Screenshot_20261222_061055" src="https://github.com/user-attachments/assets/275259db-d54f-48c0-bfa9-6531c00c68ff" />
+<img width="1920" height="1080" alt="Screenshot_20261222_061100" src="https://github.com/user-attachments/assets/8bd4356f-f1b2-468a-b5a4-d17cbcd759b5" />
+<img width="1920" height="1080" alt="Screenshot_20261222_061146" src="https://github.com/user-attachments/assets/bbb53435-2979-4cf4-9965-65bd6f3a74fb" />
+<img width="1920" height="1080" alt="Screenshot_20261222_144902" src="https://github.com/user-attachments/assets/f37f62bf-eb87-465b-b73b-45cabfccff8e" />
+<img width="1920" height="1080" alt="Screenshot_20261222_151153" src="https://github.com/user-attachments/assets/9a1d65d8-5a13-4ecc-939c-29b5e43f930a" />
+<img width="1920" height="1080" alt="Screenshot_20261222_151242" src="https://github.com/user-attachments/assets/8d658f94-d2af-4c9b-bf93-5be2c5377bba" />
+<img width="1920" height="1080" alt="Screenshot_20261222_234439" src="https://github.com/user-attachments/assets/bdf9c00b-3ce8-4f6c-8e81-f596f50d6149" />
+<img width="1920" height="1080" alt="Screenshot_20261222_234457" src="https://github.com/user-attachments/assets/b6cabc05-5cbc-4918-b361-c62300e59137" />
+<img width="1920" height="1080" alt="Screenshot_20261223_021441" src="https://github.com/user-attachments/assets/211bb1cd-c4aa-4cb2-a888-4be26ac580c8" />
+<img width="1920" height="1080" alt="Screenshot_20261223_021450" src="https://github.com/user-attachments/assets/0cfb0c42-c8d7-407e-83f8-a2d9e4134661" />
+<img width="1920" height="1080" alt="Screenshot_20261223_021852" src="https://github.com/user-attachments/assets/7f728d2c-9f1e-4132-818d-52c3c40531d9" />
+<img width="1920" height="1080" alt="Screenshot_20261223_021906" src="https://github.com/user-attachments/assets/28b7810a-4bf9-4857-9c8a-fa7c7290db5f" />
+<img width="1920" height="1080" alt="Screenshot_20261223_050614" src="https://github.com/user-attachments/assets/09f7a342-b04c-47d6-a905-4a3ea8a9669e" />
+<img width="1920" height="1080" alt="Screenshot_20261223_051402" src="https://github.com/user-attachments/assets/bd872d7f-4bc7-4a8e-8f51-ccb32497569e" />
+<img width="1920" height="1080" alt="Screenshot_20261223_051402-1" src="https://github.com/user-attachments/assets/253d6dc0-034e-4de1-af8c-af43e56bff7b" />
+<img width="1920" height="1080" alt="Screenshot_20261223_051413" src="https://github.com/user-attachments/assets/42e77ba1-eab2-46f7-bd97-c22611961523" />
+<img width="1920" height="1080" alt="Screenshot_20261223_055527" src="https://github.com/user-attachments/assets/567de024-098d-457e-92f9-663e4448756b" />
+<img width="356" height="868" alt="Screenshot_20261223_145154" src="https://github.com/user-attachments/assets/9fc00631-721f-4e0c-80f8-a789afdd43a4" />
+<img width="340" height="846" alt="Screenshot_20261223_150301" src="https://github.com/user-attachments/assets/86b6d65d-14c0-4ccb-a9b7-17596be2b383" />
+<img width="1920" height="1080" alt="Screenshot_20261223_151246" src="https://github.com/user-attachments/assets/d3438140-bd90-491c-8c04-64c1ae59b428" />
+
+
+- 
+- 
+<img width="1920" height="1080" alt="Screenshot_20261223_163947" src="https://github.com/user-attachments/assets/98747643-5225-4eaf-891a-641926f6de78" />
+<img width="1920" height="1080" alt="Screenshot_20261223_170400" src="https://github.com/user-attachments/assets/fce51b1f-5c97-4f6a-a230-371b78d4d7b1" />
 
 ## 7. Architecture and design
 
