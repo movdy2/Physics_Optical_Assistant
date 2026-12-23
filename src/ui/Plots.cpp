@@ -126,7 +126,9 @@ void GridCanvas::paintEvent(QPaintEvent*) {
     const QRectF area(rect());
     p.save();
     p.setClipRect(area, Qt::IntersectClip);
+    canvasAnimationPhase() = m_animationPhase;   // shared paint helpers read the moving phase from here
     paintDiagram(p, area);
+    canvasAnimationPhase() = 0.0;
     p.restore();
 }
 
