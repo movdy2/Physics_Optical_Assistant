@@ -4543,14 +4543,22 @@ private slots:
             QVERIFY2(!chart || chart->backgroundGrid(), qPrintable(QStringLiteral("%1 chart is missing its background grid").arg(name)));
 
             auto* calculate = findControl(page, "calculate");
+            auto* stop = findControl(page, "stopSimulation");
             auto* send = page->findChild<QPushButton*>("sendToNotes");
-            QVERIFY(calculate && send && send->isVisibleTo(&win()));
-            QVERIFY2(calculate->geometry().top() == send->geometry().top(),
-                     qPrintable(QStringLiteral("%1 action row geometry: calculate y=%2, notes y=%3")
-                                    .arg(name).arg(calculate->geometry().top()).arg(send->geometry().top())));
-
             auto* reset = findControl(page, "resetParameters");
-            QVERIFY(reset);
+            QVERIFY(calculate && stop && send && reset && send->isVisibleTo(&win()));
+            // The footer pairs the simulation controls on the primary row (Calculate · Stop) and
+            // the secondary actions on the row below (Reset parameters · Send to Notes), identically
+            // on every experiment page.
+            QVERIFY2(calculate->geometry().top() == stop->geometry().top(),
+                     qPrintable(QStringLiteral("%1 primary action row geometry: calculate y=%2, stop y=%3")
+                                    .arg(name).arg(calculate->geometry().top()).arg(stop->geometry().top())));
+            QVERIFY2(reset->geometry().top() == send->geometry().top(),
+                     qPrintable(QStringLiteral("%1 secondary action row geometry: reset y=%2, notes y=%3")
+                                    .arg(name).arg(reset->geometry().top()).arg(send->geometry().top())));
+            QVERIFY2(send->geometry().top() > calculate->geometry().top(),
+                     qPrintable(QStringLiteral("%1 action rows out of order: calculate y=%2, notes y=%3")
+                                    .arg(name).arg(calculate->geometry().top()).arg(send->geometry().top())));
             click(reset);
             const int before = context.log.savedCalculations();
             click(calculate);
