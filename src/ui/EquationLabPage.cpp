@@ -234,7 +234,8 @@ void setTranslatedPanelMeta(Panel* panel, const QString& source) {
 
 } // namespace
 
-EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages, QWidget* parent)
+EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
+                                 std::vector<Chapter> chapters, std::vector<Formula> formulas, QWidget* parent)
     : BasePage("Equation Lab", "LATEX WORKSPACE / Edit, preview & evaluate an optics equation", ctx, parent) {
     useSaveExportHeader();
     auto* equationLabFormHost = new QWidget(this);
@@ -253,32 +254,59 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     m_sourcePanel->body()->addWidget(sourcePanelContent, 1);
     form.sourcePanelLayout->addWidget(m_sourcePanel, 1);   // without this the panel (and its editor) never reaches the page tree
 
-    auto* templates = sourceForm.insertTemplateButton;
-    templates->setObjectName("fmt");
-    auto* menu = new QMenu(templates);
-    struct T { const char* name; const char* latex; };
-    for (const T& t : {T{"Snell's law", "n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2"}, T{"Critical angle", "\\sin\\theta_c = \\frac{n_2}{n_1}"},
-                       T{"Thin lens", "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"}, T{"Newton's rings", "r_m = \\sqrt{\\frac{m\\lambda R}{n}}"},
-                       T{"Double slit", "\\Delta y = \\frac{\\lambda L}{d}"}, T{"Single slit", "a \\sin\\theta = m\\lambda"},
-                       T{"Grating", "d \\sin\\theta_m = m\\lambda"}, T{"Malus' law", "I = I_0 \\cos^2\\theta"}}) {
-        QAction* a = menu->addAction(t.name);
-        connect(a, &QAction::triggered, this, [this, latex = QString(t.latex)] {
-            if (m_source->toPlainText().trimmed().isEmpty()) {
-                m_source->setPlainText(latex);
-                QTextCursor cursor = m_source->textCursor();
-                cursor.movePosition(QTextCursor::End);
-                m_source->setTextCursor(cursor);
-            } else {
-                QTextCursor cursor = m_source->textCursor();
-                cursor.movePosition(QTextCursor::End);
-                cursor.insertBlock();
-                cursor.insertText(latex);
-                m_source->setTextCursor(cursor);
-            }
-            m_source->setFocus(Qt::OtherFocusReason);
+    // The same Formulas button and the same formula data as the Notes toolbar,
+    // replacing the old Insert template menu: quick optics formulas first, then
+    // every shipped course formula grouped by chapter from the content database.
+    // Unlike Notes, Equation Lab source lines are bare LaTeX, so formulas are
+    // inserted without the surrounding $...$ math markers.
+    auto* formulasButton = sourceForm.equationFormulasButton;
+    formulasButton->setText(QStringLiteral("Formulas"));
+    formulasButton->setToolTip(QStringLiteral("Insert a standard optics formula"));
+    formulasButton->setAccessibleName(QStringLiteral("Formulas"));
+    formulasButton->setProperty("accessibleNameSourceKey", QStringLiteral("Formulas"));
+    formulasButton->setFocusPolicy(Qt::StrongFocus);
+    formulasButton->setCursor(Qt::PointingHandCursor);
+    formulasButton->setMinimumWidth(30);
+    formulasButton->setMinimumHeight(ThemeManager::scaled(30));
+    formulasButton->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
+    formulasButton->setPopupMode(QToolButton::InstantPopup);
+    auto* menu = new QMenu(formulasButton);
+    struct F { const char* name; const char* latex; };
+    const F quickFormulas[] = {
+        {"Snell's law", "n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2"},
+        {"Critical angle", "\\sin\\theta_c = \\frac{n_2}{n_1}"},
+        {"Thin lens", "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"},
+        {"Lens / mirror equation", "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"},
+        {"Magnification", "m = -\\frac{d_i}{d_o}"},
+        {"Prism deviation", "\\delta = i_1 + i_2 - A"},
+        {"Double slit", "\\Delta y = \\frac{\\lambda L}{d}"},
+        {"Single slit", "a \\sin\\theta = m\\lambda"},
+        {"Grating", "d \\sin\\theta_m = m\\lambda"},
+        {"Newton's rings", "r_m = \\sqrt{\\frac{m\\lambda R}{n}}"},
+        {"Malus' law", "I = I_0 \\cos^2\\theta"},
+        {"Brewster's angle", "\\tan\\theta_p = \\frac{n_2}{n_1}"}};
+    for (const F& formula : quickFormulas) {
+        QAction* action = menu->addAction(formula.name);
+        connect(action, &QAction::triggered, this, [this, latex = QString(formula.latex)] {
+            insertFormulaLine(latex);
         });
     }
-    templates->setMenu(menu);
+    for (const Chapter& chapter : chapters) {
+        std::vector<const Formula*> matching;
+        for (const Formula& formula : formulas) {
+            if (formula.chapter == chapter.id && !formula.latex.empty()) matching.push_back(&formula);
+        }
+        if (matching.empty()) continue;
+        auto* chapterMenu = new QMenu(QString::fromStdString(chapter.title), menu);
+        for (const Formula* formula : matching) {
+            QAction* action = chapterMenu->addAction(QString::fromStdString(formula->name));
+            connect(action, &QAction::triggered, this, [this, latex = QString::fromStdString(formula->latex)] {
+                insertFormulaLine(latex);
+            });
+        }
+        menu->addMenu(chapterMenu);
+    }
+    formulasButton->setMenu(menu);
     m_keyboardToggle = sourceForm.equationKeyboardToggle;
     m_keyboardToggle->setObjectName("fmtAccent");
     m_keyboardToggle->setCheckable(true);
@@ -428,6 +456,22 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     m_position->setAccessibleName(m_position->text());
     refreshSourceDecorations();
     evaluate();
+}
+
+void EquationLabPage::insertFormulaLine(const QString& latex) {
+    if (m_source->toPlainText().trimmed().isEmpty()) {
+        m_source->setPlainText(latex);
+        QTextCursor cursor = m_source->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        m_source->setTextCursor(cursor);
+    } else {
+        QTextCursor cursor = m_source->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        cursor.insertBlock();
+        cursor.insertText(latex);
+        m_source->setTextCursor(cursor);
+    }
+    m_source->setFocus(Qt::OtherFocusReason);
 }
 
 QString EquationLabPage::resultText() const { return m_resultText; }
