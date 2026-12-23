@@ -18,9 +18,12 @@
 
 #include <QCloseEvent>
 #include <QActionGroup>
+#include <QEasingCurve>
+#include <QGraphicsOpacityEffect>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPair>
+#include <QPropertyAnimation>
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -464,6 +467,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         const Theme& theme = ThemeManager::instance().theme();
         m_settingsButton->setIcon(Icons::get("settings", theme.mutedText, theme.primaryText, 18));
         refreshStatus();
+        animateThemeChange();
     });
     installShortcuts();
     setSidebarCollapsed(m_sidebarCollapsed, false);
@@ -877,7 +881,8 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
 
 void MainWindow::setCurrentPage(int index) {
     if (index < 0 || index >= m_stack->count()) return;
-    const bool changed = index != m_stack->currentIndex();
+    const int previousIndex = m_stack->currentIndex();
+    const bool changed = index != previousIndex;
     if (changed) {
         if (auto* page = qobject_cast<ExperimentBase*>(m_stack->currentWidget())) {
             if (!page->saveState(preferences()))
@@ -897,6 +902,106 @@ void MainWindow::setCurrentPage(int index) {
         if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(index))) {
             if (!page->stateRestored()) page->restoreState(preferences());
         }
+        animatePageSwitch(m_stack->widget(index), index > previousIndex ? 1 : -1);
+    }
+}
+
+void MainWindow::animateStartup() {
+    if (!ThemeManager::animationsEnabled()) {
+        setWindowOpacity(1.0);
+        return;
+    }
+    setWindowOpacity(0.0);
+    auto* animation = new QPropertyAnimation(this, QByteArrayLiteral("windowOpacity"), this);
+    animation->setDuration(450);
+    animation->setStartValue(0.0);
+    animation->setEndValue(1.0);
+    animation->setEasingCurve(QEasingCurve::OutCubic);
+    connect(animation, &QPropertyAnimation::finished, animation, &QObject::deleteLater);
+    animation->start();
+}
+
+void MainWindow::animatePageSwitch(QWidget* page, int direction) {
+    if (!ThemeManager::animationsEnabled() || !page || direction == 0) return;
+    finishPageAnimation();   // a rapid second switch starts from the settled page, never mid-slide
+    m_animatingPage = page;
+    m_pageEffect = new QGraphicsOpacityEffect(page);
+    m_pageEffect->setOpacity(0.0);
+    page->setGraphicsEffect(m_pageEffect);
+
+    const QRect target = page->geometry().width() > 0 ? page->geometry()
+                                                      : QRect(QPoint(0, 0), m_stack->size());
+    m_pageTargetGeometry = target;
+    const QRect start = target.translated(direction > 0 ? 14 : -14, 0);
+    page->setGeometry(start);
+
+    m_pageFade = new QPropertyAnimation(m_pageEffect, QByteArrayLiteral("opacity"), this);
+    m_pageFade->setDuration(200);
+    m_pageFade->setStartValue(0.0);
+    m_pageFade->setEndValue(1.0);
+    m_pageFade->setEasingCurve(QEasingCurve::OutCubic);
+    m_pageSlide = new QPropertyAnimation(page, QByteArrayLiteral("geometry"), this);
+    m_pageSlide->setDuration(210);
+    m_pageSlide->setStartValue(start);
+    m_pageSlide->setEndValue(target);
+    m_pageSlide->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_pageFade, &QPropertyAnimation::finished, this, [this] { finishPageAnimation(); });
+    connect(m_pageSlide, &QPropertyAnimation::finished, this, [this] { finishPageAnimation(); });
+    m_pageFade->start();
+    m_pageSlide->start();
+}
+
+void MainWindow::finishPageAnimation() {
+    if (m_pageFade) {
+        disconnect(m_pageFade, nullptr, this, nullptr);
+        m_pageFade->stop();
+        m_pageFade->deleteLater();
+        m_pageFade = nullptr;
+    }
+    if (m_pageSlide) {
+        disconnect(m_pageSlide, nullptr, this, nullptr);
+        m_pageSlide->stop();
+        m_pageSlide->deleteLater();
+        m_pageSlide = nullptr;
+    }
+    if (m_animatingPage) {
+        if (!m_pageTargetGeometry.isNull()) m_animatingPage->setGeometry(m_pageTargetGeometry);
+        m_animatingPage->setGraphicsEffect(nullptr);
+        m_animatingPage = nullptr;
+    }
+    m_pageTargetGeometry = QRect();
+    if (m_pageEffect) {
+        delete m_pageEffect;
+        m_pageEffect = nullptr;
+    }
+}
+
+void MainWindow::animateThemeChange() {
+    if (!ThemeManager::animationsEnabled() || !m_stack) return;
+    finishThemeAnimation();
+    m_themeEffect = new QGraphicsOpacityEffect(m_stack);
+    m_themeEffect->setOpacity(0.25);
+    m_stack->setGraphicsEffect(m_themeEffect);
+    m_themeFade = new QPropertyAnimation(m_themeEffect, QByteArrayLiteral("opacity"), this);
+    m_themeFade->setDuration(260);
+    m_themeFade->setStartValue(0.25);
+    m_themeFade->setEndValue(1.0);
+    m_themeFade->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_themeFade, &QPropertyAnimation::finished, this, [this] { finishThemeAnimation(); });
+    m_themeFade->start();
+}
+
+void MainWindow::finishThemeAnimation() {
+    if (m_themeFade) {
+        disconnect(m_themeFade, nullptr, this, nullptr);
+        m_themeFade->stop();
+        m_themeFade->deleteLater();
+        m_themeFade = nullptr;
+    }
+    if (m_stack) m_stack->setGraphicsEffect(nullptr);
+    if (m_themeEffect) {
+        delete m_themeEffect;
+        m_themeEffect = nullptr;
     }
 }
 
