@@ -296,4 +296,64 @@ SolveResult SolverEngine::solve(const Formula& formula,
     return result;
 }
 
+bool SolverEngine::evaluateSides(const Formula& formula,
+                                 const std::map<std::string, std::string>& inputs,
+                                 const std::map<std::string, std::string>& selectedUnits,
+                                 const std::string& unknownId, double value,
+                                 double& lhs, double& rhs) const {
+    // The unit helpers mirror solve()'s (declared unit with per-formula override, selected unit
+    // from the caller's map, Units::toSI under the same quantity guard, D read as dioptre here).
+    auto declaredUnitOf = [&](const Variable& v) -> const std::string& {
+        const auto it = formula.unitOverrides.find(v.id);
+        return it != formula.unitOverrides.end() ? it->second : v.unit;
+    };
+    auto unitOf = [&](const Variable& v) -> const std::string& {
+        const auto selected = selectedUnits.find(v.id);
+        return selected != selectedUnits.end() ? selected->second : declaredUnitOf(v);
+    };
+    auto factorFor = [](const std::string& unit, const std::string& declared) -> std::optional<double> {
+        if (unit != declared) {
+            const auto choices = Units::choicesFor(declared);
+            if (std::find(choices.begin(), choices.end(), unit) == choices.end()) return std::nullopt;
+        }
+        if (unit == "D" && declared == "D") return 1.0;
+        return Units::toSI(unit);
+    };
+
+    const Variable* unknown = formula.findVariable(unknownId);
+    if (!unknown || !std::isfinite(value)) return false;
+    const auto eq = formula.equation.find('=');
+    if (eq == std::string::npos || formula.equation.find('=', eq + 1) != std::string::npos) return false;
+    const std::string lhsText = trim(formula.equation.substr(0, eq));
+    const std::string rhsText = trim(formula.equation.substr(eq + 1));
+
+    VariableMap internal = m_constants;           // equations may use c, epsilon0 ... directly
+    for (const auto& var : formula.variables) {
+        if (var.id == unknownId) continue;
+        const auto it = inputs.find(var.id);
+        if (it == inputs.end() || isBlank(it->second)) return false;
+        const std::string& declaredUnit = declaredUnitOf(var);
+        const std::string& unit = unitOf(var);
+        const auto scale = factorFor(unit, declaredUnit);
+        if (!scale) return false;
+        double userValue = 0.0;
+        try {
+            userValue = ExpressionEvaluator::evaluate(prepareInput(it->second, unit), m_constants);
+        } catch (const std::exception&) {
+            return false;
+        }
+        internal[var.id] = userValue * *scale;
+    }
+    const auto unknownScale = factorFor(unitOf(*unknown), declaredUnitOf(*unknown));
+    if (!unknownScale) return false;
+    internal[unknownId] = value * *unknownScale;
+    try {
+        lhs = ExpressionEvaluator::evaluate(lhsText, internal);
+        rhs = ExpressionEvaluator::evaluate(rhsText, internal);
+    } catch (const std::exception&) {
+        return false;
+    }
+    return std::isfinite(lhs) && std::isfinite(rhs);
+}
+
 } // namespace phy104

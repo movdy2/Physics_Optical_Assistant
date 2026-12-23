@@ -43,6 +43,17 @@ public:
     /// Uses the same constants, symbol aliases, and degree-mark handling as solve().
     bool isValidInputValue(const std::string& text, const std::string& unit = {}) const;
 
+    /// Evaluates both sides of the formula at a swept unknown value, for charting: every other
+    /// variable comes from `inputs` converted exactly as in solve(), and `unknownId` is set to
+    /// `value` in its display unit (the selected unit when given, else the declared one; degrees
+    /// for angle variables). Both sides are returned in SI. Returns false when a known input is
+    /// missing or invalid, a unit is not selectable, or either side is not finite there.
+    bool evaluateSides(const Formula& formula,
+                       const std::map<std::string, std::string>& inputs,
+                       const std::map<std::string, std::string>& selectedUnits,
+                       const std::string& unknownId, double value,
+                       double& lhs, double& rhs) const;
+
     /// Number formatting used everywhere (6 significant digits).
     static std::string formatNumber(double value);
 
