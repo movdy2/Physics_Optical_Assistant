@@ -641,8 +641,9 @@ void MarkdownWorkspace::buildToolbar(Ui::MarkdownWorkspace& form) {
     formulas->setPopupMode(QToolButton::InstantPopup);
     m_formulaMenu = new QMenu(formulas);
     struct F { const char* name; const char* formula; };
-    // Includes every Equation Lab template plus core optics equations; course chapter submenus
-    // are appended below by setCourseFormulas().
+    // Quick core optics equations, shared by name with Equation Lab's Formulas menu
+    // (which inserts LaTeX forms); course chapter submenus are appended below by
+    // setCourseFormulas().
     const F formulaList[] = {
         {"Snell's law", "n₁ sin θ₁ = n₂ sin θ₂"},
         {"Critical angle", "sin θc = n₂ / n₁"},
