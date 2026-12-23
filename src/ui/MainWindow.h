@@ -108,8 +108,9 @@ private:
     /// The same message on the status line, for the live failures where the window stays open.
     void reportStateNotSavedInStatus();
     void showMessage(const QString& text, bool userText = false);
-    /// Cross-fade (and a short slide in the navigation direction) for the incoming page.
-    void animatePageSwitch(QWidget* page, int direction);
+    /// Cross-fade for the incoming page. Opacity only: the stacked pages are layout-managed,
+    /// so animating their geometry fights the layout (stale rects forcing resize events).
+    void animatePageSwitch(QWidget* page);
     void finishPageAnimation();
     /// Soft fade of the page area when the palette changes, so the swap reads as a transition.
     void animateThemeChange();
@@ -139,12 +140,10 @@ private:
     bool m_sidebarCollapsed = false;
     int m_expandedMinimumWidth = 0;
     /// In-flight page-switch and theme animations; null when no transition is running.
-    /// The effects are removed (and the page geometry restored) by the finish helpers.
+    /// The finish helpers remove the effects once the fade settles.
     QWidget* m_animatingPage = nullptr;
-    QRect m_pageTargetGeometry;
     QGraphicsOpacityEffect* m_pageEffect = nullptr;
     QPropertyAnimation* m_pageFade = nullptr;
-    QPropertyAnimation* m_pageSlide = nullptr;
     QGraphicsOpacityEffect* m_themeEffect = nullptr;
     QPropertyAnimation* m_themeFade = nullptr;
     QStringList m_shortcutKeys;
