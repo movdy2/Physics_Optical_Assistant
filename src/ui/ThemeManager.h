@@ -20,15 +20,15 @@ struct Theme {
     QColor surface, surfaceHover, headerButtonBorder;
     QColor placeholder, okDot, badDot;
 
-    // text: Solarized's displayed `text` is adjusted for contrast; stored palette rows are unchanged.
+    // text
     QColor text, muted, dim;
     /// `muted` adjusted until it is readable as small text on `canvas`, which is where charts and
-    /// diagrams draw their labels. Equal to `muted` for fifteen of the sixteen database palettes;
-    /// Solarized light is 0.11 short of 4.5:1 and needs a 5 % deepening. The source palette is not modified.
+    /// diagrams draw their labels. Equal to `muted` wherever it already passes; the source palette
+    /// is not modified.
     QColor canvasText;
-    /// The same adjustment for chart tick labels, which use `dim`. Five database palettes put `dim`
-    /// under 4.5:1 against their canvas (Solarized both ways, Tokyo Night both ways, Catppuccin Latte),
-    /// which made axis numbers hard to read. Equal to `dim` where it already passes.
+    /// The same adjustment for chart tick labels, which use `dim`. Some database palettes put `dim`
+    /// under 4.5:1 against their canvas (Tokyo Night both ways, Catppuccin Latte), which made axis
+    /// numbers hard to read. Equal to `dim` where it already passes.
     QColor canvasTick;
 
     // accent (primary action, titles, active navigation)
@@ -41,33 +41,31 @@ struct Theme {
     QColor error, errorBg;
     /// `error` adjusted until it is readable as *small text* on every surface the stylesheet paints it on:
     /// field errors and Markdown warning headings can land on inputs, cards or the page, and `QLabel#statusError`
-    /// sits on the 8 % `errorBg` tint over a card. Of the sixteen database palettes, six already clear
-    /// 4.5:1 on the tint, card, page and input (Catppuccin Mocha, Dracula light, Gruvbox light, Neon Cyber magenta, Nord light,
-    /// Tokyo Night dark); the other ten are adjusted toward white or black only where needed. No source
-    /// palette is modified.
+    /// sits on the 8 % `errorBg` tint over a card. Palettes whose stored `error` already clears 4.5:1 on the
+    /// tint, card, page and input keep it; the others are adjusted toward white or black only where needed.
+    /// No source palette is modified.
     QColor errorText;
 
     // older names still used by the SVG diagrams, LaTeX, Plots and OpticsCanvases
     QColor yellow, green, red, orange, blue, aqua, amber, sage;
     /// `amber` and `sage` adjusted until a 1 px stroke of them clears 3:1 against `canvas` (the non-text
-    /// floor). Catppuccin Latte's amber reaches only 2.15:1 and Solarized light's two reach 2.6:1, so
+    /// floor). Catppuccin Latte's amber reaches only 2.15:1 and Nour El Ain Light's amber 2.64:1, so
     /// diagram lines there were faint. Equal to the stored colour wherever it already passes.
     QColor canvasAmber, canvasSage;
     /// `dim` adjusted until it clears 3:1 against the page `bg`, the floor for text that conveys state
-    /// (disabled controls). Solarized light is 2.93:1 there; every other palette already passes and is
-    /// left exactly as stored.
+    /// (disabled controls). Equal to `dim` wherever it already passes.
     QColor pageDim;
 
     /// Accent colours that the interface paints as *small text*: values on cards, hover labels,
     /// Equation Lab status, and Markdown syntax. Each is lifted (or deepened) until it clears 4.5:1
     /// on the page, a card, and input surfaces where the syntax is rendered. Without this,
-    /// Catppuccin Latte's amber reached 2.49:1 on a card and Solarized light's 2.98:1. Equal to the
-    /// stored colour wherever it already passes; the stored palette is never modified.
+    /// Catppuccin Latte's amber reached 2.49:1 on a card. Equal to the stored colour wherever it
+    /// already passes; the stored palette is never modified.
     QColor amberText, amberTextHover, limeText;
     /// The same treatment for the two inks the formula list paints as text (`yellow`, `aqua`).
     QColor yellowText, aquaText;
     /// `muted` lifted until it clears 4.5:1 on every surface the stylesheet paints it on: the page,
-    /// a card, the sidebar, raised controls and Markdown inputs. Solarized light's sidebar was 3.64:1.
+    /// a card, the sidebar, raised controls and Markdown inputs.
     QColor mutedText;
     /// `accentPrimary` as *text* — the palette link colour, active-navigation ink and section headings.
     /// It is adjusted against page/card/control surfaces and translucent accent tints; stored palette
@@ -77,7 +75,7 @@ struct Theme {
     /// Kept separate because some palettes need dark ink on a bright accent.
     QColor primaryOnAccent, primaryOnAccentHover, primaryOnAccentPressed;
     /// The status dots and bullets, painted as glyphs, so they take the 4.5:1 text floor. Nord dark's
-    /// red reached 2.46:1 and Solarized light's green 2.97:1 against a card.
+    /// red reached 2.46:1 against a card.
     QColor okDotText, badDotText;
     /// The placeholder of an empty field is text too (Qt paints it through QPalette::PlaceholderText
     /// and the stylesheet names it), so it is lifted to 4.5:1 on an input, a card and the page.
@@ -86,8 +84,7 @@ struct Theme {
     /// Chart series strokes (`lime`, `blue`) lifted to the 3:1 non-text floor against `canvas`, which
     /// is where the plots draw them; `canvasAmber`/`canvasSage` below do the same for diagrams.
     QColor canvasLime, canvasBlue;
-    /// `grid` lifted until a chart grid line reaches 1.25:1 against `canvas`. Solarized light stores
-    /// #eee8d5 on #fdf6e3, which is 1.0:1 — its grid was invisible.
+    /// `grid` lifted until a chart grid line reaches 1.25:1 against `canvas`.
     QColor canvasGrid;
     /// Diagram inks for the SVG templates. Each clears 3:1 against `card`, where the diagrams sit:
     /// six palettes drew at least one stroke under it (Catppuccin Latte's red/yellow/orange at 2.5:1,
@@ -106,11 +103,11 @@ struct Theme {
     static Theme draculaLight();
     static Theme tokyoNightDark();
     static Theme tokyoNightLight();
-    static Theme solarizedDark();
-    static Theme solarizedLight();
+    static Theme nourElAinLight();
+    static Theme nourElAinDarkOcean();
 
-    /// The palette with this id, adjusted for contrast exactly as the UI receives it. Includes the
-    /// code-defined Nour El Ain variants for validation; an unknown id falls back to Gruvbox dark.
+    /// The palette with this id, adjusted for contrast exactly as the UI receives it;
+    /// an unknown id falls back to Gruvbox dark.
     static Theme forId(const QString& id);
 };
 
@@ -142,17 +139,11 @@ enum class UiSpace : int {
 class ThemeManager : public QObject {
     Q_OBJECT
 public:
-    /// Palette metadata from the SQLite catalog, plus code-defined hidden themes after they are revealed.
+    /// Palette metadata from the SQLite catalog.
     static QList<ThemeDefinition> availableThemes();
-    /// Validate the database catalog and the code-defined Nour El Ain palettes.
+    /// Validate the database catalog.
     static bool validateThemeData(QString* error = nullptr);
     static ThemeManager& instance();
-
-    /// True after an Equation Lab easter-egg alias has been entered; the unlock persists in preferences.
-    static bool isNourElAinUnlocked();
-    /// Reveal the two Nour El Ain variants without changing the active palette. Returns true only on
-    /// the transition from locked to unlocked, when the Appearance menu needs to add the new actions.
-    bool revealNourElAin();
 
     static void loadFonts();                       // call once, before creating widgets
     static QString uiFont() { return "Inter"; }

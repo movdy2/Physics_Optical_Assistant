@@ -17,12 +17,20 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPaintEvent>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPen>
 #include <QPushButton>
 #include <QSplitter>
 #include <QPlainTextEdit>
 #include <QStringList>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
 
 namespace phy104 {
 namespace {
@@ -43,6 +51,177 @@ QString variableToolTip(const Variable& var) {
     return QString::fromStdString(var.name) + QStringLiteral(" · ") + QString::fromStdString(var.description);
 }
 } // namespace
+
+namespace {
+/// Linear interpolation of a swept series at x; the solution rarely lands on a sample.
+bool interpY(const std::vector<QPointF>& series, double x, double& y) {
+    if (series.empty()) return false;
+    if (x <= series.front().x()) { y = series.front().y(); return true; }
+    if (x >= series.back().x()) { y = series.back().y(); return true; }
+    for (std::size_t i = 1; i < series.size(); ++i) {
+        if (series[i].x() >= x) {
+            const double span = series[i].x() - series[i - 1].x();
+            y = span > 0 ? series[i - 1].y() + (series[i].y() - series[i - 1].y()) * (x - series[i - 1].x()) / span
+                         : series[i].y();
+            return true;
+        }
+    }
+    return false;
+}
+} // namespace
+
+SolverGraphCanvas::SolverGraphCanvas(QWidget* parent) : QWidget(parent) {
+    setObjectName(QStringLiteral("solverGraph"));
+    setMinimumHeight(170);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setAccessibleName(LanguageManager::instance().text(QStringLiteral("Equation graph")));
+}
+
+void SolverGraphCanvas::setData(std::vector<QPointF> lhs, std::vector<QPointF> rhs, double solution,
+                                QString xLabel, QString lhsLabel, QString rhsLabel, QString residualLabel) {
+    m_lhs = std::move(lhs);
+    m_rhs = std::move(rhs);
+    m_solution = solution;
+    m_xLabel = std::move(xLabel);
+    m_lhsLabel = std::move(lhsLabel);
+    m_rhsLabel = std::move(rhsLabel);
+    m_residualLabel = std::move(residualLabel);
+    update();
+}
+
+void SolverGraphCanvas::setResidualMode(bool residual) {
+    if (m_residual != residual) {
+        m_residual = residual;
+        update();
+    }
+}
+
+void SolverGraphCanvas::paintEvent(QPaintEvent*) {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const Theme& t = ThemeManager::instance().theme();
+    const QRectF full = rect();
+    p.fillRect(full, t.canvas);
+    p.setPen(QPen(t.borderCard, 1.0));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(full.adjusted(0.5, 0.5, -0.5, -0.5));
+
+    std::vector<QPointF> residualSeries;
+    const std::vector<QPointF>* seriesA = &m_lhs;   // left side, or the residual in toggle mode
+    const std::vector<QPointF>* seriesB = &m_rhs;   // right side, sides mode only
+    if (m_residual) {
+        const std::size_t n = std::min(m_lhs.size(), m_rhs.size());
+        residualSeries.reserve(n);
+        for (std::size_t i = 0; i < n; ++i)
+            residualSeries.emplace_back(m_lhs[i].x(), m_lhs[i].y() - m_rhs[i].y());
+        seriesA = &residualSeries;
+        seriesB = nullptr;
+    }
+    if (seriesA->empty() || width() < 80 || height() < 60) return;
+
+    double xMin = seriesA->front().x(), xMax = xMin, yMin = seriesA->front().y(), yMax = yMin;
+    const auto extend = [&](const std::vector<QPointF>& s) {
+        for (const QPointF& pt : s) {
+            xMin = std::min(xMin, pt.x()); xMax = std::max(xMax, pt.x());
+            yMin = std::min(yMin, pt.y()); yMax = std::max(yMax, pt.y());
+        }
+    };
+    extend(*seriesA);
+    if (seriesB) extend(*seriesB);
+    if (m_residual) { yMin = std::min(yMin, 0.0); yMax = std::max(yMax, 0.0); }
+    if (xMax <= xMin) { xMin -= 0.5; xMax += 0.5; }
+    if (yMax <= yMin) { yMin -= 0.5; yMax += 0.5; }
+    const double padX = (xMax - xMin) * 0.02, padY = (yMax - yMin) * 0.10;
+    xMin -= padX; xMax += padX; yMin -= padY; yMax += padY;
+
+    const QRectF plot(48, 12, width() - 48 - 12, height() - 12 - 34);
+    const auto X = [&](double x) { return plot.left() + (x - xMin) / (xMax - xMin) * plot.width(); };
+    const auto Y = [&](double y) { return plot.bottom() - (y - yMin) / (yMax - yMin) * plot.height(); };
+
+    QFont tickFont = font();
+    tickFont.setPointSize(8);
+    p.setFont(tickFont);
+    QColor gridColor = t.borderCard;
+    gridColor.setAlpha(110);
+    p.setPen(QPen(gridColor, 1.0));
+    p.setBrush(Qt::NoBrush);
+    for (int i = 0; i <= 4; ++i) {
+        const double yv = yMin + (yMax - yMin) * i / 4.0;
+        const double yy = Y(yv);
+        p.drawLine(QPointF(plot.left(), yy), QPointF(plot.right(), yy));
+        p.setPen(t.muted);
+        p.drawText(QRectF(2, yy - 8, plot.left() - 8, 16), Qt::AlignRight | Qt::AlignVCenter,
+                   QString::number(yv, 'g', 4));
+        p.setPen(QPen(gridColor, 1.0));
+    }
+    p.setPen(t.muted);
+    for (int i = 0; i <= 4; ++i) {
+        const double xv = xMin + (xMax - xMin) * i / 4.0;
+        p.drawText(QRectF(X(xv) - 32, plot.bottom() + 4, 64, 14), Qt::AlignCenter,
+                   QString::number(xv, 'g', 4));
+    }
+    p.setPen(QPen(t.borderCard, 1.0));
+    p.drawRect(plot);
+
+    if (m_residual && yMin < 0.0 && yMax > 0.0) {
+        QPen zeroPen(t.dim, 1.0);
+        zeroPen.setStyle(Qt::DashLine);
+        p.setPen(zeroPen);
+        p.drawLine(QPointF(plot.left(), Y(0.0)), QPointF(plot.right(), Y(0.0)));
+    }
+    const auto drawSeries = [&](const std::vector<QPointF>& s, const QColor& color) {
+        QPainterPath path;
+        bool started = false;
+        for (const QPointF& pt : s) {
+            const QPointF q(X(pt.x()), Y(pt.y()));
+            if (!started) { path.moveTo(q); started = true; }
+            else path.lineTo(q);
+        }
+        p.setPen(QPen(color, 2.0));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(path);
+    };
+    drawSeries(*seriesA, t.accentPrimary);
+    if (seriesB) drawSeries(*seriesB, t.amber);
+
+    if (std::isfinite(m_solution) && m_solution >= xMin && m_solution <= xMax) {
+        const double mx = X(m_solution);
+        QPen dashPen(t.lime, 1.2);
+        dashPen.setStyle(Qt::DashLine);
+        p.setPen(dashPen);
+        p.drawLine(QPointF(mx, plot.top()), QPointF(mx, plot.bottom()));
+        const auto dot = [&](const std::vector<QPointF>& s) {
+            double y = 0.0;
+            if (interpY(s, m_solution, y)) {
+                p.setPen(QPen(t.canvas, 1.0));
+                p.setBrush(t.lime);
+                p.drawEllipse(QPointF(mx, Y(y)), 3.5, 3.5);
+            }
+        };
+        dot(*seriesA);
+        if (seriesB) dot(*seriesB);
+        p.setBrush(Qt::NoBrush);
+    }
+
+    QFont legendFont = font();
+    legendFont.setPointSize(9);
+    p.setFont(legendFont);
+    double ly = plot.top() + 8;
+    const auto legend = [&](const QColor& color, const QString& text) {
+        p.setPen(QPen(color, 2.5));
+        p.drawLine(QPointF(plot.left() + 8, ly + 5), QPointF(plot.left() + 24, ly + 5));
+        p.setPen(t.text);
+        p.drawText(QPointF(plot.left() + 29, ly + 9), text);
+    };
+    legend(t.accentPrimary, m_residual ? m_residualLabel : m_lhsLabel);
+    if (!m_residual) {
+        ly += 16;
+        legend(t.amber, m_rhsLabel);
+    }
+    p.setFont(tickFont);
+    p.setPen(t.muted);
+    p.drawText(QRectF(plot.left(), height() - 16, plot.width(), 14), Qt::AlignCenter, m_xLabel);
+}
 
 SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<FormulaManager> manager,
                        std::shared_ptr<SolverEngine> solver, AppContext* context, QWidget* parent)
@@ -122,6 +301,36 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_answer->setPointSize(26);
     m_answer->hide();
     form.solverAnswerLayout->addWidget(m_answer);
+
+    // Chart of the solved equation against the unknown, shown under the answer after a
+    // successful solve: both sides by default, or their residual via the mode toggle.
+    m_graphHost = new QWidget(this);
+    auto* graphLayout = new QVBoxLayout(m_graphHost);
+    graphLayout->setContentsMargins(0, 0, 0, 0);
+    graphLayout->setSpacing(ThemeManager::space(UiSpace::Tight));
+    auto* graphRow = new QHBoxLayout;
+    graphRow->setContentsMargins(0, 0, 0, 0);
+    m_graphMode = new QComboBox(m_graphHost);
+    m_graphMode->setObjectName(QStringLiteral("solverGraphMode"));
+    m_graphMode->addItem(LanguageManager::instance().text(QStringLiteral("Left and right sides")), 0);
+    m_graphMode->addItem(LanguageManager::instance().text(QStringLiteral("Residual")), 1);
+    m_graph = new SolverGraphCanvas(m_graphHost);
+    graphRow->addWidget(m_graphMode);
+    graphRow->addStretch(1);
+    graphLayout->addLayout(graphRow);
+    graphLayout->addWidget(m_graph);
+    m_graphHost->hide();
+    form.solverAnswerLayout->addWidget(m_graphHost);
+    connect(m_graphMode, &QComboBox::currentIndexChanged, this, [this](int index) {
+        m_graph->setResidualMode(m_graphMode->itemData(index).toInt() == 1);
+    });
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
+        const auto& language = LanguageManager::instance();
+        m_graphMode->setItemText(0, language.text(QStringLiteral("Left and right sides")));
+        m_graphMode->setItemText(1, language.text(QStringLiteral("Residual")));
+        m_graph->setAccessibleName(language.text(QStringLiteral("Equation graph")));
+        if (m_graphActive) updateGraph();   // refresh the painted legend and axis labels
+    });
 
     auto* stepsBody = foldout(form.solverAnswerLayout, LanguageManager::instance().text("Steps"), nullptr,
                               QStringLiteral("solverStepsFoldout"));
@@ -304,6 +513,7 @@ void SolverPage::showFormula(const Formula& formula) {
     const auto invalidateResult = [this] {
         setStatus("", "");
         m_answer->hide();
+        hideGraph();
         m_stepsFoldout->hide();
         updateSolveEnabled();
     };
@@ -410,6 +620,7 @@ void SolverPage::showFormula(const Formula& formula) {
     }
     setStatus("", "");
     m_answer->hide();
+    hideGraph();
     updateSolveEnabled();
 }
 
@@ -447,6 +658,7 @@ void SolverPage::onSolve() {
 
     const SolveResult r = m_solver->solve(*m_current, inputs, units);
     m_answer->hide();
+    hideGraph();
     m_stepsFoldout->hide();
     if (!r.ok) {
         // Both are catalog keys: the solver's own sentence and the formula's hint ("the hole is
@@ -467,6 +679,14 @@ void SolverPage::onSolve() {
     m_answer->setLatex(QString::fromStdString(r.answerLatex));
     m_answer->setInkColor(ThemeManager::instance().theme().lime);
     m_answer->show();
+    for (const auto& [id, edit] : m_edits) {
+        if (edit->text().trimmed().isEmpty()) {
+            m_graphUnknownId = QString::fromStdString(id);
+            break;
+        }
+    }
+    m_graphValue = r.value;                     // already in the unknown's display unit
+    updateGraph();
     QStringList stepLines;
     stepLines.reserve(static_cast<qsizetype>(r.steps.size()));
     for (const std::string& step : r.steps) stepLines.push_back(QString::fromStdString(step));
@@ -477,6 +697,73 @@ void SolverPage::onSolve() {
 
 void SolverPage::onClear() {
     if (m_current) showFormula(*m_current);
+}
+
+void SolverPage::hideGraph() {
+    if (m_graphHost) m_graphHost->hide();
+    m_graphActive = false;
+}
+
+void SolverPage::updateGraph() {
+    hideGraph();
+    if (!m_current || m_graphUnknownId.isEmpty()) return;
+    const Formula& formula = *m_current;
+    const Variable* unknown = formula.findVariable(m_graphUnknownId.toStdString());
+    if (!unknown) return;
+
+    std::map<std::string, std::string> inputs, units;
+    for (const auto& [id, edit] : m_edits) inputs[id] = edit->text().toStdString();
+    for (const auto& [id, selector] : m_units) units[id] = selector->currentData().toString().toStdString();
+
+    const std::string declaredUnit = [&] {
+        const auto it = formula.unitOverrides.find(unknown->id);
+        return it != formula.unitOverrides.end() ? it->second : unknown->unit;
+    }();
+    const std::string displayUnit = units.count(unknown->id) ? units[unknown->id] : declaredUnit;
+    const bool isDeg = displayUnit == "deg" || displayUnit == "°";
+    const bool isRad = displayUnit == "rad";
+
+    const double sol = m_graphValue;
+    double half = std::abs(sol) > 0 ? std::abs(sol) * 0.6 : (isDeg ? 30.0 : isRad ? 0.5 : 1.0);
+    if (isDeg) half = std::max(half, 15.0);
+    if (isRad) half = std::max(half, 0.25);
+
+    std::vector<QPointF> lhsPoints, rhsPoints;
+    for (double mul : {1.0, 0.5, 1.8, 0.15, 3.0}) {
+        double lo = sol - half * mul, hi = sol + half * mul;
+        if (isDeg) { lo = std::max(lo, 0.0); hi = std::min(hi, 180.0); }
+        if (isRad) { lo = std::max(lo, 0.0); hi = std::min(hi, std::numbers::pi); }
+        if (lo >= sol) lo = sol - (hi - sol);
+        if (hi <= sol) hi = sol + (sol - lo);
+        if (!(hi > lo)) continue;
+        lhsPoints.clear();
+        rhsPoints.clear();
+        bool below = false, above = false;
+        for (int i = 0; i <= 60; ++i) {
+            const double x = lo + (hi - lo) * i / 60.0;
+            double lhs = 0.0, rhs = 0.0;
+            if (!m_solver->evaluateSides(formula, inputs, units, unknown->id, x, lhs, rhs)) continue;
+            lhsPoints.emplace_back(x, lhs);
+            rhsPoints.emplace_back(x, rhs);
+            below = below || x < sol;
+            above = above || x > sol;
+        }
+        if (lhsPoints.size() >= 8 && below && above) break;
+        lhsPoints.clear();
+        rhsPoints.clear();
+    }
+    if (lhsPoints.size() < 8) return;            // nothing chartable here; the answer stands alone
+
+    const QString spokenUnit = isDeg ? QStringLiteral("°") : QString::fromStdString(displayUnit);
+    QString xLabel = QString::fromStdString(unknown->display).remove(QLatin1Char('_'));
+    if (!spokenUnit.isEmpty()) xLabel += QStringLiteral(" (") + spokenUnit + QStringLiteral(")");
+    const auto& language = LanguageManager::instance();
+    m_graph->setData(std::move(lhsPoints), std::move(rhsPoints), sol, xLabel,
+                     language.text(QStringLiteral("Left side")), language.text(QStringLiteral("Right side")),
+                     language.text(QStringLiteral("Residual")));
+    m_graph->setResidualMode(m_graphMode->currentData().toInt() == 1);
+    m_graphHost->show();
+    m_graphActive = true;
 }
 
 } // namespace phy104
