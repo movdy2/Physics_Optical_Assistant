@@ -507,6 +507,17 @@ QString LanguageManager::inverseNotation(QString text) {
     return text;
 }
 
+/// The grating core marks a truncated order list as "… %MORE%(count) more": a core string
+/// cannot know the interface language, and a catalog pattern would keep the mark verbatim
+/// inside its argument ("Order angles: %1."). Both languages expand the mark here, at the
+/// funnel every displayed, noted and reported copy passes through.
+QString expandMoreOrdersMark(const QString& source, bool arabic) {
+    static const QRegularExpression mark(QStringLiteral("%MORE%\\s*\\((\\d+)\\)\\s*more"));
+    QString expanded = source;
+    expanded.replace(mark, arabic ? QStringLiteral("\\1 رتبة أخرى") : QStringLiteral("\\1 more orders"));
+    return expanded;
+}
+
 QString LanguageManager::text(const QString& source) const {
     if (source.isEmpty()) return source;
     // Already translated: a page that called text() itself, or a delegate that paints the text of
@@ -516,7 +527,7 @@ QString LanguageManager::text(const QString& source) const {
 
     bool resolved = false;
     const QString translated = translateCatalog(source, &resolved);
-    if (resolved || translated != source) return translated;
+    if (resolved || translated != source) return expandMoreOrdersMark(translated, isArabic());
 
     // Status and error labels pad their text with a space; the catalog holds the sentence alone.
     const QString trimmed = source.trimmed();
@@ -525,16 +536,17 @@ QString LanguageManager::text(const QString& source) const {
         const QString padded = translateCatalog(trimmed, &paddedResolved);
         if (paddedResolved || padded != trimmed) {
             const qsizetype start = source.indexOf(trimmed);
-            return source.left(start) + padded + source.mid(start + trimmed.size());
+            return expandMoreOrdersMark(source.left(start) + padded + source.mid(start + trimmed.size()), isArabic());
         }
     }
 
-    if (!isArabic()) return source;
+    if (!isArabic()) return expandMoreOrdersMark(source, false);
 
     // Last resort for application-authored strings only: the catalog does not hold this one, so
     // replace the words it does know. Student-authored text never gets here (setUserContent()).
+    // Expand the mark first so the word fallback cannot mangle its "more".
     if (m_lookupObserver) m_lookupObserver(Lookup::Fallback, source);
-    return translateEmbedded(source);
+    return translateEmbedded(expandMoreOrdersMark(source, true));
 }
 
 void LanguageManager::translateValue(QObject* owner, const char* field, const QString& value,
