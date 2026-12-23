@@ -14,6 +14,7 @@
 #include <limits>
 #include <QPainter>
 #include <QPainterPath>
+#include <QLinearGradient>
 #include <QRadialGradient>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -101,6 +102,36 @@ void head(QPainter& p, QPointF tip, QPointF dir, const QColor& c, double size = 
     p.drawPolygon(poly);
 }
 
+/// Three light pulses travelling from a to b while a simulation is running
+/// (canvasAnimationPhase() > 0, published by GridCanvas::paintEvent). Shared by ray()
+/// and partLine() so every live stroke moves the same way.
+void travelPulses(QPainter& p, QPointF a, QPointF b, const QColor& c) {
+    const double phase = canvasAnimationPhase();
+    if (phase <= 0.0 || std::hypot(b.x() - a.x(), b.y() - a.y()) <= 30.0) return;
+    QColor pulse = c;
+    pulse.setAlpha(235);
+    p.save();
+    p.setPen(Qt::NoPen);
+    p.setBrush(pulse);
+    for (int k = 0; k < 3; ++k) {
+        double fraction = phase + k / 3.0;
+        fraction -= std::floor(fraction);
+        p.drawEllipse(a + (b - a) * fraction, 2.6, 2.6);
+    }
+    p.restore();
+}
+
+/// Stroke of a part the experimenter can move (a mirror face, an object arrow, a slit
+/// screen, a polarizer axis): a plain round-capped line like the canvases already drew,
+/// plus the travelling pulses while a simulation runs, so the part reads as live rather
+/// than fixture. No arrow head, and no onCanvas() remap: the static stroke stays exactly
+/// what the canvas drew before, pixel for pixel.
+void partLine(QPainter& p, QPointF a, QPointF b, const QColor& c, double w = 1.6) {
+    p.setPen(QPen(c, w, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(a, b);
+    travelPulses(p, a, b, c);
+}
+
 /// Line a->b with a small arrow head in the middle (rays) when `arrowAt` >= 0.
 /// While a simulation is running (canvasAnimationPhase() > 0, published by
 /// GridCanvas::paintEvent) solid rays also carry three light pulses travelling from a
@@ -109,20 +140,7 @@ void ray(QPainter& p, QPointF a, QPointF b, const QColor& c, double w = 1.6, dou
     p.setPen(QPen(onCanvas(c), w, style, Qt::RoundCap));
     p.drawLine(a, b);
     if (arrowAt >= 0 && style == Qt::SolidLine) head(p, a + (b - a) * arrowAt + unit(b - a) * 4, b - a, onCanvas(c), 7);
-    const double phase = canvasAnimationPhase();
-    if (phase > 0.0 && style == Qt::SolidLine && std::hypot(b.x() - a.x(), b.y() - a.y()) > 30.0) {
-        QColor pulse = onCanvas(c);
-        pulse.setAlpha(235);
-        p.save();
-        p.setPen(Qt::NoPen);
-        p.setBrush(pulse);
-        for (int k = 0; k < 3; ++k) {
-            double fraction = phase + k / 3.0;
-            fraction -= std::floor(fraction);
-            p.drawEllipse(a + (b - a) * fraction, 2.6, 2.6);
-        }
-        p.restore();
-    }
+    if (style == Qt::SolidLine) travelPulses(p, a, b, onCanvas(c));
 }
 
 double angleOf(QPointF d) { return std::atan2(-d.y(), d.x()) / kDeg; }
@@ -555,8 +573,7 @@ void LensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
 
     const double hp = std::min(m_in.h * 18.0, H * 0.8);
     const QPointF base(lx - m_in.s * sc, axisY), tip(base.x(), axisY - hp);
-    p.setPen(QPen(t.amber, 2));
-    p.drawLine(base, tip);
+    partLine(p, base, tip, t.amber, 2);
     head(p, tip, QPointF(0, -1), t.amber, 8);
     p.setPen(Qt::NoPen); p.setBrush(t.amber);                                    // drag handle on the object shaft
     p.drawEllipse(base + (tip - base) * 0.35, 3.5, 3.5);
@@ -735,8 +752,7 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
     const double hp = std::min(m_in.h * 18.0, a.height() * 0.28);
     const QPointF base(vx - m_in.s * sc, axisY), tip(base.x(), axisY - hp);
-    p.setPen(QPen(t.amber, 2));
-    p.drawLine(base, tip);
+    partLine(p, base, tip, t.amber, 2);
     head(p, tip, QPointF(0, -1), t.amber, 8);
     p.setPen(Qt::NoPen); p.setBrush(t.amber);                                    // drag handle on the object shaft
     p.drawEllipse(base + (tip - base) * 0.35, 3.5, 3.5);
@@ -1118,10 +1134,10 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         }
     p.restore();
 
+    partLine(p, QPointF(bx, a.top() + 26), QPointF(bx, S1.y() - 5), t.sage, 1.8);
+    partLine(p, QPointF(bx, S1.y() + 5), QPointF(bx, S2.y() - 5), t.sage, 1.8);
+    partLine(p, QPointF(bx, S2.y() + 5), QPointF(bx, a.bottom() - 26), t.sage, 1.8);
     p.setPen(QPen(t.sage, 1.8));
-    p.drawLine(QPointF(bx, a.top() + 26), QPointF(bx, S1.y() - 5));
-    p.drawLine(QPointF(bx, S1.y() + 5), QPointF(bx, S2.y() - 5));
-    p.drawLine(QPointF(bx, S2.y() + 5), QPointF(bx, a.bottom() - 26));
     p.drawLine(QPointF(sx, a.top() + 30), QPointF(sx, a.bottom() - 30));
     p.setPen(Qt::NoPen);
     p.setBrush(t.amber);
@@ -1383,6 +1399,30 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.setPen(QPen(markerPen, 1.5, Qt::DashLine));
         p.drawEllipse(c, rSelPx, rSelPx);
     }
+
+    // Travelling sheen while the simulation runs: a soft band sweeps around the ring field,
+    // clipped to the disc so the contours and labels outside it stay untouched.
+    if (canvasAnimationPhase() > 0.0) {
+        p.save();
+        QPainterPath discClip;
+        discClip.addEllipse(c, discRadius, discRadius);
+        p.setClipPath(discClip);
+        p.translate(c);
+        p.rotate(canvasAnimationPhase() * 360.0);
+        QColor sheen = t.text;
+        sheen.setAlpha(46);
+        QColor sheenClear = sheen;
+        sheenClear.setAlpha(0);
+        QLinearGradient sheenGrad(-discRadius, 0, discRadius, 0);
+        sheenGrad.setColorAt(0.0, sheenClear);
+        sheenGrad.setColorAt(0.42, sheenClear);
+        sheenGrad.setColorAt(0.5, sheen);
+        sheenGrad.setColorAt(0.58, sheenClear);
+        sheenGrad.setColorAt(1.0, sheenClear);
+        p.setPen(Qt::NoPen);
+        p.fillRect(QRectF(-discRadius, -discRadius, 2 * discRadius, 2 * discRadius), sheenGrad);
+        p.restore();
+    }
     text(p, QPointF(c.x(), c.y() - discRadius - 8.0),
          m_whiteLight ? "WHITE LIGHT · SPECTRUM" : (transmitted ? "TRANSMITTED RINGS" : "REFLECTED RINGS"),
          t.amber, 9, Qt::AlignHCenter);
@@ -1524,10 +1564,16 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.drawLine(QPointF(splitter.x() - 8, cpY + 5), QPointF(splitter.x() + 8, cpY + 5));
 
     // M1 and M2 mirror faces, with the movable face and its grab target highlighted amber.
-    p.setPen(QPen(m_display.wavelengthMode ? theme.amber : theme.sage, 4.0, Qt::SolidLine, Qt::RoundCap));
-    p.drawLine(QPointF(m1.x() - 20, m1.y()), QPointF(m1.x() + 20, m1.y()));
-    p.setPen(QPen(m_display.wavelengthMode ? theme.sage : theme.amber, 4.0, Qt::SolidLine, Qt::RoundCap));
-    p.drawLine(QPointF(m2.x(), m2.y() - 20), QPointF(m2.x(), m2.y() + 20));
+    // The movable face carries the travelling pulses; the fixed face stays plain.
+    if (m_display.wavelengthMode) {
+        partLine(p, QPointF(m1.x() - 20, m1.y()), QPointF(m1.x() + 20, m1.y()), theme.amber, 4.0);
+        p.setPen(QPen(theme.sage, 4.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(m2.x(), m2.y() - 20), QPointF(m2.x(), m2.y() + 20));
+    } else {
+        p.setPen(QPen(theme.sage, 4.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(m1.x() - 20, m1.y()), QPointF(m1.x() + 20, m1.y()));
+        partLine(p, QPointF(m2.x(), m2.y() - 20), QPointF(m2.x(), m2.y() + 20), theme.amber, 4.0);
+    }
 
     p.setPen(QPen(theme.dim, 1, Qt::DashLine));
     if (m_display.wavelengthMode && std::fabs(dUm) > 1e-5)
@@ -1717,7 +1763,8 @@ void ThinFilmCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setPen(Qt::NoPen);
     p.setBrush(film); p.drawRect(QRectF(left, filmTop, right - left, thick));
     p.setBrush(sub); p.drawRect(QRectF(left, filmBot, right - left, a.bottom() - filmBot - 70));
-    p.setPen(QPen(t.sage, 1.5)); p.drawLine(QPointF(left, filmTop), QPointF(right, filmTop)); p.drawLine(QPointF(left, filmBot), QPointF(right, filmBot));
+    p.setPen(QPen(t.sage, 1.5)); p.drawLine(QPointF(left, filmTop), QPointF(right, filmTop));
+    partLine(p, QPointF(left, filmBot), QPointF(right, filmBot), t.sage, 1.5);
     text(p, QPointF(left + 6, filmTop - 12), "Air · n₀ = 1.0000", t.muted, 10);
     text(p, QPointF(left + 6, filmTop + thick / 2), QString("Film · n = ") + num(m_in.n, 4), t.text, 10);
     text(p, QPointF(left + 6, filmBot + 16), QString("Substrate · n₂ = ") + num(m_in.n2, 4), t.muted, 10);
@@ -1848,8 +1895,7 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         for (int m : orders) {
             if (m == 0) {
                 const QPointF end = orderRayEnd(std::asin(std::clamp(-sinInc, -1.0, 1.0)));
-                p.setPen(QPen(t.text, 2.0));
-                p.drawLine(g, end);
+                partLine(p, g, end, t.text, 2.0);
                 text(p, end + QPointF(6, 3), "0", t.text, 9);
                 continue;
             }
@@ -1859,8 +1905,7 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
                 const double sBand = m * (bandNm * 1e-9) / d - sinInc;
                 if (std::fabs(sBand) > 1.0) continue;
                 const QPointF end = orderRayEnd(std::asin(sBand));
-                p.setPen(QPen(spectralInk(bandNm), 1.35));
-                p.drawLine(g, end);
+                partLine(p, g, end, spectralInk(bandNm), 1.35);
                 midEnd = end;
                 anyBand = true;
             }
@@ -1874,8 +1919,7 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             const double th2 = std::asin(std::clamp(s, -1.0, 1.0));
             const QPointF end = orderRayEnd(th2);
             const bool selected = m == mSel || m_in.orderList;
-            p.setPen(QPen(selected ? t.amber : light, selected ? 2.2 : 1.3));
-            p.drawLine(g, end);
+            partLine(p, g, end, selected ? t.amber : light, selected ? 2.2 : 1.3);
             text(p, end + QPointF(6, 3), (m > 0 ? "+" : "") + QString::number(m), selected ? t.amber : t.muted, 9);
         }
     }
@@ -2156,9 +2200,9 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setBrush(Qt::NoBrush);
     p.setPen(QPen(t.sage, 1.6)); p.drawEllipse(p1, 22, 38); p.drawLine(p1 + QPointF(0, -34), p1 + QPointF(0, 34));
     p.setPen(QPen(t.sage, 1.6)); p.drawEllipse(pM, 22, 38);
-    p.drawLine(pM + QPointF(-std::sin(mid) * 34, -std::cos(mid) * 34), pM + QPointF(std::sin(mid) * 34, std::cos(mid) * 34));
+    partLine(p, pM + QPointF(-std::sin(mid) * 34, -std::cos(mid) * 34), pM + QPointF(std::sin(mid) * 34, std::cos(mid) * 34), t.sage, 1.6);
     p.setPen(QPen(t.amber, 1.6)); p.drawEllipse(p2, 22, 38);
-    p.drawLine(p2 + QPointF(-std::sin(ang) * 34, -std::cos(ang) * 34), p2 + QPointF(std::sin(ang) * 34, std::cos(ang) * 34));
+    partLine(p, p2 + QPointF(-std::sin(ang) * 34, -std::cos(ang) * 34), p2 + QPointF(std::sin(ang) * 34, std::cos(ang) * 34), t.amber, 1.6);
     if (hasPlate) {
         const double thp = m_in.plateAxisDeg * std::numbers::pi / 180;
         QColor plateFill = t.amber;
@@ -2167,7 +2211,7 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.setPen(QPen(t.amber, 1.6));
         p.drawRoundedRect(QRectF(plateX - 6, cy - 34, 12, 68), 4, 4);
         const QPointF axisDir(std::sin(thp) * 30, std::cos(thp) * 30);
-        p.drawLine(QPointF(plateX, cy) - axisDir, QPointF(plateX, cy) + axisDir);   // fast-axis tick
+        partLine(p, QPointF(plateX, cy) - axisDir, QPointF(plateX, cy) + axisDir, t.amber, 1.6);   // fast-axis tick
         // Polarization ellipse after the plate, centred on the beam before the middle polarizer:
         // semi-axes from the Stokes parameters, azimuth along the canvas's polarizer-axis convention.
         const double eXm = std::norm(plateEx), eYm = std::norm(plateEy);
