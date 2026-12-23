@@ -11,6 +11,7 @@ class QButtonGroup;
 class QCloseEvent;
 class QGraphicsOpacityEffect;
 class QPropertyAnimation;
+class QResizeEvent;
 class QLabel;
 class QListWidget;
 class QPushButton;
@@ -108,13 +109,13 @@ private:
     /// The same message on the status line, for the live failures where the window stays open.
     void reportStateNotSavedInStatus();
     void showMessage(const QString& text, bool userText = false);
-    /// Cross-fade for the incoming page. Opacity only: the stacked pages are layout-managed,
-    /// so animating their geometry fights the layout (stale rects forcing resize events).
-    void animatePageSwitch(QWidget* page);
-    void finishPageAnimation();
-    /// Soft fade of the page area when the palette changes, so the swap reads as a transition.
-    void animateThemeChange();
-    void finishThemeAnimation();
+    /// Full-window fade-through-background transition for page switches and theme changes:
+    /// a cover over the whole screen dissolves to reveal the new screen. The cover is a
+    /// sibling overlay, so no layout-managed page is animated and no content widget carries
+    /// the effect (whose offscreen rendering would defer paint-driven retranslation).
+    void animateScreenTransition();
+    void finishScreenTransition();
+    void resizeEvent(QResizeEvent* event) override;   // keeps the transition cover full-window
     void addActivity(const QString& action, const QString& detail = QString(), bool detailIsUserText = false);
     void refreshActivityLog();
     QString pageName(int index) const;
@@ -139,13 +140,10 @@ private:
     QToolButton* m_sidebarToggle = nullptr;
     bool m_sidebarCollapsed = false;
     int m_expandedMinimumWidth = 0;
-    /// In-flight page-switch and theme animations; null when no transition is running.
-    /// The finish helpers remove the effects once the fade settles.
-    QWidget* m_animatingPage = nullptr;
-    QGraphicsOpacityEffect* m_pageEffect = nullptr;
-    QPropertyAnimation* m_pageFade = nullptr;
-    QGraphicsOpacityEffect* m_themeEffect = nullptr;
-    QPropertyAnimation* m_themeFade = nullptr;
+    /// The full-window transition cover and its fade; null when no transition is running.
+    QWidget* m_transitionOverlay = nullptr;
+    QGraphicsOpacityEffect* m_transitionEffect = nullptr;
+    QPropertyAnimation* m_transitionFade = nullptr;
     QStringList m_shortcutKeys;
     /// What each shortcut does, in the order installShortcuts() registered it. Shown beside the key
     /// in the reference dialog and translated when the dialog opens, never stored translated.
