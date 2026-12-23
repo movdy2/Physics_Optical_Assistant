@@ -115,15 +115,22 @@ QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& option
     QLabel* title = form.diagramOptionsTitle;
     title->setMinimumWidth(0);
     title->setWordWrap(true);
+    // Options flow two per row: capsule toggles are short, and the grid keeps long labels
+    // readable (ToggleBar elides its text instead of overflowing its cell).
+    int index = 0;
     for (QWidget* option : options) {
         if (!option) continue;
         option->setProperty("compactOption", true);
         option->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        option->setMinimumHeight(24);
+        option->setMinimumHeight(22);
+        option->setMinimumWidth(0);
         repolishStyle(option);
-        form.diagramOptionLayout->addWidget(option);
+        form.diagramOptionLayout->addWidget(option, index / 2, index % 2);
+        ++index;
     }
-    form.diagramOptionLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
+    form.diagramOptionLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    form.diagramOptionLayout->setColumnStretch(0, 1);
+    form.diagramOptionLayout->setColumnStretch(1, 1);
     repolishStyle(group);
     return group;
 }
@@ -147,8 +154,8 @@ QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, c
     body->setProperty("foldoutBody", true);
     if (auto* bodyLayout = qobject_cast<QVBoxLayout*>(body->layout()))
         bodyLayout->setContentsMargins(
-            ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Standard),
-            ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Comfortable));
+            ThemeManager::space(UiSpace::Compact), ThemeManager::space(UiSpace::Standard),
+            ThemeManager::space(UiSpace::Compact), ThemeManager::space(UiSpace::Compact));
     if (contents) {
         if (auto* bodyLayout = qobject_cast<QVBoxLayout*>(body->layout()))
             bodyLayout->addLayout(contents);
@@ -231,6 +238,9 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
     const QString label = cap->text();
     auto* unitField = qobject_cast<UnitField*>(field);
     if (unitField) unitField->setPasteButtonVisible(false);
+    // UnitField carries an (initially hidden) caption slot beside its value box; when present,
+    // the caption moves into the field's own row instead of stacking above it.
+    QLabel* internalCaption = unitField ? unitField->findChild<QLabel*>(QStringLiteral("fieldLabel")) : nullptr;
 
     // Preserve an explicit state/accessibility key supplied by a page (for example, the mode-aware
     // lens-type selector); ordinary controls inherit the visible caption as their stable key.
@@ -246,25 +256,22 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
     }
     field->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     if (auto* combo = qobject_cast<QComboBox*>(field)) {
-        combo->setFixedHeight(ThemeManager::scaled(40));
+        combo->setFixedHeight(ThemeManager::scaled(36));
         QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, combo,
-                         [combo] { combo->setFixedHeight(ThemeManager::scaled(40)); });
+                         [combo] { combo->setFixedHeight(ThemeManager::scaled(36)); });
     }
 
     auto* w = new QWidget;
     Ui::LabeledControl form;
     form.setupUi(w);
-    form.labeledControlLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
-    QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, w, [layout = form.labeledControlLayout] {
-        layout->setSpacing(ThemeManager::space(UiSpace::Standard));
-    });
+    // A field carrying its caption internally needs only the error line's small gap beneath it;
+    // a stacked caption sits closer to its control than the old standard gap.
+    const auto applySpacing = [layout = form.labeledControlLayout, internal = internalCaption != nullptr] {
+        layout->setSpacing(ThemeManager::space(internal ? UiSpace::Tight : UiSpace::LabelGap));
+    };
+    applySpacing();
+    QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, w, applySpacing);
     w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    cap->setObjectName("fieldLabel");
-    cap->setMinimumWidth(0);
-    cap->setMinimumHeight(0);
-    cap->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    cap->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
-    cap->setWordWrap(true);
     if (unitField) {
         // Caption and unit together, so the name is complete before the first apply() runs; setError()
         // rebuilds it afterwards with the same composition. A field with no unit keeps the bare caption.
@@ -280,12 +287,31 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
         unitField->edit()->setProperty("accessibleNameSourceKey", accessibleKey);
         unitField->edit()->setProperty("accessibleUnitText", unit);
         unitField->setLabel(label);
-        cap->setBuddy(unitField->edit());
-    } else {
-        if (field->accessibleName().trimmed().isEmpty()) field->setAccessibleName(accessibleKey);
-        cap->setBuddy(field);
+    } else if (field->accessibleName().trimmed().isEmpty()) {
+        field->setAccessibleName(accessibleKey);
     }
-    form.labeledControlLayout->addWidget(cap);
+
+    if (internalCaption) {
+        // The caption sits inside the field's own row, left of the value box, so a labelled numeric
+        // field reads as one line (caption · box, with the slider beneath the pair). The caller's
+        // label stays alive but hidden: mode-aware pages keep rewriting its text, and this mirror
+        // carries every rewrite into the in-field caption.
+        internalCaption->setText(label);
+        internalCaption->setBuddy(unitField->edit());
+        internalCaption->show();
+        cap->setParent(w);
+        cap->hide();
+        QObject::connect(cap, &QLabel::textChanged, internalCaption, &QLabel::setText);
+    } else {
+        cap->setObjectName("fieldLabel");
+        cap->setMinimumWidth(0);
+        cap->setMinimumHeight(0);
+        cap->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        cap->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
+        cap->setWordWrap(true);
+        cap->setBuddy(unitField ? unitField->edit() : field);
+        form.labeledControlLayout->addWidget(cap);
+    }
     form.labeledControlLayout->addWidget(field);
     if (unitField) {                                                   // inline error text under the field
         auto* err = new QLabel;
@@ -424,9 +450,12 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     form.setupUi(this);
     m_shell = form.inputShell;
     m_shell->setObjectName("inputShell");
-    m_shell->setFixedHeight(ThemeManager::scaled(40));
+    m_shell->setFixedHeight(ThemeManager::scaled(34));
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            [this] { m_shell->setFixedHeight(ThemeManager::scaled(40)); });
+            [this] { m_shell->setFixedHeight(ThemeManager::scaled(34)); });
+    // The caption slot stays empty (and collapsed) until labeled() puts this field's caption
+    // beside the box; fields used without a caption keep the full-width box.
+    if (auto* caption = findChild<QLabel*>(QStringLiteral("fieldLabel"))) caption->hide();
     m_edit = form.numberEdit;
     m_edit->setMinimumWidth(100);
     m_unit = form.unitLabel;
@@ -765,7 +794,7 @@ ToggleBar::ToggleBar(const QString& text, QWidget* parent)
 }
 
 QRect ToggleBar::trackRect() const {
-    const int trackW = ThemeManager::scaled(52), trackH = ThemeManager::scaled(28);
+    const int trackW = ThemeManager::scaled(46), trackH = ThemeManager::scaled(25);
     const int y = (height() - trackH) / 2;
     return layoutDirection() == Qt::RightToLeft
                ? QRect(width() - trackW, y, trackW, trackH)
@@ -773,15 +802,15 @@ QRect ToggleBar::trackRect() const {
 }
 
 QSize ToggleBar::sizeHint() const {
-    const int trackW = ThemeManager::scaled(52), trackH = ThemeManager::scaled(28);
+    const int trackW = ThemeManager::scaled(46), trackH = ThemeManager::scaled(25);
     const QFontMetrics fm(font());
-    const int textW = text().isEmpty() ? 0 : ThemeManager::scaled(10) + fm.horizontalAdvance(text());
+    const int textW = text().isEmpty() ? 0 : ThemeManager::scaled(8) + fm.horizontalAdvance(text());
     return {trackW + textW, std::max(trackH, fm.height()) + ThemeManager::scaled(4)};
 }
 
 QSize ToggleBar::minimumSizeHint() const {
     const QSize hint = sizeHint();
-    return {ThemeManager::scaled(52), hint.height()};
+    return {ThemeManager::scaled(46), hint.height()};
 }
 
 void ToggleBar::enterEvent(QEnterEvent* event) {
@@ -827,7 +856,7 @@ void ToggleBar::paintEvent(QPaintEvent*) {
     p.drawEllipse(QRectF(knobX, track.center().y() - knobD / 2.0, knobD, knobD));
 
     if (!text().isEmpty()) {
-        const int gap = ThemeManager::scaled(10);
+        const int gap = ThemeManager::scaled(8);
         const QRect textRect = rtl ? QRect(0, 0, track.left() - gap, height())
                                    : QRect(track.right() + gap, 0, width() - track.right() - gap, height());
         p.setPen(QPen(isEnabled() ? t.text : t.dim));
