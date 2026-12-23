@@ -6,8 +6,10 @@
 #include <QStringList>
 #include <vector>
 
+class QHideEvent;
 class QLabel;
 class QPushButton;
+class QTimer;
 class QVBoxLayout;
 
 namespace phy104 {
@@ -65,6 +67,12 @@ public:
     QWidget* diagramCanvas() const;
     QWidget* chartWidget() const;
 
+    /// Start the moving diagram (travelling pulses / expanding wavefronts). Calculate
+    /// starts it after applying; Stop ends it and restores the static diagram.
+    void startSimulation();
+    void stopSimulation();
+    bool simulationRunning() const;
+
 protected:
     struct Binding { QString id; UnitField* field; double lastValid = 0; bool hasValid = false; };
     void bind(const QString& id, UnitField* field, bool attachGenericSlider = true);
@@ -88,11 +96,14 @@ protected:
     Report m_last;
     bool m_haveLast = false;
     bool m_stateRestored = false;   // restoreState() applied once per instance
-    QPushButton *m_calc = nullptr, *m_reset = nullptr, *m_restore = nullptr;
+    QPushButton *m_calc = nullptr, *m_reset = nullptr, *m_restore = nullptr, *m_stop = nullptr;
     QLabel* m_hint = nullptr;
+    QTimer* m_simTimer = nullptr;
+    double m_simPhase = 0.0;   // animation phase in cycles while the diagram is moving
 
     virtual void apply(bool record) = 0;
     virtual void reset() = 0;
+    void hideEvent(QHideEvent* event) override;   // leaving the page stops its moving diagram
 
 private:
     Binding* find(const QString& id);

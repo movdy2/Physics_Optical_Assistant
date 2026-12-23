@@ -922,6 +922,50 @@ private slots:
         QVERIFY(calculate->width() > 0 && notes->width() > 0);
     }
 
+    void experimentCalculateStartsAndStopStopsTheMovingDiagram() {
+        goTo(m_app->wave);
+        auto* page = m_app->wave;
+        auto* canvas = page->findChild<WaveCanvas*>();
+        auto* stop = findControl(page, QStringLiteral("stopSimulation"));
+        QVERIFY(canvas && stop);
+        QCOMPARE(stop->text(), QStringLiteral("Stop"));
+        QVERIFY(!stop->isEnabled());
+        QVERIFY(!page->simulationRunning());
+        QCOMPARE(canvas->animationPhase(), 0.0);
+
+        click(findControl(page, QStringLiteral("calculate")));   // Calculate starts the moving diagram
+        QTRY_VERIFY_WITH_TIMEOUT(page->simulationRunning(), 2000);
+        QVERIFY(stop->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->animationPhase() > 0.0, 2000);
+        const double phaseWhileRunning = canvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->animationPhase() != phaseWhileRunning, 2000);
+
+        click(stop);                                             // Stop halts it and restores the static diagram
+        QVERIFY(!page->simulationRunning());
+        QCOMPARE(canvas->animationPhase(), 0.0);
+        QVERIFY(!stop->isEnabled());
+    }
+
+    void pageSwitchThemeAndStartupAnimationsRunAndSettle() {
+        win().animateStartup();
+        QVERIFY(win().windowOpacity() < 1.0);
+        QTRY_VERIFY_WITH_TIMEOUT(qAbs(win().windowOpacity() - 1.0) < 1e-9, 2000);
+
+        goTo(m_app->refraction);
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->refraction->graphicsEffect() == nullptr, 2000);
+        win().setCurrentPage(idx(m_app->lenses));
+        QVERIFY(m_app->lenses->graphicsEffect() != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->lenses->graphicsEffect() == nullptr, 2000);
+        QCOMPARE(win().currentPage(), idx(m_app->lenses));
+
+        auto* stack = win().findChild<QStackedWidget*>(QStringLiteral("pageStack"));
+        QVERIFY(stack && stack->graphicsEffect() == nullptr);
+        ThemeManager::instance().apply(*qApp, QStringLiteral("nord-light"));
+        QVERIFY(stack->graphicsEffect() != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(stack->graphicsEffect() == nullptr, 2000);
+        ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
+    }
+
     void presetButtonsKeepFullLabelsAvailable() {
         const QWidget* pages[] = {m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
                                   m_app->polarization, m_app->singleSlit, m_app->grating,
