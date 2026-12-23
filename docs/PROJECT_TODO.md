@@ -33,11 +33,9 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Ensure Reflection, Transmission, and Colours modes have clear selected states; improve controls/presets/uncertainty layout and action feedback.
 
 #### Thick Lens & Aberration
-- [ ] Verify lens shape, radius signs, ray diagram, focal length, and convergence status stay synchronized; check thick-lens formulas against known examples.
 - [ ] Visually review lens/ray visibility, labels, zoom/pan, and scale/not-to-scale indication across supported window sizes.
 - [ ] Improve graph axes, curve explanation, current-point marker, limits, and live updates.
 - [ ] Make controls accessible while scrolling; synchronize sliders/numeric inputs and clarify radius signs/ranges.
-- [ ] Test supported lens types and parameter changes; compare against hand-calculated examples.
 
 #### Diffraction Grating
 - [ ] Group and clarify right-panel controls and units/ranges.
