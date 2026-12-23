@@ -1546,6 +1546,21 @@ int main() {
         CHECK(near(WE::polarization(mid).chart.marker[0].second, 28.125, 1e-9));   // chart marker is the same number
         PolarizationInput badMid; badMid.middleAngleDeg = 120;
         CHECK(WE::polarization(badMid).report.paused);
+        // Wave plates between P1 and the middle polarizer (Jones calculus): a quarter-wave plate
+        // at 45° makes circular light, half of which any polarizer passes; a half-wave plate at
+        // 22.5° rotates linear light to 45°, so a middle polarizer there passes all of it.
+        PolarizationInput qwp; qwp.wavePlate = 1; qwp.plateAxisDeg = 45; qwp.angleDeg = 0;
+        CHECK(near(std::stod(WE::polarization(qwp).report.registers[0].resultValue), 25.0, 1e-4));
+        CHECK(WE::polarization(qwp).report.registers[0].lines[2].find("circular") != std::string::npos);
+        CHECK(WE::polarization(qwp).report.registers[0].lines[1].find("quarter-wave") != std::string::npos);
+        PolarizationInput hwp; hwp.wavePlate = 2; hwp.plateAxisDeg = 22.5; hwp.middleAngleDeg = 45; hwp.angleDeg = 45;
+        CHECK(near(std::stod(WE::polarization(hwp).report.registers[0].resultValue), 50.0, 1e-4));
+        PolarizationInput hwpBlocked; hwpBlocked.wavePlate = 2; hwpBlocked.plateAxisDeg = 22.5; hwpBlocked.angleDeg = 90;
+        CHECK(near(std::stod(WE::polarization(hwpBlocked).report.registers[0].resultValue), 0.0, 1e-9));
+        PolarizationInput qwpAligned; qwpAligned.wavePlate = 1; qwpAligned.plateAxisDeg = 0; qwpAligned.angleDeg = 0;
+        CHECK(near(std::stod(WE::polarization(qwpAligned).report.registers[0].resultValue), 50.0, 1e-4));
+        PolarizationInput badPlate = qwp; badPlate.plateAxisDeg = 120;
+        CHECK(WE::polarization(badPlate).report.paused);
         // --- Michelson (values derived from the physics; the frame was not read number by number)
         MichelsonInput mi; mi.displacementUm = 0.31640;                                                    // ≈ λ/(2n): one fringe
         auto mm = WE::michelson(mi);

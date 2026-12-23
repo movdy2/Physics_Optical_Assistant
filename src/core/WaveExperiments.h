@@ -148,6 +148,10 @@ struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order 
 /// and the analyzer at `angleDeg` (θ) to P1, so I = I₀·cos²θ₂·cos²(θ − θ₂). θ₂ = 0 keeps P2 aligned with
 /// P1 and reproduces the two-polarizer result; θ = 90° with θ₂ = 45° is the classic crossed-polarizer
 /// demonstration (light passes where two crossed polarizers alone would block it).
+/// A wave plate may sit between P1 and the middle polarizer (`wavePlate`: 0 none, 1 quarter-wave,
+/// 2 half-wave; `plateAxisDeg` θp is its fast-axis angle from P1's axis). The plate is lossless: it
+/// transforms P1's linear output by Jones calculus and the middle polarizer then projects that
+/// state, so I₁ = |proj_{θ₂} E_plate|² and the analyzer still applies Malus' law from θ₂.
 struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, middleAngleDeg = 0.0, n1 = 1.0, n2 = 1.5;
                           /// The independently selected incidence angle on the Brewster tab; the ray can
                           /// be dragged in the diagram while θB remains the material-pair reference.
@@ -156,7 +160,9 @@ struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, middle
                           /// to the analyzer output on the Malus tab, and σ(n₁)/σ(n₂) to the Brewster
                           /// angle; each tab reports the one its own number depends on.
                           double sigmaAngleDeg = 0.0, sigmaN1 = 0.0, sigmaN2 = 0.0;
-                          bool unpolarized = true; bool brewster = false; };
+                          bool unpolarized = true; bool brewster = false;
+                          /// Wave plate on the Malus tab; see the struct comment above.
+                          int wavePlate = 0; double plateAxisDeg = 0.0; };
 
 namespace WaveExperiments {
 
