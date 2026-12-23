@@ -39,7 +39,9 @@
 #include <QLocale>
 #include <QListWidget>
 #include <QPainter>
+#include <QPaintEvent>
 #include <QPlainTextEdit>
+#include <QResizeEvent>
 #include <QSaveFile>
 #include <QSysInfo>
 #include <QPushButton>
@@ -467,7 +469,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         const Theme& theme = ThemeManager::instance().theme();
         m_settingsButton->setIcon(Icons::get("settings", theme.mutedText, theme.primaryText, 18));
         refreshStatus();
-        animateThemeChange();
+        animateScreenTransition();
     });
     installShortcuts();
     setSidebarCollapsed(m_sidebarCollapsed, false);
@@ -902,9 +904,31 @@ void MainWindow::setCurrentPage(int index) {
         if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(index))) {
             if (!page->stateRestored()) page->restoreState(preferences());
         }
-        animatePageSwitch(m_stack->widget(index));
+        animateScreenTransition();
     }
 }
+
+namespace {
+
+/// Full-window cover for screen transitions: paints one flat background colour and nothing
+/// else, so fading it out reveals the new screen without touching any content widget.
+class FadeOverlay final : public QWidget {
+public:
+    explicit FadeOverlay(QWidget* parent) : QWidget(parent) {
+        setObjectName(QStringLiteral("screenTransitionOverlay"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);   // input keeps working while it dissolves
+        setAttribute(Qt::WA_NoSystemBackground);
+        setFocusPolicy(Qt::NoFocus);
+    }
+    QColor color;
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.fillRect(rect(), color);
+    }
+};
+
+} // namespace
 
 void MainWindow::animateStartup() {
     if (!ThemeManager::animationsEnabled()) {
@@ -921,63 +945,49 @@ void MainWindow::animateStartup() {
     animation->start();
 }
 
-void MainWindow::animatePageSwitch(QWidget* page) {
-    if (!ThemeManager::animationsEnabled() || !page) return;
-    finishPageAnimation();   // a rapid second switch starts from the settled page, never mid-fade
-    m_animatingPage = page;
-    m_pageEffect = new QGraphicsOpacityEffect(page);
-    m_pageEffect->setOpacity(0.0);
-    page->setGraphicsEffect(m_pageEffect);
+void MainWindow::animateScreenTransition() {
+    if (!ThemeManager::animationsEnabled() || !isVisible() || width() <= 0 || height() <= 0) return;
+    finishScreenTransition();   // a rapid second switch starts from the settled screen, never mid-fade
+    auto* overlay = new FadeOverlay(this);
+    overlay->color = ThemeManager::instance().theme().bgPage;
+    overlay->setGeometry(QRect(QPoint(0, 0), size()));
+    m_transitionOverlay = overlay;
+    overlay->show();
+    overlay->raise();
+    m_transitionEffect = new QGraphicsOpacityEffect(overlay);
+    m_transitionEffect->setOpacity(1.0);
+    overlay->setGraphicsEffect(m_transitionEffect);
 
-    m_pageFade = new QPropertyAnimation(m_pageEffect, QByteArrayLiteral("opacity"), this);
-    m_pageFade->setDuration(200);
-    m_pageFade->setStartValue(0.0);
-    m_pageFade->setEndValue(1.0);
-    m_pageFade->setEasingCurve(QEasingCurve::OutCubic);
-    connect(m_pageFade, &QPropertyAnimation::finished, this, [this] { finishPageAnimation(); });
-    m_pageFade->start();
+    m_transitionFade = new QPropertyAnimation(m_transitionEffect, QByteArrayLiteral("opacity"), this);
+    m_transitionFade->setDuration(260);
+    m_transitionFade->setStartValue(1.0);
+    m_transitionFade->setEndValue(0.0);
+    m_transitionFade->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_transitionFade, &QPropertyAnimation::finished, this, [this] { finishScreenTransition(); });
+    m_transitionFade->start();
 }
 
-void MainWindow::finishPageAnimation() {
-    if (m_pageFade) {
-        disconnect(m_pageFade, nullptr, this, nullptr);
-        m_pageFade->stop();
-        m_pageFade->deleteLater();
-        m_pageFade = nullptr;
+void MainWindow::finishScreenTransition() {
+    if (m_transitionFade) {
+        disconnect(m_transitionFade, nullptr, this, nullptr);
+        m_transitionFade->stop();
+        m_transitionFade->deleteLater();
+        m_transitionFade = nullptr;
     }
-    if (m_animatingPage) {
-        // The effect is parented to the page: setGraphicsEffect(nullptr) already deletes
+    if (m_transitionOverlay) {
+        // The effect is parented to the cover: setGraphicsEffect(nullptr) already deletes
         // it, so the cached pointer is dropped without a second delete (which double-frees).
-        m_animatingPage->setGraphicsEffect(nullptr);
-        m_animatingPage = nullptr;
+        m_transitionOverlay->setGraphicsEffect(nullptr);
+        delete m_transitionOverlay;
+        m_transitionOverlay = nullptr;
     }
-    m_pageEffect = nullptr;
+    m_transitionEffect = nullptr;
 }
 
-void MainWindow::animateThemeChange() {
-    if (!ThemeManager::animationsEnabled() || !m_stack) return;
-    finishThemeAnimation();
-    m_themeEffect = new QGraphicsOpacityEffect(m_stack);
-    m_themeEffect->setOpacity(0.25);
-    m_stack->setGraphicsEffect(m_themeEffect);
-    m_themeFade = new QPropertyAnimation(m_themeEffect, QByteArrayLiteral("opacity"), this);
-    m_themeFade->setDuration(260);
-    m_themeFade->setStartValue(0.25);
-    m_themeFade->setEndValue(1.0);
-    m_themeFade->setEasingCurve(QEasingCurve::OutCubic);
-    connect(m_themeFade, &QPropertyAnimation::finished, this, [this] { finishThemeAnimation(); });
-    m_themeFade->start();
-}
-
-void MainWindow::finishThemeAnimation() {
-    if (m_themeFade) {
-        disconnect(m_themeFade, nullptr, this, nullptr);
-        m_themeFade->stop();
-        m_themeFade->deleteLater();
-        m_themeFade = nullptr;
-    }
-    if (m_stack) m_stack->setGraphicsEffect(nullptr);   // removes (and deletes) the effect
-    m_themeEffect = nullptr;
+void MainWindow::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (m_transitionOverlay)
+        m_transitionOverlay->setGeometry(QRect(QPoint(0, 0), size()));
 }
 
 void MainWindow::refreshIcons() {
