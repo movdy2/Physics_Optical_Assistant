@@ -20,6 +20,7 @@
 #include <QtMath>
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <numbers>
 #include <optional>
 
@@ -2118,7 +2119,22 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // Three polarizers in a row; the middle axis sits θ₂ from P₁ so crossed P₁/P₂ still pass light at 45°.
     const double i1 = m_in.unpolarized ? m_in.incidentIntensity / 2 : m_in.incidentIntensity;
     const double mid = m_in.middleAngleDeg * std::numbers::pi / 180;
-    const double i2 = i1 * std::pow(std::cos(mid), 2);
+    // Wave plate between P1 and the middle polarizer: same Jones transform as the core model, so
+    // the drawn ellipse and the reported intensities describe the same state.
+    const bool hasPlate = m_in.wavePlate == 1 || m_in.wavePlate == 2;
+    std::complex<double> plateEx{0.0, 0.0}, plateEy{0.0, 0.0};
+    double i2 = i1 * std::pow(std::cos(mid), 2);
+    if (hasPlate) {
+        const double gamma = m_in.wavePlate == 1 ? std::numbers::pi / 2 : std::numbers::pi;
+        const double thp = m_in.plateAxisDeg * std::numbers::pi / 180;
+        const double c = std::cos(thp), s = std::sin(thp);
+        const std::complex<double> fast = std::polar(1.0, gamma / 2), slow = std::polar(1.0, -gamma / 2);
+        const double amp = std::sqrt(std::max(0.0, i1));
+        const std::complex<double> rotatedEx = fast * (c * amp), rotatedEy = slow * (-s * amp);
+        plateEx = c * rotatedEx - s * rotatedEy;
+        plateEy = s * rotatedEx + c * rotatedEy;
+        i2 = std::norm(std::cos(mid) * plateEx + std::sin(mid) * plateEy);
+    }
     const double ang = m_in.angleDeg * std::numbers::pi / 180;
     const double iOut = i2 * std::pow(std::cos(ang - mid), 2);
     const double iOutDisp = iOut < 1e-12 ? 0.0 : iOut;   // clamp tiny residual at θ = 90°
@@ -2127,8 +2143,14 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     text(p, QPointF(14, a.top() + 18), "A / MALUS · AXIS ROTATION", t.amber, 10);
     const double cy = a.top() + a.height() * 0.22;
     const QPointF p1(a.left() + a.width() * 0.26, cy), pM(a.left() + a.width() * 0.52, cy), p2(a.left() + a.width() * 0.78, cy);
+    const double plateX = (p1.x() + pM.x()) / 2.0;
     ray(p, QPointF(a.left() + 14, cy), p1 - QPointF(28, 0), t.sage, 1.4);
-    ray(p, p1 + QPointF(28, 0), pM - QPointF(28, 0), t.sage, 1.4);
+    if (hasPlate) {
+        ray(p, p1 + QPointF(28, 0), QPointF(plateX - 9, cy), t.sage, 1.4);
+        ray(p, QPointF(plateX + 9, cy), pM - QPointF(28, 0), t.sage, 1.4);
+    } else {
+        ray(p, p1 + QPointF(28, 0), pM - QPointF(28, 0), t.sage, 1.4);
+    }
     ray(p, pM + QPointF(28, 0), p2 - QPointF(28, 0), t.sage, 1.4);
     ray(p, p2 + QPointF(28, 0), QPointF(a.right() - 10, cy), t.amber, 1.4);
     p.setBrush(Qt::NoBrush);
@@ -2137,12 +2159,50 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.drawLine(pM + QPointF(-std::sin(mid) * 34, -std::cos(mid) * 34), pM + QPointF(std::sin(mid) * 34, std::cos(mid) * 34));
     p.setPen(QPen(t.amber, 1.6)); p.drawEllipse(p2, 22, 38);
     p.drawLine(p2 + QPointF(-std::sin(ang) * 34, -std::cos(ang) * 34), p2 + QPointF(std::sin(ang) * 34, std::cos(ang) * 34));
+    if (hasPlate) {
+        const double thp = m_in.plateAxisDeg * std::numbers::pi / 180;
+        QColor plateFill = t.amber;
+        plateFill.setAlpha(38);
+        p.setBrush(plateFill);
+        p.setPen(QPen(t.amber, 1.6));
+        p.drawRoundedRect(QRectF(plateX - 6, cy - 34, 12, 68), 4, 4);
+        const QPointF axisDir(std::sin(thp) * 30, std::cos(thp) * 30);
+        p.drawLine(QPointF(plateX, cy) - axisDir, QPointF(plateX, cy) + axisDir);   // fast-axis tick
+        // Polarization ellipse after the plate, centred on the beam before the middle polarizer:
+        // semi-axes from the Stokes parameters, azimuth along the canvas's polarizer-axis convention.
+        const double eXm = std::norm(plateEx), eYm = std::norm(plateEy);
+        const double s1v = eXm - eYm;
+        const double s2v = 2.0 * (plateEx.real() * plateEy.real() + plateEx.imag() * plateEy.imag());
+        const double s0v = eXm + eYm;
+        const double linearPart = std::hypot(s1v, s2v);
+        const double axisRatio = s0v > 0 && s0v + linearPart > 0
+            ? std::sqrt(std::max(0.0, (s0v - linearPart) / (s0v + linearPart))) : 0.0;
+        const double azimuth = 0.5 * std::atan2(s2v, s1v);
+        const QPointF glyph((plateX + pM.x()) / 2.0, cy);
+        const double glyphRadius = 14.0;
+        const QPointF majorDir(std::sin(azimuth), std::cos(azimuth));
+        const QPointF minorDir(std::cos(azimuth), -std::sin(azimuth));
+        QPainterPath ellipsePath;
+        for (int k = 0; k <= 40; ++k) {
+            const double tt = 2 * std::numbers::pi * k / 40.0;
+            const QPointF pt = glyph + majorDir * (glyphRadius * std::cos(tt))
+                                     + minorDir * (glyphRadius * axisRatio * std::sin(tt));
+            if (k == 0) ellipsePath.moveTo(pt); else ellipsePath.lineTo(pt);
+        }
+        p.setBrush(t.canvas);
+        p.setPen(QPen(t.amber, 1.4));
+        p.drawPath(ellipsePath);
+        p.setBrush(Qt::NoBrush);
+        p.drawLine(glyph - majorDir * glyphRadius, glyph + majorDir * glyphRadius);
+    }
     p.setPen(Qt::NoPen);                                                                       // drag handles on the axis tips
     p.setBrush(t.sage);  p.drawEllipse(pM + QPointF(-std::sin(mid) * 34, -std::cos(mid) * 34), 3.5, 3.5);
     p.setBrush(t.amber); p.drawEllipse(p2 + QPointF(-std::sin(ang) * 34, -std::cos(ang) * 34), 3.5, 3.5);
     text(p, QPointF(a.left() + 14, cy - 22), QString("Iin = ") + num(m_in.incidentIntensity, 4) + " W/m²", t.muted, 9);
     text(p, QPointF((p1.x() + pM.x()) / 2.0, cy - 46), QString("I₁ = ") + num(i1, 4) + " W/m²", t.muted, 9, Qt::AlignHCenter);
-    if (m_in.unpolarized)
+    if (hasPlate)
+        text(p, QPointF(plateX, cy - 32), (m_in.wavePlate == 1 ? QStringLiteral("QWP θp=") : QStringLiteral("HWP θp=")) + num(m_in.plateAxisDeg, 2) + "°", t.amber, 9, Qt::AlignHCenter);
+    else if (m_in.unpolarized)
         text(p, QPointF((p1.x() + pM.x()) / 2.0, cy - 32), "(½ Iin)", t.dim, 8, Qt::AlignHCenter);
     text(p, QPointF((pM.x() + p2.x()) / 2.0, cy - 46), QString("I₂ = ") + num(i2Disp, 4) + " W/m²", t.muted, 9, Qt::AlignHCenter);
     if (m_in.unpolarized) {
