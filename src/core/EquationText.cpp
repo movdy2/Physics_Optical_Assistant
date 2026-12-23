@@ -1,5 +1,6 @@
 #include "EquationText.h"
 
+#include "FunctionNames.h"
 #include "ParseDepth.h"
 
 #include <algorithm>
@@ -13,11 +14,11 @@
 namespace phy104::EquationText {
 namespace {
 
-const std::set<std::string> kFunctions = {
-    "sin", "cos", "tan", "sec", "csc", "cot", "asin", "acos", "atan",
-    "sqrt", "abs", "ln", "log", "sinh", "cosh", "tanh", "exp",
-    "floor", "ceil", "round", "sgn"
-};
+// The shared function table (FunctionNames.h): the LaTeX converter accepts exactly the calls
+// the expression evaluator accepts.
+bool isFunctionName(const std::string& name) {
+    return std::find(kFunctionNames.begin(), kFunctionNames.end(), name) != kFunctionNames.end();
+}
 
 const std::set<std::string> kGreek = {
     "alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "pi", "phi", "rho",
@@ -880,7 +881,7 @@ private:
             }
             if (name == "operatorname") {
                 const std::string fn = readPlainBraceLabel();
-                if (kFunctions.count(fn) == 0)
+                if (!isFunctionName(fn))
                     fail(std::string("Unsupported LaTeX command \\") + name, commandStart);
                 return parseFunctionCall(fn, stop);
             }
@@ -910,7 +911,7 @@ private:
             if (name == "arcsin" || name == "arccos" || name == "arctan") {
                 return parseFunctionCall(std::string("a") + name.substr(3), stop);
             }
-            if (kFunctions.count(name) != 0) {
+            if (isFunctionName(name)) {
                 return parseFunctionCall(name, stop);
             }
             fail(std::string("Unsupported LaTeX command \\") + name, commandStart);
@@ -1050,7 +1051,20 @@ private:
         }
         if (isDigit(c) || c == '.') {
             const std::size_t start = m_i;
-            while (m_i < m_s.size() && (isDigit(m_s[m_i]) || m_s[m_i] == '.')) ++m_i;
+            std::size_t digits = 0;
+            std::size_t dots = 0;
+            while (m_i < m_s.size() && (isDigit(m_s[m_i]) || m_s[m_i] == '.')) {
+                // Same rule as the LaTeX reader: "1.2.3" and a bare "." are not numbers, and
+                // passing them through would print LaTeX no reader accepts either.
+                if (m_s[m_i] == '.') {
+                    if (dots > 0) throw std::runtime_error("Unexpected '.' in the expression");
+                    ++dots;
+                } else {
+                    ++digits;
+                }
+                ++m_i;
+            }
+            if (digits == 0) throw std::runtime_error("Unexpected '.' in the expression");
             // Scientific notation ("6e-07", "1.5E3"): solver substitutions use exponents
             // for very small or large SI values. Normalize the exponent for stable math text,
             // and reject incomplete exponents rather than letting the trailing 'e' parse as a
@@ -1082,7 +1096,7 @@ private:
             while (m_i < m_s.size() && (isAlnum(m_s[m_i]) || m_s[m_i] == '_')) ++m_i;
             std::string name = m_s.substr(start, m_i - start);
             skip();
-            if (m_i < m_s.size() && m_s[m_i] == '(' && kFunctions.count(name) != 0) {
+            if (m_i < m_s.size() && m_s[m_i] == '(' && isFunctionName(name)) {
                 ++m_i;
                 std::string arg = expr();
                 if (!accept(')')) throw std::runtime_error(std::string("Missing ')' after ") + name);

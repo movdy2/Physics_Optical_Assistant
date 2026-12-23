@@ -16,8 +16,8 @@ namespace NF = NumberFormat;
 namespace {
 
 constexpr double kDeg = std::numbers::pi / 180.0;
-std::string fx(double v) { return NF::fixed(v, 4); }
-std::string num(double v) { return NF::general(v, 6); }
+using ReportSupport::fx;
+using ReportSupport::num;
 /// A value shown in a paused report: "non-finite" reads better than "nan" or "inf".
 std::string describe(double v) { return std::isfinite(v) ? num(v) : std::string("non-finite"); }
 std::string describeFixed(double v, int decimals) { return std::isfinite(v) ? NF::fixed(v, decimals) : std::string("non-finite"); }
@@ -53,16 +53,8 @@ std::size_t brightFringeCountInsideCentralEnvelope(double separationToWidth) {
     return 2 * orderCount + 1;
 }
 
-bool anyUncertainty(std::initializer_list<double> values) {
-    return std::any_of(values.begin(), values.end(), [](double value) { return value > 0.0; });
-}
-
-/// Uncertainties are propagated as they are, so a NaN, an infinity or a negative σ is rejected
-/// here instead of turning the result into "nan mm".
-void validateSigma(std::vector<FieldIssue>& issues, const char* field, double sigma, const char* label) {
-    if (!std::isfinite(sigma) || sigma < 0.0)
-        issues.push_back({field, std::string("Enter ") + label + " ≥ 0.", label});
-}
+using ReportSupport::anyUncertainty;
+using ReportSupport::validateSigma;
 
 /// The five thin-film uncertainties, listed in the report's parameter block when any of them is non-zero.
 /// Kept beside the report so the export and the on-screen card read the same set of names.
