@@ -4671,22 +4671,35 @@ private slots:
         QCOMPARE(keyboard->currentCategory(), 2);
     }
 
-    void equationLabTemplatesAppendOnTheirOwnLine() {
+    void equationLabFormulasAppendOnTheirOwnLine() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
         auto* source = lab->source();
-        auto* templates = lab->findChild<QToolButton*>(QStringLiteral("fmt"));
-        QVERIFY(source && templates && templates->menu());
+        auto* formulas = lab->findChild<QToolButton*>(QStringLiteral("equationFormulasButton"));
+        QVERIFY(source && formulas && formulas->menu());
+        QCOMPARE(formulas->text(), QStringLiteral("Formulas"));
         source->setPlainText(QStringLiteral("existing = 1"));
         source->moveCursor(QTextCursor::Start);
         QAction* newtonRings = nullptr;
-        for (QAction* action : templates->menu()->actions())
+        QAction* indexOfRefraction = nullptr;
+        for (QAction* action : formulas->menu()->actions()) {
             if (action->text() == QStringLiteral("Newton's rings")) newtonRings = action;
-        QVERIFY(newtonRings);
+            if (QMenu* chapterMenu = action->menu()) {
+                for (QAction* chapterAction : chapterMenu->actions())
+                    if (chapterAction->text() == QStringLiteral("Index of Refraction")) indexOfRefraction = chapterAction;
+            }
+        }
+        QVERIFY(newtonRings && indexOfRefraction);
         newtonRings->trigger();
         QCOMPARE(source->toPlainText(), QStringLiteral("existing = 1\nr_m = \\sqrt{\\frac{m\\lambda R}{n}}"));
         QCOMPARE(source->textCursor().position(), source->toPlainText().size());
         QVERIFY(source->hasFocus());
+
+        source->clear();
+        indexOfRefraction->trigger();
+        QCOMPARE(source->toPlainText(), QStringLiteral("n=\\frac{c}{v}"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
     }
 
     void equationLabEvaluatesTheDesignExample() {
@@ -5233,14 +5246,31 @@ private slots:
         auto* table = lab->variablesTable();
         auto* kb = lab->keyboard();
         auto* toggle = lab->findChild<QToolButton*>(QStringLiteral("fmtAccent"));
-        auto* templateBtn = lab->findChild<QToolButton*>(QStringLiteral("fmt"));
-        QVERIFY(source && table && kb && toggle && templateBtn && templateBtn->menu());
+        auto* formulasBtn = lab->findChild<QToolButton*>(QStringLiteral("equationFormulasButton"));
+        QVERIFY(source && table && kb && toggle && formulasBtn && formulasBtn->menu());
+        QCOMPARE(formulasBtn->text(), QStringLiteral("Formulas"));
 
-        // 1. All 8 shipped templates insert cleanly (both from whitespace-only state and multi-line append)
-        const auto templateActions = templateBtn->menu()->actions();
-        QVERIFY(templateActions.size() == 8);
+        // 1. The same Formulas data as Notes: 12 quick formulas plus all 62 shipped
+        // course formulas in 7 chapter submenus, inserted cleanly as bare LaTeX lines.
+        QList<QAction*> quickActions;
+        int chapterSubmenuCount = 0;
+        int chapterFormulaCount = 0;
+        QAction* doubleSlit = nullptr;
+        for (QAction* action : formulasBtn->menu()->actions()) {
+            if (QMenu* chapterMenu = action->menu()) {
+                ++chapterSubmenuCount;
+                chapterFormulaCount += chapterMenu->actions().size();
+            } else {
+                quickActions.append(action);
+                if (action->text() == QStringLiteral("Double slit")) doubleSlit = action;
+            }
+        }
+        QCOMPARE(quickActions.size(), 12);
+        QCOMPARE(chapterSubmenuCount, 7);
+        QCOMPARE(chapterFormulaCount, 62);
+        QVERIFY(doubleSlit);
         source->setPlainText(QStringLiteral("   "));
-        templateActions[4]->trigger(); // Double slit: \Delta y = \frac{\lambda L}{d}
+        doubleSlit->trigger(); // Double slit: \Delta y = \frac{\lambda L}{d}
         QCOMPARE(source->toPlainText(), QStringLiteral("\\Delta y = \\frac{\\lambda L}{d}"));
         lab->evaluate();
         QVERIFY(lab->parsed());
@@ -5253,13 +5283,13 @@ private slots:
         for (QLabel* label : lab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
             if (label->property("hasDiagnosticError").isValid()) templateDiag = label;
         QVERIFY(templateDiag);
-        for (int idxAction = 0; idxAction < static_cast<int>(templateActions.size()); ++idxAction) {
-            templateActions[idxAction]->trigger();
+        for (QAction* action : quickActions) {
+            action->trigger();
             lab->evaluate();
             QVERIFY2(!templateDiag->property("hasDiagnosticError").toBool() && table->rowCount() >= 3,
-                     qPrintable(QStringLiteral("template failed to parse: ") + templateActions[idxAction]->text()));
+                     qPrintable(QStringLiteral("formula failed to parse: ") + action->text()));
         }
-        QCOMPARE(source->document()->blockCount(), 8);
+        QCOMPARE(source->document()->blockCount(), 12);
 
         // 2. Scientific keyboard symbol insertion across Math operators, Functions, shifted Greek, and Variables
         source->clear();
