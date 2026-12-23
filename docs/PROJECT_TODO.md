@@ -7,6 +7,7 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Have a fluent scientific-Arabic reviewer check screens, dialogs, menus, tooltips, validation messages, and experiment explanations.
 - [ ] Review Arabic terminology for consistency and scientific correctness.
 - [ ] Review RTL screenshots, punctuation, mixed Arabic/Latin equations, numeric entry, accessibility labels, and clipping at common window sizes.
+  - Visual pass over the Arabic baselines (2026-12-15): the catalog gaps it found are closed (chart axis/legend labels, mirror/lens register classifications, thick-lens signed-radii and chart labels, the grating order-list mark, coherence unified on الترابط in the glossary and catalog). Still open from that pass: status-bar segment crowding, control labels wrapping mid-phrase (Michelson λ labels), canvas captions overlapping diagram lines (Michelson, thick lens, mirror), TIR chart legend/axis crowding, and symbol+Arabic label pairs whose symbols dangle at the line edge under bidi.
 - [ ] Keep equations, symbols, units, and standard notation readable and consistent; use Arabic prose where appropriate.
 
 ## 3. README and GitHub project landing page
