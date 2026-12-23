@@ -1276,6 +1276,7 @@ QLabel#workspaceSaved[hasUnsavedChanges="true"] {
 }
 
 QToolButton#fmt, QToolButton#fmtAccent, QToolButton#markdownFormulaMenu,
+QToolButton#equationFormulasButton,
 QToolButton#markdownSymbolsButton, QToolButton#markdownFunctionsButton,
 QToolButton#markdownInlineFormulaButton, QToolButton#markdownHeadingsButton,
 QToolButton#markdownBulletButton, QToolButton#notesKeyboard {
@@ -1290,6 +1291,7 @@ QToolButton#markdownBulletButton, QToolButton#notesKeyboard {
 
 QToolButton#fmt:hover, QToolButton#fmt:focus,
 QToolButton#markdownFormulaMenu:hover, QToolButton#markdownFormulaMenu:focus,
+QToolButton#equationFormulasButton:hover, QToolButton#equationFormulasButton:focus,
 QToolButton#markdownSymbolsButton:hover, QToolButton#markdownSymbolsButton:focus,
 QToolButton#markdownFunctionsButton:hover, QToolButton#markdownFunctionsButton:focus,
 QToolButton#markdownInlineFormulaButton:hover, QToolButton#markdownInlineFormulaButton:focus,
