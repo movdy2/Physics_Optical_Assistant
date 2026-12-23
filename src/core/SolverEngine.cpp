@@ -280,7 +280,10 @@ SolveResult SolverEngine::solve(const Formula& formula,
             const double r = ExpressionEvaluator::evaluate(rhs, check);
             result.checkSummary = std::string("left side = ") + formatNumber(l) + std::string(", right side = ") + formatNumber(r);
             result.steps.push_back(std::string("Check: ") + result.checkSummary);
-        } catch (const std::exception&) {}
+        } catch (const std::exception&) {
+            // Best-effort verification only: a check line that cannot be computed must not
+            // turn an otherwise good solve into an error.
+        }
     }
     result.answerLatex = LatexFormatter::answer(unknown.latex.empty() ? unknown.display : unknown.latex,
                                                 result.value, unknownUnit);

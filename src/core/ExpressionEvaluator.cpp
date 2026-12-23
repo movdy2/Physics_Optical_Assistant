@@ -1,6 +1,8 @@
 #include "ExpressionEvaluator.h"
 
+#include "FunctionNames.h"
 #include "ParseDepth.h"
+#include "RoundingError.h"
 
 #include <algorithm>
 #include <cctype>
@@ -13,12 +15,10 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace phy104 {
 namespace {
-
-const char* const kFunctions[] = {"sin", "cos", "tan", "sec", "csc", "cot", "asin", "acos", "atan", "sqrt", "abs", "ln", "log",
-                                  "sinh", "cosh", "tanh", "exp", "floor", "ceil", "round", "sgn"};
 
 // The names the evaluator resolves without a variable. One table for both Parser::lookup() and
 // isBuiltInName(), so the identifier scan cannot drift from what evaluate() accepts.
@@ -36,13 +36,6 @@ const BuiltIn* findBuiltIn(const std::string& name) {
 }
 
 constexpr double kInf = std::numeric_limits<double>::infinity();
-
-// Half an ulp for a correctly rounded binary operation, including the subnormal floor.
-double roundingError(double value) {
-    if (!std::isfinite(value)) return kInf;
-    return 0.5 * (std::numeric_limits<double>::epsilon() * std::fabs(value) +
-                  std::numeric_limits<double>::denorm_min());
-}
 
 // libm does not promise correctly rounded transcendentals. Allow eight ulps, in addition to the
 // uncertainty propagated from the argument. This is an error estimate, not directed-rounding proof.
@@ -350,6 +343,9 @@ private:
             char* end = nullptr;
             const double v = std::strtod(m_text.c_str() + m_pos, &end);
             m_pos = static_cast<std::size_t>(end - m_text.c_str());
+            // "1e999" overflows strtod to HUGE_VAL: a literal must never smuggle an infinity in
+            // past the finite-result checks the functions above are held to.
+            if (!std::isfinite(v)) throw std::runtime_error("Number is too large");
             return Scalar<T>::constant(v);
         }
         if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {
@@ -454,10 +450,10 @@ private:
             throw std::runtime_error("sqrt requires a non-negative argument, got " + std::to_string(value));
         return x;
     }
-    static T guardLog(const T& x) {
+    static T guardLog(const T& x, const char* fn) {
         const double value = Scalar<T>::value(x);
         if (value <= 0.0)
-            throw std::runtime_error("ln requires a positive argument, got " + std::to_string(value));
+            throw std::runtime_error(std::string(fn) + " requires a positive argument, got " + std::to_string(value));
         return x;
     }
 
@@ -495,8 +491,8 @@ private:
         }
         if (f == "sqrt") return Scalar<T>::sqrt(guardSqrt(x));
         if (f == "abs")  return Scalar<T>::abs(x);
-        if (f == "ln")   return Scalar<T>::ln(guardLog(x));
-        if (f == "log")  return Scalar<T>::log10(guardLog(x));
+        if (f == "ln")   return Scalar<T>::ln(guardLog(x, "ln"));
+        if (f == "log")  return Scalar<T>::log10(guardLog(x, "log"));
         if (f == "sinh") return Scalar<T>::sinh(x);
         if (f == "cosh") return Scalar<T>::cosh(x);
         if (f == "tanh") return Scalar<T>::tanh(x);
@@ -549,8 +545,7 @@ ExpressionEvaluator::evaluateWithDerivatives(const std::string& expression, cons
 }
 
 bool ExpressionEvaluator::isFunctionName(const std::string& name) {
-    return std::any_of(std::begin(kFunctions), std::end(kFunctions),
-                       [&](const char* f) { return name == f; });
+    return std::find(kFunctionNames.begin(), kFunctionNames.end(), name) != kFunctionNames.end();
 }
 
 bool ExpressionEvaluator::isBuiltInName(const std::string& name) {
