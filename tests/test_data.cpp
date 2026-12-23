@@ -323,7 +323,7 @@ int main(int argc, char* argv[]) {
                 "Catppuccin", "Dracula", "E_INPUT_RANGE", "Excel (.xls)", "Excel + CSV", "FSR = λ / m",
                 "Gruvbox", "I / Imax", "I = I₀ cos²θ", "I/Imax", "I/Imax = %1", "I_r / I_r,max",
                 "I_t / I_t,max", "Neon Cyber", "Nord", "R = ", "R = |m| × N_used", "R₁ · ", "R₂ · ",
-                "Solarized", "Tokyo Night", "a = 0.1 mm", "a sin θ₁ = λ", "d", "m = ", "n = ",
+                "Nour El Ain", "Tokyo Night", "a = 0.1 mm", "a sin θ₁ = λ", "d", "m = ", "n = ",
                 "n = sin[(A + δm)/2] / sin(A/2) = %1", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
                 "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ", "Rₚ(θᵢ) = %1", "θB = %1° · R_p(θᵢ) = %2",
                 "θB = %1° · Rp(θB) = 0", "θB = atan(%1) = %2°", "θt = %1°", "θᵢ = ", "θᵢ = %1°",
@@ -393,9 +393,8 @@ int main(int argc, char* argv[]) {
                 QStringLiteral("LaTeX is nested too deeply (limit 64)"),
                 QStringLiteral("Michelson Interferometry curve"),
                 QStringLiteral("Nature of Light & Propagation (%1)"),
-                QStringLiteral("Nour El Ain"),                         // hidden family label in Settings → Appearance
-                QStringLiteral("Nour El Ain themes are now available in Appearance."), // Equation Lab unlock status
-                QStringLiteral("Dark Ocean"),                          // hidden Nour El Ain variant label
+                QStringLiteral("Nour El Ain"),                         // family label in Settings → Appearance
+                QStringLiteral("Dark Ocean"),                          // Nour El Ain variant label
                 QStringLiteral("Newton's Rings curve"),
                 QStringLiteral("Polarization & Malus's Law (%1)"),
                 QStringLiteral("Polarization (Malus & Brewster) curve"),

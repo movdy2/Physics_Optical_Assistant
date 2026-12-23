@@ -21,7 +21,6 @@
 #include "ui/ScientificKeyboard.h"
 #include "ui/MarkdownWorkspace.h"
 #include "ui/MathSolverPage.h"
-#include "ui/NourElAin.h"
 #include "ui/NotesPage.h"
 #include "ui/OpticsCanvases.h"
 #include "ui/Plots.h"
@@ -1928,7 +1927,7 @@ private slots:
         ThemeManager::instance().apply(*qApp, true);
         QCOMPARE(ThemeManager::storedDarkTheme(), true);
     }
-    void equationLabAliasesRevealNourElAinThemesWithoutApplyingOne() {
+    void nourElAinThemesAreOrdinaryCatalogThemes() {
         auto* settings = win().settingsButton();
         QVERIFY(settings && settings->menu());
         auto* themeMenu = settings->menu()->findChild<QMenu*>(QStringLiteral("settingsThemeMenu"));
@@ -1945,18 +1944,14 @@ private slots:
             }
             return nullptr;
         };
-        QVERIFY(!actionWithData(themeMenu, QStringLiteral("nour-el-ain-light")));
-        const QString activeBeforeUnlock = ThemeManager::themeId();
-        QSignalSpy themesChanged(&ThemeManager::instance(), &ThemeManager::availableThemesChanged);
-
-        m_app->equationLab->source()->setPlainText(QStringLiteral("Nour"));
-        QTRY_VERIFY_WITH_TIMEOUT(ThemeManager::isNourElAinUnlocked(), 2000);
-        QCOMPARE(themesChanged.count(), 1);
-        QCOMPARE(ThemeManager::themeId(), activeBeforeUnlock); // entering the alias only unlocks; it does not apply
-        QTRY_COMPARE_WITH_TIMEOUT(ThemeManager::availableThemes().size(), 18, 1000);
+        // Both variants sit in the Appearance menu from the start, at catalog orders 12 and 13.
         QAction* light = actionWithData(themeMenu, QStringLiteral("nour-el-ain-light"));
         QAction* darkOcean = actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean"));
         QVERIFY(light && darkOcean);
+        const QList<ThemeDefinition> definitions = ThemeManager::availableThemes();
+        QCOMPARE(definitions[12].id, QStringLiteral("nour-el-ain-light"));
+        QCOMPARE(definitions[13].id, QStringLiteral("nour-el-ain-dark-ocean"));
+        QCOMPARE(definitions[12].family, QStringLiteral("Nour El Ain"));
 
         light->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
@@ -1969,14 +1964,13 @@ private slots:
         ThemeManager::instance().apply(*qApp, false);
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
 
-        // The unlock and selected hidden theme survive a restart in this test's isolated preferences DB.
+        // The chosen variant survives a restart in this test's isolated preferences DB.
         m_app.reset();
         m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         win().resize(1280, 800);
         win().show();
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
-        QVERIFY(ThemeManager::isNourElAinUnlocked());
-        QCOMPARE(ThemeManager::availableThemes().size(), 18);
+        QCOMPARE(ThemeManager::availableThemes().size(), 16);
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
         settings = win().settingsButton();
         QVERIFY(settings && settings->menu());
@@ -2018,12 +2012,12 @@ private slots:
         QAction* catppuccinMocha = actionWithData(themeMenu, QStringLiteral("catppuccin-mocha"));
         QAction* draculaDark = actionWithData(themeMenu, QStringLiteral("dracula-dark"));
         QAction* tokyoDark = actionWithData(themeMenu, QStringLiteral("tokyo-night-dark"));
-        QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
-        QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
+        QAction* nourLight = actionWithData(themeMenu, QStringLiteral("nour-el-ain-light"));
+        QAction* nourOcean = actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean"));
         QAction* neonCyber = actionWithData(themeMenu, QStringLiteral("neon-cyber-dark"));
         QAction* neonMagenta = actionWithData(themeMenu, QStringLiteral("neon-cyber-magenta"));
         QVERIFY(arabic && english && scale125 && nordDark && nordLight && catppuccinLatte &&
-                catppuccinMocha && draculaDark && tokyoDark && solarizedDark && solarizedLight && neonCyber &&
+                catppuccinMocha && draculaDark && tokyoDark && nourLight && nourOcean && neonCyber &&
                 neonMagenta);
         QCOMPARE(themeMenu->actions().size(), 7);
         QSet<QString> menuThemeIds;
@@ -2054,11 +2048,12 @@ private slots:
         QVERIFY(!ThemeManager::storedDarkTheme());
         QVERIFY(!ThemeManager::instance().isDark());
 
-        solarizedDark->trigger();
-        QCOMPARE(ThemeManager::themeId(), QStringLiteral("solarized-dark"));
-        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#002b36")));
-        solarizedLight->trigger();
-        QCOMPARE(ThemeManager::themeId(), QStringLiteral("solarized-light"));
+        nourLight->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#F4F5F7")));
+        nourOcean->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-dark-ocean"));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#16366B")));
         catppuccinLatte->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("catppuccin-latte"));
         QVERIFY(!ThemeManager::storedDarkTheme());

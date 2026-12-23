@@ -1,5 +1,4 @@
 #include "ThemeManager.h"
-#include "NourElAin.h"
 
 #include <QApplication>
 #include <QFile>
@@ -26,7 +25,6 @@
 namespace phy104 {
 
 namespace {
-const QString kNourElAinUnlockedPreference = QStringLiteral("ui/theme/nourElAinUnlocked");
 
 /// Fusion paints a full-widget PE_FrameFocusRect around focused sliders, which looks like a yellow
 /// selection box around the entire track in the experiment panels. Keep keyboard focus and the
@@ -57,10 +55,10 @@ const BundledTheme* lookupTheme(const QString& id) {
     const QList<BundledTheme>& themes = themeCatalog().themes();
     for (const BundledTheme& theme : themes)
         if (theme.id == id) return &theme;
-    return NourElAin::find(id);
+    return nullptr;
 }
 
-/// Shared 41-key validation for the SQLite catalog rows and code-defined hidden palettes.
+/// Shared 41-key validation for the SQLite catalog rows.
 bool validateTheme(const BundledTheme& theme, QString* error = nullptr) {
     if (theme.family.isEmpty() || theme.label.isEmpty()) {
         if (error) *error = QStringLiteral("Theme %1 has invalid metadata").arg(theme.id);
@@ -141,13 +139,6 @@ Theme loadThemeData(const QString& id, QString* error = nullptr) {
     t.yellow = color("yellow"); t.green = color("green"); t.red = color("red"); t.orange = color("orange");
     t.blue = color("blue"); t.aqua = color("aqua"); t.amber = color("amber"); t.sage = color("sage");
 
-    // Solarized's catalogued body ink already meets WCAG AA; readableOn is a safety net that
-    // leaves it unchanged. The same text colour is used on raised and hovered surfaces too.
-    if (id == QLatin1String("solarized-dark") || id == QLatin1String("solarized-light")) {
-        t.text = readableOn(t.text, {t.bg, t.bgPage, t.sidebar, t.titleBar, t.card, t.cardHover,
-                                     t.input, t.canvas, t.surface, t.surfaceHover}, 4.5);
-    }
-
     // Every source colour is assigned before this point. The status bar draws error text on errorBg
     // composited over a card and field errors/Markdown warning headings can land on an input as well as
     // the page, so errorText has to clear every surface where those small-text roles are used.
@@ -222,8 +213,8 @@ Theme Theme::draculaDark() { return loadThemeData(QStringLiteral("dracula-dark")
 Theme Theme::draculaLight() { return loadThemeData(QStringLiteral("dracula-light")); }
 Theme Theme::tokyoNightDark() { return loadThemeData(QStringLiteral("tokyo-night-dark")); }
 Theme Theme::tokyoNightLight() { return loadThemeData(QStringLiteral("tokyo-night-light")); }
-Theme Theme::solarizedDark() { return loadThemeData(QStringLiteral("solarized-dark")); }
-Theme Theme::solarizedLight() { return loadThemeData(QStringLiteral("solarized-light")); }
+Theme Theme::nourElAinLight() { return loadThemeData(QStringLiteral("nour-el-ain-light")); }
+Theme Theme::nourElAinDarkOcean() { return loadThemeData(QStringLiteral("nour-el-ain-dark-ocean")); }
 
 Theme Theme::forId(const QString& id) { return loadThemeData(id); }
 
@@ -236,31 +227,11 @@ ThemeManager& ThemeManager::instance() {
     return manager;
 }
 
-bool ThemeManager::isNourElAinUnlocked() {
-    return preferences().value(kNourElAinUnlockedPreference, false).toBool();
-}
-
-bool ThemeManager::revealNourElAin() {
-    if (isNourElAinUnlocked()) return false;
-    IPreferences& settings = preferences();
-    const auto transaction = settings.transaction();
-    settings.setValue(kNourElAinUnlockedPreference, true);
-    if (!transaction->commit() || !isNourElAinUnlocked()) return false;
-    emit availableThemesChanged();
-    return true;
-}
-
 QList<ThemeDefinition> ThemeManager::availableThemes() {
     QList<ThemeDefinition> definitions;
     for (const BundledTheme& theme : themeCatalog().themes()) {
         if (!validateTheme(theme)) continue;
         definitions.push_back({theme.id, theme.family, theme.label, theme.order, theme.dark});
-    }
-    if (isNourElAinUnlocked()) {
-        for (const BundledTheme& theme : NourElAin::palettes()) {
-            if (!validateTheme(theme)) continue;
-            definitions.push_back({theme.id, theme.family, theme.label, theme.order, theme.dark});
-        }
     }
     std::sort(definitions.begin(), definitions.end(), [](const ThemeDefinition& left, const ThemeDefinition& right) {
         return left.order < right.order;
@@ -277,19 +248,6 @@ bool ThemeManager::validateThemeData(QString* error) {
     QSet<QString> ids;
     QSet<int> orders;
     for (const BundledTheme& theme : bundled) {
-        QString reason;
-        if (!validateTheme(theme, &reason)) {
-            if (error) *error = reason;
-            return false;
-        }
-        if (ids.contains(theme.id) || orders.contains(theme.order)) {
-            if (error) *error = QStringLiteral("Duplicate theme ID or order at theme %1").arg(theme.id);
-            return false;
-        }
-        ids.insert(theme.id);
-        orders.insert(theme.order);
-    }
-    for (const BundledTheme& theme : NourElAin::palettes()) {
         QString reason;
         if (!validateTheme(theme, &reason)) {
             if (error) *error = reason;
@@ -338,9 +296,8 @@ bool isDarkThemeId(const QString& id) {
 
 QString ThemeManager::themeId() {
     const QString saved = preferences().value("ui/theme").toString().toLower();
-    // A saved id stays the current id even while its palette is gated out of the menus
-    // (the hidden Nour El Ain themes are menu-gated until unlocked): apply() persisted
-    // it and loaded that palette, so reporting a fallback here would contradict both.
+    // A saved id stays the current id while it resolves in the bundled catalog: apply()
+    // persisted it and loaded that palette, so reporting a fallback here would contradict both.
     if (!saved.isEmpty() && lookupTheme(saved)) return saved;
     return preferences().value("ui/dark", true).toBool() ? QStringLiteral("gruvbox-dark")
                                                               : QStringLiteral("gruvbox-light");
@@ -404,9 +361,8 @@ void ThemeManager::apply(QApplication& app, bool dark) {
 
 void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     const QString normalized = requestedThemeId.toLower();
-    // Resolve against the whole bundled catalog, including the hidden Nour El Ain palettes:
-    // availableThemes() gates what the menus offer, but a programmatic apply of a valid bundled
-    // id (a persisted choice, a test) must reach that palette or the id silently becomes
+    // Resolve against the whole bundled catalog: a programmatic apply of a valid bundled id
+    // (a persisted choice, a test) must reach that palette or the id silently becomes
     // Gruvbox dark here and contradicts itself everywhere it was saved.
     QString id = QStringLiteral("gruvbox-dark");
     if (const BundledTheme* bundled = lookupTheme(normalized); bundled && validateTheme(*bundled))
