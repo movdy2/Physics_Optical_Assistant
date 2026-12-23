@@ -1287,8 +1287,8 @@ int main() {
         CHECK(has(g.report.registers[0], "d = 0.01 / N") && has(g.report.registers[0], " = 0.01 / 5000 m") && has(g.report.registers[0], " = 2.0000 × 10⁻⁶ m"));
         CHECK(has(g.report.registers[0], "sin θ₊₁ = 600 nm / 2000 nm = 0.3") && g.report.registers[0].resultLabel == "ORDER +1 ANGLE" && g.report.registers[0].resultValue == "+17.4576°");
         CHECK(has(g.report.registers[1], "|m| ≤ floor(d/λ) = 3") && has(g.report.registers[1], "m = -3, -2, -1, 0, 1, 2, 3") && g.report.registers[1].resultValue == "7 orders");
-        CHECK(g.report.notices[0].body.find("-2 at -36.87°") != std::string::npos && g.report.notices[0].body.find("+3 at +64.16°") != std::string::npos);
-        CHECK(g.report.notices[0].body.find("0 at 0.00°") != std::string::npos && g.report.notices[0].body.find("no real angle for m < -3 or m > +3") != std::string::npos);
+        CHECK(g.report.notices[0].body.find("-2 @ -36.87°") != std::string::npos && g.report.notices[0].body.find("+3 @ +64.16°") != std::string::npos);
+        CHECK(g.report.notices[0].body.find("0 @ 0.00°") != std::string::npos && g.report.notices[0].body.find("no real angle for m < -3 or m > +3") != std::string::npos);
         CHECK(WE::allowedGratingOrders(5000, 600, 0).size() == 7 && near(WE::gratingIntensity(0, 5000, 600, 20), 1.0) && WE::gratingIntensity(5, 5000, 600, 20) < 0.1);
         CHECK(near(WE::gratingIntensity(17.4576, 5000, 600, 20), 1.0, 1e-3));                              // the +1 order is a principal maximum
         GratingInput g4; g4.order = 4;
@@ -1356,16 +1356,16 @@ int main() {
         const auto allowed = WE::allowedGratingOrders(5000, 600, 30);
         CHECK(allowed.size() == 7 && allowed.front() == -1 && allowed.back() == 5);
         CHECK(!gor.report.paused && gor.report.registers[0].resultValue == "7 orders" && gor.report.registers[0].lines.size() == 8);
-        CHECK(has(gor.report.registers[0], "m = -1 at -53.13°") && has(gor.report.registers[0], "m = 0 at -30.00°") && has(gor.report.registers[0], "m = +1 at -11.54°"));
-        CHECK(has(gor.report.registers[0], "m = +2 at +5.74°") && has(gor.report.registers[0], "m = +3 at +23.58°") && has(gor.report.registers[0], "m = +4 at +44.43°"));
-        CHECK(has(gor.report.registers[0], "m = +5 at +90.00°") && has(gor.report.registers[0], "no real angle for m < -1 or m > +5"));
+        CHECK(has(gor.report.registers[0], "m = -1 @ -53.13°") && has(gor.report.registers[0], "m = 0 @ -30.00°") && has(gor.report.registers[0], "m = +1 @ -11.54°"));
+        CHECK(has(gor.report.registers[0], "m = +2 @ +5.74°") && has(gor.report.registers[0], "m = +3 @ +23.58°") && has(gor.report.registers[0], "m = +4 @ +44.43°"));
+        CHECK(has(gor.report.registers[0], "m = +5 @ +90.00°") && has(gor.report.registers[0], "no real angle for m < -1 or m > +5"));
         CHECK(gor.report.headline == "7 orders from -53.13° to +90.00°");
         CHECK(has(gor.report.registers[1], "Δθ(±1) = θ₊₁ − θ₋₁ = 41.59°") && has(gor.report.registers[1], "θ₊₂ − θ₊₁ = 17.28°"));
         CHECK(gor.chart.marker.size() == 7 && near(gor.chart.marker.front().first, -53.13, 0.005) && near(gor.chart.marker.back().first, 90.0, 0.005));
         // every listed angle is asin(mλ/d − sin θᵢ) for an order that allowedGratingOrders accepts
         bool tableMatchesFormula = true;
         for (int k : allowed) {
-            const std::string prefix = std::string("m = ") + (k > 0 ? "+" : "") + std::to_string(k) + " at ";
+            const std::string prefix = std::string("m = ") + (k > 0 ? "+" : "") + std::to_string(k) + " @ ";
             const double expected = std::asin(k * 600.0 / 2000.0 - 0.5) * 180.0 / std::acos(-1.0);
             bool found = false;
             for (const auto& l : gor.report.registers[0].lines)
@@ -1376,14 +1376,14 @@ int main() {
         // the main tab lists the same signed orders, and its bound is no longer the normal-incidence one
         GratingInput gm; gm.incidenceDeg = 30; gm.order = 1;
         auto gmr = WE::grating(gm);
-        CHECK(gmr.report.notices[0].body.find("-1 at -53.13°, 0 at -30.00°, +1 at -11.54°") != std::string::npos);
+        CHECK(gmr.report.notices[0].body.find("-1 @ -53.13°, 0 @ -30.00°, +1 @ -11.54°") != std::string::npos);
         CHECK(gmr.report.notices[0].body.find("no real angle for m < -1 or m > +5") != std::string::npos);
         CHECK(has(gmr.report.registers[1], "−1 ≤ mλ/d − sin θᵢ ≤ 1") && has(gmr.report.registers[1], "m = -1, 0, 1, 2, 3, 4, 5"));
         // --- orders without a real angle are not listed (d/λ = 1, θᵢ = 80° → only m = 0 and +1)
         GratingInput gone; gone.orderList = true; gone.linesPerCm = 1e7 / 600.0; gone.incidenceDeg = 80;        // d = 600 nm
         auto goner = WE::grating(gone);
         CHECK(goner.report.registers[0].resultValue == "2 orders" && goner.report.registers[0].lines.size() == 3);
-        CHECK(has(goner.report.registers[0], "m = 0 at -80.00°") && has(goner.report.registers[0], "m = +1 at +0.87°"));
+        CHECK(has(goner.report.registers[0], "m = 0 @ -80.00°") && has(goner.report.registers[0], "m = +1 @ +0.87°"));
         CHECK(has(goner.report.registers[1], "Δθ(±1): order -1 has no real angle") && has(goner.report.registers[1], "order +2 has no real angle"));
         GratingInput gtwo; gtwo.orderList = true; gtwo.linesPerCm = 1e7 / 900.0;                               // d = 900 nm → d/λ = 1.5
         auto gtwor = WE::grating(gtwo);
@@ -1392,7 +1392,7 @@ int main() {
         GratingInput gmany; gmany.orderList = true; gmany.linesPerCm = 1000;
         auto gmanyr = WE::grating(gmany);
         CHECK(gmanyr.report.registers[0].resultValue == "33 orders" && gmanyr.report.registers[0].lines.size() == 14);
-        CHECK(has(gmanyr.report.registers[0], "… 21 more orders") && has(gmanyr.report.registers[0], "m = -16 at -73.74°") && has(gmanyr.report.registers[0], "m = +16 at +73.74°"));
+        CHECK(has(gmanyr.report.registers[0], "… %MORE%(21) more") && has(gmanyr.report.registers[0], "m = -16 @ -73.74°") && has(gmanyr.report.registers[0], "m = +16 @ +73.74°"));
         // --- boundary: m = 4, N = 5200, λ = 600, θᵢ = 0 → |mλ/d| = 1.248 > 1 → error
         GratingInput gb; gb.linesPerCm = 5200; gb.lambdaNm = 600; gb.order = 4;
         auto gbr = WE::grating(gb);
@@ -1450,11 +1450,11 @@ int main() {
         CHECK(WE::allowedGratingOrders(1e7 / (600.0 * 1001.0), 600, 0).empty());
         const ModelReport dense = extreme(1e7 / (600.0 * 999.0));
         CHECK(!dense.report.paused && dense.report.registers[1].resultValue == "1999 orders" && has(dense.report.registers[1], "|m| ≤ floor(d/λ) = 999"));
-        CHECK(has(dense.report.registers[1], "m = -999, -998, -997, -996, -995, -994, … 1987 more orders, 994, 995, 996, 997, 998, 999"));
+        CHECK(has(dense.report.registers[1], "m = -999, -998, -997, -996, -995, -994, … %MORE%(1987) more, 994, 995, 996, 997, 998, 999"));
         CHECK(WE::allowedGratingOrders(1e7 / (600.0 * 999.0), 600, 0).size() == 1999);
         // a long list on the main tab keeps both ends, like the order table (N = 1000 lines/cm → 33 orders)
         GratingInput coarse; coarse.linesPerCm = 1000;
-        CHECK(has(WE::grating(coarse).report.registers[1], "m = -16, -15, -14, -13, -12, -11, … 21 more orders, 11, 12, 13, 14, 15, 16"));
+        CHECK(has(WE::grating(coarse).report.registers[1], "m = -16, -15, -14, -13, -12, -11, … %MORE%(21) more, 11, 12, 13, 14, 15, 16"));
         // --- single slit: a = 0.1 mm, λ = 500 nm, L = 1 m
         auto s = WE::singleSlit({});
         CHECK(s.report.registers[0].title == "FIRST MINIMUM" && has(s.report.registers[0], "a sin θ₁ = λ") && has(s.report.registers[0], "sin θ₁ = 5×10⁻⁷ / 10⁻⁴"));
@@ -1810,7 +1810,7 @@ int main() {
         GratingInput gl; gl.orderList = true;
         auto glr = WE::grating(gl);
         CHECK(glr.report.registers[0].title == "ORDER TABLE" && glr.report.registers[0].resultValue == "7 orders");
-        CHECK(has(glr.report.registers[0], "m = 0 at 0.00°") && has(glr.report.registers[0], "m = -2 at -36.87°") && has(glr.report.registers[0], "m = +2 at +36.87°"));
+        CHECK(has(glr.report.registers[0], "m = 0 @ 0.00°") && has(glr.report.registers[0], "m = -2 @ -36.87°") && has(glr.report.registers[0], "m = +2 @ +36.87°"));
         CHECK(has(glr.report.registers[0], "no real angle for m < -3 or m > +3") && glr.report.registers[1].resultValue == "3.3333");
         CHECK(has(glr.report.registers[1], "Δθ(±1) = θ₊₁ − θ₋₁ = 34.92°") && has(glr.report.registers[1], "θ₊₂ − θ₊₁ = 19.41°"));
         CHECK(glr.chart.marker.size() == 7 && glr.report.headline == "7 orders from -64.16° to +64.16°");
