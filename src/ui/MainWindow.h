@@ -3,11 +3,14 @@
 #include <QByteArray>
 #include <QList>
 #include <QMainWindow>
+#include <QRect>
 #include <QStringList>
 #include <vector>
 
 class QButtonGroup;
 class QCloseEvent;
+class QGraphicsOpacityEffect;
+class QPropertyAnimation;
 class QLabel;
 class QListWidget;
 class QPushButton;
@@ -79,6 +82,8 @@ public slots:
     /// whether to open maximized, so it calls this between showNormal() and showMaximized().
     /// Returns false when nothing has been saved yet, which is a first run.
     bool restoreSavedWindowState();
+    /// Fade the window in on start-up (the composition root calls this once shown).
+    void animateStartup();
 
 private:
     void addNavButton(const QString& title, const QString& icon, int pageIndex);
@@ -103,6 +108,12 @@ private:
     /// The same message on the status line, for the live failures where the window stays open.
     void reportStateNotSavedInStatus();
     void showMessage(const QString& text, bool userText = false);
+    /// Cross-fade (and a short slide in the navigation direction) for the incoming page.
+    void animatePageSwitch(QWidget* page, int direction);
+    void finishPageAnimation();
+    /// Soft fade of the page area when the palette changes, so the swap reads as a transition.
+    void animateThemeChange();
+    void finishThemeAnimation();
     void addActivity(const QString& action, const QString& detail = QString(), bool detailIsUserText = false);
     void refreshActivityLog();
     QString pageName(int index) const;
@@ -127,6 +138,15 @@ private:
     QToolButton* m_sidebarToggle = nullptr;
     bool m_sidebarCollapsed = false;
     int m_expandedMinimumWidth = 0;
+    /// In-flight page-switch and theme animations; null when no transition is running.
+    /// The effects are removed (and the page geometry restored) by the finish helpers.
+    QWidget* m_animatingPage = nullptr;
+    QRect m_pageTargetGeometry;
+    QGraphicsOpacityEffect* m_pageEffect = nullptr;
+    QPropertyAnimation* m_pageFade = nullptr;
+    QPropertyAnimation* m_pageSlide = nullptr;
+    QGraphicsOpacityEffect* m_themeEffect = nullptr;
+    QPropertyAnimation* m_themeFade = nullptr;
     QStringList m_shortcutKeys;
     /// What each shortcut does, in the order installShortcuts() registered it. Shown beside the key
     /// in the reference dialog and translated when the dialog opens, never stored translated.

@@ -373,6 +373,11 @@ int ThemeManager::scaled(int logicalPixels) {
     return qRound(logicalPixels * uiScaleFactor());
 }
 
+bool ThemeManager::animationsEnabled() {
+    const QString setting = qEnvironmentVariable("PHY104_NO_ANIMATIONS");
+    return setting.isEmpty() || setting == QStringLiteral("0") || setting.compare(QStringLiteral("false"), Qt::CaseInsensitive) == 0;
+}
+
 QString ThemeManager::loadQssFromResource() {
     QFile file(":/styles/phy104.qss");
     if (!file.open(QFile::ReadOnly | QFile::Text)) {

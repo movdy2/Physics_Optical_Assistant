@@ -6,6 +6,15 @@
 
 namespace phy104 {
 
+/// Phase (in cycles) of the moving-diagram animation for the canvas currently painting.
+/// GridCanvas::paintEvent publishes its own phase here so shared paint helpers (the ray
+/// painter in OpticsCanvases.cpp) can draw travelling light pulses without every canvas
+/// threading the value through its own calls. 0 means the static diagram.
+inline double& canvasAnimationPhase() {
+    static thread_local double phase = 0.0;
+    return phase;
+}
+
 /// High-DPI, antialiased optical canvas with an optional low-contrast bench grid.
 class GridCanvas : public QWidget {
     Q_OBJECT
@@ -17,12 +26,17 @@ public:
     /// Enable/disable high-quality vector line and text rendering.
     void setAntialiased(bool on) { m_antialiased = on; update(); }
     bool antialiased() const { return m_antialiased; }
+    /// Animation phase in cycles (0 = static). ExperimentBase advances this while a
+    /// simulation is running; paint helpers read canvasAnimationPhase() during paint.
+    void setAnimationPhase(double phase) { m_animationPhase = phase; update(); }
+    double animationPhase() const { return m_animationPhase; }
 protected:
     void paintEvent(QPaintEvent*) override;
     virtual void paintDiagram(class QPainter& painter, const QRectF& area) = 0;
 private:
     bool m_backgroundGrid = true;
     bool m_antialiased = true;
+    double m_animationPhase = 0.0;
 };
 
 struct ChartSeries {

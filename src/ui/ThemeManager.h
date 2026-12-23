@@ -179,6 +179,10 @@ public:
     /// Current effective UI scale; Auto delegates native display scaling to Qt.
     static qreal uiScaleFactor();
     static int scaled(int logicalPixels);
+    /// Whether interface motion (page/theme/start-up transitions and moving experiment
+    /// diagrams) is on. The screenshot helper sets PHY104_NO_ANIMATIONS=1 so captures are a
+    /// pure function of the page; unset (or "0"/"false") keeps the animations.
+    static bool animationsEnabled();
     /// Scaled value from the shared PHY104 spacing rhythm.
     static int space(UiSpace value) { return scaled(static_cast<int>(value)); }
 

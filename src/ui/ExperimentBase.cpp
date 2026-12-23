@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "Components.h"
 #include "LanguageManager.h"
+#include "Plots.h"
 #include "ThemeManager.h"
 #include "data/Preferences.h"
 #include "ui_ExperimentActions.h"
@@ -12,6 +13,8 @@
 #include <QComboBox>
 #include <QDebug>
 #include <QHBoxLayout>
+#include <QHideEvent>
+#include <QTimer>
 #include <QLabel>
 #include <QPushButton>
 #include <QSet>
@@ -345,6 +348,16 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     m_restore->setObjectName("secondary");
     m_restore->setProperty("controlId", QStringLiteral("restoreInput"));
     m_restore->hide();
+    m_stop = form.stopButton;
+    m_stop->setObjectName("secondary");
+    m_stop->setProperty("controlId", QStringLiteral("stopSimulation"));
+    m_stop->setText("Stop");
+    m_stop->setAccessibleName("Stop");
+    m_stop->setProperty("accessibleNameSourceKey", QStringLiteral("Stop"));
+    m_stop->setToolTip("Stop");
+    m_stop->setMinimumHeight(34);
+    m_stop->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    m_stop->setEnabled(false);   // nothing is moving until Calculate starts the simulation
     m_hint = form.experimentHint;
     m_hint->setObjectName("hint");
     m_hint->setText(hint);
@@ -362,7 +375,19 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     m_calc->setToolTip("Calculate the current inputs and simulate the experiment.");
     m_calc->setMinimumHeight(34);
     m_calc->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    for (auto* button : {m_calc, m_reset, m_restore}) button->setCursor(Qt::PointingHandCursor);
+    for (auto* button : {m_calc, m_reset, m_restore, m_stop}) button->setCursor(Qt::PointingHandCursor);
+
+    // The moving diagram: while the simulation runs, a 50 ms timer advances the phase
+    // (in cycles) handed to the diagram canvas, whose rays then carry travelling pulses
+    // and whose wavefronts expand. Results are not recalculated here; Calculate owns those.
+    m_simTimer = new QTimer(this);
+    m_simTimer->setInterval(50);
+    connect(m_simTimer, &QTimer::timeout, this, [this] {
+        m_simPhase += 0.03;
+        if (m_simPhase >= 1.0) m_simPhase -= 1.0;
+        if (auto* canvas = qobject_cast<GridCanvas*>(diagramCanvas()))
+            canvas->setAnimationPhase(m_simPhase);
+    });
 
     QVBoxLayout* actions = footer ? footer : fields;
     if (!footer) {
@@ -372,8 +397,13 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     actions->addWidget(actionsWidget);
     if (!footer) fields->addStretch();
     connect(send, &QPushButton::clicked, this, [this] { sendToNotes(); });
-    connect(m_calc, &QPushButton::clicked, this, [this] { apply(true); });
+    connect(m_calc, &QPushButton::clicked, this, [this] {
+        apply(true);                             // calculate, then start the moving diagram
+        if (m_calc->isEnabled()) startSimulation(); else stopSimulation();
+    });
+    connect(m_stop, &QPushButton::clicked, this, [this] { stopSimulation(); });
     connect(m_reset, &QPushButton::clicked, this, [this] {
+        stopSimulation();
         reset();                                 // defaults for this module
         if (!saveState(preferences())) {         // remember the reset state
             emit m_ctx->message(LanguageManager::instance().text(
@@ -387,6 +417,29 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     });
 }
 
+void ExperimentBase::startSimulation() {
+    if (!m_simTimer || !ThemeManager::animationsEnabled()) return;
+    m_simTimer->start();
+    if (m_stop) m_stop->setEnabled(true);
+}
+
+void ExperimentBase::stopSimulation() {
+    if (m_simTimer) m_simTimer->stop();
+    m_simPhase = 0.0;
+    if (auto* canvas = qobject_cast<GridCanvas*>(diagramCanvas()))
+        canvas->setAnimationPhase(0.0);   // back to the static diagram
+    if (m_stop) m_stop->setEnabled(false);
+}
+
+bool ExperimentBase::simulationRunning() const {
+    return m_simTimer && m_simTimer->isActive();
+}
+
+void ExperimentBase::hideEvent(QHideEvent* event) {
+    stopSimulation();   // a hidden page's diagram must not keep repainting unseen
+    QWidget::hideEvent(event);
+}
+
 void ExperimentBase::applyIssues(const Report& r) {
     auto& language = LanguageManager::instance();
     const auto translate = [&language](const std::string& source) {
@@ -394,6 +447,7 @@ void ExperimentBase::applyIssues(const Report& r) {
     };
     for (Binding& b : m_bindings) b.field->setError(false);
     const bool paused = r.paused;
+    if (paused) stopSimulation();
     Binding* firstWithValue = nullptr;
     QString restoreSource;
     for (const FieldIssue& issue : r.issues)

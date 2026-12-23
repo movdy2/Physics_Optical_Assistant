@@ -101,10 +101,27 @@ void head(QPainter& p, QPointF tip, QPointF dir, const QColor& c, double size = 
 }
 
 /// Line a->b with a small arrow head in the middle (rays) when `arrowAt` >= 0.
+/// While a simulation is running (canvasAnimationPhase() > 0, published by
+/// GridCanvas::paintEvent) solid rays also carry three light pulses travelling from a
+/// to b, so every ray diagram moves the same way without each canvas opting in.
 void ray(QPainter& p, QPointF a, QPointF b, const QColor& c, double w = 1.6, double arrowAt = 0.5, Qt::PenStyle style = Qt::SolidLine) {
     p.setPen(QPen(onCanvas(c), w, style, Qt::RoundCap));
     p.drawLine(a, b);
     if (arrowAt >= 0 && style == Qt::SolidLine) head(p, a + (b - a) * arrowAt + unit(b - a) * 4, b - a, onCanvas(c), 7);
+    const double phase = canvasAnimationPhase();
+    if (phase > 0.0 && style == Qt::SolidLine && std::hypot(b.x() - a.x(), b.y() - a.y()) > 30.0) {
+        QColor pulse = onCanvas(c);
+        pulse.setAlpha(235);
+        p.save();
+        p.setPen(Qt::NoPen);
+        p.setBrush(pulse);
+        for (int k = 0; k < 3; ++k) {
+            double fraction = phase + k / 3.0;
+            fraction -= std::floor(fraction);
+            p.drawEllipse(a + (b - a) * fraction, 2.6, 2.6);
+        }
+        p.restore();
+    }
 }
 
 double angleOf(QPointF d) { return std::atan2(-d.y(), d.x()) / kDeg; }
@@ -1090,8 +1107,11 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.save();
     p.setClipRect(QRectF(bx, a.top(), sx - bx, a.height()));
     p.setBrush(Qt::NoBrush);
+    // While the simulation runs the wavefronts expand continuously; at phase 0 the
+    // rings sit exactly on the static diagram's radii.
+    const double waveOffset = animationPhase() > 0.0 ? std::fmod(animationPhase(), 1.0) * 19.0 : 0.0;
     for (const QPointF& s : {S1, S2})
-        for (double r = 14; r < sx - bx + 30; r += 19) {
+        for (double r = 14 + waveOffset; r < sx - bx + 30; r += 19) {
             p.setPen(QPen(wave, 1.3));
             p.drawEllipse(s, r, r);
         }
