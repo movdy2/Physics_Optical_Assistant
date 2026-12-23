@@ -197,8 +197,10 @@ private:
     void syncPolarizationControls();
     UnitField *m_intensity, *m_angle, *m_middleAngle, *m_n1, *m_n2, *m_brewsterIncidence;
     UnitField *m_sigmaAngle, *m_sigmaN1, *m_sigmaN2;
+    UnitField* m_plateAxis = nullptr;
     QWidget *m_brewsterIncidenceControl = nullptr, *m_sigmaAngleRow = nullptr;
     QComboBox* m_beam;
+    QComboBox* m_wavePlate = nullptr;
     QPushButton *m_presetMalus, *m_presetBrewster, *m_presetThreePolarizers;
     class PolarizationCanvas* m_canvas;
 };

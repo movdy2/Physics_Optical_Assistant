@@ -1409,6 +1409,11 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     m_angle->setToolTip("Analyzer axis angle θ relative to the first polarizer in °. Through the middle polarizer: I = I₁·cos²(θ − θ₂).");
     m_middleAngle = addField(QString::fromLatin1(FieldIds::polarMiddleAngle), "Middle polarizer · θ₂", "°", 0.0, 2, false, true, 1);
     m_middleAngle->setToolTip("Middle polarizer axis angle θ₂ relative to the first polarizer, in °. Three polarizers: I₁ = I₀·cos²θ₂, then I = I₁·cos²(θ − θ₂). At 45° between crossed polarizers the middle one lets light through.");
+    m_wavePlate = addCombo("Wave plate", {"None", "Quarter-wave", "Half-wave"}, {0, 1, 2});
+    m_wavePlate->setToolTip("Wave plate between P₁ and the middle polarizer: quarter-wave (Γ = 90°) or half-wave (Γ = 180°). It transforms the polarization state without changing intensity.");
+    m_plateAxis = addField(QString::fromLatin1(FieldIds::polarPlateAxis), "Plate fast axis · θp", "°", 45, 2, false, true, 1);
+    m_plateAxis->setToolTip("Fast-axis angle θp of the wave plate from P₁'s axis, in °. A quarter-wave plate at 45° makes circular light; a half-wave plate at θp rotates linear light to 2θp.");
+    connect(m_wavePlate, &QComboBox::currentIndexChanged, this, [this](int) { syncPolarizationControls(); });
     m_n1 = addField(QString::fromLatin1(FieldIds::refractiveIndex1), "Incident index · n₁ (air)", "", 1.0, 4, false, true, 0.01);
     m_n1->setToolTip("Incident medium index n₁ (air ≈ 1.0). Brewster: tan θ_B = n₂/n₁.");
     m_n2 = addField(QString::fromLatin1(FieldIds::refractiveIndex2), "Transmitted index · n₂", "", 1.5, 4, false, true, 0.01);
@@ -1485,7 +1490,7 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
         "<h3>Polarization (Malus &amp; Brewster)</h3>"
         "<p><b>Beam:</b> unpolarized (half through first polarizer) or polarized.</p>"
         "<p><b>I_in:</b> incident intensity in W/m² before the first polarizer.</p>"
-        "<p><b>θ₂:</b> middle polarizer axis angle from P₁. <b>θ:</b> analyzer axis angle from P₁. Three-polarizer Malus: I₁ = I₀·cos²θ₂, I = I₁·cos²(θ − θ₂). Crossed polarizers (θ = 90°) with θ₂ = 45° still pass light.</p>"
+        "<p><b>θ₂:</b> middle polarizer axis angle from P₁. <b>θ:</b> analyzer axis angle from P₁. Three-polarizer Malus: I₁ = I₀·cos²θ₂, I = I₁·cos²(θ − θ₂). Crossed polarizers (θ = 90°) with θ₂ = 45° still pass light. <b>Wave plate:</b> between P₁ and the middle polarizer — quarter-wave (Γ = 90°) or half-wave (Γ = 180°) with fast axis θp. The plate is lossless: a quarter-wave plate at 45° makes circular light, and a half-wave plate at θp rotates linear light to 2θp.</p>"
         "<p><b>n₁ / n₂:</b> incident and transmitted indices. Brewster: tan θ_B = n₂/n₁, R_p = 0 at θ_B.</p>"
         "<p>Tabs: Malus law (three polarizers), Brewster interface.</p>"
         "<p>On the Brewster tab, drag the incident or reflected ray to vary θᵢ; the chart marks θB as the zero-Rp reference.</p>"
@@ -1503,6 +1508,8 @@ ModelReport PolarizationPage::compute(const ReportContext& ctx) {
     in.sigmaAngleDeg = m_sigmaAngle->value(); in.sigmaN1 = m_sigmaN1->value(); in.sigmaN2 = m_sigmaN2->value();
     in.unpolarized = m_beam->currentData().toDouble() > 0.5;
     in.brewster = m_tabs->current() == 1;
+    in.wavePlate = m_wavePlate->currentData().toInt();
+    in.plateAxisDeg = m_plateAxis->value();
     return WE::polarization(in, ctx);
 }
 void PolarizationPage::syncPolarizationControls() {
@@ -1513,6 +1520,8 @@ void PolarizationPage::syncPolarizationControls() {
     if (m_middleAngle) m_middleAngle->parentWidget()->setVisible(!brewster);
     if (m_sigmaAngleRow) m_sigmaAngleRow->setVisible(!brewster);
     if (m_brewsterIncidenceControl) m_brewsterIncidenceControl->setVisible(brewster);
+    if (m_wavePlate) m_wavePlate->parentWidget()->setVisible(!brewster);
+    if (m_plateAxis) m_plateAxis->parentWidget()->setVisible(!brewster && m_wavePlate && m_wavePlate->currentData().toInt() != 0);
 }
 
 void PolarizationPage::updateCanvas() {
@@ -1525,6 +1534,8 @@ void PolarizationPage::updateCanvas() {
     in.unpolarized = m_beam->currentData().toDouble() > 0.5;
     in.brewster = brewster;
     in.sigmaAngleDeg = m_sigmaAngle->value(); in.sigmaN1 = m_sigmaN1->value(); in.sigmaN2 = m_sigmaN2->value();
+    in.wavePlate = m_wavePlate->currentData().toInt();
+    in.plateAxisDeg = m_plateAxis->value();
     m_canvas->setInput(in);
     retitle(brewster ? "Fresnel interface / Brewster reference" : "Three polarizers / independent Brewster reference",
             brewster ? "p-polarized reflectance vs incidence" : "Intensity vs relative angle");
@@ -1540,6 +1551,8 @@ void PolarizationPage::resetFields() {
     m_sigmaAngle->setValue(0.0, 4);
     m_sigmaN1->setValue(0.0, 4);
     m_sigmaN2->setValue(0.0, 4);
+    m_wavePlate->setCurrentIndex(0);
+    m_plateAxis->setValue(45, 2);
     m_tabs->setCurrent(0);
     syncPolarizationControls();
 }
@@ -1551,8 +1564,12 @@ QString PolarizationPage::runDescription() const {
                                    .arg(m_n2->text());
         return LanguageManager::instance().text(source);
     }
-    return QString("θ %1° · θ₂ %2° · Iᵢₙ %3 W/m² · %4").arg(m_angle->text(), m_middleAngle->text(), m_intensity->text(),
+    QString text = QString("θ %1° · θ₂ %2° · Iᵢₙ %3 W/m² · %4").arg(m_angle->text(), m_middleAngle->text(), m_intensity->text(),
                                                    LanguageManager::instance().text("Malus"));
+    if (m_wavePlate->currentData().toInt() != 0)
+        text += QStringLiteral(" · ") + LanguageManager::instance().text(m_wavePlate->currentText())
+              + QStringLiteral(" θp ") + m_plateAxis->text() + QStringLiteral("°");
+    return text;
 }
 
 } // namespace phy104
