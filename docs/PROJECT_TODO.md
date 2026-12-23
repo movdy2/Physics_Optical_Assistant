@@ -52,13 +52,13 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Test keyboard focus order beyond the sidebar, result reading, dark/light palettes, forced-colors mode, and screen-reader announcements.
 - [ ] Refine page hierarchy, typography, spacing, labels, control sizing, action clarity, resizable layouts, and loading/empty/success/error feedback.
 - [ ] Preserve keyboard and screen-reader access; verify English and Arabic RTL.
-- [ ] Review all 16 database themes and two hidden Nour El Ain variants, including semantic colors and hover/pressed/selected/focus/disabled/success/warning/error/link/chart states. Preserve palette identity; update contrast/state tests, `docs/THEMES.md`, and reviewed screenshots.
+- [ ] Review all 16 database themes, including the Nour El Ain family, including semantic colors and hover/pressed/selected/focus/disabled/success/warning/error/link/chart states. Preserve palette identity; update contrast/state tests, `docs/THEMES.md`, and reviewed screenshots.
 - [ ] Audit supported minimum and standard window sizes, 125–150% scale, and Arabic RTL. Check clipping, truncation, overlays, focus, touch targets, and chart/diagram labels; add focused regression tests for confirmed defects.
 - [ ] Walk through input → validation → result → notes → export. Inspect Dashboard, Notes, calculator, and dense controls in fresh captures; ensure labels/units, axes, actions, focus, and feedback are clear.
 - [ ] Verify older observations in `docs/UI_AUDIT.md` against a fresh build. Recheck Dashboard headings, Refraction/TIR legend, Study Hub constants, empty states, draggable-ray targets, Calculator keypad/scrolling, and Notes toolbar/split view in compact/wide captures and English/Arabic.
 - [ ] Visually review the docked Equation Lab keyboard at 1280×800 and collapsed-sidebar minimum size. Confirm usable editor/variable-table heights and Escape focus restoration; consider a resizable dock only if review shows need.
 - [ ] Visually review sidebar hierarchy, expanded/collapsed states, selected/hover/focus, footer/status, LTR/RTL, light/dark, and high-DPI behavior; confirm 224 px expanded width and 1080×700 expanded minimum.
-- [ ] Visually review Solarized body-text ink in both palettes; verify readability before release.
+- [ ] Visually review Nour El Ain body-text ink in both variants; verify readability before release.
 
 ### Study Hub
 - [ ] Make Chapters, Notes, and Optical Setups tabs consistent in width, alignment, and selected state; improve page spacing and responsive behavior.
