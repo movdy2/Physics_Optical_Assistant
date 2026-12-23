@@ -336,6 +336,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     form.setupUi(actionsWidget);
     form.experimentActionsLayout->setSpacing(ThemeManager::space(UiSpace::Tight));
     form.primaryActionRowLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    form.secondaryActionRowLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
     m_calc = form.calculateButton;
     m_calc->setObjectName("primary");
     m_calc->setAccessibleName("Calculate and simulate experiment");
@@ -344,9 +345,13 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     m_reset = form.resetButton;
     m_reset->setObjectName("secondary");
     m_reset->setProperty("controlId", QStringLiteral("resetParameters"));
+    m_reset->setMinimumHeight(34);
+    m_reset->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_restore = form.restoreButton;
     m_restore->setObjectName("secondary");
     m_restore->setProperty("controlId", QStringLiteral("restoreInput"));
+    m_restore->setMinimumHeight(34);
+    m_restore->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_restore->hide();
     m_stop = form.stopButton;
     m_stop->setObjectName("secondary");
@@ -368,7 +373,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     send->setObjectName("sendToNotes");
     send->setAccessibleName("Send to Notes");
     send->setCursor(Qt::PointingHandCursor);
-    send->setMinimumHeight(32);
+    send->setMinimumHeight(34);
     send->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     send->setToolTip("Append the latest valid result to session Notes.");
     m_calc->setText("Calculate");

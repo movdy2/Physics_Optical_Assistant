@@ -644,7 +644,7 @@ QLineEdit[error="true"]:focus {
 QFrame#inputShell {
     background: @surface@;
     border: 1px solid @border@;
-    border-radius: 6px;
+    border-radius: 9px;
 }
 
 QFrame#inputShell[focused="true"] {
@@ -666,7 +666,7 @@ QLineEdit#numberEdit {
     color: @text@;
     border: none;
     border-radius: 0;
-    padding: 6px 0;
+    padding: 4px 0;
     font-family: 'JetBrains Mono';
     font-size: 13px;
     min-height: 26px;
@@ -700,8 +700,8 @@ QComboBox {
     color: @text@;
     border: 1px solid @border@;
     border-radius: 6px;
-    padding: 7px 30px 7px 12px;
-    min-height: 34px;
+    padding: 6px 30px 6px 12px;
+    min-height: 32px;
     min-width: 0;
     font-size: 13px;
     selection-background-color: @accentPrimary@;
@@ -1441,7 +1441,7 @@ QCheckBox:hover {
 
 QCheckBox[compactOption="true"] {
     font-size: 11px;
-    min-height: 24px;
+    min-height: 22px;
     padding: 2px 0;
 }
 
@@ -1504,7 +1504,7 @@ QSlider {
     background: transparent;
     border: none;
     padding: 0;
-    min-height: 28px;
+    min-height: 22px;
 }
 
 /* The platform focus frame used to outline the entire track; focus stays on the circular handle. */
@@ -1514,23 +1514,23 @@ QSlider:focus {
 }
 
 QSlider::groove:horizontal {
-    height: 6px;
+    height: 5px;
     background: @border@;
     border: none;
-    border-radius: 3px;
+    border-radius: 2px;
     margin: 0 8px;
 }
 
 QSlider::sub-page:horizontal {
     background: @accentPrimary@;
     border: none;
-    border-radius: 3px;
+    border-radius: 2px;
 }
 
 QSlider::add-page:horizontal {
     background: @border@;
     border: none;
-    border-radius: 3px;
+    border-radius: 2px;
 }
 
 /* There is no XP mechanic in the current app. This common rule keeps any QProgressBar that is
@@ -1555,10 +1555,10 @@ QProgressBar::chunk {
 
 QSlider::handle:horizontal {
     background: @accentPrimary@;
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     margin: -5px 0;
-    border-radius: 8px;
+    border-radius: 7px;
     border: none;
 }
 
@@ -1652,32 +1652,32 @@ QToolButton#resultDetailsToggle:hover {
    names fell through to stock Qt rendering, which is why the same button looked different from
    page to page. */
 QToolButton[foldoutControl="true"] {
-    background: transparent;
-    color: @mutedText@;
-    border: none;
-    border-radius: 6px;
+    background: @surface@;
+    color: @text@;
+    border: 1px solid @border@;
+    border-radius: 8px;
     font-weight: 600;
-    min-height: 34px;
-    padding: 6px 8px;
+    min-height: 32px;
+    padding: 7px 10px;
     text-align: left;
 }
 
 QToolButton[foldoutControl="true"]:hover {
     background: @surfaceHover@;
     color: @text@;
-    border: none;
+    border: 1px solid @accentPrimary@;
 }
 
-/* The expanded button and its body read as one compact foldout without a bright box. */
+/* The expanded header keeps the accent edge so header and body read as one open section. */
 QToolButton[foldoutControl="true"]:checked {
     background: @surfaceHover@;
     color: @text@;
-    border: none;
+    border: 1px solid @accentPrimary@;
 }
 
 QWidget[foldoutBody="true"] {
     background: @surfaceHover@;
-    border: none;
+    border: 1px solid @border@;
     border-radius: 8px;
 }
 
@@ -1836,7 +1836,7 @@ QFrame#experimentActionFooter {
     background: transparent;
     border: none;
     border-top: 1px solid @border@;
-    padding-top: 8px;
+    padding-top: 10px;
 }
 
 /* ---------- Dashboard overview, cards and activity ---------- */

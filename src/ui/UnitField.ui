@@ -2,19 +2,28 @@
 <ui version="4.0">
  <class>UnitField</class>
  <widget class="QFrame" name="field">
-  <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
+  <property name="minimumSize"><size><width>0</width><height>34</height></size></property>
   <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
   <layout class="QVBoxLayout" name="fieldColumn" stretch="0,0">
-   <property name="spacing"><number>2</number></property>
+   <property name="spacing"><number>3</number></property>
    <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
    <item>
-  <layout class="QHBoxLayout" name="fieldLayout" stretch="1,0">
+  <layout class="QHBoxLayout" name="fieldLayout" stretch="1,2,0">
    <property name="spacing"><number>6</number></property>
    <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
    <item>
+    <widget class="QLabel" name="fieldLabel">
+     <property name="sizePolicy"><sizepolicy hsizetype="Expanding" vsizetype="Preferred"><horstretch>1</horstretch><verstretch>0</verstretch></sizepolicy></property>
+     <property name="minimumSize"><size><width>0</width><height>0</height></size></property>
+     <property name="text"><string/></property>
+     <property name="alignment"><set>Qt::AlignLeading|Qt::AlignVCenter</set></property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+   </item>
+   <item>
     <widget class="QFrame" name="inputShell">
-     <property name="minimumSize"><size><width>0</width><height>40</height></size></property>
-     <property name="maximumSize"><size><width>16777215</width><height>40</height></size></property>
+     <property name="minimumSize"><size><width>0</width><height>34</height></size></property>
+     <property name="maximumSize"><size><width>16777215</width><height>34</height></size></property>
      <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
      <layout class="QHBoxLayout" name="inputShellLayout" stretch="1,0,0">
       <property name="spacing"><number>2</number></property>
@@ -74,8 +83,8 @@
      <property name="orientation"><enum>Qt::Horizontal</enum></property>
      <property name="tickPosition"><enum>QSlider::NoTicks</enum></property>
      <property name="focusPolicy"><enum>Qt::StrongFocus</enum></property>
-     <property name="minimumSize"><size><width>0</width><height>24</height></size></property>
-     <property name="maximumSize"><size><width>16777215</width><height>24</height></size></property>
+     <property name="minimumSize"><size><width>0</width><height>22</height></size></property>
+     <property name="maximumSize"><size><width>16777215</width><height>22</height></size></property>
     </widget>
    </item>
   </layout>
