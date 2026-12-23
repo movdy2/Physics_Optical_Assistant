@@ -708,8 +708,8 @@ bool MainWindow::writeDiagnosticReport(const QString& path) const {
 
 void MainWindow::saveDiagnosticReport() {
     const QString base = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const QString path = QFileDialog::getSaveFileName(this, "Save diagnostic report",
-        QDir(base).filePath("PHY104-diagnostic.txt"), "Text files (*.txt)");
+    const QString path = QFileDialog::getSaveFileName(this, LanguageManager::instance().text("Save diagnostic report"),
+        QDir(base).filePath("PHY104-diagnostic.txt"), LanguageManager::instance().text("Text files (*.txt)"));
     if (path.isEmpty()) return;
     // Collecting the report touches the stores and the whole window state; on a large session that is
     // long enough for the window to look frozen, so it says what it is doing.
