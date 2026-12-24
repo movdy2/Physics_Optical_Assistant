@@ -520,21 +520,18 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     connect(m_calc, &QPushButton::clicked, this, [this] {
         apply(true);
         if (hasExperimentMotion() && m_calc->isEnabled()) {
-            const bool motionWasRunning = m_stop->isEnabled();
-            startExperimentMotion();
-            m_stop->setEnabled(true);
+            const bool motionWasRunning = simulationRunning();
+            startSimulation();
             // Publish a launch only on the stopped-to-running edge, through the shared Qt signal
             // boundary; audio and the page remain independent of one another.
-            if (m_ctx && !motionWasRunning) emit m_ctx->bodySpawned();
+            if (m_ctx && !motionWasRunning && simulationRunning()) emit m_ctx->bodySpawned();
         }
     });
     connect(m_stop, &QPushButton::clicked, this, [this] {
-        stopExperimentMotion();
-        m_stop->setEnabled(false);
+        stopSimulation();
     });
     connect(m_reset, &QPushButton::clicked, this, [this] {
-        stopExperimentMotion();
-        m_stop->setEnabled(false);
+        stopSimulation();
         reset();                                 // defaults for this module
         if (m_ctx) emit m_ctx->simulationReset(); // audio and other observers react via Qt signals
         if (!saveState(preferences())) {         // remember the reset state
@@ -550,21 +547,20 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
 }
 
 void ExperimentBase::startSimulation() {
-    if (!m_simTimer || !ThemeManager::animationsEnabled()) return;
-    m_simTimer->start();
+    if (!hasExperimentMotion() || !ThemeManager::animationsEnabled()) return;
+    startExperimentMotion();
     if (m_stop) m_stop->setEnabled(true);
 }
 
 void ExperimentBase::stopSimulation() {
-    if (m_simTimer) m_simTimer->stop();
-    m_simPhase = 0.0;
-    if (auto* canvas = qobject_cast<GridCanvas*>(diagramCanvas()))
-        canvas->setAnimationPhase(0.0);   // back to the static diagram
+    if (hasExperimentMotion()) stopExperimentMotion();
     if (m_stop) m_stop->setEnabled(false);
 }
 
 bool ExperimentBase::simulationRunning() const {
-    return m_simTimer && m_simTimer->isActive();
+    // Motion-capable pages own different animation types (QVariantAnimation, timers, or
+    // canvases with their own phase). The shared Stop button is their common active-state flag.
+    return hasExperimentMotion() && m_stop && m_stop->isEnabled();
 }
 
 void ExperimentBase::hideEvent(QHideEvent* event) {
