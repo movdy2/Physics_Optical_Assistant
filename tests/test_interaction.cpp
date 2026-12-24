@@ -718,6 +718,7 @@ private slots:
     }
 
     void malusWavePlatesReachCanvasAndReport() {
+        AppContext& context = m_app->context();
         goTo(m_app->polarization);
         click(findControl(m_app->polarization, "resetParameters"));
         // The plate combo is the three-item one carrying 0/1/2 data (the beam combo has two).
