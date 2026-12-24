@@ -154,12 +154,6 @@ public:
     bool revealNourElAin();
     static ThemeManager& instance();
 
-    /// True after a Nou Elan Equation Lab alias has been entered; the unlock persists in preferences.
-    static bool isNourElAinUnlocked();
-    /// Reveal the two Nou Elan variants without changing the active palette. Returns true only on
-    /// the transition from locked to unlocked, when the Appearance menu needs to add the new actions.
-    bool revealNourElAin();
-
     static void loadFonts();                       // call once, before creating widgets
     static QString uiFont() { return "Inter"; }
     /// Shared sans-serif and glyph fallback order for English, Arabic and custom-painted UI text.
@@ -185,6 +179,8 @@ public:
     /// Current effective UI scale; Auto delegates native display scaling to Qt.
     static qreal uiScaleFactor();
     static int scaled(int logicalPixels);
+    /// False when PHY104_NO_ANIMATIONS opts out of motion; keeps screenshot baselines deterministic.
+    static bool animationsEnabled();
     /// Scaled value from the shared PHY104 spacing rhythm.
     static int space(UiSpace value) { return scaled(static_cast<int>(value)); }
 

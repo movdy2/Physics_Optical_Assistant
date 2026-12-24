@@ -52,6 +52,19 @@
       </widget>
      </item>
      <item>
+      <widget class="QLineEdit" name="noteTitleEdit">
+       <property name="placeholderText">
+        <string>Session notes</string>
+       </property>
+       <property name="toolTip">
+        <string>Rename note title</string>
+       </property>
+       <property name="clearButtonEnabled">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
       <spacer name="workspaceHeaderSpacer">
        <property name="orientation">
         <enum>Qt::Horizontal</enum>
@@ -63,6 +76,25 @@
         </size>
        </property>
       </spacer>
+     </item>
+     <item>
+      <layout class="QHBoxLayout" name="headerExtraLayout">
+       <property name="spacing">
+        <number>6</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+      </layout>
      </item>
      <item>
       <widget class="QWidget" name="modeTabsHost">

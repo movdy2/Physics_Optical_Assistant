@@ -8,6 +8,7 @@
 
 class QHBoxLayout;
 class QLabel;
+class QLineEdit;
 class QResizeEvent;
 class QSplitter;
 class QTextBrowser;
@@ -99,9 +100,6 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
 
-protected:
-    void resizeEvent(QResizeEvent* event) override;
-
 private:
     void buildToolbar(Ui::MarkdownWorkspace& form);
     void updateResponsiveSplitter();
@@ -114,6 +112,8 @@ private:
     void applyTheme();
 
     Mode m_mode = Split;
+    QLineEdit* m_titleEdit = nullptr;
+    QHBoxLayout* m_headerExtraLayout = nullptr;
     MarkdownEditor* m_editor = nullptr;
     QTextBrowser* m_preview = nullptr;
     QSplitter* m_splitter = nullptr;
@@ -124,6 +124,7 @@ private:
     bool m_loading = false;
     bool m_pending = false;
     bool m_titlePending = false;
+    double m_scrollRatio = 0.0;
 };
 
 } // namespace phy104
