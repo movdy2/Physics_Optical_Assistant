@@ -51,11 +51,12 @@ releases that share its package names. `dpkg-shlibdeps` needs the build machine'
 and the `file` utility, which is why the CI job installs `dpkg-dev file` and reads the built binary
 with `readelf`.
 
-`libqt6sql6-sqlite` and `libqt6multimedia6-plugins` are declared by hand. The SQLite driver is loaded
-at run time (`QSqlDatabase::addDatabase("QSQLITE")`), so there is no ELF reference for
-`dpkg-shlibdeps` to find; without it the application cannot open its user-data database. The Qt
-Multimedia audio backend is also loaded at run time. CPack appends the linked Qt library dependencies
-it discovers to those explicit plugin dependencies.
+`libqt6sql6-sqlite` is declared by hand. The SQLite driver is loaded at run time
+(`QSqlDatabase::addDatabase("QSQLITE")`), so there is no ELF reference for `dpkg-shlibdeps` to find;
+without it the application cannot open its user-data database. The Qt Multimedia executable links
+`libQt6Multimedia`, so `dpkg-shlibdeps` adds `libqt6multimedia6`; on Ubuntu 24.04 that runtime package
+also ships the FFmpeg and GStreamer backend plugins. CPack appends the discovered Qt library
+packages to the explicit SQLite-driver dependency.
 
 The package installs what the CMake install rules declare: `/usr/bin/PHY104OpticalAssistant` with
 `/usr/bin/data/content.sqlite3` and `/usr/bin/assets/sounds/` beside it (the application resolves
@@ -140,7 +141,7 @@ files, conversion details, and license are recorded in [`assets/sounds/SOURCES.m
 | --- | --- |
 | Windows installer and portable ZIP | `windeployqt --sql --multimedia` stages `Qt6Sql.dll`, `Qt6Multimedia.dll` and the required plugins; the workflow copies `assets/sounds/` beside the executable before the installer packs the stage. |
 | Linux AppImage | The workflow bundles the `sql` and `multimedia` modules, `sqldrivers/libqsqlite.so`, and `assets/sounds/`. |
-| Debian/Ubuntu `.deb` | The package depends on `libqt6sql6-sqlite` and `libqt6multimedia6-plugins`; CMake installs `assets/sounds/` beside the executable. |
+| Debian/Ubuntu `.deb` | The package declares `libqt6sql6-sqlite`; `dpkg-shlibdeps` adds linked Qt runtimes, including `libqt6multimedia6`; CMake installs `assets/sounds/` beside the executable. |
 | Arch PKGBUILD | `qt6-base` supplies Qt Sql and `qt6-multimedia` supplies Qt Multimedia; the package copies `assets/sounds/` beside the executable. |
 | Flatpak | The KDE `org.kde.Platform` 6.8 runtime supplies Qt Multimedia; CMake installs the clips beside the executable, and the manifest grants PulseAudio-compatible socket access for playback. |
 | Nix | `qt6.qtmultimedia` is included in the build inputs and CMake installs the clips. |
