@@ -18,6 +18,7 @@
 #include "ui/MarkdownHighlighter.h"
 #include "ui/LatexRenderer.h"
 #include "ui/ModelExperimentPages.h"
+#include "ui/NourElAin.h"
 #include "ui/ScientificKeyboard.h"
 #include "ui/MarkdownWorkspace.h"
 #include "ui/MathSolverPage.h"
@@ -1927,12 +1928,19 @@ private slots:
         ThemeManager::instance().apply(*qApp, true);
         QCOMPARE(ThemeManager::storedDarkTheme(), true);
     }
-    void nourElAinThemesAreOrdinaryCatalogThemes() {
+    void nourElAinThemesStayHiddenUntilTheEquationLabAlias() {
+        // The alias matcher: a whole trimmed line, case-insensitively, in either language.
+        QVERIFY(NourElAin::isUnlockAlias(QStringLiteral("nour")));
+        QVERIFY(NourElAin::isUnlockAlias(QStringLiteral("  NoUrElAiN ")));
+        QVERIFY(NourElAin::isUnlockAlias(QString::fromUtf8("نور العين")));
+        QVERIFY(NourElAin::isUnlockAlias(QString::fromUtf8("نورالعين")));
+        QVERIFY(!NourElAin::isUnlockAlias(QStringLiteral("nour el ain")));
+        QVERIFY(!NourElAin::isUnlockAlias(QStringLiteral("xnour")));
+
         auto* settings = win().settingsButton();
         QVERIFY(settings && settings->menu());
         auto* themeMenu = settings->menu()->findChild<QMenu*>(QStringLiteral("settingsThemeMenu"));
         QVERIFY(themeMenu);
-        QCOMPARE(ThemeManager::availableThemes().size(), 16);
         const auto actionWithData = [](QMenu* root, const QString& data) -> QAction* {
             QList<QMenu*> pending{root};
             while (!pending.isEmpty()) {
@@ -1944,15 +1952,30 @@ private slots:
             }
             return nullptr;
         };
-        // Both variants sit in the Appearance menu from the start, at catalog orders 12 and 13.
-        QAction* light = actionWithData(themeMenu, QStringLiteral("nour-el-ain-light"));
-        QAction* darkOcean = actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean"));
-        QVERIFY(light && darkOcean);
+        // Locked: the pair is catalogued and validated with the rest, but the menu does not offer it.
+        QVERIFY(!ThemeManager::isNourElAinUnlocked());
+        QCOMPARE(ThemeManager::availableThemes().size(), 14);
+        QVERIFY(!actionWithData(themeMenu, QStringLiteral("nour-el-ain-light")));
+        QVERIFY(!actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean")));
+
+        // Typing the alias as a whole line in the Equation Lab reveals the family, and the
+        // Appearance menu gains both variants without the active palette changing.
+        goTo(m_app->equationLab);
+        auto* source = m_app->equationLab->source();
+        QVERIFY(source);
+        source->setPlainText(QStringLiteral("nour"));
+        QTRY_VERIFY_WITH_TIMEOUT(ThemeManager::isNourElAinUnlocked(), 2000);
+        QCOMPARE(ThemeManager::availableThemes().size(), 16);
+        QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-light")));
+        QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean")));
         const QList<ThemeDefinition> definitions = ThemeManager::availableThemes();
         QCOMPARE(definitions[12].id, QStringLiteral("nour-el-ain-light"));
         QCOMPARE(definitions[13].id, QStringLiteral("nour-el-ain-dark-ocean"));
         QCOMPARE(definitions[12].family, QStringLiteral("Nour El Ain"));
 
+        QAction* light = actionWithData(themeMenu, QStringLiteral("nour-el-ain-light"));
+        QAction* darkOcean = actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean"));
+        QVERIFY(light && darkOcean);
         light->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
         QVERIFY(!ThemeManager::storedDarkTheme());
@@ -1964,12 +1987,13 @@ private slots:
         ThemeManager::instance().apply(*qApp, false);
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
 
-        // The chosen variant survives a restart in this test's isolated preferences DB.
+        // The chosen variant and the unlock itself survive a restart in this test's isolated preferences DB.
         m_app.reset();
         m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         win().resize(1280, 800);
         win().show();
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        QVERIFY(ThemeManager::isNourElAinUnlocked());
         QCOMPARE(ThemeManager::availableThemes().size(), 16);
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
         settings = win().settingsButton();
@@ -7400,12 +7424,20 @@ private slots:
         QVERIFY(stripsChecked >= 12);
     }
 
-    void experimentDiagramsAndChartsMaintainAspectRatioLock() {
+    void experimentDiagramsAndChartsFillTheirPanels() {
         const QSize originalSize = win().size();
         const QList<ExperimentBase*> pages = {
             m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
             m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm,
             m_app->michelson, m_app->newton, m_app->thickLens
+        };
+        const auto fillsPanelBody = [](QWidget* widget) {
+            QWidget* host = widget ? widget->parentWidget() : nullptr;
+            if (!host || !host->layout()) return false;
+            const QMargins m = host->layout()->contentsMargins();
+            return widget->x() == m.left() && widget->y() == m.top() &&
+                   widget->width() == host->width() - m.left() - m.right() &&
+                   widget->height() == host->height() - m.top() - m.bottom();
         };
         for (const QSize& targetSize : {QSize(1920, 1080), QSize(1440, 900)}) {
             win().resize(targetSize);
@@ -7416,19 +7448,17 @@ private slots:
                 QWidget* diagram = page->diagramCanvas();
                 QVERIFY2(diagram != nullptr, qPrintable(page->experimentName() + QStringLiteral(": missing diagram widget")));
                 QVERIFY(diagram->width() > 200 && diagram->height() > 110);
-                const double diagRatio = static_cast<double>(diagram->width()) / diagram->height();
-                QVERIFY2(std::fabs(diagRatio - (16.0 / 9.0)) < 0.06,
-                         qPrintable(QStringLiteral("%1 diagram ratio %2 (%3x%4) drifted from 16:9 at %5x%6")
-                                        .arg(page->experimentName()).arg(diagRatio, 0, 'f', 3)
-                                        .arg(diagram->width()).arg(diagram->height())
+                QVERIFY2(fillsPanelBody(diagram),
+                         qPrintable(QStringLiteral("%1 diagram (%2x%3 at %4,%5) does not fill its panel body at %6x%7")
+                                        .arg(page->experimentName()).arg(diagram->width()).arg(diagram->height())
+                                        .arg(diagram->x()).arg(diagram->y())
                                         .arg(targetSize.width()).arg(targetSize.height())));
                 if (QWidget* chart = page->chartWidget()) {
                     QVERIFY(chart->width() > 200 && chart->height() > 65);
-                    const double chartRatio = static_cast<double>(chart->width()) / chart->height();
-                    QVERIFY2(std::fabs(chartRatio - 3.0) < 0.08,
-                             qPrintable(QStringLiteral("%1 chart ratio %2 (%3x%4) drifted from 3:1 at %5x%6")
-                                            .arg(page->experimentName()).arg(chartRatio, 0, 'f', 3)
-                                            .arg(chart->width()).arg(chart->height())
+                    QVERIFY2(fillsPanelBody(chart),
+                             qPrintable(QStringLiteral("%1 chart (%2x%3 at %4,%5) does not fill its panel body at %6x%7")
+                                            .arg(page->experimentName()).arg(chart->width()).arg(chart->height())
+                                            .arg(chart->x()).arg(chart->y())
                                             .arg(targetSize.width()).arg(targetSize.height())));
                 }
             }

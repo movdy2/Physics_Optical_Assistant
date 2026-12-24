@@ -153,13 +153,13 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
         "<p>Axial focal and principal-plane distances are shown in cm. Wheel to zoom, drag to pan, double-click to reset.</p>"
         "<p>Presets for biconvex / biconcave / plano-convex / meniscus elements and a magnifier setup.</p>");
     m_diagram->addHeaderWidget(thickLensHelpBtn);
-    m_diagram->body()->addWidget(new AspectRatioBox(m_canvas, 16.0 / 9.0), 1);
+    m_diagram->body()->addWidget(m_canvas, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Image distance vs object distance", "");
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
-    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    m_chartPanel->body()->addWidget(m_chart, 1);
     cols.center->addWidget(m_diagram, 27);
     cols.center->addWidget(m_chartPanel, 16);
 
