@@ -264,7 +264,7 @@ QList<ThemeDefinition> ThemeManager::availableThemes() {
     QList<ThemeDefinition> definitions;
     for (const BundledTheme& theme : themeCatalog().themes()) {
         // Keep the Nord rows available to load old saved selections, but remove their regular
-        // Appearance choices; those colors are now represented by the hidden Nou Elan variants.
+        // Appearance choices; those colors are now represented by the hidden Nour Elan variants.
         if (theme.id == QLatin1String("nord-dark") || theme.id == QLatin1String("nord-light")) continue;
         if (!validateTheme(theme)) continue;
         definitions.push_back({theme.id, theme.family, theme.label, theme.order, theme.dark});
@@ -352,7 +352,7 @@ bool isDarkThemeId(const QString& id) {
 QString ThemeManager::themeId() {
     const QString saved = preferences().value("ui/theme").toString().toLower();
     // A saved id stays the current id even while its palette is gated out of the menus
-    // (hidden Nou Elan themes are gated until unlocked; legacy Nord ids are also kept
+    // (hidden Nour Elan themes are gated until unlocked; legacy Nord ids are also kept
     // loadable but omitted from the menu). apply() loaded the palette, so a fallback here
     // would contradict the saved appearance.
     if (!saved.isEmpty() && lookupTheme(saved)) return saved;
@@ -418,7 +418,7 @@ void ThemeManager::apply(QApplication& app, bool dark) {
 
 void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     const QString normalized = requestedThemeId.toLower();
-    // Resolve against the whole bundled catalog, including hidden Nou Elan palettes and the
+    // Resolve against the whole bundled catalog, including hidden Nour Elan palettes and the
     // legacy Nord IDs omitted from Appearance. availableThemes() gates menu choices, but a
     // programmatic apply of a valid bundled id (including a saved legacy choice) must still load it.
     QString id = QStringLiteral("gruvbox-dark");

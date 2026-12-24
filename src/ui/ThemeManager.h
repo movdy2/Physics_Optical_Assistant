@@ -110,7 +110,7 @@ struct Theme {
     static Theme nourElAinDarkOcean();
 
     /// The palette with this id, adjusted for contrast exactly as the UI receives it. Includes the
-    /// code-defined Nou Elan variants and legacy Nord palettes; an unknown id falls back to Gruvbox dark.
+    /// code-defined Nour Elan variants and legacy Nord palettes; an unknown id falls back to Gruvbox dark.
     static Theme forId(const QString& id);
 };
 
@@ -142,10 +142,10 @@ enum class UiSpace : int {
 class ThemeManager : public QObject {
     Q_OBJECT
 public:
-    /// Palette metadata for Appearance: hides legacy Nord choices, then adds code-defined Nou Elan
+    /// Palette metadata for Appearance: hides legacy Nord choices, then adds code-defined Nour Elan
     /// variants after the Equation Lab unlock. Nord palette data remains loadable for saved settings.
     static QList<ThemeDefinition> availableThemes();
-    /// Validate the full database catalog (including legacy Nord colors) and hidden Nou Elan palettes.
+    /// Validate the full database catalog (including legacy Nord colors) and hidden Nour Elan palettes.
     static bool validateThemeData(QString* error = nullptr);
     /// True after an Equation Lab easter-egg alias has been entered; the unlock persists in preferences.
     static bool isNourElAinUnlocked();

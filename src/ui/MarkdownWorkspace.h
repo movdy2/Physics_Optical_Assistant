@@ -107,7 +107,7 @@ private:
     void buildToolbar(Ui::MarkdownWorkspace& form);
     void updateResponsiveSplitter();
     void insertTemplate();
-    void insertFormula(const QString& name, const QString& expression);
+    void insertFormula(const QString& name, const QString& expression, bool forceSnippet = false);
     void snippet(const QString& text);
     void captureScrollRatio(Mode sourceMode);
     void renderPreview();

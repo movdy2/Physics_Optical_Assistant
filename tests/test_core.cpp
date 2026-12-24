@@ -1815,6 +1815,24 @@ int main() {
         CHECK(near(WE::polarization(mid).chart.marker[0].second, 28.125, 1e-9));   // chart marker is the same number
         PolarizationInput badMid; badMid.middleAngleDeg = 120;
         CHECK(WE::polarization(badMid).report.paused);
+        // --- wave plates: a quarter-wave plate at 45° turns P1's linear output circular, so the
+        // middle polarizer at θ₂ = 0 passes half of it (I₁ = 25) and the analyzer at 60° a quarter
+        // of that (6.25); a half-wave plate at 30° rotates linear light to azimuth 60°, which a
+        // middle polarizer at 60° passes whole, while at 45° it turns the light vertical and the
+        // aligned middle polarizer blocks it.
+        PolarizationInput qwp; qwp.wavePlate = 1; qwp.plateAxisDeg = 45;
+        CHECK(WE::polarization(qwp).report.registers[0].resultValue == "6.2500 W/m²");
+        CHECK(has(WE::polarization(qwp).report.registers[0], "after plate: circular polarization"));
+        CHECK(std::any_of(WE::polarization(qwp).report.parameters.begin(), WE::polarization(qwp).report.parameters.end(), [](const auto& parameter) {
+            return parameter.first == "Plate" && parameter.second == "Quarter-wave";
+        }));
+        PolarizationInput hwp; hwp.wavePlate = 2; hwp.plateAxisDeg = 30; hwp.middleAngleDeg = 60; hwp.angleDeg = 60;
+        CHECK(WE::polarization(hwp).report.registers[0].resultValue == "50.0000 W/m²");
+        CHECK(has(WE::polarization(hwp).report.registers[0], "after plate: linear polarization at 60"));
+        PolarizationInput hwpBlock; hwpBlock.wavePlate = 2; hwpBlock.plateAxisDeg = 45;
+        CHECK(WE::polarization(hwpBlock).report.registers[0].resultValue == "0.0000 W/m²");
+        PolarizationInput badPlate; badPlate.wavePlate = 3;
+        CHECK(WE::polarization(badPlate).report.paused);
         // --- Michelson (values derived from the physics; the frame was not read number by number)
         MichelsonInput mi; mi.displacementUm = 0.31640;                                                    // ≈ λ/(2n): one fringe
         auto mm = WE::michelson(mi);
