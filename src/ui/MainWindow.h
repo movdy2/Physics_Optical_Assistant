@@ -27,6 +27,7 @@ namespace phy104 {
 
 class AppContext;
 class ExperimentBase;
+class FadeOverlay;
 class IPreferences;
 class SoundManager;
 class StartupAnimationOverlay;
@@ -150,6 +151,9 @@ private:
     ThemeTransitionOverlay* m_themeOverlay = nullptr;
     QVariantAnimation* m_startupAnimation = nullptr;
     QVariantAnimation* m_themeTransitionAnimation = nullptr;
+    FadeOverlay* m_transitionOverlay = nullptr;
+    QGraphicsOpacityEffect* m_transitionEffect = nullptr;
+    QPropertyAnimation* m_transitionFade = nullptr;
     QString m_lastThemeId;
     bool m_startupAnimationStarted = false;
     QVBoxLayout* m_pages;
@@ -158,6 +162,7 @@ private:
     struct NavEntry { QPushButton* button; QString icon; int page; };
     std::vector<NavEntry> m_nav;
     QLabel *m_statusLeft = nullptr, *m_statusMid = nullptr, *m_statusRight = nullptr;
+    QString m_statusLeftFull, m_statusMidFull, m_statusRightFull;
     QLabel* m_soundMuteStatus = nullptr;
     SoundManager* m_soundManager = nullptr;
     QString m_transient;
