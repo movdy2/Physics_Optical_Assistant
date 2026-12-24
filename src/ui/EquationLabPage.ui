@@ -2,15 +2,15 @@
 <ui version="4.0">
  <class>EquationLabPage</class>
  <widget class="QWidget" name="EquationLabPage">
-  <layout class="QHBoxLayout" name="equationLabColumns" stretch="5,6">
+  <layout class="QHBoxLayout" name="eqColumns" stretch="5,6">
    <property name="spacing"><number>12</number></property>
    <property name="leftMargin"><number>0</number></property>
    <property name="topMargin"><number>0</number></property>
    <property name="rightMargin"><number>0</number></property>
    <property name="bottomMargin"><number>0</number></property>
    <item>
-    <widget class="QWidget" name="sourcePanelHost">
-     <layout class="QVBoxLayout" name="sourcePanelLayout">
+    <widget class="QWidget" name="eqSourceHost">
+     <layout class="QVBoxLayout" name="eqSourceHostLayout">
       <property name="spacing"><number>0</number></property>
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>
@@ -20,16 +20,16 @@
     </widget>
    </item>
    <item>
-    <widget class="QWidget" name="equationResultsColumn">
-     <layout class="QVBoxLayout" name="equationResultsLayout">
+    <widget class="QWidget" name="eqResultsColumn">
+     <layout class="QVBoxLayout" name="eqResultsLayout">
       <property name="spacing"><number>12</number></property>
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>
       <property name="rightMargin"><number>0</number></property>
       <property name="bottomMargin"><number>0</number></property>
       <item>
-       <widget class="QWidget" name="renderPanelHost">
-        <layout class="QVBoxLayout" name="renderPanelLayout">
+       <widget class="QWidget" name="eqRenderHost">
+        <layout class="QVBoxLayout" name="eqRenderHostLayout">
          <property name="spacing"><number>0</number></property>
          <property name="leftMargin"><number>0</number></property>
          <property name="topMargin"><number>0</number></property>
@@ -39,8 +39,8 @@
        </widget>
       </item>
       <item>
-       <widget class="QWidget" name="variablesPanelHost">
-        <layout class="QVBoxLayout" name="variablesPanelLayout">
+       <widget class="QWidget" name="eqVariablesHost">
+        <layout class="QVBoxLayout" name="eqVariablesHostLayout">
          <property name="spacing"><number>0</number></property>
          <property name="leftMargin"><number>0</number></property>
          <property name="topMargin"><number>0</number></property>
