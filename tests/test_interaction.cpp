@@ -1964,6 +1964,9 @@ private slots:
         auto* source = m_app->equationLab->source();
         QVERIFY(source);
         source->setPlainText(QStringLiteral("nour"));
+        QTextCursor end = source->textCursor();
+        end.movePosition(QTextCursor::End);
+        source->setTextCursor(end);
         QTRY_VERIFY_WITH_TIMEOUT(ThemeManager::isNourElAinUnlocked(), 2000);
         QCOMPARE(ThemeManager::availableThemes().size(), 16);
         QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-light")));
@@ -2027,6 +2030,10 @@ private slots:
             return nullptr;
         };
 
+        // init() gives every test a fresh preferences DB, so the secret family starts locked
+        // here; reveal it directly (the Equation Lab alias is covered by its own test).
+        if (!ThemeManager::isNourElAinUnlocked())
+            QVERIFY(ThemeManager::instance().revealNourElAin());
         QAction* arabic = actionWithData(languageMenu, QStringLiteral("ar"));
         QAction* english = actionWithData(languageMenu, QStringLiteral("en"));
         QAction* scale125 = actionWithData(scaleMenu, QStringLiteral("125"));
