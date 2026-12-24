@@ -2,6 +2,7 @@
 #include "Models.h"
 
 #include <QList>
+#include <QList>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QWidget>
@@ -9,8 +10,8 @@
 
 class QHBoxLayout;
 class QLabel;
-class QMenu;
 class QLineEdit;
+class QMenu;
 class QResizeEvent;
 class QSplitter;
 class QTextBrowser;
@@ -104,9 +105,9 @@ protected:
 
 private:
     void buildToolbar(Ui::MarkdownWorkspace& form);
-    void insertFormula(const QString& name, const QString& expression);
     void updateResponsiveSplitter();
     void insertTemplate();
+    void insertFormula(const QString& name, const QString& expression);
     void snippet(const QString& text);
     void captureScrollRatio(Mode sourceMode);
     void renderPreview();
