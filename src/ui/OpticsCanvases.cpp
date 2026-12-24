@@ -3827,6 +3827,29 @@ void SingleSlitCanvas::mouseReleaseEvent(QMouseEvent* event) {
     GridCanvas::mouseReleaseEvent(event);
 }
 
+void PolarizationCanvas::startSimulation() {
+    m_simulationRunning = true;
+    if (!m_animation || !isVisible()) return;
+    if (m_animation->state() == QAbstractAnimation::Paused) m_animation->resume();
+    else if (m_animation->state() == QAbstractAnimation::Stopped) m_animation->start();
+}
+
+void PolarizationCanvas::stopSimulation() {
+    m_simulationRunning = false;
+    if (m_animation) m_animation->stop();
+    update();
+}
+
+void PolarizationCanvas::showEvent(QShowEvent* event) {
+    GridCanvas::showEvent(event);
+    if (m_simulationRunning) startSimulation();
+}
+
+void PolarizationCanvas::hideEvent(QHideEvent* event) {
+    if (m_animation && m_animation->state() == QAbstractAnimation::Running) m_animation->pause();
+    GridCanvas::hideEvent(event);
+}
+
 void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
     if (m_in.brewster) {
