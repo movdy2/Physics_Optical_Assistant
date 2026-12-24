@@ -1,4 +1,4 @@
-<img width="1920" height="1080" alt="Screenshot_20261223_171414" src="https://github.com/user-attachments/assets/db0af6ef-cad5-41c2-9382-9d6651c86dba" /># PHY104 Optical Assistant — Project To-Do
+# PHY104 Optical Assistant — Project To-Do
 
 A roadmap of **open work only**. Remove a checkbox when its work is complete; Git history and `LESSONS.md` preserve the record. Numbered sections are stable, so gaps indicate closed sections. This list is not priority-ranked.
 
@@ -57,25 +57,15 @@ A roadmap of **open work only**. Remove a checkbox when its work is complete; Gi
 
 ### Experiment-specific follow-up from screenshot reviews
 
-#### Thin-Film Interference
-
-- [ ] [CODE] Improve ray, layer, thickness, refractive-index, boundary, and phase-reversal labels.
-- [ ] [CODE] Improve spectrum axes, wavelength marker, reflectance readout, and swatch size.
-- [ ] [CODE] Ensure Reflection, Transmission, and Colours modes have clear selected states; improve controls/presets/uncertainty layout and action feedback.
-
 #### Thick Lens & Aberration
 
 - [ ] [REVIEW] Verify lens shape, radius signs, ray diagram, focal length, and convergence status stay synchronized; check thick-lens formulas against known examples.
 - [ ] [REVIEW] Visually review lens/ray visibility, labels, zoom/pan, and scale/not-to-scale indication across supported window sizes.
-- [ ] [CODE] Improve graph axes, curve explanation, current-point marker, limits, and live updates.
-- [ ] [CODE] Make controls accessible while scrolling; synchronize sliders/numeric inputs and clarify radius signs/ranges.
 
 #### Diffraction Grating
 
 - [ ] [REVIEW] Verify line-density-to-spacing conversion, angular separation, allowed-order count, incidence convention, and consistency between table, diagram, graph, and results.
 - [ ] [REVIEW] Visually confirm the implemented λ₂ fan and angular-screen bars remain distinct from λ₁ on the Transmission and Orders tabs, including when one wavelength has no propagating order; automated color/allowed-order checks already exist.
-- [ ] [CODE] Group and clarify right-panel controls and units/ranges.
-- [ ] [CODE] Improve ray fan/angle/order labels and angular-screen distinction; keep graph readable as order count changes.
 
 ## 6. UI/UX and GUI quality
 
@@ -96,24 +86,12 @@ A roadmap of **open work only**. Remove a checkbox when its work is complete; Gi
 
 ### Study Hub
 
-- [ ] [CODE] Make Chapters, Notes, and Optical Setups tabs consistent in width, alignment, and selected state; improve page spacing and responsive behavior.
-- [ ] [CODE] Improve chapter list readability/selection and constants table name/value association.
-- [ ] [CODE] Improve study-material list readability; eliminate unintended horizontal scrolling and make search/filter easy to find.
-- [ ] [CODE] Improve selected-note heading/metadata, distinguish Key Points and Equations, and verify equation rendering.
-- [ ] [CODE] Improve setup list, diagram scale/labels, explanatory grouping, and Export PNG placement.
 - [ ] [TEST] Test all tabs, long titles/equations/constants, window sizes, and unintended scrolling.
 
 ### Formula Solver
 
-- [ ] [CODE] Standardize value/unit field sizing (220 px value minimum, fixed 112 px unit selectors); verify compact/wide fit and selected-unit conversion in the UI.
 - [ ] [TEST] Build and run focused Formula Solver/data tests for field sizing, action hierarchy, localized inline validation and formula descriptions, consistent placeholders, selected-unit conversion, TIR/one-sided graph warnings, and equation-to-field symbol alignment.
-- [ ] [CODE] Add concise formula explanations with Arabic translations; preserve chapter categories and variable definitions, and correct the Newton-rings radius symbol/field alignment.
 - [ ] [REVIEW] After a Qt build is available, visually verify the equation graph’s axis units, color-matched left/right line swatches, and highlighted solution intersection at compact and wide sizes; confirm singular or unsupported cases show a useful explanation instead of a misleading graph, and adjust any unclear presentation found.
-
-### Notes and Markdown editor
-
-- [ ] [CODE] Improve toolbar spacing; insert formulas/symbols at the cursor; make title editable and save/unsaved status clear.
-- [ ] [CODE] Add all formulas from formula templates to Notes.
 
 ### Equation Lab
 

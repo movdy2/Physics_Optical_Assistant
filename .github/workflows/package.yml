@@ -249,9 +249,10 @@ jobs:
             libqt6sql6-sqlite sqlite3 libgl1-mesa-dev libegl1-mesa-dev \
             dpkg-dev file desktop-file-utils
 
-      # A pushed tag or an explicit source_tag dispatch builds the release version (5.0.0-1).
-      # Other refs get a pre-release stamp on the upstream part (5.0.0~dev.<sha7>-1): it is a legal
-      # Debian version because it starts with a digit, unlike the dev-<sha7> AppImage/Windows stamp.
+      # A pushed tag or explicit source_tag dispatch leaves the Debian version at the project
+      # version read from data/content.sqlite3. Other refs append ~dev.<sha7> to that upstream part;
+      # Debian accepts this because the upstream version starts with a digit, unlike the separate
+      # dev-<sha7> stamp used in AppImage and Windows artifact names.
       - name: Select the package version
         env:
           SOURCE_TAG: ${{ inputs.source_tag }}
