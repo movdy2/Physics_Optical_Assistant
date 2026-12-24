@@ -46,13 +46,16 @@ QToolTip {
 }
 
 /* ---------- Sidebar ---------- */
-QFrame#appSidebar {
+QFrame#appSidebar,
+QFrame#sidebar {
     background: @sidebar@;
     border: none;
 }
 
 /* The separator follows the sidebar's physical trailing edge in both LTR and RTL layouts. */
+QFrame#appSidebar[separatorEdge="right"],
 QFrame#sidebar[separatorEdge="right"] { border-right: 1px solid @border@; }
+QFrame#appSidebar[separatorEdge="left"],
 QFrame#sidebar[separatorEdge="left"] { border-left: 1px solid @border@; }
 
 QToolButton#sidebarToggle {
@@ -1552,7 +1555,7 @@ QSlider::groove:horizontal {
 QSlider::sub-page:horizontal {
     background: @accentPrimaryMark@;
     border: none;
-    border-radius: 2px;
+    border-radius: 999px;
 }
 
 QSlider::add-page:horizontal {
