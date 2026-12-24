@@ -267,7 +267,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.personalNotesMeta->setObjectName("panelMeta");
     ui.noteChapterLabel->setObjectName("fieldLabel");
     ui.notesEditorLabel->setObjectName("fieldLabel");
-    ui.studyHubNoteSummaryEditorLabel->setObjectName("fieldLabel");
+    ui.noteSummaryLabel->setObjectName("fieldLabel");
     // The caption is drawn above each control, so without a buddy the association is only visual:
     // a screen reader reaches the chapter box and the two editors and announces "combo box" and
     // "text" with no indication of which note field it is.
@@ -279,10 +279,10 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     // The two editors are plain text controls, where the name set below is read as given.
     ui.noteChapterLabel->setBuddy(ui.studyHubNoteChapter);
     ui.notesEditorLabel->setBuddy(ui.studyHubNoteEditor);
-    ui.studyHubNoteSummaryEditorLabel->setBuddy(ui.studyHubNoteSummaryEditor);
+    ui.noteSummaryLabel->setBuddy(ui.studyHubNoteSummaryEditor);
     ui.studyHubNoteChapter->setAccessibleName(ui.noteChapterLabel->text());
     ui.studyHubNoteEditor->setAccessibleName(ui.notesEditorLabel->text());
-    ui.studyHubNoteSummaryEditor->setAccessibleName(ui.studyHubNoteSummaryEditorLabel->text());
+    ui.studyHubNoteSummaryEditor->setAccessibleName(ui.noteSummaryLabel->text());
     m_noteChapter = ui.studyHubNoteChapter;
     m_noteChapter->setObjectName("studyHubNoteChapter");
     for (const StudyTopic& topic : m_topics)
@@ -343,7 +343,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     filterStudyMaterials();
 
     // ---------------------------------------------------------------- full optical setup gallery
-    ui.hubSetupsLayout->addWidget(opticalSetups);
+    ui.opticalSetupsLayout->addWidget(opticalSetups);
 
     connect(m_sections, &ModeTabs::currentChanged, this, [this](int index) {
         m_sectionStack->setCurrentIndex(index);
