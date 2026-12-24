@@ -272,84 +272,36 @@ void legendItem(QPainter& p, QPointF pos, const QString& s, const QColor& c, boo
     platedText(p, pos + QPointF(12, 0), s, th().muted, 10);
 }
 
-/// Paint a single-line annotation without letting its ink escape the canvas/sub-diagram bounds.
-void boundedText(QPainter& p, const QRectF& bounds, QPointF anchor, const QString& source,
-                 const QColor& color, int px = 10, Qt::Alignment align = Qt::AlignLeft) {
-    const QString display = LanguageManager::instance().text(source);
-    const QFontMetricsF metrics(monoFont(px));
-    const double width = metrics.horizontalAdvance(display);
-    const double pad = 8.0;
-    double left = anchor.x();
-    if (align & Qt::AlignRight) left -= width;
-    else if (align & Qt::AlignHCenter) left -= width / 2.0;
-    const double minLeft = bounds.left() + pad;
-    const double maxLeft = std::max(minLeft, bounds.right() - pad - width);
-    left = std::clamp(left, minLeft, maxLeft);
-    const double minY = bounds.top() + metrics.height() / 2.0;
-    const double maxY = std::max(minY, bounds.bottom() - metrics.height() / 2.0);
-    const double y = std::clamp(anchor.y(), minY, maxY);
-    const double adjustedAnchor = left + ((align & Qt::AlignRight) ? width : ((align & Qt::AlignHCenter) ? width / 2.0 : 0.0));
-    p.save();
-    p.setClipRect(bounds, Qt::IntersectClip);
-    text(p, QPointF(adjustedAnchor, y), source, color, px, align);
-    p.restore();
+/// Diagrams and charts draw on `canvas`, not on a page or a card, so a palette whose `muted`, `dim`, `amber`
+/// or `sage` falls short of the WCAG floor there gets the adjusted variant instead. Only the four colours
+/// with a derived counterpart are touched; every other line and fill keeps exactly what the palette author
+/// chose, and no palette's stored values are modified.
+QColor onCanvas(const QColor& c) {
+    const Theme& t = th();
+    if (c == t.muted) return t.canvasText;
+    if (c == t.dim) return t.canvasTick;
+    if (c == t.amber) return t.canvasAmber;
+    if (c == t.sage) return t.canvasSage;
+    return c;
 }
 
-struct CanvasLegendItem {
-    QString label;
-    QColor color;
-    bool dashed = false;
-};
-
-/// Centre legend entries inside a bounded footer, wrapping complete entries onto a second row
-/// instead of painting the last labels past the edge on narrow or Arabic-language diagrams.
-void adaptiveLegend(QPainter& p, const QRectF& bounds, const QList<CanvasLegendItem>& items) {
-    if (items.isEmpty() || bounds.width() <= 0 || bounds.height() <= 0) return;
-
-    constexpr int fontPx = 9;
-    constexpr double sampleWidth = 8.0;
-    constexpr double labelGap = 4.0;
-    constexpr double itemGap = 8.0;
-    constexpr double sideMargin = 6.0;
-    const QFontMetricsF metrics(monoFont(fontPx));
-    const double available = std::max(1.0, bounds.width() - 2.0 * sideMargin);
-    QList<double> widths;
-    widths.reserve(items.size());
-    for (const CanvasLegendItem& item : items) {
-        const QString display = LanguageManager::instance().text(item.label);
-        widths.push_back(sampleWidth + labelGap + metrics.horizontalAdvance(display));
-    }
-
-    struct Row { QList<int> indexes; double width = 0.0; };
-    QList<Row> rows;
-    for (int i = 0; i < items.size(); ++i) {
-        if (rows.isEmpty() ||
-            (rows.last().width > 0.0 && rows.last().width + itemGap + widths[i] > available))
-            rows.push_back(Row{});
-        Row& row = rows.last();
-        if (!row.indexes.isEmpty()) row.width += itemGap;
-        row.indexes.push_back(i);
-        row.width += widths[i];
-    }
-
-    const double rowHeight = metrics.height() + 2.0;
-    const double totalHeight = rowHeight * static_cast<double>(rows.size());
-    const double firstY = bounds.center().y() - totalHeight / 2.0 + rowHeight / 2.0;
-    p.save();
-    p.setClipRect(bounds, Qt::IntersectClip);
-    for (int rowIndex = 0; rowIndex < rows.size(); ++rowIndex) {
-        const Row& row = rows[rowIndex];
-        double x = bounds.left() + sideMargin + std::max(0.0, (available - row.width) / 2.0);
-        const double y = firstY + rowIndex * rowHeight;
-        for (const int index : row.indexes) {
-            const CanvasLegendItem& item = items[index];
-            p.setPen(QPen(item.color, 1.8, item.dashed ? Qt::DotLine : Qt::SolidLine, Qt::RoundCap));
-            p.drawLine(QPointF(x, y), QPointF(x + sampleWidth, y));
-            text(p, QPointF(x + sampleWidth + labelGap, y), item.label, th().muted, fontPx);
-            x += widths[index] + itemGap;
+/// Rasterizes a square interference field at pixel resolution: `intensity(dx, dy)` receives pixel
+/// offsets from the centre and returns the 0..1 brightness, carried as the ink's coverage over
+/// transparency so the canvas background shows through the dark fringes.
+QImage fringeImage(int size, const QColor& ink, const std::function<double(double, double)>& intensity) {
+    QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    const double centre = (size - 1) / 2.0;
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            const double value = std::clamp(intensity(x - centre, y - centre), 0.0, 1.0);
+            if (value <= 0.0) continue;
+            QColor pixel = ink;
+            pixel.setAlpha(qRound(255.0 * value));
+            image.setPixelColor(x, y, pixel);
         }
     }
-    p.restore();
+    return image;
 }
 
 /// Paint a single-line annotation without letting its ink escape the canvas/sub-diagram bounds.
@@ -2537,16 +2489,6 @@ QRectF MichelsonCanvas::fringeFieldRect() const {
     return QRectF(area.right() - imageSize - 8.0, fieldBottom - imageSize, imageSize, imageSize);
 }
 
-QRectF MichelsonCanvas::fringeFieldRect() const {
-    const QRectF area(rect());
-    const double fieldBottom = area.bottom() - 20.0;
-    const double mirrorClearanceTop = area.top() + area.height() * 0.48 + 28.0;
-    const double availableHeight = std::max(72.0, fieldBottom - mirrorClearanceTop);
-    const double targetSize = std::min({area.width() * 0.42, area.height() * 0.44, 220.0, availableHeight});
-    const int imageSize = std::clamp(static_cast<int>(std::lround(targetSize)), 72, 220);
-    return QRectF(area.right() - imageSize - 8.0, fieldBottom - imageSize, imageSize, imageSize);
-}
-
 bool MichelsonCanvas::isNearMovableMirror(const QPointF& point) const {
     const QPointF mirror = movableMirrorCenter();
     const QRectF hit = m_display.wavelengthMode
@@ -4026,127 +3968,6 @@ void PolarizationCanvas::mouseMoveEvent(QMouseEvent* event) {
     }
     if (m_dragKind == 1) {
         emit middleAngleChanged(axisAngleFromPoint(event->position(), polarizerCenter(0.50)));
-        event->accept();
-        return;
-    }
-    if (m_dragKind == 2) {
-        emit analyzerAngleChanged(axisAngleFromPoint(event->position(), polarizerCenter(0.78)));
-        event->accept();
-        return;
-    }
-    updateCursor(event->position());
-    GridCanvas::mouseMoveEvent(event);
-}
-
-void PolarizationCanvas::mouseReleaseEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton && m_dragKind != 0) {
-        m_dragKind = 0;
-        releaseMouse();
-        updateCursor(event->position());
-        event->accept();
-        return;
-    }
-    GridCanvas::mouseReleaseEvent(event);
-}
-
-bool PolarizationCanvas::event(QEvent* event) {
-    if (event->type() == QEvent::UngrabMouse && m_dragKind != 0) {
-        m_dragKind = 0;
-        setCursor(Qt::ArrowCursor);
-    }
-    return GridCanvas::event(event);
-}
-
-QPointF PolarizationCanvas::polarizerCenter(double fraction) const {
-    const QRectF a(rect());
-    return QPointF(a.left() + a.width() * fraction, a.top() + a.height() * 0.22);
-}
-
-bool PolarizationCanvas::isNearAxis(const QPointF& point, const QPointF& center, double angleDeg) const {
-    const double r = angleDeg * kDeg;
-    const QPointF dir(std::sin(r) * 34, std::cos(r) * 34);
-    return distanceToSegment(point, center - dir, center + dir) <= 12.0;
-}
-
-QPointF PolarizationCanvas::brewsterInterfacePoint() const {
-    const QRectF area(rect());
-    return QPointF(area.center().x(), area.top() + area.height() * 0.42);
-}
-
-double PolarizationCanvas::brewsterRayLength() const {
-    return std::min(height() * 0.30, 110.0);
-}
-
-bool PolarizationCanvas::isNearBrewsterRay(const QPointF& point) const {
-    const QPointF pivot = brewsterInterfacePoint();
-    const double angle = std::clamp(m_in.incidenceAngleDeg, 0.0, 90.0) * kDeg;
-    const double length = brewsterRayLength();
-    const QPointF incident = pivot + QPointF(-std::sin(angle), -std::cos(angle)) * length;
-    if (distanceToSegment(point, incident, pivot) <= 14.0) return true;
-    if (m_in.n1 == m_in.n2) return false;
-    const QPointF reflected = pivot + QPointF(std::sin(angle), -std::cos(angle)) * length;
-    return distanceToSegment(point, pivot, reflected) <= 14.0;
-}
-
-double PolarizationCanvas::axisAngleFromPoint(const QPointF& point, const QPointF& center) const {
-    const QPointF d = point - center;
-    double deg = std::atan2(d.x(), -d.y()) / kDeg;      // 0 = vertical axis, 90 = horizontal
-    while (deg < 0) deg += 180;                          // an axis line has no arrowhead: fold to [0, 90]
-    while (deg >= 180) deg -= 180;
-    if (deg > 90) deg = 180 - deg;
-    return std::clamp(deg, 0.0, 90.0);
-}
-
-void PolarizationCanvas::updateCursor(const QPointF& point) {
-    if (m_in.brewster) {
-        const bool nearRay = isNearBrewsterRay(point);
-        setCursor(m_dragKind == 3 ? Qt::ClosedHandCursor : (nearRay ? Qt::OpenHandCursor : Qt::ArrowCursor));
-        return;
-    }
-    const bool near = isNearAxis(point, polarizerCenter(0.52), m_in.middleAngleDeg)
-                   || isNearAxis(point, polarizerCenter(0.78), m_in.angleDeg);
-    setCursor(m_dragKind != 0 ? Qt::ClosedHandCursor : (near ? Qt::OpenHandCursor : Qt::ArrowCursor));
-}
-
-void PolarizationCanvas::mousePressEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton && m_in.brewster) {
-        const QPointF pos = event->position();
-        if (isNearBrewsterRay(pos)) {
-            m_dragKind = 3;
-            grabMouse();
-            updateCursor(pos);
-            event->accept();
-            return;
-        }
-    }
-    if (event->button() == Qt::LeftButton && !m_in.brewster) {
-        const QPointF pos = event->position();
-        const QPointF cM = polarizerCenter(0.52), cA = polarizerCenter(0.78);
-        // Grab whichever axis is nearer the pointer when both are within reach (crossed axes overlap).
-        const double rM = m_in.middleAngleDeg * kDeg, rA = m_in.angleDeg * kDeg;
-        const double dM = distanceToSegment(pos, cM - QPointF(std::sin(rM) * 34, std::cos(rM) * 34),
-                                                   cM + QPointF(std::sin(rM) * 34, std::cos(rM) * 34));
-        const double dA = distanceToSegment(pos, cA - QPointF(std::sin(rA) * 34, std::cos(rA) * 34),
-                                                   cA + QPointF(std::sin(rA) * 34, std::cos(rA) * 34));
-        if (std::min(dM, dA) <= 12.0) {
-            m_dragKind = dM <= dA ? 1 : 2;
-            grabMouse();
-            updateCursor(pos);
-            event->accept();
-            return;
-        }
-    }
-    GridCanvas::mousePressEvent(event);
-}
-
-void PolarizationCanvas::mouseMoveEvent(QMouseEvent* event) {
-    if (m_dragKind == 3) {
-        emit brewsterIncidenceAngleChanged(axisAngleFromPoint(event->position(), brewsterInterfacePoint()));
-        event->accept();
-        return;
-    }
-    if (m_dragKind == 1) {
-        emit middleAngleChanged(axisAngleFromPoint(event->position(), polarizerCenter(0.52)));
         event->accept();
         return;
     }
