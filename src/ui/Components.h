@@ -284,6 +284,11 @@ QPushButton* presetButton(const QString& label, const QString& tooltip, int minH
                           QSizePolicy::Policy verticalPolicy, int minWidth = -1,
                           bool handCursor = true);
 
+/// Fill the shared monochromatic-light selector used by the optical experiment pages.
+void populateLightSourceCombo(QComboBox* combo);
+/// Select the preset closest to `wavelengthNm`, or White light when requested.
+void selectLightSourceForWavelength(QComboBox* combo, double wavelengthNm, bool whiteLight);
+
 /// Removes and deletes every child item of a layout.
 void clearLayout(QLayout* layout);
 
