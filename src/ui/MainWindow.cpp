@@ -1240,6 +1240,18 @@ void MainWindow::queueButtonClickSound(QAbstractButton* button) {
     });
 }
 
+void MainWindow::applyStatusElision() {
+    // The three segments share one fixed-height row: elide a segment that no longer fits
+    // instead of clipping its middle words away (the Arabic segments are long).
+    const auto showElided = [](QLabel* label, const QString& full) {
+        const int width = label->width();
+        label->setText(width > 0 ? QFontMetricsF(label->font()).elidedText(full, Qt::ElideRight, width) : full);
+    };
+    if (m_statusLeft) showElided(m_statusLeft, m_statusLeftFull);
+    if (m_statusMid) showElided(m_statusMid, m_statusMidFull);
+    if (m_statusRight) showElided(m_statusRight, m_statusRightFull);
+}
+
 void MainWindow::showMessage(const QString& text, bool userText) {
     m_transient = text;
     m_transientIsUserText = userText;

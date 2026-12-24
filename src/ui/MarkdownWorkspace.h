@@ -9,6 +9,7 @@
 class QHBoxLayout;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QResizeEvent;
 class QSplitter;
 class QTextBrowser;
@@ -104,6 +105,7 @@ private:
     void buildToolbar(Ui::MarkdownWorkspace& form);
     void updateResponsiveSplitter();
     void insertTemplate();
+    void insertFormula(const QString& name, const QString& expression);
     void snippet(const QString& text);
     void captureScrollRatio(Mode sourceMode);
     void renderPreview();
@@ -119,6 +121,8 @@ private:
     QTextBrowser* m_preview = nullptr;
     QSplitter* m_splitter = nullptr;
     MarkdownHighlighter* m_highlighter;
+    QMenu* m_formulaMenu = nullptr;
+    QList<QMenu*> m_chapterMenus;
     ModeTabs* m_modeTabs;
     QLabel *m_stats, *m_saved;
     QTimer *m_saveTimer, *m_previewTimer, *m_statsTimer;

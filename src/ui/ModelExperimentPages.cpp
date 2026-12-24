@@ -346,7 +346,8 @@ void NewtonRingsPage::updateCanvas() {
     input.n = m_medium->currentData().toDouble();
     input.centralGapNm = m_centralGap->value();
     input.transmitted = m_viewing->currentData().toDouble() > 0.5;
-    m_canvas->setInput(input);
+    const bool whiteLight = m_lightSource && m_lightSource->currentData().toDouble() == 0.0;
+    m_canvas->setInput(input, whiteLight);
     retitle(input.transmitted ? "Lens on plate / transmitted rings" : "Lens on plate / reflected rings",
             input.transmitted ? "Transmitted dark-ring radius squared vs half order" : "Dark-ring radius squared vs order");
 }
