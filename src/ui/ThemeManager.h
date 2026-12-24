@@ -139,10 +139,15 @@ enum class UiSpace : int {
 class ThemeManager : public QObject {
     Q_OBJECT
 public:
-    /// Palette metadata from the SQLite catalog.
+    /// Palette metadata from the SQLite catalog, plus the hidden Nour El Ain pair after it is revealed.
     static QList<ThemeDefinition> availableThemes();
     /// Validate the database catalog.
     static bool validateThemeData(QString* error = nullptr);
+    /// True after an Equation Lab easter-egg alias has been entered; the unlock persists in preferences.
+    static bool isNourElAinUnlocked();
+    /// Reveal the two Nour El Ain variants without changing the active palette. Returns true only on
+    /// the transition from locked to unlocked, when the Appearance menu needs to add the new actions.
+    bool revealNourElAin();
     static ThemeManager& instance();
 
     static void loadFonts();                       // call once, before creating widgets

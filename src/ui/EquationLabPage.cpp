@@ -6,6 +6,7 @@
 #include "LatexFormatter.h"
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
+#include "NourElAin.h"
 #include "NumberFormat.h"
 #include "Plots.h"
 #include "ScientificKeyboard.h"
@@ -690,6 +691,17 @@ void EquationLabPage::evaluate() {
         setParseDiagnostic(QStringLiteral("Type a LaTeX equation or choose a template."), false);
         rebuildTable({}, "");
         return;
+    }
+
+    if (NourElAin::isUnlockAlias(line)) {
+        const bool unlocked = ThemeManager::isNourElAinUnlocked() || ThemeManager::instance().revealNourElAin();
+        if (unlocked) {
+            m_rendered->setLatex(QString());
+            setTranslatedPanelMeta(m_renderPanel, QString());
+            setParseDiagnostic(QStringLiteral("Nour El Ain themes are now available in Appearance."), false);
+            rebuildTable({}, "");
+            return;
+        }
     }
 
     const QByteArray sourceBytes = line.toUtf8();
