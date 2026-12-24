@@ -123,11 +123,11 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
     m_diagram = new Panel(diagramTitle, "");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     m_diagram->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
-    m_diagram->body()->addWidget(new AspectRatioBox(canvas, 16.0 / 9.0), 1);
+    m_diagram->body()->addWidget(canvas, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel(chartTitle, "");
     m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
-    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    m_chartPanel->body()->addWidget(m_chart, 1);
     cols.center->addWidget(m_diagram, 27);
     cols.center->addWidget(m_chartPanel, 16);
 
