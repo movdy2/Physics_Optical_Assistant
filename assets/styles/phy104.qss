@@ -305,8 +305,8 @@ QLabel#equationResultUnits {
 }
 
 /* Study Hub chapter, material and optical-setup lists match sidebar navigation items. */
-QListWidget#studyTopics,
-QListWidget#studyMaterialList {
+QListWidget#hubTopicList,
+QListWidget#hubCatalogList {
     background: @surface@;
     color: @text@;
     border: none;
@@ -323,8 +323,8 @@ QListWidget#diagramList {
     padding: 6px;
 }
 
-QListWidget#studyTopics::item,
-QListWidget#studyMaterialList::item,
+QListWidget#hubTopicList::item,
+QListWidget#hubCatalogList::item,
 QListWidget#diagramList::item {
     background: transparent;
     color: @mutedText@;
@@ -335,15 +335,15 @@ QListWidget#diagramList::item {
     min-height: 38px;
 }
 
-QListWidget#studyTopics::item:hover,
-QListWidget#studyMaterialList::item:hover,
+QListWidget#hubTopicList::item:hover,
+QListWidget#hubCatalogList::item:hover,
 QListWidget#diagramList::item:hover {
     background: @surfaceHover@;
     color: @text@;
 }
 
-QListWidget#studyTopics::item:selected,
-QListWidget#studyMaterialList::item:selected,
+QListWidget#hubTopicList::item:selected,
+QListWidget#hubCatalogList::item:selected,
 QListWidget#diagramList::item:selected {
     background: @accentPrimaryTint@;
     color: @primaryText@;
@@ -351,7 +351,7 @@ QListWidget#diagramList::item:selected {
     font-weight: 700;
 }
 
-QTableWidget#chapterConstants {
+QTableWidget#hubConstantsTable {
     background: @surface@;
     alternate-background-color: @card@;
     color: @text@;
@@ -361,12 +361,12 @@ QTableWidget#chapterConstants {
     selection-color: @text@;
 }
 
-QTableWidget#chapterConstants::item {
+QTableWidget#hubConstantsTable::item {
     padding: 7px 8px;
     border-bottom: 1px solid @border@;
 }
 
-QTableWidget#chapterConstants QHeaderView::section {
+QTableWidget#hubConstantsTable QHeaderView::section {
     background: @surfaceHover@;
     color: @mutedText@;
     border: none;
@@ -376,7 +376,7 @@ QTableWidget#chapterConstants QHeaderView::section {
     font-weight: 700;
 }
 
-QLabel#studyChapterEyebrow {
+QLabel#hubChapterEyebrow {
     color: @amberText@;
     font-family: 'JetBrains Mono';
     font-size: 10px;
@@ -384,7 +384,7 @@ QLabel#studyChapterEyebrow {
     letter-spacing: 0.5px;
 }
 
-QLabel#studyTitle, QLabel#studyMaterialTitle {
+QLabel#hubTitle, QLabel#hubNoteTitle {
     color: @text@;
     font-family: 'Inter';
     font-size: 19px;
@@ -393,48 +393,48 @@ QLabel#studyTitle, QLabel#studyMaterialTitle {
     padding-bottom: 4px;
 }
 
-QLabel#studyBody {
+QLabel#hubBody {
     color: @text@;
     font-size: 12px;
     padding-top: 2px;
     padding-bottom: 4px;
 }
 
-QLabel#studyMaterialMeta {
+QLabel#hubNoteMeta {
     color: @mutedText@;
     font-family: 'JetBrains Mono';
     font-size: 11px;
     padding: 4px 0;
 }
 
-QLabel#studyMaterialSectionHeading[studyMaterialSection="keyPoints"] {
+QLabel#hubNoteSectionHeading[hubNoteSection="keyPoints"] {
     color: @amberText@;
     border-bottom: 1px solid @border@;
     padding-top: 8px;
     padding-bottom: 7px;
 }
 
-QLabel#studyMaterialSectionHeading[studyMaterialSection="equations"] {
+QLabel#hubNoteSectionHeading[hubNoteSection="equations"] {
     color: @limeText@;
     border-bottom: 1px solid @border@;
     padding-top: 8px;
     padding-bottom: 7px;
 }
 
-QLabel#studyMaterialPoint {
+QLabel#hubNotePoint {
     color: @text@;
     padding: 4px 7px;
 }
 
-QFrame#studyMaterialEquationDivider {
+QFrame#hubNoteEquationDivider {
     color: @border@;
     max-height: 1px;
 }
 
-QScrollArea#studyHubChaptersScroll,
-QScrollArea#studyHubMaterialsScroll,
-QScrollArea#studyHubPersonalNotesScroll,
-QScrollArea#studyHubOpticalSetupsScroll {
+QScrollArea#hubChaptersScroll,
+QScrollArea#hubMaterialsScroll,
+QScrollArea#hubPersonalScroll,
+QScrollArea#hubSetupsScroll {
     background: transparent;
     border: none;
 }
@@ -481,8 +481,8 @@ QPushButton#exportDiagramButton {
 QPushButton#exportDiagramButton:hover { background: @cardHover@; border-color: @accentPrimary@; color: @text@; }
 QPushButton#exportDiagramButton:pressed { background: @surface@; color: @text@; }
 
-QWidget#studyHubTabs QPushButton#modeTab,
-QWidget#studyHubNoteTabs QPushButton#modeTab {
+QWidget#hubSectionTabs QPushButton#modeTab,
+QWidget#hubNoteTabs QPushButton#modeTab {
     min-width: 0;
     min-height: 32px;
     text-align: center;
@@ -546,7 +546,7 @@ QLabel#panelTitle {
     color: @text@;
 }
 
-QLabel#panelMeta, QLabel#constantsMeta {
+QLabel#panelMeta, QLabel#hubConstantsMeta {
     font-family: 'JetBrains Mono';
     font-size: 10px;
     color: @dimText@;
