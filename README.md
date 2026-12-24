@@ -5,7 +5,7 @@
 [![Build](https://github.com/movdy2/Physics_Optical_Assistant/actions/workflows/build.yml/badge.svg)](https://github.com/movdy2/Physics_Optical_Assistant/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/movdy2/Physics_Optical_Assistant?display_name=tag)](https://github.com/movdy2/Physics_Optical_Assistant/releases/latest)
 
-**Quick links:** [Downloads](#download-v500) · [Features](#what-you-can-do) · [Guides](#documentation) · [Build from source](#build-from-source) · [Contributing](#contributing-and-feedback)
+**Quick links:** [Downloads](#download-v600) · [Features](#what-you-can-do) · [Guides](#documentation) · [Build from source](#build-from-source) · [Contributing](#contributing-and-feedback)
 
 <p align="center">
   <a href="docs/screenshots/dashboard.png">
@@ -34,21 +34,21 @@ PHY104 Optical Assistant helps students explore optics models, compare predictio
 </ul>
 </div>
 
-## Download v5.0.0
+## Download v6.0.0
 
-| Platform | Download or build recipe |
+| Platform | Published download or build recipe |
 |---|---|
-| Windows x64 installer | [Setup `.exe`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe) |
-| Windows x64 portable | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip) |
-| Linux x86_64 | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage) |
-| Ubuntu 24.04 x86_64 | [Debian package](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/phy104-optical-assistant_5.0.0-1_amd64.deb) |
-| Arch Linux | [PKGBUILD recipe](packaging/aur/PKGBUILD) |
-| Flatpak | [Manifest and build instructions](packaging/README.md#flatpak) |
-| Nix | [Package definition](packaging/nix/package.nix) |
+| Windows x64 installer | [Setup `.exe`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Windows-x64-Setup.exe) |
+| Windows x64 portable | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Windows-x64-portable.zip) |
+| Linux x86_64 | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage) |
+| Ubuntu 24.04 x86_64 | [Debian package](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/phy104-optical-assistant_6.0.0-1_amd64.deb) |
+| Arch Linux x86_64 | [Package](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/phy104-optical-assistant-6.0.0-1-x86_64.pkg.tar.zst) |
+| Linux x86_64 | [Flatpak bundle](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Linux-x86_64.flatpak) |
+| Current source via Nix | [Package definition](packaging/nix/package.nix) · [build instructions](packaging/README.md#nix) |
 
-Verify a download against the matching entry in [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). For example, use `sha256sum <filename>` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell, then compare the result with the release manifest. See the [v5.0.0 release notes](docs/releases/5.0.0.md) for changes and [packaging/README.md](packaging/README.md) for package-specific details.
+Verify v6.0.0 downloads against its [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/SHA256SUMS.txt). On Linux, place the package and matching manifest together and run `sha256sum --check --ignore-missing SHA256SUMS.txt` to check the downloaded files listed in the manifest. On Windows, compare `Get-FileHash <filename> -Algorithm SHA256` in PowerShell with the matching manifest entry. See the [v6.0.0 release notes](docs/releases/6.0.0.md) for its exact asset set and verification limits, and [packaging/README.md](packaging/README.md) for platform details.
 
-The downloads are the published v5.0.0 build, which has 12 experiment pages and 47 solver formulas. The current source tree has 12 experiment pages and 62 solver formulas; the release notes explain the difference between the tagged binaries and later source-only changes.
+The earlier v5.0.0 release remains available with its own Windows installer and portable ZIP, Linux AppImage, Ubuntu `.deb`, and checksum manifest; it did not publish an Arch package or Flatpak bundle. Its binaries contain 12 experiment pages and 47 solver formulas. The v6.0.0 release has 12 pages and 62 formulas. This source checkout still reports version 6.0.0 but includes follow-up changes after the v6 tag, including experiment-page, Equation Lab, and Formula Solver/Calculator UI rebuilds and later build/citation fixes; those changes are not in the published v6 binaries. Use tag `v6.0.0` to reproduce that release, and use each release's own checksum manifest—never mix downloads or manifests between versions. See the [v5.0.0 notes](docs/releases/5.0.0.md) for the historical asset set and [v6.0.0 notes](docs/releases/6.0.0.md) for the tagged build and post-tag source follow-up.
 
 ### Installation
 
@@ -61,16 +61,18 @@ The downloads are the published v5.0.0 build, which has 12 experiment pages and 
   ```
 
   On Arch Linux, AppImage mounting may require FUSE 2 and runtime libraries: `sudo pacman -S --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon`.
-- **Ubuntu 24.04 `.deb`:** install the package and launch the application:
+- **Ubuntu 24.04 `.deb`:** install the v6.0.0 package and launch the application:
 
   ```sh
   sudo apt-get install ./phy104-optical-assistant_6.0.0-1_amd64.deb
   PHY104OpticalAssistant
   ```
 
-- **Arch, Flatpak, or Nix:** follow the build notes in [packaging/README.md](packaging/README.md). The Arch recipe uses the matching release tag; it is not a published AUR listing.
+- **Arch:** install the published package with `sudo pacman -U ./phy104-optical-assistant-6.0.0-1-x86_64.pkg.tar.zst`. The repository also maintains a source PKGBUILD, which is not an AUR listing.
+- **Flatpak:** install the published bundle with `flatpak install --user ./PHY104OpticalAssistant-6.0.0-Linux-x86_64.flatpak`; see the [Flatpak notes](packaging/README.md#flatpak) for runtime and desktop-integration details.
+- **Nix:** use the [package and development instructions](packaging/README.md#nix) to build the current source; Nix is a source recipe, not a v6.0.0 release asset.
 
-Older downloads are on the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v4.0.0). Updates are manual: the app does not check for or download updates in the background.
+Older versions and later releases are listed on the [GitHub releases page](https://github.com/movdy2/Physics_Optical_Assistant/releases). Updates are manual: the app does not check for or download updates in the background.
 
 ## What you can do
 

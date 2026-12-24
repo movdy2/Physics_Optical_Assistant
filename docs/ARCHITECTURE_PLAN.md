@@ -5,6 +5,11 @@ the same order. Each proposal is sized to land as **one pull request** that can 
 reviewed, reverted and tested on its own — no proposal requires the others to have landed
 first.
 
+This file preserves proposal-time rationale, measurements and verification notes; they are
+historical snapshots, not a live code inventory. See `docs/ARCHITECTURE.md` for current
+structure and counts. An unchecked acceptance criterion remains open even if later work makes
+its original proposal less relevant.
+
 The rule applied throughout: *a change is worth making when a later change gets cheaper
 because of it.* Nothing here is a rewrite, and nothing here changes what the user sees
 except where stated.
@@ -15,7 +20,7 @@ except where stated.
 fail to link". It would not: `phy104_data` links `Qt6::Sql` as `PUBLIC`, so both the
 include path and the linker line reach `phy104_ui`. The isolation holds because nobody has
 broken it, not because the build prevents it. Two public headers also hand out the raw
-`QSqlDatabase` (`SqliteContent.h:39`, `SqliteUserStore.h`).
+`QSqlDatabase` (`SqliteContent.h:40`, `SqliteUserStore.h`).
 
 **Proposal, in three steps that each ship alone.**
 
@@ -104,30 +109,23 @@ site rather than trusting a scan window that stopped at the inner `};` of the `c
 lambda. Any property that a refactor claims to preserve should be re-read from the old file
 per site, not inferred from a sample.
 
-**Proposal.** Three helpers in `Components.cpp`, next to the existing `foldout()` and
-`diagramOptions()`:
+**Landed helpers.** The original proposal sketched a `presetGrid()` API, but the implementation
+kept each page's callback/grid logic and extracted only the repeated button chrome into
+`presetButton()`. `helpButton()` returns the help control so pages retain their existing placement;
+`makePanelScrollable()` replaces the byte-identical panel-body setup. These helpers live beside
+`foldout()` and `diagramOptions()` in `Components.cpp`.
 
-```cpp
-/// Grid of preset buttons. Each preset is a label plus a callback that sets the page's fields.
-QWidget* presetGrid(const QList<Preset>& presets, QGridLayout*& into);
-
-/// The "?" button that opens the page's help dialog.
-QToolButton* helpButton(QWidget* owner, const QString& title, const QString& html);
-```
-
-The button is returned rather than attached to a panel inside the helper: ten pages pass it
-to `Panel::addHeaderWidget`, but `ThickLensPage` builds its own help bar, so attaching inside
-would have needed a special case. Callers keep their existing attachment line, which also
-keeps the diff to the five lines that were actually duplicated.
+The help button is returned rather than attached inside the helper: the pages have different
+panel layouts, including the Thick Lens help bar, so owning placement there would add a special
+case. Callers keep their own attachment line while the shared helper owns only repeated styling.
 
 `makePanelBodyScrollable` moved to `Components.cpp` as `makePanelScrollable`, and both
 existing copies are deleted — done in `93c3c08`, ahead of the rest of C because it is the
 only part of C that changes no widget.
 
-Start with the **help button** — it is byte-identical in all eleven places except the
-title and body string, so the change is provably behaviour-preserving and can be reviewed
-quickly. The preset grid is the harder one (the lambdas capture different field sets), and
-should land after B has reduced the number of call sites.
+**Original sequencing note (superseded):** the help-button extraction was chosen first because
+its repeated chrome was identical; the preset-button extraction followed after the distinct
+page callbacks had been kept in place. Both changes are now recorded as complete below.
 
 **Acceptance criteria.**
 
@@ -159,7 +157,7 @@ Still open, for the preset grid:
 
 ## D. Split `OpticsCanvases.cpp`
 
-**Problem.** 1,569 lines holding ten unrelated canvases.
+**Problem at proposal time.** The file then held 1,569 lines across ten unrelated canvases; see `docs/ARCHITECTURE.md` for its current measured size.
 
 **Proposal.** One file per canvas under `src/ui/canvases/`, keeping the shared helpers
 (`monoFont`, `text`, `mathText`, `ray`, `head`, `unit`, `onCanvas`) in a
@@ -237,8 +235,9 @@ one call each.
 
 - **A plugin system for experiments.** Six pages share one base after B; a registry would
   add indirection with no second consumer.
-- **Splitting `src/core` further.** It is 6,800 lines with no Qt and no I/O; its size is
-  not currently causing defects.
+- **Splitting `src/core` further.** At the proposal snapshot, the Qt-free core's size was not
+  causing a reported defect. Re-measure current totals in `docs/ARCHITECTURE.md` before using
+  historical line counts to justify a split.
 - **Moving the theme system out of the UI.** It is a UI concern and its palette data is
   already content, not code.
 - **A general-purpose undo stack / state manager.** `ExperimentBase::saveState` covers the
