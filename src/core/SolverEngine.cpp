@@ -10,6 +10,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <sstream>
 
 namespace phy104 {
@@ -22,7 +23,7 @@ std::string trim(const std::string& s) {
     if (b == std::string::npos) return "";
     return s.substr(b, s.find_last_not_of(" \t") - b + 1);
 }
-bool isBlank(const std::string& s) { return s.find_first_not_of(" \t") == std::string::npos; }
+bool isBlank(const std::string& s) { return s.find_first_not_of(" \\t") == std::string::npos; }
 bool isDegreeUnit(const std::string& unit) { return unit == "deg" || unit == "°"; }
 
 const std::string& declaredUnitOf(const Formula& formula, const Variable& variable) {
@@ -41,10 +42,8 @@ std::optional<double> factorForUnit(const std::string& unit, const std::string& 
         const auto choices = Units::choicesFor(declared);
         if (std::find(choices.begin(), choices.end(), unit) == choices.end()) return std::nullopt;
     }
-    // `Units` is used by free-text tools where D can also mean the debye, so it deliberately
-    // leaves D unresolved. In this content model a variable that declares D is optical power
-    // (see the variables table), where 1 D = 1 m^-1 is unambiguous. Do not accept D for every
-    // inverse-length variable: grating density, for example, is not measured in dioptres.
+    // In this formula model, D is optical power; the unit catalog leaves it unresolved because
+    // free-text tools also use D for the debye.
     if (unit == "D" && declared == "D") return 1.0;
     return Units::toSI(unit);
 }
@@ -115,6 +114,26 @@ SolveResult SolverEngine::solve(const Formula& formula,
     SolveResult result;
     result.formulaText = formula.equation;
 
+    auto declaredUnitOf = [&](const Variable& v) -> const std::string& {
+        const auto it = formula.unitOverrides.find(v.id);
+        return it != formula.unitOverrides.end() ? it->second : v.unit;
+    };
+    auto unitOf = [&](const Variable& v) -> const std::string& {
+        const auto selected = selectedUnits.find(v.id);
+        return selected != selectedUnits.end() ? selected->second : declaredUnitOf(v);
+    };
+    auto factorFor = [](const std::string& unit, const std::string& declared) -> std::optional<double> {
+        if (unit != declared) {
+            const auto choices = Units::choicesFor(declared);
+            if (std::find(choices.begin(), choices.end(), unit) == choices.end()) return std::nullopt;
+        }
+        // `Units` is used by free-text tools where D can also mean the debye, so it deliberately
+        // leaves D unresolved. In this content model a variable that declares D is optical power
+        // (see the variables table), where 1 D = 1 m^-1 is unambiguous. Do not accept D for every
+        // inverse-length variable: grating density, for example, is not measured in dioptres.
+        if (unit == "D" && declared == "D") return 1.0;
+        return Units::toSI(unit);
+    };
     auto internalUnitOf = [](const std::string& declared) {
         if (declared == "D") return std::string("1/m");
         if (isDegreeUnit(declared)) return std::string("rad");
@@ -143,15 +162,15 @@ SolveResult SolverEngine::solve(const Formula& formula,
         return result;
     }
     const Variable& unknown = *unknowns.front();
-    const std::string& unknownDeclaredUnit = declaredUnitOf(formula, unknown);
-    const std::string& unknownUnit = unitOf(formula, unknown, selectedUnits);
+    const std::string& unknownDeclaredUnit = declaredUnitOf(unknown);
+    const std::string& unknownUnit = unitOf(unknown);
     result.unknownId = unknown.id;
     result.unknownDisplay = unknown.display;
     result.unit = unknownUnit;
     const auto invalidUnit = [](const std::string& unit, const std::string& display) {
         return std::string("Invalid unit '") + unit + "' for " + display;
     };
-    const auto unknownScale = factorForUnit(unknownUnit, unknownDeclaredUnit);
+    const auto unknownScale = factorFor(unknownUnit, unknownDeclaredUnit);
     if (!unknownScale) {
         result.error = invalidUnit(unknownUnit, unknown.display);
         return result;
@@ -167,9 +186,9 @@ SolveResult SolverEngine::solve(const Formula& formula,
     bool usesDegrees = isDegreeUnit(unknownUnit);
     for (const auto& var : formula.variables) {
         if (&var == &unknown) continue;
-        const std::string& declaredUnit = declaredUnitOf(formula, var);
-        const std::string& unit = unitOf(formula, var, selectedUnits);
-        const auto scale = factorForUnit(unit, declaredUnit);
+        const std::string& declaredUnit = declaredUnitOf(var);
+        const std::string& unit = unitOf(var);
+        const auto scale = factorFor(unit, declaredUnit);
         if (!scale) {
             result.error = invalidUnit(unit, var.display);
             return result;
@@ -285,7 +304,10 @@ SolveResult SolverEngine::solve(const Formula& formula,
             const double r = ExpressionEvaluator::evaluate(rhs, check);
             result.checkSummary = std::string("left side = ") + formatNumber(l) + std::string(", right side = ") + formatNumber(r);
             result.steps.push_back(std::string("Check: ") + result.checkSummary);
-        } catch (const std::exception&) {}
+        } catch (const std::exception&) {
+            // Best-effort verification only: a check line that cannot be computed must not
+            // turn an otherwise good solve into an error.
+        }
     }
     result.answerLatex = LatexFormatter::answer(unknown.latex.empty() ? unknown.display : unknown.latex,
                                                 result.value, unknownUnit);
@@ -296,6 +318,66 @@ SolveResult SolverEngine::solve(const Formula& formula,
         result.steps.push_back(std::string("Other mathematical solutions in the search range: ") + others + unitText);
     }
     return result;
+}
+
+bool SolverEngine::evaluateSides(const Formula& formula,
+                                 const std::map<std::string, std::string>& inputs,
+                                 const std::map<std::string, std::string>& selectedUnits,
+                                 const std::string& unknownId, double value,
+                                 double& lhs, double& rhs) const {
+    // The unit helpers mirror solve()'s (declared unit with per-formula override, selected unit
+    // from the caller's map, Units::toSI under the same quantity guard, D read as dioptre here).
+    auto declaredUnitOf = [&](const Variable& v) -> const std::string& {
+        const auto it = formula.unitOverrides.find(v.id);
+        return it != formula.unitOverrides.end() ? it->second : v.unit;
+    };
+    auto unitOf = [&](const Variable& v) -> const std::string& {
+        const auto selected = selectedUnits.find(v.id);
+        return selected != selectedUnits.end() ? selected->second : declaredUnitOf(v);
+    };
+    auto factorFor = [](const std::string& unit, const std::string& declared) -> std::optional<double> {
+        if (unit != declared) {
+            const auto choices = Units::choicesFor(declared);
+            if (std::find(choices.begin(), choices.end(), unit) == choices.end()) return std::nullopt;
+        }
+        if (unit == "D" && declared == "D") return 1.0;
+        return Units::toSI(unit);
+    };
+
+    const Variable* unknown = formula.findVariable(unknownId);
+    if (!unknown || !std::isfinite(value)) return false;
+    const auto eq = formula.equation.find('=');
+    if (eq == std::string::npos || formula.equation.find('=', eq + 1) != std::string::npos) return false;
+    const std::string lhsText = trim(formula.equation.substr(0, eq));
+    const std::string rhsText = trim(formula.equation.substr(eq + 1));
+
+    VariableMap internal = m_constants;           // equations may use c, epsilon0 ... directly
+    for (const auto& var : formula.variables) {
+        if (var.id == unknownId) continue;
+        const auto it = inputs.find(var.id);
+        if (it == inputs.end() || isBlank(it->second)) return false;
+        const std::string& declaredUnit = declaredUnitOf(var);
+        const std::string& unit = unitOf(var);
+        const auto scale = factorFor(unit, declaredUnit);
+        if (!scale) return false;
+        double userValue = 0.0;
+        try {
+            userValue = ExpressionEvaluator::evaluate(prepareInput(it->second, unit), m_constants);
+        } catch (const std::exception&) {
+            return false;
+        }
+        internal[var.id] = userValue * *scale;
+    }
+    const auto unknownScale = factorFor(unitOf(*unknown), declaredUnitOf(*unknown));
+    if (!unknownScale) return false;
+    internal[unknownId] = value * *unknownScale;
+    try {
+        lhs = ExpressionEvaluator::evaluate(lhsText, internal);
+        rhs = ExpressionEvaluator::evaluate(rhsText, internal);
+    } catch (const std::exception&) {
+        return false;
+    }
+    return std::isfinite(lhs) && std::isfinite(rhs);
 }
 
 EquationPlotData SolverEngine::sampleEquation(const Formula& formula,

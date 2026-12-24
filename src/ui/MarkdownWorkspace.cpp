@@ -10,36 +10,87 @@
 #include <QFrame>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QRegularExpression>
 #include <QResizeEvent>
 #include <QSizePolicy>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QShowEvent>
+#include <QSizePolicy>
 #include <QSplitter>
+#include <QStyle>
 #include <QTextBlock>
 #include <QTextBrowser>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTextImageFormat>
 #include <QTextList>
 #include <QTextOption>
 #include <QTimer>
-#include <QUrl>
 #include <QToolButton>
 #include <algorithm>
 #include <functional>
 
 namespace phy104 {
+namespace {
+
+void repolishWidget(QWidget* widget) {
+    if (!widget || !widget->style()) return;
+    widget->style()->unpolish(widget);
+    widget->style()->polish(widget);
+    widget->update();
+}
+
+QString collapseMultilineDisplayMath(const QString& markdown) {
+    const QStringList lines = markdown.split('\n');
+    QStringList out;
+    out.reserve(lines.size());
+    bool fenced = false;
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString& line = lines[i];
+        const QString trimmed = line.trimmed();
+        if (trimmed.startsWith(QStringLiteral("```"))) {
+            fenced = !fenced;
+            out << line;
+            continue;
+        }
+        if (!fenced && trimmed == QStringLiteral("$$")) {
+            int closeIdx = -1;
+            QStringList mathLines;
+            for (int j = i + 1; j < lines.size(); ++j) {
+                if (lines[j].trimmed() == QStringLiteral("$$")) {
+                    closeIdx = j;
+                    break;
+                }
+                mathLines << lines[j].trimmed();
+            }
+            if (closeIdx > i) {
+                const QString joined = mathLines.join(QLatin1Char(' ')).trimmed();
+                if (!joined.isEmpty()) out << (QStringLiteral("$$") + joined + QStringLiteral("$$"));
+                i = closeIdx;
+                continue;
+            }
+        }
+        out << line;
+    }
+    return out.join('\n');
+}
+
+} // namespace
 
 // ============================================================================ MarkdownEditor
 MarkdownEditor::MarkdownEditor(QWidget* parent) : QPlainTextEdit(parent) {
     setObjectName("mdEditor");
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     const auto refreshEditorFont = [this] {
         QFont editorFont(ThemeManager::uiFont());
         editorFont.setFamilies(ThemeManager::uiFontFamilies());
         editorFont.setPixelSize(ThemeManager::scaled(13));
         setFont(editorFont);
         setTabStopDistance(fontMetrics().horizontalAdvance(' ') * 4);
+        document()->setDocumentMargin(ThemeManager::scaled(8));
     };
     refreshEditorFont();
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshEditorFont);
@@ -66,37 +117,100 @@ void MarkdownEditor::insertSnippet(const QString& text) {
     }
     c.endEditBlock();
     setTextCursor(c);
+    ensureCursorVisible();
     setFocus();
 }
 
+bool MarkdownEditor::isCursorInsideInlineMath() const {
+    const QTextCursor cursor = textCursor();
+    if (cursor.hasSelection()) return false;
+    const QString line = cursor.block().text();
+    const int pos = cursor.positionInBlock();
+    int i = 0;
+    while (i < line.size()) {
+        if (line[i] == QLatin1Char('$')) {
+            if (i + 1 < line.size() && line[i + 1] == QLatin1Char('$')) {
+                const int closeDisplay = static_cast<int>(line.indexOf(QStringLiteral("$$"), i + 2));
+                if (closeDisplay >= 0) {
+                    if (pos >= i + 2 && pos <= closeDisplay) return true;
+                    i = closeDisplay + 2;
+                    continue;
+                }
+            }
+            const int closeInline = static_cast<int>(line.indexOf(QLatin1Char('$'), i + 1));
+            if (closeInline < 0) return false;
+            if (pos >= i + 1 && pos <= closeInline) return true;
+            i = closeInline + 1;
+            continue;
+        }
+        ++i;
+    }
+    return false;
+}
+
 void MarkdownEditor::setHeadingLevel(int level) {
-    QTextCursor c = textCursor();
+    QTextCursor orig = textCursor();
+    const int oldPosInBlock = orig.positionInBlock();
+    QTextCursor c = orig;
     c.beginEditBlock();
     c.movePosition(QTextCursor::StartOfBlock);
-    QTextCursor end = c;
-    end.movePosition(QTextCursor::EndOfBlock);
     static const QRegularExpression marker("^#{1,6}\\s*");
     const QString line = c.block().text();
     const auto m = marker.match(line);
+    const int oldPrefixLen = m.hasMatch() ? static_cast<int>(m.capturedLength()) : 0;
     const int existing = m.hasMatch() ? static_cast<int>(m.captured().count('#')) : 0;
-    c.setPosition(c.block().position() + static_cast<int>(m.hasMatch() ? m.capturedLength() : 0), QTextCursor::KeepAnchor);
+    c.setPosition(c.block().position() + oldPrefixLen, QTextCursor::KeepAnchor);
     c.removeSelectedText();
-    c.setPosition(textCursor().block().position());
-    if (level > 0 && existing != level) c.insertText(QString(level, '#') + " ");     // same level again = toggle off
+    int newPrefixLen = 0;
+    if (level > 0 && existing != level) {
+        const QString prefix = QString(level, '#') + QStringLiteral(" "); // same level again = toggle off
+        c.insertText(prefix);
+        newPrefixLen = static_cast<int>(prefix.size());
+    }
+    const int bodyOffset = std::max(0, oldPosInBlock - oldPrefixLen);
+    const int maxOffset = static_cast<int>(c.block().text().size());
+    c.setPosition(c.block().position() + std::min(maxOffset, newPrefixLen + bodyOffset));
     c.endEditBlock();
     setTextCursor(c);
+    ensureCursorVisible();
     setFocus();
 }
 
 void MarkdownEditor::toggleBullet() {
-    QTextCursor c = textCursor();
+    QTextCursor orig = textCursor();
+    const int oldPosInBlock = orig.positionInBlock();
+    QTextCursor c = orig;
     c.beginEditBlock();
     c.movePosition(QTextCursor::StartOfBlock);
-    static const QRegularExpression bullet("^\\s*[-*+]\\s");
-    const auto m = bullet.match(c.block().text());
-    if (m.hasMatch()) { c.setPosition(c.position() + static_cast<int>(m.capturedLength()), QTextCursor::KeepAnchor); c.removeSelectedText(); }
-    else c.insertText("- ");
+    static const QRegularExpression bullet("^(\\s*)([-*+])\\s");
+    static const QRegularExpression ordered("^(\\s*)\\d+[.)]\\s");
+    const QString line = c.block().text();
+    const auto bm = bullet.match(line);
+    const auto om = ordered.match(line);
+    int delta = 0;
+    if (bm.hasMatch()) {
+        const int indentLen = static_cast<int>(bm.capturedLength(1));
+        const int fullLen = static_cast<int>(bm.capturedLength());
+        c.setPosition(c.block().position() + indentLen);
+        c.setPosition(c.block().position() + fullLen, QTextCursor::KeepAnchor);
+        c.removeSelectedText();
+        delta = -(fullLen - indentLen);
+    } else if (om.hasMatch()) {
+        const int indentLen = static_cast<int>(om.capturedLength(1));
+        const int fullLen = static_cast<int>(om.capturedLength());
+        c.setPosition(c.block().position() + indentLen);
+        c.setPosition(c.block().position() + fullLen, QTextCursor::KeepAnchor);
+        c.insertText(QStringLiteral("- "));
+        delta = 2 - (fullLen - indentLen);
+    } else {
+        c.insertText(QStringLiteral("- "));
+        delta = 2;
+    }
+    const int maxOffset = static_cast<int>(c.block().text().size());
+    c.setPosition(c.block().position() + std::clamp(oldPosInBlock + delta, 0, maxOffset));
     c.endEditBlock();
+    setTextCursor(c);
+    ensureCursorVisible();
     setFocus();
 }
 
@@ -118,7 +232,7 @@ void MarkdownEditor::keyPressEvent(QKeyEvent* e) {
                 return;
             }
             QString marker = m.captured(2);
-            if (marker.back().isDigit() == false && (marker.endsWith('.') || marker.endsWith(')'))) {
+            if (!marker.back().isDigit() && (marker.endsWith('.') || marker.endsWith(')'))) {
                 const int n = marker.left(marker.size() - 1).toInt();
                 marker = QString::number(n + 1) + marker.back();
             }
@@ -144,13 +258,27 @@ QString MarkdownWorkspace::problemTemplate() {
     return "### Given:\n- \n\n### Formula:\n- [Enter formula]\n\n### Substitution & Solution:\n- \n";
 }
 
+int MarkdownWorkspace::countWords(const QString& markdown) {
+    if (markdown.isEmpty()) return 0;
+    static const QRegularExpression whitespace(QStringLiteral("\\s+"));
+    static const QRegularExpression wordChar(QStringLiteral("[\\p{L}\\p{N}]"));
+    int count = 0;
+    const QStringList tokens = markdown.split(whitespace, Qt::SkipEmptyParts);
+    for (const QString& token : tokens) {
+        if (token.startsWith(QStringLiteral("```"))) continue;
+        if (wordChar.match(token).hasMatch()) ++count;
+    }
+    return count;
+}
+
 QString MarkdownWorkspace::toPreviewMarkdown(const QString& markdown) {
     static const QRegularExpression block("\\$\\$\\s*([^$\\n]+?)\\s*\\$\\$");
     static const QRegularExpression inl("\\$(?!\\s)([^$\\n]*[^$\\s]|[^$\\s])\\$");
     static const QRegularExpression paren("\\\\\\(\\s*([^\\n]*?)\\s*\\\\\\)");
+    const QString normalized = collapseMultilineDisplayMath(markdown);
     QStringList out;
     bool fenced = false;
-    const QStringList lines = markdown.split('\n');
+    const QStringList lines = normalized.split('\n');
     for (const QString& sourceLine : std::as_const(lines)) {
         QString line = sourceLine;
         if (line.trimmed().startsWith("```")) fenced = !fenced;
@@ -170,7 +298,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     form.workspaceTitle->setObjectName("caption");
 
     m_modeTabs = new ModeTabs({"Edit", "Split", "Preview"});
-    m_modeTabs->setFixedWidth(ThemeManager::scaled(210));
+    m_modeTabs->setMinimumWidth(ThemeManager::scaled(228));
     m_modeTabs->setCurrent(Split);
     form.modeTabsLayout->addWidget(m_modeTabs);
 
@@ -213,7 +341,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     m_previewTimer->setInterval(120);
     m_statsTimer = new QTimer(this);
     m_statsTimer->setSingleShot(true);
-    m_statsTimer->setInterval(200);
+    m_statsTimer->setInterval(120);
     connect(m_saveTimer, &QTimer::timeout, this, &MarkdownWorkspace::flush);
     connect(m_previewTimer, &QTimer::timeout, this, &MarkdownWorkspace::renderPreview);
     connect(m_statsTimer, &QTimer::timeout, this, &MarkdownWorkspace::updateStats);
@@ -230,15 +358,30 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
                 m_editor->setProperty("i18nBuiltinSource", QString());
             }
         }
+        const bool wasUnsaved = hasUnsavedChanges();
         m_pending = true;
-        m_saved->setText("Editing…");
+        setSavedState(QStringLiteral("Unsaved changes"), true);
+        if (!wasUnsaved) emit unsavedStateChanged(true);
         m_saveTimer->start();
         m_statsTimer->start();
         if (m_mode != Edit) m_previewTimer->start();
     });
+    connect(m_titleEdit, &QLineEdit::textEdited, this, [this] {
+        if (m_loading) return;
+        const bool wasUnsaved = hasUnsavedChanges();
+        m_titlePending = true;
+        setSavedState(QStringLiteral("Unsaved changes"), true);
+        if (!wasUnsaved) emit unsavedStateChanged(true);
+        m_saveTimer->start();
+    });
+    connect(m_titleEdit, &QLineEdit::editingFinished, this, &MarkdownWorkspace::flush);
     connect(m_modeTabs, &ModeTabs::currentChanged, this, [this](int i) { setMode(static_cast<Mode>(i)); });
     connect(qApp, &QCoreApplication::aboutToQuit, this, &MarkdownWorkspace::flush);          // never lose the last edit
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &MarkdownWorkspace::applyTheme);
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
+        updateStats();
+        if (m_mode != Edit) renderPreview();
+    });
 
     applyTheme();
     setMode(Split);
@@ -414,6 +557,7 @@ void MarkdownWorkspace::insertTemplate() {
     c.setPosition(static_cast<int>(firstInputPosition)); // QTextCursor uses int positions; the built-in template is short.
     c.endEditBlock();
     m_editor->setTextCursor(c);
+    m_editor->ensureCursorVisible();
     m_editor->setFocus();
 }
 
@@ -426,6 +570,7 @@ void MarkdownWorkspace::setMarkdown(const QString& markdown) {
     m_editor->document()->setDefaultTextOption(editorTextOption);
     m_loading = false;
     m_pending = false;
+    m_scrollRatio = 0.0;
     renderPreview();
     updateStats();
 }
@@ -434,14 +579,62 @@ QString MarkdownWorkspace::markdown() const { return m_editor->toPlainText(); }
 
 void MarkdownWorkspace::flush() {
     m_saveTimer->stop();
-    if (!m_pending) return;
+    const bool bodyWasPending = m_pending;
+    const bool titleWasPending = m_titlePending;
+    if (!bodyWasPending && !titleWasPending) return;
     m_pending = false;
-    emit contentChanged(markdown());
+    m_titlePending = false;
+    emit unsavedStateChanged(false);
+    if (titleWasPending) emit titleChanged(noteTitle());
+    if (bodyWasPending) emit contentChanged(markdown());
 }
 
-void MarkdownWorkspace::setSavedText(const QString& text) { m_saved->setText(text); }
+void MarkdownWorkspace::setSavedText(const QString& text) {
+    setSavedState(text, false);
+}
+
+void MarkdownWorkspace::setSavedState(const QString& sourceText, bool unsaved) {
+    if (!m_saved) return;
+    LanguageManager::instance().setTranslatedText(m_saved, sourceText);
+    if (m_saved->property("hasUnsavedChanges").toBool() != unsaved) {
+        m_saved->setProperty("hasUnsavedChanges", unsaved);
+        repolishWidget(m_saved);
+    }
+}
+
+void MarkdownWorkspace::captureScrollRatio(Mode sourceMode) {
+    auto ratioFrom = [](QScrollBar* bar) -> double {
+        if (!bar || bar->maximum() <= 0) return -1.0;
+        return std::clamp(static_cast<double>(bar->value()) / static_cast<double>(bar->maximum()), 0.0, 1.0);
+    };
+    double captured = -1.0;
+    if (sourceMode == Edit && m_editor) captured = ratioFrom(m_editor->verticalScrollBar());
+    else if (sourceMode == Preview && m_preview) captured = ratioFrom(m_preview->verticalScrollBar());
+    else {
+        if (m_editor) captured = ratioFrom(m_editor->verticalScrollBar());
+        if (captured < 0.0 && m_preview) captured = ratioFrom(m_preview->verticalScrollBar());
+    }
+    if (captured >= 0.0) m_scrollRatio = captured;
+}
+
+void MarkdownWorkspace::restoreScrollRatio() {
+    m_syncingScroll = true;
+    if (m_editor && m_mode != Preview) {
+        if (QScrollBar* bar = m_editor->verticalScrollBar(); bar && bar->maximum() > 0)
+            bar->setValue(qRound(m_scrollRatio * bar->maximum()));
+    }
+    if (m_preview && m_mode != Edit) {
+        if (QScrollBar* bar = m_preview->verticalScrollBar(); bar && bar->maximum() > 0)
+            bar->setValue(qRound(m_scrollRatio * bar->maximum()));
+    }
+    m_syncingScroll = false;
+}
 
 void MarkdownWorkspace::setMode(Mode mode) {
+    const Mode previous = m_mode;
+    if (!m_restoringScroll) captureScrollRatio(previous);
+    const double savedRatio = m_scrollRatio;
+    m_restoringScroll = true;
     m_mode = mode;
     m_modeTabs->setCurrent(mode);
     m_editor->setVisible(mode != Preview);
@@ -451,13 +644,23 @@ void MarkdownWorkspace::setMode(Mode mode) {
     if (m_editor->parentWidget()) m_editor->parentWidget()->setVisible(mode != Preview);
     if (m_preview->parentWidget()) m_preview->parentWidget()->setVisible(mode != Edit);
     if (mode != Edit) renderPreview();
+    if (layout()) layout()->activate();
+    m_scrollRatio = savedRatio;
+    restoreScrollRatio();
+    QTimer::singleShot(0, this, [this, savedRatio] {
+        m_scrollRatio = savedRatio;
+        restoreScrollRatio();
+        m_restoringScroll = false;
+    });
 }
 
 void MarkdownWorkspace::updateStats() {
-    static const QRegularExpression whitespace("\\s+");
     const QString text = markdown();
-    const int words = static_cast<int>(text.split(whitespace, Qt::SkipEmptyParts).size());
-    m_stats->setText(QString("%1 words · %2 characters · %3 lines").arg(words).arg(text.size()).arg(m_editor->document()->blockCount()));
+    const int words = countWords(text);
+    const int chars = static_cast<int>(text.size());
+    const int lines = text.isEmpty() ? 0 : m_editor->document()->blockCount();
+    LanguageManager::instance().setTranslatedText(
+        m_stats, QStringLiteral("%1 words · %2 characters · %3 lines").arg(words).arg(chars).arg(lines));
 }
 
 /// $x$, $$x$$ and \(x\) become images rendered by the LaTeX engine (readable unicode maths is converted first).
@@ -468,15 +671,18 @@ QString MarkdownWorkspace::withFormulaImages(const QString& markdown, QList<QPai
     const MarkdownPalette pal = m_highlighter->palette();
     QFont f(ThemeManager::uiFont());
     f.setFamilies(ThemeManager::uiFontFamilies());
-    f.setPixelSize(ThemeManager::scaled(16));
+    f.setPixelSize(ThemeManager::scaled(15));
     auto image = [&](const QString& formula) {
         const QString name = QString("latex://%1").arg(resources.size());
-        resources.append({name, LatexRenderer::render(LatexRenderer::fromPlainMath(formula), f, pal.math, 2.0)});
+        const QString latex = LatexRenderer::fromPlainMath(formula);
+        QPixmap rendered = LatexRenderer::render(latex, f, pal.math, 2.0);
+        resources.append({name, std::move(rendered)});
         return QString("![formula](%1)").arg(name);           // alt text is required: Qt's importer drops ![](...)
     };
+    const QString normalized = collapseMultilineDisplayMath(markdown);
     QStringList out;
     bool fenced = false;
-    const QStringList lines = markdown.split('\n');
+    const QStringList lines = normalized.split('\n');
     for (const QString& sourceLine : std::as_const(lines)) {
         QString line = sourceLine;
         if (line.trimmed().startsWith("```")) fenced = !fenced;
@@ -500,34 +706,74 @@ QString MarkdownWorkspace::withFormulaImages(const QString& markdown, QList<QPai
 }
 
 void MarkdownWorkspace::renderPreview() {
-    if (m_mode == Edit) return;
-    const int scroll = m_preview->verticalScrollBar()->value();
-    QList<QPair<QString, QPixmap>> resources;
-    const QString source = withFormulaImages(markdown(), resources);
+    if (m_mode == Edit || !m_preview) return;
+    if (m_mode == Preview && m_preview->verticalScrollBar()->maximum() > 0) {
+        m_scrollRatio = std::clamp(static_cast<double>(m_preview->verticalScrollBar()->value()) /
+                                       static_cast<double>(m_preview->verticalScrollBar()->maximum()),
+                                   0.0, 1.0);
+    }
+    m_syncingScroll = true;
     QTextDocument* previewDocument = m_preview->document();
+    const QString raw = markdown();
+    if (raw.trimmed().isEmpty()) {
+        previewDocument->clear();
+        previewDocument->setDocumentMargin(ThemeManager::scaled(8));
+        m_syncingScroll = false;
+        return;
+    }
+    QList<QPair<QString, QPixmap>> resources;
+    const QString source = withFormulaImages(raw, resources);
     previewDocument->setMarkdown(source);
+    previewDocument->setDocumentMargin(ThemeManager::scaled(8));
     QTextOption previewTextOption = previewDocument->defaultTextOption();
     previewTextOption.setTextDirection(Qt::LayoutDirectionAuto);
     previewDocument->setDefaultTextOption(previewTextOption);
     for (const auto& [name, pix] : std::as_const(resources))       // resources are added after setMarkdown (it clears the document)
-        m_preview->document()->addResource(QTextDocument::ImageResource, QUrl(name), pix);
+        previewDocument->addResource(QTextDocument::ImageResource, QUrl(name), pix);
     restylePreview();
-    m_preview->verticalScrollBar()->setValue(scroll);
+    if (QScrollBar* bar = m_preview->verticalScrollBar(); bar && bar->maximum() > 0)
+        bar->setValue(qRound(m_scrollRatio * bar->maximum()));
+    m_syncingScroll = false;
 }
 
 /// The Markdown importer knows headings, lists and code spans; reuse the editor's active theme roles.
 void MarkdownWorkspace::restylePreview() {
     const MarkdownPalette pal = m_highlighter->palette();
     QTextDocument* doc = m_preview->document();
-    struct Job { int pos, len; QTextCharFormat fmt; };
-    QList<Job> jobs;
+    struct CharJob { int pos, len; QTextCharFormat fmt; };
+    struct ImageJob { int pos, len; QTextImageFormat fmt; };
+    struct BlockJob { int pos; QTextBlockFormat fmt; };
+    QList<CharJob> charJobs;
+    QList<ImageJob> imageJobs;
+    QList<BlockJob> blockJobs;
     static const double sizes[] = {0, 18, 14, 12, 11};
     const QColor colors[] = {QColor(), pal.h1, pal.h2, pal.h3, pal.h4};
     for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
         const int level = std::min(4, b.blockFormat().headingLevel());
+        const bool isQuote = b.blockFormat().property(QTextFormat::BlockQuoteLevel).toInt() > 0;
+        if (level > 0) {
+            QTextBlockFormat bf = b.blockFormat();
+            bf.setTopMargin(level == 1 ? 6 : 8);
+            bf.setBottomMargin(4);
+            blockJobs.append({b.position(), bf});
+        }
         for (auto it = b.begin(); !it.atEnd(); ++it) {
             const QTextFragment frag = it.fragment();
-            if (frag.charFormat().isImageFormat()) continue;                   // formulas are images now
+            if (frag.charFormat().isImageFormat()) {
+                QTextImageFormat imgFmt = frag.charFormat().toImageFormat();
+                if (imgFmt.name().startsWith(QStringLiteral("latex://"))) {
+                    const QVariant res = doc->resource(QTextDocument::ImageResource, QUrl(imgFmt.name()));
+                    const QPixmap pix = res.value<QPixmap>();
+                    if (!pix.isNull()) {
+                        const QSizeF logical = pix.deviceIndependentSize();
+                        imgFmt.setWidth(logical.width());
+                        imgFmt.setHeight(logical.height());
+                        imgFmt.setVerticalAlignment(QTextCharFormat::AlignMiddle);
+                        imageJobs.append({frag.position(), frag.length(), imgFmt});
+                    }
+                }
+                continue;
+            }
             QTextCharFormat f;
             if (level > 0) {
                 f.setForeground(colors[level]);
@@ -536,15 +782,26 @@ void MarkdownWorkspace::restylePreview() {
             } else if (frag.charFormat().fontFixedPitch()) {
                 f.setForeground(pal.math);
                 f.setFontFamilies({ThemeManager::monoFont(), "monospace"});
+            } else if (isQuote) {
+                f.setForeground(pal.quote);
             } else if (b.textList()) {
                 f.setForeground(pal.bullet);
             } else continue;
-            jobs.append({frag.position(), frag.length(), f});
+            charJobs.append({frag.position(), frag.length(), f});
         }
     }
     QTextCursor c(doc);
     c.beginEditBlock();
-    for (const Job& j : std::as_const(jobs)) {
+    for (const BlockJob& bj : std::as_const(blockJobs)) {
+        c.setPosition(bj.pos);
+        c.setBlockFormat(bj.fmt);
+    }
+    for (const ImageJob& ij : std::as_const(imageJobs)) {
+        c.setPosition(ij.pos);
+        c.setPosition(ij.pos + ij.len, QTextCursor::KeepAnchor);
+        c.setCharFormat(ij.fmt);
+    }
+    for (const CharJob& j : std::as_const(charJobs)) {
         c.setPosition(j.pos);
         c.setPosition(j.pos + j.len, QTextCursor::KeepAnchor);
         c.mergeCharFormat(j.fmt);

@@ -334,6 +334,20 @@ int main() {
     CHECK(ta.ok && near(ta.value, 30.0, 1e-3));
     CHECK(!solver.solve(snell, {{"na","1.5"},{"thetaa","60"},{"nb","1"},{"thetab",""}}).ok);   // TIR
     CHECK(solver.solve(snell, {{"na","1"},{"thetaa","30°"},{"nb","1.5"},{"thetab",""}}).ok);   // ° is allowed
+    // evaluateSides drives the Formula Solver graph: the solved angle balances both sides
+    // (evaluated in SI), and the sides cross there - below the root LHS < RHS is false here
+    // because the swept side is the right-hand one.
+    double lhs = 0.0, rhs = 0.0;
+    const std::map<std::string, std::string> snellKnowns{{"na", "1"}, {"thetaa", "30"}, {"nb", "1.5"}};
+    CHECK(solver.evaluateSides(snell, snellKnowns, {}, "thetab", r.value, lhs, rhs));
+    CHECK(near(lhs, rhs, 1e-3));
+    CHECK(solver.evaluateSides(snell, snellKnowns, {}, "thetab", 10.0, lhs, rhs) && lhs > rhs);
+    CHECK(solver.evaluateSides(snell, snellKnowns, {}, "thetab", 30.0, lhs, rhs) && lhs < rhs);
+    CHECK(solver.evaluateSides(snell, snellKnowns, {{"thetab", "rad"}}, "thetab", r.value * 3.141592653589793 / 180.0, lhs, rhs)
+          && near(lhs, rhs, 1e-3));                     // swept in the selected display unit
+    CHECK(!solver.evaluateSides(snell, {{"na", "1"}, {"thetaa", "30"}}, {}, "thetab", 10.0, lhs, rhs));  // missing known
+    CHECK(!solver.evaluateSides(snell, snellKnowns, {}, "thetab", std::numeric_limits<double>::quiet_NaN(), lhs, rhs));
+    CHECK(!solver.evaluateSides(snell, snellKnowns, {}, "nosuch", 10.0, lhs, rhs));
 
     auto crit = solver.solve(*engine.findById("crit"), {{"thetac",""},{"na","1.5"},{"nb","1"}});
     CHECK(crit.ok && near(crit.value, 41.8103, 1e-3));
@@ -507,6 +521,12 @@ int main() {
         CHECK(errorOf("cosh(1000)") == "cosh is not finite for this argument");
         CHECK(errorOf("sqrt(-1)") == "sqrt requires a non-negative argument, got -1.000000");
         CHECK(errorOf("asin(2)") == "asin requires argument in [-1, 1], got 2.000000");
+        // a numeric literal that overflows double is rejected, not read back as infinity
+        CHECK(errorOf("1e999") == "Number is too large");
+        CHECK(errorOf("2 + 1e999") == "Number is too large");
+        // log names itself in its own domain error (it used to say "ln")
+        CHECK(errorOf("log(0)").rfind("log requires a positive argument", 0) == 0);
+        CHECK(errorOf("ln(0)").rfind("ln requires a positive argument", 0) == 0);
         // a finite argument still works, and the guard does not change ordinary results
         CHECK(near(ExpressionEvaluator::evaluate("exp(1)"), std::exp(1.0), 1e-12));
         CHECK(near(ExpressionEvaluator::evaluate("floor(-1.5)"), -2.0, 1e-12));
@@ -1239,6 +1259,166 @@ int main() {
         bool threw = false;
         try { EquationText::expressionToLatex("2+"); } catch (const std::exception&) { threw = true; }
         CHECK(threw);
+        // malformed numbers are rejected here too, not passed through to the page as-is
+        threw = false;
+        try { EquationText::expressionToLatex("1.2.3"); } catch (const std::exception&) { threw = true; }
+        CHECK(threw);
+        threw = false;
+        try { EquationText::expressionToLatex("1+.+2"); } catch (const std::exception&) { threw = true; }
+        CHECK(threw);
+
+        // Symbol insertion, compound identifiers, degrees, absolute value, escaped braces, and UTF-8 math/Greek
+        CHECK(near(eval(toExpr("\\sin 30^{\\circ}"), {}), 0.5, 1e-12));
+        CHECK(near(eval(toExpr("\\sin 30^\\circ"), {}), 0.5, 1e-12));
+        CHECK(near(eval(toExpr("\\sin 30°"), {}), 0.5, 1e-12));
+        CHECK(near(eval(toExpr("\\cos 60^{\\circ}"), {}), 0.5, 1e-12));
+        CHECK(near(eval(toExpr("45^{\\circ}"), {}), std::numbers::pi / 4.0, 1e-12));
+        CHECK(near(eval(toExpr("\\left|-5\\right|"), {}), 5.0, 1e-12));
+        CHECK(near(eval(toExpr("|-5|"), {}), 5.0, 1e-12));
+        CHECK(near(eval(toExpr("||-3| - 7|"), {}), 4.0, 1e-12));
+        CHECK(near(eval(toExpr("|-3||-4|"), {}), 12.0, 1e-12));
+        CHECK(near(eval(toExpr("\\ln\\left|-e\\right|"), {}), 1.0, 1e-12));
+        CHECK(near(eval(toExpr("\\ln|-e|"), {}), 1.0, 1e-12));
+        CHECK(near(eval(toExpr("\\{2 + 3\\} \\times 4"), {}), 20.0, 1e-12));
+        CHECK(near(eval(toExpr("\\left\\{2 + 3\\right\\} \\div 5"), {}), 1.0, 1e-12));
+        CHECK(near(eval(toExpr("2 × 3 + 8 ÷ 4 − 1"), {}), 7.0, 1e-12));
+        CHECK(near(eval(toExpr("\\sin^{-1}(0.5)"), {}), std::numbers::pi / 6.0, 1e-12));
+        CHECK(near(eval(toExpr("\\cos^{-1}(0.5)"), {}), std::numbers::pi / 3.0, 1e-12));
+        CHECK(near(eval(toExpr("\\tan^{-1}(1)"), {}), std::numbers::pi / 4.0, 1e-12));
+        CHECK(near(eval(toExpr("\\sqrt[3]{27}"), {}), 3.0, 1e-12));
+        CHECK(near(eval(toExpr("\\sqrt[2+1]{64}"), {}), 4.0, 1e-12));
+
+        CHECK(toExpr("\\Delta y = \\frac{\\lambda L}{d}") == "Delta_y=((lambda*L)/(d))");
+        CHECK(toExpr("Δy = \\frac{λ L}{d}") == "Delta_y=((lambda*L)/(d))");
+        CHECK(toExpr("\\Delta OPD = 2ny") == "Delta_OPD=2*n*y");
+        CHECK(toExpr("\\Delta N = \\frac{\\Delta OPD}{\\lambda_0}") == "Delta_N=((Delta_OPD)/(lambda_0))");
+        CHECK(toExpr("\\Delta\\theta_r = 2\\Delta\\theta_m") == "Delta_theta_r=2*Delta_theta_m");
+        CHECK(toExpr("\\Delta = b^2 - 4ac") == "Delta=b^(2)-4*a*c");
+        CHECK(toExpr("NA = \\sqrt{n_1^2 - n_2^2}") == "NA=sqrt(n_1^(2)-n_2^(2))");
+        CHECK(toExpr("\\text{NA} = n \\sin\\theta") == "NA=n*sin(theta)");
+        CHECK(toExpr("L_{\\mathrm{tel}} = f_o + f_e") == "L_tel=f_o+f_e");
+        CHECK(toExpr("I = I_{\\max} \\cos^2\\phi") == "I=I_max*(cos(phi))^(2)");
+        CHECK(toExpr("M_{\\infty} = \\frac{D}{f}") == "M_inf=((D)/(f))");
+        CHECK(toExpr("\\vec{S} = \\frac{1}{\\mu_0}(\\vec{E}\\times\\vec{B})") == "S=((1)/(mu_0))*(E*B)");
+        CHECK(toExpr("\\delta\\approx\\left(\\frac{n_e}{n_s}-1\\right)A") == "delta=(((n_e)/(n_s))-1)*A");
+        CHECK(toExpr("Α + Β + Γ + Δ + Θ + Λ + Π + Σ + Φ + Ψ + Ω") ==
+              "Alpha+Beta+Gamma+Delta+Theta+Lambda+Pi+Sigma+Phi+Psi+Omega");
+        CHECK(EquationText::expressionToLatex("Delta_y") == "\\Delta y");
+        CHECK(EquationText::expressionToLatex("Delta_OPD") == "\\Delta OPD");
+        CHECK(EquationText::expressionToLatex("Delta_theta_m") == "\\Delta\\theta_{m}");
+        CHECK(EquationText::expressionToLatex("NA") == "NA");
+
+        // Incomplete / malformed edits must raise ParseError with valid byte offsets, never silently pass
+        for (const char* invalidEdit : {
+                 "x = ", "= x", "a = b = c", "a \\approx b = c", "x + ", "1 - ", "* x", "/ x", "x * ",
+                 "(x + 1", "x + 1)", "[x + 1", "\\left( x", "\\left( x \\right]", "\\left| x \\right)",
+                 "\\frac{}{x}", "\\frac{x}{}", "\\sqrt{}", "\\sqrt[]{x}", "\\sqrt[3{x}",
+                 "\\sin()", "\\cos\\left(\\right)", "|x + 1", "||", "\\left|\\right|",
+                 ".", "1.2.3", "a_", "a_{}", "_x", "^2", "x^", "x^{}", "\\text{}", "\\mathrm{}"}) {
+            bool caughtParseError = false;
+            try {
+                (void)toExpr(invalidEdit);
+            } catch (const EquationText::ParseError& err) {
+                caughtParseError = err.byteOffset() <= std::string(invalidEdit).size() &&
+                                   std::string(err.what()).find("custom") == std::string::npos;
+            }
+            CHECK(caughtParseError);
+        }
+
+        // Hand-calculated Equation Lab optics cases solved through EquationText + SolverEngine
+        auto solveLabCase = [](const char* latexEq,
+                               const std::map<std::string, double>& knownSI,
+                               const std::string& unknownId,
+                               const std::string& unknownDeclaredUnit = "") -> SolveResult {
+            const std::string parsedEq = EquationText::latexToExpression(latexEq);
+            Formula labFormula;
+            labFormula.id = "custom";
+            labFormula.equation = parsedEq;
+            std::map<std::string, std::string> labInputs;
+            for (const auto& varId : ExpressionEvaluator::identifiers(parsedEq)) {
+                Variable varDef;
+                varDef.id = varId;
+                varDef.display = varId;
+                varDef.name = varId;
+                if (varId == unknownId) varDef.unit = unknownDeclaredUnit;
+                labFormula.variables.push_back(varDef);
+                if (varId == unknownId) {
+                    labInputs[varId] = "";
+                } else {
+                    char numBuf[40];
+                    std::snprintf(numBuf, sizeof numBuf, "%.12g", knownSI.at(varId));
+                    labInputs[varId] = numBuf;
+                }
+            }
+            return SolverEngine().solve(labFormula, labInputs);
+        };
+
+        // 1. Snell's law: 1.0 * sin(30°) = 1.5 * sin(theta_2) -> theta_2 = arcsin(1/3) = 19.4712206°
+        const auto snellOut = solveLabCase("n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2",
+                                           {{"n_1", 1.0}, {"theta_1", 30.0 * std::numbers::pi / 180.0}, {"n_2", 1.5}},
+                                           "theta_2", "deg");
+        CHECK(snellOut.ok && near(snellOut.value, 19.4712206, 1e-5));
+
+        // 2. Critical angle & Brewster angle: arcsin(1/1.5) = 41.8103149°, arctan(1.5) = 56.3099325°
+        const auto critOut = solveLabCase("\\sin\\theta_c = \\frac{n_2}{n_1}",
+                                          {{"n_1", 1.5}, {"n_2", 1.0}}, "theta_c", "deg");
+        CHECK(critOut.ok && near(critOut.value, 41.8103149, 1e-5));
+        const auto tirImpossible = solveLabCase("\\sin\\theta_c = \\frac{n_2}{n_1}",
+                                                {{"n_1", 1.0}, {"n_2", 1.5}}, "theta_c", "deg");
+        CHECK(!tirImpossible.ok);
+        const auto brewsterOut = solveLabCase("\\tan\\theta_B = \\frac{n_2}{n_1}",
+                                              {{"n_1", 1.0}, {"n_2", 1.5}}, "theta_B", "deg");
+        CHECK(brewsterOut.ok && near(brewsterOut.value, 56.3099325, 1e-5));
+
+        // 3. Near-grazing incidence: sin(theta) = 0.995 -> 84.2680320°, sin(theta) = 0.999 -> 87.4374413°
+        const auto grazing995 = solveLabCase("\\sin\\theta = 0.995", {}, "theta", "deg");
+        CHECK(grazing995.ok && near(grazing995.value, 84.2680320, 1e-5));
+        const auto grazing999 = solveLabCase("\\sin\\theta = 0.999", {}, "theta", "deg");
+        CHECK(grazing999.ok && near(grazing999.value, 87.4374413, 1e-5));
+
+        // 4. Thin lens: real image (f=0.10, d_o=0.30 -> d_i=0.15), virtual image (f=0.20, d_o=0.10 -> d_i=-0.20),
+        //    and diverging focal length (d_o=0.30, d_i=-0.10 -> f=-0.15)
+        const auto lensReal = solveLabCase("\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}",
+                                           {{"f", 0.10}, {"d_o", 0.30}}, "d_i");
+        CHECK(lensReal.ok && near(lensReal.value, 0.15, 1e-9));
+        const auto lensVirtual = solveLabCase("\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}",
+                                              {{"f", 0.20}, {"d_o", 0.10}}, "d_i");
+        CHECK(lensVirtual.ok && near(lensVirtual.value, -0.20, 1e-9));
+        const auto lensDiverging = solveLabCase("\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}",
+                                                {{"d_o", 0.30}, {"d_i", -0.10}}, "f");
+        CHECK(lensDiverging.ok && near(lensDiverging.value, -0.15, 1e-9));
+
+        // 5. Newton's rings: r_m = sqrt(4 * 600e-9 * 1 / 1) = 1.5491933e-3 m, inverse m = 9 for r_m = 2.32379e-3 m
+        const auto ringsAir = solveLabCase("r_m = \\sqrt{\\frac{m\\lambda R}{n}}",
+                                           {{"m", 4.0}, {"lambda", 600e-9}, {"R", 1.0}, {"n", 1.0}}, "r_m");
+        CHECK(ringsAir.ok && near(ringsAir.value, std::sqrt(2.4e-6), 1e-11));
+        const auto ringsOrder = solveLabCase("r_m = \\sqrt{\\frac{m\\lambda R}{n}}",
+                                             {{"r_m", 3.0 * std::sqrt(600e-9)}, {"lambda", 600e-9}, {"R", 1.0}, {"n", 1.0}}, "m");
+        CHECK(ringsOrder.ok && near(ringsOrder.value, 9.0, 1e-6));
+
+        // 6. Double-slit fringe spacing: Delta_y = 632.8e-9 * 1.5 / 0.25e-3 = 3.7968e-3 m (3.7968 mm)
+        const auto doubleSlit = solveLabCase("\\Delta y = \\frac{\\lambda L}{d}",
+                                             {{"lambda", 632.8e-9}, {"L", 1.5}, {"d", 0.25e-3}}, "Delta_y");
+        CHECK(doubleSlit.ok && near(doubleSlit.value, 3.7968e-3, 1e-10));
+
+        // 7. Malus' law forward & inverse: I = 12 * cos^2(30°) = 9, I_0 = 3 / cos^2(60°) = 12, theta = 45° for I=6, I_0=12
+        const auto malusFwd = solveLabCase("I = I_0 \\cos^2\\theta",
+                                           {{"I_0", 12.0}, {"theta", 30.0 * std::numbers::pi / 180.0}}, "I");
+        CHECK(malusFwd.ok && near(malusFwd.value, 9.0, 1e-9));
+        const auto malusI0 = solveLabCase("I = I_0 \\cos^2\\theta",
+                                          {{"I", 3.0}, {"theta", 60.0 * std::numbers::pi / 180.0}}, "I_0");
+        CHECK(malusI0.ok && near(malusI0.value, 12.0, 1e-9));
+        const auto malusTheta = solveLabCase("I = I_0 \\cos^2\\theta",
+                                             {{"I", 6.0}, {"I_0", 12.0}}, "theta", "deg");
+        CHECK(malusTheta.ok && near(malusTheta.value, 45.0, 1e-5));
+
+        // 8. Michelson & Numerical Aperture: Delta_N = 2*15e-6 / 600e-9 = 50, NA = sqrt(1.48^2 - 1.46^2) = 0.2424871
+        const auto michelsonOut = solveLabCase("\\Delta N = \\frac{2d}{\\lambda}",
+                                               {{"d", 15e-6}, {"lambda", 600e-9}}, "Delta_N");
+        CHECK(michelsonOut.ok && near(michelsonOut.value, 50.0, 1e-9));
+        const auto fiberNa = solveLabCase("NA = \\sqrt{n_1^2 - n_2^2}",
+                                          {{"n_1", 1.48}, {"n_2", 1.46}}, "NA");
+        CHECK(fiberNa.ok && near(fiberNa.value, std::sqrt(0.0588), 1e-9));
     }
     // ====================================================================== the six new Figma screens
     {
@@ -1319,13 +1499,18 @@ int main() {
         CHECK(has(g.report.registers[0], "d = 0.01 / N") && has(g.report.registers[0], " = 0.01 / 5000 m") && has(g.report.registers[0], " = 2.0000 × 10⁻⁶ m"));
         CHECK(has(g.report.registers[0], "sin θ₊₁ = 600 nm / 2000 nm = 0.3") && g.report.registers[0].resultLabel == "ORDER +1 ANGLE" && g.report.registers[0].resultValue == "+17.4576°");
         CHECK(has(g.report.registers[1], "|m| ≤ floor(d/λ) = 3") && has(g.report.registers[1], "m = -3, -2, -1, 0, 1, 2, 3") && g.report.registers[1].resultValue == "7 orders");
-        CHECK(g.report.notices[0].body.find("-2 at -36.87°") != std::string::npos && g.report.notices[0].body.find("+3 at +64.16°") != std::string::npos);
-        CHECK(g.report.notices[0].body.find("0 at 0.00°") != std::string::npos && g.report.notices[0].body.find("no real angle for m < -3 or m > +3") != std::string::npos);
+        CHECK(g.report.notices[0].body.find("-2 @ -36.87°") != std::string::npos && g.report.notices[0].body.find("+3 @ +64.16°") != std::string::npos);
+        CHECK(g.report.notices[0].body.find("0 @ 0.00°") != std::string::npos && g.report.notices[0].body.find("no real angle for m < -3 or m > +3") != std::string::npos);
         CHECK(WE::allowedGratingOrders(5000, 600, 0).size() == 7 && near(WE::gratingIntensity(0, 5000, 600, 20), 1.0) && WE::gratingIntensity(5, 5000, 600, 20) < 0.1);
         CHECK(near(WE::gratingIntensity(17.4576, 5000, 600, 20), 1.0, 1e-3));                              // the +1 order is a principal maximum
         GratingInput g4; g4.order = 4;
         auto ge = WE::grating(g4);
-        CHECK(ge.report.paused && ge.report.issues[0].field == "m" && ge.report.issues[0].message == "No real angle: |mλ/d| > 1.");
+        CHECK(ge.report.paused && ge.report.issues[0].field == "m" && ge.report.issues[0].message == "No real angle: |mλ/d − sin θᵢ| > 1.");
+        GratingInput g4Oblique; g4Oblique.order = 4; g4Oblique.incidenceDeg = 30;
+        CHECK(WE::grating(g4Oblique).report.valid);  // the incident angle makes this selected order propagate
+        GratingInput g6Oblique; g6Oblique.order = 6; g6Oblique.incidenceDeg = 30;
+        const auto g6ObliqueReport = WE::grating(g6Oblique);
+        CHECK(g6ObliqueReport.report.paused && g6ObliqueReport.report.issues[0].message == "No real angle: |mλ/d − sin θᵢ| > 1.");
         GratingInput g0; g0.order = 0;
         CHECK(WE::grating(g0).report.registers[0].resultValue == "0.0000°");
         // the working line carries the sign of m, so it leads to the signed angle the register prints
@@ -1388,16 +1573,16 @@ int main() {
         const auto allowed = WE::allowedGratingOrders(5000, 600, 30);
         CHECK(allowed.size() == 7 && allowed.front() == -1 && allowed.back() == 5);
         CHECK(!gor.report.paused && gor.report.registers[0].resultValue == "7 orders" && gor.report.registers[0].lines.size() == 8);
-        CHECK(has(gor.report.registers[0], "m = -1 at -53.13°") && has(gor.report.registers[0], "m = 0 at -30.00°") && has(gor.report.registers[0], "m = +1 at -11.54°"));
-        CHECK(has(gor.report.registers[0], "m = +2 at +5.74°") && has(gor.report.registers[0], "m = +3 at +23.58°") && has(gor.report.registers[0], "m = +4 at +44.43°"));
-        CHECK(has(gor.report.registers[0], "m = +5 at +90.00°") && has(gor.report.registers[0], "no real angle for m < -1 or m > +5"));
+        CHECK(has(gor.report.registers[0], "m = -1 @ -53.13°") && has(gor.report.registers[0], "m = 0 @ -30.00°") && has(gor.report.registers[0], "m = +1 @ -11.54°"));
+        CHECK(has(gor.report.registers[0], "m = +2 @ +5.74°") && has(gor.report.registers[0], "m = +3 @ +23.58°") && has(gor.report.registers[0], "m = +4 @ +44.43°"));
+        CHECK(has(gor.report.registers[0], "m = +5 @ +90.00°") && has(gor.report.registers[0], "no real angle for m < -1 or m > +5"));
         CHECK(gor.report.headline == "7 orders from -53.13° to +90.00°");
         CHECK(has(gor.report.registers[1], "Δθ(±1) = θ₊₁ − θ₋₁ = 41.59°") && has(gor.report.registers[1], "θ₊₂ − θ₊₁ = 17.28°"));
         CHECK(gor.chart.marker.size() == 7 && near(gor.chart.marker.front().first, -53.13, 0.005) && near(gor.chart.marker.back().first, 90.0, 0.005));
         // every listed angle is asin(mλ/d − sin θᵢ) for an order that allowedGratingOrders accepts
         bool tableMatchesFormula = true;
         for (int k : allowed) {
-            const std::string prefix = std::string("m = ") + (k > 0 ? "+" : "") + std::to_string(k) + " at ";
+            const std::string prefix = std::string("m = ") + (k > 0 ? "+" : "") + std::to_string(k) + " @ ";
             const double expected = std::asin(k * 600.0 / 2000.0 - 0.5) * 180.0 / std::acos(-1.0);
             bool found = false;
             for (const auto& l : gor.report.registers[0].lines)
@@ -1408,14 +1593,14 @@ int main() {
         // the main tab lists the same signed orders, and its bound is no longer the normal-incidence one
         GratingInput gm; gm.incidenceDeg = 30; gm.order = 1;
         auto gmr = WE::grating(gm);
-        CHECK(gmr.report.notices[0].body.find("-1 at -53.13°, 0 at -30.00°, +1 at -11.54°") != std::string::npos);
+        CHECK(gmr.report.notices[0].body.find("-1 @ -53.13°, 0 @ -30.00°, +1 @ -11.54°") != std::string::npos);
         CHECK(gmr.report.notices[0].body.find("no real angle for m < -1 or m > +5") != std::string::npos);
         CHECK(has(gmr.report.registers[1], "−1 ≤ mλ/d − sin θᵢ ≤ 1") && has(gmr.report.registers[1], "m = -1, 0, 1, 2, 3, 4, 5"));
         // --- orders without a real angle are not listed (d/λ = 1, θᵢ = 80° → only m = 0 and +1)
         GratingInput gone; gone.orderList = true; gone.linesPerCm = 1e7 / 600.0; gone.incidenceDeg = 80;        // d = 600 nm
         auto goner = WE::grating(gone);
         CHECK(goner.report.registers[0].resultValue == "2 orders" && goner.report.registers[0].lines.size() == 3);
-        CHECK(has(goner.report.registers[0], "m = 0 at -80.00°") && has(goner.report.registers[0], "m = +1 at +0.87°"));
+        CHECK(has(goner.report.registers[0], "m = 0 @ -80.00°") && has(goner.report.registers[0], "m = +1 @ +0.87°"));
         CHECK(has(goner.report.registers[1], "Δθ(±1): order -1 has no real angle") && has(goner.report.registers[1], "order +2 has no real angle"));
         GratingInput gtwo; gtwo.orderList = true; gtwo.linesPerCm = 1e7 / 900.0;                               // d = 900 nm → d/λ = 1.5
         auto gtwor = WE::grating(gtwo);
@@ -1424,7 +1609,7 @@ int main() {
         GratingInput gmany; gmany.orderList = true; gmany.linesPerCm = 1000;
         auto gmanyr = WE::grating(gmany);
         CHECK(gmanyr.report.registers[0].resultValue == "33 orders" && gmanyr.report.registers[0].lines.size() == 14);
-        CHECK(has(gmanyr.report.registers[0], "… 21 more orders") && has(gmanyr.report.registers[0], "m = -16 at -73.74°") && has(gmanyr.report.registers[0], "m = +16 at +73.74°"));
+        CHECK(has(gmanyr.report.registers[0], "… %MORE%(21) more") && has(gmanyr.report.registers[0], "m = -16 @ -73.74°") && has(gmanyr.report.registers[0], "m = +16 @ +73.74°"));
         // --- boundary: m = 4, N = 5200, λ = 600, θᵢ = 0 → |mλ/d| = 1.248 > 1 → error
         GratingInput gb; gb.linesPerCm = 5200; gb.lambdaNm = 600; gb.order = 4;
         auto gbr = WE::grating(gb);
@@ -1527,11 +1712,11 @@ int main() {
         CHECK(WE::allowedGratingOrders(1e7 / (600.0 * 1001.0), 600, 0).empty());
         const ModelReport dense = extreme(1e7 / (600.0 * 999.0));
         CHECK(!dense.report.paused && dense.report.registers[1].resultValue == "1999 orders" && has(dense.report.registers[1], "|m| ≤ floor(d/λ) = 999"));
-        CHECK(has(dense.report.registers[1], "m = -999, -998, -997, -996, -995, -994, … 1987 more orders, 994, 995, 996, 997, 998, 999"));
+        CHECK(has(dense.report.registers[1], "m = -999, -998, -997, -996, -995, -994, … %MORE%(1987) more, 994, 995, 996, 997, 998, 999"));
         CHECK(WE::allowedGratingOrders(1e7 / (600.0 * 999.0), 600, 0).size() == 1999);
         // a long list on the main tab keeps both ends, like the order table (N = 1000 lines/cm → 33 orders)
         GratingInput coarse; coarse.linesPerCm = 1000;
-        CHECK(has(WE::grating(coarse).report.registers[1], "m = -16, -15, -14, -13, -12, -11, … 21 more orders, 11, 12, 13, 14, 15, 16"));
+        CHECK(has(WE::grating(coarse).report.registers[1], "m = -16, -15, -14, -13, -12, -11, … %MORE%(21) more, 11, 12, 13, 14, 15, 16"));
         // --- single slit: a = 0.1 mm, λ = 500 nm, L = 1 m
         auto s = WE::singleSlit({});
         CHECK(s.report.registers[0].title == "FIRST MINIMUM" && has(s.report.registers[0], "a sin θ₁ = λ") && has(s.report.registers[0], "sin θ₁ = 5×10⁻⁷ / 10⁻⁴"));
@@ -1604,14 +1789,18 @@ int main() {
         // with P1, so the three-polarizer result is the two-polarizer one).
         auto p = WE::polarization({});
         CHECK(has(p.report.registers[0], "I₀ = Iᵢₙ / 2 = 50 W/m²") && has(p.report.registers[0], "I₁ = I₀ cos²θ₂ = 50 × cos²(0°) = 50 W/m²") && has(p.report.registers[0], "I = I₁ cos²(θ − θ₂)") && has(p.report.registers[0], "  = 50 × cos²(60°)") && has(p.report.registers[0], "  = 50 × 0.2500"));
-        CHECK(p.report.registers.size() == 1);
+        CHECK(p.report.registers.size() == 2);
         CHECK(p.report.registers[0].resultLabel == "ANALYZER OUTPUT" && p.report.registers[0].resultValue == "12.5000 W/m²");
-        CHECK(std::none_of(p.report.parameters.begin(), p.report.parameters.end(), [](const auto& parameter) {
-            return parameter.first == "n₁" || parameter.first == "n₂";
+        CHECK(p.report.registers[1].title == "BREWSTER / AIR → GLASS"
+              && has(p.report.registers[1], "θB = atan(1.5 / 1.0)")
+              && p.report.registers[1].resultValue == "56.3099°");
+        CHECK(std::any_of(p.report.parameters.begin(), p.report.parameters.end(), [](const auto& parameter) {
+            return parameter.first == "n₁" && parameter.second == "1";
+        }));
+        CHECK(std::any_of(p.report.parameters.begin(), p.report.parameters.end(), [](const auto& parameter) {
+            return parameter.first == "n₂" && parameter.second == "1.5";
         }));
         CHECK(p.report.notices[0].body.find("passes 100% of I₀ and the analyzer passes 25% of that, or 12.5% of the original beam") != std::string::npos);
-        CHECK(p.report.notices[0].body.find("Brewster") == std::string::npos);
-        CHECK(p.report.notices[1].body.find("Brewster") == std::string::npos);
         PolarizationInput pp; pp.unpolarized = false;
         CHECK(WE::polarization(pp).report.registers[0].resultValue == "25.0000 W/m²");
         // --- three polarizers: crossed P1/analyzer with the middle one at 45° still passes light,
@@ -1903,7 +2092,7 @@ int main() {
         GratingInput gl; gl.orderList = true;
         auto glr = WE::grating(gl);
         CHECK(glr.report.registers[0].title == "ORDER TABLE" && glr.report.registers[0].resultValue == "7 orders");
-        CHECK(has(glr.report.registers[0], "m = 0 at 0.00°") && has(glr.report.registers[0], "m = -2 at -36.87°") && has(glr.report.registers[0], "m = +2 at +36.87°"));
+        CHECK(has(glr.report.registers[0], "m = 0 @ 0.00°") && has(glr.report.registers[0], "m = -2 @ -36.87°") && has(glr.report.registers[0], "m = +2 @ +36.87°"));
         CHECK(has(glr.report.registers[0], "no real angle for m < -3 or m > +3") && glr.report.registers[1].resultValue == "3.3333");
         CHECK(has(glr.report.registers[1], "Δθ(±1) = θ₊₁ − θ₋₁ = 34.92°") && has(glr.report.registers[1], "θ₊₂ − θ₊₁ = 19.41°"));
         CHECK(glr.chart.marker.size() == 7 && glr.report.headline == "7 orders from -64.16° to +64.16°");
@@ -2222,6 +2411,11 @@ int main() {
             // A white sample reflects every wavelength: the film colour path must return near-white, not a hue.
             const Rgb white = Spectrum::reflectanceToRgb([](double) { return 1.0; }, 81);
             CHECK(std::min({white.r, white.g, white.b}) > 0.85);
+            // A reflectance answering NaN/infinity reads as 0 instead of poisoning the colour.
+            CHECK(Spectrum::reflectanceToRgb([](double) { return std::numeric_limits<double>::quiet_NaN(); }).zero());
+            CHECK(Spectrum::reflectanceToRgb([](double) { return std::numeric_limits<double>::infinity(); }).zero());
+            const Rgb nanRed{std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0};
+            CHECK(nanRed.hex() == "#000000");
         }
 
         // ---- single slit + a second slit: envelope, fringes and the missing order
@@ -2833,8 +3027,8 @@ int main() {
             PolarizationInput in; in.incidentIntensity = bad; CHECK(pausedWith(WE::polarization(in), FieldIds::incidentIntensity) && allFinite(WE::polarization(in)));
             in = {}; in.angleDeg = bad;                         CHECK(pausedWith(WE::polarization(in), FieldIds::relativeAngle));
             in = {}; in.brewster = true; in.incidenceAngleDeg = bad; CHECK(pausedWith(WE::polarization(in), FieldIds::polarIncidenceAngle));
-            in = {}; in.n1 = bad;                               CHECK(!WE::polarization(in).report.paused && allFinite(WE::polarization(in)));
-            in = {}; in.n2 = bad;                               CHECK(!WE::polarization(in).report.paused && allFinite(WE::polarization(in)));
+            in = {}; in.n1 = bad;                               CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex1) && allFinite(WE::polarization(in)));
+            in = {}; in.n2 = bad;                               CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex2) && allFinite(WE::polarization(in)));
             in = {}; in.brewster = true; in.n1 = bad;           CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex1));
             in = {}; in.brewster = true; in.n2 = bad;           CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex2));
         }

@@ -457,6 +457,33 @@ QString LanguageManager::translateCatalog(const QString& source, bool* resolved)
         // translated before the generic "%1 (%2)" guard, which would keep the whole line verbatim.
         const QString separated = translateSeparatedParts(source);
         if (separated != source) return separated;
+        // Paragraph-composed bodies (a validation sentence plus the retained-results frame, joined
+        // with a blank line in the core) are translated paragraph by paragraph when every paragraph
+        // has a catalog answer of its own; the segments go through translateCatalog itself, so each
+        // reports its own lookup kind. This runs after the composed patterns above, so a body with a
+        // pattern of its own keeps the whole-string answer; when any paragraph is unanswered the
+        // generic patterns below decide, exactly as before.
+        const QStringList paragraphs = source.split(QStringLiteral("\n\n"), Qt::KeepEmptyParts);
+        if (paragraphs.size() > 1 && paragraphs.size() <= 6) {
+            QStringList translatedParagraphs;
+            bool everyParagraphResolved = true;
+            bool anyParagraphChanged = false;
+            for (const QString& paragraph : paragraphs) {
+                if (paragraph.trimmed().isEmpty()) {
+                    translatedParagraphs.push_back(paragraph);
+                    continue;
+                }
+                bool paragraphResolved = false;
+                const QString translated = translateCatalog(paragraph, &paragraphResolved);
+                everyParagraphResolved &= paragraphResolved;
+                anyParagraphChanged |= paragraphResolved && translated != paragraph;
+                translatedParagraphs.push_back(paragraphResolved ? translated : paragraph);
+            }
+            if (everyParagraphResolved && anyParagraphChanged) {
+                if (resolved) *resolved = true;
+                return translatedParagraphs.join(QStringLiteral("\n\n"));
+            }
+        }
         if (translatePattern(source, &patterned, &patternKey)) {
             if (m_lookupObserver) m_lookupObserver(Lookup::Pattern, patternKey);
             if (resolved) *resolved = true;
@@ -480,6 +507,35 @@ QString LanguageManager::inverseNotation(QString text) {
     return text;
 }
 
+/// The grating core marks a truncated order list as "… %MORE%(count) more": a core string
+/// cannot know the interface language, and a catalog pattern would keep the mark verbatim
+/// inside its argument ("Order angles: %1."). Both languages expand the mark here, at the
+/// funnel every displayed, noted and reported copy passes through.
+QString expandMoreOrdersMark(const QString& source, bool arabic) {
+    static const QRegularExpression mark(QStringLiteral("%MORE%\\s*\\((\\d+)\\)\\s*more"));
+    QString expanded = source;
+    if (!arabic) {
+        expanded.replace(mark, QStringLiteral("\\1 more orders"));
+        return expanded;
+    }
+    // Arabic number agreement: the dual for two omitted orders, the plural for 3-10, and the
+    // singular for 11 or more (21 رتبة أخرى, 5 رتب أخرى, رتبتان أخريتان).
+    qsizetype offset = 0;
+    QRegularExpressionMatch match;
+    while ((match = mark.match(expanded, offset)).hasMatch()) {
+        const QString count = match.captured(1);
+        const int n = count.toInt();
+        const QString tail = n == 2 ? QStringLiteral("رتبتان أخريتان")
+                             : (n >= 3 && n <= 10 ? QStringLiteral("رتب أخرى")
+                                                 : QStringLiteral("رتبة أخرى"));
+        const qsizetype start = match.capturedStart();
+        const QString replacement = count + QLatin1Char(' ') + tail;
+        expanded.replace(start, match.capturedLength(), replacement);
+        offset = start + replacement.size();
+    }
+    return expanded;
+}
+
 QString LanguageManager::text(const QString& source) const {
     if (source.isEmpty()) return source;
     // Already translated: a page that called text() itself, or a delegate that paints the text of
@@ -489,7 +545,7 @@ QString LanguageManager::text(const QString& source) const {
 
     bool resolved = false;
     const QString translated = translateCatalog(source, &resolved);
-    if (resolved || translated != source) return translated;
+    if (resolved || translated != source) return expandMoreOrdersMark(translated, isArabic());
 
     // Status and error labels pad their text with a space; the catalog holds the sentence alone.
     const QString trimmed = source.trimmed();
@@ -498,16 +554,17 @@ QString LanguageManager::text(const QString& source) const {
         const QString padded = translateCatalog(trimmed, &paddedResolved);
         if (paddedResolved || padded != trimmed) {
             const qsizetype start = source.indexOf(trimmed);
-            return source.left(start) + padded + source.mid(start + trimmed.size());
+            return expandMoreOrdersMark(source.left(start) + padded + source.mid(start + trimmed.size()), isArabic());
         }
     }
 
-    if (!isArabic()) return source;
+    if (!isArabic()) return expandMoreOrdersMark(source, false);
 
     // Last resort for application-authored strings only: the catalog does not hold this one, so
     // replace the words it does know. Student-authored text never gets here (setUserContent()).
+    // Expand the mark first so the word fallback cannot mangle its "more".
     if (m_lookupObserver) m_lookupObserver(Lookup::Fallback, source);
-    return translateEmbedded(source);
+    return translateEmbedded(expandMoreOrdersMark(source, true));
 }
 
 void LanguageManager::translateValue(QObject* owner, const char* field, const QString& value,

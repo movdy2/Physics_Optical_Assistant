@@ -5,6 +5,7 @@
 #include "Components.h"
 #include "Icons.h"
 #include "MarkdownHighlighter.h"
+#include "MarkdownWorkspace.h"
 #include "SqliteContent.h"
 #include "data/BundledContent.h"
 #include "LanguageManager.h"
@@ -218,7 +219,7 @@ int main(int argc, char** argv) {
                   progressTrack.contains(resolved.borderCard.name()) &&
                   progressTrack.contains(QStringLiteral("border-radius: 999px;")) &&
                   progressTrack.contains(resolved.surfaceHover.name()) &&
-                  progressTrack.contains(QStringLiteral("min-height: 10px;")) &&
+                  progressTrack.contains(QStringLiteral("min-height: 8px;")) &&
                   progressFill.contains(QStringLiteral("border: none;")) &&
                   progressFill.contains(QStringLiteral("border-radius: 999px;")) &&
                   progressFill.contains(QStringLiteral("margin: 1px;")) &&
@@ -458,10 +459,10 @@ int main(int argc, char** argv) {
               "the palette the window receives carries real colours and legible selected text");
         for (const QString& id : {QStringLiteral("solarized-dark"), QStringLiteral("solarized-light")}) {
             ThemeManager::instance().apply(app, id);
-            const Theme solarized = ThemeManager::instance().theme();
-            check(app.palette().color(QPalette::Text) == solarized.text &&
-                  app.palette().color(QPalette::WindowText) == solarized.text &&
-                  app.styleSheet().contains(solarized.text.name()),
+            const Theme nour = ThemeManager::instance().theme();
+            check(app.palette().color(QPalette::Text) == nour.text &&
+                  app.palette().color(QPalette::WindowText) == nour.text &&
+                  app.styleSheet().contains(nour.text.name()),
                   id + ": the adjusted body ink reaches the Qt palette and stylesheet");
         }
         ThemeManager::instance().apply(app, QStringLiteral("gruvbox-light"));
@@ -514,15 +515,16 @@ int main(int argc, char** argv) {
             if (previousOwner == paletteOwnersBySignature.cend()) paletteOwnersBySignature.insert(signature, palette.id);
         }
         // Variant naming, as documented in docs/THEMES.md: <family>-<variant>, where the variant is the
-        // one a family publishes. Catppuccin names its flavours rather than its lightness, and the
-        // magenta Neon Cyber palette is a second dark variant rather than a light counterpart.
+        // one a family publishes. Catppuccin names its flavours rather than its lightness, the
+        // magenta Neon Cyber palette is a second dark variant rather than a light counterpart, and
+        // Nour El Ain's dark variant is its Dark Ocean palette.
         for (const BundledTheme& palette : bundled) {
             const QStringList parts = palette.id.split(QLatin1Char('-'));
             const QString variant = parts.size() > 1 ? parts.last() : QString();
             check(parts.size() >= 2 &&
                       QStringList({QStringLiteral("dark"), QStringLiteral("light"), QStringLiteral("latte"),
                                    QStringLiteral("frappe"), QStringLiteral("macchiato"), QStringLiteral("mocha"),
-                                   QStringLiteral("magenta")})
+                                   QStringLiteral("magenta"), QStringLiteral("ocean")})
                           .contains(variant),
                   QString("palette id '%1' names its family and a published variant").arg(palette.id));
         }
@@ -853,8 +855,8 @@ int main(int argc, char** argv) {
     check(themeDefinitions.size() == 14, "the 14 regular Appearance choices omit the Nord replacements");
     const Theme alternatePalettes[]{Theme::catppuccinLatte(), Theme::catppuccinFrappe(), Theme::catppuccinMacchiato(),
                                     Theme::catppuccinMocha(), Theme::draculaDark(), Theme::draculaLight(),
-                                    Theme::tokyoNightDark(), Theme::tokyoNightLight(), Theme::solarizedDark(),
-                                    Theme::solarizedLight()};
+                                    Theme::tokyoNightDark(), Theme::tokyoNightLight(), Theme::nourElAinLight(),
+                                    Theme::nourElAinDarkOcean()};
     for (const Theme& palette : alternatePalettes)
         check(palette.bg.isValid() && palette.card.isValid() && palette.text.isValid() &&
                   palette.accentPrimary.isValid() && palette.accentAmber.isValid() && palette.okDot.isValid() &&
@@ -879,6 +881,20 @@ int main(int argc, char** argv) {
     const QStringList diagramFiles = QDir(":/diagrams").entryList({"*.svg"}, QDir::Files);
     check(diagramFiles.size() == 14, "all setup-diagram SVG resources are embedded");
     for (const QString& file : diagramFiles) {
+        QFile rawFile(":/diagrams/" + file);
+        check(rawFile.open(QIODevice::ReadOnly), "setup SVG opens: " + file);
+        const QByteArray rawSvg = rawFile.readAll();
+        check(!rawSvg.contains("DejaVu"), "setup SVG avoids DejaVu fallback: " + file);
+        check(rawSvg.contains("shape-rendering=\"geometricPrecision\"") && rawSvg.contains("viewBox="),
+              "setup SVG carries geometricPrecision and viewBox: " + file);
+        check(rawSvg.contains("font-family=\"Inter, sans-serif\""),
+              "setup SVG uses Inter for labels: " + file);
+        check(rawSvg.contains("font-family=\"JetBrains Mono, monospace\""),
+              "setup SVG uses JetBrains Mono for formulas: " + file);
+        const QByteArray themedSvg = SvgDiagramView::applyTheme(rawSvg);
+        check(themedSvg.contains("font-family=\"JetBrains Mono, monospace\"") &&
+              themedSvg.contains("font-family=\"Inter"),
+              "SvgDiagramView preserves Inter labels and JetBrains Mono formulas: " + file);
         SvgDiagramView view;
         check(view.load(":/diagrams/" + file), "setup SVG renders: " + file);
     }

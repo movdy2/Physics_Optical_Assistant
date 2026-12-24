@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QList>
 #include <QMainWindow>
+#include <QRect>
 #include <QStringList>
 #include <vector>
 
@@ -92,6 +93,13 @@ public slots:
     /// whether to open maximized, so it calls this between showNormal() and showMaximized().
     /// Returns false when nothing has been saved yet, which is a first run.
     bool restoreSavedWindowState();
+    /// Fade the window in on start-up (the composition root calls this once shown).
+    void animateStartup();
+
+private slots:
+    /// Elides the three status segments to their current widths. Queued after refreshes and
+    /// resizes so it measures the settled layout, never a transient early width.
+    void applyStatusElision();
 
 private:
     void addNavButton(const QString& title, const QString& icon, int pageIndex);
@@ -123,6 +131,13 @@ private:
     /// The same message on the status line, for the live failures where the window stays open.
     void reportStateNotSavedInStatus();
     void showMessage(const QString& text, bool userText = false);
+    /// Full-window fade-through-background transition for page switches and theme changes:
+    /// a cover over the whole screen dissolves to reveal the new screen. The cover is a
+    /// sibling overlay, so no layout-managed page is animated and no content widget carries
+    /// the effect (whose offscreen rendering would defer paint-driven retranslation).
+    void animateScreenTransition();
+    void finishScreenTransition();
+    void resizeEvent(QResizeEvent* event) override;   // keeps the transition cover full-window
     void addActivity(const QString& action, const QString& detail = QString(), bool detailIsUserText = false);
     void refreshActivityLog();
     QString pageName(int index) const;

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <limits>
 #include <numbers>
 #include <utility>
@@ -16,8 +17,8 @@ namespace NF = NumberFormat;
 namespace {
 
 constexpr double kDeg = std::numbers::pi / 180.0;
-std::string fx(double v) { return NF::fixed(v, 4); }
-std::string num(double v) { return NF::general(v, 6); }
+using ReportSupport::fx;
+using ReportSupport::num;
 /// A value shown in a paused report: "non-finite" reads better than "nan" or "inf".
 std::string describe(double v) { return std::isfinite(v) ? num(v) : std::string("non-finite"); }
 std::string describeFixed(double v, int decimals) { return std::isfinite(v) ? NF::fixed(v, decimals) : std::string("non-finite"); }
@@ -53,16 +54,8 @@ std::size_t brightFringeCountInsideCentralEnvelope(double separationToWidth) {
     return 2 * orderCount + 1;
 }
 
-bool anyUncertainty(std::initializer_list<double> values) {
-    return std::any_of(values.begin(), values.end(), [](double value) { return value > 0.0; });
-}
-
-/// Uncertainties are propagated as they are, so a NaN, an infinity or a negative σ is rejected
-/// here instead of turning the result into "nan mm".
-void validateSigma(std::vector<FieldIssue>& issues, const char* field, double sigma, const char* label) {
-    if (!std::isfinite(sigma) || sigma < 0.0)
-        issues.push_back({field, std::string("Enter ") + label + " ≥ 0.", label});
-}
+using ReportSupport::anyUncertainty;
+using ReportSupport::validateSigma;
 
 /// The five thin-film uncertainties, listed in the report's parameter block when any of them is non-zero.
 /// Kept beside the report so the export and the on-screen card read the same set of names.
@@ -1106,7 +1099,7 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
         } else {
             const double s = in.order * lam / d - std::sin(in.incidenceDeg * kDeg);
             if (std::fabs(s) > 1.0) {
-                issues.push_back({FieldIds::order, "No real angle: |mλ/d| > 1.", "m"});
+                issues.push_back({FieldIds::order, "No real angle: |mλ/d − sin θᵢ| > 1.", "m"});
             } else if (in.lambda2Nm > 0.0) {
                 const double lambda2 = in.lambda2Nm * 1e-9;
                 const double ratio2 = d / lambda2;
@@ -1156,14 +1149,14 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     // Every propagating order with the angle it lands at. The pattern is only symmetric at normal
     // incidence, so each order gets its own angle and orders without a real angle are left out.
     const auto angleOf = [&](int k) { return std::asin(std::clamp(k * lam / d - sinIncidence, -1.0, 1.0)) / kDeg; };
-    const auto orderText = [&](int k) { return signedOrder(k) + std::string(" at ") + signedAngle(angleOf(k)) + "°"; };
+    const auto orderText = [&](int k) { return signedOrder(k) + std::string(" @ ") + signedAngle(angleOf(k)) + "°"; };
     constexpr std::size_t edge = 6;                                    // keep both ends when the list is long
     std::vector<std::string> orderTexts;
     if (orders.size() <= 2 * edge + 1) {
         for (int k : orders) orderTexts.push_back(orderText(k));
     } else {
         for (std::size_t i = 0; i < edge; ++i) orderTexts.push_back(orderText(orders[i]));
-        orderTexts.push_back(std::string("… ") + std::to_string(orders.size() - 2 * edge) + " more orders");
+        orderTexts.push_back(std::string("… %MORE%(") + std::to_string(orders.size() - 2 * edge) + ") more");
         for (std::size_t i = orders.size() - edge; i < orders.size(); ++i) orderTexts.push_back(orderText(orders[i]));
     }
 
@@ -1245,7 +1238,7 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
         for (std::size_t i = 0; i < orders.size(); ++i) list += (i ? ", " : "") + std::to_string(orders[i]);
     } else {
         for (std::size_t i = 0; i < edge; ++i) list += (i ? ", " : "") + std::to_string(orders[i]);
-        list += std::string(", … ") + std::to_string(orders.size() - 2 * edge) + " more orders";
+        list += std::string(", … %MORE%(") + std::to_string(orders.size() - 2 * edge) + ") more";
         for (std::size_t i = orders.size() - edge; i < orders.size(); ++i) list += ", " + std::to_string(orders[i]);
     }
     // At oblique incidence the bound is not |m| ≤ d/λ: the allowed range of m shifts with sin θᵢ.
@@ -1476,10 +1469,6 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     if (in.brewster) {
         if (!std::isfinite(in.incidenceAngleDeg) || in.incidenceAngleDeg < 0 || in.incidenceAngleDeg > 90)
             issues.push_back({FieldIds::polarIncidenceAngle, "Enter 0° ≤ θᵢ ≤ 90°.", "θᵢ"});
-        if (!std::isfinite(in.n1) || in.n1 <= 0) issues.push_back({FieldIds::refractiveIndex1, "Enter n₁ > 0.", "n₁"});
-        if (!std::isfinite(in.n2) || in.n2 <= 0) issues.push_back({FieldIds::refractiveIndex2, "Enter n₂ > 0.", "n₂"});
-        if (!std::isfinite(in.sigmaN1) || in.sigmaN1 < 0) issues.push_back({FieldIds::sigmaPolarIndex1, "Enter σ(n₁) ≥ 0.", "σ(n₁)"});
-        if (!std::isfinite(in.sigmaN2) || in.sigmaN2 < 0) issues.push_back({FieldIds::sigmaPolarIndex2, "Enter σ(n₂) ≥ 0.", "σ(n₂)"});
     } else {
         if (!std::isfinite(in.incidentIntensity) || in.incidentIntensity < 0)
             issues.push_back({FieldIds::incidentIntensity, "Enter Iᵢₙ ≥ 0.", "Iᵢₙ"});
@@ -1487,49 +1476,123 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
             issues.push_back({FieldIds::relativeAngle, "Enter 0° ≤ θ ≤ 90°.", "θ"});
         if (!std::isfinite(in.middleAngleDeg) || in.middleAngleDeg < 0 || in.middleAngleDeg > 90)
             issues.push_back({FieldIds::polarMiddleAngle, "Enter 0° ≤ θ₂ ≤ 90° for the middle polarizer.", "θ₂"});
-        if (!std::isfinite(in.sigmaAngleDeg) || in.sigmaAngleDeg < 0)
-            issues.push_back({FieldIds::sigmaPolarAngle, "Enter σ(θ) ≥ 0°.", "σ(θ)"});
+        if (in.wavePlate < 0 || in.wavePlate > 2)
+            issues.push_back({FieldIds::polarPlateAxis, "Select a wave plate: none, quarter-wave or half-wave.", "plate"});
+        if (!std::isfinite(in.plateAxisDeg) || in.plateAxisDeg < 0 || in.plateAxisDeg > 90)
+            issues.push_back({FieldIds::polarPlateAxis, "Enter 0° ≤ θp ≤ 90° for the plate axis.", "θp"});
     }
+    if (!std::isfinite(in.n1) || in.n1 <= 0) issues.push_back({FieldIds::refractiveIndex1, "Enter n₁ > 0.", "n₁"});
+    if (!std::isfinite(in.n2) || in.n2 <= 0) issues.push_back({FieldIds::refractiveIndex2, "Enter n₂ > 0.", "n₂"});
+    if (!in.brewster && (!std::isfinite(in.sigmaAngleDeg) || in.sigmaAngleDeg < 0))
+        issues.push_back({FieldIds::sigmaPolarAngle, "Enter σ(θ) ≥ 0°.", "σ(θ)"});
+    if (!std::isfinite(in.sigmaN1) || in.sigmaN1 < 0) issues.push_back({FieldIds::sigmaPolarIndex1, "Enter σ(n₁) ≥ 0.", "σ(n₁)"});
+    if (!std::isfinite(in.sigmaN2) || in.sigmaN2 < 0) issues.push_back({FieldIds::sigmaPolarIndex2, "Enter σ(n₂) ≥ 0.", "σ(n₂)"});
     const std::string guardText = in.brewster
         ? "Require 0° ≤ θᵢ ≤ 90° and n₁, n₂ > 0. Brewster assumes transparent, nonmagnetic media."
-        : "Require Iᵢₙ ≥ 0, 0° ≤ θ, θ₂ ≤ 90°, and σ(θ) ≥ 0. The first ideal polarizer transmits half of unpolarized input.";
+        : "Require Iᵢₙ ≥ 0, 0° ≤ θ, θ₂ ≤ 90°, and n₁, n₂ > 0. Brewster assumes transparent, nonmagnetic media.";
     if (!issues.empty()) {
         const std::vector<std::string> failedInputs = in.brewster
             ? std::vector<std::string>{std::string("θᵢ = ") + describe(in.incidenceAngleDeg) + "°",
                                       std::string("n₁ = ") + describe(in.n1) + std::string("   n₂ = ") + describe(in.n2),
                                       std::string("ACTION: ") + issues.front().message}
             : std::vector<std::string>{std::string("Iᵢₙ = ") + describe(in.incidentIntensity) + std::string(" W/m² · θ = ") + describe(in.angleDeg) + "°",
-                                      std::string("θ₂ = ") + describe(in.middleAngleDeg) + std::string("° · ") +
-                                          (in.unpolarized ? "unpolarized" : "polarized"),
+                                      std::string("θ₂ = ") + describe(in.middleAngleDeg) + std::string("°   n₁ = ") + describe(in.n1) + std::string("   n₂ = ") + describe(in.n2),
                                       std::string("ACTION: ") + issues.front().message};
         return paused(issues.front().label + " out of range", issues, failedInputs,
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
     }
 
+    const double i0 = in.unpolarized ? in.incidentIntensity / 2 : in.incidentIntensity;
+    // Three polarizers: P1 leaves I₀, the middle polarizer at θ₂ leaves I₁ = I₀ cos²θ₂, and the
+    // analyzer at θ (both measured from P1's axis) applies Malus' law to I₁ with the relative angle
+    // θ − θ₂ between the middle and analyzer axes. With a wave plate between P1 and the middle
+    // polarizer, I₁ is instead the projection of the plate's output field (computed below); the
+    // analyzer step is unchanged because the middle polarizer re-linearizes the state along θ₂.
+    const double cos2Middle = std::pow(std::cos(in.middleAngleDeg * kDeg), 2);
+    // Wave plate between P1 and the middle polarizer: P1 leaves the field linearly polarized along
+    // its axis, E = (√I₀, 0), and the plate's Jones matrix (fast axis θp from P1, retardance Γ =
+    // 90° quarter-wave / 180° half-wave) transforms that state without loss. The middle polarizer
+    // then projects the output field, I₁ = |â₂·E|²; with no plate this reduces to I₀·cos²θ₂.
+    const bool hasPlate = in.wavePlate == 1 || in.wavePlate == 2;
+    std::complex<double> plateEx{0.0, 0.0}, plateEy{0.0, 0.0};
+    double i1 = i0 * cos2Middle;
+    if (hasPlate) {
+        const double gamma = in.wavePlate == 1 ? std::numbers::pi / 2 : std::numbers::pi;
+        const double thp = in.plateAxisDeg * kDeg;
+        const double c = std::cos(thp), s = std::sin(thp);
+        const std::complex<double> fast = std::polar(1.0, gamma / 2), slow = std::polar(1.0, -gamma / 2);
+        const double amp = std::sqrt(i0);
+        const std::complex<double> rotatedEx = fast * (c * amp), rotatedEy = slow * (-s * amp);
+        plateEx = c * rotatedEx - s * rotatedEy;
+        plateEy = s * rotatedEx + c * rotatedEy;
+        const double mid = in.middleAngleDeg * kDeg;
+        i1 = std::norm(std::cos(mid) * plateEx + std::sin(mid) * plateEy);
+    }
+    // The state after the plate, named from its Stokes parameters: azimuth ψ = ½·atan2(S2, S1) and
+    // the semi-axis ratio from S0 and √(S1² + S2²). Circular and linear are the ratio's two extremes.
+    const std::string plateName = in.wavePlate == 1 ? "quarter-wave plate" : "half-wave plate";
+    std::string plateStateText;
+    if (hasPlate) {
+        if (i0 <= 0.0) {
+            plateStateText = "no light (I₀ = 0)";
+        } else {
+            const double eXm = std::norm(plateEx), eYm = std::norm(plateEy);
+            const double s1 = eXm - eYm;
+            const double s2 = 2.0 * (plateEx.real() * plateEy.real() + plateEx.imag() * plateEy.imag());
+            const double s0 = eXm + eYm;
+            const double linearPart = std::hypot(s1, s2);
+            const double semiMajorSq = (s0 + linearPart) / 2, semiMinorSq = std::max(0.0, (s0 - linearPart) / 2);
+            const double axisRatio = semiMajorSq > 0 ? std::sqrt(semiMinorSq / semiMajorSq) : 0.0;
+            double azimuthDeg = 0.5 * std::atan2(s2, s1) / kDeg;
+            while (azimuthDeg < 0) azimuthDeg += 180.0;
+            while (azimuthDeg >= 180.0) azimuthDeg -= 180.0;
+            if (axisRatio < 1e-6)
+                plateStateText = "linear polarization at " + fx(azimuthDeg) + "°";
+            else if (axisRatio > 1.0 - 1e-6)
+                plateStateText = "circular polarization";
+            else
+                plateStateText = "elliptical polarization (axis ratio " + fx(axisRatio) + ", azimuth " + fx(azimuthDeg) + "°)";
+        }
+    }
+    const double relAngleDeg = in.angleDeg - in.middleAngleDeg;
+    const double c2 = std::pow(std::cos(relAngleDeg * kDeg), 2);
+    const double out2 = i1 * c2 < 1e-12 ? 0.0 : i1 * c2;   // clamp tiny floating-point residual at θ − θ₂ = 90°
+    const double brewster = std::atan(in.n2 / in.n1) / kDeg;
+    const bool matchedMedia = in.n1 == in.n2;
+
+    // Malus' law is I = I₁ cos²(θ − θ₂), so σ(I) = I₁·|sin 2(θ − θ₂)|·σθ (radians). θ is bounded to
+    // the guarded [0°, 90°] range, so a σ larger than the distance to either end has no meaning:
+    // outside that window the analyser angle is not something the model describes, and the estimate
+    // is refused rather than clamped to an endpoint whose derivative is zero.
+    const UncertainEstimate analyzerEstimate = !in.brewster && in.sigmaAngleDeg > 0.0
+        ? propagateUncertainty({in.angleDeg}, {in.sigmaAngleDeg},
+                               [i1, middle = in.middleAngleDeg](const std::vector<double>& v) {
+                                   return i1 * std::pow(std::cos((v[0] - middle) * kDeg), 2);
+                               },
+                               [](const std::vector<double>& v, const std::vector<double>& s) {
+                                   return v[0] - s[0] >= 0.0 && v[0] + s[0] <= 90.0;
+                               })
+        : UncertainEstimate{};
+
+    // Brewster's angle is atan(n₂/n₁), which only needs both indices positive. Their ranges have to
+    // stay positive: a σ that reaches zero takes the model through its singular point at n₁ = 0.
+    const bool anyIndexSigma = in.sigmaN1 > 0.0 || in.sigmaN2 > 0.0;
+    const UncertainEstimate brewsterEstimate = !matchedMedia && anyIndexSigma
+        ? propagateUncertainty({in.n1, in.n2}, {in.sigmaN1, in.sigmaN2},
+                               [](const std::vector<double>& v) {
+                                   return v[0] > 0.0 && v[1] > 0.0 ? std::atan(v[1] / v[0]) / kDeg
+                                                                   : std::numeric_limits<double>::quiet_NaN();
+                               },
+                               [](const std::vector<double>& v, const std::vector<double>& s) {
+                                   return v[0] - s[0] > 0.0 && v[1] - s[1] > 0.0;
+                               })
+        : UncertainEstimate{};
+    auto medium = [](double n) { return std::fabs(n - 1.0) < 1e-6 ? "AIR" : std::fabs(n - 1.5) < 1e-6 ? "GLASS" : std::fabs(n - 1.333) < 1e-3 ? "WATER" : "MEDIUM"; };
+
     ModelReport out;
     Report& rep = out.report;
     if (in.brewster) {
-        const double brewster = std::atan(in.n2 / in.n1) / kDeg;
-        const bool matchedMedia = in.n1 == in.n2;
-        // Brewster's angle is atan(n₂/n₁), which only needs both indices positive. Their ranges have to
-        // stay positive: a σ that reaches zero takes the model through its singular point at n₁ = 0.
-        const bool anyIndexSigma = in.sigmaN1 > 0.0 || in.sigmaN2 > 0.0;
-        const UncertainEstimate brewsterEstimate = !matchedMedia && anyIndexSigma
-            ? propagateUncertainty({in.n1, in.n2}, {in.sigmaN1, in.sigmaN2},
-                                   [](const std::vector<double>& v) {
-                                       return v[0] > 0.0 && v[1] > 0.0 ? std::atan(v[1] / v[0]) / kDeg
-                                                                       : std::numeric_limits<double>::quiet_NaN();
-                                   },
-                                   [](const std::vector<double>& v, const std::vector<double>& s) {
-                                       return v[0] - s[0] > 0.0 && v[1] - s[1] > 0.0;
-                                   })
-            : UncertainEstimate{};
-        const auto medium = [](double n) {
-            return std::fabs(n - 1.0) < 1e-6 ? "AIR"
-                 : std::fabs(n - 1.5) < 1e-6 ? "GLASS"
-                 : std::fabs(n - 1.333) < 1e-3 ? "WATER" : "MEDIUM";
-        };
-        // Brewster page: the interface with Fresnel reflectances instead of Malus' law.
+        // Second tab: the interface at Brewster, with Fresnel reflectances instead of Malus' law.
         struct FresnelValues { double rs = 0.0, rp = 0.0, thetaT = 0.0; bool totalInternalReflection = false; };
         const auto fresnel = [&](double th) {                         // unpolarized light, n₁ → n₂
             FresnelValues values;
@@ -1632,59 +1695,50 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
         }
         return out;
     }
-
-    const double i0 = in.unpolarized ? in.incidentIntensity / 2 : in.incidentIntensity;
-    // Three polarizers: P1 leaves I₀, the middle polarizer at θ₂ leaves I₁ = I₀ cos²θ₂, and the
-    // analyzer at θ (both measured from P1's axis) applies Malus' law to I₁ with the relative angle
-    // θ − θ₂ between the middle and analyzer axes.
-    const double cos2Middle = std::pow(std::cos(in.middleAngleDeg * kDeg), 2);
-    const double i1 = i0 * cos2Middle;
-    const double relAngleDeg = in.angleDeg - in.middleAngleDeg;
-    const double c2 = std::pow(std::cos(relAngleDeg * kDeg), 2);
-    const double out2 = i1 * c2 < 1e-12 ? 0.0 : i1 * c2;   // clamp tiny floating-point residual at θ − θ₂ = 90°
-
-    // Malus' law is I = I₁ cos²(θ − θ₂), so σ(I) = I₁·|sin 2(θ − θ₂)|·σθ (radians). θ is bounded to
-    // the guarded [0°, 90°] range, so a σ larger than the distance to either end has no meaning:
-    // outside that window the analyser angle is not something the model describes, and the estimate
-    // is refused rather than clamped to an endpoint whose derivative is zero.
-    const UncertainEstimate analyzerEstimate = in.sigmaAngleDeg > 0.0
-        ? propagateUncertainty({in.angleDeg}, {in.sigmaAngleDeg},
-                               [i1, middle = in.middleAngleDeg](const std::vector<double>& v) {
-                                   return i1 * std::pow(std::cos((v[0] - middle) * kDeg), 2);
-                               },
-                               [](const std::vector<double>& v, const std::vector<double>& s) {
-                                   return v[0] - s[0] >= 0.0 && v[0] + s[0] <= 90.0;
-                               })
-        : UncertainEstimate{};
-
     LcdRegister a;
     a.title = "MALUS / DEG";
-    a.lines = {in.unpolarized ? std::string("I₀ = Iᵢₙ / 2 = ") + num(i0) + " W/m²" : std::string("I₀ = Iᵢₙ = ") + num(i0) + " W/m²",
-               std::string("I₁ = I₀ cos²θ₂ = ") + num(i0) + std::string(" × cos²(") + num(in.middleAngleDeg) + "°) = " + num(i1) + " W/m²",
-               "I = I₁ cos²(θ − θ₂)",
-               std::string("  = ") + num(i1) + std::string(" × cos²(") + num(relAngleDeg) + "°)",
-               std::string("  = ") + num(i1) + std::string(" × ") + fx(c2)};
+    a.lines = {in.unpolarized ? std::string("I₀ = Iᵢₙ / 2 = ") + num(i0) + " W/m²" : std::string("I₀ = Iᵢₙ = ") + num(i0) + " W/m²"};
+    if (hasPlate) {
+        a.lines.push_back(std::string(in.wavePlate == 1 ? "quarter-wave plate · Γ = 90° · fast axis θp = "
+                                                        : "half-wave plate · Γ = 180° · fast axis θp = ")
+                          + num(in.plateAxisDeg) + "°");
+        a.lines.push_back("after plate: " + plateStateText + " · I = " + num(i0) + " W/m² (lossless)");
+        a.lines.push_back(std::string("I₁ = |E·â₂|² = ") + num(i1) + " W/m²");
+    } else {
+        a.lines.push_back(std::string("I₁ = I₀ cos²θ₂ = ") + num(i0) + std::string(" × cos²(") + num(in.middleAngleDeg) + "°) = " + num(i1) + " W/m²");
+    }
+    a.lines.push_back("I = I₁ cos²(θ − θ₂)");
+    a.lines.push_back(std::string("  = ") + num(i1) + std::string(" × cos²(") + num(relAngleDeg) + "°)");
+    a.lines.push_back(std::string("  = ") + num(i1) + std::string(" × ") + fx(c2));
     a.resultLabel = "ANALYZER OUTPUT";
     a.resultValue = fx(out2) + " W/m²";
     if (analyzerEstimate.valid) {
         a.resultValue += std::string(" ± ") + num(analyzerEstimate.standardUncertainty);
         a.extraLines.push_back(std::string("σ(I) = ") + num(analyzerEstimate.standardUncertainty) + " W/m² (1σ)");
     }
-    rep.registers = {a};
-    const double passedMiddle = cos2Middle * 100, passed = c2 * 100,
-                 ofOriginal = in.incidentIntensity > 0 ? out2 / in.incidentIntensity * 100 : 0;
-    rep.notices = {
-        interpretation(std::string("The middle polarizer passes ") + NF::general(passedMiddle, 4) +
-                       "% of I₀ and the analyzer passes " + NF::general(passed, 4) +
-                       "% of that, or " + NF::general(ofOriginal, 4) +
-                       "% of the original beam. With crossed polarizers (θ = 90°) a middle polarizer at 45° still lets light through."),
-        guard(guardText)};
+    LcdRegister b;
+    b.title = std::string("BREWSTER / ") + medium(in.n1) + std::string(" → ") + medium(in.n2);
+    b.lines = {"tan θB = n₂ / n₁", std::string("θB = atan(") + NF::fixed(in.n2, 1) + std::string(" / ") + NF::fixed(in.n1, 1) + ")"};
+    b.resultLabel = "INCIDENCE FROM NORMAL";
+    b.resultValue = fx(brewster) + "°";
+    rep.registers = {a, b};
+    const double passedMiddle = (hasPlate && i0 > 0 ? i1 / i0 : cos2Middle) * 100, passed = c2 * 100, ofOriginal = in.incidentIntensity > 0 ? out2 / in.incidentIntensity * 100 : 0;
+    const std::string middleClause = hasPlate
+        ? std::string("The ") + plateName + " turns P₁'s linear output into " + plateStateText
+              + "; plate and middle polarizer together pass " + NF::general(passedMiddle, 4) + "% of I₀ and the analyzer passes "
+        : std::string("The middle polarizer passes ") + NF::general(passedMiddle, 4) + "% of I₀ and the analyzer passes ";
+    rep.notices = {interpretation(middleClause + NF::general(passed, 4) + "% of that, or " + NF::general(ofOriginal, 4) + "% of the original beam. With crossed polarizers (θ = 90°) a middle polarizer at 45° still lets light through. At θB the reflected beam is purely s-polarized for an ideal dielectric."), guard(guardText)};
     rep.headline = std::string("I = ") + fx(out2) + " W/m²";
     if (analyzerEstimate.valid) rep.headline += std::string(" ± ") + num(analyzerEstimate.standardUncertainty);
-    rep.retained = retained({std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + std::string(" W/m² · θ = ") + NF::fixed(in.angleDeg, 2) + std::string("° · θ₂ = ") + NF::fixed(in.middleAngleDeg, 2) + "°"}, "RETAINED ANALYZER OUTPUT", a.resultValue);
-    rep.parameters = {{"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"θ", num(in.angleDeg) + " °"},
-                      {"θ₂", num(in.middleAngleDeg) + " °"},
+    std::string retainedInputs = std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + std::string(" W/m² · θ = ") + NF::fixed(in.angleDeg, 2) + std::string("° · θ₂ = ") + NF::fixed(in.middleAngleDeg, 2) + "°";
+    if (hasPlate) retainedInputs += std::string(" · ") + plateName + " θp = " + NF::fixed(in.plateAxisDeg, 2) + "°";
+    rep.retained = retained({retainedInputs}, "RETAINED ANALYZER OUTPUT", a.resultValue);
+    rep.parameters = {{"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"θ", num(in.angleDeg) + " °"}, {"θ₂", num(in.middleAngleDeg) + " °"}, {"n₁", num(in.n1)}, {"n₂", num(in.n2)},
                       {"Beam", in.unpolarized ? "Unpolarized" : "Polarized"}, {"mode", "malus"}};
+    if (hasPlate) {
+        rep.parameters.push_back({"Plate", in.wavePlate == 1 ? "Quarter-wave" : "Half-wave"});
+        rep.parameters.push_back({"θp", num(in.plateAxisDeg) + " °"});
+    }
 
     ChartData& c = out.chart;
     c.xLabel = "θ (degrees)"; c.yLabel = "I (W/m²)";
@@ -1692,7 +1746,9 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     c.curve.reserve(181);
     for (int k = 0; k <= 180; ++k) c.curve.push_back({k * 0.5, i1 * std::pow(std::cos((k * 0.5 - in.middleAngleDeg) * kDeg), 2)});
     c.marker = {{in.angleDeg, out2}};
-    c.legend = std::string("Three polarizers: I = I₁ cos²(θ − θ₂)   ● θ = ") + num(in.angleDeg) + "°";
+    c.legend = std::string(hasPlate ? "Plate + three polarizers: I = I₁ cos²(θ − θ₂)   ● θ = "
+                                      : "Three polarizers: I = I₁ cos²(θ − θ₂)   ● θ = ")
+               + num(in.angleDeg) + "°";
     return out;
 }
 

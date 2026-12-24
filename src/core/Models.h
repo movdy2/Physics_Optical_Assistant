@@ -73,10 +73,6 @@ struct KeyboardGroup {
     std::vector<std::string> keys;       // text inserted when pressed (e.g. "sin(")
 };
 
-} // namespace phy104
-
-namespace phy104 {
-
 /// A transparent medium (air, glass ...). n is the index at 589.3 nm; the Cauchy terms
 /// give n(λ) = A + B/λ² (λ in µm) for the prism's dispersion mode.
 struct OpticalMedium {

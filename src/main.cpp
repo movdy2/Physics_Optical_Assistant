@@ -200,6 +200,11 @@ QString recoveryAdvice() {
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
+    // Screenshot captures must be a pure function of the page: no page/theme fades and no
+    // moving diagrams while the helper drives the UI (see ThemeManager::animationsEnabled).
+    for (int i = 1; i < argc; ++i)
+        if (QString::fromLatin1(argv[i]) == QStringLiteral("--screenshots"))
+            qputenv("PHY104_NO_ANIMATIONS", "1");
     // The window deliberately carries no title of its own: MainWindow.ui declares an empty one, so
     // the session file path never reaches the title bar and the window manager shows Qt's display
     // name instead. Unset, that fell back to the executable's file name -- "PHY104OpticalAssistant".
@@ -257,6 +262,7 @@ int main(int argc, char* argv[]) {
         } else {
             window.showMaximized();
         }
+        window.animateStartup();
         const int code = app.exec();
         application.context().saveSession();                    // autosave on exit
         return code;

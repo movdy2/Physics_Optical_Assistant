@@ -1,6 +1,6 @@
 # Validation, tests, and clean changes
 
-This page is a contributor checklist for changes that cross physics, UI, persistence, or documentation boundaries. The project-wide expectations and platform-package details remain in [CONTRIBUTING.md](../../CONTRIBUTING.md) and [`packaging/README.md`](../../packaging/README.md).
+This page is a contributor checklist for changes that cross physics, UI, persistence, or documentation boundaries. The project-wide expectations and platform-package details remain in [Contributing guide](../Contributing.md) and [`packaging/README.md`](../../packaging/README.md).
 
 ## Two input gates, then model-domain checks
 
@@ -96,4 +96,4 @@ Also run `git diff --check`. If Qt, Node, Lua, or package tooling is missing, re
 - **Name persistent state intentionally.** Use `FieldIds` and stable `persistentStateKey`s rather than translated captions, widget order, or generated object names. Keep `tests/experiment_state_keys.txt` aligned with what each page actually writes.
 - **Document assumptions at the calculation.** State the sign convention, approximations, normalization, boundary behavior, and what the model omits beside the algorithm/report that uses them. A passing regression catches code drift; it does not establish scientific correctness.
 - **Add a focused regression.** Pin a representative numerical value and at least one invalid/boundary case. Test a smaller reusable helper in core when possible, then add an interaction regression for wiring that a unit test cannot see.
-- **Keep the patch scoped and reviewable.** Use the repository's strict warning build, preserve unrelated local edits, review screenshot differences rather than blindly updating baselines, and include the exact commands run and unavailable checks in the PR summary. See [CONTRIBUTING.md](../../CONTRIBUTING.md) for the complete checklist.
+- **Keep the patch scoped and reviewable.** Use the repository's strict warning build, preserve unrelated local edits, review screenshot differences rather than blindly updating baselines, and include the exact commands run and unavailable checks in the PR summary. See [Contributing guide](../Contributing.md) for the complete checklist.

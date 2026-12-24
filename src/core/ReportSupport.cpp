@@ -1,6 +1,10 @@
 #include "ReportSupport.h"
 
+#include "NumberFormat.h"
+
+#include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <utility>
 
 namespace phy104::ReportSupport {
@@ -17,6 +21,18 @@ std::string replaceAll(std::string text, const std::string& from, const std::str
 std::string lowercaseAscii(std::string text) {
     for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return text;
+}
+
+std::string num(double value) { return NumberFormat::general(value, 6); }
+std::string fx(double value) { return NumberFormat::fixed(value, 4); }
+
+bool anyUncertainty(std::initializer_list<double> values) {
+    return std::any_of(values.begin(), values.end(), [](double value) { return value > 0.0; });
+}
+
+void validateSigma(std::vector<FieldIssue>& issues, const char* field, double sigma, const char* label) {
+    if (!std::isfinite(sigma) || sigma < 0.0)
+        issues.push_back({field, std::string("Enter ") + label + " ≥ 0.", label});
 }
 
 Report pausedReport(const std::string& errorCode, std::vector<FieldIssue> issues,

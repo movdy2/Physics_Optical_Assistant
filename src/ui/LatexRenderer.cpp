@@ -471,8 +471,10 @@ QPixmap LatexRenderer::render(const QString& latex, const QFont& font, const QCo
 QString LatexRenderer::fromPlainMath(const QString& input) {
     if (input.contains('\\')) return input;                                          // already LaTeX
     QString s = input;
+    static const QRegularExpression greekSub(QString::fromUtf8("([θδλ])(c|p|B|min|max)\\b"));
+    s.replace(greekSub, "\\1_{\\2}");
     // fractions: "n₂ / n₁", "1/f", "λL / d" (operands are runs of letters, digits and subscripts)
-    static const QRegularExpression frac(QString::fromUtf8("([\\p{L}\\p{N}'₀-₉ₐₑᵢₒₓₙₘ]+)\\s*/\\s*([\\p{L}\\p{N}'₀-₉ₐₑᵢₒₓₙₘ]+)"));
+    static const QRegularExpression frac(QString::fromUtf8("([\\p{L}\\p{N}'_{}₀-₉ₐₑᵢₒₓₙₘ]+)\\s*/\\s*([\\p{L}\\p{N}'_{}₀-₉ₐₑᵢₒₓₙₘ]+)"));
     s.replace(frac, "\\frac{\\1}{\\2}");
     static const QRegularExpression root1(QString::fromUtf8("√\\(([^()]*)\\)")), root2(QString::fromUtf8("√([\\p{L}\\p{N}]+)"));
     s.replace(root1, "\\sqrt{\\1}");

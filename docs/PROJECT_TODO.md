@@ -1,4 +1,4 @@
-# PHY104 Optical Assistant — Project To-Do
+<img width="1920" height="1080" alt="Screenshot_20261223_171414" src="https://github.com/user-attachments/assets/db0af6ef-cad5-41c2-9382-9d6651c86dba" /># PHY104 Optical Assistant — Project To-Do
 
 A roadmap of **open work only**. Remove a checkbox when its work is complete; Git history and `LESSONS.md` preserve the record. Numbered sections are stable, so gaps indicate closed sections. This list is not priority-ranked.
 

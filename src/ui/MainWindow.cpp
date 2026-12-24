@@ -2,6 +2,7 @@
 #include "Accessibility.h"
 #include "AppContext.h"
 #include "Busy.h"
+#include "Components.h"
 #include "ExperimentBase.h"
 #include "ExportPage.h"
 #include "Icons.h"
@@ -53,6 +54,7 @@
 #include <QPropertyAnimation>
 #include <QShowEvent>
 #include <QPlainTextEdit>
+#include <QResizeEvent>
 #include <QSaveFile>
 #include <QTextEdit>
 #include <QSysInfo>
@@ -474,7 +476,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_diagnosticsButton->setAccessibleName("Save diagnostic report");
     m_diagnosticsButton->setToolTip("Save a privacy-conscious report to attach to a bug report.");
     m_diagnosticsButton->hide(); // Available from the Export page only.
-    m_settingsButton = new QToolButton(form.sidebarFooter);
+    m_settingsButton = new QToolButton(form.appSidebarFooter);
     m_settingsButton->setObjectName("settingsButton");
     m_settingsButton->setIcon(Icons::get("settings", ThemeManager::instance().theme().mutedText,
                                          ThemeManager::instance().theme().primaryText, 18));
@@ -649,6 +651,25 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     settingsMenu->addSeparator();
     // The manual page for the keyboard: every shortcut and what it does, generated from the same
     // registrations that install them. Ctrl+/ is the usual shortcut for a cheat sheet.
+    QAction* guideAction = settingsMenu->addAction(LanguageManager::instance().text("Student guide"));
+    guideAction->setObjectName(QStringLiteral("settingsStudentGuideAction"));
+    connect(guideAction, &QAction::triggered, this, [this] {
+        showHelpDialog(this, QStringLiteral("كيف استفاد من برنامج الفزياء"),
+            QStringLiteral(
+                "<div dir='rtl' align='right'>"
+                "<h3>كيف استفاد من برنامج الفزياء</h3>"
+                "<ol>"
+                "<li><b>ابدأ من مركز الدراسة (Study Hub):</b> اختر الفصل المرتبط بالدرس، واقرأ ملخص المفاهيم والقوانين الأساسية ومعاني الرموز والوحدات الدولية (SI) والثوابت الفيزيائية قبل تشغيل المحاكاة.</li>"
+                "<li><b>راجع المخططات البصرية (Optical Setups):</b> افتح تبويب الإعدادات البصرية لمعاينة مسار الأشعة وهندسة التجربة والمعادلات الحاكمة لكل جهاز بصري بصورة متجهية واضحة.</li>"
+                "<li><b>افتح التجربة التفاعلية وسجّل حالة الأساس:</b> انتقل إلى التجربة المقابلة من الشريط الجانبي، ولاحظ القيم الافتراضية والنتيجة المسجّلة في لوحة النتائج (مثل مقارنة زاوية السقوط بزاوية الانكسار المقاستين من العمود المقام).</li>"
+                "<li><b>توقّع أولًا ثم غيّر متغيرًا واحدًا في كل مرة:</b> ضع فرضيتك الفيزيائية قبل تحريك المنزلق أو تعديل الحقل الرقمي — كزيادة زاوية السقوط تدريجيًا لملاحظة الزاوية الحرجة والانعكاس الكلي الداخلي عند الانتقال من وسط أعلى معامل انكسار إلى وسط أقل.</li>"
+                "<li><b>استكشف مصادر الضوء والطيف المرئي:</b> جرّب مبدّل «مصدر الضوء» للمقارنة بين المصادر أحادية اللون (الأحمر 650 nm، الأخضر 532 nm، البنفسجي 405 nm) والضوء الأبيض متعدد الأطوال الموجية لمشاهدة التشتت اللوني في المنشور وأهداب التداخل الملونة في حلقات نيوتن ومحزوز الحيود والأغشية الرقيقة.</li>"
+                "<li><b>اختبر أثر اللايقين التجريبي (1σ):</b> افتح قسم «اللايقين في القياس» وأدخل خطأ أداة القياس لترى كيف ينتشر الخطأ حسابيًا وبيانيًا عبر أشرطة الخطأ في المنحنى والنتيجة النهائية.</li>"
+                "<li><b>حلّ المسائل وتحقّق من الوحدات:</b> استخدم «محلّل القوانين» (62 قانونًا) و«مختبر المعادلات» للتعويض بالقيم وتحويل الوحدات تلقائيًا ومطابقة حلك اليدوي مع نتيجة المحاكاة.</li>"
+                "<li><b>دوّن استنتاجاتك وصدّر تقريرك:</b> أرسل القياسات المهمة مباشرة إلى «الملاحظات» المدعومة بمعاينة LaTeX، ثم احفظ الجلسة أو صدّر البيانات والتقرير بصيغة PDF أو Excel أو CSV لمراجعتها ومناقشتها مع مدرّس المقرر.</li>"
+                "</ol>"
+                "</div>"));
+    });
     QAction* shortcutsAction = settingsMenu->addAction(LanguageManager::instance().text("Keyboard shortcuts"));
     shortcutsAction->setObjectName(QStringLiteral("settingsShortcutsAction"));
     shortcutsAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Slash));
@@ -690,6 +711,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
             const QSignalBlocker blocker(soundMuteAction);
             soundMuteAction->setChecked(m_soundManager && m_soundManager->isMuted());
         }
+        guideAction->setText(LanguageManager::instance().text("Student guide"));
         shortcutsAction->setText(LanguageManager::instance().text("Keyboard shortcuts"));
         backupAction->setText(LanguageManager::instance().text("Back up user data…"));
         m_settingsButton->setText(LanguageManager::instance().text("Settings"));
@@ -1074,8 +1096,8 @@ bool MainWindow::writeDiagnosticReport(const QString& path) const {
 
 void MainWindow::saveDiagnosticReport() {
     const QString base = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const QString path = QFileDialog::getSaveFileName(this, "Save diagnostic report",
-        QDir(base).filePath("PHY104-diagnostic.txt"), "Text files (*.txt)");
+    const QString path = QFileDialog::getSaveFileName(this, LanguageManager::instance().text("Save diagnostic report"),
+        QDir(base).filePath("PHY104-diagnostic.txt"), LanguageManager::instance().text("Text files (*.txt)"));
     if (path.isEmpty()) return;
     // Collecting the report touches the stores and the whole window state; on a large session that is
     // long enough for the window to look frozen, so it says what it is doing.
@@ -1158,6 +1180,7 @@ void MainWindow::refreshActivityLog() {
 }
 
 void MainWindow::refreshStatus() {
+    if (!m_stack || !m_statusLeft || !m_statusMid || !m_statusRight) return;
     BasePage::StatusInfo info;
     if (auto* page = qobject_cast<BasePage*>(m_stack->currentWidget())) info = page->statusInfo();
     if (!m_statusLeft || !m_statusMid || !m_statusRight) return;
@@ -1166,12 +1189,19 @@ void MainWindow::refreshStatus() {
                                     ThemeManager::space(UiSpace::Standard), 0);
     if (!m_transient.isEmpty() && m_transientIsUserText) {
         LanguageManager::setUserContent(m_statusLeft);               // a path or file name: shown as it is
-        m_statusLeft->setText(m_transient);
+        m_statusLeftFull = m_transient;
     } else {
-        LanguageManager::instance().setTranslatedText(m_statusLeft, m_transient.isEmpty() ? info.left : m_transient);
+        const QString source = m_transient.isEmpty() ? info.left : m_transient;
+        LanguageManager::instance().setTranslatedText(m_statusLeft, source);
+        m_statusLeftFull = LanguageManager::instance().text(source);
     }
-    m_statusMid->setText(LanguageManager::instance().text(info.mid));
-    m_statusRight->setText(LanguageManager::instance().text(info.right));
+    m_statusMidFull = LanguageManager::instance().text(info.mid);
+    m_statusRightFull = LanguageManager::instance().text(info.right);
+    // Full text now; the elision below is queued so it measures the settled layout widths,
+    // never the transient ones of the moment a refresh happens to fire.
+    m_statusLeft->setText(m_statusLeftFull);
+    m_statusMid->setText(m_statusMidFull);
+    m_statusRight->setText(m_statusRightFull);
     for (QLabel* label : {m_statusLeft, m_statusMid, m_statusRight}) {
         label->setProperty("error", info.error);
         label->style()->unpolish(label);
@@ -1320,12 +1350,97 @@ void MainWindow::setCurrentPage(int index) {
         if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(index))) {
             if (!page->stateRestored()) page->restoreState(preferences());
         }
+        animateScreenTransition();
     }
     if (animate) {
         m_pageTransitionAnimation->setStartValue(0.0);
         m_pageTransitionAnimation->setEndValue(1.0);
         m_pageTransitionAnimation->start();
     }
+}
+
+namespace {
+
+/// Full-window cover for screen transitions: paints one flat background colour and nothing
+/// else, so fading it out reveals the new screen without touching any content widget.
+class FadeOverlay final : public QWidget {
+public:
+    explicit FadeOverlay(QWidget* parent) : QWidget(parent) {
+        setObjectName(QStringLiteral("screenTransitionOverlay"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);   // input keeps working while it dissolves
+        setAttribute(Qt::WA_NoSystemBackground);
+        setFocusPolicy(Qt::NoFocus);
+    }
+    QColor color;
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.fillRect(rect(), color);
+    }
+};
+
+} // namespace
+
+void MainWindow::animateStartup() {
+    if (!ThemeManager::animationsEnabled()) {
+        setWindowOpacity(1.0);
+        return;
+    }
+    setWindowOpacity(0.0);
+    auto* animation = new QPropertyAnimation(this, QByteArrayLiteral("windowOpacity"), this);
+    animation->setDuration(450);
+    animation->setStartValue(0.0);
+    animation->setEndValue(1.0);
+    animation->setEasingCurve(QEasingCurve::OutCubic);
+    connect(animation, &QPropertyAnimation::finished, animation, &QObject::deleteLater);
+    animation->start();
+}
+
+void MainWindow::animateScreenTransition() {
+    if (!ThemeManager::animationsEnabled() || !isVisible() || width() <= 0 || height() <= 0) return;
+    finishScreenTransition();   // a rapid second switch starts from the settled screen, never mid-fade
+    auto* overlay = new FadeOverlay(this);
+    overlay->color = ThemeManager::instance().theme().bgPage;
+    overlay->setGeometry(QRect(QPoint(0, 0), size()));
+    m_transitionOverlay = overlay;
+    overlay->show();
+    overlay->raise();
+    m_transitionEffect = new QGraphicsOpacityEffect(overlay);
+    m_transitionEffect->setOpacity(1.0);
+    overlay->setGraphicsEffect(m_transitionEffect);
+
+    m_transitionFade = new QPropertyAnimation(m_transitionEffect, QByteArrayLiteral("opacity"), this);
+    m_transitionFade->setDuration(260);
+    m_transitionFade->setStartValue(1.0);
+    m_transitionFade->setEndValue(0.0);
+    m_transitionFade->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_transitionFade, &QPropertyAnimation::finished, this, [this] { finishScreenTransition(); });
+    m_transitionFade->start();
+}
+
+void MainWindow::finishScreenTransition() {
+    if (m_transitionFade) {
+        disconnect(m_transitionFade, nullptr, this, nullptr);
+        m_transitionFade->stop();
+        m_transitionFade->deleteLater();
+        m_transitionFade = nullptr;
+    }
+    if (m_transitionOverlay) {
+        // The effect is parented to the cover: setGraphicsEffect(nullptr) already deletes
+        // it, so the cached pointer is dropped without a second delete (which double-frees).
+        m_transitionOverlay->setGraphicsEffect(nullptr);
+        delete m_transitionOverlay;
+        m_transitionOverlay = nullptr;
+    }
+    m_transitionEffect = nullptr;
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (m_transitionOverlay)
+        m_transitionOverlay->setGeometry(QRect(QPoint(0, 0), size()));
+    // Re-elide the status segments once the new layout has settled.
+    QMetaObject::invokeMethod(this, "applyStatusElision", Qt::QueuedConnection);
 }
 
 void MainWindow::refreshIcons() {

@@ -49,6 +49,7 @@ Lenses & Mirrors	stateVersion	int
 Prisms	apex	double
 Prisms	control/check/Show bend angles	bool
 Prisms	control/check/Show normals	bool
+Prisms	control/combo/Light source	int
 Prisms	control/combo/Prism material	int
 Prisms	control/combo/Surrounding medium	int
 Prisms	control/mode/Mode	int
@@ -115,6 +116,7 @@ Diffraction Grating	M	double
 Diffraction Grating	N	double
 Diffraction Grating	control/check/Second wavelength	bool
 Diffraction Grating	control/combo/Incidence	int
+Diffraction Grating	control/combo/Light source	int
 Diffraction Grating	control/mode/Mode	int
 Diffraction Grating	lambda	double
 Diffraction Grating	lambda2Grating	double
@@ -126,6 +128,7 @@ Diffraction Grating	sigmaResLambda	double
 Diffraction Grating	sigmaResN	double
 Diffraction Grating	stateVersion	int
 # owned by ThinFilmPage
+Thin-Film Interference	control/combo/Light source	int
 Thin-Film Interference	control/mode/Mode	int
 Thin-Film Interference	lambda	double
 Thin-Film Interference	n	double
@@ -165,6 +168,7 @@ Michelson Interferometry	stateVersion	int
 # owned by NewtonRingsPage
 Newton's Rings	R	double
 Newton's Rings	control/combo/Film medium	int
+Newton's Rings	control/combo/Light source	int
 Newton's Rings	control/combo/Viewing mode	int
 Newton's Rings	control/mode/Mode	int
 Newton's Rings	lambda	double

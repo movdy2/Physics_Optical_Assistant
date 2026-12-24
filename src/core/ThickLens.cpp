@@ -1,13 +1,12 @@
 #include "ThickLens.h"
 
+#include "PhysicsCalculator.h"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
 namespace phy104::ThickLens {
-namespace {
-
-} // namespace
 
 std::string elementName(double r1, double r2, double power) {
     const bool flat1 = std::fabs(r1) > kFlatRadiusThresholdCm, flat2 = std::fabs(r2) > kFlatRadiusThresholdCm;
@@ -116,11 +115,8 @@ Result analyse(const ThickLensInput& in) {
 }
 
 double cauchyIndex(double a, double b, double wavelengthNm) {
-    // B/λ² has a pole at λ = 0, and a non-finite input would give a non-finite index.
-    if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(wavelengthNm) || wavelengthNm <= 0.0)
-        return std::numeric_limits<double>::quiet_NaN();
-    const double um = wavelengthNm / 1000.0;
-    return a + b / (um * um);
+    // One Cauchy law, not two: PhysicsCalculator::cauchyIndex carries the same guards.
+    return PhysicsCalculator::cauchyIndex(a, b, wavelengthNm);
 }
 
 double thinLensImage(double objectDistance, double focalLength) {

@@ -20,7 +20,7 @@ struct Theme {
     QColor surface, surfaceHover, headerButtonBorder;
     QColor placeholder, okDot, badDot;
 
-    // text: Solarized's displayed `text` is adjusted for contrast; stored palette rows are unchanged.
+    // text
     QColor text, muted, dim;
     /// `muted` adjusted until it is readable as small text on `canvas`, which is where charts and
     /// diagrams draw their labels. Equal to `muted` for fifteen of the sixteen database palettes;
@@ -49,12 +49,11 @@ struct Theme {
     // older names still used by the SVG diagrams, LaTeX, Plots and OpticsCanvases
     QColor yellow, green, red, orange, blue, aqua, amber, sage;
     /// `amber` and `sage` adjusted until a 1 px stroke of them clears 3:1 against `canvas` (the non-text
-    /// floor). Catppuccin Latte's amber reaches only 2.15:1 and Solarized light's two reach 2.6:1, so
+    /// floor). Catppuccin Latte's amber reaches only 2.15:1 and Nour El Ain Light's amber 2.64:1, so
     /// diagram lines there were faint. Equal to the stored colour wherever it already passes.
     QColor canvasAmber, canvasSage;
     /// `dim` adjusted until it clears 3:1 against the page `bg`, the floor for text that conveys state
-    /// (disabled controls). Solarized light is 2.93:1 there; every other palette already passes and is
-    /// left exactly as stored.
+    /// (disabled controls). Equal to `dim` wherever it already passes.
     QColor pageDim;
 
     /// Accent colours that the interface paints as *small text*: values on cards, hover labels,
@@ -79,7 +78,7 @@ struct Theme {
     /// dark ink on a bright accent, so each foreground is derived against its actual fill.
     QColor primaryOnAccent, primaryOnAccentHover, primaryOnAccentPressed;
     /// The status dots and bullets, painted as glyphs, so they take the 4.5:1 text floor. Nord dark's
-    /// red reached 2.46:1 and Solarized light's green 2.97:1 against a card.
+    /// red reached 2.46:1 against a card.
     QColor okDotText, badDotText;
     /// The placeholder of an empty field is text too (Qt paints it through QPalette::PlaceholderText
     /// and the stylesheet names it), so it is lifted to 4.5:1 on an input, a card and the page.
@@ -88,8 +87,7 @@ struct Theme {
     /// Chart series strokes (`lime`, `blue`) lifted to the 3:1 non-text floor against `canvas`, which
     /// is where the plots draw them; `canvasAmber`/`canvasSage` below do the same for diagrams.
     QColor canvasLime, canvasBlue;
-    /// `grid` lifted until a chart grid line reaches 1.25:1 against `canvas`. Solarized light stores
-    /// #eee8d5 on #fdf6e3, which is 1.0:1 — its grid was invisible.
+    /// `grid` lifted until a chart grid line reaches 1.25:1 against `canvas`.
     QColor canvasGrid;
     /// Diagram inks for the SVG templates. Each clears 3:1 against `card`, where the diagrams sit:
     /// six palettes drew at least one stroke under it (Catppuccin Latte's red/yellow/orange at 2.5:1,
@@ -108,8 +106,8 @@ struct Theme {
     static Theme draculaLight();
     static Theme tokyoNightDark();
     static Theme tokyoNightLight();
-    static Theme solarizedDark();
-    static Theme solarizedLight();
+    static Theme nourElAinLight();
+    static Theme nourElAinDarkOcean();
 
     /// The palette with this id, adjusted for contrast exactly as the UI receives it. Includes the
     /// code-defined Nou Elan variants and legacy Nord palettes; an unknown id falls back to Gruvbox dark.
@@ -149,6 +147,11 @@ public:
     static QList<ThemeDefinition> availableThemes();
     /// Validate the full database catalog (including legacy Nord colors) and hidden Nou Elan palettes.
     static bool validateThemeData(QString* error = nullptr);
+    /// True after an Equation Lab easter-egg alias has been entered; the unlock persists in preferences.
+    static bool isNourElAinUnlocked();
+    /// Reveal the two Nour El Ain variants without changing the active palette. Returns true only on
+    /// the transition from locked to unlocked, when the Appearance menu needs to add the new actions.
+    bool revealNourElAin();
     static ThemeManager& instance();
 
     /// True after a Nou Elan Equation Lab alias has been entered; the unlock persists in preferences.

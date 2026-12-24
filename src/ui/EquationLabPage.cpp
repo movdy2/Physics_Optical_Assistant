@@ -49,14 +49,20 @@ std::pair<QString, QString> defaultsFor(const std::string& id) {
     if (id == "lambda" || id == "lambda_0") return {"600", "nm"};
     if (id == "m") return {"4", ""};
     if (id == "R") return {"1", "m"};
-    if (id == "r_m" || id == "r") return {"", "mm"};
+    if (id == "r_m" || id == "r" || id == "Delta_y") return {"", "mm"};
     return {"1", ""};
 }
 
-/// 4 decimals like the LCD of the design ("1.5492"); very small or large values use scientific notation.
-QString shownNumber(double v) {
+/// 4 decimals like the LCD of the design ("1.5492"); very small or large values use LaTeX scientific notation.
+QString shownLatexNumber(double v) {
     if (v == 0.0 || (std::fabs(v) >= 1e-3 && std::fabs(v) < 1e6)) return QString::number(v, 'f', 4);
     return QString::fromStdString(LatexFormatter::number(v));
+}
+
+/// Plain-text companion for table cells and accessible result text (avoids raw "\times10^{...}").
+QString shownPlainNumber(double v) {
+    if (v == 0.0 || (std::fabs(v) >= 1e-3 && std::fabs(v) < 1e6)) return QString::number(v, 'f', 4);
+    return QString::fromStdString(NumberFormat::general(v, 6));
 }
 
 std::string numberText(double v) {
@@ -102,7 +108,8 @@ void setTranslatedPanelMeta(Panel* panel, const QString& source) {
 
 } // namespace
 
-EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages, QWidget* parent)
+EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
+                                 std::vector<Chapter> chapters, std::vector<Formula> formulas, QWidget* parent)
     : BasePage("Equation Lab", "LATEX WORKSPACE / Edit, preview & evaluate an optics equation", ctx, parent) {
     useSaveExportHeader();
     auto* equationLabFormHost = new QWidget(this);
@@ -200,7 +207,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     m_rendered->setPointSize(30);
     renderForm.renderedEquationLayout->addWidget(m_rendered);
     m_substitution = new LatexWidget;
-    m_substitution->setObjectName("equationSubstitution");
+    m_substitution->setObjectName("eqSubstitution");
     m_substitution->setPointSize(16);
     renderForm.substitutionLayout->addWidget(m_substitution);
     m_result = new LatexWidget;
@@ -291,6 +298,22 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     m_position->setAccessibleName(m_position->text());
     refreshSourceDecorations();
     evaluate();
+}
+
+void EquationLabPage::insertFormulaLine(const QString& latex) {
+    if (m_source->toPlainText().trimmed().isEmpty()) {
+        m_source->setPlainText(latex);
+        QTextCursor cursor = m_source->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        m_source->setTextCursor(cursor);
+    } else {
+        QTextCursor cursor = m_source->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        cursor.insertBlock();
+        cursor.insertText(latex);
+        m_source->setTextCursor(cursor);
+    }
+    m_source->setFocus(Qt::OtherFocusReason);
 }
 
 QString EquationLabPage::resultText() const { return m_resultText; }

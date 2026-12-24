@@ -24,7 +24,7 @@ Use this guide to find the implementation, understand where a change belongs, an
 - [Physics theory guide](../physics-guide/README.md) — 11 theory-focused articles covering the app's 12 experiment pages, including both polarization pages.
 - [English experiment guides](../en/index.md) and [Arabic experiment guides](../ar/index.md) — student-facing explanations, separate from this source guide.
 - [Publishing the guides](../PUBLISHING.md) — GitHub Pages configuration and local preview.
-- [Contribution guide](../../CONTRIBUTING.md) — project-wide review and pull-request expectations.
+- [Contribution guide](../Contributing.md) — project-wide review and pull-request expectations.
 
 ## Reading source references
 

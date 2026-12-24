@@ -36,7 +36,7 @@ Linux, so a release build produces the package with CPack itself:
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPHY104_BUILD_TESTS=OFF
 cmake --build build --parallel
 cpack --config build/CPackConfig.cmake -G DEB -B build/cpack
-sudo apt-get install ./build/cpack/phy104-optical-assistant_5.0.0-1_amd64.deb
+sudo apt-get install ./build/cpack/phy104-optical-assistant_6.0.0-1_amd64.deb
 ```
 
 The package uses the distribution's Qt 6, the way the Arch recipe uses `qt6-base`, rather than
@@ -66,9 +66,9 @@ Those four paths are the whole package - CPack's DEB generator adds no `/usr/sha
 page - and the project's GPL-3.0-only licence is the repository's `LICENSE`.
 
 The version is the project version - the `version` row of `data/content.sqlite3` - with Debian
-revision `-1`, so a release ships as `5.0.0-1`. A build that is not a tag appends a pre-release
-stamp to the upstream part (`-DPHY104_DEB_VERSION_STAMP="~dev.<sha7>"`), giving `5.0.0~dev.<sha7>-1`,
-which sorts before `5.0.0-1`. The `dev-<sha7>` string the AppImage and Windows file names carry
+revision `-1`, so a release ships as `6.0.0-1`. A build that is not a tag appends a pre-release
+stamp to the upstream part (`-DPHY104_DEB_VERSION_STAMP="~dev.<sha7>"`), giving `6.0.0~dev.<sha7>-1`,
+which sorts before `6.0.0-1`. The `dev-<sha7>` string the AppImage and Windows file names carry
 cannot be a Debian upstream version, which must start with a digit.
 
 ## Flatpak
