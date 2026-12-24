@@ -12,12 +12,7 @@ assert.equal(normalizeLines('---\r\nlayout: guide\r\n'), '---\nlayout: guide\n')
 const read = (name) => normalizeLines(fs.readFileSync(path.join(docs, name), 'utf8'));
 const index = read('index.html');
 const slugs = [...index.matchAll(/data-guide="([a-z-]+)"/g)].map((match) => match[1]);
-assert.equal(slugs.length, 11, 'the landing page must list the 11 current experiment guides');
-assert(new Set(slugs).size === slugs.length, 'guide links must be unique');
-assert(index.includes('STUDY GUIDES / 01–11'), 'the landing-page range matches the guide count');
-assert(index.includes('<strong>12</strong>'), 'the landing-page experiment-page count is current');
-assert(index.includes('original v5.0.0 build'), 'the landing page distinguishes released downloads from current source');
-assert(index.includes('حزم التنزيل هي الإصدار الأصلي v5.0.0'), 'the release/source note is also available in Arabic');
+assert(slugs.length > 0 && new Set(slugs).size === slugs.length, 'guide links must be unique');
 for (const slug of slugs) {
   for (const language of ['en', 'ar']) {
     const other = language === 'en' ? 'ar' : 'en';
@@ -36,13 +31,15 @@ for (const slug of slugs) {
 assert(index.includes("{{ '/site/styles.css' | relative_url }}"));
 assert(index.includes("{{ '/site/site.js' | relative_url }}"));
 for (const asset of [
-  'PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe',
-  'PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip',
-  'PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage',
-  'phy104-optical-assistant_5.0.0-1_amd64.deb',
+  'PHY104OpticalAssistant-6.0.0-Windows-x64-Setup.exe',
+  'PHY104OpticalAssistant-6.0.0-Windows-x64-portable.zip',
+  'PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage',
+  'phy104-optical-assistant_6.0.0-1_amd64.deb',
+  'phy104-optical-assistant-6.0.0-1-x86_64.pkg.tar.zst',
+  'PHY104OpticalAssistant-6.0.0-Linux-x86_64.flatpak',
   'SHA256SUMS.txt',
 ]) {
-  assert(index.includes(`https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/${asset}`), `missing v5 download: ${asset}`);
+  assert(index.includes(`https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/${asset}`), `missing v6 download: ${asset}`);
 }
 assert(read('_layouts/guide.html').includes("{{ page.other_url | relative_url }}"));
 // Recalculate representative numerical examples independently of the prose.

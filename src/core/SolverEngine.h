@@ -23,7 +23,7 @@ struct SolveResult {
     std::string hint;                  // formula-specific explanation, e.g. total internal reflection
 };
 
-/// One sample of the formula's two sides, evaluated with all quantities in SI internally.
+/// One sample of an equation's two sides, evaluated with quantities in SI internally.
 /// An undefined side (for example sqrt of a negative value) is represented by NaN.
 struct EquationPlotSample {
     double x = 0.0;                    // in the selected display unit of the unknown
@@ -55,9 +55,9 @@ public:
     SolveResult solve(const Formula& formula, const std::map<std::string, std::string>& inputs,
                       const std::map<std::string, std::string>& selectedUnits = {}) const;
 
-    /// Evaluates the two equation sides at each requested value of the single blank field.
-    /// `xValues` and the returned x coordinates use the unknown's selected display unit; known
-    /// values and equation evaluation follow the same SI conversion rules as solve().
+    /// Evaluates both equation sides at every requested value of the single blank field.
+    /// The x coordinates use the selected display unit; plotted equation values are in SI.
+    /// Undefined points are retained as NaN gaps so the rest of the curve remains usable.
     EquationPlotData sampleEquation(const Formula& formula,
                                     const std::map<std::string, std::string>& inputs,
                                     const std::map<std::string, std::string>& selectedUnits,
@@ -66,6 +66,17 @@ public:
     /// Returns whether a non-empty field expression can be evaluated to a finite value.
     /// Uses the same constants, symbol aliases, and degree-mark handling as solve().
     bool isValidInputValue(const std::string& text, const std::string& unit = {}) const;
+
+    /// Evaluates both sides of the formula at a swept unknown value, for charting: every other
+    /// variable comes from `inputs` converted exactly as in solve(), and `unknownId` is set to
+    /// `value` in its display unit (the selected unit when given, else the declared one; degrees
+    /// for angle variables). Both sides are returned in SI. Returns false when a known input is
+    /// missing or invalid, a unit is not selectable, or either side is not finite there.
+    bool evaluateSides(const Formula& formula,
+                       const std::map<std::string, std::string>& inputs,
+                       const std::map<std::string, std::string>& selectedUnits,
+                       const std::string& unknownId, double value,
+                       double& lhs, double& rhs) const;
 
     /// Number formatting used everywhere (6 significant digits).
     static std::string formatNumber(double value);

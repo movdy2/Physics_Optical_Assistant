@@ -122,13 +122,11 @@ FilmColour thinFilmColour(double thicknessNm, double n);
 FilmColour thinFilmColour(double thicknessNm, double n, double n2, double thetaDeg = 0.0);
 /// `orderList` is the second tab: every propagating order with its angle instead of the intensity fan.
 /// `lambda2Nm` is the second wavelength for spectral separation (item 12); when > 0, both λ₁ and λ₂ are shown.
-/// `resolutionMode` marks the Rayleigh-resolution tab so its diagram can expose the selected m·M pair.
 struct GratingInput   { double linesPerCm = 5000, lambdaNm = 600, lambda2Nm = 0.0, order = 1, slits = 20, incidenceDeg = 0;
                         /// Independent 1σ measurement uncertainties; 0 means "exact". The propagated
                         /// uncertainty on the selected order angle is reported when any of them is non-zero.
                         double sigmaLinesPerCm = 0.0, sigmaLambdaNm = 0.0, sigmaIncidenceDeg = 0.0;
-                        bool orderList = false;
-                        bool resolutionMode = false; };
+                        bool orderList = false; };
 /// `geometry` is the second tab: where the minima land on the screen instead of the intensity envelope.
 /// `envelope` is the third tab: this slit multiplied by a double-slit pattern (finite slit separation).
 /// `exactGeometry` selects exact w = 2L·tan(asin(λ/a)) vs small-angle w ≈ 2L·λ/a (item 13).
@@ -147,25 +145,26 @@ struct GratingResolutionInput { double linesPerCm = 5000, lambdaNm = 600, order 
                                 /// student can enter, and the derivative in M is large (δλ ∝ 1/M), so a σ(M) of
                                 /// half a line would claim a precision the count does not have. They are exact.
                                 double sigmaLinesPerCm = 0.0, sigmaLambdaNm = 0.0; };
-/// `brewster` selects the dedicated Brewster page: an interface at the selected θᵢ, with Fresnel
-/// reflectances and θB as the zero-Rp reference.
-/// The Malus page models three polarizers: P1 (axis 0°), a middle polarizer P2 at `middleAngleDeg` (θ₂)
-/// to P1, and the analyzer at `angleDeg` (θ) to P1, so I = I₀·cos²θ₂·cos²(θ − θ₂). θ₂ = 0 keeps P2
-/// aligned with P1 and reproduces the two-polarizer result; θ = 90° with θ₂ = 45° demonstrates the
-/// crossed-polarizer case (light passes where two crossed polarizers alone would block it).
-struct PolarizationInput {
-    /// Malus-page inputs; `n1` / `n2` below belong only to the Brewster branch.
-    double incidentIntensity = 100, angleDeg = 60, middleAngleDeg = 0.0;
-    double n1 = 1.0, n2 = 1.5;
-    /// The independently selected incidence angle on the Brewster page; the ray can be dragged in
-    /// the diagram while θB remains the material-pair reference.
-    double incidenceAngleDeg = 56.309932474020215;
-    /// Independent 1σ measurement uncertainties; 0 means "exact". σ(θ) propagates to the Malus
-    /// analyzer output, while σ(n₁)/σ(n₂) propagate to the Brewster angle.
-    double sigmaAngleDeg = 0.0, sigmaN1 = 0.0, sigmaN2 = 0.0;
-    bool unpolarized = true;   // Malus branch only
-    bool brewster = false;     // selects Fresnel/Brewster instead of Malus
-};
+/// `brewster` is the second tab: an interface at the selected θᵢ, with Fresnel reflectances and θB as the zero-Rp reference.
+/// The Malus tab is three polarizers: P1 (axis 0°), a middle polarizer P2 at `middleAngleDeg` (θ₂) to P1,
+/// and the analyzer at `angleDeg` (θ) to P1, so I = I₀·cos²θ₂·cos²(θ − θ₂). θ₂ = 0 keeps P2 aligned with
+/// P1 and reproduces the two-polarizer result; θ = 90° with θ₂ = 45° is the classic crossed-polarizer
+/// demonstration (light passes where two crossed polarizers alone would block it).
+/// A wave plate may sit between P1 and the middle polarizer (`wavePlate`: 0 none, 1 quarter-wave,
+/// 2 half-wave; `plateAxisDeg` θp is its fast-axis angle from P1's axis). The plate is lossless: it
+/// transforms P1's linear output by Jones calculus and the middle polarizer then projects that
+/// state, so I₁ = |proj_{θ₂} E_plate|² and the analyzer still applies Malus' law from θ₂.
+struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, middleAngleDeg = 0.0, n1 = 1.0, n2 = 1.5;
+                          /// The independently selected incidence angle on the Brewster tab; the ray can
+                          /// be dragged in the diagram while θB remains the material-pair reference.
+                          double incidenceAngleDeg = 56.309932474020215;
+                          /// Independent 1σ measurement uncertainties; 0 means "exact". σ(θ) propagates
+                          /// to the analyzer output on the Malus tab, and σ(n₁)/σ(n₂) to the Brewster
+                          /// angle; each tab reports the one its own number depends on.
+                          double sigmaAngleDeg = 0.0, sigmaN1 = 0.0, sigmaN2 = 0.0;
+                          bool unpolarized = true; bool brewster = false;
+                          /// Wave plate on the Malus tab; see the struct comment above.
+                          int wavePlate = 0; double plateAxisDeg = 0.0; };
 
 namespace WaveExperiments {
 

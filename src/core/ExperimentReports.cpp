@@ -19,8 +19,8 @@ namespace {
 
 constexpr double kDeg = std::numbers::pi / 180.0;
 
-std::string num(double v) { return NF::general(v, 6); }
-std::string fx(double v) { return NF::fixed(v, 4); }
+using ReportSupport::fx;
+using ReportSupport::num;
 
 std::string measured(double value, double sigma, const std::string& unit = {}) {
     std::string text = num(value);
@@ -29,14 +29,8 @@ std::string measured(double value, double sigma, const std::string& unit = {}) {
     return text;
 }
 
-void validateSigma(std::vector<FieldIssue>& issues, const char* field, double sigma, const char* label) {
-    if (!std::isfinite(sigma) || sigma < 0.0)
-        issues.push_back({field, std::string("Enter ") + label + " ≥ 0.", label});
-}
-
-bool anyUncertainty(std::initializer_list<double> values) {
-    return std::any_of(values.begin(), values.end(), [](double value) { return value > 0.0; });
-}
+using ReportSupport::anyUncertainty;
+using ReportSupport::validateSigma;
 
 /// The imaging model, dᵢ = 1/(1/f − 1/dₒ), is the one that made the case for a domain check: far from
 /// the focus dᵢ is almost independent of f, so a first-order σ there is not a small correction but a
@@ -702,7 +696,7 @@ Report prism(const PrismInput& in, const ReportContext& ctx) {
 
     if (dmin) {
         const auto nBack = PC::indexFromMinimumDeviation(*dmin, in.apex);
-        rep.footnote = std::string("n = sin[(A) = ") + fx(nBack.value_or(n)) + std::string("°)");
+        rep.footnote = std::string("n = sin[(A + δm)/2] / sin(A/2) = ") + fx(nBack.value_or(n));
     }
     rep.headline = std::string(symmetric ? "δmin" : "δ") + std::string(" = ") + fx(p.deviation) + "°";
     if (uncertain && deviationEstimate.valid) rep.headline += std::string(" ± ") + num(deviationEstimate.standardUncertainty) + "°";
@@ -1088,7 +1082,13 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
             else if (i.field == FieldIds::intensityRatio) lines.push_back(std::string("I₂/I₁ = ") + num(in.intensityRatio));
             else lines.push_back(std::string("m = ") + std::to_string(in.order));
         }
-        const std::string cond = issues.front().message.substr(6, issues.front().message.size() - 7);     // remove "Enter " and the final period
+        // Remove the "Enter " prefix and the final period — but only from a message that actually
+        // has them; slicing blindly would throw (or mangle the text) if one ever stopped matching.
+        const std::string& firstMessage = issues.front().message;
+        const std::string cond = firstMessage.size() > 7 && firstMessage.rfind("Enter ", 0) == 0 &&
+                                         firstMessage.back() == '.'
+                                     ? firstMessage.substr(6, firstMessage.size() - 7)
+                                     : firstMessage;
         const std::string action = issues.front().field == FieldIds::slitSeparation ? "d > 0"
             : issues.front().field == FieldIds::order ? "|mλ/d| < 1 (a propagating order)" : cond;
         lines.push_back(std::string("ACTION: ENTER ") + action);

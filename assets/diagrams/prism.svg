@@ -16,14 +16,14 @@
 <path d="M 526.36 194.97 A 52.00 52.00 0 0 1 531.00 236.35" fill="none" stroke="@green@" stroke-width="2.50" stroke-linecap="round"/>
 <path d="M 375.01 123.31 A 50.00 50.00 0 0 0 424.99 123.31" fill="none" stroke="@orange@" stroke-width="2.50" stroke-linecap="round"/>
 <path d="M 450.34 174.65 A 58.00 58.00 0 0 1 451.24 211.65" fill="none" stroke="@orange@" stroke-width="2.50" stroke-linecap="round"/>
-<text x="231.80" y="222.03" font-family="DejaVu Serif, Times New Roman, serif" font-size="22" fill="@red@" text-anchor="end" font-style="italic">θ<tspan dy="6.2" font-size="15.0">1</tspan></text>
-<text x="566.82" y="213.84" font-family="DejaVu Serif, Times New Roman, serif" font-size="22" fill="@green@" text-anchor="start" font-style="italic">θ<tspan dy="6.2" font-size="15.0">2</tspan></text>
-<text x="392.00" y="166.00" font-family="DejaVu Serif, Times New Roman, serif" font-size="24" fill="@orange@" text-anchor="start" font-style="italic">A</text>
-<text x="479.81" y="200.39" font-family="DejaVu Serif, Times New Roman, serif" font-size="24" fill="@orange@" text-anchor="start" font-style="italic">δ</text>
-<text x="161.75" y="269.14" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="18" fill="@red@" text-anchor="start">Incident ray</text>
-<text x="668.37" y="304.14" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="18" fill="@green@" text-anchor="end">Emergent ray</text>
-<text x="400.00" y="372.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" fill="@fg@" text-anchor="middle">n = 1.50</text>
-<text x="780.00" y="58.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" fill="@yellow@" text-anchor="end" font-weight="bold">δ = θ₁ + θ₂ − A</text>
-<text x="780.00" y="88.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="16" fill="@muted@" text-anchor="end">A = 60°   θ₁ = 50°   θ₂ = 47.2°   δ = 37.2°</text>
-<text x="780.00" y="112.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="15" fill="@muted@" text-anchor="end">sin((A + δmin)/2) = n sin(A/2) at minimum deviation</text>
+<text x="231.80" y="222.03" font-family="JetBrains Mono, monospace" font-size="22" fill="@red@" text-anchor="end" font-style="italic">θ<tspan dy="6.2" font-size="15.0">1</tspan></text>
+<text x="566.82" y="213.84" font-family="JetBrains Mono, monospace" font-size="22" fill="@green@" text-anchor="start" font-style="italic">θ<tspan dy="6.2" font-size="15.0">2</tspan></text>
+<text x="392.00" y="166.00" font-family="JetBrains Mono, monospace" font-size="24" fill="@orange@" text-anchor="start" font-style="italic">A</text>
+<text x="479.81" y="200.39" font-family="JetBrains Mono, monospace" font-size="24" fill="@orange@" text-anchor="start" font-style="italic">δ</text>
+<text x="161.75" y="269.14" font-family="Inter, sans-serif" font-size="18" fill="@red@" text-anchor="start">Incident ray</text>
+<text x="668.37" y="304.14" font-family="Inter, sans-serif" font-size="18" fill="@green@" text-anchor="end">Emergent ray</text>
+<text x="400.00" y="372.00" font-family="JetBrains Mono, monospace" font-size="19" fill="@fg@" text-anchor="middle">n = 1.50</text>
+<text x="780.00" y="58.00" font-family="JetBrains Mono, monospace" font-size="21" fill="@yellow@" text-anchor="end" font-weight="bold">δ = θ₁ + θ₂ − A</text>
+<text x="780.00" y="88.00" font-family="JetBrains Mono, monospace" font-size="15" fill="@muted@" text-anchor="end">A = 60°   θ₁ = 50°   θ₂ = 47.2°   δ = 37.2°</text>
+<text x="780.00" y="112.00" font-family="Inter, sans-serif" font-size="15" fill="@muted@" text-anchor="end">sin((A + δmin)/2) = n sin(A/2) at minimum deviation</text>
 </svg>

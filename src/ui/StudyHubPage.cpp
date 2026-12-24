@@ -193,6 +193,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_constants->setAccessibleDescription(QStringLiteral("A two-column reference table pairing each constant name with its value."));
     m_constants->setHorizontalHeaderLabels({"Name", "Value"});
     m_constants->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_constants->setAlternatingRowColors(true);   // QSS bands odd rows with @card@
     m_constants->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_constants->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_constants->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -259,14 +260,14 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.studyMaterialDetailContents->setObjectName("studyMaterialDetailBody");
     m_studyMaterialBody = ui.studyMaterialDetailLayout;
 
-    ui.personalNotesPanel->setObjectName("panel");
-    ui.personalNotesHeader->setObjectName("panelHeader");
-    ui.personalNotesBody->setObjectName("panelBody");
-    ui.personalNotesTitle->setObjectName("panelTitle");
-    ui.personalNotesMeta->setObjectName("panelMeta");
-    ui.noteChapterLabel->setObjectName("fieldLabel");
-    ui.notesEditorLabel->setObjectName("fieldLabel");
-    ui.noteSummaryLabel->setObjectName("fieldLabel");
+    ui.hubPersonalPanel->setObjectName("panel");
+    ui.hubPersonalHeader->setObjectName("panelHeader");
+    ui.hubPersonalBody->setObjectName("panelBody");
+    ui.hubPersonalTitle->setObjectName("panelTitle");
+    ui.hubPersonalMeta->setObjectName("panelMeta");
+    ui.hubPersonalChapterLabel->setObjectName("fieldLabel");
+    ui.hubEditorLabel->setObjectName("fieldLabel");
+    ui.hubSummaryEditorLabel->setObjectName("fieldLabel");
     // The caption is drawn above each control, so without a buddy the association is only visual:
     // a screen reader reaches the chapter box and the two editors and announces "combo box" and
     // "text" with no indication of which note field it is.
@@ -276,22 +277,22 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     // it is the current item (the topic title), on Windows the name set on the widget. Neither
     // replaces a caption, so the label is bound to the box directly rather than relying on the name.
     // The two editors are plain text controls, where the name set below is read as given.
-    ui.noteChapterLabel->setBuddy(ui.studyHubNoteChapter);
-    ui.notesEditorLabel->setBuddy(ui.studyHubNoteEditor);
-    ui.noteSummaryLabel->setBuddy(ui.studyHubNoteSummaryEditor);
-    ui.studyHubNoteChapter->setAccessibleName(ui.noteChapterLabel->text());
-    ui.studyHubNoteEditor->setAccessibleName(ui.notesEditorLabel->text());
-    ui.studyHubNoteSummaryEditor->setAccessibleName(ui.noteSummaryLabel->text());
-    m_noteChapter = ui.studyHubNoteChapter;
-    m_noteChapter->setObjectName("studyHubNoteChapter");
+    ui.hubPersonalChapterLabel->setBuddy(ui.hubPersonalChapterCombo);
+    ui.hubEditorLabel->setBuddy(ui.hubNoteEditor);
+    ui.hubSummaryEditorLabel->setBuddy(ui.hubSummaryEditor);
+    ui.hubPersonalChapterCombo->setAccessibleName(ui.hubPersonalChapterLabel->text());
+    ui.hubNoteEditor->setAccessibleName(ui.hubEditorLabel->text());
+    ui.hubSummaryEditor->setAccessibleName(ui.hubSummaryEditorLabel->text());
+    m_noteChapter = ui.hubPersonalChapterCombo;
+    m_noteChapter->setObjectName("hubPersonalChapterCombo");
     for (const StudyTopic& topic : m_topics)
         m_noteChapter->addItem(QString::fromStdString(topic.title), noteKey(topic));
-    m_notesEditor = ui.studyHubNoteEditor;
-    m_notesEditor->setObjectName("studyHubNoteEditor");
-    m_noteSummaryEditor = ui.studyHubNoteSummaryEditor;
-    m_noteSummaryEditor->setObjectName("studyHubNoteSummaryEditor");
-    m_summarizeNoteButton = ui.studyHubSummarizeNote;
-    m_summarizeNoteButton->setObjectName("studyHubSummarizeNote");
+    m_notesEditor = ui.hubNoteEditor;
+    m_notesEditor->setObjectName("hubNoteEditor");
+    m_noteSummaryEditor = ui.hubSummaryEditor;
+    m_noteSummaryEditor->setObjectName("hubSummaryEditor");
+    m_summarizeNoteButton = ui.hubSummarizeButton;
+    m_summarizeNoteButton->setObjectName("hubSummarizeButton");
     m_summarizeNoteButton->setEnabled(false);
     m_noteEditors = ui.studyHubNoteSplit;
     m_noteEditors->setObjectName("studyHubNoteSplit");
@@ -342,7 +343,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     filterStudyMaterials();
 
     // ---------------------------------------------------------------- full optical setup gallery
-    ui.opticalSetupsLayout->addWidget(opticalSetups);
+    ui.hubSetupsLayout->addWidget(opticalSetups);
 
     connect(m_sections, &ModeTabs::currentChanged, this, [this](int index) {
         m_sectionStack->setCurrentIndex(index);
@@ -500,7 +501,7 @@ void StudyHubPage::showStudyMaterial(int row) {
     for (const std::string& line : note.content) {
         const QString text = QString::fromStdString(line);
         auto* point = new QLabel(QStringLiteral("•  ") + text);
-        point->setObjectName("studyMaterialPoint");
+        point->setObjectName("hubNotePoint");
         point->setProperty("studyNoteContent", text);
         point->setWordWrap(true);
         point->setAlignment(Qt::AlignTop | Qt::AlignLeading);
@@ -515,7 +516,7 @@ void StudyHubPage::showStudyMaterial(int row) {
         m_studyMaterialBody->addWidget(equationsHeading);
         for (const std::string& source : note.equations) {
             auto* equationScroll = new QScrollArea;
-            equationScroll->setObjectName("studyMaterialEquationScroll");
+            equationScroll->setObjectName("hubNoteEquationScroll");
             equationScroll->setWidgetResizable(false);
             equationScroll->setMinimumWidth(0);
             equationScroll->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -524,7 +525,7 @@ void StudyHubPage::showStudyMaterial(int row) {
             equationScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
             auto* equation = new LatexWidget;
-            equation->setObjectName("studyMaterialEquation");
+            equation->setObjectName("hubNoteEquation");
             equation->setProperty("rawEquation", QString::fromStdString(source));
             equation->setAlignLeft(true);
             equation->setPointSize(15.0);
@@ -627,7 +628,7 @@ void StudyHubPage::selectTopic(int row) {
         m_rules->addWidget(formula);
         if (!rule.explain.empty()) {
             auto* explain = new QLabel(QString::fromStdString(rule.explain));
-            explain->setObjectName("studyBody");
+            explain->setObjectName("hubBody");
             explain->setWordWrap(true);
             m_rules->addWidget(explain);
         }
@@ -639,7 +640,26 @@ void StudyHubPage::selectTopic(int row) {
     m_constants->setRowCount(int(topic.constants.size()));
     static const QRegularExpression simpleNumber(QStringLiteral("^[≈±+−-]?\\s*\\d+(?:\\.\\d+)?°?$"));
     static const QRegularExpression scientificNumber(
-        QStringLiteral("^([+-]?\\d+(?:\\.\\d+)?)[eE]([+-]?\\d+)\\s+([A-Za-z]+/[A-Za-z]+)$"));
+        QStringLiteral("^([+-]?\\d+(?:\\.\\d+)?)[eE]([+-]?\\d+)(?:\\s+(.+))?$"));
+    static const QRegularExpression quantityWithUnit(
+        QStringLiteral("^([≈±+−-]?\\s*\\d+(?:\\.\\d+)?)\\s+(/mm|nm|mm|µm|μm|cm|m|sr|C|m/s|F/m|H/m|J·s)$"));
+    const auto unitToLatex = [](const QString& rawUnit) -> QString {
+        const QString u = rawUnit.trimmed();
+        if (u.isEmpty()) return {};
+        if (u == QStringLiteral("/mm")) return QStringLiteral("\\mathrm{mm}^{-1}");
+        if (u == QStringLiteral("µm") || u == QStringLiteral("μm")) return QStringLiteral("\\mu\\mathrm{m}");
+        const qsizetype slash = u.indexOf(QLatin1Char('/'));
+        if (slash > 0 && slash + 1 < u.size()) {
+            return QStringLiteral("\\mathrm{%1}\\cdot\\mathrm{%2}^{-1}")
+                .arg(u.left(slash), u.mid(slash + 1));
+        }
+        const qsizetype midDot = u.indexOf(QChar(0x00B7));
+        if (midDot > 0 && midDot + 1 < u.size()) {
+            return QStringLiteral("\\mathrm{%1}\\cdot\\mathrm{%2}")
+                .arg(u.left(midDot), u.mid(midDot + 1));
+        }
+        return QStringLiteral("\\mathrm{%1}").arg(u);
+    };
     for (int r = 0; r < int(topic.constants.size()); ++r) {
         const QString name = QString::fromStdString(topic.constants[std::size_t(r)].name);
         const QString value = QString::fromStdString(topic.constants[std::size_t(r)].value);
@@ -653,24 +673,31 @@ void StudyHubPage::selectTopic(int row) {
         valueItem->setToolTip(QStringLiteral("%1: %2").arg(name, value));
         m_constants->setItem(r, 0, nameItem);
         m_constants->setItem(r, 1, valueItem);
-        // Convert only unambiguous numbers and scientific notation with simple compound
-        // units. Leave prose and other localized values unchanged, and retain the original
-        // table item as the accessible, selectable and copyable value.
+        // Convert numbers, scientific notation, and standard optical quantities with upright
+        // units + thin space, while retaining the original table item as the selectable/copyable text.
         QString latex;
         const QString trimmed = value.trimmed();
         const auto scientific = scientificNumber.match(trimmed);
+        const auto withUnit = quantityWithUnit.match(trimmed);
         if (simpleNumber.match(trimmed).hasMatch()) {
             latex = LatexRenderer::fromPlainMath(trimmed);
         } else if (scientific.hasMatch()) {
-            latex = scientific.captured(1) + QStringLiteral("\\times 10^{") + scientific.captured(2)
-                  + QStringLiteral("}\\mathrm{") + scientific.captured(3) + QLatin1Char('}');
+            const QString unitLatex = unitToLatex(scientific.captured(3));
+            latex = scientific.captured(1) + QStringLiteral("\\times 10^{") + scientific.captured(2) + QLatin1Char('}');
+            if (!unitLatex.isEmpty()) latex += QStringLiteral("\\,") + unitLatex;
+        } else if (withUnit.hasMatch()) {
+            latex = LatexRenderer::fromPlainMath(withUnit.captured(1)) + QStringLiteral("\\,") + unitToLatex(withUnit.captured(2));
+        } else if (trimmed == QStringLiteral("4π sr")) {
+            latex = QStringLiteral("4\\pi\\,\\mathrm{sr}");
+        } else if (trimmed.contains(QLatin1Char('=')) || trimmed.contains(QLatin1Char('<'))) {
+            latex = LatexRenderer::fromPlainMath(trimmed);
         }
         if (!latex.isEmpty() && LatexRenderer::validate(latex)) {
             // LatexWidget paints a transparent formula over this table cell. Keep the raw
             // item text for selection/accessibility, but hide its duplicate visual rendering.
             valueItem->setForeground(QBrush(QColor(0, 0, 0, 0), Qt::SolidPattern));
             auto* math = new LatexWidget(m_constants);
-            math->setObjectName("studyConstantMath");
+            math->setObjectName("hubConstantMath");
             math->setPointSize(12);
             math->setAlignLeft(true);
             math->setAccessibleName(value);
@@ -684,9 +711,12 @@ void StudyHubPage::selectTopic(int row) {
                 math->style()->polish(math);
             }
             math->setLatex(latex);
+            valueItem->setSizeHint(QSize(math->sizeHint().width() + ThemeManager::scaled(18),
+                                         std::max(ThemeManager::scaled(36), math->sizeHint().height())));
             m_constants->setCellWidget(r, 1, math);
         }
     }
+    m_constants->resizeRowsToContents();
 }
 
 } // namespace phy104

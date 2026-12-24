@@ -232,8 +232,8 @@ Theme Theme::draculaDark() { return loadThemeData(QStringLiteral("dracula-dark")
 Theme Theme::draculaLight() { return loadThemeData(QStringLiteral("dracula-light")); }
 Theme Theme::tokyoNightDark() { return loadThemeData(QStringLiteral("tokyo-night-dark")); }
 Theme Theme::tokyoNightLight() { return loadThemeData(QStringLiteral("tokyo-night-light")); }
-Theme Theme::solarizedDark() { return loadThemeData(QStringLiteral("solarized-dark")); }
-Theme Theme::solarizedLight() { return loadThemeData(QStringLiteral("solarized-light")); }
+Theme Theme::nourElAinLight() { return loadThemeData(QStringLiteral("nour-el-ain-light")); }
+Theme Theme::nourElAinDarkOcean() { return loadThemeData(QStringLiteral("nour-el-ain-dark-ocean")); }
 
 Theme Theme::forId(const QString& id) { return loadThemeData(id); }
 
@@ -262,6 +262,7 @@ bool ThemeManager::revealNourElAin() {
 
 QList<ThemeDefinition> ThemeManager::availableThemes() {
     QList<ThemeDefinition> definitions;
+    const bool nourUnlocked = isNourElAinUnlocked();
     for (const BundledTheme& theme : themeCatalog().themes()) {
         // Keep the Nord rows available to load old saved selections, but remove their regular
         // Appearance choices; those colors are now represented by the hidden Nou Elan variants.
@@ -385,6 +386,11 @@ qreal ThemeManager::uiScaleFactor() {
 
 int ThemeManager::scaled(int logicalPixels) {
     return qRound(logicalPixels * uiScaleFactor());
+}
+
+bool ThemeManager::animationsEnabled() {
+    const QString setting = qEnvironmentVariable("PHY104_NO_ANIMATIONS");
+    return setting.isEmpty() || setting == QStringLiteral("0") || setting.compare(QStringLiteral("false"), Qt::CaseInsensitive) == 0;
 }
 
 QString ThemeManager::loadQssFromResource() {

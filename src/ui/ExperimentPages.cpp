@@ -153,7 +153,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
         "<p><b>Chart:</b> regression of sin θ₂ vs sin θ₁ gives slope n₁/n₂. Error bars show 1σ uncertainty.</p>"
         "<p>Try setting n₁=1.5, n₂=1.0, θ₁=50° to see total internal reflection.</p>");
     m_diagram->addHeaderWidget(refrHelpBtn);
-    m_diagram->body()->addWidget(m_canvasStack);
+    m_diagram->body()->addWidget(m_canvasStack, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Regression analysis", "");
     m_chartPanel->body()->setContentsMargins(
@@ -692,6 +692,8 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     // Preserve the existing state key when the visible label changes.
     m_mode->setObjectName("modeTabs_single_ray_dispersion");
     m_mode->setProperty("persistentStateKey", QStringLiteral("Mode"));
+    m_lightSource = new QComboBox;
+    populateLightSourceCombo(m_lightSource);
     m_material = mediaCombo(ctx->presets, false);
     m_surround = mediaCombo(ctx->presets, true);
     m_apex = new UnitField("°");
@@ -723,6 +725,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_apex->setToolTip("Apex angle of the prism in degrees (typically 60° for equilateral).");
     f->addWidget(labeled("Incidence angle · i₁", m_incidence));
     m_incidence->setToolTip("Angle of incidence on the first face, measured from the normal, in degrees.");
+    f->addWidget(labeled("Light source", m_lightSource));
     f->addWidget(labeled("Wavelength · λ", m_lambda));
     m_lambda->setToolTip("Wavelength in nm. Used for Cauchy dispersion (e.g. 589.3 nm sodium D line).");
 
@@ -791,7 +794,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
         "<p><b>λ:</b> wavelength in nm (for dispersion calculations).</p>"
         "<p><b>Diagram options:</b> use the Experiment controls toggle bars to show or hide surface normals and bend-angle labels.</p>"
         "<p><b>Minimum deviation:</b> press the Set i → i_min button to find the angle of minimum deviation, where the ray passes symmetrically through the prism.</p>"
-        "<p><b>Dispersion mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
+        "<p><b>White light mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
         "<p>Presets include equilateral crown (60°), minimum deviation finder, thin prism (10°), and high-index flint.</p>");
     m_diagram->addHeaderWidget(prismHelpBtn);
     m_diagram->body()->addWidget(m_canvas, 1);
@@ -818,10 +821,34 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     addResultsPanel(cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "SYMMETRIC PASSAGE", "");
 
-    connect(m_mode, &ModeTabs::currentChanged, this, [this] { apply(false); });
+    connect(m_mode, &ModeTabs::currentChanged, this, [this](int modeIdx) {
+        if (!m_syncing && m_lightSource)
+            selectLightSourceForWavelength(m_lightSource, m_lambda->value(), modeIdx == 1);
+        apply(false);
+    });
+    connect(m_lightSource, &QComboBox::activated, this, [this] {
+        const double w = m_lightSource->currentData().toDouble();
+        if (w == 0.0) {
+            m_mode->setCurrent(1);
+        } else {
+            if (w > 0.0) m_lambda->setValue(w, 1);
+            m_mode->setCurrent(0);
+        }
+        apply(false);
+    });
     connect(m_material, &QComboBox::activated, this, [this] { apply(false); });
     connect(m_surround, &QComboBox::activated, this, [this] { apply(false); });
-    for (auto* field : {m_apex, m_incidence, m_lambda, m_sigmaNPrism, m_sigmaNMedium, m_sigmaApex, m_sigmaIncidence, m_sigmaLambda})
+    connect(m_lambda, &UnitField::edited, this, [this] {
+        bool ok = false;
+        const double v = m_lambda->value(&ok);
+        if (ok && m_lightSource && std::fabs(m_lightSource->currentData().toDouble() - v) > 1e-9) {
+            const QSignalBlocker block(m_lightSource);
+            m_lightSource->setCurrentIndex(m_lightSource->count() - 1);
+            if (m_mode->current() == 1) m_mode->setCurrent(0);
+        }
+        apply(false);
+    });
+    for (auto* field : {m_apex, m_incidence, m_sigmaNPrism, m_sigmaNMedium, m_sigmaApex, m_sigmaIncidence, m_sigmaLambda})
         connect(field, &UnitField::edited, this, [this] { apply(false); });
     connect(m_btnMinDev, &QPushButton::clicked, this, &PrismsPage::setMinimumDeviation);
     connect(m_chkNormals, &QCheckBox::toggled, m_canvas, &PrismCanvas::setShowNormals);
@@ -869,6 +896,7 @@ void PrismsPage::reset() {
     m_apex->setValue(60.0, 2);
     m_incidence->setValue(48.5904, 4);
     m_lambda->setValue(589.3, 1);
+    selectLightSourceForWavelength(m_lightSource, 589.3, false);
     m_sigmaNPrism->setValue(0.0, 5); m_sigmaNMedium->setValue(0.0, 5);
     m_sigmaApex->setValue(0.0, 4); m_sigmaIncidence->setValue(0.0, 4); m_sigmaLambda->setValue(0.0, 4);
     m_haveLast = false;
@@ -1614,6 +1642,7 @@ void WavePage::reset() {
     }
     m_source->setCurrentIndex(defaultSource);
     m_lambda->setValue(532.0, 1);
+    selectLightSourceForWavelength(m_source, 532.0, false);
     m_d->setValue(0.25, 3);
     m_L->setValue(1.5, 3);
     m_order->setValue(2, 0);

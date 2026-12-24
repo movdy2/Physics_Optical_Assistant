@@ -531,6 +531,15 @@ jobs:
             ls -la /tmp/phy104-arch-smoke
             exit 1
           fi
+          mkdir -p dist
+          cp "$package" dist/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-linux-arch
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 14
 
   arch-appimage-smoke:
     name: Arch Linux · AppImage smoke test
@@ -777,10 +786,61 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  flatpak-bundle:
+    name: Linux · x86_64 · Flatpak bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-48
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.source_tag || github.ref }}
+
+      - name: Select package version
+        env:
+          SOURCE_TAG: ${{ inputs.source_tag }}
+        shell: bash
+        run: |
+          if [[ -n "$SOURCE_TAG" ]]; then
+            if [[ "$SOURCE_TAG" != v* ]]; then
+              echo "::error title=Invalid source tag::Expected a version tag beginning with v."
+              exit 1
+            fi
+            version="${SOURCE_TAG#v}"
+          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="dev-${GITHUB_SHA:0:7}"
+          fi
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@0fadf5d65cdfbdb9c94c7a2f3637c41206cc1a70 # v6
+        with:
+          bundle: PHY104OpticalAssistant-flatpak-test.flatpak
+          manifest-path: packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml
+          cache: false
+
+      - name: Stage and smoke-test Flatpak bundle
+        run: |
+          mkdir -p dist
+          cp PHY104OpticalAssistant-flatpak-test.flatpak "dist/PHY104OpticalAssistant-${APP_VERSION}-Linux-x86_64.flatpak"
+          flatpak install --user --noninteractive --bundle "dist/PHY104OpticalAssistant-${APP_VERSION}-Linux-x86_64.flatpak"
+          timeout 180 flatpak run --command=sh io.github.movdy2.PhysicsOpticalAssistant -c \
+            'mkdir -p /tmp/phy104-smoke && QT_QPA_PLATFORM=offscreen QT_FATAL_WARNINGS=1 /app/bin/PHY104OpticalAssistant --screenshots /tmp/phy104-smoke && test -s /tmp/phy104-smoke/dashboard_arabic.png'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-linux-flatpak
+          path: dist/*.flatpak
+          if-no-files-found: error
+          retention-days: 14
+
   publish-release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.source_tag, 'v'))
-    needs: [linux-appimage, deb-package, windows-installer, arch-pkgbuild-smoke, arch-appimage-smoke]
+    needs: [linux-appimage, deb-package, windows-installer, arch-pkgbuild-smoke, arch-appimage-smoke, flatpak-bundle]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -811,6 +871,8 @@ jobs:
             "PHY104OpticalAssistant-${version}-Windows-x64-portable.zip"
             "PHY104OpticalAssistant-${version}-Linux-x86_64.AppImage"
             "phy104-optical-assistant_${version}-1_amd64.deb"
+            "phy104-optical-assistant-${version}-1-x86_64.pkg.tar.zst"
+            "PHY104OpticalAssistant-${version}-Linux-x86_64.flatpak"
           )
           for asset in "${expected[@]}"; do
             if [[ ! -s "release-assets/$asset" ]]; then
@@ -886,6 +948,8 @@ jobs:
             "PHY104OpticalAssistant-${version}-Windows-x64-portable.zip"
             "PHY104OpticalAssistant-${version}-Linux-x86_64.AppImage"
             "phy104-optical-assistant_${version}-1_amd64.deb"
+            "phy104-optical-assistant-${version}-1-x86_64.pkg.tar.zst"
+            "PHY104OpticalAssistant-${version}-Linux-x86_64.flatpak"
             "SHA256SUMS.txt"
           )
           printf '%s\n' "${expected[@]}" | sort > expected-assets.txt

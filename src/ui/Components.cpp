@@ -19,8 +19,10 @@
 #include "ui_UncertaintyInputs.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <QButtonGroup>
+#include <QComboBox>
 #include <QDialog>
 #include <QEvent>
 #include <QObject>
@@ -33,9 +35,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QShowEvent>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QLocale>
 #include <QTextBrowser>
+#include <QTextDocument>
+#include <QTextOption>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -43,7 +48,9 @@
 #include <QDebug>
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSizePolicy>
 #include <QStyle>
 #include <QStringList>
@@ -303,6 +310,50 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
     return w;
 }
 
+// ---------------------------------------------------------------------------- AspectRatioBox
+AspectRatioBox::AspectRatioBox(QWidget* content, double widthOverHeight, QWidget* parent)
+    : QWidget(parent), m_content(content), m_ratio(std::max(0.1, widthOverHeight)) {
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setAttribute(Qt::WA_OpaquePaintEvent);
+    if (m_content) m_content->setParent(this);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
+}
+
+QSize AspectRatioBox::sizeHint() const {
+    const int w = 640;
+    return {w, std::max(1, qRound(w / m_ratio))};
+}
+
+QSize AspectRatioBox::minimumSizeHint() const {
+    const int minW = std::max(220, m_content ? m_content->minimumWidth() : 220);
+    const int minH = m_content ? std::max(96, m_content->minimumHeight())
+                               : std::max(1, qRound(minW / m_ratio));
+    return {minW, minH};
+}
+
+void AspectRatioBox::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    layoutContent();
+}
+
+void AspectRatioBox::paintEvent(QPaintEvent*) {
+    QPainter painter(this);
+    painter.fillRect(rect(), ThemeManager::instance().theme().canvas);
+}
+
+void AspectRatioBox::layoutContent() {
+    if (!m_content) return;
+    const int availW = std::max(1, width());
+    const int availH = std::max(1, height());
+    int cw = availW;
+    int ch = std::max(1, qRound(cw / m_ratio));
+    if (ch > availH) {
+        ch = availH;
+        cw = std::max(1, qRound(ch * m_ratio));
+    }
+    m_content->setGeometry((availW - cw) / 2, (availH - ch) / 2, cw, ch);
+}
+
 // ---------------------------------------------------------------------------- Panel
 Panel::Panel(const QString& title, const QString& meta, QWidget* parent) : QFrame(parent) {
     Ui::Panel form;
@@ -365,6 +416,12 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     form.setupUi(this);
     m_shell = form.inputShell;
     m_shell->setObjectName("inputShell");
+    m_shell->setFixedHeight(ThemeManager::scaled(34));
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            [this] { m_shell->setFixedHeight(ThemeManager::scaled(34)); });
+    // The caption slot stays empty (and collapsed) until labeled() puts this field's caption
+    // beside the box; fields used without a caption keep the full-width box.
+    if (auto* caption = findChild<QLabel*>(QStringLiteral("fieldLabel"))) caption->hide();
     m_edit = form.numberEdit;
     m_edit->setMinimumWidth(100);
     m_unit = form.unitLabel;
@@ -667,12 +724,14 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
         b->setCheckable(true);
         b->setCursor(Qt::PointingHandCursor);
         b->setMinimumWidth(0);
-        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         b->setToolTip(label);
         b->setAccessibleName(label);
         m_group->addButton(b, id++);
         l->addWidget(b, 1);
     }
+    applyTabMetrics();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, applyTabMetrics);
     m_group->setExclusive(true);
     if (m_group->button(0)) m_group->button(0)->setChecked(true);
     repolishStyle(this);
@@ -1059,6 +1118,18 @@ CalculatorKeypad::CalculatorKeypad(QWidget* parent) : QWidget(parent) {
 }
 
 namespace {
+bool containsArabicScript(const QString& text) {
+    for (const QChar ch : text) {
+        const ushort code = ch.unicode();
+        if ((code >= 0x0600 && code <= 0x06FF) || (code >= 0x0750 && code <= 0x077F) ||
+            (code >= 0x08A0 && code <= 0x08FF) || (code >= 0xFB50 && code <= 0xFDFF) ||
+            (code >= 0xFE70 && code <= 0xFEFF)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// The help body is HTML, which the language walk never visits, so it is translated here. Only the
 /// text between two tags is looked up — never a tag or an attribute value — so the markup stays as
 /// written and the word-level fallback never sees a tag name. "<b>d:</b> slit separation…" splits
@@ -1073,7 +1144,10 @@ QString translatedHtml(const QString& html) {
         const QString run = html.mid(pos, textEnd - pos);
         // Only the text between tags is rewritten: a tag or an attribute may legitimately spell
         // asin( too, and rewriting it there would corrupt the markup.
-        out += run.trimmed().isEmpty() ? run : LanguageManager::inverseNotation(language.text(run));
+        if (run.trimmed().isEmpty() || containsArabicScript(run))
+            out += run;
+        else
+            out += LanguageManager::inverseNotation(language.text(run));
         if (tag < 0) break;
         const qsizetype end = html.indexOf(QLatin1Char('>'), tag);
         if (end < 0) { out += html.mid(tag); break; }
@@ -1083,6 +1157,36 @@ QString translatedHtml(const QString& html) {
     return out;
 }
 } // namespace
+
+void populateLightSourceCombo(QComboBox* combo) {
+    if (!combo) return;
+    combo->clear();
+    combo->setObjectName(QStringLiteral("lightSourceSelector"));
+    combo->addItem(QStringLiteral("White light"), 0.0);
+    combo->addItem(QStringLiteral("Red · 650 nm"), 650.0);
+    combo->addItem(QStringLiteral("Orange · 600 nm"), 600.0);
+    combo->addItem(QStringLiteral("Green · 532 nm"), 532.0);
+    combo->addItem(QStringLiteral("Blue · 450 nm"), 450.0);
+    combo->addItem(QStringLiteral("Violet · 405 nm"), 405.0);
+    combo->addItem(QStringLiteral("Custom λ"), -1.0);
+    combo->setToolTip(QStringLiteral("Choose White light, a monochromatic laser/lamp preset, or Custom λ."));
+}
+
+void selectLightSourceForWavelength(QComboBox* combo, double wavelengthNm, bool whiteLight) {
+    if (!combo || combo->count() == 0) return;
+    const QSignalBlocker block(combo);
+    if (whiteLight) {
+        combo->setCurrentIndex(0);
+        return;
+    }
+    for (int i = 1; i + 1 < combo->count(); ++i) {
+        if (std::fabs(combo->itemData(i).toDouble() - wavelengthNm) < 0.05) {
+            combo->setCurrentIndex(i);
+            return;
+        }
+    }
+    combo->setCurrentIndex(combo->count() - 1);
+}
 
 void showHelpDialog(QWidget* parent, const QString& title, const QString& html) {
     auto& language = LanguageManager::instance();

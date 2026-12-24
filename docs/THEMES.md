@@ -45,8 +45,8 @@ The table records the sixteen database-backed palettes. Solarized body text has 
 | catppuccin-frappe | 6.19 | 5.19 | 5.85 | 4.51 | 4.70 | 1.46 |
 | catppuccin-macchiato | 7.55 | 6.22 | 7.76 | 4.54 | 5.46 | 1.44 |
 | catppuccin-mocha | 8.69 | 7.10 | 9.89 | 4.65 | 6.24 | 1.40 |
-| nord-dark | 8.73 | 7.45 | 6.44 | 4.52 | 4.83 | 1.45 |
-| nord-light | 11.86 | 9.55 | 5.51 | 5.40 | 6.23 | 1.38 |
+| nord-dark | 8.73 | 7.45 | 4.72 | 4.52 | 4.83 | 1.45 |
+| nord-light | 11.86 | 9.55 | 5.09 | 5.40 | 6.23 | 1.38 |
 | dracula-dark | 11.06 | 9.07 | 6.92 | 4.65 | 5.15 | 1.34 |
 | dracula-light | 14.24 | 9.15 | 5.18 | 5.22 | 8.14 | 1.28 |
 | tokyo-night-dark | 9.02 | 6.90 | 7.28 | 4.79 | 6.14 | 1.43 |
@@ -56,7 +56,15 @@ The table records the sixteen database-backed palettes. Solarized body text has 
 | neon-cyber-dark | 13.36 | 8.27 | 9.54 | 4.87 | 10.64 | 1.54 |
 | neon-cyber-magenta | 16.40 | 10.45 | 12.61 | 5.08 | 7.60 | 1.42 |
 
-Solarized’s stored body-text colours are below 4.5:1 on a card. The loader now adjusts the displayed body ink against the listed surfaces without changing the stored palette; the UI test enforces 4.5:1 and no longer grants a Solarized exception.
+Nour El Ain replaced the former Solarized slots (orders 12 and 13); its catalogued body-text colours meet 4.5:1 on every listed surface as stored. The UI test enforces 4.5:1 on the stored ink of every palette and grants no palette an exception. Nord's amber family now uses the palette's orange hues (#d08770 dark, #a85d24 light) instead of its yellow ones, so the amber roles read orange in both Nord variants.
+
+## Shared PHY104 interface template
+
+`assets/styles/phy104.qss` is the single source for widget surfaces, typography, focus, selection and control states. `ThemeManager` resolves its semantic palette tokens before the stylesheet reaches Qt. The shared `BasePage` shell applies the same page inset and header/content rhythm to every screen (including pages that intentionally omit the title row); `Panel`, the experiment controls, and `foldout()` supply the reusable card and form structure. Custom modal dialogs, message boxes, tool buttons, responsive tabs, text editors and tables use the same palette roles rather than platform defaults or per-page stylesheets. Native operating-system file pickers remain native.
+
+Shared C++ layout gaps and insets use `UiSpace` through `ThemeManager::space()`, so the 2/4/5/6/8/9/10/12/14/16/18 px rhythm scales with the user's UI scale setting. Keep new layout spacing in that vocabulary, and give reusable controls a shared object name or semantic property so their state styling can live in the stylesheet. Component-specific QSS padding and control geometry remain CSS-pixel declarations in this single stylesheet; `ThemeManager` scales them before applying it. Inline colour is reserved for data-driven content such as the simulated thin-film colour sample; its border and surrounding control shell still come from the active theme.
+
+Experiment pages use one reading order: a scrollable Controls card, the diagram and optional chart, then one full-height Results card. The action footer stays fixed below the control scroll area, so Calculate, Send to Notes and Reset remain available when the inputs are long. Results share the same `RegisterView`, title and semantic card style; experiment-specific notices and captions stay inside that surface. Compact windows switch the same three regions into Controls / Diagram / Results tabs, and RTL mirrors the regions without changing their roles. The sidebar uses one active-state indicator in expanded and icon-rail modes; the status bar is a low-height, theme-aware strip with a distinct primary message capsule.
 
 ## Shared PHY104 interface template
 
