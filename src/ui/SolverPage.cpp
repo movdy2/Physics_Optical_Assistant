@@ -352,7 +352,6 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     form.solverGraphPanelTitle->setObjectName("sectionTitle");
     LanguageManager::instance().setTranslatedText(form.solverGraphPanelTitle, QStringLiteral("Equation graph"));
     m_graphHint = form.solverGraphPanelHint;
-    m_graphHint->setObjectName("muted");
     m_graphHint->setWordWrap(true);
     LanguageManager::instance().setTranslatedText(
         m_graphHint, QStringLiteral("Enter valid values in all but one field to graph the equation."));
@@ -375,6 +374,8 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
         m_steps->setAccessibleName(label);
         for (const auto& entry : m_fieldErrors)
             LanguageManager::instance().setTranslatedText(entry.second, QStringLiteral("Enter a valid value."));
+        for (const auto& entry : m_edits)
+            entry.second->setPlaceholderText(LanguageManager::instance().text(QStringLiteral("number")));
         updateSolveEnabled();
         QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
     });
@@ -812,7 +813,7 @@ void SolverPage::showFormula(const Formula& formula) {
         const std::string unit = ov != formula.unitOverrides.end() ? ov->second : var.unit;
         const auto unitChoices = Units::choicesFor(unit);
         const bool selectableUnit = unitChoices.size() > 1;
-        edit->setPlaceholderText(QStringLiteral("number"));
+        edit->setPlaceholderText(LanguageManager::instance().text(QStringLiteral("number")));
         edit->setToolTip(variableToolTip(var));
         edit->setMinimumWidth(kSolverValueFieldMinimumWidth);
         const QString nameKey = QString::fromStdString(var.name);

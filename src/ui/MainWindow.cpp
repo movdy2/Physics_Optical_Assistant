@@ -352,7 +352,6 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     if (animationsEnabled()) m_soundManager->loadAll();
     form.appBrandMeta->setText(QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)));
     form.appNavScroll->viewport()->setObjectName("navigationViewport");
-    form.appSidebarFooter->setObjectName("sidebarFooter");
     form.appBrandMark->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
     form.appBrandMark->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
     form.appBrandMark->setAccessibleName(QStringLiteral("PHY104 Optical Assistant"));
