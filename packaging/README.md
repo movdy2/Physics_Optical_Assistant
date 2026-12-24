@@ -1,16 +1,16 @@
 # Packaging and release preparation
 
-## Windows and AppImage
+## Published assets and package workflow
 
-The [package workflow](../.github/workflows/package.yml) is the maintained build recipe for the Windows x64 installer and portable ZIP and the Linux x86_64 AppImage. It installs Qt and build tools, builds and smoke-tests the application, and uploads the resulting packages as workflow artifacts. For Windows, it stages the Qt runtime using `windeployqt` and builds the installer with NSIS; the installer is unsigned. The Linux job assembles an AppDir, bundles Qt and its SQLite driver, and builds the AppImage. Follow those job steps on matching hosts if building locally.
+The [package workflow](../.github/workflows/package.yml) is the maintained release build for the Windows x64 installer and portable ZIP, Linux x86_64 AppImage, Ubuntu `.deb`, Arch package, and Flatpak bundle. Its platform-specific jobs build and smoke-test their package artifacts, upload workflow artifacts, and publish the versioned release assets and checksum manifest from a tag. For Windows, it stages the Qt runtime with `windeployqt` and builds the unsigned installer with NSIS; the Linux AppImage job assembles an AppDir and bundles Qt and its SQLite driver. Follow the relevant job steps on matching hosts if building locally.
 
-For a tagged release the workflow expects `PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe`, `PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip`, `PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage`, and `phy104-optical-assistant_5.0.0-1_amd64.deb`, and produces `SHA256SUMS.txt`. These are the v5.0.0 asset names; `docs/releases/5.0.0.md` records the assets published from the existing `v5.0.0` tag. Source changes on this branch are not part of those binaries. Keep the release version and tag unchanged for this update; do not move the tag or replace public assets as part of a source-only change. The Arch job builds and smoke-tests a package from the checkout but does not upload it as a release asset. The Flatpak manifest builds locally; no Flatpak package or registry publication is provided by this workflow.
+The current published release is `v6.0.0`. Its seven uploaded assets are the Windows installer and portable ZIP, Linux AppImage, Ubuntu `.deb`, Arch `.pkg.tar.zst`, Flatpak bundle, and `SHA256SUMS.txt`; the exact names and version-matched links are listed in [`docs/releases/6.0.0.md`](../docs/releases/6.0.0.md). The historical `v5.0.0` release remains available with its own Windows installer and portable ZIP, Linux AppImage, Ubuntu `.deb`, and checksum manifest; it did not publish an Arch package or Flatpak bundle. Never mix the versions' assets or checksum files. The Nix flake is a current-source build recipe, not a v6.0.0 release asset. The build, Pages, Flatpak, and Nix workflows passed on source commit `c803417a7ecd98aacb02a1df5d61db076b454ebf` ([50968580330](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50968580330), [50968580394](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50968580394), [50968580202](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50968580202), [50968580205](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50968580205)); the [package run 50971060661](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50971060661) passed on the `v6.0.0` tag and verified uploaded assets/checksums. These results and their limits are detailed in the release note; CI/offscreen checks do not replace real desktop or human review. The workflow retains an explicit manual asset-replacement path for v5.0.0 only. Do not move historical tags or replace historical assets as part of source-only changes. The Arch recipe is not an AUR listing; the Flatpak manifest can also build the checked-out source locally.
 
-Before a release, run the full build and package workflows on the intended commit, review their results and artifacts, verify Flatpak on a real desktop, and obtain the scientific, language and accessibility reviews noted in the release checklist. The Nix workflow now builds and launches the flake offscreen for both declared Linux architectures; review its result, then verify desktop integration on a real system. Tagging can create a GitHub release through the package workflow. The publish job refuses to replace an existing release, protecting prior assets; do not reuse an existing tag.
+Before a release, run the full build and package workflows on the intended commit, review their results and artifacts, verify Flatpak on a real desktop, and obtain the scientific, language and accessibility reviews noted in the release checklist. The Nix workflow is configured to build and launch the flake offscreen for both declared Linux architectures; inspect the run for the exact source revision, then verify desktop integration on a real system. Tagging can create a GitHub release through the package workflow. The publish job refuses to replace an existing release, protecting prior assets; do not reuse an existing tag.
 
 ## Arch Linux PKGBUILD
 
-`aur/` contains an Arch package recipe pinned to the upstream `v<pkgver>` source tag. It is a repository recipe, not yet a published AUR listing. To build and install it from a checkout:
+`aur/PKGBUILD` is pinned to the upstream `v<pkgver>` source tag; it packages that tagged source, not the files in your current checkout. It is a repository recipe, not a published AUR listing. Build and install it after the matching upstream tag exists:
 
 ```sh
 cd packaging/aur
@@ -19,7 +19,7 @@ makepkg -si
 
 The application data is installed beside the executable because the app resolves its built-in database relative to the executable path. The recipe declares `GPL-3.0-only`, the license of the `LICENSE` file in the repository root.
 
-`aur/build.sh` is the other half: it builds and tests the checkout you are in rather than producing a package. Use it when you want a working binary on Arch and not an installed package. It installs the build dependencies with `pacman`, then configures, builds and runs `ctest`, and it works from any directory.
+`aur/build.sh` builds and tests the checkout you are in rather than producing a package. Use it for a working binary from a pre-tag/current checkout, or whenever you do not need an installed package. It installs the build dependencies with `pacman`, then configures, builds and runs `ctest`, and it works from any directory.
 
 ```sh
 packaging/aur/build.sh
@@ -71,6 +71,27 @@ stamp to the upstream part (`-DPHY104_DEB_VERSION_STAMP="~dev.<sha7>"`), giving 
 which sorts before `6.0.0-1`. The `dev-<sha7>` string the AppImage and Windows file names carry
 cannot be a Debian upstream version, which must start with a digit.
 
+## Nix
+
+The flake in `packaging/nix/` defines a default package and a development shell for `x86_64-linux`
+and `aarch64-linux`. It builds the checked-out repository, not a prebuilt Nix release asset.
+Enable the `nix-command` and `flakes` experimental features. From the repository root:
+
+```sh
+nix build --print-build-logs ./packaging/nix
+nix run --print-build-logs ./packaging/nix
+nix develop ./packaging/nix
+```
+
+The first command builds the package, the second launches it, and the third opens a shell with
+the package's build inputs. The package installs the executable, bundled content database,
+sound effects, and desktop entry. `nix/version.nix` mirrors release metadata in
+`data/content.sqlite3`; keep those values synchronized or the CMake configure-time check fails.
+The [Nix CI workflow](../.github/workflows/nix-check.yml) builds and launches the package
+offscreen on both declared Linux architectures. That smoke test does not replace checking the
+desktop entry and file/portal integration on a real desktop; keep that platform review open until
+it is performed.
+
 ## Flatpak
 
 The manifest at `flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml` builds the checked-out source with the KDE Qt 6.8 runtime. Install the Flathub runtime/SDK first, then build and install locally:
@@ -99,14 +120,14 @@ link it - so the module cleans itself out of the final image.
 
 | Package | Built in CI | Smoke-tested in CI |
 | --- | --- | --- |
-| Arch PKGBUILD | Yes, in an Arch container | Yes: installed and launched with the offscreen platform |
-| Linux AppImage | Yes | Yes, on Arch |
-| Debian/Ubuntu `.deb` | Yes, on `ubuntu-24.04` against the distribution's Qt 6 | Yes: installed with `apt`, then launched with the offscreen platform |
-| Windows installer and portable ZIP | Yes | Package-level installer/portable launch, reinstall and uninstall checks are configured in `.github/workflows/package.yml`; check the run for the commit before treating them as verified |
-| Flatpak | Yes, in [run 50495048239 on base commit `824654b`](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50495048239) | Yes: offscreen launch in that run |
-| Nix flake | Yes, in [run 50495048244 on base commit `824654b`](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50495048244), x86_64 and aarch64 Linux | Yes: offscreen launch and Arabic dashboard screenshot in both matrix jobs |
+| Arch PKGBUILD | Yes, in [v6.0.0 package run 50971060661](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50971060661) | Yes: built from the v6 tag and launched from the package in the Arch container |
+| Linux AppImage | Yes, in [v6.0.0 package run 50971060661](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50971060661) | Yes: native AppImage smoke check and Arch-container smoke check |
+| Debian/Ubuntu `.deb` | Yes, in [v6.0.0 package run 50971060661](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50971060661), on `ubuntu-24.04` | Yes: installed with `apt`, then launched offscreen |
+| Windows installer and portable ZIP | Yes, in [v6.0.0 package run 50971060661](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50971060661) | Yes: package launch checks, installer reinstall/uninstall, and portable ZIP launch |
+| Flatpak | Yes, in [Flatpak run 50968580202](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50968580202) and the v6.0.0 package run | Yes: installed and launched offscreen on the same source commit |
+| Nix flake | Yes, in [Nix run 50968580205](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50968580205), on `x86_64-linux` and `aarch64-linux` | Yes: offscreen launch in both matrix jobs |
 
-The Flatpak and Nix runs listed above validate base commit `824654b` only. For a later source revision, inspect the CI run for that exact commit rather than treating these historical results as current. The offscreen application smoke steps set `QT_FATAL_WARNINGS=1`, so a Qt warning aborts the launch instead of being lost in captured stderr; inspect each run's console and test output as well. They do not establish a warning-free interactive desktop session. Flatpak and Nix CI also do not cover real desktop integration: before each release, verify Flatpak's launcher, display, file dialogs and portals on a real desktop, and verify the Nix package's desktop entry and runtime on a supported system. Record any package that could not be verified; a passing offscreen run is not desktop sign-off.
+The v6.0.0 checks in this table use source commit `c803417a7ecd98aacb02a1df5d61db076b454ebf`; the package workflow ran from the tag and the other listed workflows ran from `master` at the same SHA. For later source revisions, inspect CI for that exact commit rather than treating these historical results as current. The offscreen smoke steps set `QT_FATAL_WARNINGS=1`, so a Qt warning aborts launch; inspect each run's console and test output as well. They do not establish a warning-free interactive desktop session. CI does not cover real desktop integration: before release, verify Flatpak's launcher, display, file dialogs and portals on a real desktop, and verify the Nix package's desktop entry and runtime on a supported system. A passing offscreen run is not desktop sign-off.
 
 ## Qt Sql, Multimedia and sound assets
 
