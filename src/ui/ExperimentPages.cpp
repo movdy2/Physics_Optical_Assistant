@@ -129,13 +129,13 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
         "<p><b>Chart:</b> regression of sin θ₂ vs sin θ₁ gives slope n₁/n₂. Error bars show 1σ uncertainty.</p>"
         "<p>Try setting n₁=1.5, n₂=1.0, θ₁=50° to see total internal reflection.</p>");
     m_diagram->addHeaderWidget(refrHelpBtn);
-    m_diagram->body()->addWidget(new AspectRatioBox(m_canvasStack, 16.0 / 9.0), 1);
+    m_diagram->body()->addWidget(m_canvasStack, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Regression analysis", "");
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
-    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    m_chartPanel->body()->addWidget(m_chart, 1);
     cols.center->addWidget(m_diagram, 27);
     cols.center->addWidget(m_chartPanel, 16);
 
@@ -445,7 +445,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         m_s->setValue(std::clamp(s, 0.1, 1000.0), 2);
         apply(false);
     });
-    m_lensPanel->body()->addWidget(new AspectRatioBox(m_lens, 16.0 / 9.0), 1);
+    m_lensPanel->body()->addWidget(m_lens, 1);
     m_mirrorSmall = new MirrorCanvas;
     m_mirrorSmallPanel = new Panel("Spherical mirror / concave", "");
     m_mirrorSmallPanel->body()->setContentsMargins(
@@ -473,7 +473,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         0, 0,
         0, 0);
     m_mirrorBigPanel->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
-    m_mirrorBigPanel->body()->addWidget(new AspectRatioBox(m_mirrorBig, 16.0 / 9.0), 1);
+    m_mirrorBigPanel->body()->addWidget(m_mirrorBig, 1);
     centerForm.mirrorPanelLayout->addWidget(m_mirrorBigPanel, 1);
     cols.center->addWidget(centerHost, 1);
 
@@ -725,13 +725,13 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
         "<p><b>White light mode:</b> shows how different colours (wavelengths) separate due to wavelength-dependent refractive index.</p>"
         "<p>Presets include equilateral crown (60°), minimum deviation finder, thin prism (10°), and high-index flint.</p>");
     m_diagram->addHeaderWidget(prismHelpBtn);
-    m_diagram->body()->addWidget(new AspectRatioBox(m_canvas, 16.0 / 9.0), 1);
+    m_diagram->body()->addWidget(m_canvas, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Deviation vs. incidence angle", "");
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
-    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    m_chartPanel->body()->addWidget(m_chart, 1);
     cols.center->addWidget(m_diagram, 27);
     cols.center->addWidget(m_chartPanel, 16);
 
@@ -1034,13 +1034,13 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
         "<p><b>Exact path position:</b> solve r₂−r₁ = mλ using r₁ = √[L²+(y−d/2)²] and r₂ = √[L²+(y+d/2)²]. The graph always uses these exact path lengths.</p>"
         "<p><b>Approximate position:</b> yₘ ≈ mβ with β ≈ λL/d; this is the far-field, small-angle result.</p>");
     m_diagram->addHeaderWidget(waveHelpBtn);
-    m_diagram->body()->addWidget(new AspectRatioBox(m_canvas, 16.0 / 9.0), 1);
+    m_diagram->body()->addWidget(m_canvas, 1);
     m_chart = new LineChart;
     m_chartPanel = new Panel("Screen intensity profile", "");
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
-    m_chartPanel->body()->addWidget(new AspectRatioBox(m_chart, 3.0), 1);
+    m_chartPanel->body()->addWidget(m_chart, 1);
     cols.center->addWidget(m_diagram, 27);
     cols.center->addWidget(m_chartPanel, 16);
 

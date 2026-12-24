@@ -26,6 +26,14 @@ namespace phy104 {
 
 namespace {
 
+const QString kNourElAinUnlockedPreference = QStringLiteral("ui/theme/nourElAinUnlocked");
+
+/// The two catalog rows that stay out of the Appearance menu until the Equation Lab alias
+/// reveals them. They resolve normally by id, so a saved Nour El Ain choice still loads.
+bool isHiddenNourTheme(const QString& id) {
+    return id == QLatin1String("nour-el-ain-light") || id == QLatin1String("nour-el-ain-dark-ocean");
+}
+
 /// Fusion paints a full-widget PE_FrameFocusRect around focused sliders, which looks like a yellow
 /// selection box around the entire track in the experiment panels. Keep keyboard focus and the
 /// stylesheet's small handle cue, but suppress that redundant outer rectangle for every QSlider.
@@ -227,9 +235,25 @@ ThemeManager& ThemeManager::instance() {
     return manager;
 }
 
+bool ThemeManager::isNourElAinUnlocked() {
+    return preferences().value(kNourElAinUnlockedPreference, false).toBool();
+}
+
+bool ThemeManager::revealNourElAin() {
+    if (isNourElAinUnlocked()) return false;
+    IPreferences& settings = preferences();
+    const auto transaction = settings.transaction();
+    settings.setValue(kNourElAinUnlockedPreference, true);
+    if (!transaction->commit() || !isNourElAinUnlocked()) return false;
+    emit availableThemesChanged();
+    return true;
+}
+
 QList<ThemeDefinition> ThemeManager::availableThemes() {
     QList<ThemeDefinition> definitions;
+    const bool nourUnlocked = isNourElAinUnlocked();
     for (const BundledTheme& theme : themeCatalog().themes()) {
+        if (!nourUnlocked && isHiddenNourTheme(theme.id)) continue;
         if (!validateTheme(theme)) continue;
         definitions.push_back({theme.id, theme.family, theme.label, theme.order, theme.dark});
     }
