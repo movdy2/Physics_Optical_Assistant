@@ -38,7 +38,6 @@ public:
     void stopSimulation();
     void resetSimulation();
     bool simulationRunning() const;
-    double animationPhase() const { return m_animationPhase; }
 
 signals:
     void incidenceAngleChanged(double angleDegrees);
@@ -61,7 +60,6 @@ private:
     QVariantAnimation* m_animation = nullptr;
     bool m_draggingIncidentRay = false;
     bool m_hasStarted = false;
-    double m_animationPhase = 0.0;
 };
 
 /// The single-case screen of the TIR mode: one large ray diagram with all annotations.
@@ -76,7 +74,6 @@ public:
     void stopSimulation();
     void resetSimulation();
     bool simulationRunning() const;
-    double animationPhase() const { return m_animationPhase; }
 
 signals:
     void incidenceAngleChanged(double angleDegrees);
@@ -98,7 +95,6 @@ private:
     QVariantAnimation* m_animation = nullptr;
     bool m_draggingIncidentRay = false;
     bool m_hasStarted = false;
-    double m_animationPhase = 0.0;
 };
 
 /// Thin lens with the three principal rays.
@@ -113,7 +109,6 @@ public:
     void stopSimulation();
     void resetSimulation();
     bool simulationRunning() const;
-    double animationPhase() const { return m_animationPhase; }
     /// Current visual handle position for dragging the object-distance arrow.
     QPointF objectDistanceHandlePosition() const;
     void setShowParallelRay(bool on) { m_showParallelRay = on; update(); }
@@ -139,7 +134,6 @@ private:
     ImagingInput m_in;
     QVariantAnimation* m_animation = nullptr;
     bool m_hasStarted = false;
-    double m_animationPhase = 0.0;
     bool m_showParallelRay = true;
     bool m_showFocalRay     = true;
     bool m_showCenterRay    = true;
@@ -160,7 +154,6 @@ public:
     void stopSimulation();
     void resetSimulation();
     bool simulationRunning() const;
-    double animationPhase() const { return m_animationPhase; }
     /// Current visual handle position for dragging the object-distance arrow.
     QPointF objectDistanceHandlePosition() const;
     /// Detailed mode (mirror screen): real / virtual space labels, dimension lines, object and image labels.
@@ -188,7 +181,6 @@ private:
     ImagingInput m_in;
     QVariantAnimation* m_animation = nullptr;
     bool m_hasStarted = false;
-    double m_animationPhase = 0.0;
     bool m_detailed = false;
     bool m_showParallelRay = true;
     bool m_showFocalRay    = true;
@@ -468,14 +460,14 @@ class GratingCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit GratingCanvas(QWidget* p = nullptr);
-    void setInput(const GratingInput& in) { m_in = in; update(); }
+    void setInput(const GratingInput& in, bool whiteLight = false) { m_in = in; m_whiteLight = whiteLight; update(); }
     const GratingInput& input() const { return m_in; }
+    bool isWhiteLight() const { return m_whiteLight; }
     /// Start/stop the visual light pulse; calculation and report values remain instantaneous.
     void startSimulation();
     void stopSimulation();
     void resetSimulation();
     bool simulationRunning() const { return m_simulationRunning; }
-    double animationPhase() const { return m_animationPhase; }
     /// Current selected-order angle in degrees, or NaN when that order does not propagate.
     double selectedOrderAngleDegrees() const;
     /// The marked adjacent slit used to adjust grating spacing and line density.
@@ -498,7 +490,7 @@ private:
     bool m_simulationRunning = false;
     bool m_hasStarted = false;
     bool m_draggingDensity = false;
-    double m_animationPhase = 0.0;
+    bool m_whiteLight = false;
 };
 class SingleSlitCanvas : public GridCanvas {
     Q_OBJECT
@@ -512,7 +504,6 @@ public:
     void stopSimulation();
     bool animationEnabled() const { return m_animationEnabled; }
     bool simulationRunning() const { return m_simulationRunning; }
-    double animationPhase() const { return m_animationPhase; }
     /// Last-painted schematic geometry, exposed for drag hit-testing and regression tests.
     QRectF apertureRect() const { return m_apertureRect; }
     QRectF secondApertureRect() const { return m_secondApertureRect; }
@@ -537,7 +528,6 @@ private:
     QVariantAnimation* m_animation = nullptr;
     bool m_animationEnabled = true;
     bool m_simulationRunning = false;
-    double m_animationPhase = 0.0;
     QRectF m_apertureRect;
     QRectF m_secondApertureRect;
     QRectF m_screenRect;

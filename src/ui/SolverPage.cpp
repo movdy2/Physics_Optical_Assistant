@@ -80,7 +80,7 @@ bool interpY(const std::vector<QPointF>& series, double x, double& y) {
 } // namespace
 
 SolverGraphCanvas::SolverGraphCanvas(QWidget* parent) : QWidget(parent) {
-    setObjectName(QStringLiteral("solverGraph"));
+    setObjectName(QStringLiteral("solverGraphView"));
     setMinimumHeight(170);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setAccessibleName(LanguageManager::instance().text(QStringLiteral("Equation graph")));
@@ -244,26 +244,26 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     form.setupUi(solverFormHost);
     content()->addWidget(solverFormHost, 1);
 
-    form.browserTitle->setObjectName("sectionTitle");
-    form.formulaPageSizeLabel->setObjectName("muted");
-    form.formulaPageLabel->setObjectName("muted");
-    form.solveButton->setObjectName("primary");
-    form.clearButton->setObjectName("secondary");
+    form.solverBrowserTitle->setObjectName("sectionTitle");
+    form.solverPageSizeLabel->setObjectName("muted");
+    form.solverPageLabel->setObjectName("muted");
+    form.solverSolveButton->setObjectName("primary");
+    form.solverClearButton->setObjectName("secondary");
 
-    m_search = form.formulaSearch;
-    m_chapter = form.chapterFilter;
-    m_pageSize = form.formulaPageSize;
-    m_list = form.formulaList;
-    m_prev = form.formulaPrev;
-    m_next = form.formulaNext;
-    m_pageLabel = form.formulaPageLabel;
-    m_emptyState = form.formulaEmptyState;
-    m_splitter = form.formulaSplitter;
-    m_solverControls = form.formulaSolverControls;
+    m_search = form.solverSearch;
+    m_chapter = form.solverChapterFilter;
+    m_pageSize = form.solverPageSize;
+    m_list = form.solverList;
+    m_prev = form.solverPrevButton;
+    m_next = form.solverNextButton;
+    m_pageLabel = form.solverPageLabel;
+    m_emptyState = form.solverEmptyState;
+    m_splitter = form.solverSplitter;
+    m_solverControls = form.solverControlsPanel;
     const int controlsIndex = m_splitter->indexOf(m_solverControls);
     if (controlsIndex >= 0) {
         auto* controlsScroll = new QScrollArea;
-        controlsScroll->setObjectName(QStringLiteral("solverControlsScroll"));
+        controlsScroll->setObjectName(QStringLiteral("solverControlsScrollArea"));
         controlsScroll->setFrameShape(QFrame::NoFrame);
         controlsScroll->setWidgetResizable(true);
         controlsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -274,16 +274,16 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
         m_solverControls->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         controlsScroll->setWidget(m_solverControls);
     }
-    m_formulaName = form.formulaName;
-    m_formulaChapter = form.formulaChapter;
-    m_formulaDescription = form.formulaDescription;
-    m_form = form.solverFields;
-    m_status = form.solverStatus;
-    m_solveButton = form.solveButton;
+    m_formulaName = form.solverName;
+    m_formulaChapter = form.solverChapter;
+    m_formulaDescription = form.solverDescription;
+    m_form = form.solverFieldsLayout;
+    m_status = form.solverStatusLabel;
+    m_solveButton = form.solverSolveButton;
     m_solveButton->setEnabled(false);
 
     // The paged formula list fills the browser column now that the recent-formulas panel is gone.
-    form.formulaBrowserLayout->setStretchFactor(m_list, 1);
+    form.solverBrowserLayout->setStretchFactor(m_list, 1);
     m_list->setItemDelegate(new FormulaListDelegate(m_list));
     m_list->setMouseTracking(true);
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
@@ -299,22 +299,22 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_pageLabel->setAlignment(Qt::AlignCenter);
 
     m_formulaName->setObjectName("sectionTitle");
-    m_formulaName->setProperty("solverRole", QStringLiteral("formulaName"));
+    m_formulaName->setProperty("solverRole", QStringLiteral("solverName"));
     m_formulaChapter->setObjectName("muted");
     m_formulaChapter->setProperty("solverRole", QStringLiteral("formulaCategory"));
     m_formulaDescription->setObjectName("muted");
-    m_formulaDescription->setProperty("solverRole", QStringLiteral("formulaDescription"));
+    m_formulaDescription->setProperty("solverRole", QStringLiteral("solverDescription"));
     m_formulaDescription->setWordWrap(true);
-    form.solverHint->setObjectName("muted");
-    form.solverHint->setProperty("solverRole", QStringLiteral("solverHint"));
+    form.solverFieldsHint->setObjectName("muted");
+    form.solverFieldsHint->setProperty("solverRole", QStringLiteral("solverFieldsHint"));
 
     m_formulaLatex = new LatexWidget;
-    m_formulaLatex->setObjectName("formulaCard");
+    m_formulaLatex->setObjectName("solverFormulaCard");
     m_formulaLatex->setCardStyle(true);                             // formula on a highlighted card
     m_formulaLatex->setPointSize(24);
-    form.formulaLatexLayout->addWidget(m_formulaLatex);
+    form.solverLatexLayout->addWidget(m_formulaLatex);
 
-    m_form->setObjectName("solverFields");
+    m_form->setObjectName("solverFieldsLayout");
     m_form->setContentsMargins(
         0, 0,
         0, 0);
@@ -325,18 +325,18 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_status->setWordWrap(true);
     m_status->hide();
     m_answer = new LatexWidget;
-    m_answer->setObjectName("solverAnswer");
+    m_answer->setObjectName("solverAnswerLabel");
     m_answer->setCardStyle(true);
     m_answer->setPointSize(26);
     m_answer->hide();
-    form.solverAnswerLayout->addWidget(m_answer);
+    form.solverAnswerPanelLayout->addWidget(m_answer);
 
-    auto* stepsBody = foldout(form.solverStepsLayout, LanguageManager::instance().text("Steps"), nullptr,
+    auto* stepsBody = foldout(form.solverStepsPanelLayout, LanguageManager::instance().text("Steps"), nullptr,
                               QStringLiteral("solverStepsFoldout"));
     m_stepsFoldout = stepsBody->parentWidget();
     m_stepsToggle = m_stepsFoldout->findChild<QToolButton*>(QStringLiteral("solverStepsFoldout"));
     m_steps = new QPlainTextEdit(stepsBody);
-    m_steps->setObjectName(QStringLiteral("solverStepDetails"));
+    m_steps->setObjectName(QStringLiteral("solverStepsDetails"));
     m_steps->setReadOnly(true);
     m_steps->setLayoutDirection(Qt::LeftToRight);
     m_steps->setLineWrapMode(QPlainTextEdit::WidgetWidth);
@@ -349,19 +349,19 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
         QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
     });
 
-    form.solverGraphTitle->setObjectName("sectionTitle");
-    LanguageManager::instance().setTranslatedText(form.solverGraphTitle, QStringLiteral("Equation graph"));
-    m_graphHint = form.solverGraphHint;
+    form.solverGraphPanelTitle->setObjectName("sectionTitle");
+    LanguageManager::instance().setTranslatedText(form.solverGraphPanelTitle, QStringLiteral("Equation graph"));
+    m_graphHint = form.solverGraphPanelHint;
     m_graphHint->setObjectName("muted");
     m_graphHint->setWordWrap(true);
     LanguageManager::instance().setTranslatedText(
         m_graphHint, QStringLiteral("Enter valid values in all but one field to graph the equation."));
-    m_graph = new LineChart(form.solverGraphHost);
-    m_graph->setObjectName(QStringLiteral("solverEquationChart"));
+    m_graph = new LineChart(form.solverGraphPanel);
+    m_graph->setObjectName(QStringLiteral("solverChart"));
     m_graph->setMinimumHeight(220);
     m_graph->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     m_graph->setAccessibleName(LanguageManager::instance().text(QStringLiteral("Equation graph")));
-    form.solverGraphLayout->addWidget(m_graph);
+    form.solverGraphPanelLayout->addWidget(m_graph);
 
     m_graphUpdateTimer = new QTimer(this);
     m_graphUpdateTimer->setSingleShot(true);
@@ -392,7 +392,7 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     connect(m_prev, &QPushButton::clicked, this, &SolverPage::prevPage);
     connect(m_next, &QPushButton::clicked, this, &SolverPage::nextPage);
     connect(m_solveButton, &QPushButton::clicked, this, &SolverPage::onSolve);
-    connect(form.clearButton, &QPushButton::clicked, this, &SolverPage::onClear);
+    connect(form.solverClearButton, &QPushButton::clicked, this, &SolverPage::onClear);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
         const Theme& theme = ThemeManager::instance().theme();
         for (int row = 0; row < m_form->rowCount(); ++row) {
@@ -846,7 +846,7 @@ void SolverPage::showFormula(const Formula& formula) {
 
         if (selectableUnit) {
             auto* selector = new QComboBox(valueRow);
-            selector->setObjectName("solverUnitSelector");
+            selector->setObjectName("solverFieldUnitSelector");
             selector->setProperty("variableId", QString::fromStdString(var.id));
             selector->setLayoutDirection(Qt::LeftToRight);         // unit symbols stay LTR in the Arabic interface
             selector->setFixedWidth(kSolverUnitSelectorWidth);
@@ -858,7 +858,7 @@ void SolverPage::showFormula(const Formula& formula) {
             // relation gives assistive technology the field caption on both; the label itself need
             // not be painted beside the unit symbol the student already sees.
             auto* unitLabel = new QLabel(unitCaption, valueRow);
-            unitLabel->setObjectName("solverUnitLabel");
+            unitLabel->setObjectName("solverFieldUnitLabel");
             unitLabel->setBuddy(selector);
             unitLabel->hide();
             for (const std::string& choice : unitChoices) {
