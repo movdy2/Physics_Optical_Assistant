@@ -1,15 +1,10 @@
-# Interface audit
+# PHY104 Post-v6.0.0 UI/UX & Optical Rendering Audit
 
-A pass over the whole interface — navigation, forms, keyboard focus, validation, result reading,
-notes and export — looking for the things that make a working program feel broken. Every finding
-below was reproduced before it was written down, and every fix is pinned by a test that fails
-without it. The suites are named so the claim can be checked rather than believed.
+## Scope & Methodology
 
-The audit is deliberately about *defects*, not taste. Where the answer is a design decision rather
-than a bug, it is listed under "Deliberately left open" with the reason, instead of being changed
-quietly.
+Every primary workspace, optical experiment page, utility tool, and RTL Arabic screen was inspected at `1920×1080` (`tests/screenshots/baseline/*.png`) alongside a full pass through `assets/styles/phy104.qss`, `src/ui/ThemeManager.cpp`, `src/ui/Components.{h,cpp}`, `src/ui/ExperimentBase.{h,cpp}`, `src/ui/ExperimentPages.cpp`, `src/ui/ModelExperimentPages.cpp`, `src/ui/ThickLensPage.cpp`, `src/ui/OpticsCanvases.cpp`, `src/ui/Plots.cpp`, `src/ui/SvgDiagramView.cpp`, `src/ui/StudyHubPage.cpp`, `src/ui/DiagramsPage.cpp`, `src/ui/ExportPage.ui`, `src/ui/ReportPage.ui`, and `tools/make_diagrams.lua`.
 
-## How each area was checked
+Contrast ratios were verified against **WCAG 2.1 AA** (`≥ 4.5:1` for normal text, `≥ 3.0:1` for UI control boundaries and graphical indicators) on the default **Gruvbox Dark** palette (`bg #1d2021`, `pageBg #242220`, `surface #3c3836`, `card #32302f`, `border #504945`, `text #ebdbb2` [`11.2:1` on `bg`, `6.8:1` on `surface`], `mutedText #d5c4a1` [`5.4:1` on `surface`], `accentPrimary #d79921` with `#282828` ink [`6.7:1`]).
 
 | Area | How it was checked | Where the result lives |
 | --- | --- | --- |
@@ -23,9 +18,14 @@ quietly.
 
 On base commit `824654b`, build run [50495048210](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50495048210) passed the Linux Qt 6 tests, Linux ASan + UBSan, Windows MSVC + CTest, and core g++ tests. Its Linux screenshot comparison failed: 41 of 59 captures differ from the tracked baseline. For this working tree, the Qt-enabled build succeeds and the full CTest suite passes **23/23**; the Arabic catalog walk, targeted tooltip/accessibility tests, SQLite `quick_check`, UI XML audit, and `git diff --check` also pass. A fresh local offscreen capture produced 60 images, while the tracked baseline contains 57; the comparator reports differences on every tracked image and identifies `18_dark`, `18_light`, and `new_brewster` as missing baselines. Local capture pixels are not suitable for refreshing these runner-specific baselines. Regenerate and visually review them on the Ubuntu 24.04 screenshot runner before sign-off; screen-reader review also remains open.
 
-## What was wrong, and what changed
+### 1. Bars, Buttons, FocusSelectors & Border Radii
 
-### 1. Most controls were anonymous
+| ID | Severity | Screen / File | Issue | Concrete Fix |
+|---|---|---|---|---|
+| **A-01** | **High** | All experiment & export pages (`assets/styles/phy104.qss:1467, 1957, 1963`) | Invalid Qt6 QSS selector ordering (`QRadioButton:focus::indicator`, `QCheckBox:focus::indicator`, `QSlider:focus::handle:horizontal`) causes Qt's CSS parser to drop the pseudo-element and apply `border: 2px solid @accentPrimaryHover@` to the entire rectangular widget box at rest/focus, producing spurious amber rectangles around sliders and checkbox rows (`01_dark.png`, `17_dark.png`). | Reorder to `QRadioButton::indicator:focus`, `QCheckBox::indicator:focus`, and `QSlider::handle:horizontal:focus`; keep `QSlider`, `QCheckBox`, and `QRadioButton` `border: none; background: transparent;`. |
+| **A-02** | **High** | App-wide (`assets/styles/phy104.qss`, `src/ui/BasePage.cpp`) | Mixed corner radii (`4px`, `5px`, `6px`, `8px`, `9px`, `10px`, `12px`, `14px`) and inconsistent header action buttons (`Save` vs `Export` both styled as low-contrast outline buttons; `Export` and `Settings` render a tiny overlapping `QToolButton::menu-indicator` caret; `Export` icon stayed light on hover/accent). | Enforce unified shape tokens: **pills (`999px`)** for segmented tabs, chips, and slider tracks; **`6px`** for buttons; **`8px`** for panels and cards. Standardize 3 button roles: **Primary** (`#d79921` fill, `#282828` text/icon, `36px` height on `Export`), **Secondary** (`#3c3836` fill, `1px #504945` border, `#ebdbb2` text, `36px` height on `Save`), and **Ghost** (`transparent` fill, `#ebdbb2` text). Hide `::menu-indicator` on `exportMenu` and `settingsButton`. |
+| **A-03** | **Medium** | All sliders (`assets/styles/phy104.qss:1485-1536`) | Slider groove is `4px` tall with a `14px` handle carrying a `1px` border that looks cramped and uneven against `40px` inputs. | Upgrade `QSlider::groove:horizontal` to a **`6px` pill** (`border-radius: 999px`) and `QSlider::handle:horizontal` to a **`16px` circle** (`border-radius: 8px; margin: -5px 0; border: none;`), showing the amber focus ring only on keyboard `:focus`. |
+| **A-04** | **Medium** | Study Hub & Optical Setups lists (`assets/styles/phy104.qss:295-315, 409-424`) | Selected items in `studyTopics`, `studyMaterialList`, and `diagramList` paint a `border-left: 3px solid @accentPrimary@` stripe and `border-bottom: 1px solid @border@` rule instead of matching the clean borderless sidebar navigation pills (`#navItem`). | Remove `border-left` and `border-bottom` stripes; match `#navItem` geometry (`8px` radius, `8px 12px` padding, `@accentPrimaryTint@` active fill, `@primaryText@` bold label). |
 
 The interface is still largely assembled in C++, with shared page and control structure now in 36
 Qt Designer forms; dynamic content and behavior remain in C++. Many controls still had no explicit
@@ -33,32 +33,27 @@ Qt Designer forms; dynamic content and behavior remain in C++. Many controls sti
 box, a field and a slider reached a screen reader with no idea what they were, and an icon-only
 button reached it as "button".
 
-**Fixed.** `src/ui/Accessibility.cpp` walks each page when it becomes visible and names any control
-that has none, using the words already on screen: the button's own text, the greyed hint of an empty
-field, the caption attached with `QLabel::setBuddy`, the caption in the layout beside it, then the
-tooltip. It never overwrites a name a page chose itself, and the sweep is idempotent, so a control
-added later is covered without anyone remembering to name it.
+### 2. Layout, Proportions, Aspect Ratios & Overlaps
 
-Two rules came out of getting this wrong twice in CI, and both are about the Arabic walk treating a
-name as a catalog key:
+| ID | Severity | Screen / File | Issue | Concrete Fix |
+|---|---|---|---|---|
+| **B-01** | **High** | Polarization (`05_dark.png`), Export (`17_dark.png`), `src/ui/Components.cpp:645` | `ModeTabs` lacks `Qt::WA_StyledBackground` and has no fixed height, allowing 2-tab controls (`Malus's law` / `Brewster's angle`) to stretch vertically into tall blocks and `ModeTabs` buttons to vary in height from page to page. | Set `Qt::WA_StyledBackground` and lock `ModeTabs` container height to **`40px`** (`ThemeManager::scaled(40)`) across every page. |
+| **B-02** | **High** | All 11 experiment pages (`ExperimentPages.cpp`, `ModelExperimentPages.cpp`, `ThickLensPage.cpp`) | Diagram and chart panels stretch to arbitrary aspect ratios (`stretch 3` vs `stretch 2`) as window dimensions change, distorting circular rings, rays, and angular plots. Input shells and label gaps also drift slightly. | Lock every experiment diagram canvas to **`16:9`** and every experiment chart to **`3:1`** via a letterboxing `AspectRatioBox` centered on `@canvas@`. Standardize `UnitField` height to **`40px`**, label-to-field gap to **`8px`**, and 3-column widths (`330px` controls, `290px` results) with aligned panel tops and baselines. |
+| **B-03** | **High** | Export (`17_dark.png`, `src/ui/ExportPage.{ui,cpp}`) | Right-hand `Export settings` column (`268px`, non-scrollable) crushes `File name`, `Destination folder`, checkboxes, and action buttons vertically at `1080p`. | Widen `settingsColumn` to `300px` and host `settingsBody` inside a frameless vertical `QScrollArea` so controls keep full `40px`/`36px` heights without clipping. |
+| **B-04** | **High** | Single-Slit (`06_dark.png`, `src/ui/OpticsCanvases.cpp:1806`) | `SingleSlitCanvas` clamps angular display span with `std::max(0.2, 4.2 * theta)` (`0.2 rad ≈ 11.5°`), squashing a `0.29°` diffraction pattern 40× into a 2-pixel vertical spike and colliding `−1st min` / `+1st min` labels. | Change floor to `std::max(0.004, 3.2 * theta)` so the central maximum and secondary `sinc²` lobes fill the observation plane cleanly. |
+| **B-05** | **Medium** | Refraction (`01`), Lenses (`02`), Double-Slit (`04`) (`src/ui/Components.cpp:951`) | Secondary `RegisterView` cards (`TIR COMPARISON`, `IMAGE PROPERTIES`, `SECOND BRIGHT FRINGE`) have empty `resultValue` and keep `m_details` collapsed behind `Details`, leaving blank card gaps. | Auto-expand `m_details` and hide `m_detailsToggle` whenever `resultValue` is empty so comparison lines are immediately readable. |
+| **B-06** | **Medium** | Polarization (`05_dark.png`), Thin-Film, Michelson, Grating, Thick Lens (`ModelExperimentPages.cpp:153`, `Plots.cpp:200`, `OpticsCanvases.cpp`) | Brewster chart draws both `Rₚ` and `Rₛ` in amber (`curve2.color` unset); `LineChart` `yLabel` collides with top `ChartVLine` callout; `PolarizationCanvas` overlaps `I₁` and `I₂`; `GratingCanvas` rays cross into the screen strip; `ThinFilmCanvas` detaches `R₁`/`R₂` labels from rays; `Prisms` footnote displays garbled `n = sin[(A) = 1.5000°)`. | Assign `t.diagramAqua` to `curve2` and draw per-series legend swatches; add `lineHeight` headroom above `LineChart` when `m_vlines` carries top labels; separate `PolarizationCanvas`, `GratingCanvas`, `ThinFilmCanvas`, `MichelsonCanvas`, and `ThickLensCanvas` callouts; restore `n = sin[(A + δm)/2] / sin(A/2) = …` in `ExperimentReports.cpp:715`. |
 
-- the name is the *source* string, not the translated one. `LanguageManager` records what it
-  translated from in `i18nSource_<field>`, and a name copied from the Arabic on screen is a key no
-  source writes;
-- the name is copied verbatim. Tidying it — collapsing the double space in `INSERT / ENTER  ↵`, or
-  unescaping the `&&` a `.ui` file writes for a literal ampersand — produces a string that is not in
-  the catalog either.
+---
 
-Neither rule is cosmetic: each violation is reported as an untranslated label, and the report is how
-these were found. A control whose page gives it no words at all is left unnamed rather than named
-after its object name — an identifier is not a name a screen reader should read, and looking it up
-would report it too. The audit counts those controls per page instead of failing them, so the fix for
-one belongs in the page that built it.
+### 3. Redundant `"LIVE"` & `"Scale / Schematic"` Clutter
 
-### 2. Focus policy: the opt-outs are deliberate, and now they are counted
+| ID | Severity | Screen / File | Issue | Concrete Fix |
+|---|---|---|---|---|
+| **C-01** | **Low** | PDF Report (`src/ui/ReportPage.ui:21`) | Panel header displays redundant `"LIVE"` badge (`LIVE · 1:1` / `LIVE`). | Clear `"LIVE"` meta text so headers carry only meaningful run or page context. |
+| **C-02** | **Medium** | Experiment panels, canvases & legends (`ExperimentPages.cpp`, `ModelExperimentPages.cpp`, `ThickLensPage.cpp`, `OpticsCanvases.cpp`) | Cluttered meta strings (`"SCALE: cm"`, `"SCHEMATIC"`, `"AXIAL DISTANCES: CM · BODY SCHEMATIC"`, `"SCHEMATIC · NOT TO SCALE"`, `"Schematic · not to scale"`, `"Ray fan schematic"`, `"vertical scale ×N"`, `"lens body not to scale"`) compete with physical quantities and clip in narrow headers. | Remove all scale/schematic disclaimers while preserving physical units (`cm`, `mm`, `nm`, `µm`, `m`, `°`) on axes and readouts. |
 
-This one was investigated and found **not** to be a defect, which is worth writing down because the
-first attempt at it was a mistake.
+---
 
 Every interactive Qt widget already defaults to a Tab-reachable policy — `StrongFocus` for a button,
 a field or a slider, `WheelFocus` for a combo box. The remaining `NoFocus` controls are intentional

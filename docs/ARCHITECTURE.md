@@ -29,6 +29,7 @@ Physics_Optical_Assistant/
 │   ├── physics-guide/        theory companion, one article per experiment
 │   ├── site/                 static documentation-site styles and scripts
 │   ├── releases/             release notes
+│   ├── Contributing.md       contributor and review expectations
 │   └── ARCHITECTURE.md       project map and architecture findings
 ├── packaging/                Arch, Debian, Flatpak, Nix, Linux and Windows recipes
 ├── src/
@@ -41,7 +42,6 @@ Physics_Optical_Assistant/
 ├── tests/                    core, physics, data, UI, interaction and guard tests
 ├── tools/                    documentation, database and architecture utilities
 ├── CMakeLists.txt            top-level project configuration
-├── CONTRIBUTING.md           contributor and review expectations
 ├── LICENSE                   project license
 └── README.md                 project overview and build instructions
 ```

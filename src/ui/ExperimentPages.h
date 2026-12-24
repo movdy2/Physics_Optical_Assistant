@@ -127,7 +127,7 @@ private:
     void applyPreset(double apex, double incidence, const QString& material, const QString& surround);
 
     ModeTabs* m_mode;
-    QComboBox *m_material, *m_surround;
+    QComboBox *m_lightSource = nullptr, *m_material, *m_surround;
     QLabel *m_materialLabel, *m_surroundLabel;
     UnitField *m_apex, *m_incidence, *m_lambda;
     UnitField *m_sigmaNPrism, *m_sigmaNMedium, *m_sigmaApex, *m_sigmaIncidence, *m_sigmaLambda;

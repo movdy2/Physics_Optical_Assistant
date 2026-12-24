@@ -3,26 +3,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="840" height="500" viewBox="0 0 840 500" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision" text-rendering="geometricPrecision" role="img" aria-labelledby="diagram-title diagram-description">
 <title id="diagram-title">Newton's rings</title>
 <desc id="diagram-description">A curved lens over a flat plate forms concentric Newton's rings.</desc>
-<text x="24.00" y="35.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="18" fill="@yellow@" text-anchor="start" font-weight="bold">NEWTON’S RINGS · REFLECTED LIGHT</text>
+<text x="24.00" y="35.00" font-family="Inter, sans-serif" font-size="18" fill="@yellow@" text-anchor="start" font-weight="bold">NEWTON’S RINGS · REFLECTED LIGHT</text>
 <line x1="65.00" y1="330.00" x2="425.00" y2="330.00" stroke="@muted@" stroke-width="4.00" stroke-linecap="round"/>
 <path d="M 95 185 Q 245 365 405 185" fill="@blue@" fill-opacity="0.16" stroke="@blue@" stroke-width="4"/>
-<text x="250.00" y="150.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="17" fill="@blue@" text-anchor="middle">Plano-convex lens</text>
-<text x="250.00" y="360.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="16" fill="@muted@" text-anchor="middle">Flat glass plate</text>
+<text x="250.00" y="150.00" font-family="Inter, sans-serif" font-size="17" fill="@blue@" text-anchor="middle">Plano-convex lens</text>
+<text x="250.00" y="360.00" font-family="Inter, sans-serif" font-size="16" fill="@muted@" text-anchor="middle">Flat glass plate</text>
 <line x1="250.00" y1="245.00" x2="250.00" y2="328.00" stroke="@orange@" stroke-width="2.00" stroke-linecap="round" stroke-dasharray="5 4"/>
 <line x1="259.00" y1="300.00" x2="331.00" y2="300.00" stroke="@muted@" stroke-width="1.50" stroke-linecap="round"/><polygon points="340.00,300.00 329.00,304.18 329.00,295.82" fill="@muted@"/><polygon points="250.00,300.00 261.00,295.82 261.00,304.18" fill="@muted@"/>
-<text x="295.00" y="290.00" font-family="DejaVu Serif, Times New Roman, serif" font-size="20" fill="@muted@" text-anchor="start" font-style="italic">r</text>
-<text x="265.00" y="318.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="17" fill="@orange@" text-anchor="start">t(r)</text>
+<text x="295.00" y="290.00" font-family="JetBrains Mono, monospace" font-size="20" fill="@muted@" text-anchor="start" font-style="italic">r</text>
+<text x="265.00" y="318.00" font-family="JetBrains Mono, monospace" font-size="16" fill="@orange@" text-anchor="start">t(r)</text>
 <line x1="115.00" y1="75.00" x2="215.00" y2="235.00" stroke="@red@" stroke-width="2.60" stroke-linecap="round"/><polygon points="173.71,168.94 161.78,159.88 170.80,154.24" fill="@red@"/>
 <line x1="215.00" y1="235.00" x2="165.00" y2="82.00" stroke="@yellow@" stroke-width="2.50" stroke-linecap="round"/><polygon points="185.33,144.20 194.73,155.85 184.62,159.16" fill="@yellow@"/>
 <line x1="215.00" y1="235.00" x2="275.00" y2="82.00" stroke="@green@" stroke-width="2.50" stroke-linecap="round"/><polygon points="250.56,144.33 250.40,159.31 240.49,155.42" fill="@green@"/>
-<text x="95.00" y="65.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="15" fill="@muted@" text-anchor="start">Monochromatic light</text>
-<circle cx="645" cy="255" r="22" fill="none" stroke="@green@" stroke-width="5"/>
-<circle cx="645" cy="255" r="42" fill="none" stroke="@yellow@" stroke-width="5"/>
-<circle cx="645" cy="255" r="63" fill="none" stroke="@green@" stroke-width="5"/>
-<circle cx="645" cy="255" r="84" fill="none" stroke="@yellow@" stroke-width="5"/>
-<circle cx="645" cy="255" r="105" fill="none" stroke="@green@" stroke-width="5"/>
-<circle cx="645.00" cy="255.00" r="6.00" fill="@red@"/>
-<text x="645.00" y="125.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="17" fill="@muted@" text-anchor="middle">Concentric fringes</text>
-<text x="810.00" y="405.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="23" fill="@yellow@" text-anchor="end" font-weight="bold">rₘ² = mλR / n</text>
-<text x="810.00" y="435.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="19" fill="@muted@" text-anchor="end">t(r) ≈ r² / (2R)</text>
+<text x="95.00" y="65.00" font-family="Inter, sans-serif" font-size="15" fill="@muted@" text-anchor="start">Monochromatic light</text>
+<circle cx="645" cy="255" r="38.00" fill="none" stroke="@green@" stroke-width="3.2"/>
+<circle cx="645" cy="255" r="53.74" fill="none" stroke="@yellow@" stroke-width="3.2"/>
+<circle cx="645" cy="255" r="65.82" fill="none" stroke="@green@" stroke-width="3.2"/>
+<circle cx="645" cy="255" r="76.00" fill="none" stroke="@yellow@" stroke-width="3.2"/>
+<circle cx="645" cy="255" r="84.97" fill="none" stroke="@green@" stroke-width="3.2"/>
+<circle cx="645" cy="255" r="93.08" fill="none" stroke="@yellow@" stroke-width="3.2"/>
+<circle cx="645" cy="255" r="100.54" fill="none" stroke="@green@" stroke-width="3.2"/>
+<circle cx="645.00" cy="255.00" r="6.00" fill="@card@"/>
+<circle cx="645" cy="255" r="6" fill="none" stroke="@muted@" stroke-width="1.5"/>
+<text x="645.00" y="125.00" font-family="Inter, sans-serif" font-size="17" fill="@muted@" text-anchor="middle">Concentric fringes</text>
+<text x="810.00" y="405.00" font-family="JetBrains Mono, monospace" font-size="22" fill="@yellow@" text-anchor="end" font-weight="bold">rₘ² = mλR / n</text>
+<text x="810.00" y="435.00" font-family="JetBrains Mono, monospace" font-size="18" fill="@muted@" text-anchor="end">t(r) ≈ r² / (2R)</text>
 </svg>

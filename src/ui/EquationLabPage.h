@@ -1,5 +1,6 @@
 #pragma once
 #include "BasePage.h"
+#include "Models.h"
 
 #include <QString>
 #include <map>
@@ -26,7 +27,9 @@ class ScientificKeyboard;
 class EquationLabPage : public BasePage {
     Q_OBJECT
 public:
-    EquationLabPage(AppContext* context, std::vector<struct ScientificPage> keyboardPages, QWidget* parent = nullptr);
+    EquationLabPage(AppContext* context, std::vector<struct ScientificPage> keyboardPages,
+                    std::vector<Chapter> chapters = {}, std::vector<Formula> formulas = {},
+                    QWidget* parent = nullptr);
 
     QPlainTextEdit* source() const { return m_source; }
     ScientificKeyboard* keyboard() const { return m_keyboard; }
@@ -47,6 +50,7 @@ private:
     void setParseDiagnostic(const QString& sourceMessage, const QString& displayMessage, bool error);
     void showKeyboard(bool visible);
     void saveEquations();
+    void insertFormulaLine(const QString& latex);
 
     QPlainTextEdit* m_source;
     LatexWidget* m_rendered;

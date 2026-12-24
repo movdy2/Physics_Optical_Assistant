@@ -18,6 +18,7 @@
 #include <QList>
 #include <QPushButton>
 #include <QSet>
+#include <QStyle>
 #include <QSlider>
 #include <QScrollArea>
 #include <QSizePolicy>
@@ -435,16 +436,24 @@ void ExperimentBase::setNormalHint(const QString& text) {
 QWidget* ExperimentBase::diagramCanvas() const {
     if (!m_diagramPanel) return nullptr;
     QVBoxLayout* body = m_diagramPanel->body();
-    for (int i = 0; i < body->count(); ++i)
-        if (QWidget* w = body->itemAt(i)->widget()) return w;      // the canvas inside the panel
+    for (int i = 0; i < body->count(); ++i) {
+        if (QWidget* w = body->itemAt(i)->widget()) {
+            if (auto* box = qobject_cast<AspectRatioBox*>(w)) return box->contentWidget();
+            return w;      // the canvas inside the panel
+        }
+    }
     return nullptr;
 }
 
 QWidget* ExperimentBase::chartWidget() const {
     if (!m_chartPanel) return nullptr;
     QVBoxLayout* body = m_chartPanel->body();
-    for (int i = 0; i < body->count(); ++i)
-        if (QWidget* w = body->itemAt(i)->widget()) return w;      // the LineChart inside the panel
+    for (int i = 0; i < body->count(); ++i) {
+        if (QWidget* w = body->itemAt(i)->widget()) {
+            if (auto* box = qobject_cast<AspectRatioBox*>(w)) return box->contentWidget();
+            return w;      // the LineChart inside the panel
+        }
+    }
     return nullptr;
 }
 
@@ -475,6 +484,8 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     m_restore = form.restoreButton;
     m_restore->setObjectName("secondary");
     m_restore->setProperty("controlId", QStringLiteral("restoreInput"));
+    m_restore->setMinimumHeight(34);
+    m_restore->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_restore->hide();
     m_hint = form.experimentHint;
     m_hint->setObjectName("hint");
@@ -486,7 +497,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     send->setObjectName("sendToNotes");
     send->setAccessibleName("Send to Notes");
     send->setCursor(Qt::PointingHandCursor);
-    send->setMinimumHeight(32);
+    send->setMinimumHeight(34);
     send->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     send->setToolTip("Append the latest valid result to session Notes.");
     m_calc->setText("Calculate");
@@ -537,6 +548,29 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     });
 }
 
+void ExperimentBase::startSimulation() {
+    if (!m_simTimer || !ThemeManager::animationsEnabled()) return;
+    m_simTimer->start();
+    if (m_stop) m_stop->setEnabled(true);
+}
+
+void ExperimentBase::stopSimulation() {
+    if (m_simTimer) m_simTimer->stop();
+    m_simPhase = 0.0;
+    if (auto* canvas = qobject_cast<GridCanvas*>(diagramCanvas()))
+        canvas->setAnimationPhase(0.0);   // back to the static diagram
+    if (m_stop) m_stop->setEnabled(false);
+}
+
+bool ExperimentBase::simulationRunning() const {
+    return m_simTimer && m_simTimer->isActive();
+}
+
+void ExperimentBase::hideEvent(QHideEvent* event) {
+    stopSimulation();   // a hidden page's diagram must not keep repainting unseen
+    QWidget::hideEvent(event);
+}
+
 void ExperimentBase::applyIssues(const Report& r) {
     auto& language = LanguageManager::instance();
     const auto translate = [&language](const std::string& source) {
@@ -544,6 +578,7 @@ void ExperimentBase::applyIssues(const Report& r) {
     };
     for (Binding& b : m_bindings) b.field->setError(false);
     const bool paused = r.paused;
+    if (paused) stopSimulation();
     Binding* firstWithValue = nullptr;
     QString restoreSource;
     for (const FieldIssue& issue : r.issues)

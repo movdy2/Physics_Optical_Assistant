@@ -56,15 +56,15 @@ The downloads are the published v5.0.0 build, which has 12 experiment pages and 
 - **Linux AppImage:** make the downloaded file executable and launch it:
 
   ```sh
-  chmod +x PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage
-  ./PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage
+  chmod +x PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage
+  ./PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage
   ```
 
   On Arch Linux, AppImage mounting may require FUSE 2 and runtime libraries: `sudo pacman -S --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon`.
 - **Ubuntu 24.04 `.deb`:** install the package and launch the application:
 
   ```sh
-  sudo apt-get install ./phy104-optical-assistant_5.0.0-1_amd64.deb
+  sudo apt-get install ./phy104-optical-assistant_6.0.0-1_amd64.deb
   PHY104OpticalAssistant
   ```
 
@@ -146,7 +146,7 @@ For Windows, point CMake at your Qt 6 MSVC installation, for example `-DCMAKE_PR
 
 Contributions from PHY104 students, instructors, and physics educators are welcome. Before opening an issue, search existing reports and include the app version, platform, and a small non-personal example. Use the templates to [report a reproducible bug](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=bug_report.yml), [suggest a feature or learning need](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=feature_request.yml), or [ask a usage question](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=question.yml). Never attach `user_data.sqlite3`, personal notes, or an unreviewed diagnostic report.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests, scientific and Arabic-language review, and pull-request expectations. To capture screenshots from a built app, run `./build/src/PHY104OpticalAssistant --screenshots build/screenshots`.
+See [docs/Contributing.md](docs/Contributing.md) for setup, tests, scientific and Arabic-language review, and pull-request expectations. To capture screenshots from a built app, run `./build/src/PHY104OpticalAssistant --screenshots build/screenshots`.
 
 ## Project layout
 
@@ -160,7 +160,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests, scientific and Arabic-l
 
 ## Credits
 
-Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See [AUTHORS.md](AUTHORS.md) for contributors recorded in the project history.
+Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See the [GitHub contributor history](https://github.com/movdy2/Physics_Optical_Assistant/graphs/contributors) for contributors recorded in the project history.
 
 ## License
 

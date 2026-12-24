@@ -10,6 +10,15 @@ class QMouseEvent;
 
 namespace phy104 {
 
+/// Phase (in cycles) of the moving-diagram animation for the canvas currently painting.
+/// GridCanvas::paintEvent publishes its own phase here so shared paint helpers (the ray
+/// painter in OpticsCanvases.cpp) can draw travelling light pulses without every canvas
+/// threading the value through its own calls. 0 means the static diagram.
+inline double& canvasAnimationPhase() {
+    static thread_local double phase = 0.0;
+    return phase;
+}
+
 /// High-DPI, antialiased optical canvas with an optional low-contrast bench grid.
 class GridCanvas : public QWidget {
     Q_OBJECT

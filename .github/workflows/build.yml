@@ -188,6 +188,9 @@ jobs:
           {
             grep -aE "^[0-9]+/[0-9]+ Test +#[0-9]+: .*\*\*\*|The following tests FAILED|Errors while running CTest" "$log" | head -6
             grep -aE "FAIL:|FAIL!|QFATAL|Segmentation|Aborted|Test +#[0-9]+: .*Failed|^[[:space:]]*[0-9]+ - .*\((Failed|SEGFAULT|Timeout|Not Run|Subprocess aborted|Exception.*)\)" "$log" | head -14
+            # The three lines after a FAIL! carry the actual/expected values and location;
+            # without them a comparison failure is undiagnosable from the PR page alone.
+            grep -aA3 -E "^FAIL! |^FAIL: " "$log" | head -40
           } | awk '!seen[$0]++ { gsub(/%/, "%25"); gsub(/\r/, ""); printf "%s%s", sep, $0; sep = "%0A" }' > failing-tests.txt
           if [ -s failing-tests.txt ]; then
             echo "::error title=failing test::$(cat failing-tests.txt)"
