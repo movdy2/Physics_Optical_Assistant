@@ -249,7 +249,7 @@ int main(int argc, char** argv) {
         const QString tab = ruleBlock(QStringLiteral("QTabBar::tab"));
         const QString tabSelected = ruleBlock(QStringLiteral("QTabBar::tab:selected"));
         const QString foldout = ruleBlock(QStringLiteral("QToolButton[foldoutControl=\"true\"]"));
-        const QString formulaList = ruleBlock(QStringLiteral("QListWidget#formulaList"));
+        const QString formulaList = ruleBlock(QStringLiteral("QListWidget#solverList"));
         const QString diagnosticError = ruleBlock(QStringLiteral("QLabel#equationParseDiagnostic[hasDiagnosticError=\"true\"]"));
         const QString controlsPanel = ruleBlock(QStringLiteral("QFrame#panel"));
         const QString panelHeader = ruleBlock(QStringLiteral("QFrame#panelHeader"));
@@ -261,7 +261,7 @@ int main(int argc, char** argv) {
         const QString studySelection = ruleBlock(QStringLiteral("QListWidget#studyMaterialList::item:selected"));
         const QString diagramSelection = ruleBlock(QStringLiteral("QListWidget#diagramList::item:selected"));
         const QString constantsSelection = ruleBlock(QStringLiteral("QTableWidget#chapterConstants"));
-        const QString historySelection = ruleBlock(QStringLiteral("QListWidget#calcHistory::item:selected"));
+        const QString historySelection = ruleBlock(QStringLiteral("QListWidget#calcHistoryList::item:selected"));
         const QString menuItemSelection = ruleBlock(QStringLiteral("QMenu::item:selected"));
         const QString genericItemSelection = ruleBlock(QStringLiteral("QTableWidget::item:selected"));
         const QString actionFooter = ruleBlock(QStringLiteral("QFrame#experimentActionFooter"));

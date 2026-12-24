@@ -24,24 +24,24 @@ namespace phy104 {
 
 MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     : BasePage("Calculator", "", context, parent), m_calc(5) {
-    setObjectName("calcPage");
+    setObjectName("calcComposerPage");
 
     auto* calculatorFormHost = new QWidget;
     Ui::MathSolverPage ui;
     ui.setupUi(calculatorFormHost);
     content()->addWidget(calculatorFormHost, 1);
-    ui.calculatorPanel->setObjectName("panel");
-    ui.calculatorHeader->setObjectName("panelHeader");
-    ui.calculatorBody->setObjectName("panelBody");
-    ui.calculatorTitle->setObjectName("panelTitle");
-    ui.historyPanel->setObjectName("panel");
-    ui.historyHeader->setObjectName("panelHeader");
-    ui.historyBody->setObjectName("panelBody");
-    ui.historyTitle->setObjectName("panelTitle");
+    ui.calcPanel->setObjectName("panel");
+    ui.calcHeader->setObjectName("panelHeader");
+    ui.calcBody->setObjectName("panelBody");
+    ui.calcTitle->setObjectName("panelTitle");
+    ui.calcHistoryPanel->setObjectName("panel");
+    ui.calcHistoryHeader->setObjectName("panelHeader");
+    ui.calcHistoryBody->setObjectName("panelBody");
+    ui.calcHistoryTitle->setObjectName("panelTitle");
 
-    m_angleButton = ui.angleModeButton;
-    m_angleButton->setObjectName("calcMode");
-    m_input = ui.expressionInput;
+    m_angleButton = ui.calcAngleModeButton;
+    m_angleButton->setObjectName("calcAngleModeButton");
+    m_input = ui.calcExpressionInput;
     m_input->setObjectName("lcdInput");
     m_input->ensurePolished(); // resolve the QLineEdit stylesheet first, then set its distinct placeholder role
     // The stylesheet's QLineEdit text rule otherwise gives the placeholder a half-alpha copy of
@@ -54,36 +54,36 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     };
     refreshInputPalette();
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshInputPalette);
-    m_result = ui.resultValue;
-    m_result->setObjectName("lcdResult");
+    m_result = ui.calcResultValue;
+    m_result->setObjectName("calcResultValue");
     m_input->setFont(qApp->font());
     m_result->setFont(qApp->font());
-    m_status = ui.calculationStatus;
-    m_status->setObjectName("statusError");
+    m_status = ui.calcStatus;
+    m_status->setObjectName("calcStatus");
     m_keypad = new CalculatorKeypad;
-    m_keypad->setObjectName("calculatorKeypad");
+    m_keypad->setObjectName("calcKeypad");
     m_keypad->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    ui.keypadLayout->addWidget(m_keypad);
-    ui.calculatorSplitter->setChildrenCollapsible(false);
-    ui.calculatorSplitter->setHandleWidth(ThemeManager::scaled(8));
-    ui.calculatorSplitter->setStretchFactor(0, 0);
-    ui.calculatorSplitter->setStretchFactor(1, 1);
-    ui.calculatorSplitter->setSizes({ThemeManager::scaled(180), ThemeManager::scaled(300)});
-    ui.calculatorSplitter->setAccessibleName("Adjustable calculator keypad divider");
-    ui.calculatorSplitter->setToolTip("Drag the divider to move the keypad up or down.");
+    ui.calcKeypadLayout->addWidget(m_keypad);
+    ui.calcSplitter->setChildrenCollapsible(false);
+    ui.calcSplitter->setHandleWidth(ThemeManager::scaled(8));
+    ui.calcSplitter->setStretchFactor(0, 0);
+    ui.calcSplitter->setStretchFactor(1, 1);
+    ui.calcSplitter->setSizes({ThemeManager::scaled(180), ThemeManager::scaled(300)});
+    ui.calcSplitter->setAccessibleName("Adjustable calculator keypad divider");
+    ui.calcSplitter->setToolTip("Drag the divider to move the keypad up or down.");
 
-    m_historyEmpty = ui.historyEmpty;
+    m_historyEmpty = ui.calcHistoryEmpty;
     m_historyEmpty->setObjectName("calcHistoryEmpty");
-    m_historyList = ui.historyList;
-    m_historyList->setObjectName("calcHistory");
+    m_historyList = ui.calcHistoryList;
+    m_historyList->setObjectName("calcHistoryList");
     // A history row starts with the expression the student typed, so the rows are built here
     // (refreshHistory) and never touched by the generic language walk.
     LanguageManager::setUserContent(m_historyList);
     connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, &MathSolverPage::refreshHistory);
     m_historyList->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_historyClear = ui.historyClear;
-    m_historyClear->setObjectName("calcHistoryClear");
-    ui.historyHint->setObjectName("calcHint");
+    m_historyClear = ui.calcHistoryClearButton;
+    m_historyClear->setObjectName("calcHistoryClearButton");
+    ui.calcHistoryHint->setObjectName("calcHistoryHint");
 
     // QLineEdit paints its placeholder from this widget's own palette, and the application
     // palette's PlaceholderText role does not reach this input once the page is polished;
