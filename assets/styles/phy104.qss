@@ -494,7 +494,7 @@ QFrame#panel[hover="true"] {
 }
 
 QFrame#panel[experimentControlsPanel="true"] {
-    background: @surface@;
+    background: @card@;
     border-color: @borderCard@;
 }
 
