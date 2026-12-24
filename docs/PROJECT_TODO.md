@@ -89,11 +89,11 @@ add the rest parmter on every exp
 
 ### Study Hub
 - [ ] Make Chapters, Notes, and Optical Setups tabs consistent in width, alignment, and selected state; improve page spacing and responsive behavior.
-- [ ] Improve chapter list readability/selection and constants table name/value association.
+- [ ] Improve chapter list readability/selection. (Constants rows are banded for scanning.)
 - [ ] Improve study-material list readability; eliminate unintended horizontal scrolling and make search/filter easy to find.
 - [ ] Improve selected-note heading/metadata, distinguish Key Points and Equations, and verify equation rendering.
 - [ ] Improve setup list, diagram scale/labels, explanatory grouping, and Export PNG placement.
-- [ ] Test all tabs, long titles/equations/constants, window sizes, and unintended scrolling.
+- [ ] Extend the Study Hub long-content fit tests to Arabic chapter rows (English rows and Arabic note titles are covered).
 
 ### Formula Solver
 - [ ] Standardize value/unit fields, placeholders, and inline validation; verify unit conversions.
