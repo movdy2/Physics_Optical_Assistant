@@ -5974,6 +5974,8 @@ private slots:
         QVERIFY2(list->count() >= 8, "the Study Hub chapter list is empty");
         QVERIFY(!m_app->studyHub->summaryLabel()->text().isEmpty());
         QVERIFY2(m_app->studyHub->constantTable()->rowCount() > 0, "no constants for the first chapter");
+        QVERIFY2(m_app->studyHub->constantTable()->alternatingRowColors(),
+                 "constants rows are not banded, so name/value pairs are hard to scan");
         auto* chapterEyebrow = m_app->studyHub->findChild<QLabel*>("studyChapterEyebrow");
         QVERIFY(chapterEyebrow);
         // Study Hub applies the shared `panelHeader`/`panelMeta` object names for styling, so do
@@ -6041,6 +6043,85 @@ private slots:
         m_app->studyHub->selectSection(3);                                  // removed global Constants tab is ignored
         QCOMPARE(m_app->studyHub->currentSection(), 2);
         m_app->studyHub->selectSection(0);
+    }
+
+    // Long real chapter/note titles and constant names/values must fit their fixed-height
+    // rows and narrowest columns without clipping or horizontal scrolling (TODO §6).
+    void studyHubLongContentFitsItsRowsAtMinimumWidths() {
+        goTo(m_app->studyHub);
+        const QSize originalSize = win().size();
+        win().resize(QSize(1440, 900));   // side-by-side layout: narrowest chapter column
+        QApplication::processEvents();
+        m_app->studyHub->selectSection(0);
+        QApplication::processEvents();
+
+        const auto wrappedTextHeight = [](const QFont& font, const QString& text, int width) {
+            return QFontMetrics(font).boundingRect(QRect(0, 0, width, 1 << 20),
+                                                   Qt::TextWordWrap, text).height();
+        };
+        const auto verifyListFits = [&wrappedTextHeight](QListWidget* list) {
+            QVERIFY(list);
+            QCOMPARE(list->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+            // QSS insets: 4px list padding + 12px item padding on each side.
+            const int textWidth = list->viewport()->width() - ThemeManager::scaled(32);
+            QFont itemFont = list->font();
+            itemFont.setBold(true);   // selected rows draw bold; use its wider metrics
+            for (int i = 0; i < list->count(); ++i) {
+                auto* item = list->item(i);
+                const int needed = wrappedTextHeight(itemFont, item->text(), textWidth)
+                                   + ThemeManager::scaled(16);   // item top+bottom padding
+                QVERIFY2(needed <= item->sizeHint().height(),
+                         qPrintable(QStringLiteral("%1 item clips: '%2' needs %3px, row is %4px")
+                                        .arg(list->objectName(), item->text(), QString::number(needed),
+                                             QString::number(item->sizeHint().height()))));
+            }
+        };
+
+        auto* topics = m_app->studyHub->topicList();
+        QVERIFY(topics);
+        verifyListFits(topics);
+
+        auto* constants = m_app->studyHub->constantTable();
+        QVERIFY(constants);
+        QCOMPARE(constants->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+        for (int topic = 0; topic < topics->count(); ++topic) {
+            topics->setCurrentRow(topic);
+            QApplication::processEvents();
+            const int nameTextWidth = constants->columnWidth(0) - ThemeManager::scaled(16);
+            for (int r = 0; r < constants->rowCount(); ++r) {
+                auto* nameItem = constants->item(r, 0);
+                auto* valueItem = constants->item(r, 1);
+                QVERIFY(nameItem && valueItem);
+                const int needed = wrappedTextHeight(constants->font(), nameItem->text(), nameTextWidth)
+                                   + ThemeManager::scaled(14);   // cell top+bottom padding
+                QVERIFY2(needed <= constants->rowHeight(r),
+                         qPrintable(QStringLiteral("constant name clips: '%1' needs %2px, row is %3px")
+                                        .arg(nameItem->text(), QString::number(needed),
+                                             QString::number(constants->rowHeight(r)))));
+                QVERIFY2(valueItem->sizeHint().width() <= constants->columnWidth(1),
+                         qPrintable(QStringLiteral("constant value '%1' overflows its column").arg(valueItem->text())));
+            }
+        }
+
+        m_app->studyHub->selectSection(1);
+        QApplication::processEvents();
+        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
+        auto* materials = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
+        QVERIFY(noteViews && materials);
+        if (noteViews->currentIndex() != 0) click(modeTab(m_app->studyHub, "Study material"));
+        QApplication::processEvents();
+        verifyListFits(materials);
+
+        // Stacked compact width: columns go full-width, but scrolling must stay off everywhere.
+        win().resize(QSize(680, 560));
+        QApplication::processEvents();
+        QCOMPARE(constants->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+        verifyListFits(materials);
+        QVERIFY(materials->viewport()->width() > ThemeManager::scaled(300));
+
+        win().resize(originalSize);
+        m_app->studyHub->selectSection(0);
+        QApplication::processEvents();
     }
 
     void studyHubRechecksItsChapterLayoutWheneverItBecomesVisible() {
@@ -6452,6 +6533,18 @@ private slots:
             QVERIFY2(!localizedTitle.isEmpty(), qPrintable("missing Arabic study-note title: " + title));
             QCOMPARE(materialList->item(row)->text(), localizedTitle);
             QCOMPARE(noteTitle->text(), localizedTitle);
+            {   // the fixed-height row must still fit the (longer) Arabic title at this width
+                const int textWidth = materialList->viewport()->width() - ThemeManager::scaled(32);
+                QFont itemFont = materialList->font();
+                itemFont.setBold(true);   // selected rows draw bold; use its wider metrics
+                const int needed = QFontMetrics(itemFont).boundingRect(
+                                       QRect(0, 0, textWidth, 1 << 20), Qt::TextWordWrap, localizedTitle).height()
+                                   + ThemeManager::scaled(16);   // item top+bottom padding
+                QVERIFY2(needed <= materialList->item(row)->sizeHint().height(),
+                         qPrintable(QStringLiteral("Arabic material title clips: '%1' needs %2px, row is %3px")
+                                        .arg(localizedTitle, QString::number(needed),
+                                             QString::number(materialList->item(row)->sizeHint().height()))));
+            }
 
             const QString chapter = QString::fromStdString(expected.chapter);
             const QString type = QString::fromStdString(expected.type);
