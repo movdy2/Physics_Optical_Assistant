@@ -8,7 +8,7 @@
     <verstretch>0</verstretch>
    </sizepolicy>
   </property>
-  <layout class="QVBoxLayout" name="solverPageRootLayout">
+  <layout class="QVBoxLayout" name="solverRootLayout">
    <property name="spacing">
     <number>0</number>
    </property>
@@ -25,14 +25,14 @@
     <number>0</number>
    </property>
    <item>
-    <widget class="QSplitter" name="formulaSplitter">
+    <widget class="QSplitter" name="solverSplitter">
      <property name="orientation">
       <enum>Qt::Horizontal</enum>
      </property>
      <property name="childrenCollapsible">
       <bool>false</bool>
      </property>
-     <widget class="QFrame" name="formulaBrowserPanel">
+     <widget class="QFrame" name="solverBrowserPanel">
       <property name="minimumSize">
        <size>
         <width>340</width>
@@ -45,7 +45,7 @@
         <height>16777215</height>
        </size>
       </property>
-      <layout class="QVBoxLayout" name="formulaBrowserLayout">
+      <layout class="QVBoxLayout" name="solverBrowserLayout">
        <property name="spacing">
         <number>8</number>
        </property>
@@ -62,7 +62,7 @@
         <number>12</number>
        </property>
        <item>
-        <widget class="QLabel" name="browserTitle">
+        <widget class="QLabel" name="solverBrowserTitle">
          <property name="text">
           <string>Formulas</string>
          </property>
@@ -72,7 +72,7 @@
         </widget>
        </item>
        <item>
-        <widget class="QLineEdit" name="formulaSearch">
+        <widget class="QLineEdit" name="solverSearch">
          <property name="placeholderText">
           <string>Search by name or ID…</string>
          </property>
@@ -82,7 +82,7 @@
         </widget>
        </item>
        <item>
-        <widget class="QComboBox" name="chapterFilter">
+        <widget class="QComboBox" name="solverChapterFilter">
          <property name="accessibleName">
           <string>Filter formulas by chapter</string>
          </property>
@@ -92,7 +92,7 @@
         </widget>
        </item>
        <item>
-        <widget class="QLabel" name="formulaEmptyState">
+        <widget class="QLabel" name="solverEmptyState">
          <property name="text">
           <string>No formulas match your search.
 Try a different keyword or clear the search box.</string>
@@ -112,7 +112,7 @@ Try a different keyword or clear the search box.</string>
         </widget>
        </item>
        <item>
-        <widget class="QListWidget" name="formulaList">
+        <widget class="QListWidget" name="solverList">
          <property name="frameShape">
           <enum>QFrame::NoFrame</enum>
          </property>
@@ -125,12 +125,12 @@ Try a different keyword or clear the search box.</string>
         </widget>
        </item>
        <item>
-        <layout class="QHBoxLayout" name="formulaPageSizeLayout">
+        <layout class="QHBoxLayout" name="solverPageSizeLayout">
          <property name="spacing">
           <number>6</number>
          </property>
          <item>
-          <widget class="QLabel" name="formulaPageSizeLabel">
+          <widget class="QLabel" name="solverPageSizeLabel">
            <property name="text">
             <string>Equations on screen</string>
            </property>
@@ -153,14 +153,14 @@ Try a different keyword or clear the search box.</string>
           </spacer>
          </item>
          <item>
-          <widget class="QComboBox" name="formulaPageSize" />
+          <widget class="QComboBox" name="solverPageSize" />
          </item>
         </layout>
        </item>
        <item>
-        <layout class="QHBoxLayout" name="formulaPagerLayout">
+        <layout class="QHBoxLayout" name="solverPagerLayout">
          <item>
-          <widget class="QPushButton" name="formulaPrev">
+          <widget class="QPushButton" name="solverPrevButton">
            <property name="minimumWidth">
             <number>40</number>
            </property>
@@ -176,7 +176,7 @@ Try a different keyword or clear the search box.</string>
           </widget>
          </item>
          <item>
-          <widget class="QLabel" name="formulaPageLabel">
+          <widget class="QLabel" name="solverPageLabel">
            <property name="alignment">
             <set>Qt::AlignCenter</set>
            </property>
@@ -189,7 +189,7 @@ Try a different keyword or clear the search box.</string>
           </widget>
          </item>
          <item>
-          <widget class="QPushButton" name="formulaNext">
+          <widget class="QPushButton" name="solverNextButton">
            <property name="minimumWidth">
             <number>40</number>
            </property>
@@ -208,8 +208,8 @@ Try a different keyword or clear the search box.</string>
        </item>
       </layout>
      </widget>
-     <widget class="QFrame" name="formulaSolverControls">
-      <layout class="QVBoxLayout" name="solverControlsLayout">
+     <widget class="QFrame" name="solverControlsPanel">
+      <layout class="QVBoxLayout" name="solverControlsPanelLayout">
        <property name="spacing">
         <number>14</number>
        </property>
@@ -226,7 +226,7 @@ Try a different keyword or clear the search box.</string>
         <number>0</number>
        </property>
        <item>
-        <widget class="QLabel" name="formulaName">
+        <widget class="QLabel" name="solverName">
          <property name="text">
           <string />
          </property>
@@ -236,7 +236,7 @@ Try a different keyword or clear the search box.</string>
         </widget>
        </item>
        <item>
-        <widget class="QLabel" name="formulaChapter">
+        <widget class="QLabel" name="solverChapter">
          <property name="text">
           <string />
          </property>
@@ -246,7 +246,7 @@ Try a different keyword or clear the search box.</string>
         </widget>
        </item>
        <item>
-        <widget class="QLabel" name="formulaDescription">
+        <widget class="QLabel" name="solverDescription">
          <property name="text">
           <string />
          </property>
@@ -259,8 +259,8 @@ Try a different keyword or clear the search box.</string>
         </widget>
        </item>
        <item>
-        <widget class="QFrame" name="formulaLatexHost">
-         <layout class="QVBoxLayout" name="formulaLatexLayout">
+        <widget class="QFrame" name="solverLatexHost">
+         <layout class="QVBoxLayout" name="solverLatexLayout">
           <property name="spacing">
            <number>0</number>
           </property>
@@ -280,7 +280,7 @@ Try a different keyword or clear the search box.</string>
         </widget>
        </item>
        <item>
-        <widget class="QLabel" name="solverHint">
+        <widget class="QLabel" name="solverFieldsHint">
          <property name="text">
           <string>&lt;b&gt;The single empty field is the unknown to solve for.&lt;/b&gt; Enter valid values or expressions in every other field; choose units where offered. Values convert to SI and angles to radians.</string>
          </property>
@@ -293,7 +293,7 @@ Try a different keyword or clear the search box.</string>
         </widget>
        </item>
        <item>
-        <layout class="QFormLayout" name="solverFields">
+        <layout class="QFormLayout" name="solverFieldsLayout">
          <property name="fieldGrowthPolicy">
           <enum>QFormLayout::AllNonFixedFieldsGrow</enum>
          </property>
@@ -309,16 +309,16 @@ Try a different keyword or clear the search box.</string>
         </layout>
        </item>
        <item>
-        <layout class="QHBoxLayout" name="solverActionLayout">
+        <layout class="QHBoxLayout" name="solverActionsLayout">
          <item>
-          <widget class="QPushButton" name="solveButton">
+          <widget class="QPushButton" name="solverSolveButton">
            <property name="text">
             <string>Solve</string>
            </property>
           </widget>
          </item>
          <item>
-          <widget class="QPushButton" name="clearButton">
+          <widget class="QPushButton" name="solverClearButton">
            <property name="text">
             <string>Clear</string>
            </property>
@@ -340,7 +340,7 @@ Try a different keyword or clear the search box.</string>
         </layout>
        </item>
        <item>
-        <widget class="QLabel" name="solverStatus">
+        <widget class="QLabel" name="solverStatusLabel">
          <property name="text">
           <string />
          </property>
@@ -356,8 +356,8 @@ Try a different keyword or clear the search box.</string>
         </widget>
        </item>
        <item>
-        <widget class="QFrame" name="solverAnswerHost">
-         <layout class="QVBoxLayout" name="solverAnswerLayout">
+        <widget class="QFrame" name="solverAnswerPanel">
+         <layout class="QVBoxLayout" name="solverAnswerPanelLayout">
           <property name="spacing">
            <number>0</number>
           </property>
@@ -377,11 +377,11 @@ Try a different keyword or clear the search box.</string>
         </widget>
        </item>
        <item>
-        <widget class="QFrame" name="solverGraphHost">
+        <widget class="QFrame" name="solverGraphPanel">
          <property name="frameShape">
           <enum>QFrame::NoFrame</enum>
          </property>
-         <layout class="QVBoxLayout" name="solverGraphLayout">
+         <layout class="QVBoxLayout" name="solverGraphPanelLayout">
           <property name="spacing">
            <number>6</number>
           </property>
@@ -398,7 +398,7 @@ Try a different keyword or clear the search box.</string>
            <number>0</number>
           </property>
           <item>
-           <widget class="QLabel" name="solverGraphTitle">
+           <widget class="QLabel" name="solverGraphPanelTitle">
             <property name="text">
              <string>Equation graph</string>
             </property>
@@ -408,7 +408,7 @@ Try a different keyword or clear the search box.</string>
            </widget>
           </item>
           <item>
-           <widget class="QLabel" name="solverGraphHint">
+           <widget class="QLabel" name="solverGraphPanelHint">
             <property name="text">
              <string>Enter valid values in all but one field to graph the equation.</string>
             </property>
@@ -424,7 +424,7 @@ Try a different keyword or clear the search box.</string>
         </widget>
        </item>
        <item>
-        <layout class="QVBoxLayout" name="solverStepsLayout">
+        <layout class="QVBoxLayout" name="solverStepsPanelLayout">
          <property name="spacing">
           <number>0</number>
          </property>
