@@ -228,6 +228,11 @@ private:
     void skipSpaces() { while (!atEnd() && m_s[m_i].isSpace()) ++m_i; }
     void fail(const QString& msg) { if (m_error.isEmpty()) m_error = msg; }
     bool lookingAt(const QString& text) const { return m_s.mid(m_i, text.size()) == text; }
+    bool lookingAtRight() const {
+        if (!lookingAt(QStringLiteral("\\right"))) return false;
+        const int afterCommand = m_i + 6;
+        return afterCommand >= m_s.size() || !m_s[afterCommand].isLetter();
+    }
 
     Box text(const QString& s, bool italic) { return makeText(s, m_font, m_size, italic); }
 
@@ -244,7 +249,7 @@ private:
             skipSpaces();
             if (atEnd()) break;
             if (peek() == '}') { if (untilBrace) break; fail("Unbalanced '}'"); ++m_i; continue; }
-            if (lookingAt("\\right")) { if (untilRight) break; fail("\\right without \\left"); m_i += 6; continue; }
+            if (lookingAtRight()) { if (untilRight) break; fail("\\right without \\left"); m_i += 6; continue; }
 
             Item item = parseAtom(false);
             // scripts and primes
@@ -367,7 +372,7 @@ private:
             const QChar open = readDelimiter();
             Box inner = parseRow(false, true);
             QChar close = '.';
-            if (lookingAt("\\right")) { m_i += 6; skipSpaces(); close = readDelimiter(); }
+            if (lookingAtRight()) { m_i += 6; skipSpaces(); close = readDelimiter(); }
             else fail("\\left without \\right");
             const qreal top = inner.a + 0.10 * m_size, bottom = inner.d + 0.10 * m_size;
             return {hcat({makeDelimiter(open, top, bottom, m_size), inner, makeDelimiter(close, top, bottom, m_size)}), Kind::Ord};

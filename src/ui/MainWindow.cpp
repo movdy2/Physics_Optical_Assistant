@@ -7,9 +7,11 @@
 #include "ExportPage.h"
 #include "Icons.h"
 #include "LanguageManager.h"
+#include "Plots.h"
 #include "ThemeManager.h"
 #include "data/LegacyJson.h"
 #include "StudyHubPage.h"
+#include "SoundManager.h"
 #include "data/Preferences.h"
 #include "data/UserDataBackup.h"
 #include "ui_MainWindow.h"
@@ -18,18 +20,24 @@
 
 #include <QCloseEvent>
 #include <QActionGroup>
+#include <QAbstractAnimation>
 #include <QEasingCurve>
-#include <QFontMetricsF>
+#include <QEvent>
+#include <QKeyEvent>
 #include <QGraphicsOpacityEffect>
+#include <QLinearGradient>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPair>
-#include <QPropertyAnimation>
+#include <QPointer>
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
+#include <QAbstractSpinBox>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDir>
 #include <QFrame>
@@ -37,23 +45,30 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLocale>
 #include <QListWidget>
-#include <QPainter>
 #include <QPaintEvent>
+#include <QPainter>
+#include <QPixmap>
+#include <QPropertyAnimation>
+#include <QShowEvent>
 #include <QPlainTextEdit>
 #include <QResizeEvent>
 #include <QSaveFile>
+#include <QTextEdit>
 #include <QSysInfo>
 #include <QPushButton>
 #include <QShortcut>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QStackedWidget>
 #include <QSizePolicy>
 #include <QString>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QStyle>
+#include <QWidgetAction>
 #include <QTime>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -61,6 +76,7 @@
 #include <QHBoxLayout>
 #include <QTimer>
 #include <QToolButton>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -70,6 +86,27 @@
 
 namespace phy104 {
 namespace {
+
+QPixmap opticalAssistantPixmap(int logicalSize, qreal devicePixelRatio = 2.0) {
+    if (logicalSize <= 0) return {};
+    const QPixmap source(QStringLiteral(":/icons/phy104-optical-assistant.png"));
+    if (source.isNull()) return {};
+
+    devicePixelRatio = std::max<qreal>(1.0, devicePixelRatio);
+    const int pixelSize = std::max(1, qRound(logicalSize * devicePixelRatio));
+    QPixmap pixmap = source.scaled(pixelSize, pixelSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    pixmap.setDevicePixelRatio(devicePixelRatio);
+    return pixmap;
+}
+
+QIcon opticalAssistantIcon() {
+    QIcon icon;
+    for (const int size : {16, 24, 32, 48, 64, 128, 256}) {
+        const QPixmap pixmap = opticalAssistantPixmap(size, 1.0);
+        if (!pixmap.isNull()) icon.addPixmap(pixmap);
+    }
+    return icon;
+}
 
 /// Sidebar item. The background / border come from the style sheet; icon and label are painted here
 /// so they are always aligned and vertically centred (also for the two-line "Wave Interference").
@@ -119,7 +156,7 @@ protected:
         const bool rtl = layoutDirection() == Qt::RightToLeft;
         if (isChecked()) {
             p.setPen(Qt::NoPen);
-            p.setBrush(t.accentPrimary);
+            p.setBrush(t.primaryText);
             if (m_compact) {
                 const int markerWidth = qRound(18 * scale);
                 const int markerHeight = qMax(2, qRound(3 * scale));
@@ -168,11 +205,132 @@ private:
 
 } // namespace
 
+/// Full-window opening mark. It is deliberately click-through: the animation introduces the app
+/// without making the student wait before the first interaction.
+class StartupAnimationOverlay final : public QWidget {
+public:
+    explicit StartupAnimationOverlay(QWidget* parent = nullptr)
+        : QWidget(parent), m_logo(QStringLiteral(":/icons/phy104-optical-assistant.png")) {
+        setObjectName(QStringLiteral("startupAnimationOverlay"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_NoSystemBackground);
+        setAttribute(Qt::WA_TranslucentBackground);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+    void setProgress(qreal progress) {
+        m_progress = std::clamp(progress, qreal(0.0), qreal(1.0));
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        if (m_logo.isNull() || width() <= 0 || height() <= 0) return;
+        const auto smooth = [](qreal value) {
+            value = std::clamp(value, qreal(0.0), qreal(1.0));
+            return value * value * (3.0 - 2.0 * value);
+        };
+        const qreal fadeIn = smooth(m_progress / 0.18);
+        const qreal fadeOut = smooth((1.0 - m_progress) / 0.48);
+        const qreal opacity = fadeIn * fadeOut;
+        if (opacity <= 0.001) return;
+
+        const Theme& theme = ThemeManager::instance().theme();
+        QPainter painter(this);
+        painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform | QPainter::TextAntialiasing);
+        QColor backdrop = theme.bgPage;
+        backdrop.setAlphaF(0.93 * opacity);
+        painter.fillRect(rect(), backdrop);
+
+        const qreal scale = ThemeManager::uiScaleFactor();
+        const QPointF center(width() * 0.5, height() * 0.5 - ThemeManager::scaled(10));
+        const qreal ringBase = ThemeManager::scaled(66);
+        QColor ring = theme.accentPrimary;
+        ring.setAlphaF(0.20 * opacity);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(ring, std::max<qreal>(1.0, 1.4 * scale)));
+        const qreal pulse = smooth(m_progress / 0.42);
+        painter.drawEllipse(center, ringBase + ThemeManager::scaled(17) * pulse,
+                            ringBase + ThemeManager::scaled(17) * pulse);
+        QColor innerRing = theme.accentAmber;
+        innerRing.setAlphaF(0.12 * opacity);
+        painter.setPen(QPen(innerRing, std::max<qreal>(1.0, scale)));
+        painter.drawEllipse(center, ringBase - ThemeManager::scaled(7), ringBase - ThemeManager::scaled(7));
+
+        const qreal logoSize = ThemeManager::scaled(94) * (0.88 + 0.12 * pulse);
+        const QRectF logoRect(center.x() - logoSize * 0.5, center.y() - logoSize * 0.5,
+                              logoSize, logoSize);
+        painter.setOpacity(opacity);
+        painter.drawPixmap(logoRect, m_logo, QRectF(m_logo.rect()));
+        painter.setOpacity(1.0);
+        QColor titleInk = theme.text;
+        titleInk.setAlphaF(opacity);
+        painter.setPen(titleInk);
+        QFont titleFont(ThemeManager::uiFont());
+        titleFont.setPixelSize(ThemeManager::scaled(12));
+        titleFont.setWeight(QFont::DemiBold);
+        titleFont.setLetterSpacing(QFont::AbsoluteSpacing, 1.1 * scale);
+        painter.setFont(titleFont);
+        const QRectF titleRect(center.x() - ThemeManager::scaled(190),
+                               logoRect.bottom() + ThemeManager::scaled(15),
+                               ThemeManager::scaled(380), ThemeManager::scaled(24));
+        painter.drawText(titleRect, Qt::AlignHCenter | Qt::AlignVCenter,
+                         QStringLiteral("PHY104 OPTICAL ASSISTANT"));
+        painter.setOpacity(1.0);
+    }
+
+private:
+    QPixmap m_logo;
+    qreal m_progress = 0.0;
+};
+
+/// A brief accent-colour sweep makes a palette change perceptible without obscuring controls.
+class ThemeTransitionOverlay final : public QWidget {
+public:
+    explicit ThemeTransitionOverlay(QWidget* parent = nullptr) : QWidget(parent) {
+        setObjectName(QStringLiteral("themeTransitionOverlay"));
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        setAttribute(Qt::WA_NoSystemBackground);
+        setAttribute(Qt::WA_TranslucentBackground);
+        setFocusPolicy(Qt::NoFocus);
+    }
+
+    void setSweepColor(const QColor& color) { m_color = color; update(); }
+    void setProgress(qreal progress) {
+        m_progress = std::clamp(progress, qreal(0.0), qreal(1.0));
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        if (!m_color.isValid() || width() <= 0 || height() <= 0) return;
+        QPainter painter(this);
+        const qreal band = std::max<qreal>(ThemeManager::scaled(82), width() * 0.24);
+        const qreal center = -band + (width() + 2.0 * band) * m_progress;
+        QLinearGradient sweep(center - band, 0.0, center + band, 0.0);
+        QColor transparent = m_color;
+        transparent.setAlpha(0);
+        QColor soft = m_color;
+        soft.setAlpha(38);
+        QColor highlight = m_color;
+        highlight.setAlpha(66);
+        sweep.setColorAt(0.0, transparent);
+        sweep.setColorAt(0.36, soft);
+        sweep.setColorAt(0.5, highlight);
+        sweep.setColorAt(0.64, soft);
+        sweep.setColorAt(1.0, transparent);
+        painter.fillRect(rect(), sweep);
+    }
+
+private:
+    QColor m_color;
+    qreal m_progress = 0.0;
+};
+
 MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     : QMainWindow(parent), m_ctx(ctx) {
     const auto applyWindowIcon = [this] {
-        const Theme& t = ThemeManager::instance().theme();
-        const QIcon icon = Icons::get("aperture", t.accentPrimary, t.primaryText, 64);
+        const QIcon icon = opticalAssistantIcon();
         qApp->setWindowIcon(icon);
         setWindowIcon(icon);     // taskbar / alt-tab icon
     };
@@ -181,14 +339,24 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     Ui::MainWindow form;
     form.setupUi(this);
     m_expandedMinimumWidth = minimumWidth();
-    form.appBrandMeta->setText(QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)));
-    form.appNavScroll->viewport()->setObjectName("appNavViewport");
-    form.appBrandMark->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
-    form.appBrandMark->setPixmap(Icons::pixmap("aperture", ThemeManager::instance().theme().primaryText,
-                                                  ThemeManager::scaled(20)));
-    form.appBrandMark->setAccessibleName(QStringLiteral("PHY104 Optical Assistant"));
+
+    m_soundManager = new SoundManager(this);
+    m_soundManager->connectPhysicsEvents(ctx);
+    m_soundManager->setMuted(preferences().value(QStringLiteral("sound/muted"), false).toBool());
+    bool savedVolumeIsValid = false;
+    const int savedVolumePercent = preferences().value(QStringLiteral("sound/volume"), 65).toInt(&savedVolumeIsValid);
+    const int volumePercent = savedVolumeIsValid ? savedVolumePercent : 65;
+    m_soundManager->setVolume(static_cast<float>(std::clamp(volumePercent, 0, 100)) / 100.0F);
+    // The screenshot runner is deterministic and headless; it needs neither audio initialization nor
+    // missing-file warnings. Normal interactive launches preload the optional clips here.
+    if (animationsEnabled()) m_soundManager->loadAll();
+    form.brandMeta->setText(QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)));
+    form.navigationScroll->viewport()->setObjectName("navigationViewport");
+    form.brandIconLabel->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
+    form.brandIconLabel->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
+    form.brandIconLabel->setAccessibleName(QStringLiteral("PHY104 Optical Assistant"));
     m_sidebarCollapsed = preferences().value(QStringLiteral("ui/sidebarCollapsed"), false).toBool();
-    m_sidebarToggle = new QToolButton(form.appBrand);
+    m_sidebarToggle = new QToolButton(form.sidebarBrand);
     m_sidebarToggle->setObjectName(QStringLiteral("sidebarToggle"));
     m_sidebarToggle->setAutoRaise(true);
     m_sidebarToggle->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -196,13 +364,62 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_sidebarToggle->setFocusPolicy(Qt::StrongFocus);
     m_sidebarToggle->setFixedSize(ThemeManager::scaled(30), ThemeManager::scaled(30));
     m_sidebarToggle->setAccessibleName(LanguageManager::instance().text("Collapse navigation"));
-    form.appBrandRowLayout->addWidget(m_sidebarToggle);
+    form.brandRowLayout->addWidget(m_sidebarToggle);
     connect(m_sidebarToggle, &QToolButton::clicked, this, [this] {
         setSidebarCollapsed(!m_sidebarCollapsed, true);
     });
-    m_pages = form.appNavItemsLayout;
-    m_stack = form.appPageStack;
-    m_savedRunCountLabel = form.appSessionCount;
+    m_pages = form.navigationItemsLayout;
+    m_stack = form.pageStack;
+
+    m_pageOpacityEffect = new QGraphicsOpacityEffect(m_stack);
+    m_pageOpacityEffect->setObjectName(QStringLiteral("pageTransitionOpacityEffect"));
+    m_pageOpacityEffect->setOpacity(1.0);
+    m_stack->setGraphicsEffect(m_pageOpacityEffect);
+    m_pageTransitionAnimation = new QPropertyAnimation(m_pageOpacityEffect, "opacity", this);
+    m_pageTransitionAnimation->setObjectName(QStringLiteral("pageTransitionAnimation"));
+    m_pageTransitionAnimation->setDuration(230);
+    m_pageTransitionAnimation->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_pageTransitionAnimation, &QPropertyAnimation::finished, this, [this] {
+        if (m_pageOpacityEffect) m_pageOpacityEffect->setOpacity(1.0);
+    });
+
+    m_startupOverlay = new StartupAnimationOverlay(centralWidget());
+    m_startupOverlay->setGeometry(centralWidget()->rect());
+    m_startupOverlay->hide();
+    m_startupAnimation = new QVariantAnimation(this);
+    m_startupAnimation->setObjectName(QStringLiteral("startupAnimation"));
+    m_startupAnimation->setStartValue(0.0);
+    m_startupAnimation->setEndValue(1.0);
+    m_startupAnimation->setDuration(760);
+    m_startupAnimation->setEasingCurve(QEasingCurve::InOutCubic);
+    connect(m_startupAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        if (m_startupOverlay) m_startupOverlay->setProgress(value.toDouble());
+    });
+    connect(m_startupAnimation, &QVariantAnimation::finished, this, [this] {
+        if (m_startupOverlay) m_startupOverlay->hide();
+    });
+
+    m_themeOverlay = new ThemeTransitionOverlay(centralWidget());
+    m_themeOverlay->setGeometry(centralWidget()->rect());
+    m_themeOverlay->hide();
+    m_themeTransitionAnimation = new QVariantAnimation(this);
+    m_themeTransitionAnimation->setObjectName(QStringLiteral("themeTransitionAnimation"));
+    m_themeTransitionAnimation->setStartValue(0.0);
+    m_themeTransitionAnimation->setEndValue(1.0);
+    m_themeTransitionAnimation->setDuration(420);
+    m_themeTransitionAnimation->setEasingCurve(QEasingCurve::InOutSine);
+    connect(m_themeTransitionAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        if (m_themeOverlay) m_themeOverlay->setProgress(value.toDouble());
+    });
+    connect(m_themeTransitionAnimation, &QVariantAnimation::finished, this, [this] {
+        if (m_themeOverlay) m_themeOverlay->hide();
+    });
+    // Intercept M before QShortcutMap so text editors keep receiving the letter. The same app-wide
+    // filter queues ordinary button sounds and keeps the transition overlays aligned on resize.
+    qApp->installEventFilter(this);
+    m_lastThemeId = ThemeManager::themeId();
+
+    m_savedRunCountLabel = form.sidebarCount;
     m_savedRunCountLabel->setAlignment(Qt::AlignCenter);
     m_savedRunCountLabel->setMinimumWidth(ThemeManager::scaled(32));
     m_savedRunCountLabel->setText(QStringLiteral("%1").arg(ctx->log.savedCalculations(), 2, 10, QChar('0')));
@@ -234,12 +451,25 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     }
     m_statusLeft->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     statusBar()->setSizeGripEnabled(false);
-    statusBar()->setMinimumHeight(ThemeManager::scaled(36));
+    statusBar()->setMinimumHeight(ThemeManager::scaled(40));
     statusBar()->setContentsMargins(ThemeManager::space(UiSpace::Standard), 0,
                                      ThemeManager::space(UiSpace::Standard), 0);
     statusBar()->addWidget(m_statusLeft, 1);
     statusBar()->addWidget(m_statusMid);
     statusBar()->addWidget(m_statusRight);
+    m_soundMuteStatus = new QLabel;
+    m_soundMuteStatus->setObjectName(QStringLiteral("soundMuteStatus"));
+    m_soundMuteStatus->setAlignment(Qt::AlignCenter);
+    m_soundMuteStatus->setFocusPolicy(Qt::NoFocus);
+    m_soundMuteStatus->setTextInteractionFlags(Qt::NoTextInteraction);
+    m_soundMuteStatus->setMinimumWidth(ThemeManager::scaled(128));
+    statusBar()->addPermanentWidget(m_soundMuteStatus);
+    if (!animationsEnabled()) m_soundMuteStatus->hide(); // Keep deterministic screenshot baselines unchanged.
+    connect(m_soundManager, &SoundManager::mutedChanged, this, [this](bool muted) {
+        preferences().setValue(QStringLiteral("sound/muted"), muted);
+        refreshSoundStatus();
+    });
+    refreshSoundStatus();
     m_diagnosticsButton = new QPushButton("Save diagnostics…");
     m_diagnosticsButton->setObjectName("saveDiagnosticsButton");
     m_diagnosticsButton->setFocusPolicy(Qt::StrongFocus);
@@ -257,8 +487,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_settingsButton->setCursor(Qt::PointingHandCursor);
     m_settingsButton->setFocusPolicy(Qt::StrongFocus);
     m_settingsButton->setAccessibleName(LanguageManager::instance().text("Settings"));
-    m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, and appearance settings."));
-    form.appFooterLayout->addWidget(m_settingsButton);
+    m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, appearance, and sound settings."));
+    form.footerLayout->addWidget(m_settingsButton);
     statusBar()->addPermanentWidget(m_diagnosticsButton);
 
     auto* settingsMenu = new QMenu(m_settingsButton);
@@ -303,7 +533,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         refreshActivityLog();
         m_settingsButton->setText(language.text("Settings"));
         m_settingsButton->setAccessibleName(language.text("Settings"));
-        m_settingsButton->setToolTip(language.text("Open language, display, and appearance settings."));
+        m_settingsButton->setToolTip(language.text("Open language, display, appearance, and sound settings."));
         setSidebarCollapsed(m_sidebarCollapsed, false);
         refreshStatus();
     };
@@ -359,6 +589,65 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     connect(&ThemeManager::instance(), &ThemeManager::availableThemesChanged, this, [addThemeOption] {
         for (const ThemeDefinition& option : ThemeManager::availableThemes()) addThemeOption(option);
     });
+
+    auto* soundVolumeMenu = settingsMenu->addMenu(LanguageManager::instance().text("Sound volume"));
+    soundVolumeMenu->setObjectName(QStringLiteral("settingsSoundVolumeMenu"));
+    auto* volumeRow = new QWidget;
+    auto* volumeLayout = new QHBoxLayout(volumeRow);
+    volumeLayout->setContentsMargins(ThemeManager::space(UiSpace::Standard), ThemeManager::space(UiSpace::Tight),
+                                     ThemeManager::space(UiSpace::Standard), ThemeManager::space(UiSpace::Tight));
+    volumeLayout->setSpacing(ThemeManager::space(UiSpace::Tight));
+    auto* soundVolumeSlider = new QSlider(Qt::Horizontal, volumeRow);
+    soundVolumeSlider->setObjectName(QStringLiteral("settingsSoundVolumeSlider"));
+    soundVolumeSlider->setRange(0, 100);
+    soundVolumeSlider->setSingleStep(1);
+    soundVolumeSlider->setPageStep(10);
+    soundVolumeSlider->setMinimumWidth(150);
+    soundVolumeSlider->setFocusPolicy(Qt::StrongFocus);
+    soundVolumeSlider->setAccessibleName(LanguageManager::instance().text("Sound volume"));
+    soundVolumeSlider->setToolTip(LanguageManager::instance().text("Sound volume"));
+    soundVolumeSlider->setValue(qRound(static_cast<qreal>(m_soundManager->volume()) * 100.0));
+    auto* soundVolumeValue = new QLabel(QStringLiteral("%1%").arg(soundVolumeSlider->value()), volumeRow);
+    soundVolumeValue->setObjectName(QStringLiteral("settingsSoundVolumeValue"));
+    soundVolumeValue->setMinimumWidth(42);
+    soundVolumeValue->setAlignment(Qt::AlignTrailing | Qt::AlignVCenter);
+    volumeLayout->addWidget(soundVolumeSlider, 1);
+    volumeLayout->addWidget(soundVolumeValue);
+    auto* soundVolumeAction = new QWidgetAction(soundVolumeMenu);
+    soundVolumeAction->setObjectName(QStringLiteral("settingsSoundVolumeAction"));
+    soundVolumeAction->setDefaultWidget(volumeRow);
+    soundVolumeMenu->addAction(soundVolumeAction);
+    connect(soundVolumeSlider, &QSlider::valueChanged, this, [this](int percent) {
+        if (m_soundManager) m_soundManager->setVolume(static_cast<float>(percent) / 100.0F);
+    });
+    // Apply changes live while dragging, but persist one value at release rather than committing
+    // a SQLite preference write for every pixel of a long drag.
+    connect(soundVolumeSlider, &QSlider::sliderReleased, this, [soundVolumeSlider] {
+        preferences().setValue(QStringLiteral("sound/volume"), soundVolumeSlider->value());
+    });
+    connect(m_soundManager, &SoundManager::volumeChanged, this,
+            [this, soundVolumeSlider, soundVolumeValue](float volume) {
+        const int percent = qRound(static_cast<qreal>(volume) * 100.0);
+        if (soundVolumeSlider->value() != percent) {
+            const QSignalBlocker blocker(soundVolumeSlider);
+            soundVolumeSlider->setValue(percent);
+        }
+        soundVolumeValue->setText(QStringLiteral("%1%").arg(percent));
+        if (!soundVolumeSlider->isSliderDown())
+            preferences().setValue(QStringLiteral("sound/volume"), percent);
+    });
+
+    QAction* soundMuteAction = settingsMenu->addAction(LanguageManager::instance().text("Mute sound effects"));
+    soundMuteAction->setObjectName(QStringLiteral("settingsMuteSoundAction"));
+    soundMuteAction->setCheckable(true);
+    soundMuteAction->setChecked(m_soundManager->isMuted());
+    connect(soundMuteAction, &QAction::toggled, this, [this](bool muted) {
+        if (m_soundManager) m_soundManager->setMuted(muted);
+    });
+    connect(m_soundManager, &SoundManager::mutedChanged, this, [soundMuteAction](bool muted) {
+        const QSignalBlocker blocker(soundMuteAction);
+        soundMuteAction->setChecked(muted);
+    });
     settingsMenu->addSeparator();
     // The manual page for the keyboard: every shortcut and what it does, generated from the same
     // registrations that install them. Ctrl+/ is the usual shortcut for a cheat sheet.
@@ -390,7 +679,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     connect(backupAction, &QAction::triggered, this, &MainWindow::chooseBackupDestination);
     m_settingsButton->setMenu(settingsMenu);
     const auto refreshSettingsMenu = [this, languageMenu, englishAction, arabicAction, scaleMenu, scaleActions,
-                                      scaleOptions, themeMenu, guideAction, shortcutsAction, backupAction] {
+                                      scaleOptions, themeMenu, soundVolumeMenu, soundVolumeSlider, soundMuteAction,
+                                      shortcutsAction, backupAction] {
         const bool arabic = LanguageManager::instance().isArabic();
         languageMenu->setTitle(LanguageManager::instance().text("Interface language"));
         englishAction->setText(LanguageManager::instance().text("English"));
@@ -412,12 +702,21 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
                 action->setChecked(action->data().toString() == ThemeManager::themeId());
             }
         }
+        soundVolumeMenu->setTitle(LanguageManager::instance().text("Sound volume"));
+        soundVolumeMenu->setAccessibleName(LanguageManager::instance().text("Sound volume"));
+        soundVolumeSlider->setAccessibleName(LanguageManager::instance().text("Sound volume"));
+        soundVolumeSlider->setToolTip(LanguageManager::instance().text("Sound volume"));
+        soundMuteAction->setText(LanguageManager::instance().text("Mute sound effects"));
+        {
+            const QSignalBlocker blocker(soundMuteAction);
+            soundMuteAction->setChecked(m_soundManager && m_soundManager->isMuted());
+        }
         guideAction->setText(LanguageManager::instance().text("Student guide"));
         shortcutsAction->setText(LanguageManager::instance().text("Keyboard shortcuts"));
         backupAction->setText(LanguageManager::instance().text("Back up user data…"));
         m_settingsButton->setText(LanguageManager::instance().text("Settings"));
         m_settingsButton->setAccessibleName(LanguageManager::instance().text("Settings"));
-        m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, and appearance settings."));
+        m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, appearance, and sound settings."));
     };
     connect(settingsMenu, &QMenu::aboutToShow, this, refreshSettingsMenu);
 
@@ -463,6 +762,9 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     });
     connect(m_diagnosticsButton, &QPushButton::clicked, this, &MainWindow::saveDiagnosticReport);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this, applyWindowIcon](bool persisted) {
+        const QString activeThemeId = ThemeManager::themeId();
+        const bool paletteChanged = activeThemeId != m_lastThemeId;
+        m_lastThemeId = activeThemeId;
         if (!persisted) reportStateNotSavedInStatus();
         setSidebarCollapsed(m_sidebarCollapsed, false);
         refreshIcons();
@@ -470,7 +772,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         const Theme& theme = ThemeManager::instance().theme();
         m_settingsButton->setIcon(Icons::get("settings", theme.mutedText, theme.primaryText, 18));
         refreshStatus();
-        animateScreenTransition();
+        if (paletteChanged) startThemeTransition();
     });
     installShortcuts();
     setSidebarCollapsed(m_sidebarCollapsed, false);
@@ -485,7 +787,7 @@ void MainWindow::setSidebarCollapsed(bool collapsed, bool persist) {
                             ? m_expandedMinimumWidth - ThemeManager::scaled(224) + ThemeManager::scaled(72)
                             : m_expandedMinimumWidth);
     }
-    if (auto* sidebar = findChild<QFrame*>(QStringLiteral("appSidebar"))) {
+    if (auto* sidebar = findChild<QFrame*>(QStringLiteral("sidebar"))) {
         sidebar->setFixedWidth(ThemeManager::scaled(collapsed ? 72 : 224));
         sidebar->setProperty("collapsed", collapsed);
         sidebar->setProperty("separatorEdge", layoutDirection() == Qt::RightToLeft
@@ -494,24 +796,24 @@ void MainWindow::setSidebarCollapsed(bool collapsed, bool persist) {
         sidebar->style()->polish(sidebar);
     }
 
-    if (auto* brand = findChild<QVBoxLayout*>(QStringLiteral("appBrandLayout"))) {
+    if (auto* brand = findChild<QVBoxLayout*>(QStringLiteral("brandLayout"))) {
         const int horizontal = ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::SidebarBrandInset);
         brand->setContentsMargins(
             horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::CardGap),
             ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::PanelInset), ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::Section));
     }
-    if (auto* row = findChild<QHBoxLayout*>(QStringLiteral("appBrandRowLayout")))
+    if (auto* row = findChild<QHBoxLayout*>(QStringLiteral("brandRowLayout")))
         row->setSpacing(ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::Standard));
-    if (auto* footer = findChild<QVBoxLayout*>(QStringLiteral("appFooterLayout"))) {
+    if (auto* footer = findChild<QVBoxLayout*>(QStringLiteral("footerLayout"))) {
         const int horizontal = ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::CardGap);
         footer->setContentsMargins(
             horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::SidebarInset),
             horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::Section));
     }
 
-    for (const QString& name : {QStringLiteral("appWordmark"), QStringLiteral("appProduct"),
-                                QStringLiteral("appBrandMeta"), QStringLiteral("appNavCaption"),
-                                QStringLiteral("appSessionCaption"), QStringLiteral("appSessionCount")}) {
+    for (const QString& name : {QStringLiteral("brandName"), QStringLiteral("brandProduct"),
+                                QStringLiteral("brandMeta"), QStringLiteral("navSection"),
+                                QStringLiteral("sidebarMeta"), QStringLiteral("sidebarCount")}) {
         if (QWidget* label = findChild<QWidget*>(name)) label->setVisible(!collapsed);
     }
 
@@ -519,7 +821,7 @@ void MainWindow::setSidebarCollapsed(bool collapsed, bool persist) {
         const QString settings = LanguageManager::instance().text("Settings");
         m_settingsButton->setText(settings);
         m_settingsButton->setAccessibleName(settings);
-        m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, and appearance settings."));
+        m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, appearance, and sound settings."));
         m_settingsButton->setToolButtonStyle(collapsed ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
         m_settingsButton->setSizePolicy(collapsed ? QSizePolicy::Expanding : QSizePolicy::Preferred, QSizePolicy::Fixed);
         m_settingsButton->setIconSize(QSize(ThemeManager::scaled(18), ThemeManager::scaled(18)));
@@ -576,9 +878,14 @@ void MainWindow::installShortcuts() {
         [this] { triggerPrimaryAction(); });                                                // numeric keypad
     for (int i = 1; i <= 9; ++i)                                                            // Ctrl+1..9
         add(QKeySequence(Qt::CTRL | static_cast<Qt::Key>(Qt::Key_0 + i)),
-            "Open the experiment in that sidebar position", [this, i] { setCurrentPage(i - 1); });
+            "Open the experiment in that sidebar position", [this, i] { navigateToPage(i - 1); });
     add(QKeySequence(Qt::CTRL | Qt::Key_Tab), "Go to the next page",
-        [this] { setCurrentPage((currentPage() + 1) % pageCount()); });                     // Ctrl+Tab
+        [this] { navigateToPage((currentPage() + 1) % pageCount()); });                     // Ctrl+Tab
+    // A QShortcut consumes its key even when the callback decides that focus is in an editor.
+    // The application event filter handles M only outside text-entry widgets and lets editors see
+    // their original key event; keep it in this registry so the reference dialog still lists it.
+    m_shortcutKeys << QKeySequence(Qt::Key_M).toString(QKeySequence::NativeText);
+    m_shortcutActions << QStringLiteral("Toggle sound effects mute");
     // F11. Leaving full screen has to restore the window the student had, not a maximized one: a
     // window dragged to a chosen size on a large display would otherwise come back maximized and
     // lose that size. The state is remembered on the way in, so entering and leaving is one round
@@ -614,8 +921,8 @@ void MainWindow::showKeyboardShortcuts() {
     Ui::KeyboardShortcutsDialog form;
     form.setupUi(&dialog);
     dialog.setWindowTitle(language.text("Keyboard shortcuts"));
-    dialog.setObjectName("shortcutsDialog");
-    auto* grid = form.shortcutsGrid;
+    dialog.setObjectName("keyboardShortcutsDialog");
+    auto* grid = form.shortcutGridLayout;
     grid->setColumnMinimumWidth(0, ThemeManager::scaled(150));
     grid->setColumnStretch(1, 1);
     for (int row = 0; row < actions.size(); ++row) {
@@ -628,13 +935,14 @@ void MainWindow::showKeyboardShortcuts() {
         grid->addWidget(actionLabel, row, 1);
     }
 
-    form.shortcutsButtons->button(QDialogButtonBox::Close)->setText(language.text("Close"));
-    connect(form.shortcutsButtons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form.shortcutDialogButtons->button(QDialogButtonBox::Close)->setText(language.text("Close"));
+    connect(form.shortcutDialogButtons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     dialog.setMinimumWidth(ThemeManager::scaled(460));
     dialog.exec();
 }
 
 MainWindow::~MainWindow() {
+    if (qApp) qApp->removeEventFilter(this);
     // The pages and the context outlive this object's members: QWidget::~QWidget() closes a
     // visible window, the field that had focus emits `edited` when it loses focus, its page
     // recalculates and emits `stateChanged`, and a page may report through the context. A
@@ -642,6 +950,7 @@ MainWindow::~MainWindow() {
     // status bar wrote a message into a destroyed QString and crashed on exit), so every
     // connection into this object is cut before the base class starts tearing the window down.
     if (m_ctx) disconnect(m_ctx, nullptr, this, nullptr);
+    if (m_soundManager) m_soundManager->connectPhysicsEvents(nullptr);
     disconnect(&ThemeManager::instance(), nullptr, this, nullptr);
     disconnect(m_stack, nullptr, this, nullptr);
     for (int i = 0; i < m_stack->count(); ++i)
@@ -655,6 +964,82 @@ MainWindow::~MainWindow() {
     // here instead, while every member and the focus chain are intact, so that the late edit is
     // delivered to a live window and the base class has nothing left to close.
     if (isVisible()) hide();
+}
+
+bool MainWindow::animationsEnabled() const {
+    // The screenshot helper intentionally produces deterministic reference images, not mid-transition frames.
+    return !qApp->arguments().contains(QStringLiteral("--screenshots"));
+}
+
+void MainWindow::showEvent(QShowEvent* event) {
+    QMainWindow::showEvent(event);
+    if (m_startupAnimationStarted) return;
+    m_startupAnimationStarted = true;
+    if (!animationsEnabled() || !m_startupAnimation || !m_startupOverlay) return;
+    m_startupOverlay->setGeometry(centralWidget()->rect());
+    m_startupOverlay->setProgress(0.0);
+    m_startupOverlay->show();
+    m_startupOverlay->raise();
+    m_startupAnimation->start();
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
+    const QEvent::Type type = event->type();
+    if (type == QEvent::MouseButtonRelease || type == QEvent::KeyPress || type == QEvent::KeyRelease) {
+        auto* target = qobject_cast<QWidget*>(watched);
+        if (target && target->window() == this) {
+            if (auto* button = qobject_cast<QAbstractButton*>(target); button && button->isEnabled()) {
+                bool activated = false;
+                if (type == QEvent::MouseButtonRelease) {
+                    const auto* mouseEvent = static_cast<QMouseEvent*>(event);
+                    activated = mouseEvent->button() == Qt::LeftButton &&
+                                button->rect().contains(mouseEvent->position().toPoint());
+                } else if (type == QEvent::KeyPress) {
+                    const auto* keyEvent = static_cast<QKeyEvent*>(event);
+                    activated = keyEvent->modifiers() == Qt::NoModifier && !keyEvent->isAutoRepeat() &&
+                                (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter);
+                } else {
+                    const auto* keyEvent = static_cast<QKeyEvent*>(event);
+                    activated = keyEvent->modifiers() == Qt::NoModifier && !keyEvent->isAutoRepeat() &&
+                                keyEvent->key() == Qt::Key_Space;
+                }
+                if (activated) queueButtonClickSound(button);
+            }
+
+            if (type == QEvent::KeyPress) {
+                const auto* keyEvent = static_cast<QKeyEvent*>(event);
+                if (keyEvent->key() == Qt::Key_M && keyEvent->modifiers() == Qt::NoModifier &&
+                    !keyEvent->isAutoRepeat()) {
+                    QWidget* focus = QApplication::focusWidget();
+                    const bool textEntryFocused = focus && (
+                        qobject_cast<QLineEdit*>(focus) || qobject_cast<QTextEdit*>(focus) ||
+                        qobject_cast<QPlainTextEdit*>(focus) || qobject_cast<QComboBox*>(focus) ||
+                        qobject_cast<QAbstractSpinBox*>(focus) || qobject_cast<QAbstractItemView*>(focus));
+                    if (!textEntryFocused) {
+                        toggleSoundEffectsMute();
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    if (watched == centralWidget() && type == QEvent::Resize) {
+        const QRect bounds = centralWidget()->rect();
+        if (m_startupOverlay) m_startupOverlay->setGeometry(bounds);
+        if (m_themeOverlay) m_themeOverlay->setGeometry(bounds);
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::startThemeTransition() {
+    if (!animationsEnabled() || !isVisible() || !m_themeOverlay || !m_themeTransitionAnimation) return;
+    m_themeTransitionAnimation->stop();
+    m_themeOverlay->setGeometry(centralWidget()->rect());
+    m_themeOverlay->setSweepColor(ThemeManager::instance().theme().accentPrimary);
+    m_themeOverlay->setProgress(0.0);
+    m_themeOverlay->show();
+    m_themeOverlay->raise();
+    m_themeTransitionAnimation->start();
 }
 
 void MainWindow::triggerPrimaryAction() {
@@ -673,7 +1058,7 @@ void MainWindow::openReportPage() {
     for (int i = 0; i < m_stack->count(); ++i) {
         if (auto* exportPage = qobject_cast<ExportPage*>(m_stack->widget(i))) {
             exportPage->showPdfReport();
-            setCurrentPage(i);
+            navigateToPage(i);
             return;
         }
     }
@@ -798,7 +1183,8 @@ void MainWindow::refreshStatus() {
     if (!m_stack || !m_statusLeft || !m_statusMid || !m_statusRight) return;
     BasePage::StatusInfo info;
     if (auto* page = qobject_cast<BasePage*>(m_stack->currentWidget())) info = page->statusInfo();
-    statusBar()->setMinimumHeight(ThemeManager::scaled(36));
+    if (!m_statusLeft || !m_statusMid || !m_statusRight) return;
+    statusBar()->setMinimumHeight(ThemeManager::scaled(40));
     statusBar()->setContentsMargins(ThemeManager::space(UiSpace::Standard), 0,
                                     ThemeManager::space(UiSpace::Standard), 0);
     if (!m_transient.isEmpty() && m_transientIsUserText) {
@@ -821,19 +1207,37 @@ void MainWindow::refreshStatus() {
         label->style()->unpolish(label);
         label->style()->polish(label);
     }
-    QMetaObject::invokeMethod(this, "applyStatusElision", Qt::QueuedConnection);
+    refreshSoundStatus();
 }
 
-void MainWindow::applyStatusElision() {
-    // The three segments share one fixed-height row: elide a segment that no longer fits
-    // instead of clipping its middle words away (the Arabic segments are long).
-    const auto showElided = [](QLabel* label, const QString& full) {
-        const int width = label->width();
-        label->setText(width > 0 ? QFontMetricsF(label->font()).elidedText(full, Qt::ElideRight, width) : full);
-    };
-    if (m_statusLeft) showElided(m_statusLeft, m_statusLeftFull);
-    if (m_statusMid) showElided(m_statusMid, m_statusMidFull);
-    if (m_statusRight) showElided(m_statusRight, m_statusRightFull);
+void MainWindow::refreshSoundStatus() {
+    if (!m_soundMuteStatus || !m_soundManager) return;
+    const QString source = m_soundManager->isMuted()
+        ? QStringLiteral("Sound effects: Muted")
+        : QStringLiteral("Sound effects: On");
+    auto& language = LanguageManager::instance();
+    language.setTranslatedText(m_soundMuteStatus, source);
+    m_soundMuteStatus->setAccessibleName(language.text(source));
+    m_soundMuteStatus->setProperty("muted", m_soundManager->isMuted());
+    m_soundMuteStatus->style()->unpolish(m_soundMuteStatus);
+    m_soundMuteStatus->style()->polish(m_soundMuteStatus);
+}
+
+void MainWindow::toggleSoundEffectsMute() {
+    if (m_soundManager)
+        m_soundManager->setMuted(!m_soundManager->isMuted());
+}
+
+void MainWindow::queueButtonClickSound(QAbstractButton* button) {
+    if (!button || !m_soundManager) return;
+    const QPointer<QAbstractButton> safeButton(button);
+    const int pageBeforeClick = currentPage();
+    // A button can navigate synchronously from its clicked signal. In that case the page cue is the
+    // feedback for this same gesture; play the generic click only when the page stayed put.
+    QTimer::singleShot(0, this, [this, safeButton, pageBeforeClick] {
+        if (!safeButton || !safeButton->isEnabled() || currentPage() != pageBeforeClick || !m_soundManager) return;
+        m_soundManager->play(SoundManager::SoundId::ButtonClick);
+    });
 }
 
 void MainWindow::showMessage(const QString& text, bool userText) {
@@ -858,6 +1262,11 @@ int MainWindow::addPage(const QString& title, const QString& icon, QWidget* page
     const int index = m_stack->addWidget(page);
     if (auto* base = qobject_cast<BasePage*>(page))
         connect(base, &BasePage::stateChanged, this, [this] { refreshStatus(); });
+    for (GridCanvas* canvas : page->findChildren<GridCanvas*>()) {
+        connect(canvas, &GridCanvas::interactiveItemMoved, this, [this] {
+            if (m_soundManager) m_soundManager->play(SoundManager::SoundId::ItemMove);
+        });
+    }
     addNavButton(title, icon, index);
     return index;
 }
@@ -898,14 +1307,30 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
     });
     if (m_nav.size() > 1)
         QWidget::setTabOrder(m_nav[m_nav.size() - 2].button, b); // keep keyboard traversal within the visible sidebar sequence
-    connect(b, &QPushButton::clicked, this, [this, pageIndex] { setCurrentPage(pageIndex); });
+    connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
     if (m_nav.size() == 1) b->setChecked(true);
+}
+
+void MainWindow::navigateToPage(int index) {
+    if (index < 0 || index >= m_stack->count()) return;
+    if (index != m_stack->currentIndex() && m_soundManager)
+        m_soundManager->play(SoundManager::SoundId::PageNavigate);
+    setCurrentPage(index);
 }
 
 void MainWindow::setCurrentPage(int index) {
     if (index < 0 || index >= m_stack->count()) return;
-    const int previousIndex = m_stack->currentIndex();
-    const bool changed = index != previousIndex;
+    const bool changed = index != m_stack->currentIndex();
+    const bool animate = changed && isVisible() && animationsEnabled() &&
+                         m_pageOpacityEffect && m_pageTransitionAnimation;
+    if (animate) {
+        // A deliberate navigation gesture takes priority over the short opening mark.
+        if (m_startupAnimation && m_startupAnimation->state() != QAbstractAnimation::Stopped)
+            m_startupAnimation->stop();
+        if (m_startupOverlay) m_startupOverlay->hide();
+        m_pageTransitionAnimation->stop();
+        m_pageOpacityEffect->setOpacity(0.0);
+    }
     if (changed) {
         if (auto* page = qobject_cast<ExperimentBase*>(m_stack->currentWidget())) {
             if (!page->saveState(preferences()))
@@ -926,6 +1351,11 @@ void MainWindow::setCurrentPage(int index) {
             if (!page->stateRestored()) page->restoreState(preferences());
         }
         animateScreenTransition();
+    }
+    if (animate) {
+        m_pageTransitionAnimation->setStartValue(0.0);
+        m_pageTransitionAnimation->setEndValue(1.0);
+        m_pageTransitionAnimation->start();
     }
 }
 
@@ -1015,10 +1445,9 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
 
 void MainWindow::refreshIcons() {
     for (const NavEntry& e : m_nav) e.button->update();
-    if (auto* brandIcon = findChild<QLabel*>(QStringLiteral("appBrandMark"))) {
+    if (auto* brandIcon = findChild<QLabel*>(QStringLiteral("brandIconLabel"))) {
         brandIcon->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
-        brandIcon->setPixmap(Icons::pixmap("aperture", ThemeManager::instance().theme().primaryText,
-                                           ThemeManager::scaled(20)));
+        brandIcon->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
     }
 }
 
@@ -1046,20 +1475,29 @@ void MainWindow::restoreLastPage() {
     // Photometry used index 12 in schema 1; remove that offset before applying the later migration.
     // Spherical Surface Refraction was appended at index 18 in schema 2 so existing pages stayed
     // put. Schema 3 removes that trailing page; a saved index for it now opens the dashboard.
+    // Schema 4 inserts Brewster after Malus, shifting every later page by one.
     constexpr int kPhotometryPageIndex = 12;
     constexpr int kRemovedSphericalRefractionPageIndex = 18;
+    constexpr int kCombinedPolarizationPageIndex = 5;
+    constexpr int kFirstShiftedPageIndex = 6;
     const int pageIndexSchema = settings.value(QStringLiteral("ui/lastPageSchema"), 0).toInt();
-    if (pageIndexSchema < 3) {
+    const bool legacyBrewsterWasSelected = pageIndexSchema < 4 && last == kCombinedPolarizationPageIndex &&
+        settings.value(QStringLiteral("ui/experimentState/Polarization (Malus & Brewster)/control/mode/Mode")).toInt() == 1;
+    if (pageIndexSchema < 4) {
         const auto transaction = settings.transaction();   // the index and its schema marker move together
         if (pageIndexSchema == 1) {
             if (last > kPhotometryPageIndex) --last;
             else if (last == kPhotometryPageIndex) last = 0;
-            settings.setValue(QStringLiteral("ui/lastPage"), last);
         } else if (pageIndexSchema == 2 && last == kRemovedSphericalRefractionPageIndex) {
             last = 0;
-            settings.setValue(QStringLiteral("ui/lastPage"), last);
         }
-        settings.setValue(QStringLiteral("ui/lastPageSchema"), 3);
+        if (last >= kFirstShiftedPageIndex) ++last;
+        // The old combined page's mode tab stored Brewster as index 1. Preserve that last-page
+        // choice when it is the page being migrated; the saved indices of all other pages shift
+        // as above, and a missing/old Malus mode continues to land on Malus.
+        if (legacyBrewsterWasSelected) last = kFirstShiftedPageIndex;
+        settings.setValue(QStringLiteral("ui/lastPage"), last);
+        settings.setValue(QStringLiteral("ui/lastPageSchema"), 4);
         // A failed migration is not fatal: the next start retries it. Report it on the status line,
         // not in a box — this runs while App is still building the window, before it is on screen.
         if (!transaction->commit()) reportStateNotSavedInStatus();
@@ -1073,6 +1511,10 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     // once on close. Each page's saveState() is a savepoint inside it.
     const auto transaction = settings.transaction();
     settings.setValue(QStringLiteral("ui/lastPage"), m_stack->currentIndex());
+    // This process is running the current page layout even if the one-time migration transaction
+    // could not commit at startup. Persist the matching schema with the index so a close cannot
+    // leave a current-layout page number tagged as an older layout and shift it twice next launch.
+    settings.setValue(QStringLiteral("ui/lastPageSchema"), 4);
     // The window's own geometry and state: which screen it was on, how large, maximized or not.
     // Closing while full screen stores the windowed state it came from — saveGeometry() would store
     // the full-screen rectangle, which is not a frame anyone chose and would reopen full screen.

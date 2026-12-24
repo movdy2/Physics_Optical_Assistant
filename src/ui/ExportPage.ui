@@ -1,7 +1,13 @@
-<?xml version='1.0' encoding='UTF-8'?>
+<?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>ExportPage</class>
  <widget class="QWidget" name="ExportPage">
+  <property name="sizePolicy">
+   <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+    <horstretch>0</horstretch>
+    <verstretch>0</verstretch>
+   </sizepolicy>
+  </property>
   <layout class="QVBoxLayout" name="exportPageLayout" stretch="0,1">
    <property name="spacing">
     <number>12</number>
@@ -144,8 +150,10 @@
                   <property name="wordWrap">
                    <bool>true</bool>
                   </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
+                  </property>
                  </widget>
-
                 </item>
                 <item>
                  <widget class="QLabel" name="seriesMeta">
@@ -157,6 +165,9 @@
                   </property>
                   <property name="layoutDirection">
                    <enum>Qt::LeftToRight</enum>
+                  </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
                   </property>
                  </widget>
                 </item>
@@ -190,15 +201,12 @@
                    </size>
                   </property>
                  </widget>
-
                 </item>
                </layout>
               </widget>
-
              </item>
             </layout>
            </widget>
-
           </item>
           <item>
            <widget class="QFrame" name="descriptionPanel">
@@ -256,8 +264,10 @@
                   <property name="wordWrap">
                    <bool>true</bool>
                   </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
+                  </property>
                  </widget>
-
                 </item>
                 <item>
                  <widget class="QLabel" name="descriptionMeta">
@@ -266,6 +276,9 @@
                   </property>
                   <property name="layoutDirection">
                    <enum>Qt::LeftToRight</enum>
+                  </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
                   </property>
                  </widget>
                 </item>
@@ -298,6 +311,9 @@
                   <property name="wordWrap">
                    <bool>true</bool>
                   </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
+                  </property>
                  </widget>
                 </item>
                 <item>
@@ -308,6 +324,9 @@
                   <property name="wordWrap">
                    <bool>true</bool>
                   </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
+                  </property>
                  </widget>
                 </item>
                 <item>
@@ -317,6 +336,9 @@
                   </property>
                   <property name="wordWrap">
                    <bool>true</bool>
+                  </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
                   </property>
                  </widget>
                 </item>
@@ -341,6 +363,9 @@
                   <property name="wordWrap">
                    <bool>true</bool>
                   </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
+                  </property>
                  </widget>
                 </item>
                 <item>
@@ -358,11 +383,9 @@
                 </item>
                </layout>
               </widget>
-
              </item>
             </layout>
            </widget>
-
           </item>
          </layout>
         </widget>
@@ -441,8 +464,10 @@
                   <property name="wordWrap">
                    <bool>true</bool>
                   </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
+                  </property>
                  </widget>
-
                 </item>
                 <item>
                  <widget class="QLabel" name="previewMeta">
@@ -454,6 +479,9 @@
                   </property>
                   <property name="layoutDirection">
                    <enum>Qt::LeftToRight</enum>
+                  </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
                   </property>
                  </widget>
                 </item>
@@ -470,13 +498,13 @@
                  <number>12</number>
                 </property>
                 <property name="topMargin">
-                 <number>0</number>
+                 <number>4</number>
                 </property>
                 <property name="rightMargin">
                  <number>12</number>
                 </property>
                 <property name="bottomMargin">
-                 <number>8</number>
+                 <number>4</number>
                 </property>
                 <item>
                  <widget class="QTableWidget" name="previewTable">
@@ -484,7 +512,6 @@
                    <bool>false</bool>
                   </property>
                  </widget>
-
                 </item>
                 <item>
                  <widget class="QLabel" name="previewFoot">
@@ -494,15 +521,16 @@
                   <property name="wordWrap">
                    <bool>true</bool>
                   </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
+                  </property>
                  </widget>
                 </item>
                </layout>
               </widget>
-
              </item>
             </layout>
            </widget>
-
           </item>
          </layout>
         </widget>
@@ -593,8 +621,10 @@
                   <property name="wordWrap">
                    <bool>true</bool>
                   </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
+                  </property>
                  </widget>
-
                 </item>
                 <item>
                  <widget class="QLabel" name="settingsMeta">
@@ -603,6 +633,9 @@
                   </property>
                   <property name="layoutDirection">
                    <enum>Qt::LeftToRight</enum>
+                  </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
                   </property>
                  </widget>
                 </item>
@@ -656,6 +689,9 @@
                   <property name="wordWrap">
                    <bool>true</bool>
                   </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
+                  </property>
                  </widget>
                 </item>
                 <item>
@@ -687,6 +723,9 @@
                   <property name="wordWrap">
                    <bool>true</bool>
                   </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
+                  </property>
                  </widget>
                 </item>
                 <item>
@@ -696,6 +735,9 @@
                  <widget class="QLabel" name="includeLabel">
                   <property name="text">
                    <string>INCLUDE IN WORKBOOK</string>
+                  </property>
+                  <property name="focusPolicy">
+                   <enum>Qt::NoFocus</enum>
                   </property>
                  </widget>
                 </item>
@@ -796,7 +838,6 @@
                 </item>
                </layout>
               </widget>
-
              </item>
             </layout>
            </widget>
@@ -828,7 +869,6 @@
       </layout>
      </widget>
     </widget>
-
    </item>
   </layout>
  </widget>

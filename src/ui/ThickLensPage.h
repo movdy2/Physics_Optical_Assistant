@@ -3,7 +3,7 @@
 
 namespace phy104 {
 
-/// Experiment 11: a real glass element - two radii, a finite centre thickness, a finite aperture.
+/// Experiment 12: a real glass element - two radii, a finite centre thickness, a finite aperture.
 /// Tabs: "Thick lens" (power, principal planes, imaging, spherical aberration) and "Spectrum"
 /// (the same element in red / green / blue through Cauchy's law).
 class ThickLensPage : public ExperimentPage {
@@ -28,6 +28,8 @@ private:
 
     UnitField *m_n, *m_nMedium, *m_r1, *m_r2, *m_thickness, *m_diameter, *m_object;
     UnitField *m_sigmaN = nullptr, *m_sigmaNMedium = nullptr, *m_sigmaR1 = nullptr, *m_sigmaR2 = nullptr, *m_sigmaThickness = nullptr;
+    double m_lastCurvedR1 = 10.0, m_lastCurvedR2 = 10.0;
+    bool m_r1FlatByType = false, m_r2FlatByType = false;
     QComboBox* m_type = nullptr;
     QLabel* m_typeLabel = nullptr;
     ModeTabs* m_tabs = nullptr;

@@ -28,6 +28,11 @@ namespace phy104 {
 /// this namespace only adds the refraction maths.
 namespace ThickLens {
 
+/// UI/display convention for radii, in the page's centimetre units. Large finite radii approximate
+/// a plane; the exact finite value is still used by the lensmaker formula.
+inline constexpr double kMinimumRadiusCm = 1.0e-9;
+inline constexpr double kFlatRadiusThresholdCm = 1.0e5;
+
 /// Classifies an element from the two radii ("Biconvex", "Plano-convex", "Meniscus (converging)" ...).
 std::string elementName(double r1, double r2, double power);
 
@@ -70,7 +75,7 @@ double thinLensImage(double objectDistance, double focalLength);
 /// NaN unless λ > 0 and every argument is finite.
 double cauchyIndex(double a, double b, double wavelengthNm);
 
-/// dᵢ vs dₒ of the thick lens (principal planes), dₒ from 1.2|f| to 8|f| - for the chart.
+/// dᵢ vs vertex-measured dₒ for the thick lens: dₒ from H₁ spans 1.15–8|f|; samples with |dᵢ| > 6|f| are omitted to keep the focal asymptote legible.
 std::vector<std::pair<double, double>> imageCurve(const ThickLensInput& in, int samples = 48);
 
 /// The catalogue glass whose Cauchy curve a chosen index belongs to (acrylic / crown / flint /

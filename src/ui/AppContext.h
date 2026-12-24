@@ -1,6 +1,7 @@
 #pragma once
 #include "Repositories.h"
 #include "SessionLog.h"
+#include "SimulationEvents.h"
 
 #include <QObject>
 #include <QString>
@@ -14,7 +15,7 @@ namespace phy104 {
 
 /// State shared by all pages: the lab session, the optics presets, the formula reference,
 /// and the autosave logic. Pages talk to the business layer through this object.
-class AppContext : public QObject {
+class AppContext : public PhysicsEventSource {
     Q_OBJECT
 public:
     AppContext(OpticsPresets presets, std::vector<ReferenceTopic> topics, std::string unitDiscipline,

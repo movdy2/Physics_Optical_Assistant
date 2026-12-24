@@ -30,7 +30,7 @@ echo
 # 1. Install build dependencies via pacman
 echo "[1/4] Installing build dependencies (pacman)..."
 sudo pacman -Syu --needed --noconfirm \
-    base-devel cmake ninja qt6-base qt6-svg mesa libegl sqlite lua
+    base-devel cmake ninja qt6-base qt6-svg qt6-multimedia mesa libegl sqlite lua
 
 # 2. Configure the project
 echo "[2/4] Configuring with CMake + Ninja..."

@@ -10,6 +10,7 @@
 #include "WaveExperiments.h"
 #include "ExperimentReports.h"
 #include "FieldIds.h"
+#include "RefractionExperiment.h"
 
 #include <cmath>
 #include <iostream>
@@ -122,6 +123,179 @@ static void testRefraction() {
         auto r = refraction(1.0, 1.5, 89.999);
         CHECK(r.valid);
         CHECK(!r.totalInternalReflection);
+    }
+
+    // The page model now owns validation/reporting and its sweep, regression, critical-angle and graph calculations.
+    const auto sameRegister = [](const LcdRegister& actual, const LcdRegister& expected) {
+        return actual.title == expected.title && actual.mode == expected.mode &&
+            actual.resultFirst == expected.resultFirst && actual.lines == expected.lines &&
+            actual.resultLabel == expected.resultLabel && actual.resultValue == expected.resultValue &&
+            actual.extraLines == expected.extraLines && actual.footer == expected.footer &&
+            actual.isError == expected.isError;
+    };
+    const auto sameReport = [&](const Report& actual, const Report& expected) {
+        if (actual.valid != expected.valid || actual.paused != expected.paused ||
+            actual.errorCode != expected.errorCode || actual.headline != expected.headline ||
+            actual.footnote != expected.footnote || actual.statusText != expected.statusText ||
+            actual.parameters != expected.parameters || actual.registers.size() != expected.registers.size() ||
+            actual.notices.size() != expected.notices.size() || actual.issues.size() != expected.issues.size() ||
+            !sameRegister(actual.retained, expected.retained)) return false;
+        for (std::size_t i = 0; i < actual.registers.size(); ++i)
+            if (!sameRegister(actual.registers[i], expected.registers[i])) return false;
+        for (std::size_t i = 0; i < actual.notices.size(); ++i)
+            if (actual.notices[i].title != expected.notices[i].title ||
+                actual.notices[i].body != expected.notices[i].body ||
+                actual.notices[i].error != expected.notices[i].error) return false;
+        for (std::size_t i = 0; i < actual.issues.size(); ++i)
+            if (actual.issues[i].field != expected.issues[i].field ||
+                actual.issues[i].message != expected.issues[i].message ||
+                actual.issues[i].label != expected.issues[i].label) return false;
+        return true;
+    };
+    const auto sameSeries = [](const DataSeries& actual, const DataSeries& expected) {
+        if (actual.id != expected.id || actual.name != expected.name || actual.description != expected.description ||
+            actual.note != expected.note || actual.headers != expected.headers || actual.analysis != expected.analysis ||
+            actual.rows.size() != expected.rows.size()) return false;
+        for (std::size_t row = 0; row < actual.rows.size(); ++row) {
+            if (actual.rows[row].size() != expected.rows[row].size()) return false;
+            for (std::size_t column = 0; column < actual.rows[row].size(); ++column) {
+                const double a = actual.rows[row][column];
+                const double b = expected.rows[row][column];
+                if (a != b && !(std::isnan(a) && std::isnan(b))) return false;
+            }
+        }
+        return true;
+    };
+    {
+        RefractionInput input;
+        const auto model = RefractionExperiment::evaluate(input);
+        CHECK(!model.report.paused);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(input)));
+        CHECK(sameSeries(model.sweep, ExperimentReports::refractionSweep(input)));
+        CHECK(model.sweep.rows.size() == 8);
+        CHECK(model.rayOutcome && model.rayOutcome->valid);
+        CHECK(model.rayOutcome && near(model.rayOutcome->refractedDeg, 48.59037789, 1e-8));
+        CHECK(model.report.headline == "θ₂ = 48.5904°");
+        CHECK(model.regression.ok);
+        CHECK(near(model.regression.slope, 1.5, 1e-8));
+        CHECK(model.regressionLine.size() == 2);
+        CHECK(near(model.regressionLine.front().first, 0.0));
+        CHECK(near(model.regressionLine.back().second, 0.9, 1e-8));
+    }
+    {
+        RefractionInput input;
+        input.theta1 = 50.0;
+        input.sigmaN1 = 0.02;
+        input.sigmaN2 = 0.01;
+        input.sigmaTheta1 = 0.25;
+        const auto model = RefractionExperiment::evaluate(input);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(input)));
+        CHECK(sameSeries(model.sweep, ExperimentReports::refractionSweep(input)));
+        CHECK(model.report.headline.find("TIR") != std::string::npos);
+        CHECK(model.regression.ok);
+    }
+    {
+        RefractionInput input;
+        input.tirMode = true;
+        input.theta1 = 50.0;
+        input.sigmaN1 = 0.01;
+        input.sigmaN2 = 0.02;
+        const auto model = RefractionExperiment::evaluate(input);
+        CHECK(!model.report.paused);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(input)));
+        CHECK(sameSeries(model.sweep, ExperimentReports::tirSweep(input)));
+        CHECK(model.sweep.rows.size() == 19);
+        CHECK(model.rayOutcome && model.rayOutcome->totalInternalReflection);
+        CHECK(model.criticalAngleDeg.has_value());
+        CHECK(near(*model.criticalAngleDeg, 41.81031490, 1e-6));
+        CHECK(model.criticalAngleEstimate.valid);
+        CHECK(model.criticalAngleEstimate.standardUncertainty > 0.0);
+        const double criticalRatio = input.n2 / input.n1;
+        const double criticalRoot = std::sqrt(1.0 - criticalRatio * criticalRatio);
+        const double degreesPerRadian = 180.0 / kPi;
+        const double dCriticalDn1 = degreesPerRadian * (-input.n2 / (input.n1 * input.n1)) / criticalRoot;
+        const double dCriticalDn2 = degreesPerRadian * (1.0 / input.n1) / criticalRoot;
+        const double expectedCriticalSigma = std::hypot(dCriticalDn1 * input.sigmaN1,
+                                                        dCriticalDn2 * input.sigmaN2);
+        CHECK(near(model.criticalAngleEstimate.standardUncertainty, expectedCriticalSigma, 1e-7));
+        CHECK(!model.refractedCurve.empty());
+        CHECK(near(model.refractedCurve.back().first, 41.5, 1e-12));
+        CHECK(model.refractedCurve.back().second <= 90.0);
+        CHECK(std::isnan(model.sweep.rows[9][1]));
+    }
+    {
+        RefractionInput input;
+        input.tirMode = true;
+        input.n1 = 1.0;
+        input.n2 = 1.5;
+        const auto model = RefractionExperiment::evaluate(input);
+        CHECK(!model.report.paused);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(input)));
+        CHECK(sameSeries(model.sweep, ExperimentReports::tirSweep(input)));
+        CHECK(model.rayOutcome && !model.rayOutcome->totalInternalReflection);
+        CHECK(!model.criticalAngleDeg.has_value());
+        CHECK(model.refractedCurve.size() == 181);
+        CHECK(near(model.refractedCurve.back().first, 90.0));
+    }
+    {
+        RefractionInput input;
+        input.tirMode = true;
+        const auto critical = criticalAngleDeg(input.n1, input.n2);
+        CHECK(critical.has_value());
+        input.theta1 = critical.value_or(41.81031490);
+        const auto model = RefractionExperiment::evaluate(input);
+        CHECK(!model.report.paused);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(input)));
+        CHECK(model.rayOutcome && model.rayOutcome->valid && !model.rayOutcome->totalInternalReflection);
+        CHECK(near(model.rayOutcome->refractedDeg, 90.0, 1e-5));
+        CHECK(model.report.registers.front().resultValue == "PARTIAL");
+    }
+    {
+        RefractionInput invalid;
+        invalid.n2 = 0.0;
+        const auto model = RefractionExperiment::evaluate(invalid);
+        CHECK(model.report.paused);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(invalid)));
+        CHECK(!model.rayOutcome.has_value());
+        CHECK(model.sweep.rows.empty());
+        CHECK(model.refractedCurve.empty());
+        CHECK(!model.regression.ok);
+    }
+    {
+        const auto validModel = RefractionExperiment::evaluate(RefractionInput{});
+        const ReportContext context{&validModel.report, "RUN 008"};
+        const double badSigmas[]{-0.1, std::numeric_limits<double>::quiet_NaN(),
+                                 std::numeric_limits<double>::infinity()};
+        const struct { double RefractionInput::*member; const char* field; } sigmaFields[]{
+            {&RefractionInput::sigmaN1, FieldIds::sigmaRefractiveIndex1},
+            {&RefractionInput::sigmaN2, FieldIds::sigmaRefractiveIndex2},
+            {&RefractionInput::sigmaTheta1, FieldIds::sigmaIncidentAngle}};
+        for (const auto& sigmaField : sigmaFields) {
+            for (double badSigma : badSigmas) {
+                RefractionInput invalid;
+                invalid.*(sigmaField.member) = badSigma;
+                const auto pausedModel = RefractionExperiment::evaluate(invalid, context);
+                CHECK(pausedModel.report.paused);
+                CHECK(sameReport(pausedModel.report, ExperimentReports::refraction(invalid, context)));
+                CHECK(pausedModel.report.issues.size() == 1);
+                CHECK(pausedModel.report.issues.front().field == sigmaField.field);
+                CHECK(!pausedModel.rayOutcome.has_value());
+                CHECK(pausedModel.sweep.rows.empty());
+                CHECK(pausedModel.refractedCurve.empty());
+                CHECK(!pausedModel.regression.ok);
+            }
+        }
+    }
+    {
+        const auto validModel = RefractionExperiment::evaluate(RefractionInput{});
+        RefractionInput invalid;
+        invalid.theta1 = 90.0;
+        const ReportContext context{&validModel.report, "RUN 007"};
+        const auto pausedModel = RefractionExperiment::evaluate(invalid, context);
+        CHECK(pausedModel.report.paused);
+        CHECK(sameReport(pausedModel.report, ExperimentReports::refraction(invalid, context)));
+        CHECK(pausedModel.report.registers.size() == 2);
+        CHECK(pausedModel.report.registers.back().title == "LAST VALID / RUN 007");
     }
 }
 
@@ -889,7 +1063,7 @@ static void testModelLayerValidation() {
 // The complementary half — that no compute() override in src/ui/ assigns headline —
 // is checked by the layering guard, which is the only test that looks at the UI.
 static void testEveryExperimentHasAHeadline() {
-    std::cout << "--- headline owned by the core (every experiment) ---\n";
+    std::cout << "--- headline owned by the core (all 12 experiment-page modes) ---\n";
 
     auto valid = [](const char* name, const Report& r) {
         if (r.headline.empty()) {
@@ -1021,11 +1195,21 @@ static void testEveryExperimentHasAHeadline() {
 
     const PolarizationInput pol;
     const ModelReport polGood = WaveExperiments::polarization(pol);
-    valid("polarization", polGood.report);
+    valid("Malus' law", polGood.report);
     {
         PolarizationInput bad = pol; bad.incidentIntensity = kNaN;
-        valid("polarization (paused)",
+        valid("Malus' law (paused)",
               WaveExperiments::polarization(bad, paused(polGood.report)).report);
+    }
+
+    PolarizationInput brewsterPage;
+    brewsterPage.brewster = true;
+    const ModelReport brewsterPageGood = WaveExperiments::polarization(brewsterPage);
+    valid("Brewster angle", brewsterPageGood.report);
+    {
+        PolarizationInput bad = brewsterPage; bad.n1 = kNaN;
+        valid("Brewster angle (paused)",
+              WaveExperiments::polarization(bad, paused(brewsterPageGood.report)).report);
     }
     {
         // Malus: I = I₀ cos²θ, so σ(I) = I₀|sin 2θ|σθ(rad). Checked against that closed form rather
@@ -1188,7 +1372,7 @@ static void testEveryExperimentHasAHeadline() {
         CHECK(namesField);
     }
 
-    std::cout << "  every experiment reports a headline, valid and paused\n";
+    std::cout << "  every experiment-page mode reports a headline, valid and paused\n";
 }
 
 // ============================================================================

@@ -115,22 +115,15 @@ QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& option
     QLabel* title = form.diagramOptionsTitle;
     title->setMinimumWidth(0);
     title->setWordWrap(true);
-    // Options flow two per row: capsule toggles are short, and the grid keeps long labels
-    // readable (ToggleBar elides its text instead of overflowing its cell).
-    int index = 0;
     for (QWidget* option : options) {
         if (!option) continue;
         option->setProperty("compactOption", true);
         option->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        option->setMinimumHeight(22);
-        option->setMinimumWidth(0);
+        option->setMinimumHeight(24);
         repolishStyle(option);
-        form.diagramOptionLayout->addWidget(option, index / 2, index % 2);
-        ++index;
+        form.diagramOptionLayout->addWidget(option);
     }
-    form.diagramOptionLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
-    form.diagramOptionLayout->setColumnStretch(0, 1);
-    form.diagramOptionLayout->setColumnStretch(1, 1);
+    form.diagramOptionLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
     repolishStyle(group);
     return group;
 }
@@ -154,8 +147,8 @@ QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, c
     body->setProperty("foldoutBody", true);
     if (auto* bodyLayout = qobject_cast<QVBoxLayout*>(body->layout()))
         bodyLayout->setContentsMargins(
-            ThemeManager::space(UiSpace::Compact), ThemeManager::space(UiSpace::Standard),
-            ThemeManager::space(UiSpace::Compact), ThemeManager::space(UiSpace::Compact));
+            ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Standard),
+            ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Comfortable));
     if (contents) {
         if (auto* bodyLayout = qobject_cast<QVBoxLayout*>(body->layout()))
             bodyLayout->addLayout(contents);
@@ -173,7 +166,7 @@ QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, c
 QToolButton* helpButton(QWidget* owner, const QString& title, const QString& html) {
     auto* button = new QToolButton;
     button->setText("?");
-    // Literal 24, matching the eleven call sites this replaced. Sizing it with
+    // Literal 24, matching the twelve call sites this replaced. Sizing it with
     // ThemeManager::scaled(24) would be the modern convention (44 other uses), but that is a
     // visible change at 125 %/150 % and belongs in its own commit, not inside a de-duplication
     // that is meant to be provably behaviour-preserving.
@@ -238,9 +231,6 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
     const QString label = cap->text();
     auto* unitField = qobject_cast<UnitField*>(field);
     if (unitField) unitField->setPasteButtonVisible(false);
-    // UnitField's first row has room for a caption beside its value box; when the field is a
-    // UnitField the caller's label moves into that row instead of stacking above the field.
-    const bool inFieldCaption = unitField && unitField->findChild<QHBoxLayout*>(QStringLiteral("fieldLayout")) != nullptr;
 
     // Preserve an explicit state/accessibility key supplied by a page (for example, the mode-aware
     // lens-type selector); ordinary controls inherit the visible caption as their stable key.
@@ -255,23 +245,18 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
         field->setProperty("accessibleNameSourceKey", accessibleKey);
     }
     field->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    if (auto* combo = qobject_cast<QComboBox*>(field)) {
-        combo->setFixedHeight(ThemeManager::scaled(36));
-        QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, combo,
-                         [combo] { combo->setFixedHeight(ThemeManager::scaled(36)); });
-    }
 
     auto* w = new QWidget;
     Ui::LabeledControl form;
     form.setupUi(w);
-    // A field carrying its caption internally needs only the error line's small gap beneath it;
-    // a stacked caption sits closer to its control than the old standard gap.
-    const auto applySpacing = [layout = form.labeledControlLayout, internal = inFieldCaption] {
-        layout->setSpacing(ThemeManager::space(internal ? UiSpace::Tight : UiSpace::LabelGap));
-    };
-    applySpacing();
-    QObject::connect(&ThemeManager::instance(), &ThemeManager::themeChanged, w, applySpacing);
+    form.labeledControlLayout->setSpacing(ThemeManager::space(UiSpace::LabelGap));
     w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    cap->setObjectName("fieldLabel");
+    cap->setMinimumWidth(0);
+    cap->setMinimumHeight(0);
+    cap->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    cap->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
+    cap->setWordWrap(true);
     if (unitField) {
         // Caption and unit together, so the name is complete before the first apply() runs; setError()
         // rebuilds it afterwards with the same composition. A field with no unit keeps the bare caption.
@@ -287,39 +272,12 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
         unitField->edit()->setProperty("accessibleNameSourceKey", accessibleKey);
         unitField->edit()->setProperty("accessibleUnitText", unit);
         unitField->setLabel(label);
-    } else if (field->accessibleName().trimmed().isEmpty()) {
-        field->setAccessibleName(accessibleKey);
-    }
-
-    // A UnitField carries a caption slot in its own first row (left of the value box): when one is
-    // present the caption moves there — so a labelled numeric field reads as one line — and the
-    // caller's label is parked hidden. Mode-aware pages keep rewriting that label's text, so a
-    // short repeating timer mirrors every rewrite into the in-field caption. Any other field keeps
-    // the stacked caption above its control, exactly as before.
-    QLabel* inFieldLabel = inFieldCaption ? unitField->findChild<QLabel*>(QStringLiteral("fieldLabel")) : nullptr;
-    if (inFieldLabel) {
-        inFieldLabel->setText(label);
-        inFieldLabel->setBuddy(unitField->edit());
-        inFieldLabel->show();
-        cap->setParent(w);
-        cap->hide();
-        auto* mirror = new QTimer(w);
-        mirror->setInterval(120);
-        mirror->setSingleShot(false);
-        mirror->start();
-        QObject::connect(mirror, &QTimer::timeout, cap, [cap, caption = inFieldLabel] {
-            if (caption->text() != cap->text()) caption->setText(cap->text());
-        });
+        cap->setBuddy(unitField->edit());
     } else {
-        cap->setObjectName("fieldLabel");
-        cap->setMinimumWidth(0);
-        cap->setMinimumHeight(0);
-        cap->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        cap->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
-        cap->setWordWrap(true);
-        cap->setBuddy(unitField ? unitField->edit() : field);
-        form.labeledControlLayout->addWidget(cap);
+        if (field->accessibleName().trimmed().isEmpty()) field->setAccessibleName(accessibleKey);
+        cap->setBuddy(field);
     }
+    form.labeledControlLayout->addWidget(cap);
     form.labeledControlLayout->addWidget(field);
     if (unitField) {                                                   // inline error text under the field
         auto* err = new QLabel;
@@ -563,6 +521,15 @@ void UnitField::setText(const QString& t) { m_edit->setText(t); }
 void UnitField::setUnit(const QString& u) {
     m_unit->setText(u);
     m_unit->setVisible(!u.isEmpty());
+    // Some fields change their displayed suffix with the selected format (for example, .xls / .csv).
+    // Keep the spoken name in sync too; the suffix is part of the input's meaning, not decorative text.
+    m_unitText = u;
+    m_edit->setProperty("accessibleUnitText", u);
+    const QString source = m_edit->property("accessibleNameSourceKey").toString();
+    if (!source.isEmpty()) {
+        const QString caption = LanguageManager::instance().text(source);
+        m_edit->setAccessibleName(u.isEmpty() ? caption : caption + QStringLiteral(" · ") + u);
+    }
 }
 QString UnitField::unit() const { return m_unit->text(); }
 
@@ -742,20 +709,14 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
     setAccessibleName(labels.join(QStringLiteral(" / ")));
     setProperty("accessibleNameParts", labels);   // the language walk translates the tabs one by one
     setProperty("segmentedControl", true);
-    setAttribute(Qt::WA_StyledBackground, true);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     Ui::ModeTabs form;
     form.setupUi(this);
     auto* l = form.tabsLayout;
-    const auto applyTabMetrics = [this, l] {
-        const int inset = ThemeManager::scaled(4);
-        l->setContentsMargins(inset, inset, inset, inset);
-        l->setSpacing(ThemeManager::space(UiSpace::Micro));
-        setFixedHeight(ThemeManager::scaled(40));
-        const int btnH = std::max(24, ThemeManager::scaled(40) - 2 * inset);
-        for (QAbstractButton* btn : m_group->buttons())
-            btn->setFixedHeight(btnH);
-    };
+    l->setContentsMargins(
+        ThemeManager::space(UiSpace::Micro), ThemeManager::space(UiSpace::Micro),
+        ThemeManager::space(UiSpace::Micro), ThemeManager::space(UiSpace::Micro));
+    l->setSpacing(ThemeManager::space(UiSpace::Micro));
     int id = 0;
     for (const QString& label : labels) {
         auto* b = new QPushButton(QString(label).replace("&", "&&"), this);
@@ -802,7 +763,7 @@ ToggleBar::ToggleBar(const QString& text, QWidget* parent)
 }
 
 QRect ToggleBar::trackRect() const {
-    const int trackW = ThemeManager::scaled(46), trackH = ThemeManager::scaled(25);
+    const int trackW = ThemeManager::scaled(52), trackH = ThemeManager::scaled(28);
     const int y = (height() - trackH) / 2;
     return layoutDirection() == Qt::RightToLeft
                ? QRect(width() - trackW, y, trackW, trackH)
@@ -810,15 +771,15 @@ QRect ToggleBar::trackRect() const {
 }
 
 QSize ToggleBar::sizeHint() const {
-    const int trackW = ThemeManager::scaled(46), trackH = ThemeManager::scaled(25);
+    const int trackW = ThemeManager::scaled(52), trackH = ThemeManager::scaled(28);
     const QFontMetrics fm(font());
-    const int textW = text().isEmpty() ? 0 : ThemeManager::scaled(8) + fm.horizontalAdvance(text());
+    const int textW = text().isEmpty() ? 0 : ThemeManager::scaled(10) + fm.horizontalAdvance(text());
     return {trackW + textW, std::max(trackH, fm.height()) + ThemeManager::scaled(4)};
 }
 
 QSize ToggleBar::minimumSizeHint() const {
     const QSize hint = sizeHint();
-    return {ThemeManager::scaled(46), hint.height()};
+    return {ThemeManager::scaled(52), hint.height()};
 }
 
 void ToggleBar::enterEvent(QEnterEvent* event) {
@@ -841,30 +802,36 @@ void ToggleBar::paintEvent(QPaintEvent*) {
     const QRect track = trackRect();
     const bool rtl = layoutDirection() == Qt::RightToLeft;
     const bool on = isChecked();
+    const bool pressed = isDown();
     const int radius = track.height() / 2;
 
-    // The selected track carries the primary accent; hover and focus are visible without a frame
-    // around the text row. The off state remains distinct from the card surface.
-    const QColor trackInk = on ? (m_hovered ? t.accentPrimaryHover : t.accentPrimary)
-                               : (m_hovered ? t.surfaceHover : t.input);
-    p.setPen(QPen(hasFocus() ? t.accentPrimary : (m_hovered ? t.accentPrimaryHover : t.border),
-                  hasFocus() ? 2 : 1));
-    p.setBrush(trackInk);
+    // Keep rest, hover and pressed states distinct in every semantic palette. Focus gets a
+    // high-contrast outline instead of relying on colour alone.
+    const QColor activeTrack = pressed ? t.accentPrimaryPressedMark
+                                       : m_hovered ? t.accentPrimaryHoverMark : t.accentPrimaryMark;
+    const QColor activeInk = pressed ? t.primaryOnAccentPressed
+                                     : m_hovered ? t.primaryOnAccentHover : t.primaryOnAccent;
+    const QColor inactiveTrack = (m_hovered || pressed) ? t.surfaceHover : t.input;
+    const QColor inactiveOutline = pressed ? t.accentPrimaryPressedMark
+                                           : m_hovered ? t.accentPrimaryHoverMark : t.border;
+    const QColor focusInk = on ? activeInk : t.primaryText;
+    p.setPen(QPen(hasFocus() ? focusInk : inactiveOutline, hasFocus() ? 2 : 1));
+    p.setBrush(on ? activeTrack : inactiveTrack);
     p.drawRoundedRect(track, radius, radius);
 
     // Sliding knob travels toward the reading direction when on; its ink contrasts with the
-    // palette's active track in both light and dark themes.
+    // palette's active/resting track and shares the pressed/hover state.
     const int knobD = track.height() - ThemeManager::scaled(4);
     const int inset = ThemeManager::scaled(2);
     const int travel = track.width() - track.height();
     int knobX = rtl ? track.right() - inset - knobD : track.left() + inset;
     if (on) knobX += rtl ? -travel : travel;
-    p.setPen(QPen(on ? t.accentPrimary : t.border, 1));
-    p.setBrush(on ? t.primaryOnAccent : t.surface);
+    p.setPen(QPen(on ? activeTrack : inactiveOutline, 1));
+    p.setBrush(on ? activeInk : t.surface);
     p.drawEllipse(QRectF(knobX, track.center().y() - knobD / 2.0, knobD, knobD));
 
     if (!text().isEmpty()) {
-        const int gap = ThemeManager::scaled(8);
+        const int gap = ThemeManager::scaled(10);
         const QRect textRect = rtl ? QRect(0, 0, track.left() - gap, height())
                                    : QRect(track.right() + gap, 0, width() - track.right() - gap, height());
         p.setPen(QPen(isEnabled() ? t.text : t.dim));
@@ -952,7 +919,8 @@ void RegisterView::resizeEvent(QResizeEvent* event) {
 
 void RegisterView::changeEvent(QEvent* event) {
     QFrame::changeEvent(event);
-    if (event->type() == QEvent::LayoutDirectionChange)
+    if (event->type() == QEvent::LayoutDirectionChange || event->type() == QEvent::FontChange ||
+        event->type() == QEvent::ApplicationFontChange || event->type() == QEvent::StyleChange)
         updateTextAlignment();
 }
 
@@ -1008,11 +976,10 @@ void RegisterView::setRegister(const LcdRegister& reg) {
     const bool hasDetails = !reg.lines.empty() || !reg.extraLines.empty() ||
                             (!reg.footer.empty() && reg.footer != defaultFooter);
     if (!hasDetails) m_detailsExpanded = false;
-    const bool inlineWithoutHeadline = !hasValue && hasDetails;
-    m_detailsToggle->setVisible(hasDetails && !inlineWithoutHeadline);
+    m_detailsToggle->setVisible(hasDetails);
     m_detailsToggle->setChecked(m_detailsExpanded);
     m_detailsToggle->setArrowType(m_detailsExpanded ? Qt::DownArrow : Qt::RightArrow);
-    m_detailsBody->setVisible(inlineWithoutHeadline || (hasDetails && m_detailsExpanded));
+    m_detailsBody->setVisible(hasDetails && m_detailsExpanded);
     updateTextAlignment();
 }
 
@@ -1226,17 +1193,13 @@ void showHelpDialog(QWidget* parent, const QString& title, const QString& html) 
     auto* dlg = new QDialog(parent);
     Ui::HelpDialog form;
     form.setupUi(dlg);
-    dlg->setWindowTitle(containsArabicScript(title) ? title : language.text(title));
-    form.helpTitle->setText(dlg->windowTitle());
-    form.helpBody->setOpenExternalLinks(false);
-    QTextOption textOpt = form.helpBody->document()->defaultTextOption();
-    textOpt.setTextDirection(Qt::LayoutDirectionAuto);
-    form.helpBody->document()->setDefaultTextOption(textOpt);
-    form.helpBody->setHtml(translatedHtml(html));
-    form.helpCloseButton->setObjectName("primary");
-    form.helpCloseButton->setText(language.text("Got it"));
-    form.helpCloseButton->setDefault(true);
-    QObject::connect(form.helpCloseButton, &QPushButton::clicked, dlg, &QDialog::accept);
+    dlg->setWindowTitle(language.text(title));
+    form.helpContent->setOpenExternalLinks(false);
+    form.helpContent->setHtml(translatedHtml(html));
+    form.helpAcceptButton->setObjectName("primary");
+    form.helpAcceptButton->setText(language.text("Got it"));
+    form.helpAcceptButton->setDefault(true);
+    QObject::connect(form.helpAcceptButton, &QPushButton::clicked, dlg, &QDialog::accept);
     dlg->exec();
     dlg->deleteLater();
 }

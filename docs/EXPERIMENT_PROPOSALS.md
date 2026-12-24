@@ -9,11 +9,11 @@ Item **5 (Improve and extend the experiments)** asks for the plan before the cod
 
 This file is that record. It is updated as experiments are proposed, accepted and built.
 
-> **A note on method.** The first version of this document proposed a "Fresnel reflection & Brewster
-> angle" experiment. Checking it against the code showed the Polarization page **already** charts
-> R_p(θ) and R_s(θ) over 0–90° with a Brewster marker, and that its internal-reflection behaviour is
-> correct (see §5). The proposal was dropped rather than re-implemented. Each proposal below was
-> verified against the source before it was written down.
+> **A note on method.** The first version of this document proposed a separate "Fresnel reflection &
+> Brewster angle" model. Checking the source showed the polarization model already computes the
+> Fresnel curves and Brewster reference. The interface now exposes that model as a dedicated Brewster
+> angle page alongside the separate Malus page, rather than duplicating the physics. Each proposal
+> below was verified against the source before it was written down.
 
 ---
 
@@ -34,12 +34,12 @@ external course outline.
 | 4 | Interference | Wave Interference (double slit) | covered |
 | 5 | Diffraction | Single-Slit Diffraction | covered |
 | 6 | Gratings | Diffraction Grating | covered |
-| 7 | Polarized light | Polarization (Malus & Brewster) | covered |
+| 7 | Polarized light | Malus' law; Brewster angle | covered (two pages) |
 | 8 | Interference in films | Thin-Film Interference, Newton's Rings | covered (two pages) |
 | 9 | Interferometry | Michelson Interferometry | covered |
 | 10 | **Light sources** | *none* | **gap — deliberately** |
 
-The application has **ten Study Hub topics and eleven experiment pages**. The Study Hub comparison is a proxy for course coverage,
+The application has **ten Study Hub topics and twelve experiment pages**. The Study Hub comparison is a proxy for course coverage,
 not verification against an external syllabus.
 
 ---
@@ -95,9 +95,9 @@ current architecture; it is a guide, not a requirement that every page use `Mode
 
 Recorded because they were checked, not assumed:
 
-* The Polarization "Brewster" tab charts `R_p(θ)` and `R_s(θ)` across 0–90°, marks θ_B separately
+* The Brewster angle page charts `R_p(θ)` and `R_s(θ)` across 0–90°, marks θ_B separately
   from the selected incidence, and reports Fresnel reflectance at θᵢ. Dragging either visible ray changes
-  θᵢ; no separate page is needed for Fresnel reflection at a dielectric interface.
+  θᵢ. It shares the tested polarization physics model with the separate Malus page.
 * The Fresnel evaluator reports `R_s = R_p = 1` only above the critical angle when `n₁ > n₂`; at the
   critical limit it shows a grazing transmitted ray (`θ_t = 90°`). Equal indices produce no reflection
   and no total internal reflection. These cases are regression-tested, including the critical limit.

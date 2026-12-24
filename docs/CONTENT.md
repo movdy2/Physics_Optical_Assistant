@@ -11,7 +11,7 @@ This is a different database from `user_data.sqlite3`:
 
 | | `content.sqlite3` | `user_data.sqlite3` |
 | --- | --- | --- |
-| Holds | The course: 62 formulas, 95 variables, constants, chapters, … | The user: session, notes, preferences |
+| Holds | The course: 62 solver formulas, 95 variables, constants, chapters, … | The user: session, notes, preferences |
 | Written by the app | Never — opened read-only | Yes (saves) |
 | Touched by app updates | Yes, replaced wholesale | Never |
 | Edited by | Course maintainers, with `sqlite3` | The application UI |
@@ -25,9 +25,9 @@ with a readable error instead of starting with empty content:
 - `PRAGMA quick_check` must report `ok`;
 - `PRAGMA application_id` must be 1346918723 (`0x50485943`, "PHYC") — this is what prevents
   accidentally pointing the app at `user_data.sqlite3` or at a database from another application;
-- `PRAGMA user_version` must be `2` (schema version 2 added `themes`, `theme_colors`,
-  `translations` and `meta`; a higher value means the database was created by a newer
-  application version);
+- `PRAGMA user_version` must be `3` (schema version 2 added `themes`, `theme_colors`,
+  `translations` and `meta`; schema version 3 adds the translated `formulas.description` field;
+  a higher value means the database was created by a newer application version);
 - every table the repositories need must exist (`sqlite_master`), and `PRAGMA foreign_key_check`
   must return no rows. `tests/test_data.cpp` additionally parses `packaging/nix/version.nix` and
   refuses to pass when it and `meta` disagree;
@@ -56,8 +56,15 @@ Rules that keep the application healthy:
   configure when `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO`, `packaging/nix/version.nix`
   or `docs/releases/<version>.md` declare a different version, so bump them together.
   `packaging/nix/version.nix` is the Nix entry for the same strings; keep it in sync.
-- `themes` and `theme_colors` hold the bundled palettes: 16 themes (`sort_order` dense, `dark`
-  1 for the 10 dark themes) × 41 colour keys; `theme_colors.hex` must be `#rrggbb`.
+- `themes` and `theme_colors` hold 16 bundled palettes (`sort_order` dense, `dark` 1 for the 10
+  dark themes) × 41 colour keys; `theme_colors.hex` must be `#rrggbb`. Appearance offers 14 regular
+  choices: the Nord rows stay in this catalog to load older saved preferences, while their colors
+  are mirrored by the Equation Lab-unlocked Nou Elan variants.
+- `formulas.description` is the concise explanation shown beside the selected equation. Keep it
+  scientifically qualified (state approximations or setup assumptions when they matter), and add
+  its Arabic rendering to `translations` with the exact English description as the key and owner
+  `content`. The formula's `chapter` is its existing course category; variable ids in `equation`
+  resolve through `variables.symbol`, `name`, `description`, and `unit` to the matching input row.
 - `translations` holds the Arabic catalog (`key`, `translation`, `owner` ∈ `ui`/`content`/`lessons`/`core`).
   Edit rows with `sqlite3`; `data_tests` checks that keys are unique, values are Arabic,
   `%1`…`%9` placeholders match their key, no `[cite:`/`TODO`/`FIXME` markers survive, and every
@@ -72,7 +79,7 @@ Rules that keep the application healthy:
 - Recreate the file from scratch only deliberately, and finish a rebuild with the identity pragma:
 
   ```sh
-  sqlite3 data/content.sqlite3 "PRAGMA application_id = 1346918723; PRAGMA user_version = 2;"
+  sqlite3 data/content.sqlite3 "PRAGMA application_id = 1346918723; PRAGMA user_version = 3;"
   ```
 - After editing, run the test suite. `tests/test_data.cpp` re-reads the shipped database and
   checks the counts (7 chapters / 62 formulas / 95 variables / 24 study notes / 10 Study Hub
@@ -90,11 +97,11 @@ release. Do not edit it on a user's machine; the next update would replace it an
 `phi` in degrees) · `constants` (6) · `optics_media` (6) · `light_sources` (6) ·
 `reference_topics` (6) + `reference_equations` (11) · `unit_discipline` (1) · `study_topics` (10) +
 `study_rules` (30) + `study_topic_constants` (27) · `study_notes` (24) + `study_note_content` (138) +
-`study_note_equations` (83) · `keyboard_groups` (5) + `keyboard_group_keys` (47) ·
+`study_note_equations` (93) · `keyboard_groups` (5) + `keyboard_group_keys` (47) ·
 `scientific_pages` (4) + `scientific_keys` (94) · `meta` (14) · `themes` (16) + `theme_colors`
-(656) · `translations` (2971)
+(656) · `translations` (3055, including the 62 Arabic formula explanations)
 
-The formula-sheet additions were cross-checked against OpenStax *University Physics, Volume 3*
+The sourced solver-formula additions were cross-checked against OpenStax *University Physics, Volume 3*
 (CC BY-NC-SA 4.0): [Images Formed by Plane Mirrors](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58527/index.cnxml),
 [Images Formed by Refraction](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58529/index.cnxml),
 [Thin Lenses](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58530/index.cnxml),
@@ -105,10 +112,12 @@ The formula-sheet additions were cross-checked against OpenStax *University Phys
 and [Dispersion](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58512/index.cnxml).
 Relations not stated there as stand-alone formulae (including mirror rotation and small-angle
 specializations) are derived from reflection/refraction geometry. The Study Hub retains the source’s
-specific 60° angle-bisector ray construction and the ideal parallel-mirror example, but deliberately
-omits a general piecewise two-mirror image-count rule because its conditions were not verified by the
-cited material. The notes state the relevant sign conventions, regimes, approximations, and
-final-image conditions.
+specific 60° angle-bisector ray construction and the ideal parallel-mirror example. It also includes
+the finite-angle two-mirror image-count rule only in qualified form: with q = 360°/θ, use
+N = floor(q) for noninteger q; for integer q use N = q − 1 when q is even or the object is on the
+angle bisector, and N = q for odd q with an off-bisector object. The shortcut N = 360°/θ − 1 is
+therefore not stated unconditionally. The notes retain the relevant sign conventions, regimes,
+approximations, and final-image conditions.
 
 `variables.default_value` is usually `''`; the near-point distance `Dnear` defaults to the
 conventional 0.25 m, which users may change for their own vision. Constants pre-fill the calculator

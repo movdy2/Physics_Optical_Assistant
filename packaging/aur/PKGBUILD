@@ -6,7 +6,7 @@ pkgdesc='Offline optics lab and study companion for PHY104'
 arch=('x86_64')
 url='https://github.com/movdy2/Physics_Optical_Assistant'
 license=('GPL-3.0-only')
-depends=('gcc-libs' 'qt6-base' 'qt6-svg' 'mesa' 'fontconfig' 'freetype2' 'harfbuzz' 'libglvnd' 'libxkbcommon')
+depends=('gcc-libs' 'qt6-base' 'qt6-svg' 'qt6-multimedia' 'mesa' 'fontconfig' 'freetype2' 'harfbuzz' 'libglvnd' 'libxkbcommon')
 makedepends=('cmake' 'ninja' 'sqlite' 'git')
 source=("${pkgname}::git+https://github.com/movdy2/Physics_Optical_Assistant.git#tag=v${pkgver}")
 sha256sums=('SKIP')
@@ -24,6 +24,8 @@ package() {
     "${pkgdir}/usr/bin/PHY104OpticalAssistant"
   install -d "${pkgdir}/usr/bin/data"
   cp -a "${srcdir}/${pkgname}/data/." "${pkgdir}/usr/bin/data/"
+  install -d "${pkgdir}/usr/bin/assets/sounds"
+  cp -a "${srcdir}/${pkgname}/assets/sounds/." "${pkgdir}/usr/bin/assets/sounds/"
   install -d "${pkgdir}/usr/share/applications"
   cat > "${pkgdir}/usr/share/applications/phy104-optical-assistant.desktop" <<'EOF'
 [Desktop Entry]
@@ -35,6 +37,8 @@ Icon=phy104-optical-assistant
 Terminal=false
 Categories=Education;Science;
 EOF
-  install -Dm644 "${srcdir}/${pkgname}/assets/icons/aperture.svg" \
+  install -Dm644 "${srcdir}/${pkgname}/assets/icons/phy104-optical-assistant.svg" \
     "${pkgdir}/usr/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg"
+  install -Dm644 "${srcdir}/${pkgname}/assets/icons/phy104-optical-assistant.png" \
+    "${pkgdir}/usr/share/icons/hicolor/512x512/apps/phy104-optical-assistant.png"
 }

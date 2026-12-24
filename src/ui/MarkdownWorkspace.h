@@ -8,10 +8,7 @@
 
 class QHBoxLayout;
 class QLabel;
-class QLineEdit;
-class QMenu;
 class QResizeEvent;
-class QShowEvent;
 class QSplitter;
 class QTextBrowser;
 class QTimer;
@@ -102,11 +99,12 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
 private:
     void buildToolbar(Ui::MarkdownWorkspace& form);
-    void insertFormula(const QString& name, const QString& expression);
-    void updateResponsiveSplitter(bool forceBalance = false);
-    void captureScrollRatio(Mode sourceMode);
+    void updateResponsiveSplitter();
     void insertTemplate();
     void snippet(const QString& text);
     void renderPreview();
@@ -118,19 +116,11 @@ private:
     Mode m_mode = Split;
     MarkdownEditor* m_editor = nullptr;
     QTextBrowser* m_preview = nullptr;
-    QLineEdit* m_titleEdit = nullptr;
-    QHBoxLayout* m_headerExtraLayout = nullptr;
-    QMenu* m_formulaMenu = nullptr;
-    QList<QMenu*> m_chapterMenus;
     QSplitter* m_splitter = nullptr;
-    MarkdownHighlighter* m_highlighter = nullptr;
-    ModeTabs* m_modeTabs = nullptr;
-    QLabel *m_stats = nullptr, *m_saved = nullptr;
-    QTimer *m_saveTimer = nullptr, *m_previewTimer = nullptr, *m_statsTimer = nullptr;
-    double m_scrollRatio = 0.0;
-    bool m_splitterInitialized = false;
-    bool m_syncingScroll = false;
-    bool m_restoringScroll = false;
+    MarkdownHighlighter* m_highlighter;
+    ModeTabs* m_modeTabs;
+    QLabel *m_stats, *m_saved;
+    QTimer *m_saveTimer, *m_previewTimer, *m_statsTimer;
     bool m_loading = false;
     bool m_pending = false;
     bool m_titlePending = false;

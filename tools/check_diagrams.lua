@@ -165,7 +165,7 @@ local function parse_xml(text)
 end
 
 local SVG_NAMESPACE = "http://www.w3.org/2000/svg"
-local GENERATED_COUNT = 13   -- every tracked diagram is generated
+local GENERATED_COUNT = 14   -- every tracked diagram is generated
 
 local generated = arg and arg[1]
 if not generated then

@@ -16,16 +16,16 @@ The second sentence assumes two parallel families. They are not parallel.
 ```
 ExperimentBase
   └── ExperimentPage     (adds only a forwarding constructor)
-        └── ModelPage    (the six model screens)
+        └── ModelPage    (the seven model screens)
               ├── NewtonRingsPage, MichelsonPage, ThinFilmPage,
-              └── GratingPage, SingleSlitPage, PolarizationPage
+              └── GratingPage, SingleSlitPage, PolarizationPage, BrewsterPage
         ├── RefractionPage, LensesPage, PrismsPage, WavePage
         └── ThickLensPage
 ```
 
 `ModelPage` already derives from `ExperimentPage` (`ModelExperimentPages.h:15`).
 So the concrete proposal — rename `ModelPage` to `ExperimentPage` — is a name
-collision, not a merge, and the eleven pages are one tree with two ways of
+collision, not a merge, and the twelve pages are one tree with two ways of
 building it rather than two trees.
 
 The real content of B is therefore: **move the four family-A pages onto

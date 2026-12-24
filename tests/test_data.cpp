@@ -117,8 +117,8 @@ int main(int argc, char* argv[]) {
                 expectContent(id.exec(QStringLiteral("PRAGMA application_id")) && id.next() && id.value(0).toInt() == 0x50485943,
                               "content database carries the PHYC application id");
                 QSqlQuery version(check);
-                expectContent(version.exec(QStringLiteral("PRAGMA user_version")) && version.next() && version.value(0).toInt() == 2,
-                              "content database is schema version 2");
+                expectContent(version.exec(QStringLiteral("PRAGMA user_version")) && version.next() && version.value(0).toInt() == 3,
+                              "content database is schema version 3");
                 QSqlQuery foreignKeys(check);
                 expectContent(foreignKeys.exec(QStringLiteral("PRAGMA foreign_key_check")) && !foreignKeys.next(),
                               "content database passes foreign_key_check");
@@ -126,14 +126,21 @@ int main(int argc, char* argv[]) {
                 expectContent(formulae.exec(QStringLiteral("SELECT COUNT(*) FROM formulas")) && formulae.next() &&
                                   formulae.value(0).toInt() == 62,
                               "content database holds the 62 shipped formulas");
+                QSqlQuery formulaDescriptionColumn(check);
+                bool hasFormulaDescription = false;
+                if (formulaDescriptionColumn.exec(QStringLiteral("PRAGMA table_info(formulas)")))
+                    while (formulaDescriptionColumn.next())
+                        hasFormulaDescription = hasFormulaDescription ||
+                                                formulaDescriptionColumn.value(1).toString() == QStringLiteral("description");
+                expectContent(hasFormulaDescription, "schema version 3 stores formula descriptions in the formulas table");
                 QSqlQuery variableCount(check);
                 expectContent(variableCount.exec(QStringLiteral("SELECT COUNT(*) FROM variables")) && variableCount.next() &&
                                   variableCount.value(0).toInt() == 95,
                               "content database holds the 95 shipped variables");
                 QSqlQuery translationCount(check);
                 expectContent(translationCount.exec(QStringLiteral("SELECT COUNT(*) FROM translations")) && translationCount.next() &&
-                                  translationCount.value(0).toInt() == 2983,
-                              "content database holds the 2983 bundled translations");
+                                  translationCount.value(0).toInt() == 3055,
+                              "content database holds the 3055 bundled translations");
             }
             check.close();
             check = QSqlDatabase();
@@ -274,7 +281,19 @@ int main(int argc, char* argv[]) {
             const QHash<QString, QString>& arabic = translationCatalog().arabic();
             for (const QString& key : {QStringLiteral("White light"),
                                        QStringLiteral("SCHEMATIC"),
-                                       QStringLiteral("Ray fan schematic")}) {
+                                       QStringLiteral("Ray fan schematic"),
+                                       QStringLiteral("Sound effects: On"),
+                                       QStringLiteral("Sound effects: Muted"),
+                                       QStringLiteral("Sound volume"),
+                                       QStringLiteral("Toggle sound effects mute"),
+                                       QStringLiteral("ADJUST d > a"),
+                                       QStringLiteral("Equation graph"),
+                                       QStringLiteral("Left side"),
+                                       QStringLiteral("Right side"),
+                                       QStringLiteral("Equation value (SI)"),
+                                       QStringLiteral("Enter valid values in all but one field to graph the equation."),
+                                       QStringLiteral("Solution"),
+                                       QStringLiteral("Mirror mode shows a detailed spherical-mirror ray diagram in the full central workspace.")}) {
                 expectBundled(arabic.contains(key) && !arabic.value(key).isEmpty(),
                               "the content database ships the Arabic label: " + key.toStdString());
             }
@@ -283,6 +302,37 @@ int main(int argc, char* argv[]) {
                     if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
                 return false;
             };
+            for (const Formula& formula : engine.formulas()) {
+                const QString description = QString::fromStdString(formula.description);
+                expectBundled(!description.isEmpty(), "formula has a concise catalogue description: " + formula.id);
+                expectBundled(arabic.contains(description) && hasArabic(arabic.value(description)),
+                              "formula description has an Arabic translation: " + formula.id);
+            }
+            for (const QString& key : {QStringLiteral("Equation graph"), QStringLiteral("Left side"),
+                                       QStringLiteral("Right side"), QStringLiteral("Equation value (SI)"),
+                                       QStringLiteral("Enter valid values in all but one field to graph the equation."),
+                                       QStringLiteral("Solution")}) {
+                expectBundled(arabic.contains(key) && hasArabic(arabic.value(key)),
+                              "Formula Solver graph label has an Arabic translation: " + key.toStdString());
+            }
+            const QStringList polarizationDiagramLabels{
+                QStringLiteral("Three polarizers"),
+                QStringLiteral("For unpolarized input, the first ideal polarizer leaves I₀ = Iᵢₙ/2. A middle polarizer at θ₂ and an analyzer at θ transmit successive cos² projections; both axes are measured from P₁."),
+                QStringLiteral("Fresnel interface"),
+                QStringLiteral("At Brewster's angle the reflected p-polarized component vanishes. For unpolarized incident light, any remaining reflected component is s-polarized; the reflected and refracted rays are perpendicular."),
+                QStringLiteral("THREE POLARIZERS · MALUS’ LAW"), QStringLiteral("Analyzer · θ"),
+                QStringLiteral("FRESNEL INTERFACE · BREWSTER ANGLE"), QStringLiteral("Dielectric interface"),
+                QStringLiteral("Reflected · s remains"), QStringLiteral("Refracted"),
+                QStringLiteral("p-polarized reflection vanishes"), QStringLiteral("Three polarizers and Malus's law"),
+                QStringLiteral("Three ideal polarizers show how each transmission axis projects the remaining electric field and changes the transmitted intensity."),
+                QStringLiteral("Fresnel reflection at Brewster's angle"),
+                QStringLiteral("An incident ray reflects and refracts at a dielectric interface; at Brewster's angle the reflected p-polarized component vanishes.")};
+            for (const QString& key : polarizationDiagramLabels)
+                expectBundled(arabic.contains(key) && hasArabic(arabic.value(key)),
+                              "polarization/Brewster diagram string has an Arabic translation: " + key.toStdString());
+            const QString lensRegisterTitle = QStringLiteral("GAUSSIAN LENS REGISTER");
+            expectBundled(arabic.contains(lensRegisterTitle) && hasArabic(arabic.value(lensRegisterTitle)),
+                          "the thin-lens result register has an Arabic translation");
             const QStringList newFormulaIds{
                 "mirror_rotation", "refraction_deviation", "thin_prism_approx", "lensmaker_medium",
                 "chromatic_focal_shift", "achromatic_doublet", "second_lens_object_distance", "total_magnification",
@@ -319,18 +369,16 @@ int main(int argc, char* argv[]) {
             // Strings that are the same in both languages: theme names, file types, formulas,
             // symbols and diagnostic codes (E_INPUT_RANGE is a stable token, not prose).
             const QSet<QString> languageNeutral{
-                "   ·   r", " = ", "%1 (%2)", "(½ Iin)", "= %1 × %2 / %3 + %4", "A4 · PDF", "CSV (.csv)",
-                "Catppuccin", "Dracula", "E_INPUT_RANGE", "Excel (.xls)", "Excel + CSV", "FSR = λ / m",
-                "Gruvbox", "I / Imax", "I = I₀ cos²θ", "I/Imax", "I/Imax = %1", "I_r / I_r,max",
-                "I_t / I_t,max", "Neon Cyber", "Nord", "R = ", "R = |m| × N_used", "R₁ · ", "R₂ · ",
-                "Tokyo Night", "a = 0.1 mm", "a sin θ₁ = λ", "d", "m = ", "n = ",
-                "n = sin[(A + δm)/2] / sin(A/2) = %1", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
+                "%1 (%2)", "= %1 × %2 / %3 + %4", "A4 · PDF", "CSV (.csv)", "Catppuccin", "Dracula",
+                "E_INPUT_RANGE", "Excel (.xls)", "Excel + CSV", "FSR = λ / m", "Gruvbox", "I / Imax",
+                "I = I₀ cos²θ", "I/Imax", "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Neon Cyber",
+                "Nord", "R = |m| × N_used", "Solarized",
+                "Tokyo Night", "a = 0.1 mm", "a sin θ₁ = λ", "d", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
                 "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ", "Rₚ(θᵢ) = %1", "θB = %1° · R_p(θᵢ) = %2",
-                "θB = %1° · Rp(θB) = 0", "θB = atan(%1) = %2°", "θt = %1°", "θᵢ = ", "θᵢ = %1°",
-                "n = sin[(A) = %1°)", "n = sin[(A+δmin)/2] / sin(A/2)", "sin θ₁ = %1",
-                "tan θB = n₂ / n₁ = %1", "w = 2L tan θ₁ = %1", "|m| ≤ floor(d/λ) = %1", "θB = atan(%1)",
-                "θ_env = %1", "θc = asin(n₂ / n₁)", "θ₁ = asin(%1)", "θₘ = ",
-                "−1 ≤ mλ/d − sin θᵢ ≤ 1"};
+                "θB = %1° · Rp(θB) = 0", "θB = atan(%1) = %2°", "θt = %1°", "θᵢ = %1°", "n = sin[(A) = %1°)",
+                "n = sin[(A+δmin)/2] / sin(A/2)", "sin θ₁ = %1", "tan θB = n₂ / n₁ = %1",
+                "w = 2L tan θ₁ = %1", "|m| ≤ floor(d/λ) = %1", "θB = atan(%1)", "θ_env = %1",
+                "θc = asin(n₂ / n₁)", "θ₁ = asin(%1)", "−1 ≤ mλ/d − sin θᵢ ≤ 1"};
             // Translations that leave a placeholder out on purpose: Arabic forms the plural by itself.
             const QSet<QString> placeholderExceptions{QStringLiteral("● Parsed · %1 variable%2 detected")};
             const QStringList markers{QStringLiteral("[cite:"), QStringLiteral("TODO"), QStringLiteral("FIXME"),
@@ -393,8 +441,9 @@ int main(int argc, char* argv[]) {
                 QStringLiteral("LaTeX is nested too deeply (limit 64)"),
                 QStringLiteral("Michelson Interferometry curve"),
                 QStringLiteral("Nature of Light & Propagation (%1)"),
-                QStringLiteral("Nour El Ain"),                         // family label in Settings → Appearance
-                QStringLiteral("Dark Ocean"),                          // Nour El Ain variant label
+                QStringLiteral("Nou Elan"),                           // hidden family label in Settings → Appearance
+                QStringLiteral("Nou Elan themes are now available in Appearance."), // Equation Lab unlock status
+                QStringLiteral("Dark Ocean"),                          // hidden Nou Elan variant label
                 QStringLiteral("Newton's Rings curve"),
                 QStringLiteral("Polarization & Malus's Law (%1)"),
                 QStringLiteral("Polarization (Malus & Brewster) curve"),
@@ -658,8 +707,41 @@ int main(int argc, char* argv[]) {
             expectNotesData(chapters == expectedChapters, "the catalog covers chapters 1 through 5 in order");
             expectNotesData(types == std::set<std::string>{"concept", "exam", "summary"},
                             "all three study-note types are retained");
-            expectNotesData(contentLines == 138 && equationLines == 83,
-                            "all 138 content points and 83 equations from the bundled catalog are retained");
+            expectNotesData(contentLines == 138 && equationLines == 93,
+                            "all 138 content points and 93 equations from the bundled catalog are retained");
+            const auto hasEquation = [&](const std::string& noteId, const std::string& fragment) {
+                const auto note = std::find_if(studyMaterials.begin(), studyMaterials.end(),
+                                               [&](const StudyNote& item) { return item.id == noteId; });
+                return note != studyMaterials.end() &&
+                       std::any_of(note->equations.begin(), note->equations.end(),
+                                   [&](const std::string& equation) {
+                                       return equation.find(fragment) != std::string::npos;
+                                   });
+            };
+            expectNotesData(hasEquation("ch1_propagation_snell", "\\theta_i = \\theta_r"),
+                            "the Law of Reflection appears as a standalone equation");
+            expectNotesData(hasEquation("ch1_propagation_snell", "\\frac{v_1}{v_2}"),
+                            "the Snell velocity-ratio equivalence is present");
+            expectNotesData(hasEquation("ch3_refraction_spherical_surface", "d'=d\\left(\\frac{n_b}{n_a}\\right)"),
+                            "apparent depth appears in its unsigned form as well as signed image distance");
+            expectNotesData(hasEquation("ch1_dispersion_prism_deviation", "A = r_1 + r_2"),
+                            "the prism apex relation is present");
+            expectNotesData(hasEquation("ch1_dispersion_prism_deviation", "(n_V-n_R)A"),
+                            "the thin-prism angular-dispersion relation is present");
+            expectNotesData(hasEquation("ch3_thin_prisms_lens_dispersion", "\\delta_V-\\delta_R"),
+                            "dispersive power is linked to prism deviations");
+            expectNotesData(hasEquation("ch4_thin_film_reflection_phase", "\\Delta\\phi=\\pi"),
+                            "the π reflection phase reversal appears as an equation");
+            expectNotesData(hasEquation("ch4_thin_film_reflection_phase", "\\Delta\\phi=0"),
+                            "the zero phase reversal appears as an equation");
+            expectNotesData(hasEquation("ch4_thin_film_reflection_phase", "t_{\\min}=\\frac{\\lambda_0}{4"),
+                            "the quarter-wave anti-reflective coating thickness is present");
+            expectNotesData(hasEquation("ch4_newton_michelson", "D_{m,\\text{dark}}^2"),
+                            "the Newton dark-ring diameter relation is present");
+            expectNotesData(hasEquation("ch4_newton_michelson", "r_{m,\\text{bright}}^2"),
+                            "the Newton bright-ring radius relation is present");
+            expectNotesData(hasEquation("ch5_single_slit_diffraction", "\\Delta\\theta_{\\text{central}}"),
+                            "the small-angle central angular-width relation is present");
             const auto planeMirrorNote = std::find_if(studyMaterials.begin(), studyMaterials.end(), [](const StudyNote& note) {
                 return note.id == "ch1_plane_mirrors_ray_limits";
             });
@@ -673,24 +755,28 @@ int main(int argc, char* argv[]) {
                                        });
                 };
                 expectNotesData(hasContent("60°", "five images"),
-                                "the plane-mirror note keeps OpenStax's specific 60-degree ray construction");
+                                "the plane-mirror note retains the qualified 60-degree, five-image example");
                 expectNotesData(hasContent("off-center object", "unending"),
                                 "the parallel-mirror note states the source's off-center ideal case");
-                const bool noGeneralCountContent =
-                    std::none_of(planeMirrorNote->content.begin(), planeMirrorNote->content.end(),
-                                 [](const std::string& line) {
-                                     return line.find("floor(q)") != std::string::npos ||
-                                            line.find("q = 360°/θ") != std::string::npos;
-                                 });
-                const bool noGeneralCountEquation =
-                    std::none_of(planeMirrorNote->equations.begin(), planeMirrorNote->equations.end(),
-                                 [](const std::string& equation) {
-                                     return equation.find("360") != std::string::npos ||
-                                            equation.find("\\lfloor") != std::string::npos ||
-                                            equation.find("N=q") != std::string::npos;
-                                 });
-                expectNotesData(noGeneralCountContent && noGeneralCountEquation,
-                                "the unsourced general two-mirror image-count rule is not presented as fact");
+                const bool qualifiedCountContent =
+                    hasContent("q = 360°/θ", "angle bisector") &&
+                    hasContent("N = floor(q)", "odd q with an off-bisector object");
+                const bool qualifiedCountEquation =
+                    std::any_of(planeMirrorNote->equations.begin(), planeMirrorNote->equations.end(),
+                                [](const std::string& equation) {
+                                    return equation.find("q=\\frac{360") != std::string::npos &&
+                                           equation.find("N=q-1") != std::string::npos &&
+                                           equation.find("angle bisector") != std::string::npos;
+                                });
+                const bool qualifiedCountOtherCases =
+                    std::any_of(planeMirrorNote->equations.begin(), planeMirrorNote->equations.end(),
+                                [](const std::string& equation) {
+                                    return equation.find("N=q\\quad") != std::string::npos &&
+                                           equation.find("odd integer") != std::string::npos &&
+                                           equation.find("\\lfloor q\\rfloor") != std::string::npos;
+                                });
+                expectNotesData(qualifiedCountContent && qualifiedCountEquation && qualifiedCountOtherCases,
+                                "the two-mirror image-count rule states all integer and noninteger cases");
             }
         }
 
@@ -784,6 +870,16 @@ int main(int argc, char* argv[]) {
             sum += counts.count(c.id) ? counts.at(c.id) : 0;
         }
         expect(sum == static_cast<int>(engine.formulas().size()), "every formula belongs to a known chapter");
+        const Formula* newtonRings = engine.findById("newton_rings");
+        const Variable* ringRadius = newtonRings ? newtonRings->findVariable("R") : nullptr;
+        expect(newtonRings && newtonRings->equation.find("R") != std::string::npos &&
+                   newtonRings->equation.find("L") == std::string::npos &&
+                   ringRadius && ringRadius->display == "R" && ringRadius->name == "Radius of curvature",
+               "Newton-ring radius equation and input label both use the lens curvature radius R");
+        const Formula* michelsonOpd = engine.findById("michelson_opd");
+        const Variable* opd = michelsonOpd ? michelsonOpd->findVariable("dopd") : nullptr;
+        expect(opd && opd->display == "ΔOPD" && opd->name == "Optical path difference" && opd->unit == "m",
+               "the Michelson optical-path-difference symbol is defined and linked to its metre input");
         const auto everything = manager.search("");
         expect(everything.size() == engine.formulas().size(), "empty search returns all formulas");
         expect(everything.front()->chapter == "nature_of_light" && everything.back()->chapter == "diffraction", "chapter sort order");
@@ -1977,9 +2073,9 @@ int main(int argc, char* argv[]) {
 
         // ---- every dynamic experiment-state key: the legacy import and the SQLite round trip ----
         {
-            // The keys the eleven experiment pages persist (tests/experiment_state_keys.txt). The
+            // The keys the twelve experiment pages persist (tests/experiment_state_keys.txt). The
             // one-time QSettings import and the SQLite store must keep every one of them with its
-            // type: a field stays a double, a control index an int, a check box a bool.
+            // type: a field stays a double, a control/tab index an int, a check box a bool.
             QString inventoryError;
             const QVector<ExperimentStateKeys::Entry> inventory =
                 ExperimentStateKeys::read(QStringLiteral(SOURCE_DIR) + QStringLiteral("/tests/experiment_state_keys.txt"), &inventoryError);

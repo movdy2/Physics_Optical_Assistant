@@ -5,10 +5,12 @@
 #include "ui/EquationLabPage.h"
 #include "ui/ExperimentPages.h"
 #include "ui/ModelExperimentPages.h"
+#include "ui/OpticsCanvases.h"
 #include "ui/Components.h"
 #include "ui/MainWindow.h"
 #include "ui/MarkdownWorkspace.h"
 #include "ui/NotesPage.h"
+#include "ui/StudyHubPage.h"
 #include "ui/MathSolverPage.h"
 #include "ui/LanguageManager.h"
 #include "ui/SolverPage.h"
@@ -33,6 +35,8 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     using namespace phy104;
     MainWindow& window = application.window();
     QDir().mkpath(folder);
+    if (auto* canvas = application.newton->findChild<NewtonCanvas*>())
+        canvas->setGlintAnimationEnabled(false); // Decorative motion must not make screenshot baselines timing-dependent.
     window.resize(1280, 800);
     window.show();
     // The status bar carries a transient message that clears when a 4.5 s timer fires, so two runs
@@ -66,6 +70,19 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     auto click = [&](QWidget* root, const QString& text) {
         for (auto* b : root->findChildren<QPushButton*>()) if (b->text() == text && b->isVisibleTo(&window)) { b->click(); return; }
     };
+    auto resetScreenshotPage = [](QWidget* page) {
+        for (auto* button : page->findChildren<QPushButton*>()) {
+            if (button->property("controlId").toString() == QStringLiteral("resetParameters")) {
+                button->click();
+                return true;
+            }
+        }
+        return false;
+    };
+    // The screenshot helper intentionally creates one paused/error state later. Start from defaults
+    // so a previous helper run cannot leak that stale result into the regular double-slit captures.
+    if (!resetScreenshotPage(application.wave))
+        qWarning() << "screenshot helper: could not reset double-slit inputs";
 
     // demo content
     application.solver->selectFormula("snell_law");
@@ -107,14 +124,24 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     grab("state_mirror");
     click(application.lenses, "Thin lens");
     window.setCurrentPage(4);
-    for (auto* f : application.wave->findChildren<UnitField*>()) if (f->unit() == "mm") { f->setText("0"); emit f->edited(); break; }
+    if (auto* separation = application.wave->findChild<UnitField*>(QStringLiteral("d"))) {
+        separation->setValue(0.0, 3);
+        emit separation->edited();
+    } else {
+        qWarning() << "screenshot helper: could not find double-slit separation field";
+    }
     grab("state_paused");
+    if (!resetScreenshotPage(application.wave))
+        qWarning() << "screenshot helper: could not restore double-slit defaults after paused-state capture";
     window.setCurrentPage(window.indexOf(application.notes));
     if (auto* notes = application.notes->findChild<MarkdownWorkspace*>()) { notes->setMode(MarkdownWorkspace::Edit); grab("state_notes_edit"); notes->setMode(MarkdownWorkspace::Split); }
     window.setCurrentPage(window.indexOf(application.calculator));
     grab("state_calculator");
-    for (auto [name, page] : {std::pair<const char*, QWidget*>{"new_polarization", application.polarization}, {"new_single_slit", application.singleSlit}, {"new_grating", application.grating},
-                                {"new_thin_film", application.thinFilm}, {"new_michelson", application.michelson}, {"new_newton", application.newton}, {"new_equation_lab", application.equationLab}}) {
+    for (auto [name, page] : {std::pair<const char*, QWidget*>{"new_polarization", application.polarization},
+                                {"new_brewster", application.brewster}, {"new_single_slit", application.singleSlit},
+                                {"new_grating", application.grating}, {"new_thin_film", application.thinFilm},
+                                {"new_michelson", application.michelson}, {"new_newton", application.newton},
+                                {"new_equation_lab", application.equationLab}}) {
         window.setCurrentPage(window.indexOf(page));
         if (page == application.equationLab) {
             if (auto* keyboardToggle = application.equationLab->findChild<QToolButton*>("fmtAccent")) keyboardToggle->click();
@@ -148,8 +175,10 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     grab("new_grating_arabic");
     window.setCurrentPage(window.indexOf(application.notes));
     grab("state_notes_arabic");
-    window.setCurrentPage(window.indexOf(application.diagrams));
+    application.studyHub->selectSection(2); // Optical Setups is a Study Hub tab, not a top-level page.
+    window.setCurrentPage(window.indexOf(application.studyHub));
     grab("state_diagrams_arabic");
+    application.studyHub->selectSection(0);
     setScreenshotLanguage(originalLanguage);
 }
 

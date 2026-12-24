@@ -4,9 +4,9 @@
 #
 # The package uses the distribution's Qt 6, the way the Arch PKGBUILD does, rather than bundling Qt
 # the way the AppImage does. The executable links libQt6Core, libQt6Gui, libQt6Widgets,
-# libQt6PrintSupport, libQt6Svg and libQt6Sql, and dpkg-shlibdeps turns those into dependencies on
-# the packages that ship them (libqt6core6t64 and so on, on Ubuntu 24.04). That ties the package to
-# the release it was built on; packaging/README.md says which one.
+# libQt6PrintSupport, libQt6Svg, libQt6Sql and libQt6Multimedia; dpkg-shlibdeps turns those into
+# dependencies on the packages that ship them (libqt6core6t64 and so on, on Ubuntu 24.04). That
+# ties the package to the release it was built on; packaging/README.md says which one.
 
 # /usr/bin/PHY104OpticalAssistant with data/ beside it at /usr/bin/data - main.cpp resolves
 # applicationDirPath() + "/data/content.sqlite3", which is why the data directory lives under
@@ -42,15 +42,16 @@ set(CPACK_DEBIAN_PACKAGE_RELEASE "1")
 # (readelf, plus the symbols files of the packages installed on the build machine). The QSQLITE
 # driver is loaded at run time by QSqlDatabase::addDatabase("QSQLITE"), so no ELF reference to it
 # exists for dpkg-shlibdeps to see. Without libqt6sql6-sqlite - the Ubuntu package that ships
-# sqldrivers/libqsqlite.so - the application stops at start-up with "Could not open the user-data
-# database". It is the one dependency declared by hand; CPack appends the discovered ones to it.
+# sqldrivers/libqsqlite.so - the application cannot open its user-data database. The multimedia
+# backend plugin is also discovered at run time, so declare its package explicitly. CPack appends
+# the linked Qt libraries discovered by dpkg-shlibdeps to these dependencies.
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "libqt6sql6-sqlite")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "libqt6sql6-sqlite, libqt6multimedia6-plugins")
 
 # The paragraph after the summary line. The generator formats it: the first line is the synopsis
 # and every following line becomes an indented continuation line.
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION
-    "An offline desktop companion for the PHY104 optics course: 11 interactive experiments with ray diagrams, a 62-formula solver, Equation Lab, a chapter-based Study Hub, notes with a live LaTeX preview and a scientific calculator, in English and Arabic.")
+    "An offline desktop companion for the PHY104 optics course: 12 interactive experiments with ray diagrams, a 62-formula solver, Equation Lab, a chapter-based Study Hub, notes with a live LaTeX preview and a scientific calculator, in English and Arabic.")
 
 # -DCMAKE_BUILD_TYPE=Release leaves the symbol table in the binary unless the install strips it. A
 # Debian package ships a stripped executable; the Arch recipe's makepkg strips the same way.

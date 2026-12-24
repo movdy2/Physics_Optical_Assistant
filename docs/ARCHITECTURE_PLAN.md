@@ -20,8 +20,7 @@ broken it, not because the build prevents it. Two public headers also hand out t
 **Proposal, in three steps that each ship alone.**
 
 1. **Add a source-level guard test** (`tests/test_layering.cpp`, registered as
-   `layering_tests`; it needs no Qt, so it runs in the GUI-off job). **Implemented
-   2026-12-10.** It reads the tracked sources and fails when:
+   `layering_tests`; it needs no Qt, so it runs in the GUI-off job). **Implemented.** It reads the tracked sources and fails when:
    - any file under `src/ui/` matches `QSql(Database|Query|Error)` or `sqlite3_(open|exec)`;
    - any file under `src/core/` includes a Qt header;
    - any file under `src/core/` includes from `data/` or `ui/`.
@@ -196,7 +195,8 @@ input **and** for a paused input, so a future page cannot ship without one.
 
 - [x] `Report::headline` carries a comment naming the owner.
 - [x] A test covers every entry in the experiment list, valid and paused:
-      `test_physics`' "headline owned by the core" walks all eleven experiments.
+      `test_physics`' "headline owned by the core" checks all 12 experiment-page modes,
+      including Malus and Brewster through their shared polarization model.
       Verified by sabotage — clearing `grating`'s headline fails both the valid and the
       paused case.
 - [x] No `compute()` override in `src/ui/` assigns to `report.headline`. This became a

@@ -1,5 +1,6 @@
 build/
 build-*/
+.arena/
 .venv/
 cmake-build-*/
 CMakeUserPresets.json

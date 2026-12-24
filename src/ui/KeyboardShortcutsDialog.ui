@@ -1,36 +1,68 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>KeyboardShortcutsDialog</class>
- <widget class="QDialog" name="shortcutsDialog">
-  <property name="windowTitle"><string>Keyboard shortcuts</string></property>
-  <layout class="QVBoxLayout" name="shortcutsLayout" stretch="0,1,0">
-   <property name="spacing"><number>12</number></property>
-   <property name="leftMargin"><number>16</number></property>
-   <property name="topMargin"><number>16</number></property>
-   <property name="rightMargin"><number>16</number></property>
-   <property name="bottomMargin"><number>16</number></property>
+ <widget class="QDialog" name="KeyboardShortcutsDialog">
+  <property name="windowTitle">
+   <string>Keyboard shortcuts</string>
+  </property>
+  <property name="sizePolicy">
+   <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
+    <horstretch>0</horstretch>
+    <verstretch>0</verstretch>
+   </sizepolicy>
+  </property>
+  <layout class="QVBoxLayout" name="shortcutDialogLayout" stretch="1,0">
+   <property name="spacing">
+    <number>12</number>
+   </property>
+   <property name="leftMargin">
+    <number>16</number>
+   </property>
+   <property name="topMargin">
+    <number>16</number>
+   </property>
+   <property name="rightMargin">
+    <number>16</number>
+   </property>
+   <property name="bottomMargin">
+    <number>16</number>
+   </property>
    <item>
-    <widget class="QLabel" name="shortcutsTitle">
-     <property name="text"><string>Keyboard shortcuts</string></property>
-    </widget>
-   </item>
-   <item>
-    <widget class="QWidget" name="shortcutsGridHost">
-     <layout class="QGridLayout" name="shortcutsGrid">
-      <property name="horizontalSpacing"><number>18</number></property>
-      <property name="verticalSpacing"><number>8</number></property>
-      <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+    <widget class="QWidget" name="shortcutRowsHost">
+     <layout class="QGridLayout" name="shortcutGridLayout">
+      <property name="horizontalSpacing">
+       <number>18</number>
+      </property>
+      <property name="verticalSpacing">
+       <number>8</number>
+      </property>
+      <property name="leftMargin">
+       <number>0</number>
+      </property>
+      <property name="topMargin">
+       <number>0</number>
+      </property>
+      <property name="rightMargin">
+       <number>0</number>
+      </property>
+      <property name="bottomMargin">
+       <number>0</number>
+      </property>
      </layout>
     </widget>
    </item>
    <item alignment="Qt::AlignRight">
-    <widget class="QDialogButtonBox" name="shortcutsButtons">
-     <property name="orientation"><enum>Qt::Horizontal</enum></property>
-     <property name="standardButtons"><set>QDialogButtonBox::Close</set></property>
+    <widget class="QDialogButtonBox" name="shortcutDialogButtons">
+     <property name="orientation">
+      <enum>Qt::Horizontal</enum>
+     </property>
+     <property name="standardButtons">
+      <set>QDialogButtonBox::Close</set>
+     </property>
     </widget>
    </item>
   </layout>
  </widget>
- <resources/>
- <connections/>
+ <resources />
+ <connections />
 </ui>

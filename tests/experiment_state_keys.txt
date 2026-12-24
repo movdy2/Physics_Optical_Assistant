@@ -2,7 +2,7 @@
 #
 # One key per line: <experiment> TAB <key> TAB <type>. The key is relative to the page's
 # `ui/experimentState/<experiment>` group; the type is what saveState() writes (double for a
-# bound input field, int for `stateVersion` and for mode, combo and slider controls, bool for
+# bound input field, int for `stateVersion` and for mode, tab, combo and slider controls, bool for
 # check boxes). The pages come in the order of the sidebar, the keys of a page sorted.
 #
 # Every page's block starts with `# owned by <page class>`, the class that persists its keys.
@@ -22,6 +22,7 @@
 Refraction & TIR	control/combo/Incident medium	int
 Refraction & TIR	control/combo/Transmitted medium	int
 Refraction & TIR	control/mode/Mode	int
+Refraction & TIR	control/tab/Visualization	int
 Refraction & TIR	n1	double
 Refraction & TIR	n2	double
 Refraction & TIR	sigmaN1	double
@@ -65,34 +66,40 @@ Wave Interference	L	double
 Wave Interference	a	double
 Wave Interference	control/check/Show diffraction envelope	bool
 Wave Interference	control/check/Use exact geometry	bool
-Wave Interference	control/combo/Source preset	int
+Wave Interference	control/combo/Inference target	int
+Wave Interference	control/combo/Lab mode	int
+Wave Interference	control/combo/Light source · λ preset	int
+Wave Interference	control/combo/Particle mode	int
 Wave Interference	control/mode/View	int
+Wave Interference	control/slider/Particle rate	int
 Wave Interference	d	double
 Wave Interference	intensityRatio	double
 Wave Interference	lambda	double
 Wave Interference	m	double
+Wave Interference	measuredY	double
 Wave Interference	sigmaD	double
 Wave Interference	sigmaL	double
 Wave Interference	sigmaLambda	double
+Wave Interference	sigmaMeasuredY	double
 Wave Interference	stateVersion	int
 # owned by PolarizationPage
-Polarization (Malus & Brewster)	I	double
-Polarization (Malus & Brewster)	control/combo/Incident beam	int
-Polarization (Malus & Brewster)	control/combo/Wave plate	int
-Polarization (Malus & Brewster)	control/mode/Mode	int
-Polarization (Malus & Brewster)	n1	double
-Polarization (Malus & Brewster)	n2	double
-Polarization (Malus & Brewster)	sigmaPolN1	double
-Polarization (Malus & Brewster)	sigmaPolN2	double
-Polarization (Malus & Brewster)	sigmaPolTheta	double
-Polarization (Malus & Brewster)	stateVersion	int
-Polarization (Malus & Brewster)	theta	double
-Polarization (Malus & Brewster)	theta2Pol	double
-Polarization (Malus & Brewster)	thetaIPol	double
-Polarization (Malus & Brewster)	thetaPPol	double
+Malus' law	I	double
+Malus' law	control/combo/Incident beam	int
+Malus' law	sigmaPolTheta	double
+Malus' law	stateVersion	int
+Malus' law	theta	double
+Malus' law	theta2Pol	double
+# owned by BrewsterPage
+Brewster angle	n1	double
+Brewster angle	n2	double
+Brewster angle	sigmaPolN1	double
+Brewster angle	sigmaPolN2	double
+Brewster angle	stateVersion	int
+Brewster angle	thetaIPol	double
 # owned by SingleSlitPage
 Single-Slit Diffraction	L	double
 Single-Slit Diffraction	a	double
+Single-Slit Diffraction	control/check/Animate light	bool
 Single-Slit Diffraction	control/check/Central-lobe zoom	bool
 Single-Slit Diffraction	control/check/Show sinc² envelope only	bool
 Single-Slit Diffraction	control/combo/Geometry model	int
@@ -166,6 +173,7 @@ Newton's Rings	control/combo/Viewing mode	int
 Newton's Rings	control/mode/Mode	int
 Newton's Rings	lambda	double
 Newton's Rings	m	double
+Newton's Rings	newtonCentralGap	double
 Newton's Rings	sigmaNewtonIndex	double
 Newton's Rings	sigmaNewtonLambda	double
 Newton's Rings	sigmaNewtonRadius	double

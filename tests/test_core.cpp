@@ -5,6 +5,7 @@
 #include "DataExport.h"
 #include "EquationText.h"
 #include "ExperimentReports.h"
+#include "RefractionExperiment.h"
 #include "FieldIds.h"
 #include "FormulaManager.h"
 #include "NumberFormat.h"
@@ -290,6 +291,41 @@ int main() {
     auto r = solver.solve(snell, {{"na","1"},{"thetaa","30"},{"nb","1.5"},{"thetab",""}});
     CHECK(r.ok && near(r.value, 19.4712, 1e-3) && r.unit == "deg");
     CHECK(r.steps.size() >= 6);
+
+    // The graph samples both sides in SI while returning x in the selected display unit.
+    {
+        const double rootDeg = std::asin(0.5 / 1.5) * 180.0 / std::numbers::pi;
+        const auto graph = solver.sampleEquation(snell,
+            {{"na","1"},{"thetaa","30"},{"nb","1.5"},{"thetab",""}}, {},
+            {0.0, rootDeg, 90.0});
+        CHECK(graph.ok && graph.unknownId == "thetab" && graph.unit == "deg" && graph.samples.size() == 3);
+        CHECK(near(graph.samples[0].left, 0.5) && near(graph.samples[0].right, 0.0));
+        CHECK(near(graph.samples[1].left, graph.samples[1].right, 1e-10));
+        CHECK(near(graph.samples[2].right, 1.5));
+
+        const double rootRad = std::asin(0.5 / 1.5);
+        const auto graphRad = solver.sampleEquation(snell,
+            {{"na","1"},{"thetaa","pi/6"},{"nb","1.5"},{"thetab",""}},
+            {{"thetaa","rad"},{"thetab","rad"}}, {0.0, rootRad, std::numbers::pi / 2.0});
+        CHECK(graphRad.ok && graphRad.unit == "rad" && near(graphRad.samples[1].x, rootRad));
+        CHECK(near(graphRad.samples[1].left, graphRad.samples[1].right, 1e-10));
+        CHECK(!solver.sampleEquation(snell,
+            {{"na","1"},{"thetaa","30"},{"nb","1.5"},{"thetab",""}},
+            {{"thetab","m"}}, {0.0, 1.0}).ok);
+        CHECK(!solver.sampleEquation(snell,
+            {{"na","1"},{"thetaa",""},{"nb","1.5"},{"thetab",""}}, {},
+            {0.0, 1.0}).ok);
+
+        Formula partial;
+        partial.id = partial.name = "partial";
+        partial.equation = "sqrt(y)=x";
+        Variable y; y.id = y.display = y.name = "y";
+        Variable x; x.id = x.display = x.name = "x";
+        partial.variables = {y, x};
+        const auto partialGraph = solver.sampleEquation(partial, {{"y",""},{"x","2"}}, {}, {-1.0, 0.0, 4.0});
+        CHECK(partialGraph.ok && std::isnan(partialGraph.samples[0].left));
+        CHECK(near(partialGraph.samples[0].right, 2.0) && near(partialGraph.samples[2].left, 2.0));
+    }
     auto nb = solver.solve(snell, {{"na","1"},{"thetaa","30"},{"nb",""},{"thetab","19.4712"}});
     CHECK(nb.ok && near(nb.value, 1.5, 1e-3));
     auto na = solver.solve(snell, {{"na",""},{"thetaa","30"},{"nb","1.5"},{"thetab","19.4712"}});
@@ -797,11 +833,13 @@ int main() {
         CHECK(r.valid && hasLine(r.registers[0], "02  Substitution:  1/dᵢ = 1/10 − 1/30") && hasLine(r.registers[0], "03  1/dᵢ = 0.066667 cm⁻¹"));
         CHECK(hasLine(r.registers[0], "04  dᵢ = (0.066667)⁻¹ = +15.0000 cm") && hasLine(r.registers[0], "05  m = −dᵢ/dₒ = −(+15.0000)/(30) = -0.5000"));
         CHECK(hasLine(r.registers[0], "06  hᵢ = m × hₒ = -0.5000 × 3 = -1.5000 cm"));
-        CHECK(r.registers[0].resultValue == "-0.5000");
+        CHECK(r.registers[0].title == "GAUSSIAN LENS REGISTER");
+        CHECK(r.registers[0].resultLabel == "IMAGE DISTANCE / cm" && r.registers[0].resultValue == "+15.0000");
         CHECK(r.registers[1].title == "IMAGE PROPERTIES");
+        CHECK(r.registers[1].resultLabel == "MAGNIFICATION · m = -dᵢ/dₒ" && r.registers[1].resultValue == "-0.5000");
         CHECK(hasLine(r.registers[1], "IMAGE: REAL") && hasLine(r.registers[1], "ORIENTATION: INVERTED"));
         CHECK(hasLine(r.registers[1], "dᵢ sign: positive (real space)") && hasLine(r.registers[1], "m sign: negative (inverted)"));
-        CHECK(r.notices[0].error && r.notices[0].title == "Guarded case / E_FOCAL_PLANE" && r.headline == "dᵢ = +15.0000 cm");
+        CHECK(!r.notices[0].error && r.notices[0].title == "Real · inverted" && r.headline == "dᵢ = +15.0000 cm");
         CHECK(r.retained.resultValue == "+15.0000 cm" && hasLine(r.retained, "m = -0.5000 · hᵢ = -1.5000 cm"));
         ImagingInput div; div.f = -10;
         CHECK(hasLine(ER::imaging(div).registers[1], "IMAGE: VIRTUAL") && hasLine(ER::imaging(div).registers[1], "ORIENTATION: UPRIGHT"));
@@ -818,14 +856,17 @@ int main() {
         CHECK(hasLine(r.registers[0], "05  m = −dᵢ/dₒ = −(-7.5000)/(30) = 0.2500"));
         CHECK(hasLine(r.registers[0], "06  hᵢ = m × hₒ = 0.2500 × 3 = 0.7500 cm"));
         CHECK(r.registers[0].resultLabel == "IMAGE DISTANCE / cm" && r.registers[0].resultValue == "-7.5000");
+        CHECK(r.registers[1].resultLabel == "MAGNIFICATION · m = -dᵢ/dₒ" && r.registers[1].resultValue == "0.2500");
         CHECK(hasLine(r.registers[1], "IMAGE: VIRTUAL") && hasLine(r.registers[1], "ORIENTATION: UPRIGHT"));
         CHECK(hasLine(r.registers[1], "dᵢ sign: negative (virtual space)") && hasLine(r.registers[1], "m sign: positive (upright)"));
         CHECK(hasLine(r.registers[1], "SIZE: DIMINISHED (¼×)"));
-        CHECK(r.notices[0].title == "Negative distance ≠ invalid input" && r.footnote == "P: pole · F: -10 cm · C: -20 cm");
+        CHECK(!r.notices[0].error && r.notices[0].title == "Virtual · upright" &&
+              r.notices[0].body == "Magnification m: Negative m = Inverted image. Positive m = Upright image. |m| > 1 = Enlarged, |m| < 1 = Diminished.");
+        CHECK(r.footnote == "P: pole · F: -10 cm · C: -20 cm");
         CHECK(r.statusText == "Virtual image · negative distances are valid");
         CHECK(ER::sizeDescription(2.5) == "ENLARGED (2.5×)" && ER::sizeDescription(-1.0) == "SAME SIZE (1×)" && ER::sizeDescription(0.5) == "DIMINISHED (½×)");
         in.f = 10;                                                               // concave: real image in front
-        CHECK(ER::imaging(in).notices[0].title == "Real image in front of the mirror");
+        CHECK(ER::imaging(in).notices[0].title == "Real · inverted");
     }
     // --- Prisms (n = 1.5, A = 60°, symmetric passage)
     {
@@ -879,6 +920,60 @@ int main() {
         SlitInput grazingOrder; grazingOrder.useExactFormula = true; grazingOrder.order = 1;
         grazingOrder.wavelengthNm = 500.0; grazingOrder.separationMm = 0.0005;
         CHECK(ER::doubleSlit(grazingOrder).paused);                                               // mλ/d = 1 has no finite screen position
+
+        SlitInput measured; measured.measurementMode = true; measured.order = 2;
+        measured.inferenceTarget = SlitInferenceTarget::Wavelength;
+        measured.measuredPositionMm = 6.384; measured.sigmaMeasuredPositionMm = 0.01;
+        measured.sigmaSeparationMm = 0.001; measured.sigmaScreenM = 0.01;
+        const auto wavelengthMeasurement = ER::inferDoubleSlitParameter(measured);
+        CHECK(wavelengthMeasurement.valid && near(wavelengthMeasurement.value, 532.0, 1e-8));
+        CHECK(wavelengthMeasurement.standardUncertainty > 0.0 && wavelengthMeasurement.formula == "λ = yₘ d / (mL)");
+        const Report measuredReport = ER::doubleSlit(measured);
+        CHECK(measuredReport.valid && !measuredReport.paused && measuredReport.headline.find("wavelength λ = 532") == 0);
+        CHECK(measuredReport.registers[0].resultLabel.find("INFERRED wavelength λ") == 0);
+        CHECK(hasLine(measuredReport.registers[1], "Measured yₘ = +6.3840 mm"));
+        CHECK(measuredReport.parameters.back().first == "Inferred by");
+        const DataSeries measurementSeries = ER::doubleSlitMeasurementSeries(measured, wavelengthMeasurement);
+        CHECK(measurementSeries.id == "double_slit_measurement" && measurementSeries.rows.size() == 1);
+        CHECK(measurementSeries.headers.size() == measurementSeries.rows[0].size() && near(measurementSeries.rows[0][6], 0.0, 1e-8));
+        const std::string measurementCsv = DataExport::toCsv(measurementSeries);
+        CHECK(measurementCsv.find("measured y (mm)") != std::string::npos && measurementCsv.find("residual (mm)") != std::string::npos);
+
+        const std::vector<SlitFringeReading> microscopeReadings{{1, 1.266, 0.0029}, {2, 2.532, 0.0029}, {4, 5.064, 0.0029}};
+        const SlitFringeFit microscopeFit = ER::fitDoubleSlitFringeReadings(microscopeReadings);
+        CHECK(microscopeFit.valid && near(microscopeFit.fringeSpacingMm, 1.266, 1e-10));
+        CHECK(microscopeFit.weighted && microscopeFit.standardUncertaintyMm > 0.0 && near(microscopeFit.rSquared, 1.0, 1e-10));
+        const DataSeries microscopeSeries = ER::doubleSlitMicroscopeSeries(measured, wavelengthMeasurement,
+                                                                            microscopeReadings, microscopeFit);
+        CHECK(microscopeSeries.id == "double_slit_microscope" && microscopeSeries.rows.size() == 3);
+        CHECK(microscopeSeries.headers.size() == microscopeSeries.rows[1].size());
+        CHECK(near(microscopeSeries.rows[1][5], 1.266, 1e-10) && near(microscopeSeries.rows[1][7], 1.266, 1e-10));
+        CHECK(DataExport::toCsv(microscopeSeries).find("Fitted β") != std::string::npos);
+        CHECK(!ER::fitDoubleSlitFringeReadings({{2, 6.384, 0.01}, {2, 6.400, 0.01}}).valid);
+
+        measured.inferenceTarget = SlitInferenceTarget::Separation;
+        const auto separationMeasurement = ER::inferDoubleSlitParameter(measured);
+        CHECK(separationMeasurement.valid && near(separationMeasurement.value, 0.25, 1e-8));
+        measured.inferenceTarget = SlitInferenceTarget::ScreenDistance;
+        const auto screenMeasurement = ER::inferDoubleSlitParameter(measured);
+        CHECK(screenMeasurement.valid && near(screenMeasurement.value, 1.5, 1e-8));
+
+        measured.useExactFormula = true;
+        measured.inferenceTarget = SlitInferenceTarget::Wavelength;
+        const auto exactWavelengthMeasurement = ER::inferDoubleSlitParameter(measured);
+        CHECK(exactWavelengthMeasurement.valid && near(exactWavelengthMeasurement.value, 532.0, 0.01));
+        measured.inferenceTarget = SlitInferenceTarget::Separation;
+        const auto exactSeparationMeasurement = ER::inferDoubleSlitParameter(measured);
+        CHECK(exactSeparationMeasurement.valid && near(exactSeparationMeasurement.value, 0.25, 0.0001));
+        measured.inferenceTarget = SlitInferenceTarget::ScreenDistance;
+        const auto exactScreenMeasurement = ER::inferDoubleSlitParameter(measured);
+        CHECK(exactScreenMeasurement.valid && near(exactScreenMeasurement.value, 1.5, 0.001));
+        measured.inferenceTarget = SlitInferenceTarget::Separation;
+        measured.measuredPositionMm = 0.0005;
+        CHECK(!ER::inferDoubleSlitParameter(measured).valid);
+        CHECK(ER::doubleSlit(measured).paused && ER::doubleSlit(measured).issues[0].field == FieldIds::measuredFringePosition);
+        measured.measuredPositionMm = 6.384; measured.order = 0;
+        CHECK(ER::doubleSlit(measured).paused && ER::doubleSlit(measured).issues[0].field == FieldIds::order);
     }
     // --- the new invalid-input pattern (Figma: Wave Interference / Invalid input)
     {
@@ -962,6 +1057,63 @@ int main() {
         CHECK(csvTir.find("30,,0.5,1.2,,0,0\n") != std::string::npos);         // TIR row: empty angle/σ, not "nan"
         CHECK(csvTir.find("nan") == std::string::npos);
 
+        // The rebuilt page's evaluator publishes the same Refraction payload through Notes,
+        // the printable report, CSV and workbook export (not only the legacy report helper above).
+        RefractionInput waterInput;
+        waterInput.n1 = 1.333;
+        waterInput.n2 = 1.0;
+        waterInput.theta1 = 45.0;
+        waterInput.name1 = "Water";
+        waterInput.name2 = "Air";
+        const RefractionExperimentEvaluation waterEvaluation = RefractionExperiment::evaluate(waterInput);
+        CHECK(!waterEvaluation.report.paused && !waterEvaluation.report.headline.empty());
+        CHECK(waterEvaluation.sweep.description.find("Water → Air") == 0);
+
+        const std::string refractionNotes = "### Refraction notes\n- $n_1 \\sin \\theta_1 = n_2 \\sin \\theta_2$";
+        SessionLog refractionSession;
+        refractionSession.setNotes(refractionNotes);
+        refractionSession.setSnapshot({"Refraction & TIR", waterEvaluation.report.parameters,
+                                       waterEvaluation.report.registers, waterEvaluation.report.headline,
+                                       waterEvaluation.sweep, {}});
+        const Snapshot* publishedRefraction = refractionSession.snapshot("Refraction & TIR");
+        CHECK(publishedRefraction != nullptr);
+        if (publishedRefraction) {
+            CHECK(publishedRefraction->notesContent == refractionNotes);
+            const std::string waterCsv = DataExport::toCsv(publishedRefraction->series);
+            CHECK(waterCsv.find("# Description: Water → Air") != std::string::npos);
+            CHECK(waterCsv.find("θ₁ (°),θ₂ (°),sin θ₁,sin θ₂") != std::string::npos);
+
+            const auto waterSheets = DataExport::workbookSheets(refractionSession, publishedRefraction->series, {});
+            CHECK(waterSheets.size() == 5 && waterSheets[0].name == "Parameters" &&
+                  waterSheets[2].name == "Measurements" && waterSheets[3].name == "Analysis" &&
+                  waterSheets[4].name == "Notes");
+            if (waterSheets.size() == 5) {
+                CHECK(waterSheets[2].rows.size() == waterEvaluation.sweep.rows.size() + 1);
+                CHECK(waterSheets[3].rows.size() == waterEvaluation.sweep.analysis.size() + 1);
+                CHECK(waterSheets[4].rows.size() == 3);
+                CHECK(std::get<std::string>(waterSheets[4].rows[1][0].value) == "### Refraction notes");
+                CHECK(std::get<std::string>(waterSheets[4].rows[2][0].value) == "- $n_1 \\sin \\theta_1 = n_2 \\sin \\theta_2$");
+            }
+
+            ReportSection section;
+            section.title = publishedRefraction->experiment;
+            section.headline = publishedRefraction->headline;
+            section.parameters = publishedRefraction->parameters;
+            section.registers = publishedRefraction->registers;
+            section.diagramKey = reportImageKey("diagram", publishedRefraction->experiment);
+            section.chartKey = reportImageKey("chart", publishedRefraction->experiment);
+            ReportContent report;
+            report.notes = publishedRefraction->notesContent;
+            report.sections.push_back(section);
+            NoteResources noteResources;
+            const std::string reportHtmlText = reportHtml(report, ReportOptions{}, &noteResources);
+            CHECK(reportHtmlText.find("Refraction &amp; TIR") != std::string::npos);
+            CHECK(reportHtmlText.find(publishedRefraction->headline) != std::string::npos);
+            CHECK(reportHtmlText.find("img://diagram-refraction-tir") != std::string::npos);
+            CHECK(reportHtmlText.find("img://chart-refraction-tir") != std::string::npos);
+            CHECK(reportHtmlText.find("img://latex-0") != std::string::npos && noteResources.formulas.size() == 1);
+        }
+
         // Free-text metadata is serialized as one escaped, quoted comment record per field. Quotes,
         // commas and CR/LF cannot create extra rows, and formula-like text headers are neutralized
         // without changing numeric measurement cells.
@@ -987,7 +1139,7 @@ int main() {
         SessionLog log;
         log.setNotes("line one\nline two");
         const char* experiments[] = {"Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference",
-                                      "Polarization (Malus & Brewster)", "Single-Slit Diffraction", "Diffraction Grating",
+                                      "Malus' law", "Brewster angle", "Single-Slit Diffraction", "Diffraction Grating",
                                       "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings",
                                       "Thick Lens & Aberration"};
         for (const char* name : experiments) {
@@ -999,8 +1151,11 @@ int main() {
         auto sheets = DataExport::workbookSheets(log, series, {});
         CHECK(sheets.size() == 5 && sheets[0].name == "Parameters" && sheets[2].name == "Measurements" &&
               sheets[3].name == "Analysis" && sheets[4].name == "Notes");
-        CHECK(sheets[0].rows.size() == 12);                                      // header + all experiment snapshots
-        CHECK(sheets[1].rows.size() == 12);                                      // header + one result step per experiment
+        CHECK(sheets[0].rows.size() == 13);                                      // header + all twelve experiment snapshots
+        CHECK(sheets[1].rows.size() == 13);                                      // header + one result step per experiment
+        CHECK(std::get<std::string>(sheets[0].rows[5][0].value) == "Malus' law");
+        CHECK(std::get<std::string>(sheets[0].rows[6][0].value) == "Brewster angle");
+        CHECK(std::get<std::string>(sheets[0].rows[7][0].value) == "Single-Slit Diffraction");
         ExportOptions only; only.parameters = only.steps = only.notes = false;
         CHECK(DataExport::workbookSheets(log, series, only).size() == 2);
 
@@ -1018,10 +1173,25 @@ int main() {
         CHECK(described.find(std::string(expectedSize) + " estimated") != std::string::npos);   // the estimate is the size of the workbook
         CHECK(DataExport::suggestedFileName(series, ".xls") == "PHY104_refraction.xls");
 
+        // Historical combined-page snapshots remain exportable after the split, after the
+        // twelve current pages in a separate legacy-only fixture.
+        SessionLog legacyPolarization;
+        legacyPolarization.setSnapshot({"Polarization (Malus & Brewster)", {{"Index", "1.5"}}, {}, "result", {}, ""});
+        const auto legacySheets = DataExport::workbookSheets(legacyPolarization, series, {});
+        CHECK(legacySheets[0].rows.size() == 2);
+        CHECK(std::get<std::string>(legacySheets[0].rows[1][0].value) == "Polarization (Malus & Brewster)");
+        SessionLog currentAndLegacy = log;
+        currentAndLegacy.setSnapshot(*legacyPolarization.snapshot("Polarization (Malus & Brewster)"));
+        const auto mixedSheets = DataExport::workbookSheets(currentAndLegacy, series, {});
+        CHECK(mixedSheets[0].rows.size() == 14);                                 // 12 current pages + legacy snapshot
+        CHECK(std::get<std::string>(mixedSheets[0].rows[5][0].value) == "Malus' law");
+        CHECK(std::get<std::string>(mixedSheets[0].rows[6][0].value) == "Brewster angle");
+        CHECK(std::get<std::string>(mixedSheets[0].rows[13][0].value) == "Polarization (Malus & Brewster)");
+
         // A snapshot whose experiment is not in the app's ordered list is exported as well.
         log.setSnapshot({"Custom Experiment", {{"Index", "2.0"}}, {}, "result", {}, ""});
         const auto withCustom = DataExport::workbookSheets(log, series, {});
-        CHECK(withCustom[0].rows.size() == 13 && withCustom[1].rows.size() == 12);
+        CHECK(withCustom[0].rows.size() == 14 && withCustom[1].rows.size() == 13);
         CHECK(std::get<std::string>(withCustom[0].rows.back()[0].value) == "Custom Experiment");
 
         // a header cell with a carriage return is quoted: on its own it would end the record
@@ -1257,10 +1427,10 @@ int main() {
         // --- Newton's rings: λ = 600 nm, R = 1 m, m = 4, n = 1
         auto n = WE::newtonRings({});
         const auto& nr = n.report;
-        CHECK(nr.valid && nr.registers[0].title == "REFLECTED DARK RING" && has(nr.registers[0], "rₘ² = mλR / n"));
-        CHECK(has(nr.registers[0], " = 4 × 600×10⁻⁹ × 1 / 1") && has(nr.registers[0], " = 2.4000 × 10⁻⁶ m²") && has(nr.registers[0], "r₄ = √(2.4×10⁻⁶) m"));
+        CHECK(nr.valid && nr.registers[0].title == "REFLECTED DARK RING" && has(nr.registers[0], "rₘ² = R[mλ/n − 2t₀]"));
+        CHECK(has(nr.registers[0], " = 4 × 600×10⁻⁹ × 1 / 1") && has(nr.registers[0], " − 2 × 1 × 0×10⁻⁹") && has(nr.registers[0], " = 2.4000 × 10⁻⁶ m²") && has(nr.registers[0], "r₄ = √(2.4×10⁻⁶) m"));
         CHECK(nr.registers[0].resultLabel == "RADIUS · r₄" && nr.registers[0].resultValue == "1.5492 mm");
-        CHECK(nr.registers[1].title == "DIAMETER / FILM THICKNESS" && has(nr.registers[1], "D₄ = 2r₄") && has(nr.registers[1], "t₄ = mλ/(2n) = 1200 nm"));
+        CHECK(nr.registers[1].title == "DIAMETER / FILM THICKNESS" && has(nr.registers[1], "D₄ = 2r₄") && has(nr.registers[1], "t₄ = t₀ + rₘ²/(2R) = mλ/(2n) = 1200 nm"));
         CHECK(has(nr.registers[1], "m = 0 → r₀ = 0 (dark)") && nr.registers[1].resultValue == "3.0984 mm");
         CHECK(nr.notices[0].title == "Interpretation" && nr.notices[1].title == "Input guard");
         CHECK(near(n.chart.curve.back().second / n.chart.curve.back().first, 0.6, 1e-9) && n.chart.legend.rfind("Slope = λR/n = 0.6000 mm²/order", 0) == 0);
@@ -1271,6 +1441,21 @@ int main() {
         CHECK(near(largerRing.chart.marker[0].second, 4.0 * n.chart.marker[0].second, 1e-9));
         CHECK(near(std::stod(largerRing.report.registers[0].resultValue),
                    2.0 * std::stod(nr.registers[0].resultValue), 1e-4));
+        NewtonInput lifted; lifted.centralGapNm = 600.0;
+        const auto liftedRing = WE::newtonRings(lifted);
+        CHECK(liftedRing.report.valid && liftedRing.report.parameters.size() >= 5);
+        CHECK(liftedRing.report.registers[0].resultValue == "1.0954 mm");
+        CHECK(near(liftedRing.chart.marker[0].second, 1.2, 1e-9));
+        CHECK(near(liftedRing.chart.curve.front().first, 2.0, 1e-9) && near(liftedRing.chart.curve.front().second, 0.0, 1e-9));
+        NewtonInput liftedTransmission; liftedTransmission.transmitted = true; liftedTransmission.centralGapNm = 600.0;
+        const auto liftedTransmittedRing = WE::newtonRings(liftedTransmission);
+        CHECK(liftedTransmittedRing.report.valid && near(std::stod(liftedTransmittedRing.report.registers[0].resultValue), std::sqrt(1.5), 1e-4));
+        CHECK(near(liftedTransmittedRing.chart.marker[0].second, 1.5, 1e-9));
+        NewtonInput atGapLimit; atGapLimit.centralGapNm = 1200.0;
+        CHECK(WE::newtonRings(atGapLimit).report.valid && WE::newtonRings(atGapLimit).report.registers[0].resultValue == "0.0000 mm");
+        NewtonInput noSelectedRing; noSelectedRing.centralGapNm = 1201.0;
+        const auto missingRing = WE::newtonRings(noSelectedRing);
+        CHECK(missingRing.report.paused && missingRing.report.issues[0].field == FieldIds::newtonCentralGap);
         NewtonInput nb; nb.order = 2.5;
         auto ne = WE::newtonRings(nb);
         CHECK(ne.report.paused && ne.report.issues[0].field == "m" && ne.report.issues[0].message == "Enter an integer m ≥ 0.");
@@ -1320,7 +1505,12 @@ int main() {
         CHECK(near(WE::gratingIntensity(17.4576, 5000, 600, 20), 1.0, 1e-3));                              // the +1 order is a principal maximum
         GratingInput g4; g4.order = 4;
         auto ge = WE::grating(g4);
-        CHECK(ge.report.paused && ge.report.issues[0].field == "m" && ge.report.issues[0].message == "No real angle: |mλ/d| > 1.");
+        CHECK(ge.report.paused && ge.report.issues[0].field == "m" && ge.report.issues[0].message == "No real angle: |mλ/d − sin θᵢ| > 1.");
+        GratingInput g4Oblique; g4Oblique.order = 4; g4Oblique.incidenceDeg = 30;
+        CHECK(WE::grating(g4Oblique).report.valid);  // the incident angle makes this selected order propagate
+        GratingInput g6Oblique; g6Oblique.order = 6; g6Oblique.incidenceDeg = 30;
+        const auto g6ObliqueReport = WE::grating(g6Oblique);
+        CHECK(g6ObliqueReport.report.paused && g6ObliqueReport.report.issues[0].message == "No real angle: |mλ/d − sin θᵢ| > 1.");
         GratingInput g0; g0.order = 0;
         CHECK(WE::grating(g0).report.registers[0].resultValue == "0.0000°");
         // the working line carries the sign of m, so it leads to the signed angle the register prints
@@ -1431,12 +1621,57 @@ int main() {
         CHECK(!g2r.chart.curve2.empty());
         CHECK(g2r.chart.legend2.find("400 nm") != std::string::npos);
         CHECK(has(g2r.report.registers[0], "λ₂ = 400 nm · sin θ₂ = 400 nm / 2000 nm = 0.2"));
+        GratingInput cappedSecond = g2; cappedSecond.lambda2Nm = 2.0; // d/λ₂ = 1000 is the inclusive 2001-order limit
+        const auto cappedSecondReport = WE::grating(cappedSecond);
+        CHECK(!cappedSecondReport.report.paused &&
+              WE::allowedGratingOrders(5000, 2.0, 0).size() == 2001);
+        GratingInput tooDenseSecond = g2; tooDenseSecond.lambda2Nm = 1.0; // d/λ₂ = 2000 exceeds the 2001-order cap
+        const auto tooDenseSecondReport = WE::grating(tooDenseSecond);
+        CHECK(tooDenseSecondReport.report.paused &&
+              tooDenseSecondReport.report.issues[0].field == FieldIds::gratingLambda2 &&
+              tooDenseSecondReport.report.issues[0].message.find("Increase λ₂ or line density N to lower d/λ₂") != std::string::npos);
+        GratingInput underflowSecond = g2; underflowSecond.lambda2Nm = 1e-320; // λ₂ converts to zero metres
+        const auto underflowSecondReport = WE::grating(underflowSecond);
+        CHECK(underflowSecondReport.report.paused &&
+              underflowSecondReport.report.issues[0].field == FieldIds::gratingLambda2 &&
+              underflowSecondReport.report.issues[0].message.find("non-finite") != std::string::npos);
+        GratingInput tooSparseSecond; tooSparseSecond.linesPerCm = 1e306;
+        tooSparseSecond.lambda2Nm = 1e308; tooSparseSecond.order = 0; // d/λ₂ underflows to zero
+        const auto tooSparseSecondReport = WE::grating(tooSparseSecond);
+        CHECK(tooSparseSecondReport.report.paused &&
+              tooSparseSecondReport.report.issues[0].field == FieldIds::gratingLambda2 &&
+              tooSparseSecondReport.report.issues[0].message.find("Decrease λ₂ or line density N to raise d/λ₂") != std::string::npos);
         GratingInput g2o = g2; g2o.incidenceDeg = 30;
         CHECK(has(WE::grating(g2o).report.registers[0], "λ₂ = 400 nm · sin θ₂ = 400 nm / 2000 nm − sin 30° = -0.3"));
         // --- λ₂ order does not propagate: N = 5200, λ₁ = 600, λ₂ = 400, m = 4
         GratingInput g2b; g2b.linesPerCm = 5200; g2b.lambdaNm = 600; g2b.lambda2Nm = 400; g2b.order = 4;
         auto g2br = WE::grating(g2b);
         CHECK(g2br.report.paused);   // λ₁ m=4 doesn't propagate
+        // A valid λ₁ order must remain usable when the same m is outside λ₂'s propagation range:
+        // the canvas still compares every allowed λ₂ order, not just the selected order.
+        GratingInput g2OnlySecondNonPropagating;
+        g2OnlySecondNonPropagating.linesPerCm = 5200;
+        g2OnlySecondNonPropagating.lambdaNm = 400;
+        g2OnlySecondNonPropagating.lambda2Nm = 600;
+        g2OnlySecondNonPropagating.order = 4;
+        const auto g2OnlySecondNonPropagatingReport = WE::grating(g2OnlySecondNonPropagating);
+        CHECK(!g2OnlySecondNonPropagatingReport.report.paused);
+        CHECK(g2OnlySecondNonPropagatingReport.chart.curve2.size() == 1801);
+        CHECK(g2OnlySecondNonPropagatingReport.chart.marker.size() == 1);
+        CHECK(g2OnlySecondNonPropagatingReport.chart.legend2.find("does not propagate") != std::string::npos);
+        CHECK(noticeHas(g2OnlySecondNonPropagatingReport,
+                        "Selected order m = +4 does not propagate for λ₂"));
+        // The Orders-mode canvas compares each wavelength's allowed set independently: λ₁=400 nm
+        // has order +4, while λ₂=600 nm allows −3…+3 and must not be reduced to the selected m.
+        GratingInput g2OrderComparison = g2OnlySecondNonPropagating;
+        g2OrderComparison.orderList = true;
+        const auto g2OrderComparisonReport = WE::grating(g2OrderComparison);
+        const auto g2AllowedOrders = WE::allowedGratingOrders(5200, 600, 0);
+        CHECK(!g2OrderComparisonReport.report.paused && g2OrderComparisonReport.report.registers[0].resultValue == "9 orders");
+        const std::pair<std::string, std::string> expectedLambda2Parameter{"λ₂", "600 nm"};
+        CHECK(g2OrderComparisonReport.report.parameters.back() == expectedLambda2Parameter);
+        CHECK(g2AllowedOrders.size() == 7 && g2AllowedOrders.front() == -3 && g2AllowedOrders.back() == 3);
+        CHECK(std::find(g2AllowedOrders.begin(), g2AllowedOrders.end(), 4) == g2AllowedOrders.end());
         // --- overlap warning: separation in degrees against the half-width in degrees (Rayleigh)
         // N = 5000 (d = 2000 nm), M = 20, λ₁ = 600 nm: the first minimum is λ/(M·d) = 0.015 away in sin θ,
         // so the half-width is asin(sin θₘ + 0.015) − θₘ: 0.90° at m = 1, 2.05° at m = 3 (64.16°).
@@ -1491,9 +1726,15 @@ int main() {
         CHECK(near(WE::singleSlitIntensity(0, 0.1, 500), 1.0) && near(WE::singleSlitIntensity(0.28648, 0.1, 500), 0.0, 1e-6));
         CHECK(near(s.chart.xMax, 1.2, 1e-9));
         SingleSlitInput sb; sb.widthMm = 0.0001;                                                           // λ/a > 1: no first minimum
-        CHECK(WE::singleSlit(sb).report.paused);
+        const auto noFirstMinimum = WE::singleSlit(sb);
+        CHECK(noFirstMinimum.report.paused &&
+              noFirstMinimum.report.issues[0].field == FieldIds::slitWidth &&
+              noFirstMinimum.report.issues[0].message.find("λ/a must be < 1") != std::string::npos);
         SingleSlitInput grazing; grazing.widthMm = 0.0005;                                                  // λ/a = 1: first minimum is at infinity
-        CHECK(WE::singleSlit(grazing).report.paused);
+        const auto grazingMinimum = WE::singleSlit(grazing);
+        CHECK(grazingMinimum.report.paused &&
+              grazingMinimum.report.issues[0].field == FieldIds::slitWidth &&
+              grazingMinimum.report.issues[0].message.find("λ/a must be < 1") != std::string::npos);
         SingleSlitInput sparseOrders; sparseOrders.widthMm = 0.001; sparseOrders.geometry = true;           // m=2 is grazing
         const auto sparseGeometry = WE::singleSlit(sparseOrders);
         CHECK(!sparseGeometry.report.paused && sparseGeometry.chart.xMax == 1 && sparseGeometry.chart.curve.size() == 2);
@@ -1523,6 +1764,11 @@ int main() {
         SingleSlitInput longL; longL.widthMm = 0.1; longL.lambdaNm = 700; longL.screenM = 1.0;
         auto sl = WE::singleSlit(longL);
         CHECK(near(std::stod(sl.report.registers[1].resultValue), 14.0003, 0.001));
+        // Moving the screen changes the geometric width but not the angle that sets each minimum.
+        SingleSlitInput fartherScreen = exact; fartherScreen.screenM = 2.0;
+        const auto farScreen = WE::singleSlit(fartherScreen);
+        CHECK(farScreen.report.registers[0].resultValue == se.report.registers[0].resultValue);
+        CHECK(near(std::stod(farScreen.report.registers[1].resultValue), 20.00025, 0.0001));
         // --- chart markers: both first minima and the central-maximum peak, labelled through +theta1
         CHECK(s.chart.marker.size() == 3 && near(s.chart.marker[0].first, 0.28648, 1e-4) && near(s.chart.marker[0].second, 0.0)
               && near(s.chart.marker[1].first, -0.28648, 1e-4) && near(s.chart.marker[2].first, 0.0) && near(s.chart.marker[2].second, 1.0));
@@ -1539,12 +1785,21 @@ int main() {
         SingleSlitInput grazingFrame; grazingFrame.widthMm = 500.0 / 0.9 * 1e-6;          // lambda/a = 0.9, theta1 = 64.2 deg
         const auto gf = WE::singleSlit(grazingFrame);
         CHECK(!gf.report.paused && near(gf.chart.xMax, 90.0, 1e-9) && gf.chart.marker.size() == 3);
-        // --- Malus + Brewster: Iin = 100 W/m² unpolarized, θ = 60°, θ₂ = 0° (middle polarizer aligned
-        // with P1, so the three-polarizer result is the two-polarizer one), air -> glass
+        // --- Malus: Iin = 100 W/m² unpolarized, θ = 60°, θ₂ = 0° (middle polarizer aligned
+        // with P1, so the three-polarizer result is the two-polarizer one).
         auto p = WE::polarization({});
         CHECK(has(p.report.registers[0], "I₀ = Iᵢₙ / 2 = 50 W/m²") && has(p.report.registers[0], "I₁ = I₀ cos²θ₂ = 50 × cos²(0°) = 50 W/m²") && has(p.report.registers[0], "I = I₁ cos²(θ − θ₂)") && has(p.report.registers[0], "  = 50 × cos²(60°)") && has(p.report.registers[0], "  = 50 × 0.2500"));
+        CHECK(p.report.registers.size() == 2);
         CHECK(p.report.registers[0].resultLabel == "ANALYZER OUTPUT" && p.report.registers[0].resultValue == "12.5000 W/m²");
-        CHECK(p.report.registers[1].title == "BREWSTER / AIR → GLASS" && has(p.report.registers[1], "θB = atan(1.5 / 1.0)") && p.report.registers[1].resultValue == "56.3099°");
+        CHECK(p.report.registers[1].title == "BREWSTER / AIR → GLASS"
+              && has(p.report.registers[1], "θB = atan(1.5 / 1.0)")
+              && p.report.registers[1].resultValue == "56.3099°");
+        CHECK(std::any_of(p.report.parameters.begin(), p.report.parameters.end(), [](const auto& parameter) {
+            return parameter.first == "n₁" && parameter.second == "1";
+        }));
+        CHECK(std::any_of(p.report.parameters.begin(), p.report.parameters.end(), [](const auto& parameter) {
+            return parameter.first == "n₂" && parameter.second == "1.5";
+        }));
         CHECK(p.report.notices[0].body.find("passes 100% of I₀ and the analyzer passes 25% of that, or 12.5% of the original beam") != std::string::npos);
         PolarizationInput pp; pp.unpolarized = false;
         CHECK(WE::polarization(pp).report.registers[0].resultValue == "25.0000 W/m²");
@@ -1560,21 +1815,6 @@ int main() {
         CHECK(near(WE::polarization(mid).chart.marker[0].second, 28.125, 1e-9));   // chart marker is the same number
         PolarizationInput badMid; badMid.middleAngleDeg = 120;
         CHECK(WE::polarization(badMid).report.paused);
-        // Wave plates between P1 and the middle polarizer (Jones calculus): a quarter-wave plate
-        // at 45° makes circular light, half of which any polarizer passes; a half-wave plate at
-        // 22.5° rotates linear light to 45°, so a middle polarizer there passes all of it.
-        PolarizationInput qwp; qwp.wavePlate = 1; qwp.plateAxisDeg = 45; qwp.angleDeg = 0;
-        CHECK(near(std::stod(WE::polarization(qwp).report.registers[0].resultValue), 25.0, 1e-4));
-        CHECK(WE::polarization(qwp).report.registers[0].lines[2].find("circular") != std::string::npos);
-        CHECK(WE::polarization(qwp).report.registers[0].lines[1].find("quarter-wave") != std::string::npos);
-        PolarizationInput hwp; hwp.wavePlate = 2; hwp.plateAxisDeg = 22.5; hwp.middleAngleDeg = 45; hwp.angleDeg = 45;
-        CHECK(near(std::stod(WE::polarization(hwp).report.registers[0].resultValue), 50.0, 1e-4));
-        PolarizationInput hwpBlocked; hwpBlocked.wavePlate = 2; hwpBlocked.plateAxisDeg = 22.5; hwpBlocked.angleDeg = 90;
-        CHECK(near(std::stod(WE::polarization(hwpBlocked).report.registers[0].resultValue), 0.0, 1e-9));
-        PolarizationInput qwpAligned; qwpAligned.wavePlate = 1; qwpAligned.plateAxisDeg = 0; qwpAligned.angleDeg = 0;
-        CHECK(near(std::stod(WE::polarization(qwpAligned).report.registers[0].resultValue), 50.0, 1e-4));
-        PolarizationInput badPlate = qwp; badPlate.plateAxisDeg = 120;
-        CHECK(WE::polarization(badPlate).report.paused);
         // --- Michelson (values derived from the physics; the frame was not read number by number)
         MichelsonInput mi; mi.displacementUm = 0.31640;                                                    // ≈ λ/(2n): one fringe
         auto mm = WE::michelson(mi);
@@ -1606,7 +1846,7 @@ int main() {
         // --- second mode tabs: Newton transmitted, Michelson fringe count, thin-film transmission
         NewtonInput nt; nt.transmitted = true;
         auto ntr = WE::newtonRings(nt);
-        CHECK(ntr.report.registers[0].title == "TRANSMITTED DARK RING" && has(ntr.report.registers[0], "rₘ² = (m + ½)λR / n"));
+        CHECK(ntr.report.registers[0].title == "TRANSMITTED DARK RING" && has(ntr.report.registers[0], "rₘ² = R[(m + ½)λ/n − 2t₀]"));
         CHECK(ntr.report.registers[0].resultValue == "1.6432 mm" && ntr.report.registers[1].resultValue == "3.2863 mm");
         CHECK(near(ntr.chart.marker[0].second, 2.7, 1e-9));                                                // r² at the m + ½ order
         CHECK(ntr.report.registers[0].resultValue != nr.registers[0].resultValue);
@@ -1938,10 +2178,10 @@ int main() {
         // --- Brewster graph includes R_s curve (curve2)
         CHECK(!pbr.chart.curve2.empty());
         CHECK(near(pbr.chart.curve2.front().second, 0.04, 1e-9));  // R_s at normal incidence = ((n1-n2)/(n1+n2))² = 0.04
-        // --- negative n₁ or n₂ rejected
-        PolarizationInput badN; badN.n1 = 0; badN.n2 = 1.5;
+        // --- invalid refractive indices are Brewster-page inputs; Malus does not consume them
+        PolarizationInput badN; badN.brewster = true; badN.n1 = 0; badN.n2 = 1.5;
         CHECK(WE::polarization(badN).report.paused);
-        PolarizationInput badN2; badN2.n1 = 1.0; badN2.n2 = -1.0;
+        PolarizationInput badN2; badN2.brewster = true; badN2.n1 = 1.0; badN2.n2 = -1.0;
         CHECK(WE::polarization(badN2).report.paused);
         // every screen: the paused report keeps the last valid result
         ReportContext ctx{&nr, "RUN 007"};
@@ -1974,17 +2214,46 @@ int main() {
         // Hand-check the supported signed surface shapes with the same lensmaker equation.
         ThickLensInput concave{}; concave.r1 = -10.0; concave.r2 = +10.0;
         const auto concaveResult = TL::analyse(concave);
-        CHECK(concaveResult.valid && !concaveResult.converging && concaveResult.focalLength < 0.0);
+        CHECK(concaveResult.valid && concaveResult.element == "Biconcave (diverging)" &&
+              !concaveResult.converging && concaveResult.focalLength < 0.0);
+        CHECK(near(concaveResult.power, -0.103333333333333, 1e-12) &&
+              near(concaveResult.focalLength, -9.67741935483871, 1e-10)); // P₁=P₂=−0.05, t=2 cm
         ThickLensInput planoConvex{}; planoConvex.r2 = 1.0e6;
-        CHECK(TL::analyse(planoConvex).valid && TL::analyse(planoConvex).converging);
+        const auto planoConvexResult = TL::analyse(planoConvex);
+        CHECK(planoConvexResult.valid && planoConvexResult.converging &&
+              planoConvexResult.element == "Plano-convex (converging)" &&
+              near(planoConvexResult.focalLength, 20.0001866684, 1e-7));
         ThickLensInput planoConcave{}; planoConcave.r1 = -10.0; planoConcave.r2 = -1.0e6;
-        CHECK(TL::analyse(planoConcave).valid && !TL::analyse(planoConcave).converging);
+        const auto planoConcaveResult = TL::analyse(planoConcave);
+        CHECK(planoConcaveResult.valid && !planoConcaveResult.converging &&
+              planoConcaveResult.element == "Plano-concave (diverging)" &&
+              near(planoConcaveResult.focalLength, -20.0002133356, 1e-7));
         ThickLensInput meniscus{}; meniscus.r1 = +10.0; meniscus.r2 = +6.0;
         const auto meniscusResult = TL::analyse(meniscus);
         CHECK(meniscusResult.valid && meniscusResult.element == "Meniscus (diverging)");
+        ThickLensInput convergingMeniscus{}; convergingMeniscus.r1 = +6.0; convergingMeniscus.r2 = +10.0;
+        const auto convergingMeniscusResult = TL::analyse(convergingMeniscus);
+        CHECK(convergingMeniscusResult.valid && convergingMeniscusResult.converging &&
+              convergingMeniscusResult.element == "Meniscus (converging)" &&
+              near(convergingMeniscusResult.power, 0.038888888888889, 1e-12) &&
+              near(convergingMeniscusResult.focalLength, 25.7142857143, 1e-9));
         // Direct substitution: n_rel=1.5, P1=0.05, P2=0.05, P=P1+P2-t*P1*P2/n_rel.
         CHECK(near(tl.power, 0.05 + 0.05 - 2.0 * 0.05 * 0.05 / 1.5, 1e-12));
         CHECK(near(tl.imageFromH2, 1.0 / (1.0 / tl.focalLength - 1.0 / (30.0 + tl.h1)), 1e-12));
+        // If the object lies on H₁, the conjugate tends to H₂ (dᵢ → 0, m → +1), not to infinity.
+        ThickLensInput onFrontPrincipalPlane = convergingMeniscus;
+        onFrontPrincipalPlane.objectDistance = -convergingMeniscusResult.h1;
+        const auto atPrincipalPlane = TL::analyse(onFrontPrincipalPlane);
+        CHECK(atPrincipalPlane.valid && !atPrincipalPlane.atInfinity &&
+              near(atPrincipalPlane.objectFromH1, 0.0, 1e-14) &&
+              near(atPrincipalPlane.imageFromH2, 0.0, 1e-14) &&
+              near(atPrincipalPlane.magnification, 1.0, 1e-12));
+        // Conversely, dₒ from H₁ = f is the actual image-at-infinity condition.
+        ThickLensInput atFrontFocus{};
+        const auto defaultLens = TL::analyse(atFrontFocus);
+        atFrontFocus.objectDistance = defaultLens.focalLength - defaultLens.h1;
+        const auto imageAtInfinity = TL::analyse(atFrontFocus);
+        CHECK(imageAtInfinity.valid && imageAtInfinity.atInfinity && imageAtInfinity.real);
         // spherical aberration does not vanish when t -> 0: it is the APERTURE that causes it, so a small
         // enough aperture is the only "negligible" case
         CHECK(lim.saClass == "UNDER-CORRECTED");
@@ -2014,6 +2283,14 @@ int main() {
         CHECK(tlr.retained.resultValue == "+10.3448 cm" && ER::thickLensSweep({}).rows.size() == 12);
         ThickLensInput bad = {}; bad.thickness = -1.0;
         CHECK(ER::thickLens(bad).paused && ER::thickLens(bad).issues[0].field == "t");
+        ThickLensInput badRadius = {}; badRadius.r1 = 0.0;
+        CHECK(ER::thickLens(badRadius).paused && ER::thickLens(badRadius).issues[0].field == "r1");
+        ThickLensInput badIndex = {}; badIndex.n = 0.0;
+        CHECK(ER::thickLens(badIndex).paused && ER::thickLens(badIndex).issues[0].field == "n");
+        ThickLensInput noPower = {}; noPower.r1 = 10.0; noPower.r2 = +10.0; noPower.thickness = 0.0;
+        const Report noPowerReport = ER::thickLens(noPower);
+        CHECK(noPowerReport.paused && noPowerReport.issues.size() == 2 &&
+              noPowerReport.issues[0].field == "r1" && noPowerReport.issues[1].field == "r2");
         // ---- thick identities (all verified against ABCD ray-transfer matrices): a plano-convex
         // element is symmetric front-to-back, so FFL magnitude equals BFL within each orientation,
         // while flipping which face is flat moves the principal planes (and each vertex-referenced
@@ -2429,7 +2706,8 @@ int main() {
         ImagingInput imaging; imaging.sigmaF = 0.1; imaging.sigmaS = 0.2; imaging.sigmaH = 0.05;
         const Report imagingReport = ER::imaging(imaging);
         CHECK(imagingReport.headline.find(" ± ") != std::string::npos);
-        CHECK(hasText(imagingReport.registers[0], "σ(dᵢ) = ") && hasText(imagingReport.registers[1], "σ(hᵢ) = "));
+        CHECK(hasText(imagingReport.registers[0], "σ(dᵢ) = ") &&
+              hasText(imagingReport.registers[1], "σ(m) = ") && hasText(imagingReport.registers[1], "σ(hᵢ) = "));
         CHECK(ER::imagingSweep(imaging).headers.size() == 5 && ER::imagingSweep(imaging).rows[0][3] > 0.0);
 
         PrismInput prism; prism.sigmaNPrism = 0.001; prism.sigmaNMedium = 0.0002;
@@ -2653,11 +2931,13 @@ int main() {
             in = {}; in.radiusM = bad;           CHECK(pausedWith(WE::newtonRings(in), FieldIds::radiusOfCurvature));
             in = {}; in.n = bad;                 CHECK(pausedWith(WE::newtonRings(in), FieldIds::refractiveIndex));
             in = {}; in.order = bad;             CHECK(pausedWith(WE::newtonRings(in), FieldIds::order));
+            in = {}; in.centralGapNm = bad;      CHECK(pausedWith(WE::newtonRings(in), FieldIds::newtonCentralGap) && allFinite(WE::newtonRings(in)));
             in = {}; in.sigmaLambdaNm = bad;     CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonLambda));
             in = {}; in.sigmaRadiusM = bad;      CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonRadius));
             in = {}; in.sigmaN = bad;            CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonIndex));
         }
         { NewtonInput in; in.sigmaN = -0.1; CHECK(pausedWith(WE::newtonRings(in), FieldIds::sigmaNewtonIndex)); }
+        { NewtonInput in; in.centralGapNm = -0.1; CHECK(pausedWith(WE::newtonRings(in), FieldIds::newtonCentralGap)); }
         { NewtonInput in; in.order = 1e300; CHECK(pausedWith(WE::newtonRings(in), FieldIds::order)); }   // lround would overflow
 
         // ---- Michelson: (1 + V) is the denominator of the normalized intensity ----
@@ -2747,9 +3027,10 @@ int main() {
             PolarizationInput in; in.incidentIntensity = bad; CHECK(pausedWith(WE::polarization(in), FieldIds::incidentIntensity) && allFinite(WE::polarization(in)));
             in = {}; in.angleDeg = bad;                         CHECK(pausedWith(WE::polarization(in), FieldIds::relativeAngle));
             in = {}; in.brewster = true; in.incidenceAngleDeg = bad; CHECK(pausedWith(WE::polarization(in), FieldIds::polarIncidenceAngle));
-            in = {}; in.n1 = bad;                               CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex1));
-            in = {}; in.n2 = bad;                               CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex2));
+            in = {}; in.n1 = bad;                               CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex1) && allFinite(WE::polarization(in)));
+            in = {}; in.n2 = bad;                               CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex2) && allFinite(WE::polarization(in)));
             in = {}; in.brewster = true; in.n1 = bad;           CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex1));
+            in = {}; in.brewster = true; in.n2 = bad;           CHECK(pausedWith(WE::polarization(in), FieldIds::refractiveIndex2));
         }
 
         // ---- the screens that already validated: still finite, still valid ----

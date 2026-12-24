@@ -23,6 +23,22 @@ struct SolveResult {
     std::string hint;                  // formula-specific explanation, e.g. total internal reflection
 };
 
+/// One sample of an equation's two sides, evaluated with quantities in SI internally.
+/// An undefined side (for example sqrt of a negative value) is represented by NaN.
+struct EquationPlotSample {
+    double x = 0.0;                    // in the selected display unit of the unknown
+    double left = 0.0;
+    double right = 0.0;
+};
+
+struct EquationPlotData {
+    bool ok = false;
+    std::string error;
+    std::string unknownId;
+    std::string unit;
+    std::vector<EquationPlotSample> samples;
+};
+
 /// Solves a Formula for its single unknown:
 ///   * unknown alone on one side  ->  direct substitution
 ///   * otherwise                  ->  numeric root finding (EquationSolver)
@@ -38,6 +54,14 @@ public:
     /// one of Units::choicesFor(declaredUnit), which keeps overrides within the same quantity.
     SolveResult solve(const Formula& formula, const std::map<std::string, std::string>& inputs,
                       const std::map<std::string, std::string>& selectedUnits = {}) const;
+
+    /// Evaluates both equation sides at every requested value of the single blank field.
+    /// The x coordinates use the selected display unit; plotted equation values are in SI.
+    /// Undefined points are retained as NaN gaps so the rest of the curve remains usable.
+    EquationPlotData sampleEquation(const Formula& formula,
+                                    const std::map<std::string, std::string>& inputs,
+                                    const std::map<std::string, std::string>& selectedUnits,
+                                    const std::vector<double>& xValues) const;
 
     /// Returns whether a non-empty field expression can be evaluated to a finite value.
     /// Uses the same constants, symbol aliases, and degree-mark handling as solve().
