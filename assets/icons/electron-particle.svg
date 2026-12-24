@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <defs>
+    <radialGradient id="electronGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#e5f4ff" stop-opacity="1"/>
+      <stop offset="0.28" stop-color="#8bc9ff" stop-opacity="0.96"/>
+      <stop offset="0.64" stop-color="#4a9eff" stop-opacity="0.68"/>
+      <stop offset="1" stop-color="#4a9eff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="18" cy="18" r="17" fill="url(#electronGlow)"/>
+  <circle cx="18" cy="18" r="7.3" fill="#102844" fill-opacity="0.9" stroke="#a9dcff" stroke-width="1.6"/>
+  <path d="M14.2 18h7.6" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

@@ -46,8 +46,8 @@ struct Report {
     /// WaveExperiments sets it; a page may relabel its chart axes and canvas but must not
     /// decide what the answer is. ReportSupport copies it onto a paused report, so the
     /// student still sees the last good answer while the current input is being fixed.
-    /// `test_physics`' "headline owned by the core" section pins this for all eleven
-    /// experiments, in both states.
+    /// `test_physics`' "headline owned by the core" section pins every core report
+    /// model in both states; the polarization report is shared by the Malus and Brewster pages.
     std::string headline;
     std::string footnote;
     std::string statusText;             // status bar: "Valid outcome: TIR"
@@ -95,6 +95,8 @@ struct ThickLensInput {
     double sigmaN = 0.0, sigmaNMedium = 0.0, sigmaR1 = 0.0, sigmaR2 = 0.0, sigmaThickness = 0.0;
     bool spectrum = false;              // chromatic focal shift instead of the aberration readout
 };
+enum class SlitInferenceTarget { Wavelength, Separation, ScreenDistance };
+
 struct SlitInput {
     double wavelengthNm = 532.0, separationMm = 0.25, screenM = 1.5;
     double sigmaWavelengthNm = 0.0, sigmaSeparationMm = 0.0, sigmaScreenM = 0.0;
@@ -103,8 +105,38 @@ struct SlitInput {
     double intensityRatio = 1.0;        // I2/I1, 1.0 = equal intensities
     bool useExactFormula = false;       // exact vs small-angle fringe position
     bool showEnvelope = false;          // draw single-slit envelope on chart
+    bool measurementMode = false;       // infer one input from a measured bright-fringe position
+    SlitInferenceTarget inferenceTarget = SlitInferenceTarget::Wavelength;
+    double measuredPositionMm = 6.384;  // distance from the central maximum to bright fringe m
+    double sigmaMeasuredPositionMm = 0.0;
 };
 
+struct SlitMeasurementResult {
+    bool valid = false;
+    double value = kNaN;
+    double standardUncertainty = kNaN;
+    std::string parameter;
+    std::string unit;
+    std::string formula;
+};
+
+/// One positive-order travelling-microscope observation, measured from the central maximum.
+struct SlitFringeReading {
+    int order = 1;
+    double positionMm = kNaN;
+    double standardUncertaintyMm = 0.0;
+};
+
+/// Weighted linear fit yₘ = intercept + βm from microscope readings.
+struct SlitFringeFit {
+    bool valid = false;
+    double fringeSpacingMm = kNaN;
+    double standardUncertaintyMm = kNaN;
+    double interceptMm = kNaN;
+    double rSquared = kNaN;
+    bool weighted = false;
+    int degreesOfFreedom = 0;
+};
 /// What the page knows about the previous valid result (for the paused pattern).
 struct ReportContext {
     const Report* lastValid = nullptr;
@@ -112,6 +144,20 @@ struct ReportContext {
 };
 
 namespace ExperimentReports {
+
+/// Infer λ, d or L from a measured positive screen position yₘ and its independent 1σ uncertainty.
+/// Uses the selected small-angle or exact finite-screen geometry. `order` must be positive.
+SlitMeasurementResult inferDoubleSlitParameter(const SlitInput& in);
+/// The measured observation row, including the fitted value and residual, for export.
+DataSeries doubleSlitMeasurementSeries(const SlitInput& in, const SlitMeasurementResult& result);
+/// Fit the laboratory fringe width β from two or more distinct bright-fringe orders.
+SlitFringeFit fitDoubleSlitFringeReadings(const std::vector<SlitFringeReading>& readings);
+/// Export microscope readings, successive gaps, interval β values, and fit/inference metadata.
+DataSeries doubleSlitMicroscopeSeries(const SlitInput& in, const SlitMeasurementResult& measurement,
+                                      const std::vector<SlitFringeReading>& readings,
+                                      const SlitFringeFit& fit,
+                                      double zeroReferenceReadingMm = 25.0,
+                                      double leastCountMm = 0.01);
 
 Report refraction(const RefractionInput& in, const ReportContext& ctx = {});     // both modes
 Report imaging(const ImagingInput& in, const ReportContext& ctx = {});

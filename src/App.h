@@ -16,6 +16,7 @@ class ExportPage;
 class GratingPage;
 class MichelsonPage;
 class NewtonRingsPage;
+class BrewsterPage;
 class PolarizationPage;
 class SingleSlitPage;
 class ThickLensPage;
@@ -57,6 +58,7 @@ public:
     PrismsPage* prisms = nullptr;
     WavePage* wave = nullptr;
     PolarizationPage* polarization = nullptr;
+    BrewsterPage* brewster = nullptr;
     SingleSlitPage* singleSlit = nullptr;
     GratingPage* grating = nullptr;
     ThinFilmPage* thinFilm = nullptr;

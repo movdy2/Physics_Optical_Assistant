@@ -33,7 +33,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
+            build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev qt6-multimedia-dev libqt6sql6-sqlite sqlite3 \
             libgl1-mesa-dev libegl1-mesa-dev
 
       # The build is a hundred-odd translation units that change one or two at a time, and most PRs
@@ -90,8 +90,15 @@ jobs:
           cmake --install build --prefix "$prefix"
           test -x "$prefix/bin/PHY104OpticalAssistant"
           test -s "$prefix/bin/data/content.sqlite3"
+          test -s "$prefix/bin/assets/sounds/README.md"
+          test -s "$prefix/bin/assets/sounds/SOURCES.md"
+          test -s "$prefix/bin/assets/sounds/LICENSE-CC0-1.0.txt"
+          for sound in collision.wav bounce.wav launch.wav gravity_on.wav gravity_off.wav reset.wav button_click.wav page_navigate.wav item_move.wav; do
+            test -s "$prefix/bin/assets/sounds/$sound"
+          done
           test -s "$prefix/share/applications/io.github.movdy2.PhysicsOpticalAssistant.desktop"
           test -s "$prefix/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg"
+          test -s "$prefix/share/icons/hicolor/512x512/apps/phy104-optical-assistant.png"
 
       - name: Test
         env:
@@ -232,7 +239,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
+            build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev qt6-multimedia-dev libqt6sql6-sqlite sqlite3 \
             libgl1-mesa-dev libegl1-mesa-dev
 
       # This is the slowest job in the matrix at twenty-six minutes, and almost all of it is compiling
@@ -328,7 +335,7 @@ jobs:
         run: |
           python -m pip install --quiet --disable-pip-version-check "aqtinstall==3.3.*" py7zr
           # Do not request qtsvg: it is included in the Qt 6.8.3 base payload for this toolchain.
-          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir C:/Qt 2>&1 |
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --modules qtmultimedia --outputdir C:/Qt 2>&1 |
             Tee-Object -FilePath qtinstall.log
           if ($LASTEXITCODE -ne 0) {
             Get-Content qtinstall.log -Tail 15 | ForEach-Object { Write-Host "::error title=aqt::$_" }
@@ -546,7 +553,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev libqt6sql6-sqlite sqlite3 \
+            build-essential cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev qt6-multimedia-dev libqt6sql6-sqlite sqlite3 \
             libgl1-mesa-dev libegl1-mesa-dev
 
       - name: Build

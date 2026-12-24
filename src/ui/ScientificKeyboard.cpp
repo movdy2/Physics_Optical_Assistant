@@ -277,11 +277,7 @@ void ScientificKeyboard::handleControl(const QString& control, QPushButton* butt
     if (control == "@left" || control == "@right") {
         if (!m_target) return;
         QTextCursor c = sourceCursor();
-        if (c.hasSelection()) {
-            c.setPosition(control == "@left" ? c.selectionStart() : c.selectionEnd());
-        } else {
-            c.movePosition(control == "@left" ? QTextCursor::PreviousCharacter : QTextCursor::NextCharacter);
-        }
+        c.movePosition(control == "@left" ? QTextCursor::PreviousCharacter : QTextCursor::NextCharacter);
         m_target->setTextCursor(c);
         setFocus(Qt::OtherFocusReason);
         return;

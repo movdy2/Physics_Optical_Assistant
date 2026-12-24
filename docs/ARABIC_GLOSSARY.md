@@ -117,6 +117,8 @@ leading و ب ك ل ف, so a banned form is caught in every spelling (`المو�
 | Analyzer | المحلِّل | | |
 | Polarized | مستقطبة | | |
 | Unpolarized | غير مستقطبة | | |
+| s-polarized | مستقطب استقطابًا s | | Electric field perpendicular to the plane of incidence. |
+| p-polarized | مستقطب استقطابًا p | | Electric field parallel to the plane of incidence. |
 | Malus's law | قانون مالوس | | |
 | Brewster's angle | زاوية بروستر | | |
 | Fresnel reflection | انعكاس فرينل | | |

@@ -108,6 +108,7 @@ constexpr Entry kTable[] = {
     {FI::sigmaFilmIncidence, sigmaAngle},
 
     // Newton's rings
+    {FI::newtonCentralGap, filmThickness},
     {FI::sigmaNewtonLambda, sigmaWavelength},
     {FI::sigmaNewtonRadius, sigmaLength},
     {FI::sigmaNewtonIndex, sigmaIndex},

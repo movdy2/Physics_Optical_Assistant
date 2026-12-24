@@ -172,10 +172,10 @@ class ToggleBar : public QCheckBox {
     Q_OBJECT
 public:
     explicit ToggleBar(const QString& text, QWidget* parent = nullptr);
-protected:
-    void paintEvent(QPaintEvent* event) override;
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
+protected:
+    void paintEvent(QPaintEvent* event) override;
     void enterEvent(QEnterEvent* event) override;
     void leaveEvent(QEvent* event) override;
 private:
@@ -256,8 +256,8 @@ QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& option
 QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, const QString& objectName);
 
 /// The "?" button every experiment puts in its diagram header, wired to `showHelpDialog`.
-/// `title` is the dialog title ("How to use — …") and `html` its body. Eleven pages built this by hand
-/// with byte-identical geometry, cursor and tooltip, so it lives here instead.
+/// `title` is the dialog title ("How to use — …") and `html` its body. All twelve pages build this
+/// with the same geometry, cursor and tooltip, so it lives here instead.
 QToolButton* helpButton(QWidget* owner, const QString& title, const QString& html);
 
 /// The "Measurement uncertainties · 1σ" foldout: one UnitField per input, all defaulting to 0 ("exact").
@@ -265,14 +265,14 @@ QToolButton* helpButton(QWidget* owner, const QString& title, const QString& htm
 /// behaves identically from page to page.
 QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs);
 
-/// One button in a page's "Presets" foldout. All eleven pages built it by hand with the same
+/// One button in a page's "Presets" foldout. All twelve experiment pages build it with the same
 /// object name, cursor and size policy, differing only in the caption, the tooltip, the height
 /// and what the click sets — so this builds the button and the caller connects the rest.
 /// `tooltip` is usually the caption; the pages that need a longer explanation pass one.
 ///
 /// `minHeight`, `verticalPolicy` and `minWidth` stay arguments because the pages genuinely
 /// differ: the four ExperimentPage screens use a 30/32 px height, Qt::Preferred and a zero
-/// minimum width, while the six model screens and ThickLens use Qt::Fixed and no minimum
+/// minimum width, while the seven model screens and ThickLens use Qt::Fixed and no minimum
 /// width. Those differences are load-bearing, not incidental — collapsing them would resize
 /// buttons in two of the three families — so each call site states its own values and this
 /// helper only does what they all had in common.
@@ -283,12 +283,6 @@ QWidget* uncertaintyInputs(const QList<QPair<QString, QWidget*>>& inputs);
 QPushButton* presetButton(const QString& label, const QString& tooltip, int minHeight,
                           QSizePolicy::Policy verticalPolicy, int minWidth = -1,
                           bool handCursor = true);
-
-/// Populate a "Light source" selector with White light, standard spectral presets, and Custom λ.
-void populateLightSourceCombo(QComboBox* combo);
-
-/// Select White light (if `whiteLight`), a matching spectral preset, or "Custom λ" without emitting signals.
-void selectLightSourceForWavelength(QComboBox* combo, double wavelengthNm, bool whiteLight = false);
 
 /// Removes and deletes every child item of a layout.
 void clearLayout(QLayout* layout);

@@ -10,9 +10,18 @@
 #include <QPoint>
 #include <QRectF>
 #include <QString>
+#include <QSvgRenderer>
+#include <QVector>
+
+#include <cstdint>
+#include <vector>
 
 class QEvent;
+class QHideEvent;
 class QMouseEvent;
+class QShowEvent;
+class QVariant;
+class QVariantAnimation;
 class QWheelEvent;
 
 namespace phy104 {
@@ -23,6 +32,13 @@ class RefractionCanvas : public GridCanvas {
 public:
     explicit RefractionCanvas(QWidget* parent = nullptr);
     void setInput(const RefractionInput& in, const QString& medium1, const QString& medium2);
+    const RefractionInput& input() const { return m_in; }
+    /// Start, stop, or reset visual light pulses; the instantaneous Snell calculation is unaffected.
+    void startSimulation();
+    void stopSimulation();
+    void resetSimulation();
+    bool simulationRunning() const;
+    double animationPhase() const { return m_animationPhase; }
 
 signals:
     void incidenceAngleChanged(double angleDegrees);
@@ -42,7 +58,10 @@ private:
 
     RefractionInput m_in;
     QString m_m1 = "Glass", m_m2 = "Air";
+    QVariantAnimation* m_animation = nullptr;
     bool m_draggingIncidentRay = false;
+    bool m_hasStarted = false;
+    double m_animationPhase = 0.0;
 };
 
 /// The single-case screen of the TIR mode: one large ray diagram with all annotations.
@@ -51,6 +70,13 @@ class TirCanvas : public GridCanvas {
 public:
     explicit TirCanvas(QWidget* parent = nullptr);
     void setInput(const RefractionInput& in) { m_in = in; update(); }
+    const RefractionInput& input() const { return m_in; }
+    /// Start, stop, or reset visual light pulses; the instantaneous Snell calculation is unaffected.
+    void startSimulation();
+    void stopSimulation();
+    void resetSimulation();
+    bool simulationRunning() const;
+    double animationPhase() const { return m_animationPhase; }
 
 signals:
     void incidenceAngleChanged(double angleDegrees);
@@ -69,7 +95,10 @@ private:
     void updateCursor(const QPointF& point);
 
     RefractionInput m_in;
+    QVariantAnimation* m_animation = nullptr;
     bool m_draggingIncidentRay = false;
+    bool m_hasStarted = false;
+    double m_animationPhase = 0.0;
 };
 
 /// Thin lens with the three principal rays.
@@ -78,6 +107,15 @@ class LensCanvas : public GridCanvas {
 public:
     explicit LensCanvas(QWidget* parent = nullptr);
     void setInput(const ImagingInput& in) { m_in = in; update(); }
+    const ImagingInput& input() const { return m_in; }
+    /// Start, stop, or reset schematic principal-ray pulses; results are independent of animation phase.
+    void startSimulation();
+    void stopSimulation();
+    void resetSimulation();
+    bool simulationRunning() const;
+    double animationPhase() const { return m_animationPhase; }
+    /// Current visual handle position for dragging the object-distance arrow.
+    QPointF objectDistanceHandlePosition() const;
     void setShowParallelRay(bool on) { m_showParallelRay = on; update(); }
     void setShowFocalRay(bool on)    { m_showFocalRay    = on; update(); }
     void setShowCenterRay(bool on)    { m_showCenterRay    = on; update(); }
@@ -99,6 +137,9 @@ private:
     bool isNearObject(const QPointF& point) const;
     void updateCursor(const QPointF& point);
     ImagingInput m_in;
+    QVariantAnimation* m_animation = nullptr;
+    bool m_hasStarted = false;
+    double m_animationPhase = 0.0;
     bool m_showParallelRay = true;
     bool m_showFocalRay     = true;
     bool m_showCenterRay    = true;
@@ -113,6 +154,15 @@ class MirrorCanvas : public GridCanvas {
 public:
     explicit MirrorCanvas(QWidget* parent = nullptr);
     void setInput(const ImagingInput& in) { m_in = in; update(); }
+    const ImagingInput& input() const { return m_in; }
+    /// Start, stop, or reset schematic principal-ray pulses; results are independent of animation phase.
+    void startSimulation();
+    void stopSimulation();
+    void resetSimulation();
+    bool simulationRunning() const;
+    double animationPhase() const { return m_animationPhase; }
+    /// Current visual handle position for dragging the object-distance arrow.
+    QPointF objectDistanceHandlePosition() const;
     /// Detailed mode (mirror screen): real / virtual space labels, dimension lines, object and image labels.
     void setDetailed(bool detailed) { m_detailed = detailed; update(); }
     void setShowParallelRay(bool on) { m_showParallelRay = on; update(); }
@@ -136,6 +186,9 @@ private:
     bool isNearObject(const QPointF& point) const;
     void updateCursor(const QPointF& point);
     ImagingInput m_in;
+    QVariantAnimation* m_animation = nullptr;
+    bool m_hasStarted = false;
+    double m_animationPhase = 0.0;
     bool m_detailed = false;
     bool m_showParallelRay = true;
     bool m_showFocalRay    = true;
@@ -165,11 +218,23 @@ class PrismCanvas : public GridCanvas {
 public:
     explicit PrismCanvas(QWidget* parent = nullptr);
     void setInput(const PrismInput& in, const QList<PrismPath>& extraPaths = {});
+    const PrismInput& input() const { return m_in; }
+    /// Source label painted above the incident path, also useful to accessibility/UI regression checks.
+    QString sourceCaption() const {
+        return m_in.dispersion && !m_extra.isEmpty() ? QStringLiteral("White light") : QStringLiteral("Incident ray");
+    }
     /// Current wavelength-resolved paths, empty when Single ray mode is active.
     const QList<PrismPath>& spectrumPaths() const { return m_extra; }
     void setShowNormals(bool on) { m_showNormals = on; update(); }
     bool showNormals() const { return m_showNormals; }
     void setShowBends(bool on) { m_showBends = on; update(); }
+    /// Calculate starts the visual pulses; Stop freezes them without disabling incident-ray dragging.
+    void startSimulation();
+    void stopSimulation();
+    void resetSimulation();
+    /// Reports the animation state independently from whether the pointer is dragging the ray.
+    bool rayAnimationRunning() const;
+    double rayAnimationPhase() const { return m_rayAnimationPhase; }
 signals:
     /// The incident ray was dragged; the page re-enters this as the incidence angle i₁.
     void incidenceAngleChanged(double angleDegrees);
@@ -189,39 +254,133 @@ private:
     bool m_showNormals = true;
     bool m_showBends = true;
     bool m_draggingIncidentRay = false;
+    bool m_hasStarted = false;
+    QVariantAnimation* m_rayAnimation = nullptr;
+    double m_rayAnimationPhase = 0.0;
 };
 
-/// Schematic double slit: plane wave, slits, wavefronts, screen with bright fringes.
+/// The source/presentation used by the animated double-slit bench.
+enum class WaveParticleMode { CoherentLight, SinglePhoton, Electron };
+
+/// Young double-slit bench with a physically scaled screen; Calculate starts its moving SVG particles and detections.
 class WaveCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit WaveCanvas(QWidget* parent = nullptr);
-    void setInput(const SlitInput& in, bool wavefronts, bool whiteLight = false);
+    void setInput(const SlitInput& in, bool wavefronts, bool showMeasuredPosition = false,
+                  double measuredPositionMm = 0.0, double sigmaMeasuredPositionMm = 0.0);
+    void setParticleMode(WaveParticleMode mode);
+    void setParticleRate(int particlesPerSecond);
+    int particleRate() const { return m_particleRate; }
+    void clearDetections();
+    /// Start or stop the live particle / wavefront simulation from the shared experiment actions.
+    void startSimulation();
+    void stopSimulation();
+    bool simulationRunning() const { return m_simulationRunning; }
     const SlitInput& input() const { return m_in; }
-    bool isWhiteLight() const { return m_whiteLight; }
+    WaveParticleMode particleMode() const { return m_particleMode; }
+    int detectionCount() const { return static_cast<int>(m_detections.size()); }
+    int movingParticleCount() const { return static_cast<int>(m_particles.size()); }
+    double displayedSlitSeparationPx() const { return m_slitGapPx; }
+    QRectF apparatusScreenRect() const { return m_apparatusScreenRect; }
+    /// Draggable portion of the screen in the 2D bench view; empty until the first paint.
+    QRectF screenProbeRect() const { return m_screenProbeRect; }
+    /// Amber handle on the L dimension arrow, separate from the measurement probe.
+    QPointF screenDistanceHandlePosition() const { return m_screenDistanceHandlePosition; }
+signals:
+    void measuredPositionSelected(double positionMm);
+    void screenDistanceChanged(double distanceM);
+    /// Emitted once when a moving photon/electron reaches the detector, not when detections are cleared.
+    void screenDetectionOccurred();
+    void detectionCountChanged(int count);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
+    bool event(QEvent* event) override;
 private:
+    struct MovingParticle { double progress = 0.0, screenYMetres = 0.0; bool lowerSlit = false; };
+    struct ScreenDetection { double screenYMetres = 0.0, xFraction = 0.5, radius = 1.8; };
+    void updateProbeFromPointer(const QPointF& position);
+    void advanceAnimation(const QVariant& value);
+    void spawnParticle();
+    double randomUnit();
+    double screenHalfRange() const;
+    double relativeIntensity(double yMetres) const;
+    bool isNearScreenDistanceHandle(const QPointF& point) const;
+    void refreshParticleSvg();
+
     SlitInput m_in;
+    WaveParticleMode m_particleMode = WaveParticleMode::CoherentLight;
     bool m_wavefronts = false;
-    bool m_whiteLight = false;
+    bool m_showMeasuredPosition = false;
+    bool m_draggingProbe = false;
+    bool m_draggingScreenDistance = false;
+    bool m_hasInput = false;
+    bool m_simulationRunning = false;
+    bool m_haveAnimationPhase = false;
+    double m_phase = 0.0;
+    double m_lastPhase = 0.0;
+    double m_measuredPositionMm = 0.0;
+    double m_sigmaMeasuredPositionMm = 0.0;
+    double m_probeCenterY = 0.0;
+    double m_probeDisplayHalfHeight = 0.0;
+    double m_probePhysicalHalfRangeM = 0.0;
+    double m_screenDistanceDragOffsetX = 0.0;
+    double m_slitGapPx = 0.0;
+    double m_spawnAccumulatorMs = 0.0;
+    int m_particleRate = 10;
+    std::uint32_t m_randomState = 0x5a17c9e3U;
+    QColor m_particleColor;
+    QVector<MovingParticle> m_particles;
+    QVector<ScreenDetection> m_detections;
+    QRectF m_apparatusScreenRect;
+    QRectF m_screenProbeRect;
+    QPointF m_screenDistanceHandlePosition{-1.0, -1.0};
+    QVariantAnimation* m_animation = nullptr;
+    QSvgRenderer m_photonRenderer;
+    QSvgRenderer m_electronRenderer;
 };
 
 // ---- the six diagrams of the second Figma batch (each is a function of the same inputs as its report) ----
 class NewtonCanvas : public GridCanvas {
     Q_OBJECT
 public:
-    explicit NewtonCanvas(QWidget* p = nullptr) : GridCanvas(p) {
-        setBackgroundGrid(true);
-        setMinimumSize(220, 260);
-    }
-    void setInput(const NewtonInput& in, bool whiteLight = false) { m_in = in; m_whiteLight = whiteLight; update(); }
-    bool isWhiteLight() const { return m_whiteLight; }
+    explicit NewtonCanvas(QWidget* p = nullptr);
+    void setInput(const NewtonInput& in) { m_in = in; update(); }
+    const NewtonInput& input() const { return m_in; }
+    /// Center vertex of the lens underside, also used by the painter to position the lens.
+    QPointF lensApexPosition() const;
+    /// Schematic sagitta of the lower glass surface, derived from the current curvature radius.
+    double lensSagittaPx() const;
+    /// Current phase and visibility state of the illustrative specular glint on the fringe field.
+    double glintPhase() const { return m_glintPhase; }
+    bool glintAnimationRunning() const;
+    /// Disable this decorative motion for deterministic screenshot capture; enabled by default.
+    void setGlintAnimationEnabled(bool enabled);
+signals:
+    /// Dragging the lens apex changes the central air-film gap t₀.
+    void centralGapChanged(double gapNm);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 private:
+    bool isNearGapHandle(const QPointF& point) const;
     NewtonInput m_in;
-    bool m_whiteLight = false;
+    QVariantAnimation* m_glintAnimation = nullptr;
+    double m_glintPhase = 0.0;
+    bool m_glintAnimationEnabled = true;
+    bool m_draggingGap = false;
+    double m_gapDragStartY = 0.0;
+    double m_gapDragStartNm = 0.0;
 };
 class MichelsonCanvas : public GridCanvas {
     Q_OBJECT
@@ -257,43 +416,148 @@ private:
     double m_dragOffsetX = 0.0;
     double m_dragOffsetY = 0.0;
 };
+
+/// A large, physics-driven circular Michelson fringe field for the simulator's lower display.
+/// It reuses the model's sampled interference pattern rather than plotting intensity against mirror travel.
+class MichelsonFringePatternWidget : public QWidget {
+    Q_OBJECT
+public:
+    explicit MichelsonFringePatternWidget(QWidget* parent = nullptr);
+    void setDisplayData(const MichelsonDisplayData& displayData);
+    /// Bounds of the rendered circular fringe field, in logical pixels.
+    QRectF fringeFieldRect() const;
+
+    QSize sizeHint() const override { return QSize(460, 280); }
+    QSize minimumSizeHint() const override { return QSize(220, 200); }
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    void updateAccessibleDescription();
+
+    double m_wavelengthNm = 632.8;
+    double m_pathDifferenceNm = 0.0;
+    double m_normalizedIntensity = 1.0;
+    int m_fieldResolution = 0;
+    std::vector<double> m_circularIntensity;
+    bool m_lowCoherence = false;
+};
+
 class ThinFilmCanvas : public GridCanvas {
     Q_OBJECT
 public:
-    explicit ThinFilmCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
+    explicit ThinFilmCanvas(QWidget* p = nullptr);
     void setInput(const ThinFilmInput& in) { m_in = in; update(); }
+    const ThinFilmInput& input() const { return m_in; }
+    /// The amber handle on the lower film interface, also used by the drag hit target.
+    QPointF thicknessHandlePosition() const;
+signals:
+    void thicknessChanged(double thicknessNm);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
 private:
+    bool isNearThicknessHandle(const QPointF& point) const;
     ThinFilmInput m_in;
+    bool m_draggingThickness = false;
 };
 class GratingCanvas : public GridCanvas {
     Q_OBJECT
 public:
-    explicit GratingCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
-    void setInput(const GratingInput& in, bool whiteLight = false) { m_in = in; m_whiteLight = whiteLight; update(); }
-    bool isWhiteLight() const { return m_whiteLight; }
+    explicit GratingCanvas(QWidget* p = nullptr);
+    void setInput(const GratingInput& in) { m_in = in; update(); }
+    const GratingInput& input() const { return m_in; }
+    /// Start/stop the visual light pulse; calculation and report values remain instantaneous.
+    void startSimulation();
+    void stopSimulation();
+    void resetSimulation();
+    bool simulationRunning() const { return m_simulationRunning; }
+    double animationPhase() const { return m_animationPhase; }
+    /// Current selected-order angle in degrees, or NaN when that order does not propagate.
+    double selectedOrderAngleDegrees() const;
+    /// The marked adjacent slit used to adjust grating spacing and line density.
+    QPointF densityHandlePosition() const;
+    /// Schematized angular-maximum width, proportional to 1/M for the illuminated slit count.
+    double angularPeakWidthPx() const;
+signals:
+    void lineDensityChanged(double linesPerCm);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 private:
+    bool isNearDensityHandle(const QPointF& point) const;
     GratingInput m_in;
-    bool m_whiteLight = false;
+    QVariantAnimation* m_animation = nullptr;
+    bool m_simulationRunning = false;
+    bool m_hasStarted = false;
+    bool m_draggingDensity = false;
+    double m_animationPhase = 0.0;
 };
 class SingleSlitCanvas : public GridCanvas {
     Q_OBJECT
 public:
-    explicit SingleSlitCanvas(QWidget* p = nullptr) : GridCanvas(p) { setMinimumSize(220, 230); }
+    explicit SingleSlitCanvas(QWidget* p = nullptr);
     void setInput(const SingleSlitInput& in) { m_in = in; update(); }
     const SingleSlitInput& input() const { return m_in; }
+    void setAnimationEnabled(bool enabled);
+    /// The checkbox enables the effect; Calculate/Stop controls whether this run is moving.
+    void startSimulation();
+    void stopSimulation();
+    bool animationEnabled() const { return m_animationEnabled; }
+    bool simulationRunning() const { return m_simulationRunning; }
+    double animationPhase() const { return m_animationPhase; }
+    /// Last-painted schematic geometry, exposed for drag hit-testing and regression tests.
+    QRectF apertureRect() const { return m_apertureRect; }
+    QRectF secondApertureRect() const { return m_secondApertureRect; }
+    QRectF screenRect() const { return m_screenRect; }
+    double displayedSlitWidthPx() const { return m_apertureHeightPx; }
+    double displayedSlitSeparationPx() const { return m_slitSeparationPx; }
+    double displayedFirstMinimumSpanPx() const { return m_firstMinimumSpanPx; }
+signals:
+    void screenDistanceChanged(double distanceM);
+    void slitSeparationChanged(double separationMm);
+    void slitWidthChanged(double widthMm);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 private:
+    void updateDragCursor(const QPointF& point);
     SingleSlitInput m_in;
+    QVariantAnimation* m_animation = nullptr;
+    bool m_animationEnabled = true;
+    bool m_simulationRunning = false;
+    double m_animationPhase = 0.0;
+    QRectF m_apertureRect;
+    QRectF m_secondApertureRect;
+    QRectF m_screenRect;
+    double m_apertureHeightPx = 0.0;
+    double m_slitSeparationPx = 0.0;
+    double m_firstMinimumSpanPx = 0.0;
+    double m_screenMinCenterX = 0.0;
+    double m_screenMaxCenterX = 0.0;
+    double m_dragPointerOffset = 0.0;
+    double m_dragAnchorY = 0.0;
+    double m_dragAnchorCenterY = 0.0;
+    double m_dragEdgeOffset = 0.0;
+    double m_dragEdgeSide = 1.0;
+    int m_dragKind = 0; // 0 none, 1 screen (L), 2 slit pair (d), 3 aperture edge (a)
 };
 class PolarizationCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit PolarizationCanvas(QWidget* p = nullptr) : GridCanvas(p) {
+        setInteractiveItemMoveFeedbackEnabled(true);
         setMinimumSize(220, 230);
         setAccessibleDescription("Drag the analyzer or middle polarizer axis to rotate that polarizer.");
         setToolTip("Drag a transmission axis to rotate that polarizer (θ₂ middle, θ analyzer).");
@@ -326,6 +590,7 @@ protected:
     bool event(QEvent* event) override;
 private:
     QPointF polarizerCenter(double fraction) const;   // Malus-row centres, as paintDiagram places them
+    double polarizerAxisHalfLength() const;
     bool isNearAxis(const QPointF& point, const QPointF& center, double angleDeg) const;
     QPointF brewsterInterfacePoint() const;
     double brewsterRayLength() const;
@@ -341,11 +606,13 @@ private:
 class ThickLensCanvas : public GridCanvas {
     Q_OBJECT
 public:
-    explicit ThickLensCanvas(QWidget* p = nullptr) : GridCanvas(p) {
-        setMinimumSize(220, 230);
-        setCursor(Qt::OpenHandCursor);
-    }
+    explicit ThickLensCanvas(QWidget* p = nullptr);
     void setInput(const ThickLensInput& in) { m_in = in; update(); }
+    const ThickLensInput& input() const { return m_in; }
+    /// Screen-space tip of the object arrow (empty when no object is drawn).
+    QPointF objectDistanceHandlePosition() const;
+signals:
+    void objectDistanceChanged(double distanceCm);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
     void wheelEvent(QWheelEvent* event) override;
@@ -355,11 +622,18 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     bool event(QEvent* event) override;
 private:
+    QRectF objectDistanceHandleRect() const;
+    double objectDistancePixelsPerCm() const;
     ThickLensInput m_in;
     double m_zoom = 1.0;
     QPointF m_pan;
     QPointF m_lastPanPoint;
     bool m_panning = false;
+    bool m_draggingObject = false;
+    QPointF m_dragObjectStartPosition;
+    double m_dragObjectStartDistance = 0.0;
+    double m_dragObjectPixelsPerCm = 1.0;
+    double m_dragObjectPointerOffsetX = 0.0;
 };
 
 /// Small amber line drawing for the dashboard cards.

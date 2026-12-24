@@ -180,6 +180,9 @@ void BasePage::setResponsiveColumns(bool compact) {
     m_responsiveActive = compact; // Set first to make geometry-triggered re-entry idempotent.
 
     if (compact) {
+        // The Diagram tab has the full page width. Put its diagram and plot side by side so their
+        // minimum heights do not push the lower canvas out of the compact viewport.
+        m_centerColumnLayout->setDirection(QBoxLayout::LeftToRight);
         for (QWidget* column : {m_firstColumn, m_centerColumn, m_lastColumn}) {
             m_columnsLayout->removeWidget(column);
             column->setMinimumWidth(0);
@@ -201,6 +204,7 @@ void BasePage::setResponsiveColumns(bool compact) {
         m_columnsHost->hide();
         m_responsiveTabs->show();
     } else {
+        m_centerColumnLayout->setDirection(QBoxLayout::TopToBottom);
         while (m_responsiveTabs->count() > 0) {
             QWidget* column = m_responsiveTabs->widget(0);
             m_responsiveTabs->removeTab(0);

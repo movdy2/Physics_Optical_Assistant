@@ -7,7 +7,6 @@
 #include <QWidget>
 #include <map>
 #include <memory>
-#include <vector>
 
 class QComboBox;
 class QFormLayout;
@@ -18,11 +17,13 @@ class QPaintEvent;
 class QPushButton;
 class QSplitter;
 class QPlainTextEdit;
+class QTimer;
 class QToolButton;
 
 namespace phy104 {
 
 class LatexWidget;
+class LineChart;
 
 /// Chart of the solved equation against the unknown: both sides as curves (or their
 /// residual in the toggle mode), with a marker at the solution. Points arrive already
@@ -48,7 +49,7 @@ private:
 
 /// Formula Solver page.
 ///  left : search box, chapter filter, paged list of formula cards
-///  right: LaTeX formula, input fields, status line, big answer, copy-to-clipboard action.
+///  right: LaTeX formula, input fields, equation graph, status, answer and solution steps.
 class SolverPage : public BasePage {
     Q_OBJECT
 public:
@@ -75,10 +76,10 @@ private:
     void showFormula(const Formula& formula);
     /// Keep Solve disabled unless exactly one field is blank and all known inputs are valid.
     void updateSolveEnabled();
-    /// Sweeps the stored graph unknown around the stored solution and shows the chart;
-    /// leaves it hidden when the equation has too few finite points here.
-    void updateGraph();
-    void hideGraph();
+    /// Reflow the scrollable solver form after results, steps or localized labels change its minimum height.
+    void updateSolverContentMinimumHeight();
+    /// Plot both equation sides against the blank variable, using the current known values.
+    void updateEquationGraph(const SolveResult* solved = nullptr);
     void setStatus(const QString& kind, const QString& text);   // kind: Ok | Warn | Error | "" (hide)
 
     std::shared_ptr<FormulaEngine> m_engine;
@@ -100,24 +101,24 @@ private:
 
     // solver (right)
     QSplitter* m_splitter;
+    QWidget* m_solverControls = nullptr;
     QLabel* m_formulaName;
     QLabel* m_formulaChapter;
+    QLabel* m_formulaDescription;
     LatexWidget* m_formulaLatex;
     QFormLayout* m_form;
     std::map<std::string, QLineEdit*> m_edits;
     std::map<std::string, QComboBox*> m_units;
+    std::map<std::string, QLabel*> m_fieldErrors;
     QLabel* m_status;
     QPushButton* m_solveButton = nullptr;
     LatexWidget* m_answer;
     QWidget* m_stepsFoldout = nullptr;
     QToolButton* m_stepsToggle = nullptr;
     QPlainTextEdit* m_steps = nullptr;
-    QWidget* m_graphHost = nullptr;
-    SolverGraphCanvas* m_graph = nullptr;
-    QComboBox* m_graphMode = nullptr;
-    QString m_graphUnknownId;
-    double m_graphValue = 0.0;
-    bool m_graphActive = false;
+    QLabel* m_graphHint = nullptr;
+    LineChart* m_graph = nullptr;
+    QTimer* m_graphUpdateTimer = nullptr;
 };
 
 } // namespace phy104

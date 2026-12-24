@@ -3,6 +3,7 @@
 #include "ThemeManager.h"
 
 #include <QFontMetricsF>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QSizePolicy>
@@ -91,6 +92,43 @@ GridCanvas::GridCanvas(QWidget* parent) : QWidget(parent) {
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
 }
 
+bool GridCanvas::event(QEvent* event) {
+    if (!m_itemMoveFeedbackEnabled) return QWidget::event(event);
+
+    const QEvent::Type type = event->type();
+    const bool mouseEvent = type == QEvent::MouseButtonPress || type == QEvent::MouseMove ||
+                            type == QEvent::MouseButtonRelease;
+    if (!mouseEvent && type != QEvent::UngrabMouse) return QWidget::event(event);
+
+    const auto* mouse = mouseEvent ? static_cast<QMouseEvent*>(event) : nullptr;
+    const bool completedItemDrag = mouse && type == QEvent::MouseButtonRelease &&
+        mouse->button() == Qt::LeftButton && m_trackingItemDrag &&
+        (m_itemDragMoved || (mouse->position() - m_itemDragStart).manhattanLength() >= 4.0);
+
+    // Let the derived canvas accept/reject the event first. Only its real drag handles report a
+    // press as accepted, so dragging empty canvas space does not make a sound.
+    const bool handled = QWidget::event(event);
+
+    if (type == QEvent::MouseButtonPress && mouse && mouse->button() == Qt::LeftButton && event->isAccepted()) {
+        m_trackingItemDrag = true;
+        m_itemDragMoved = false;
+        m_itemDragStart = mouse->position();
+    } else if (type == QEvent::MouseMove && mouse && m_trackingItemDrag &&
+               (mouse->position() - m_itemDragStart).manhattanLength() >= 4.0) {
+        m_itemDragMoved = true;
+    } else if (type == QEvent::MouseButtonRelease && mouse && mouse->button() == Qt::LeftButton) {
+        // Some canvases release the mouse from their release handler, which delivers a nested
+        // UngrabMouse before this event returns. Snapshot the completed drag before dispatch.
+        m_trackingItemDrag = false;
+        m_itemDragMoved = false;
+        if (completedItemDrag && event->isAccepted()) emit interactiveItemMoved();
+    } else if (type == QEvent::UngrabMouse) {
+        m_trackingItemDrag = false;
+        m_itemDragMoved = false;
+    }
+    return handled;
+}
+
 void GridCanvas::paintEvent(QPaintEvent*) {
     const Theme& t = ThemeManager::instance().theme();
     QPainter p(this);
@@ -134,7 +172,9 @@ void GridCanvas::paintEvent(QPaintEvent*) {
 
 // ---------------------------------------------------------------------------------- LineChart
 LineChart::LineChart(QWidget* parent) : QWidget(parent) {
-    setMinimumHeight(96);
+    // Let page layouts allocate remaining space to the plot; the minimum is only a compact fallback.
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setMinimumHeight(132);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
 }
 
@@ -145,9 +185,12 @@ void LineChart::setAxes(double xMin, double xMax, int xTicks, int xDecimals, con
     update();
 }
 
-void LineChart::setLegend(const QStringList& items, const QString& caption) {
+void LineChart::setLegend(const QStringList& items, const QString& caption,
+                          const QList<QColor>& itemColors, bool lineSwatches) {
     m_legend = items;
     m_caption = caption;
+    m_legendColors = itemColors;
+    m_legendLineSwatches = lineSwatches;
     update();
 }
 
@@ -160,6 +203,99 @@ void LineChart::setMarkerX(double x, bool enabled) {
 void LineChart::setAnnotations(const QList<ChartVLine>& v, const QList<ChartHLine>& hl, const QList<ChartRegion>& r, const QList<ChartPoint>& p) {
     m_vlines = v; m_hlines = hl; m_regions = r; m_points = p;
     update();
+}
+
+QRectF LineChart::plotRect() const {
+    QFont mono(ThemeManager::monoFont());
+    mono.setPixelSize(ThemeManager::scaled(9));
+    const QFontMetricsF fm(mono);
+    const double plotWidth = std::max(1.0, double(width() - 64));
+    const double legendWidth = std::max(1.0, double(width()) - 56.0);
+    int legendLineCount = 0;
+    auto countLines = [&](const QString& source) {
+        if (source.isEmpty()) return;
+        legendLineCount += wrapText(fm, displayText(source), std::max(1, static_cast<int>(std::floor(legendWidth - 24.0)))).size();
+    };
+    for (const QString& item : m_legend) countLines(item);
+    if (!m_caption.isEmpty())
+        legendLineCount += wrapText(fm, displayText(m_caption), std::max(1, static_cast<int>(std::floor(legendWidth)))).size();
+    const QStringList yLabelLines = wrapText(fm, displayText(m_yLabel), std::max(1, width() - 16));
+    const QStringList xLabelLines = wrapText(fm, displayText(m_xLabel), static_cast<int>(std::floor(plotWidth)));
+    const int lineHeight = std::max(12, static_cast<int>(std::ceil(fm.height())) + 2);
+    const int xLineCount = std::max(1, static_cast<int>(xLabelLines.size()));
+    const int lowerReserve = legendLineCount > 0
+        ? 54 + (xLineCount + legendLineCount - 2) * lineHeight
+        : 42 + (xLineCount - 1) * lineHeight;
+    const int plotTop = 12 + std::max(1, static_cast<int>(yLabelLines.size())) * lineHeight;
+    return QRectF(46, plotTop,
+                  std::max(1.0, static_cast<double>(width() - 64)),
+                  std::max(1.0, static_cast<double>(height() - plotTop - lowerReserve)));
+}
+
+bool LineChart::sampleAt(double x, double* y) const {
+    if (!y || !std::isfinite(x) || m_xMax <= m_xMin) return false;
+    for (const ChartSeries& series : m_series) {
+        if (!series.line || series.points.size() < 2) continue;
+        for (qsizetype i = 1; i < series.points.size(); ++i) {
+            const QPointF& a = series.points[i - 1];
+            const QPointF& b = series.points[i];
+            if (!std::isfinite(a.x()) || !std::isfinite(a.y()) || !std::isfinite(b.x()) || !std::isfinite(b.y())) continue;
+            const double low = std::min(a.x(), b.x()), high = std::max(a.x(), b.x());
+            if (x < low || x > high || a.x() == b.x()) continue;
+            const double fraction = (x - a.x()) / (b.x() - a.x());
+            const double sample = a.y() + fraction * (b.y() - a.y());
+            if (!std::isfinite(sample)) return false;
+            *y = sample;
+            return true;
+        }
+    }
+    return false;
+}
+
+void LineChart::mouseMoveEvent(QMouseEvent* event) {
+    if (m_readoutEnabled && plotRect().contains(event->position()) && m_xMax > m_xMin) {
+        const QRectF plot = plotRect();
+        const double x = m_xMin + (event->position().x() - plot.left()) / plot.width() * (m_xMax - m_xMin);
+        double y = 0.0;
+        m_hoverValid = sampleAt(x, &y);
+        if (m_hoverValid) {
+            m_hoverX = x;
+            m_hoverY = y;
+            emit readoutChanged(x, y, true);
+        } else {
+            emit readoutChanged(0.0, 0.0, false);
+        }
+        update();
+        event->accept();
+        return;
+    }
+    if (m_hoverValid) {
+        m_hoverValid = false;
+        emit readoutChanged(0.0, 0.0, false);
+        update();
+    }
+    QWidget::mouseMoveEvent(event);
+}
+
+void LineChart::mousePressEvent(QMouseEvent* event) {
+    const QRectF plot = plotRect();
+    if (m_readoutEnabled && event->button() == Qt::LeftButton && plot.contains(event->position()) && m_xMax > m_xMin) {
+        const double x = m_xMin + (event->position().x() - plot.left()) / plot.width() * (m_xMax - m_xMin);
+        double y = 0.0;
+        if (sampleAt(x, &y)) emit pointClicked(x, y);
+        event->accept();
+        return;
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void LineChart::leaveEvent(QEvent* event) {
+    if (m_hoverValid) {
+        m_hoverValid = false;
+        emit readoutChanged(0.0, 0.0, false);
+        update();
+    }
+    QWidget::leaveEvent(event);
 }
 
 void LineChart::paintEvent(QPaintEvent*) {
@@ -177,28 +313,27 @@ void LineChart::paintEvent(QPaintEvent*) {
     const double plotWidth = std::max(1.0, double(width() - 64));
     const double legendLeft = 46.0;
     const double legendWidth = std::max(1.0, double(width()) - legendLeft - 10.0);
-    struct LegendDrawItem { QStringList lines; bool marker = false; QColor color; };
+    struct LegendDrawItem {
+        QStringList lines;
+        QColor color;
+        bool swatch = false;
+        bool lineSwatch = false;
+    };
     QList<LegendDrawItem> legendItems;
     int legendLineCount = 0;
-    auto addLegendItem = [&](const QString& source, bool marker, const QColor& color = QColor()) {
+    auto addLegendItem = [&](const QString& source, bool swatch, const QColor& color, bool lineSwatch) {
         if (source.isEmpty()) return;
-        const int textWidth = std::max(1, static_cast<int>(std::floor(legendWidth - (marker ? 24.0 : 0.0))));
+        const int textWidth = std::max(1, static_cast<int>(std::floor(legendWidth - (swatch ? 24.0 : 0.0))));
         QStringList lines = wrapText(fm, displayText(source), textWidth);
         if (lines.isEmpty()) return;
         legendLineCount += static_cast<int>(lines.size());
-        legendItems.push_back({lines, marker, color});
+        legendItems.push_back({lines, color, swatch, lineSwatch});
     };
-    int seriesIdx = 0;
-    for (const QString& item : m_legend) {
-        QColor swatch = t.sage;
-        if (seriesIdx < m_series.size()) {
-            const ChartSeries& s = m_series[seriesIdx];
-            swatch = s.color.isValid() ? s.color : (s.line ? t.amber : t.sage);
-        }
-        addLegendItem(item, true, swatch);
-        ++seriesIdx;
+    for (int i = 0; i < m_legend.size(); ++i) {
+        const QColor color = i < m_legendColors.size() ? m_legendColors.at(i) : QColor();
+        addLegendItem(m_legend.at(i), true, color, m_legendLineSwatches);
     }
-    addLegendItem(m_caption, false);
+    addLegendItem(m_caption, false, QColor(), false);
 
     const QStringList yLabelLines = wrapText(fm, displayText(m_yLabel), std::max(1, width() - 16));
     const QStringList xLabelLines = wrapText(fm, displayText(m_xLabel), static_cast<int>(std::floor(plotWidth)));
@@ -348,6 +483,17 @@ void LineChart::paintEvent(QPaintEvent*) {
     }
     p.restore();
 
+    if (m_readoutEnabled && m_hoverValid) {
+        p.save();
+        p.setClipRect(plot.adjusted(-2, -2, 2, 2));
+        p.setPen(QPen(t.text, 1, Qt::DashLine));
+        p.drawLine(QPointF(X(m_hoverX), plot.top()), QPointF(X(m_hoverX), plot.bottom()));
+        p.drawLine(QPointF(plot.left(), Y(m_hoverY)), QPointF(plot.right(), Y(m_hoverY)));
+        p.setBrush(t.text);
+        p.drawEllipse(QPointF(X(m_hoverX), Y(m_hoverY)), 3.2, 3.2);
+        p.restore();
+    }
+
     for (const ChartVLine& v : m_vlines) {                                 // labels are drawn outside the clip
         if (v.label.isEmpty()) continue;
         p.setPen(v.color.isValid() ? v.color : t.text);
@@ -385,9 +531,25 @@ void LineChart::paintEvent(QPaintEvent*) {
         p.drawEllipse(QPointF(X(pt.x), Y(pt.y)), 4, 4);
         if (!pt.label.isEmpty()) {
             p.setPen(t.text);
-            const QString label = displayText(pt.label);
-            const double lw = fm.horizontalAdvance(label);
-            drawIsolatedText(p, QPointF(std::min(plot.right() - lw - 4, X(pt.x) + 10), Y(pt.y) - 8), label);
+            QString label = displayText(pt.label);
+            const double availableWidth = std::max(0.0, plot.width() - 12.0);
+            if (fm.horizontalAdvance(label) > availableWidth && availableWidth > 0.0) {
+                int characters = label.size();
+                while (characters > 0 &&
+                       fm.horizontalAdvance(label.left(characters) + QStringLiteral("…")) > availableWidth)
+                    --characters;
+                label = label.left(characters) + QStringLiteral("…");
+            }
+            const double labelWidth = fm.horizontalAdvance(label);
+            if (labelWidth <= availableWidth) {
+                const double minimumX = plot.left() + 4.0;
+                const double maximumX = std::max(minimumX, plot.right() - labelWidth - 4.0);
+                const double rightCandidate = X(pt.x) + 10.0;
+                const double preferredX = rightCandidate + labelWidth <= plot.right() - 4.0
+                    ? rightCandidate : X(pt.x) - labelWidth - 10.0;
+                const double labelX = std::clamp(preferredX, minimumX, maximumX);
+                drawIsolatedText(p, QPointF(labelX, Y(pt.y) - 8), label);
+            }
         }
     }
 
@@ -395,13 +557,23 @@ void LineChart::paintEvent(QPaintEvent*) {
     double legendY = plot.bottom() + 30 + (xLineCount - 1) * lineHeight + 24;
     for (const LegendDrawItem& item : legendItems) {
         for (int line = 0; line < item.lines.size(); ++line) {
-            if (item.marker && line == 0) {
-                p.setPen(Qt::NoPen);
-                p.setBrush(item.color.isValid() ? item.color : t.sage);
-                p.drawEllipse(QPointF(legendLeft + 3.0, legendY - 3.0), 3.0, 3.0);
+            if (item.swatch && line == 0) {
+                if (item.lineSwatch) {
+                    const QColor color = item.color.isValid() ? item.color : t.sage;
+                    p.setBrush(Qt::NoBrush);
+                    p.setPen(QPen(color, 1.8, Qt::SolidLine, Qt::RoundCap));
+                    p.drawLine(QPointF(legendLeft + 1.0, legendY - 3.0),
+                               QPointF(legendLeft + 13.0, legendY - 3.0));
+                } else {
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(t.sage);
+                    p.drawEllipse(QPointF(legendLeft + 3.0, legendY - 3.0), 3.0, 3.0);
+                }
             }
             p.setPen(t.muted);
-            const double indent = item.marker ? (line == 0 ? 12.0 : 24.0) : 0.0;
+            const double indent = item.swatch
+                ? (line == 0 ? (item.lineSwatch ? 18.0 : 12.0) : 24.0)
+                : 0.0;
             drawIsolatedText(p, QPointF(legendLeft + indent, legendY), item.lines[line]);
             legendY += lineHeight;
         }

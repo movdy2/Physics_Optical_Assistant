@@ -18,14 +18,16 @@ struct Variable {
     std::string defaultValue;  // pre-filled text, e.g. the value of c (filled from constants)
 };
 
-/// A formula. Only the equation TEXT is stored; the solver works with that text,
-/// so no hand-written rearrangements are needed. `variables` is filled by FormulaEngine.
+/// A formula. The solver evaluates the single source equation directly, so no hand-written
+/// rearrangements are needed. Descriptive metadata comes from the bundled content catalog;
+/// `variables` is joined by FormulaEngine from identifiers in `equation`.
 struct Formula {
     std::string id;
     std::string name;
     std::string equation;      // "na*sin(thetaa)=nb*sin(thetab)"
     std::string latex;
-    std::string chapter;       // chapter id, see Chapter / the content database
+    std::string chapter;       // chapter/category id, see Chapter / the content database
+    std::string description;   // concise explanation shown with the selected formula
     std::string noSolutionHint;// shown when no solution exists (e.g. total internal reflection)
     std::map<std::string, std::string> unitOverrides;  // e.g. {"phi","deg"} for Malus' law
     std::vector<Variable> variables;

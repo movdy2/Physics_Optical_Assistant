@@ -15,16 +15,17 @@
 namespace phy104 {
 
 /// Opens data/content.sqlite3 read-only and validates it before any repository reads a row:
-/// SQLite quick_check, the "PHYC" application id, schema version 2 and the presence of every
+/// SQLite quick_check, the "PHYC" application id, schema version 3 and the presence of every
 /// table the repositories need. A missing, unreadable or foreign file fails closed with a
 /// readable error instead of starting with empty content. The connection is forced
 /// query-only, so the content is never written through this path. The database must outlive
 /// the repositories constructed on it.
 ///
-/// Schema version 2 is version 1 (the course content) plus the bundled assets the UI used to
-/// load from Qt resources: the selectable themes (`themes` + `theme_colors`), the one Arabic
-/// catalog (`translations`, with the source file each entry came from in `owner`) and the
-/// release metadata (`meta`, which CMake reads at configure time; see docs/CONTENT.md).
+/// Schema version 3 adds concise formula descriptions to schema version 2. Schema version 2 is
+/// version 1 (the course content) plus bundled assets the UI used to load from Qt resources: the
+/// selectable themes (`themes` + `theme_colors`), the Arabic catalog (`translations`, with the
+/// source file each entry came from in `owner`) and release metadata (`meta`, which CMake reads at
+/// configure time; see docs/CONTENT.md).
 class SqliteContentDatabase {
 public:
     explicit SqliteContentDatabase(QString path);

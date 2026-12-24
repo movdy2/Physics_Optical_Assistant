@@ -23,12 +23,12 @@ struct Theme {
     // text
     QColor text, muted, dim;
     /// `muted` adjusted until it is readable as small text on `canvas`, which is where charts and
-    /// diagrams draw their labels. Equal to `muted` wherever it already passes; the source palette
-    /// is not modified.
+    /// diagrams draw their labels. Equal to `muted` for fifteen of the sixteen database palettes;
+    /// Solarized light is 0.11 short of 4.5:1 and needs a 5 % deepening. The source palette is not modified.
     QColor canvasText;
-    /// The same adjustment for chart tick labels, which use `dim`. Some database palettes put `dim`
-    /// under 4.5:1 against their canvas (Tokyo Night both ways, Catppuccin Latte), which made axis
-    /// numbers hard to read. Equal to `dim` where it already passes.
+    /// The same adjustment for chart tick labels, which use `dim`. Five database palettes put `dim`
+    /// under 4.5:1 against their canvas (Solarized both ways, Tokyo Night both ways, Catppuccin Latte),
+    /// which made axis numbers hard to read. Equal to `dim` where it already passes.
     QColor canvasTick;
 
     // accent (primary action, titles, active navigation)
@@ -40,10 +40,10 @@ struct Theme {
     QColor lime;        // valid / success
     QColor error, errorBg;
     /// `error` adjusted until it is readable as *small text* on every surface the stylesheet paints it on:
-    /// field errors and Markdown warning headings can land on inputs, cards or the page, and `QLabel#statusError`
-    /// sits on the 8 % `errorBg` tint over a card. Palettes whose stored `error` already clears 4.5:1 on the
-    /// tint, card, page and input keep it; the others are adjusted toward white or black only where needed.
-    /// No source palette is modified.
+    /// field errors and Markdown warning headings can land on inputs, cards or the page; the status
+    /// strip composites `errorBg` over its title-bar/surface backdrop. Five database palettes already
+    /// clear 4.5:1 on every error surface (Catppuccin Mocha, Gruvbox light, Neon Cyber magenta, Nord
+    /// light, Tokyo Night dark); the others are adjusted only where needed. No source palette is modified.
     QColor errorText;
 
     // older names still used by the SVG diagrams, LaTeX, Plots and OpticsCanvases
@@ -57,22 +57,25 @@ struct Theme {
     QColor pageDim;
 
     /// Accent colours that the interface paints as *small text*: values on cards, hover labels,
-    /// Equation Lab status, and Markdown syntax. Each is lifted (or deepened) until it clears 4.5:1
-    /// on the page, a card, and input surfaces where the syntax is rendered. Without this,
-    /// Catppuccin Latte's amber reached 2.49:1 on a card. Equal to the stored colour wherever it
-    /// already passes; the stored palette is never modified.
+    /// Equation Lab status, Markdown syntax, and highlighted panel metadata on the title bar. Each is
+    /// lifted (or deepened) until it clears 4.5:1 on the page, a card, input and title-bar surfaces.
+    /// Without this, Catppuccin Latte's amber reached 2.49:1 on a card and Solarized light's 2.98:1.
+    /// Equal to the stored colour wherever it already passes; the stored palette is never modified.
     QColor amberText, amberTextHover, limeText;
     /// The same treatment for the two inks the formula list paints as text (`yellow`, `aqua`).
     QColor yellowText, aquaText;
     /// `muted` lifted until it clears 4.5:1 on every surface the stylesheet paints it on: the page,
-    /// a card, the sidebar, raised controls and Markdown inputs.
+    /// title bar, card, sidebar, raised controls and Markdown inputs. Solarized light's sidebar was 3.64:1.
     QColor mutedText;
-    /// `accentPrimary` as *text* — the palette link colour, active-navigation ink and section headings.
-    /// It is adjusted against page/card/control surfaces and translucent accent tints; stored palette
-    /// colours remain unchanged. Button/selection foregrounds are derived separately below.
+    /// `accentPrimary` as *text* — palette links, selected rows, panel titles and active states.
+    /// It is adjusted against the page, title bar, cards, controls, and accent tints composited over
+    /// those surfaces; stored palette colours remain unchanged.
     QColor primaryText;
-    /// Foreground inks on primary button/selection fills and their hover and pressed variants.
-    /// Kept separate because some palettes need dark ink on a bright accent.
+    /// Accent fills and strokes, each derived only when needed to clear 3:1 on plain and tinted
+    /// surfaces. The QSS and custom-painted controls use these instead of the raw palette state inks.
+    QColor accentPrimaryMark, accentPrimaryHoverMark, accentPrimaryPressedMark;
+    /// Foreground inks on the corresponding safe primary, hover and pressed fills. Some palettes need
+    /// dark ink on a bright accent, so each foreground is derived against its actual fill.
     QColor primaryOnAccent, primaryOnAccentHover, primaryOnAccentPressed;
     /// The status dots and bullets, painted as glyphs, so they take the 4.5:1 text floor. Nord dark's
     /// red reached 2.46:1 against a card.
@@ -106,8 +109,8 @@ struct Theme {
     static Theme nourElAinLight();
     static Theme nourElAinDarkOcean();
 
-    /// The palette with this id, adjusted for contrast exactly as the UI receives it;
-    /// an unknown id falls back to Gruvbox dark.
+    /// The palette with this id, adjusted for contrast exactly as the UI receives it. Includes the
+    /// code-defined Nou Elan variants and legacy Nord palettes; an unknown id falls back to Gruvbox dark.
     static Theme forId(const QString& id);
 };
 
@@ -139,9 +142,10 @@ enum class UiSpace : int {
 class ThemeManager : public QObject {
     Q_OBJECT
 public:
-    /// Palette metadata from the SQLite catalog, plus the hidden Nour El Ain pair after it is revealed.
+    /// Palette metadata for Appearance: hides legacy Nord choices, then adds code-defined Nou Elan
+    /// variants after the Equation Lab unlock. Nord palette data remains loadable for saved settings.
     static QList<ThemeDefinition> availableThemes();
-    /// Validate the database catalog.
+    /// Validate the full database catalog (including legacy Nord colors) and hidden Nou Elan palettes.
     static bool validateThemeData(QString* error = nullptr);
     /// True after an Equation Lab easter-egg alias has been entered; the unlock persists in preferences.
     static bool isNourElAinUnlocked();
@@ -149,6 +153,12 @@ public:
     /// the transition from locked to unlocked, when the Appearance menu needs to add the new actions.
     bool revealNourElAin();
     static ThemeManager& instance();
+
+    /// True after a Nou Elan Equation Lab alias has been entered; the unlock persists in preferences.
+    static bool isNourElAinUnlocked();
+    /// Reveal the two Nou Elan variants without changing the active palette. Returns true only on
+    /// the transition from locked to unlocked, when the Appearance menu needs to add the new actions.
+    bool revealNourElAin();
 
     static void loadFonts();                       // call once, before creating widgets
     static QString uiFont() { return "Inter"; }
@@ -175,10 +185,6 @@ public:
     /// Current effective UI scale; Auto delegates native display scaling to Qt.
     static qreal uiScaleFactor();
     static int scaled(int logicalPixels);
-    /// Whether interface motion (page/theme/start-up transitions and moving experiment
-    /// diagrams) is on. The screenshot helper sets PHY104_NO_ANIMATIONS=1 so captures are a
-    /// pure function of the page; unset (or "0"/"false") keeps the animations.
-    static bool animationsEnabled();
     /// Scaled value from the shared PHY104 spacing rhythm.
     static int space(UiSpace value) { return scaled(static_cast<int>(value)); }
 

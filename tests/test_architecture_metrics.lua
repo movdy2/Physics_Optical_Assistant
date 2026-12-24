@@ -121,7 +121,7 @@ if measured_ok then
               directory .. " has tracked sources and a positive line count")
     end
     check(#report.families == 2, "both experiment-page families are reported")
-    local expected_pages = { 5, 6 }
+    local expected_pages = { 5, 7 }
     for index, family in ipairs(report.families) do
         local sum = 0
         for _, page in ipairs(family.pages) do
