@@ -680,7 +680,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_settingsButton->setMenu(settingsMenu);
     const auto refreshSettingsMenu = [this, languageMenu, englishAction, arabicAction, scaleMenu, scaleActions,
                                       scaleOptions, themeMenu, soundVolumeMenu, soundVolumeSlider, soundMuteAction,
-                                      shortcutsAction, backupAction] {
+                                      guideAction, shortcutsAction, backupAction] {
         const bool arabic = LanguageManager::instance().isArabic();
         languageMenu->setTitle(LanguageManager::instance().text("Interface language"));
         englishAction->setText(LanguageManager::instance().text("English"));
