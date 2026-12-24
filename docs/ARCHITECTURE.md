@@ -1,12 +1,8 @@
 # Architecture
 
-What the application is made of, where the seams are, and which of those seams the build
-actually enforces. Written for item 7 of `PROJECT_TODO.md`; it maps the code as it exists,
-not as it should be.
+This document maps the application as it exists, describes its architectural seams, and distinguishes build-enforced boundaries from conventions.
 
-The layer counts below were re-measured from tracked C++ sources in this checkout, using
-working-tree contents (including local edits); the page-family constructor counts were also
-recomputed from the current page implementations. These are source-map snapshots, not full-application or release verification. The current GUI-disabled core build passed, and all four locally configured CTest checks passed. Qt 6 development components are unavailable here, so data/UI/interaction targets remain unbuilt locally. The last Qt run, workflow run 50865799112 on `d131e4a`, failed UI/interaction checks and screenshot comparison; it predates the current worktree and does not validate it. Run Qt CI on the exact updated PR revision. Re-run the commands in [Appendix: measuring the claims](#appendix-measuring-the-claims) before relying on a number — they drift.
+The source and page-constructor counts below were re-measured from tracked files using their current working-tree contents. They are structural snapshots, not full-application or release verification. In this audit worktree based on merge revision `792edba`, standalone `g++` core and physics tests, the layering test, the site contract, and `git diff --check` passed. Release metadata was aligned to `6.0.0`; SQLite `quick_check` and a static check of the CMake-enforced Nix/Arch/release-note versions pass. CMake and Qt development components are unavailable here, so configure, CTest, and GUI/data/interaction targets were not built locally. The recorded GitHub Actions run [51636155134](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/51636155134) failed during configuration, before those tests ran. Re-run the commands in [Appendix: measuring the claims](#appendix-measuring-the-claims) before relying on a count — they drift.
 
 ## Project map and repository tree
 
@@ -14,7 +10,7 @@ The diagram gives the runtime/build picture first: the desktop entry point start
 
 ![System architecture and repository map for PHY104 Optical Assistant](architecture-project-map.svg)
 
-### Repository tree
+### Repository layout (selected)
 
 ```text
 Physics_Optical_Assistant/
@@ -23,14 +19,22 @@ Physics_Optical_Assistant/
 ├── data/
 │   └── content.sqlite3       bundled, validated course content (read-only at runtime)
 ├── docs/
+│   ├── _layouts/             Jekyll template for guide pages
 │   ├── ar/                   Arabic student experiment guides
 │   ├── en/                   English student experiment guides
 │   ├── developer-guide/      source, algorithms, validation and tests
 │   ├── physics-guide/        theory companion, one article per experiment
-│   ├── site/                 static documentation-site styles and scripts
-│   ├── releases/             release notes
+│   ├── releases/             version-specific release notes
+│   ├── screenshots/          representative project images
+│   ├── site/                 published-site styles and scripts
+│   ├── _config.yml, index.html  GitHub Pages configuration and home page
+│   ├── ARABIC_GLOSSARY.md    shared Arabic terminology
+│   ├── architecture-project-map.svg
 │   ├── Contributing.md       contributor and review expectations
-│   └── ARCHITECTURE.md       project map and architecture findings
+│   ├── PUBLISHING.md         Pages deployment and preview instructions
+│   ├── PROJECT_TODO.md       open project work
+│   ├── UI_AUDIT.md           visual/accessibility audit notes
+│   └── ARCHITECTURE.md       code map and architecture findings
 ├── packaging/                Arch, Debian, Flatpak, Nix, Linux and Windows recipes
 ├── src/
 │   ├── core/                 Qt-free physics, solvers, reports and value models
@@ -39,14 +43,17 @@ Physics_Optical_Assistant/
 │   ├── App.cpp / App.h       composition root; wires services and pages
 │   ├── main.cpp              Qt application entry point
 │   └── CMakeLists.txt        library and executable targets
-├── tests/                    core, physics, data, UI, interaction and guard tests
+├── tests/
+│   ├── screenshots/baseline/ runner-generated visual regression images
+│   └── core, data, UI, interaction and repository-guard checks
 ├── tools/                    documentation, database and architecture utilities
+├── .gitignore                generated files and local data exclusions
 ├── CMakeLists.txt            top-level project configuration
 ├── LICENSE                   project license
-└── README.md                 project overview and build instructions
+└── README.md                 overview, downloads and build instructions
 ```
 
-`user_data.sqlite3` is **not** part of this tree: the application creates it in the operating-system user-data location. The diagram and tree describe different concerns: the diagram shows how the app runs and depends on libraries; the tree shows where contributors find each implementation and its tests.
+This is a selected overview, not a complete `find` dump; detailed student and theory articles are grouped under their language/topic directories. `user_data.sqlite3` is **not** part of this tree: the application creates it in the operating-system user-data location. The diagram shows runtime/build dependencies; the layout shows where contributors find code, tests and documentation.
 
 ## 1. Product shape
 
@@ -104,22 +111,22 @@ release-current screen inventory. Screenshot refresh and visual review remain op
 
 ```
                     ┌─────────────────────────────────────────────┐
-                    │  src/ui          19,813 lines   72 sources │
-                    │                                  + 36 .ui   │
+                    │  src/ui          26,101 lines   73 sources │
+                    │                                  + 35 .ui   │
                     │  widgets, canvases, charts, pages, App.cpp  │
                     │  Qt6 Widgets · Svg · PrintSupport           │
                     │  Qt6::Multimedia (SoundManager)             │
                     └───────────────┬─────────────────────────────┘
                                     │ includes interface headers only
                     ┌───────────────▼─────────────────────────────┐
-                    │  src/data         2,277 lines   13 sources  │
+                    │  src/data          2,279 lines   13 sources │
                     │  SQLite stores behind interfaces:           │
                     │  IPreferences · IThemeCatalog · IUserDataBackup
                     │  Qt6::Core · Qt6::Sql                       │
                     └───────────────┬─────────────────────────────┘
                                     │ content rows only
                     ┌───────────────▼─────────────────────────────┐
-                    │  src/core         8,587 lines   47 sources  │
+                    │  src/core        10,643 lines   51 sources │
                     │  physics models, reports, formatting        │
                     │  zero Qt · zero I/O · zero threads          │
                     └─────────────────────────────────────────────┘
@@ -160,7 +167,7 @@ rather than a broken reference, and that exemption is judged on the prose alone 
 itself is removed before the history words are looked for, so a file named `Gone.cpp` cannot
 excuse its own absence. An ordered enumeration is checked one symbol per line in reading order:
 for example, the guard checks `GratingInput`, `SingleSlitInput` and `PolarizationInput`
-(`src/core/WaveExperiments.h:126, 135, 156`) against their three respective declarations. Commas,
+(`src/core/WaveExperiments.h:125, 133, 157`) against their three respective declarations. Commas,
 `and`, `or` and `&` join a group; several symbols may share one cited line, while one symbol may
 cite extra context lines whose ranges are checked without inventing extra symbol claims. Any
 other symbol/line count mismatch or malformed list is an error, not a partial check. Qualified
@@ -187,18 +194,18 @@ Ordered by cost of leaving them alone. Each has a matching section in
 
 ### A. Database isolation is convention, not enforcement
 
-The TODO entry for item 7 states that `phy104_ui` "no longer links `Qt6::Sql` directly —
-it inherits it from `phy104_data`, so a stray `#include <QSqlQuery>` in the UI would fail
-to link rather than quietly work."
+A tempting but incorrect boundary assumption is that `phy104_ui` cannot use SQL because it
+does not link `Qt6::Sql` directly; it inherits that dependency through `phy104_data`, so a
+stray `#include <QSqlQuery>` in the UI would compile and link.
 
-**That last clause is not correct.** Because `phy104_data` links `Qt6::Sql` as `PUBLIC`,
+**This boundary is not enforced.** Because `phy104_data` links `Qt6::Sql` as `PUBLIC`,
 the include path and the linker line both reach `phy104_ui`. A UI file that included
 `<QSqlQuery>` would compile *and* link. Two public `data/` headers make it worse by
 exposing the database handle directly:
 
 ```
 src/data/SqliteContent.h:12     #include <QSqlDatabase>
-src/data/SqliteContent.h:39     QSqlDatabase handle() const { return m_database; }
+src/data/SqliteContent.h:40     QSqlDatabase handle() const { return m_database; }
 src/data/SqliteUserStore.h:6    #include <QSqlDatabase>
 ```
 
@@ -212,21 +219,26 @@ What *is* true: no file under `src/ui/` names a SQL type or executes a statement
 strings in the UI are file names shown to the user (a backup name, a save-dialog filter),
 not database access.
 
-### B. Two parallel experiment-page families
+### B. Two experiment-page construction styles
 
-There are two base classes that do the same job:
+The pages share an inheritance chain, not two unrelated roots: `ExperimentPage` forwards to
+`ExperimentBase`, and `ModelPage` derives from `ExperimentPage`. Family A instantiates
+`ExperimentPage` directly and assembles its page-specific columns; family B derives from
+`ModelPage`, which supplies a model-oriented column builder and field helpers.
 
-| | `ExperimentPage` (family A) | `ModelPage` (family B) |
+| | Direct `ExperimentPage` pages (family A) | `ModelPage` pages (family B) |
 |---|---|---|
-| Pages | Refraction, Lenses, Prisms, Wave, Thick Lens (`ThickLensPage.cpp`) | Newton, Michelson, Thin-Film, Grating, Single-Slit, Malus, Brewster |
-| Column layout | each page repeats the setup | `build()` does it once |
-| Controls placement | each page repeats it | `addField()`/`addCombo()` do it |
-| Sticky action footer | one page (Wave) hand-rolls it | `build()` always provides it |
-| σ fields | per page, hand-placed | `makeField()` + shared foldout |
+| Pages | Refraction, Lenses, Prisms, Wave, Thick Lens (`ThickLensPage.cpp`) | Newton, Michelson, Thin-Film, Grating, Single-Slit, Polarization (Malus), Brewster |
+| Column layout | page constructors assemble the page-specific columns | `build()` supplies the common three-column arrangement |
+| Field placement | page-specific fields use the shared controls shell | `addField()`/`addCombo()` place controls in the same shared shell |
+| Action footer | constructors pass the shared footer to `buildButtons()` | `build()` wires the shared footer to `buildButtons()` |
+| σ fields | page-specific fields; shared foldout helper | `makeField()` plus the shared foldout helper |
 
-Both derive from `ExperimentBase`, which is where the genuinely shared logic lives
-(`bind`, `readFields`, `captureValid`, `applyIssues`, `showRegisters`, `buildButtons`,
-`saveState`/`restoreState`). `ModelPage` is what `ExperimentPage` should have been.
+`ExperimentBase` owns the genuinely common behavior (`bind`, `readFields`, `captureValid`,
+`applyIssues`, `showRegisters`, `buildButtons`, and `saveState`/`restoreState`). The layout
+approach differs, but all 12 pages use `createExperimentControls()` and the shared scroll-area /
+action-footer form. `ModelPage` additionally centralizes the model-page column, diagram, chart,
+and results setup; it does not replace the compatibility layer `ExperimentPage`.
 
 Measured by constructor length — each page's own constructor from its opening brace to the
 matching close, counting non-blank, non-comment lines. `ThickLensPage` is the fifth family-A
@@ -235,16 +247,15 @@ page but lives in its own source file; all seven family-B constructors are in
 
 | | Pages | Total | Per page |
 |---|---|---|---|
-| Family A (`ExperimentPages.cpp` + `ThickLensPage.cpp`) | 5 | 905 | **181.0** |
-| Family B (`ModelExperimentPages.cpp`) | 7 | 725 | **103.6** |
+| Family A (`ExperimentPages.cpp` + `ThickLensPage.cpp`) | 5 | 995 | **199.0** |
+| Family B (`ModelExperimentPages.cpp`) | 7 | 738 | **105.4** |
 
 These are constructor-body source lines: blank and comment-only lines are excluded, and each
 count runs from the opening brace through its matching close. On this measure, a family-B page
-averages **0.57×** the family-A constructor length. The measurement excludes the shared base classes and
-is not a measure of total page complexity. `presetButton()` and `helpButton()` have been factored
-out of both families; the two families still integrate shared behaviors separately, including
-the uncertainty foldout, while only family B gets `build()`'s sticky footer for free (Wave
-hand-rolls its own).
+averages **0.53×** the family-A constructor length. The measurement excludes the shared base classes and
+is not a measure of total page complexity. `presetButton()`, `helpButton()`, and the uncertainty
+foldout are shared helpers; the page constructors still own their distinct physics controls,
+callbacks, and interactions.
 
 ### C. Duplicated page boilerplate — what happened to it
 
@@ -253,14 +264,13 @@ the problem is still instructive.
 
 | Pattern | Was | Now |
 |---|---|---|
-| Help `?` button (`setText`/`setMinimumSize`/`setToolTip`/`setCursor`/`connect`) | 12 copies × 5 lines, byte-identical except the title | **one** `helpButton()` in `Components.cpp`; the only remaining literal `setMinimumSize(24, 24)` is inside it |
+| Help `?` button chrome | repeated styling in page constructors | **one** `helpButton()` in `Components.cpp`, used at 13 call sites across the 12 pages; the only remaining literal `setMinimumSize(24, 24)` is inside it |
 | Preset button chrome (`setObjectName`/tooltip/cursor/minimum size/size policy) | folded into each of 11 `makePreset` lambdas | **one** `presetButton()`, called 12 times (4 in `ExperimentPages.cpp`, 7 in `ModelExperimentPages.cpp`, 1 in `ThickLensPage.cpp`) |
-| `makePanelBodyScrollable` | 2 files, byte-identical 12-line body | **one** `makePanelScrollable(panel, objectName)`; the old name no longer exists anywhere |
+| Experiment controls scroll and action footer | repeated setup in experiment page constructors | `createExperimentControls()` and `ExperimentControlsPanel.ui` provide the shared fields scroll area, control layout and pinned action footer used by all 12 experiment pages |
 | Diagram-options group | shared (`diagramOptions`) | unchanged |
 | Foldout | shared (`foldout`) | unchanged |
 
-What remains is **not** duplication that a helper can absorb: the 11 `makePreset` lambdas
-still exist, but each captures a different experiment's arguments —
+The 10 current `makePreset` lambdas capture distinct experiment-specific argument lists —
 
 ```
 (label, n1Val, n2Val, thetaVal, tir)             refraction
@@ -269,24 +279,23 @@ still exist, but each captures a different experiment's arguments —
 (label, typeIdx, n, n0, r1, r2, t, D, do_)       thick lens
 ```
 
-— and each wires those into that page's own widgets. The chrome is shared; the eleven
-different parameter lists are the pages' actual content. So the "roughly 300 lines that
-could be one helper each" is down to the help button and the panel body (24 lines), both
-done, and the preset remainder has no further helper to extract.
+— and wire those values into different page widgets. The common button styling and experiment
+control shell are shared already; the remaining callbacks encode page-specific behavior rather
+than repeated boilerplate. The two base-page families remain a separate design question in finding B.
 
-A note on the one literal that survived: `helpButton()` sets `setMinimumSize(24, 24)` rather
-than `ThemeManager::scaled(24)`, which is the convention 44 other places follow. Changing it
-is a visible difference at 125 % and 150 % scale, so it was left alone deliberately when the
-helper landed — see the comment there.
+The one sizing literal in `helpButton()` is intentionally retained from the original call sites:
+changing it to `ThemeManager::scaled(24)` would alter its size at 125% and 150% scale. Review that
+visual adjustment separately rather than bundling it into the behavior-preserving extraction; the
+helper comment records the same reason.
 
 ### D. Large UI translation units
 
 | File | Lines |
 |---|---|
-| `OpticsCanvases.cpp` | 1,666 |
-| `ExperimentPages.cpp` | 1,127 |
-| `ModelExperimentPages.cpp` | 1,188 |
-| `Components.cpp` | 954 |
+| `OpticsCanvases.cpp` | 4,616 |
+| `ExperimentPages.cpp` | 1,825 |
+| `ModelExperimentPages.cpp` | 1,667 |
+| `Components.cpp` | 1,206 |
 
 (`ExperimentPages.cpp` and `ModelExperimentPages.cpp` shrank when `presetButton()` and
 `helpButton()` were factored out; `Components.cpp` grew by the same helpers.)
@@ -332,13 +341,13 @@ no longer matches the prose, update the prose from the measured result.
 # ---- tracked C++ source counts and page-constructor lengths ----
 # Counts use Git-tracked file names with current working-tree contents; this helper needs Lua 5.1+ and Git.
 lua tools/architecture_metrics.lua
-# expect core 8607 / 47, data 2277 / 13, ui 19813 / 72 + 36 .ui
-# expect family A 5 / 662 / 132.4 average; family B 6 / 665 / 110.8 average
+# expect core 10643 / 51, data 2279 / 13, ui 26102 / 73 + 35 .ui
+# expect family A 5 / 995 / 199.0 average; family B 7 / 738 / 105.4 average
 
 # ---- large UI translation units ----
 wc -l src/ui/OpticsCanvases.cpp src/ui/ExperimentPages.cpp \
   src/ui/ModelExperimentPages.cpp src/ui/Components.cpp
-# expect 2408, 1141, 1480, 1086 respectively
+# expect 4616, 1825, 1667, 1206 respectively
 
 # ---- boundaries ----
 grep -rn "#include <Q" src/core/ | wc -l                        # expect 0
@@ -351,5 +360,5 @@ grep -c 'QToolButton\* helpButton' src/ui/Components.cpp          # expect 1: th
 # Call sites, not the definition: subtract the one line that declares the helper.
 grep -rc 'presetButton(' src/ui/*.cpp | awk -F: '{s+=$2} END {print s-1}'   # expect 12
 grep -rn 'makePanelBodyScrollable' src/ | wc -l                   # expect 0: replaced by makePanelScrollable
-grep -rh 'auto makePreset = \[&\](' src/ui/*.cpp | sed 's/.*\[&\](//' | sort -u | wc -l   # expect 11 distinct signatures
+grep -rh 'auto makePreset = \[&\](' src/ui/*.cpp | sed 's/.*\[&\](//' | sort -u | wc -l   # expect 10 distinct signatures
 ```
