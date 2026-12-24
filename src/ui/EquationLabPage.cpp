@@ -7,6 +7,7 @@
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
 #include "NourElAin.h"
+#include "NumberFormat.h"
 #include "Plots.h"
 #include "ScientificKeyboard.h"
 #include "SolverEngine.h"
@@ -654,8 +655,8 @@ void EquationLabPage::evaluate() {
             VariableMap vars;
             for (const auto& [id, value] : knownValuesSI) vars[id] = value;
             const double result = ExpressionEvaluator::evaluate(expr, vars);
-            m_result->setLatex(QStringLiteral("=") + shownNumber(result));
-            m_resultText = shownNumber(result);
+            m_result->setLatex(QStringLiteral("=") + shownPlainNumber(result));
+            m_resultText = shownPlainNumber(result);
             LanguageManager::instance().setTranslatedText(m_resultUnits, QStringLiteral(
                 "Numeric result · input units converted to SI; no output unit inferred"));
             m_resultUnits->show();
@@ -758,9 +759,9 @@ void EquationLabPage::evaluate() {
         const QString resultUnit = unit.isEmpty()
             ? QString()
             : QStringLiteral("\\,\\mathrm{") + unit + QStringLiteral("}");
-        m_result->setLatex(symbol + QStringLiteral("=") + shownNumber(shown) + resultUnit);
+        m_result->setLatex(symbol + QStringLiteral("=") + shownPlainNumber(shown) + resultUnit);
         m_resultText = QStringLiteral("%1 = %2%3")
-                           .arg(QString::fromStdString(output), shownNumber(shown),
+                           .arg(QString::fromStdString(output), shownPlainNumber(shown),
                                 unit.isEmpty() ? QString() : QStringLiteral(" ") + unit);
         m_updatingTable = true; // the read-only output preview is a calculation result, not a new input edit
         for (int row = 0; row < m_vars->rowCount(); ++row) {
@@ -768,7 +769,7 @@ void EquationLabPage::evaluate() {
             QTableWidgetItem* outputValue = m_vars->item(row, 1);
             if (!symbolItem || !outputValue || symbolItem->data(Qt::UserRole).toString() != QString::fromStdString(output))
                 continue;
-            outputValue->setText(shownNumber(shown));
+            outputValue->setText(shownPlainNumber(shown));
             outputValue->setForeground(ThemeManager::instance().theme().limeText);
             break;
         }
