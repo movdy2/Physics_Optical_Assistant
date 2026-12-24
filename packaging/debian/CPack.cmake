@@ -43,11 +43,11 @@ set(CPACK_DEBIAN_PACKAGE_RELEASE "1")
 # (readelf, plus the symbols files of the packages installed on the build machine). The QSQLITE
 # driver is loaded at run time by QSqlDatabase::addDatabase("QSQLITE"), so no ELF reference to it
 # exists for dpkg-shlibdeps to see. Without libqt6sql6-sqlite - the Ubuntu package that ships
-# sqldrivers/libqsqlite.so - the application cannot open its user-data database. The multimedia
-# backend plugin is also discovered at run time, so declare its package explicitly. CPack appends
-# the linked Qt libraries discovered by dpkg-shlibdeps to these dependencies.
+# sqldrivers/libqsqlite.so - the application cannot open its user-data database. The Qt Multimedia
+# runtime library (including its backend plugins on Ubuntu 24.04) is linked by the executable, so
+# dpkg-shlibdeps adds that package with the other Qt libraries.
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "libqt6sql6-sqlite, libqt6multimedia6-plugins")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "libqt6sql6-sqlite")
 
 # The paragraph after the summary line. The generator formats it: the first line is the synopsis
 # and every following line becomes an indented continuation line.

@@ -44,6 +44,7 @@
 #include <QHash>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -1209,6 +1210,17 @@ void MainWindow::refreshStatus() {
         label->style()->polish(label);
     }
     refreshSoundStatus();
+    QMetaObject::invokeMethod(this, "applyStatusElision", Qt::QueuedConnection);
+}
+
+void MainWindow::applyStatusElision() {
+    const auto showElided = [](QLabel* label, const QString& full) {
+        const int width = label->width();
+        label->setText(width > 0 ? QFontMetricsF(label->font()).elidedText(full, Qt::ElideRight, width) : full);
+    };
+    if (m_statusLeft) showElided(m_statusLeft, m_statusLeftFull);
+    if (m_statusMid) showElided(m_statusMid, m_statusMidFull);
+    if (m_statusRight) showElided(m_statusRight, m_statusRightFull);
 }
 
 void MainWindow::refreshSoundStatus() {
@@ -1239,18 +1251,6 @@ void MainWindow::queueButtonClickSound(QAbstractButton* button) {
         if (!safeButton || !safeButton->isEnabled() || currentPage() != pageBeforeClick || !m_soundManager) return;
         m_soundManager->play(SoundManager::SoundId::ButtonClick);
     });
-}
-
-void MainWindow::applyStatusElision() {
-    // The three segments share one fixed-height row: elide a segment that no longer fits
-    // instead of clipping its middle words away (the Arabic segments are long).
-    const auto showElided = [](QLabel* label, const QString& full) {
-        const int width = label->width();
-        label->setText(width > 0 ? QFontMetricsF(label->font()).elidedText(full, Qt::ElideRight, width) : full);
-    };
-    if (m_statusLeft) showElided(m_statusLeft, m_statusLeftFull);
-    if (m_statusMid) showElided(m_statusMid, m_statusMidFull);
-    if (m_statusRight) showElided(m_statusRight, m_statusRightFull);
 }
 
 void MainWindow::showMessage(const QString& text, bool userText) {

@@ -5,6 +5,7 @@
 
 #include <QColor>
 #include <QCursor>
+#include <QImage>
 #include <QList>
 #include <QPair>
 #include <QPoint>
@@ -262,7 +263,6 @@ public:
     void setInput(const SlitInput& in, bool wavefronts, bool showMeasuredPosition = false,
                   double measuredPositionMm = 0.0, double sigmaMeasuredPositionMm = 0.0,
                   bool whiteLight = false);
-    bool isWhiteLight() const { return m_whiteLight; }
     void setParticleMode(WaveParticleMode mode);
     void setParticleRate(int particlesPerSecond);
     int particleRate() const { return m_particleRate; }
@@ -272,6 +272,7 @@ public:
     void stopSimulation();
     bool simulationRunning() const { return m_simulationRunning; }
     const SlitInput& input() const { return m_in; }
+    bool isWhiteLight() const { return m_whiteLight; }
     WaveParticleMode particleMode() const { return m_particleMode; }
     int detectionCount() const { return static_cast<int>(m_detections.size()); }
     int movingParticleCount() const { return static_cast<int>(m_particles.size()); }
@@ -305,6 +306,7 @@ private:
     double randomUnit();
     double screenHalfRange() const;
     double relativeIntensity(double yMetres) const;
+    double relativeIntensityForWavelength(double yMetres, double wavelengthNm) const;
     bool isNearScreenDistanceHandle(const QPointF& point) const;
     void refreshParticleSvg();
 
@@ -346,7 +348,7 @@ class NewtonCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit NewtonCanvas(QWidget* p = nullptr);
-    void setInput(const NewtonInput& in, bool whiteLight = false) { m_in = in; m_whiteLight = whiteLight; update(); }
+    void setInput(const NewtonInput& in, bool whiteLight = false);
     const NewtonInput& input() const { return m_in; }
     bool isWhiteLight() const { return m_whiteLight; }
     /// Center vertex of the lens underside, also used by the painter to position the lens.
@@ -372,6 +374,7 @@ private:
     bool isNearGapHandle(const QPointF& point) const;
     NewtonInput m_in;
     bool m_whiteLight = false;
+    QImage m_whiteLightFringeCache;
     QVariantAnimation* m_glintAnimation = nullptr;
     double m_glintPhase = 0.0;
     bool m_glintAnimationEnabled = true;
