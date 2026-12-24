@@ -27,7 +27,6 @@ namespace phy104 {
 
 class AppContext;
 class ExperimentBase;
-class FadeOverlay;
 class IPreferences;
 class SoundManager;
 class StartupAnimationOverlay;
@@ -151,7 +150,7 @@ private:
     ThemeTransitionOverlay* m_themeOverlay = nullptr;
     QVariantAnimation* m_startupAnimation = nullptr;
     QVariantAnimation* m_themeTransitionAnimation = nullptr;
-    FadeOverlay* m_transitionOverlay = nullptr;
+    QWidget* m_transitionOverlay = nullptr;
     QGraphicsOpacityEffect* m_transitionEffect = nullptr;
     QPropertyAnimation* m_transitionFade = nullptr;
     QString m_lastThemeId;
