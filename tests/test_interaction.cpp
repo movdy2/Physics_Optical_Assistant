@@ -337,7 +337,7 @@ private slots:
         goTo(m_app->wave);
         auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        auto* source = comboWith(m_app->wave, QStringLiteral("Custom"));
+        auto* source = comboWith(m_app->wave, QStringLiteral("Custom λ"));
         auto* labMode = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitLabMode"));
         auto* inferenceTarget = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitInferenceTarget"));
         QVERIFY(tabs && envelope && source && labMode && inferenceTarget && source->count() > 1);
@@ -381,7 +381,7 @@ private slots:
         goTo(m_app->wave);
         tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        source = comboWith(m_app->wave, QStringLiteral("Custom"));
+        source = comboWith(m_app->wave, QStringLiteral("Custom λ"));
         labMode = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitLabMode"));
         inferenceTarget = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitInferenceTarget"));
         QVERIFY(tabs && envelope && source && labMode && inferenceTarget);
@@ -447,7 +447,7 @@ private slots:
                  QStringLiteral("View"));
         QCOMPARE(m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"))->property("persistentStateKey").toString(),
                  QStringLiteral("Show diffraction envelope"));
-        QCOMPARE(comboWith(m_app->wave, QStringLiteral("Custom"))->property("persistentStateKey").toString(),
+        QCOMPARE(comboWith(m_app->wave, QStringLiteral("Custom λ"))->property("persistentStateKey").toString(),
                  QStringLiteral("Light source · λ preset"));
         auto* refractionVisualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
         QVERIFY(refractionVisualization);
@@ -1700,7 +1700,7 @@ private slots:
         QCOMPARE(idx(m_app->singleSlit), 7);
         auto* count = m_app->dashboard->findChild<QLabel*>("experimentCount");
         QVERIFY(count);
-        QCOMPARE(count->text(), QString("11"));
+        QCOMPARE(count->text(), QString("12"));
         QVERIFY(allLabelTexts(m_app->dashboard).contains("EXPERIMENTS"));
         actions[4]->trigger();
         QCOMPARE(win().currentPage(), idx(m_app->polarization));
