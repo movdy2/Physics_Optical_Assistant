@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       update_screenshot_baseline:
-        description: "Render tests/screenshots/baseline from this run and push it to the screenshot-baseline branch"
+        description: "Render and commit tests/screenshots/baseline to the branch that dispatched this workflow"
         type: boolean
         default: false
 
@@ -537,9 +537,9 @@ jobs:
         run: ctest --test-dir build-core --output-on-failure
 
   # ------------------------------------------------------------------ screenshot baseline
-  # The baseline can only be rendered by the machine that renders the screenshots: generated
-  # anywhere else it would be a pixel or two off and fail the moment it landed. This job exists
-  # only for the manual dispatch that asks for one, so every ordinary run keeps contents: read.
+  # The baseline must be rendered by the same Ubuntu/Qt environment as the comparison job.
+  # This opt-in job commits the generated images to the branch that dispatched it; ordinary runs
+  # remain read-only and never create, switch to, or push another branch.
   baseline:
     name: Render the screenshot baseline
     if: github.event_name == 'workflow_dispatch' && inputs.update_screenshot_baseline
@@ -572,19 +572,27 @@ jobs:
           ./build/src/PHY104OpticalAssistant --screenshots build/screenshots
           test -s build/screenshots/dashboard_updated_header.png
 
-      - name: Write the baseline and push it
+      - name: Write the baseline and commit it to the dispatched branch
         run: |
           lua5.4 tools/compare_screenshots.lua --update build/screenshots
-          # porcelain, not `git diff`: a baseline written for the first time is untracked, and
-          # `git diff` reports no change for untracked files — which silently skipped the push.
+          # porcelain, not `git diff`: a baseline written for the first time is untracked.
           if [ -z "$(git status --porcelain -- tests/screenshots/baseline)" ]; then
-            echo "::notice title=baseline::the baseline already matches this render; nothing to push"
+            echo "::notice title=baseline::the baseline already matches this render; nothing to commit"
             exit 0
+          fi
+          branch="${GITHUB_REF_NAME:?missing dispatched branch}"
+          if [ "${GITHUB_REF_TYPE}" != "branch" ]; then
+            echo "::error title=baseline::dispatch this workflow from a branch, not a tag"
+            exit 1
+          fi
+          git fetch origin "$branch"
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
+            echo "::error title=baseline::the dispatched branch moved during rendering; rerun from its latest commit"
+            exit 1
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch --force-create screenshot-baseline
           git add tests/screenshots/baseline
           git commit -m "Render the screenshot baseline on the runner"
-          git push --force origin screenshot-baseline
-          echo "::notice title=baseline::pushed to the screenshot-baseline branch — open a pull request from it"
+          git push origin "HEAD:refs/heads/$branch"
+          echo "::notice title=baseline::updated tests/screenshots/baseline on $branch; rerun checks against the new commit"
