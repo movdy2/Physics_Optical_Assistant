@@ -54,8 +54,8 @@ A roadmap of **open work only**. Remove a checkbox when its work is complete; Gi
 - [ ] [CODE] Rebuild all twelve experiment pages, including page-specific workflows and calculations, using the approved staged scope in `docs/EXPERIMENT_PAGE_REBUILD.md`.
 - [ ] [TEST] Establish old-to-new behavior parity for each page: physics, validation, uncertainty, state, interaction, Notes, Report, and export.
 - [ ] [REVIEW] Review every rebuilt page in compact/wide layouts, supported themes, and English/Arabic RTL on a Qt-enabled build.
-- [ ] [CODE] Provide the same four primary actions on every experiment page: Calculate, Stop, Send to Notes, and Reset Parameters. Keep each action's state and behavior appropriate to the experiment (for example, Stop is disabled while motion is idle).
-- [ ] [TEST] Verify those actions across all experiment pages, including calculation, active/stopped motion, Notes transfer, resets, and compact/wide layouts.
+- [CODE] Provide the same four primary actions on every experiment page: Calculate, Stop, Send to Notes, and Reset Parameters. Keep each action's state and behavior appropriate to the experiment (for example, Stop is disabled while motion is idle).
+- [TEST] Verify those actions across all experiment pages, including calculation, active/stopped motion, Notes transfer, resets, and compact/wide layouts.
 
 ### Standalone graphing and experiment-data tools
 
@@ -79,16 +79,16 @@ A roadmap of **open work only**. Remove a checkbox when its work is complete; Gi
 #### Polarization lab and wave plates
 
 - [ ] [PLANNING] Scope a small polarization lab that extends the existing Malus' law and Brewster-angle workflows, including plate orientation and learning outcomes.
-- [ ] [CODE] Add quarter-wave and half-wave plates and visualize their effects on linear, circular, and elliptical polarization; connect the plate workflow to Malus and Brewster experiments where appropriate.
-- [ ] [CODE] Animate Malus' law so analyzer-angle changes visibly demonstrate polarization and intensity changes; synchronize the animation with the controls and results, and provide clear Stop behavior.
-- [ ] [TEST] Cover representative plate/orientation cases, polarization-state transformations, and Malus-animation transitions.
+- [CODE] Add quarter-wave and half-wave plates and visualize their effects on linear, circular, and elliptical polarization; connect the plate workflow to Malus and Brewster experiments where appropriate.
+- [CODE] Animate Malus' law so analyzer-angle changes visibly demonstrate polarization and intensity changes; synchronize the animation with the controls and results, and provide clear Stop behavior.
+- [TEST] Cover representative plate/orientation cases, polarization-state transformations, and Malus-animation transitions.
 - [ ] [REVIEW] Independently check the plate and Malus-law behavior against standard polarization equations.
 
 #### Newton's Rings
 
-- [ ] [CODE] Rebuild the Newton's Rings experiment visualization from scratch as a clear concentric-ring fringe pattern.
-- [ ] [CODE] Show the plano-convex lens over a thin, flat glass plate and depict the thin film/gap where the rings form.
-- [ ] [TEST] Verify that the Newton's Rings view and the shared fringe-pattern view render matching rings from consistent data/radii.
+- [CODE] Rebuild the Newton's Rings experiment visualization from scratch as a clear concentric-ring fringe pattern.
+- [CODE] Show the plano-convex lens over a thin, flat glass plate and depict the thin film/gap where the rings form.
+- [TEST] Verify that the Newton's Rings view and the shared fringe-pattern view render matching rings from consistent data/radii.
 - [ ] [REVIEW] Check the apparatus and fringe pattern against a validated Newton's-rings setup and limiting cases.
 
 #### Michelson Interferometry placement
@@ -117,7 +117,7 @@ A roadmap of **open work only**. Remove a checkbox when its work is complete; Gi
 ### Main screen, navigation, and Dashboard
 
 - [ ] [CODE] Remove the visible “Page ” prefix from left-sidebar labels while preserving clear accessible names and translations.
-- [ ] [CODE] Change main-screen branding from “PHY 104” to “PhysicsOpticalAssistant” consistently in visible brand text, the window title, and accessible metadata.
+- [CODE] Change main-screen branding from “PHY 104” to “PhysicsOpticalAssistant” consistently in visible brand text, the window title, and accessible metadata.
 - [ ] [PLANNING] Define what starting a new session means and what happens to active or unsaved work.
 - [ ] [CODE] Add a Dashboard “New Session” action that follows the agreed behavior and warns before discarding unsaved work.
 - [ ] [TEST] Cover new-session navigation, reset/save behavior, and protection of unsaved work.
@@ -146,7 +146,7 @@ A roadmap of **open work only**. Remove a checkbox when its work is complete; Gi
 ### Notes formula insertion
 
 - [ ] [REVIEW] Compare the Notes formula-insertion button with Equation Lab's Formulas button for appearance, available formulas, labels, and insertion behavior; align any remaining differences.
-- [ ] [TEST] Verify formula insertion works consistently in both workspaces and preserves the expected Markdown/LaTeX representation.
+- [TEST] Verify formula insertion works consistently in both workspaces and preserves the expected Markdown/LaTeX representation.
 
 ### Calculator
 
@@ -157,7 +157,7 @@ A roadmap of **open work only**. Remove a checkbox when its work is complete; Gi
 ### Help and Student Guide
 
 - [ ] [CODE] Render equations in Help pop-ups with LaTeX and retain an accessible text equivalent.
-- [ ] [CODE] Provide an English Student Guide alongside the other language version and make the correct version available through language selection.
+- [CODE] Provide an English Student Guide alongside the other language version and make the correct version available through language selection.
 - [ ] [HUMAN] Proofread the English Student Guide for clarity and scientific accuracy.
 
 ### Audio feedback
@@ -168,7 +168,7 @@ A roadmap of **open work only**. Remove a checkbox when its work is complete; Gi
 ### Themes
 
 - [ ] [REVIEW] Visually review Nord, Nour Elan, and Solarized body text, charts, and experiment-object colors in both variants. Confirm the foregrounds suit each palette rather than defaulting to yellow, diagram strokes stay theme-aware, and no whole-screen color filter is used; automated contrast checks already cover the semantic roles.
-- [ ] [CODE] Display the requested theme family as “Nour Elan” in Settings and related user-facing text, not “Nou Elan”; preserve stable internal IDs and aliases unless a migration is deliberately planned.
+- [CODE] Display the requested theme family as “Nour Elan” in Settings and related user-facing text, not “Nou Elan”; preserve stable internal IDs and aliases unless a migration is deliberately planned.
 - [ ] [PLANNING] Decide whether Solarized needs a separate hidden replacement and how its saved IDs should migrate before retiring its menu choice or database row.
 - [ ] [TEST] Ensure switching themes updates the entire app; test the replacement palettes and all semantic states.
 

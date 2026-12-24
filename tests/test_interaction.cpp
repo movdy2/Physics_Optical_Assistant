@@ -717,6 +717,48 @@ private slots:
         QCOMPARE(saved.value(QStringLiteral("ui/experimentState/Brewster angle/n1")).toDouble(), 1.2);
     }
 
+    void malusWavePlatesReachCanvasAndReport() {
+        goTo(m_app->polarization);
+        click(findControl(m_app->polarization, "resetParameters"));
+        // The plate combo is the three-item one carrying 0/1/2 data (the beam combo has two).
+        QComboBox* plate = nullptr;
+        for (QComboBox* combo : m_app->polarization->findChildren<QComboBox*>())
+            if (combo->count() == 3 && combo->itemData(1).toDouble() == 1.0) plate = combo;
+        QVERIFY(plate);
+        auto* axis = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarPlateAxis));
+        QVERIFY(axis);
+        plate->setCurrentIndex(1);   // quarter-wave plate
+        axis->setValue(45, 2);
+        const int before = context.log.savedCalculations();
+        click(findControl(m_app->polarization, "calculate"));
+        QCOMPARE(context.log.savedCalculations(), before + 1);
+        click(findControl(m_app->polarization, "sendToNotes"));
+        const QString notes = QString::fromStdString(context.log.notes());
+        QVERIFY2(notes.contains(QStringLiteral("circular polarization")),
+                 qPrintable("quarter-wave plate at 45 degrees should report circular polarization: " + notes));
+        QVERIFY2(notes.contains(QStringLiteral("Quarter-wave")),
+                 qPrintable("the report should name the plate: " + notes));
+    }
+
+    void malusAnimationRunsWithCalculateAndStopsWithStop() {
+        goTo(m_app->polarization);
+        click(findControl(m_app->polarization, "resetParameters"));
+        auto* canvas = m_app->polarization->findChild<PolarizationCanvas*>();
+        QVERIFY(canvas);
+        auto* stop = findControl(m_app->polarization, "stopSimulation");
+        QVERIFY(stop);
+        QVERIFY(!stop->isEnabled());
+        click(findControl(m_app->polarization, "calculate"));
+        QTRY_VERIFY_WITH_TIMEOUT(stop->isEnabled(), 1500);
+        const double firstPhase = canvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->animationPhase() - firstPhase) > 0.05, 1500);
+        click(stop);
+        QTRY_VERIFY_WITH_TIMEOUT(!stop->isEnabled(), 1500);
+        const double stoppedPhase = canvas->animationPhase();
+        QTest::qWait(150);
+        QCOMPARE(canvas->animationPhase(), stoppedPhase);
+    }
+
     void experimentPagesSaveAndRestoreThroughAnyPreferencesStore() {
         // A store that is not the SQLite one. The pages know IPreferences only, so this shows
         // that they do not depend on the store that keeps the preferences.
@@ -1471,10 +1513,10 @@ private slots:
         QVERIFY(win().windowTitle().isEmpty());
         auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("appBrandMark"));
         QVERIFY(brandIcon);
-        QCOMPARE(brandIcon->accessibleName(), QStringLiteral("PHY104 Optical Assistant"));
+        QCOMPARE(brandIcon->accessibleName(), QStringLiteral("PhysicsOpticalAssistant"));
         QVERIFY(!win().windowIcon().isNull());
         const QStringList labels = allLabelTexts(&win());
-        for (const QString& expected : {QStringLiteral("PHY104"), QStringLiteral("Optical Assistant"),
+        for (const QString& expected : {QStringLiteral("PhysicsOpticalAssistant"),
                                         QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)), QStringLiteral("PAGES"),
                                         QStringLiteral("LAB SESSION")}) {
             bool found = false;
@@ -2620,7 +2662,7 @@ private slots:
         QFile report(reportPath);
         QVERIFY(report.open(QIODevice::ReadOnly));
         const QString contents = QString::fromUtf8(report.readAll());
-        QVERIFY(contents.contains(QStringLiteral("PHY104 Optical Assistant diagnostic report")));
+        QVERIFY(contents.contains(QStringLiteral("PhysicsOpticalAssistant diagnostic report")));
         QVERIFY(contents.contains(QStringLiteral("Qt version:")));
         QVERIFY(contents.contains(QStringLiteral("Build commit: ")));      // from the generated version.h
         QVERIFY(contents.contains(QStringLiteral("Build date: ")));
@@ -5977,6 +6019,16 @@ private slots:
         QVERIFY(workspace.editor()->isVisible() && workspace.preview()->isVisible());
         workspace.close();
     }
+    void notesFormulasUseLatexSharedWithEquationLab() {
+        MarkdownWorkspace w;
+        w.setMode(MarkdownWorkspace::Edit);
+        w.setMarkdown(QStringLiteral("body text"));
+        const QString expression = QStringLiteral("n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2");
+        w.insertFormula(QStringLiteral("Snell's law"), expression, true);
+        QVERIFY2(w.markdown().contains(QStringLiteral("$n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2$")),
+                 qPrintable("the Notes formula must insert the same LaTeX Equation Lab shows: " + w.markdown()));
+    }
+
     void notesToolbarActionsCanBeUsedFromTheKeyboard() {
         auto* w = workspace();
         QVERIFY(w);
@@ -10346,6 +10398,20 @@ private slots:
         QVERIFY(!reportMeta || reportMeta->text().trimmed().isEmpty());
     }
 
+    void newtonRingsViewMatchesSharedOrderRadii() {
+        goTo(m_app->newton);
+        click(findControl(m_app->newton, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        QVERIFY(canvas);
+        // Reset state: lambda = 600 nm, R = 1 m, n = 1, m = 4, so r4 = sqrt(m * lambda * R / n).
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("1.5492 mm"), 1500);
+        QCOMPARE(canvas->input().order, 4.0);
+        QVERIFY(std::abs(canvas->input().radiusM - 1.0) < 1e-9);
+        const double expectedMm = std::sqrt(4.0 * 600e-9 * 1.0 / 1.0) * 1e3;
+        QVERIFY2(std::abs(expectedMm - 1.5492) < 5e-5,
+                 qPrintable(QStringLiteral("shared radius sqrt(m lambda R/n) = %1 mm").arg(expectedMm, 0, 'f', 4)));
+    }
+
     void newtonRingsVectorRenderStaysSmoothAtOneXAndTwoXDpr() {
         win().resize(1440, 900);
         goTo(m_app->newton);
@@ -10367,17 +10433,44 @@ private slots:
         const QImage img2x = renderAtDpr(2.0);
         QCOMPARE(img2x.size(), img1x.size() * 2);
 
-        auto countDistinctRingShades = [](const QImage& img) {
-            QSet<QRgb> shades;
+        // Clear concentric rings: along a row crossing the fringe field the luminance must
+        // alternate bright/dark several times (one ring pair per order), at both densities.
+        auto maxRingAlternations = [](const QImage& img) {
+            int best = 0;
+            const int x0 = img.width() * 55 / 100, x1 = img.width() - 10;
+            QVector<double> row;
+            row.reserve(std::max(0, x1 - x0));
             for (int y = img.height() / 3; y < img.height() - 10; ++y) {
-                for (int x = img.width() * 55 / 100; x < img.width() - 10; ++x) {
-                    shades.insert(img.pixel(x, y));
+                row.clear();
+                double lo = 1e9, hi = -1e9;
+                for (int x = x0; x < x1; ++x) {
+                    const QColor pixel = img.pixelColor(x, y);
+                    const double lum = (pixel.red() + pixel.green() + pixel.blue()) / 3.0;
+                    row.push_back(lum);
+                    lo = std::min(lo, lum);
+                    hi = std::max(hi, lum);
                 }
+                if (hi - lo < 30.0) continue;
+                const double brightAt = lo + 0.62 * (hi - lo);
+                const double darkAt = lo + 0.38 * (hi - lo);
+                int state = 0, alternations = 0;
+                double smooth = row.isEmpty() ? 0.0 : row.first();
+                for (double lum : row) {
+                    smooth += (lum - smooth) * 0.35;
+                    if (state != 1 && smooth > brightAt) {
+                        if (state == -1) ++alternations;
+                        state = 1;
+                    } else if (state != -1 && smooth < darkAt) {
+                        if (state == 1) ++alternations;
+                        state = -1;
+                    }
+                }
+                best = std::max(best, alternations);
             }
-            return shades.size();
+            return best;
         };
-        QVERIFY2(countDistinctRingShades(img1x) >= 32, "1x DPR Newton rings lack smooth antialiased gradient shades");
-        QVERIFY2(countDistinctRingShades(img2x) >= 48, "2x DPR Newton rings lack smooth antialiased gradient shades");
+        QVERIFY2(maxRingAlternations(img1x) >= 7, "1x DPR Newton rings do not alternate as clear concentric rings");
+        QVERIFY2(maxRingAlternations(img2x) >= 7, "2x DPR Newton rings do not alternate as clear concentric rings");
         win().resize(1280, 800);
         QApplication::processEvents();
     }

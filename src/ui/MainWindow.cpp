@@ -356,7 +356,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     form.appSidebarFooter->setObjectName("sidebarFooter");
     form.appBrandMark->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
     form.appBrandMark->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
-    form.appBrandMark->setAccessibleName(QStringLiteral("PHY104 Optical Assistant"));
+    form.appBrandMark->setAccessibleName(QStringLiteral("PhysicsOpticalAssistant"));
     m_sidebarCollapsed = preferences().value(QStringLiteral("ui/sidebarCollapsed"), false).toBool();
     m_sidebarToggle = new QToolButton(form.appBrand);
     m_sidebarToggle->setObjectName(QStringLiteral("sidebarToggle"));
@@ -656,10 +656,28 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     QAction* guideAction = settingsMenu->addAction(LanguageManager::instance().text("Student guide"));
     guideAction->setObjectName(QStringLiteral("settingsStudentGuideAction"));
     connect(guideAction, &QAction::triggered, this, [this] {
-        showHelpDialog(this, QStringLiteral("كيف استفاد من برنامج الفزياء"),
+                const QString guideTitle = QStringLiteral("How to get the most from the physics program");
+        if (!LanguageManager::instance().isArabic()) {
+            showHelpDialog(this, guideTitle, QStringLiteral(
+                "<div dir='ltr' align='left'>"
+                "<h3>How to get the most from the physics program</h3>"
+                "<ol>"
+                "<li><b>Start from the Study Hub:</b> choose the chapter for your lesson and read the concept summary, the key laws, the meanings of the symbols, the SI units and the physical constants before running any simulation.</li>"
+                "<li><b>Review the optical setups:</b> open the Optical Setups tab to preview ray paths, experiment geometry and the governing equations for each optical device as a clear vector diagram.</li>"
+                "<li><b>Open the interactive experiment and record the baseline:</b> go to the matching experiment in the sidebar and note the default values and the recorded result in the results panel (for example, compare the measured angle of incidence with the angle of refraction from the normal).</li>"
+                "<li><b>Predict first, then change one variable at a time:</b> state your physics prediction before moving a slider or editing a numeric field - for example, increase the angle of incidence gradually to observe the critical angle and total internal reflection when going from a higher-index to a lower-index medium.</li>"
+                "<li><b>Explore light sources and the visible spectrum:</b> try the 'Light source' switch to compare monochromatic sources (red 650 nm, green 532 nm, violet 405 nm) with multi-wavelength white light, and watch chromatic dispersion in the prism and the coloured fringes in Newton's rings, the diffraction grating and thin films.</li>"
+                "<li><b>Test the effect of experimental uncertainty (1\u03c3):</b> open the 'Measurement uncertainty' section and enter an instrument error to see how it propagates, numerically and graphically, through the error bars on the curve and into the final result.</li>"
+                "<li><b>Solve problems and check units:</b> use the Formula Solver (62 laws) and the Equation Lab to substitute values and convert units automatically, and compare your hand solution with the simulation result.</li>"
+                "<li><b>Record your conclusions and export your report:</b> send important measurements straight to the LaTeX-previewed Notes, then save the session or export the data and report as PDF, Excel or CSV to review them with your course instructor.</li>"
+                "</ol>"
+                "</div>"));
+            return;
+        }
+        showHelpDialog(this, guideTitle,
             QStringLiteral(
                 "<div dir='rtl' align='right'>"
-                "<h3>كيف استفاد من برنامج الفزياء</h3>"
+                "<h3>كيف تستفيد من برنامج الفيزياء</h3>"
                 "<ol>"
                 "<li><b>ابدأ من مركز الدراسة (Study Hub):</b> اختر الفصل المرتبط بالدرس، واقرأ ملخص المفاهيم والقوانين الأساسية ومعاني الرموز والوحدات الدولية (SI) والثوابت الفيزيائية قبل تشغيل المحاكاة.</li>"
                 "<li><b>راجع المخططات البصرية (Optical Setups):</b> افتح تبويب الإعدادات البصرية لمعاينة مسار الأشعة وهندسة التجربة والمعادلات الحاكمة لكل جهاز بصري بصورة متجهية واضحة.</li>"
@@ -1072,7 +1090,7 @@ void MainWindow::clearTransientMessage() { showMessage(QString(), false); }
 
 bool MainWindow::writeDiagnosticReport(const QString& path) const {
     QStringList lines{
-        QStringLiteral("PHY104 Optical Assistant diagnostic report"),
+        QStringLiteral("PhysicsOpticalAssistant diagnostic report"),
         QStringLiteral("Generated (UTC): %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)),
         QStringLiteral("Application version: %1").arg(QCoreApplication::applicationVersion()),
         QStringLiteral("Build commit: %1").arg(QStringLiteral(PHY104_GIT_COMMIT)),
