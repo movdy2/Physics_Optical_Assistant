@@ -1711,8 +1711,9 @@ void WavePage::apply(bool record) {
     m_haveLast = true;
     captureValid();
     m_canvas->setParticleMode(m_activeParticleMode);
+    const bool whiteLight = m_source && m_source->currentData().toDouble() == 0.0;
     m_canvas->setInput(modelInput, m_view->current() == 1, in.measurementMode,
-                       in.measuredPositionMm, in.sigmaMeasuredPositionMm);
+                       in.measuredPositionMm, in.sigmaMeasuredPositionMm, whiteLight);
 
     ChartSeries curve;
     const double lam = modelInput.wavelengthNm * 1e-9, d = modelInput.separationMm * 1e-3;
