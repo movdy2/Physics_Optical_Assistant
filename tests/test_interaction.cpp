@@ -2338,8 +2338,8 @@ private slots:
         QCOMPARE(fileName->edit()->accessibleName(), QStringLiteral("File name · .csv"));
 
         goTo(m_app->solver);
-        auto* previous = m_app->solver->findChild<QPushButton*>(QStringLiteral("formulaPrev"));
-        auto* next = m_app->solver->findChild<QPushButton*>(QStringLiteral("formulaNext"));
+        auto* previous = m_app->solver->findChild<QPushButton*>(QStringLiteral("solverPrevButton"));
+        auto* next = m_app->solver->findChild<QPushButton*>(QStringLiteral("solverNextButton"));
         QVERIFY(previous && next);
         QCOMPARE(previous->accessibleName(), QStringLiteral("Go to the previous page"));
         QCOMPARE(previous->toolTip(), QStringLiteral("Go to the previous page"));
@@ -5193,14 +5193,14 @@ private slots:
         input->clear();
         QTest::keyClicks(input, "2+3*4");
         QTest::keyClick(input, Qt::Key_Return);
-        QCOMPARE(m_app->calculator->findChild<QLabel*>("lcdResult")->text(), QString("14"));
+        QCOMPARE(m_app->calculator->findChild<QLabel*>("calcResultValue")->text(), QString("14"));
 
         input->clear();
         // on-screen keypad (same theme): 7 + 8 = 15
         for (const char* key : {"7", "+", "8"}) click(findButton(m_app->calculator, key));
         QCOMPARE(input->text(), QString("7+8"));
         click(findButton(m_app->calculator, "="));
-        QCOMPARE(m_app->calculator->findChild<QLabel*>("lcdResult")->text(), QString("15"));
+        QCOMPARE(m_app->calculator->findChild<QLabel*>("calcResultValue")->text(), QString("15"));
         click(findButton(m_app->calculator, "AC"));
         QVERIFY(input->text().isEmpty());
         click(findButton(m_app->calculator, "sin"));
@@ -5212,7 +5212,7 @@ private slots:
     void calculatorUsesNormalGruvboxTypography() {
         goTo(m_app->calculator);
         auto* input = m_app->calculator->findChild<QLineEdit*>("lcdInput");
-        auto* result = m_app->calculator->findChild<QLabel*>("lcdResult");
+        auto* result = m_app->calculator->findChild<QLabel*>("calcResultValue");
         QVERIFY(input && result);
         QCOMPARE(input->font().families(), qApp->font().families());
         QCOMPARE(result->font().families(), qApp->font().families());
@@ -5227,8 +5227,8 @@ private slots:
     // ------------------------------------------------------------------ formula solver, constants
     void formulaSolverUsesBrowserSpaceForTheFormulaList() {
         goTo(m_app->solver);
-        auto* browser = m_app->solver->findChild<QFrame*>("formulaBrowserPanel");
-        auto* list = m_app->solver->findChild<QListWidget*>("formulaList");
+        auto* browser = m_app->solver->findChild<QFrame*>("solverBrowserPanel");
+        auto* list = m_app->solver->findChild<QListWidget*>("solverList");
         QVERIFY(browser && list);
         QVERIFY(list->count() > 0);
         QVERIFY2(!m_app->solver->findChild<QWidget*>("recentFormulasPanel") &&
@@ -5241,7 +5241,7 @@ private slots:
         m_app->solver->selectFormula(QStringLiteral("thin_film_destructive"));
         auto* solve = m_app->solver->findChild<QPushButton*>(QStringLiteral("primary"));
         auto* clear = m_app->solver->findChild<QPushButton*>(QStringLiteral("secondary"));
-        auto* list = m_app->solver->findChild<QListWidget*>(QStringLiteral("formulaList"));
+        auto* list = m_app->solver->findChild<QListWidget*>(QStringLiteral("solverList"));
         QVERIFY(solve && clear && list);
         QVERIFY(!solve->isEnabled());
         QVERIFY(clear->isEnabled());
@@ -5276,7 +5276,7 @@ private slots:
         goTo(m_app->solver);
         m_app->solver->selectFormula("fringe_spacing");
         const auto edits = m_app->solver->findChildren<QLineEdit*>(QStringLiteral("lcdInput"));
-        const auto units = m_app->solver->findChildren<QComboBox*>(QStringLiteral("solverUnitSelector"));
+        const auto units = m_app->solver->findChildren<QComboBox*>(QStringLiteral("solverFieldUnitSelector"));
         QCOMPARE(edits.size(), 4);
         QCOMPARE(units.size(), edits.size());
         QCOMPARE(LanguageManager::instance().text(QStringLiteral("number")), QStringLiteral("عدد"));
@@ -5298,10 +5298,10 @@ private slots:
             m_app->solver->selectFormula("wave_intensity");
             QApplication::processEvents();
 
-            auto* controls = m_app->solver->findChild<QFrame*>(QStringLiteral("formulaSolverControls"));
-            auto* controlsScroll = m_app->solver->findChild<QScrollArea*>(QStringLiteral("solverControlsScroll"));
+            auto* controls = m_app->solver->findChild<QFrame*>(QStringLiteral("solverControlsPanel"));
+            auto* controlsScroll = m_app->solver->findChild<QScrollArea*>(QStringLiteral("solverControlsScrollArea"));
             const auto edits = m_app->solver->findChildren<QLineEdit*>(QStringLiteral("lcdInput"));
-            const auto units = m_app->solver->findChildren<QComboBox*>(QStringLiteral("solverUnitSelector"));
+            const auto units = m_app->solver->findChildren<QComboBox*>(QStringLiteral("solverFieldUnitSelector"));
             QVERIFY(controls && controlsScroll);
             QCOMPARE(edits.size(), 4);
             QCOMPARE(units.size(), edits.size());
@@ -5384,7 +5384,7 @@ private slots:
         m_app->solver->selectFormula(QStringLiteral("newton_rings"));
         QLabel* description = nullptr;
         for (QLabel* label : m_app->solver->findChildren<QLabel*>())
-            if (label->property("solverRole").toString() == QLatin1String("formulaDescription")) description = label;
+            if (label->property("solverRole").toString() == QLatin1String("solverDescription")) description = label;
         QVERIFY(description);
         const QString source = QStringLiteral("For a plano-convex lens on a flat plate, this small-curvature approximation gives the radius of the m-th Newton ring from the lens curvature radius.");
         QCOMPARE(description->text(), source);
@@ -5418,16 +5418,16 @@ private slots:
         goTo(m_app->solver);
         m_app->solver->selectFormula("snell_law");
         QApplication::processEvents();
-        auto* controls = m_app->solver->findChild<QFrame*>("formulaSolverControls");
-        auto* formula = m_app->solver->findChild<LatexWidget*>("formulaCard");
-        auto* form = m_app->solver->findChild<QFormLayout*>("solverFields");
+        auto* controls = m_app->solver->findChild<QFrame*>("solverControlsPanel");
+        auto* formula = m_app->solver->findChild<LatexWidget*>("solverFormulaCard");
+        auto* form = m_app->solver->findChild<QFormLayout*>("solverFieldsLayout");
         QLabel *title = nullptr, *category = nullptr, *description = nullptr, *hint = nullptr;
         for (QLabel* label : m_app->solver->findChildren<QLabel*>()) {
             const QString role = label->property("solverRole").toString();
-            if (role == QLatin1String("formulaName")) title = label;
+            if (role == QLatin1String("solverName")) title = label;
             else if (role == QLatin1String("formulaCategory")) category = label;
-            else if (role == QLatin1String("formulaDescription")) description = label;
-            else if (role == QLatin1String("solverHint")) hint = label;
+            else if (role == QLatin1String("solverDescription")) description = label;
+            else if (role == QLatin1String("solverFieldsHint")) hint = label;
         }
         QVERIFY(controls && title && category && description && formula && hint && form);
         const auto gap = [controls](QWidget* upper, QWidget* lower) {
@@ -5454,7 +5454,7 @@ private slots:
         click(findButton(m_app->solver, "Solve"));
         const QString all = allLabelTexts(m_app->solver).join("|");
         QVERIFY2(all.contains("Solved"), "Solve showed no success status");
-        auto* steps = m_app->solver->findChild<QPlainTextEdit*>("solverStepDetails");
+        auto* steps = m_app->solver->findChild<QPlainTextEdit*>("solverStepsDetails");
         auto* stepsToggle = m_app->solver->findChild<QToolButton*>("solverStepsFoldout");
         QVERIFY(steps && stepsToggle);
         QVERIFY(steps->toPlainText().contains("Substitute:"));
@@ -5484,12 +5484,12 @@ private slots:
         wavelength->setText(QStringLiteral("3"));
         refractiveIndex->clear();
         click(m_app->solver->findChild<QPushButton*>(QStringLiteral("primary")));
-        auto* chart = m_app->solver->findChild<LineChart*>(QStringLiteral("solverEquationChart"));
-        auto* steps = m_app->solver->findChild<QPlainTextEdit*>(QStringLiteral("solverStepDetails"));
+        auto* chart = m_app->solver->findChild<LineChart*>(QStringLiteral("solverChart"));
+        auto* steps = m_app->solver->findChild<QPlainTextEdit*>(QStringLiteral("solverStepsDetails"));
         auto* stepsToggle = m_app->solver->findChild<QToolButton*>(QStringLiteral("solverStepsFoldout"));
-        auto* controls = m_app->solver->findChild<QFrame*>(QStringLiteral("formulaSolverControls"));
-        auto* graphHost = m_app->solver->findChild<QFrame*>(QStringLiteral("solverGraphHost"));
-        auto* controlsScroll = m_app->solver->findChild<QScrollArea*>(QStringLiteral("solverControlsScroll"));
+        auto* controls = m_app->solver->findChild<QFrame*>(QStringLiteral("solverControlsPanel"));
+        auto* graphHost = m_app->solver->findChild<QFrame*>(QStringLiteral("solverGraphPanel"));
+        auto* controlsScroll = m_app->solver->findChild<QScrollArea*>(QStringLiteral("solverControlsScrollArea"));
         QVERIFY(chart && steps && stepsToggle && controls && graphHost && controlsScroll);
         click(stepsToggle);
         QTRY_VERIFY_WITH_TIMEOUT(chart->series().size() >= 2 && steps->isVisibleTo(&win()), 2000);
@@ -5517,7 +5517,7 @@ private slots:
         chooseLanguage(UiLanguage::English);
         goTo(m_app->solver);
         m_app->solver->selectFormula("snell_law");
-        auto* chart = m_app->solver->findChild<LineChart*>("solverEquationChart");
+        auto* chart = m_app->solver->findChild<LineChart*>("solverChart");
         QVERIFY(chart);
         QVERIFY(chart->isVisibleTo(&win()));
 
@@ -5565,7 +5565,7 @@ private slots:
         QVERIFY(chart->annotationPoints().first().crosshair);
 
         QComboBox* thetaBUnit = nullptr;
-        for (QComboBox* combo : m_app->solver->findChildren<QComboBox*>("solverUnitSelector"))
+        for (QComboBox* combo : m_app->solver->findChildren<QComboBox*>("solverFieldUnitSelector"))
             if (combo->property("variableId").toString() == QLatin1String("thetab")) thetaBUnit = combo;
         QVERIFY(thetaBUnit);
         const int radIndex = thetaBUnit->findData(QStringLiteral("rad"));
@@ -5607,9 +5607,9 @@ private slots:
         transmittedIndex->setText(QStringLiteral("1"));
         transmittedAngle->clear();
 
-        auto* chart = m_app->solver->findChild<LineChart*>(QStringLiteral("solverEquationChart"));
-        auto* graphHint = m_app->solver->findChild<QLabel*>(QStringLiteral("solverGraphHint"));
-        auto* status = m_app->solver->findChild<QLabel*>(QStringLiteral("solverStatus"));
+        auto* chart = m_app->solver->findChild<LineChart*>(QStringLiteral("solverChart"));
+        auto* graphHint = m_app->solver->findChild<QLabel*>(QStringLiteral("solverGraphPanelHint"));
+        auto* status = m_app->solver->findChild<QLabel*>(QStringLiteral("solverStatusLabel"));
         auto* solveButton = m_app->solver->findChild<QPushButton*>(QStringLiteral("primary"));
         QVERIFY(chart && graphHint && status && solveButton);
         click(solveButton);
@@ -5638,9 +5638,9 @@ private slots:
         n2->setText(QStringLiteral("1.5"));
         aperture->clear();
 
-        auto* chart = m_app->solver->findChild<LineChart*>(QStringLiteral("solverEquationChart"));
-        auto* graphHint = m_app->solver->findChild<QLabel*>(QStringLiteral("solverGraphHint"));
-        auto* status = m_app->solver->findChild<QLabel*>(QStringLiteral("solverStatus"));
+        auto* chart = m_app->solver->findChild<LineChart*>(QStringLiteral("solverChart"));
+        auto* graphHint = m_app->solver->findChild<QLabel*>(QStringLiteral("solverGraphPanelHint"));
+        auto* status = m_app->solver->findChild<QLabel*>(QStringLiteral("solverStatusLabel"));
         auto* solveButton = m_app->solver->findChild<QPushButton*>(QStringLiteral("primary"));
         QVERIFY(chart && graphHint && status && solveButton);
         click(solveButton);
@@ -5658,7 +5658,7 @@ private slots:
 
         QLabel* title = nullptr;
         for (QLabel* label : m_app->solver->findChildren<QLabel*>())
-            if (label->property("solverRole").toString() == QLatin1String("formulaName")) title = label;
+            if (label->property("solverRole").toString() == QLatin1String("solverName")) title = label;
         QVERIFY(title);
         const QHash<QString, QString>& arabic = translationCatalog().arabic();
         const QString sourceTitle = QStringLiteral("Lensmaker Equation in a Medium");
@@ -5679,7 +5679,7 @@ private slots:
         QVERIFY(elementIndex->toolTip().contains(arabic.value("Refractive index of the lens or prism")));
         QVERIFY(elementIndex->toolTip().contains(arabic.value("Index of the optical element at the wavelength being used.")));
 
-        auto* formula = m_app->solver->findChild<LatexWidget*>("formulaCard");
+        auto* formula = m_app->solver->findChild<LatexWidget*>("solverFormulaCard");
         QVERIFY(formula);
         QString renderError;
         QVERIFY2(LatexRenderer::validate(formula->latex(), &renderError), qPrintable(renderError));
@@ -5692,7 +5692,7 @@ private slots:
         QVERIFY(solveButton);
         click(solveButton);
         QApplication::processEvents();
-        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswer");
+        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswerLabel");
         QVERIFY(answer && answer->isVisibleTo(&win()));
         QVERIFY2(answer->latex().contains("0.391176"), qPrintable(answer->latex()));
         chooseLanguage(UiLanguage::English);
@@ -5716,7 +5716,7 @@ private slots:
         focalLength->setText(QStringLiteral("0.05"));
 
         QPushButton* solveButton = m_app->solver->findChild<QPushButton*>("primary");
-        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswer");
+        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswerLabel");
         QVERIFY(solveButton && answer);
         click(solveButton);
         QTRY_VERIFY(answer->isVisibleTo(&win()));
@@ -5732,7 +5732,7 @@ private slots:
             return nullptr;
         };
         const auto unit = [this](const QString& id) -> QComboBox* {
-            for (QComboBox* combo : m_app->solver->findChildren<QComboBox*>("solverUnitSelector"))
+            for (QComboBox* combo : m_app->solver->findChildren<QComboBox*>("solverFieldUnitSelector"))
                 if (combo->property("variableId").toString() == id) return combo;
             return nullptr;
         };
@@ -5755,7 +5755,7 @@ private slots:
         choose(unit("L"), "cm");
         choose(unit("d"), "mm");
 
-        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswer");
+        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswerLabel");
         QVERIFY(answer);
         click(findButton(m_app->solver, "Solve"));
         QApplication::processEvents();
@@ -5780,8 +5780,8 @@ private slots:
         QVERIFY(answer->isVisibleTo(&win()));
 
         // Unit symbols are verbatim LTR content, while the caption bound to each combo translates.
-        const auto selectors = m_app->solver->findChildren<QComboBox*>("solverUnitSelector");
-        const auto labels = m_app->solver->findChildren<QLabel*>("solverUnitLabel");
+        const auto selectors = m_app->solver->findChildren<QComboBox*>("solverFieldUnitSelector");
+        const auto labels = m_app->solver->findChildren<QLabel*>("solverFieldUnitLabel");
         QVERIFY(selectors.size() >= 4);
         toggleLanguage();
         const auto hasArabic = [](const QString& text) {
@@ -9511,7 +9511,7 @@ private slots:
         goTo(m_app->calculator);
         auto* input = m_app->calculator->findChild<QLineEdit*>("lcdInput");
         QVERIFY(input);
-        auto* result = m_app->calculator->findChild<QLabel*>("lcdResult");
+        auto* result = m_app->calculator->findChild<QLabel*>("calcResultValue");
         QVERIFY(result);
         const QColor expectedPlaceholder = ThemeManager::instance().theme().placeholderText;
         QVERIFY2(input->palette().color(QPalette::PlaceholderText) == expectedPlaceholder,
@@ -9533,8 +9533,8 @@ private slots:
                  findButton(m_app->calculator, "Ans") &&
                  findButton(m_app->calculator, "=") && findButton(m_app->calculator, "AC") &&
                  findButton(m_app->calculator, "DEL"), "an advanced math key is missing");
-        auto* keypad = m_app->calculator->findChild<CalculatorKeypad*>("calculatorKeypad");
-        auto* splitter = m_app->calculator->findChild<QSplitter*>("calculatorSplitter");
+        auto* keypad = m_app->calculator->findChild<CalculatorKeypad*>("calcKeypad");
+        auto* splitter = m_app->calculator->findChild<QSplitter*>("calcSplitter");
         QVERIFY(keypad && splitter);
         QVERIFY2(splitter->orientation() == Qt::Vertical,
                  qPrintable(QStringLiteral("calculator splitter orientation: %1").arg(splitter->orientation())));
@@ -9580,7 +9580,7 @@ private slots:
                  qPrintable("the cos⁻¹ key must type acos( for the parser, got: " + input->text()));
         input->clear();
 
-        auto* history = m_app->calculator->findChild<QListWidget*>("calcHistory");
+        auto* history = m_app->calculator->findChild<QListWidget*>("calcHistoryList");
         auto* historyEmpty = m_app->calculator->findChild<QLabel*>("calcHistoryEmpty");
         QVERIFY(history && historyEmpty && historyEmpty->isVisibleTo(&win()));
         input->setText("5");
@@ -9610,7 +9610,7 @@ private slots:
         QVERIFY2(input->text() == QString("2+3"),
                  qPrintable(QStringLiteral("history click restored: ") + input->text()));
 
-        auto* clearHistory = m_app->calculator->findChild<QPushButton*>("calcHistoryClear");
+        auto* clearHistory = m_app->calculator->findChild<QPushButton*>("calcHistoryClearButton");
         QVERIFY(clearHistory);
         click(clearHistory);
         QVERIFY2(history->count() == 0,
@@ -10192,8 +10192,8 @@ private slots:
         goTo(m_app->calculator);
         auto* calculator = m_app->calculator;
         auto* input = calculator->findChild<QLineEdit*>(QStringLiteral("lcdInput"));
-        auto* status = calculator->findChild<QLabel*>(QStringLiteral("statusError"));
-        auto* history = calculator->findChild<QListWidget*>(QStringLiteral("calcHistory"));
+        auto* status = calculator->findChild<QLabel*>(QStringLiteral("calcStatus"));
+        auto* history = calculator->findChild<QListWidget*>(QStringLiteral("calcHistoryList"));
         QVERIFY(input && status && history);
         input->setText("Notes + 1");
         QTest::keyClick(input, Qt::Key_Return);
