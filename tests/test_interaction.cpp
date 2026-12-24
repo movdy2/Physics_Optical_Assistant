@@ -5994,8 +5994,9 @@ private slots:
         QCOMPARE(constants->item(0, 0)->toolTip(), constants->item(0, 0)->text());
         auto* numericConstant = qobject_cast<LatexWidget*>(constants->cellWidget(1, 1));
         QVERIFY2(numericConstant, "numeric constants should use the formula renderer");
-        QCOMPARE(numericConstant->property("themeSurfaceRole").toString(), QStringLiteral("surface"));
-        QVERIFY(numericConstant->testAttribute(Qt::WA_StyledBackground));
+        // The overlay paints glyphs only: a styled background would cover the banded/selected
+        // row color with an opaque surface patch.
+        QVERIFY(!numericConstant->testAttribute(Qt::WA_StyledBackground));
         QVERIFY(numericConstant->accessibleDescription().contains(constants->item(1, 0)->text()));
         QCOMPARE(numericConstant->accessibleName(), constants->item(1, 1)->text());
         auto* speedOfLight = qobject_cast<LatexWidget*>(constants->cellWidget(0, 1));

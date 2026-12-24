@@ -156,7 +156,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
         auto* item = new QListWidgetItem(chapter + QLatin1Char('\n') + title);
         item->setData(Qt::AccessibleTextRole, chapter + QStringLiteral(" — ") + title);
         item->setToolTip(chapter + QStringLiteral(" · ") + title);
-        item->setSizeHint(QSize(0, ThemeManager::scaled(68)));
+        item->setSizeHint(QSize(0, ThemeManager::scaled(84)));   // room for three wrapped lines
         m_list->addItem(item);
     }
 
@@ -462,7 +462,7 @@ void StudyHubPage::filterStudyMaterials() {
         item->setData(Qt::UserRole, static_cast<int>(i));
         item->setData(Qt::AccessibleTextRole, title + QStringLiteral(" — ") + chapter);
         item->setToolTip(chapter + QStringLiteral(" · ") + QString::fromStdString(note.type));
-        item->setSizeHint(QSize(0, ThemeManager::scaled(68)));
+        item->setSizeHint(QSize(0, ThemeManager::scaled(84)));   // room for three wrapped lines
         const int row = m_studyMaterialList->count();
         m_studyMaterialList->addItem(item);
         if (static_cast<int>(i) == previousIndex) selectedRow = row;
