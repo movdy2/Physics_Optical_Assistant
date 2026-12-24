@@ -16,11 +16,16 @@ std::optional<double> convert(const std::string& unitIn) {
     if (unit == "integer" || unit == "order" || unit == "slits") return 1.0;
     if (unit == "°" || unit == "deg") return std::numbers::pi / 180.0;
     if (unit == "rad") return 1.0;
+    // These two customary units need a scale that cannot be obtained from a prefix on an SI base.
+    // A line count is dimensionless, so 1 line/cm = 100 m⁻¹; 1 mol/L = 1000 mol/m³.
+    if (unit == "lines/cm") return 100.0;
+    if (unit == "mol/L") return 1000.0;
 
     // Every entry is an SI unit that is also spelled without a prefix, so a bare one means 1. Mass is
     // deliberately absent: its SI unit is the kilogram, so "g" is not the base and "kg" is not a
     // prefixed base. Laid out that way, this table made the SI unit of mass convert to 1000.
-    static const char* bases[] = {"Hz", "W/m²", "W/m2", "lines/cm", "m", "s", "W", "V", "J", "N", "T", "F", "H", "C", "A", "K"};
+    static const char* bases[] = {"Hz", "W/m²", "W/m2", "mol/m³", "mol/m3", "m", "s",
+                                  "W", "V", "J", "N", "T", "F", "H", "C", "A", "K"};
 
     // Compounds whose SI value is exactly 1. They are spelled out rather than parsed so that an
     // unknown spelling stays nullopt: this table is a list of what is understood, not a laxity.
@@ -32,7 +37,7 @@ std::optional<double> convert(const std::string& unitIn) {
     // general converter keeps rejecting it. SolverEngine handles D only for variables declared as
     // optical power; Equation Lab uses this table and therefore rejects plain D. See docs/LESSONS.md.
     static const char* siCompounds[] = {"1/m", "F/m", "H/m", "V/m", "J·s", "J*s", "m/s", "N/m", "N·m", "N*m",
-                                        "V·A", "W·s", "J/K", "mol/L"};
+                                        "V·A", "W·s", "J/K"};
     for (const char* compound : siCompounds)
         if (unit == compound) return 1.0;
     // Both spellings of the micro sign: U+00B5 MICRO SIGN, which every label in this project uses, and

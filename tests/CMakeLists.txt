@@ -65,6 +65,22 @@ if(PHY104_LUA_EXECUTABLE)
     add_test(NAME shipped_units_tests
              COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_shipped_units.lua"
                      --root "${CMAKE_SOURCE_DIR}")
+
+    # The project worklist is intentionally open-only: completed checklist items are removed,
+    # with Git preserving their history. Catch accidental checked-off items in the documentation.
+    add_test(NAME project_todo_open_items_test
+             COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_project_todo.lua"
+                     --root "${CMAKE_SOURCE_DIR}")
+
+    # The architecture metrics port checks comment/string masking on fixtures and measures the
+    # tracked source tree. These commands need Git's tracked paths.
+    if(EXISTS "${CMAKE_SOURCE_DIR}/.git")
+        add_test(NAME architecture_metrics_tests
+                 COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_architecture_metrics.lua"
+                         --root "${CMAKE_SOURCE_DIR}")
+        add_test(NAME architecture_metrics_cli_test
+                 COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/architecture_metrics.lua")
+    endif()
 endif()
 
 # Real JSON files + round-trip test of every formula (needs the Qt data layer)
@@ -98,17 +114,87 @@ if(TARGET phy104_ui)
     phy104_enable_warnings(test_interaction)
     target_compile_definitions(test_interaction PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     add_test(NAME interaction_tests COMMAND test_interaction)
-    # Real-window interactions are slowest under ASan/UBSan; allow the instrumented suite to complete.
-    set(interaction_test_timeout 600)
+    # Keep the QtTest per-function watchdog separate from CTest's whole-binary timeout. The
+    # interaction binary has several slow full-app sweeps; when both limits were 600 s, CTest
+    # killed the suite before QtTest could say whether one function had stalled or the full suite
+    # simply needed more time. Give the normal suite 20 minutes while capping any one function at
+    # 10 minutes. Sanitizer instrumentation needs a larger budget, with a 30-minute function cap
+    # and a 60-minute suite cap; a CI sanitizer run exceeded the previous 40-minute limit.
+    set(interaction_suite_timeout 1200)
+    set(interaction_function_timeout 600)
     if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
-        set(interaction_test_timeout 1800)
+        set(interaction_suite_timeout 3600)
+        set(interaction_function_timeout 1800)
     endif()
-    # Qt gives every test function its own 300 s watchdog, and one function that crosses it aborts
-    # the whole binary — so a runner that is merely slow fails the suite without naming an assertion.
-    # That has happened twice on this suite (arabicInterfaceHasNoUnlistedUntranslatedLabels and
-    # chapterFilterIsLocalized, each at 301 s on a run where the same binary finished in 258 s).
-    # The CTest timeout above is the budget that matters; let a single slow function spend it.
     set_tests_properties(interaction_tests PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_test_timeout}000"
-        TIMEOUT ${interaction_test_timeout})
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT ${interaction_suite_timeout})
+
+    # Keep the localization timeout and replacement-precedence regressions visible on their own,
+    # even if a later function in the full interaction suite fails or times out.
+    add_test(NAME interaction_language_fallback_tests COMMAND test_interaction
+        builtinStarterNotesTranslateButUserContentStaysUntouched
+        embeddedFallbackKeepsLongestOverlappingMatchFirst)
+    set_tests_properties(interaction_language_fallback_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT ${interaction_suite_timeout})
+
+    # Keep the Study Hub math-cell overlap regression visible even if a later interaction test fails.
+    add_test(NAME interaction_study_hub_constants_tests COMMAND test_interaction
+        studyHubBrewsterConstantsDoNotDoublePaintTheirValues)
+    set_tests_properties(interaction_study_hub_constants_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    # Pin Study Hub's first-visible responsive layout independently of later, slower interactions.
+    add_test(NAME interaction_study_hub_visibility_tests COMMAND test_interaction
+        studyHubRechecksItsChapterLayoutWheneverItBecomesVisible)
+    set_tests_properties(interaction_study_hub_visibility_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    # Pin the shared full-height Results surface on every traditional and model experiment page.
+    add_test(NAME interaction_results_surface_tests COMMAND test_interaction
+        experimentResultsPanelsUseTheFullHeightSharedTemplate)
+    set_tests_properties(interaction_results_surface_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    # A compact Prism calculation should immediately reveal the answer instead of leaving it in a hidden tab.
+    add_test(NAME interaction_prism_results_visibility_tests COMMAND test_interaction
+        prismCalculationOpensTheResultsTabOnCompactWindows)
+    set_tests_properties(interaction_prism_results_visibility_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    # Keep the page-index/state migration, legacy navigation aliases, and historic report export
+    # independently runnable when the full interaction suite is too slow to diagnose at once.
+    add_test(NAME interaction_polarization_compatibility_tests COMMAND test_interaction
+        splitPolarizationPagesRestoreLegacyFieldsAndControls
+        lastPageIndexMigrationsSkipRemovedExperimentPages
+        dashboardRunNamesNavigateToSplitPolarizationPages
+        reportIncludesHistoricalCombinedPolarizationSnapshot)
+    set_tests_properties(interaction_polarization_compatibility_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    # Keep the redesigned responsive dashboard and wavelength-colored Michelson inset independently runnable.
+    add_test(NAME interaction_dashboard_layout_tests COMMAND test_interaction
+        dashboardOverviewStartsAtTheTopOfItsScrollableWorkspace
+        dashboardUsesAResponsiveExperimentGridAndSessionWorkspace
+        dashboardCardsAndButtonsNavigate
+        dashboardBrowseListsAllTwelveExperiments
+        dashboardRunNamesNavigateToSplitPolarizationPages
+        dashboardActivityRowsShowFullTextAndStatusColours
+        arabicLayoutMirrorsShellAndBundledFontCoversArabic
+        dashboardComparesAndDeletesSavedRuns)
+    set_tests_properties(interaction_dashboard_layout_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
+
+    add_test(NAME interaction_michelson_fringe_view_tests COMMAND test_interaction
+        michelsonCircularFringeInsetScalesAndFollowsWavelength)
+    set_tests_properties(interaction_michelson_fringe_view_tests PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+        TIMEOUT 300)
 endif()

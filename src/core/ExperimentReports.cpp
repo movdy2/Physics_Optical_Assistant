@@ -511,39 +511,33 @@ Report imaging(const ImagingInput& in, const ReportContext& ctx) {
     const std::string sText = num(in.s);
     const std::string invDi = NF::fixed(1.0 / in.f - 1.0 / in.s, 6);
     const std::string hText = num(in.h);
-    // ---- Step-by-step solution panel (Item 16) ----
+    // Keep the same answer hierarchy in lens and mirror mode: image distance first, then
+    // magnification. The focal-plane singularity has already returned as a paused report above.
+    r1.title = in.mirrorMode ? "GAUSSIAN MIRROR REGISTER" : "GAUSSIAN LENS REGISTER";
+    r1.mode = "OK";
     r1.lines = {"01  Gaussian imaging: 1/f = 1/dₒ + 1/dᵢ   ·   m = −dᵢ/dₒ",
-                std::string("02  Substitution:  1/dᵢ = 1/") + fText + std::string(" − 1/") + sText};
-    if (in.mirrorMode) {
-        r1.title = "GAUSSIAN MIRROR REGISTER";
-        r1.mode = "OK";
-        r1.lines.push_back(std::string("03  1/dᵢ = ") + invDi + " cm⁻¹");
-        r1.lines.push_back(std::string("04  dᵢ = (") + invDi + std::string(")⁻¹ = ") + fx(img.imageDistance) + " cm");
-        r1.lines.push_back(std::string("05  m = −dᵢ/dₒ = −(") + fx(img.imageDistance) + std::string(")/(") + sText + std::string(") = ") + fx(m));
-        r1.lines.push_back(std::string("06  hᵢ = m × hₒ = ") + fx(m) + std::string(" × ") + hText + std::string(" = ") + fx(m * in.h) + " cm");
-        r1.resultLabel = "IMAGE DISTANCE / cm";
-        r1.resultValue = fx(img.imageDistance);
-    } else {
-        r1.lines.push_back(std::string("03  1/dᵢ = ") + invDi + " cm⁻¹");
-        r1.lines.push_back(std::string("04  dᵢ = (") + invDi + std::string(")⁻¹ = ") + NF::signedFixed(img.imageDistance) + " cm");
-        r1.lines.push_back(std::string("05  m = −dᵢ/dₒ = −(") + NF::signedFixed(img.imageDistance) + std::string(")/(") + sText + std::string(") = ") + fx(m));
-        r1.lines.push_back(std::string("06  hᵢ = m × hₒ = ") + fx(m) + std::string(" × ") + hText + std::string(" = ") + fx(m * in.h) + " cm");
-        r1.resultLabel = "MAGNIFICATION · m = -dᵢ/dₒ";
-        r1.resultValue = fx(m);
-    }
-    if (uncertain) {
-        if (imageDistanceEstimate.valid) r1.extraLines.push_back(std::string("σ(dᵢ) = ") + num(imageDistanceEstimate.standardUncertainty) + " cm (1σ)");
-        if (magnificationEstimate.valid) r1.extraLines.push_back(std::string("σ(m) = ") + num(magnificationEstimate.standardUncertainty) + " (1σ)");
-        if (in.mirrorMode && imageDistanceEstimate.valid)
-            r1.resultValue += std::string(" ± ") + num(imageDistanceEstimate.standardUncertainty) + " cm";
-        else if (magnificationEstimate.valid)
-            r1.resultValue += std::string(" ± ") + num(magnificationEstimate.standardUncertainty);
+                std::string("02  Substitution:  1/dᵢ = 1/") + fText + std::string(" − 1/") + sText,
+                std::string("03  1/dᵢ = ") + invDi + " cm⁻¹",
+                std::string("04  dᵢ = (") + invDi + std::string(")⁻¹ = ") + NF::signedFixed(img.imageDistance) + " cm",
+                std::string("05  m = −dᵢ/dₒ = −(") + NF::signedFixed(img.imageDistance) + std::string(")/(") + sText + std::string(") = ") + fx(m),
+                std::string("06  hᵢ = m × hₒ = ") + fx(m) + std::string(" × ") + hText + std::string(" = ") + fx(m * in.h) + " cm"};
+    r1.resultLabel = "IMAGE DISTANCE / cm";
+    r1.resultValue = NF::signedFixed(img.imageDistance);
+    if (uncertain && imageDistanceEstimate.valid) {
+        r1.resultValue += std::string(" ± ") + num(imageDistanceEstimate.standardUncertainty);
+        r1.extraLines.push_back(std::string("σ(dᵢ) = ") + num(imageDistanceEstimate.standardUncertainty) + " cm (1σ)");
     }
     rep.registers.push_back(r1);
 
     LcdRegister r2;
     r2.title = "IMAGE PROPERTIES";
     r2.mode = "OK";
+    r2.resultLabel = "MAGNIFICATION · m = -dᵢ/dₒ";
+    r2.resultValue = fx(m);
+    if (uncertain && magnificationEstimate.valid) {
+        r2.resultValue += std::string(" ± ") + num(magnificationEstimate.standardUncertainty);
+        r2.extraLines.push_back(std::string("σ(m) = ") + num(magnificationEstimate.standardUncertainty) + " (1σ)");
+    }
     r2.lines = {
         std::string("IMAGE: ") + (img.real ? "REAL" : "VIRTUAL"),
         std::string("ORIENTATION: ") + (img.upright ? "UPRIGHT" : "INVERTED"),
@@ -554,18 +548,14 @@ Report imaging(const ImagingInput& in, const ReportContext& ctx) {
         r2.extraLines.push_back(std::string("σ(hᵢ) = ") + num(heightEstimate.standardUncertainty) + " cm (1σ)");
     rep.registers.push_back(r2);
 
-    if (in.mirrorMode) {
-        rep.notices.push_back(img.imageDistance < 0
-            ? Notice{"Negative distance ≠ invalid input",
-                     std::string("dᵢ < 0 locates the virtual image behind the mirror") + std::string(in.f < 0 ? ", between P and F" : "") +
-                     ". Positive magnification means upright; |m| < 1 means diminished.", false}
-            : Notice{"Real image in front of the mirror",
-                     "dᵢ > 0 locates the real image in front of the mirror, on the same side as the object. Negative magnification means inverted.", false});
+    const std::string imageOutcome = img.real
+        ? (img.upright ? "Real · upright" : "Real · inverted")
+        : (img.upright ? "Virtual · upright" : "Virtual · inverted");
+    rep.notices.push_back({imageOutcome,
+                           "Magnification m: Negative m = Inverted image. Positive m = Upright image. |m| > 1 = Enlarged, |m| < 1 = Diminished.",
+                           false});
+    if (in.mirrorMode)
         rep.footnote = std::string("P: pole · F: ") + NF::general(in.f, 5) + std::string(" cm · C: ") + NF::general(2 * in.f, 5) + " cm";
-    } else {
-        rep.notices.push_back({"Guarded case / E_FOCAL_PLANE",
-                               std::string("Comparison: dₒ = f = ") + num(in.f) + " cm. Image at infinity; finite dᵢ and m suppressed. Move the object away from the focal plane to calculate a finite image.", true});
-    }
     rep.headline = std::string("dᵢ = ") + NF::signedFixed(img.imageDistance) + " cm";
     if (uncertain && imageDistanceEstimate.valid)
         rep.headline += std::string(" ± ") + num(imageDistanceEstimate.standardUncertainty) + " cm";
@@ -776,7 +766,303 @@ DataSeries prismSweep(const PrismInput& in) {
 }
 
 // ------------------------------------------------------------------------------ double slit
+SlitMeasurementResult inferDoubleSlitParameter(const SlitInput& in) {
+    SlitMeasurementResult result;
+    if (!std::isfinite(in.measuredPositionMm) || in.measuredPositionMm <= 0.0 ||
+        !std::isfinite(in.sigmaMeasuredPositionMm) || in.sigmaMeasuredPositionMm < 0.0 || in.order <= 0)
+        return result;
+
+    const bool inferWavelength = in.inferenceTarget == SlitInferenceTarget::Wavelength;
+    const bool inferSeparation = in.inferenceTarget == SlitInferenceTarget::Separation;
+    const bool inferScreen = in.inferenceTarget == SlitInferenceTarget::ScreenDistance;
+    if (!inferWavelength && !inferSeparation && !inferScreen) return result;
+
+    result.parameter = inferWavelength ? "wavelength λ" : inferSeparation ? "slit separation d" : "screen distance L";
+    result.unit = inferWavelength ? "nm" : inferSeparation ? "mm" : "m";
+    if (inferWavelength)
+        result.formula = in.useExactFormula ? "λ = Δr(yₘ, L, d) / m" : "λ = yₘ d / (mL)";
+    else if (inferSeparation)
+        result.formula = in.useExactFormula ? "solve Δr(yₘ, L, d) = mλ for d" : "d = mλL / yₘ";
+    else
+        result.formula = in.useExactFormula ? "solve Δr(yₘ, L, d) = mλ for L" : "L = yₘ d / (mλ)";
+
+    // A target parameter is not a known input; place a finite neutral value in that slot so a
+    // blank/cleared disabled field cannot invalidate an otherwise well-defined inference.
+    const std::vector<double> values{in.measuredPositionMm,
+                                     inferWavelength ? 0.0 : in.wavelengthNm,
+                                     inferSeparation ? 0.0 : in.separationMm,
+                                     inferScreen ? 0.0 : in.screenM};
+    const std::vector<double> sigmas{in.sigmaMeasuredPositionMm,
+                                     inferWavelength ? 0.0 : in.sigmaWavelengthNm,
+                                     inferSeparation ? 0.0 : in.sigmaSeparationMm,
+                                     inferScreen ? 0.0 : in.sigmaScreenM};
+    const int order = in.order;
+    const bool exact = in.useExactFormula;
+    const SlitInferenceTarget target = in.inferenceTarget;
+    const auto evaluate = [order, exact, target](const std::vector<double>& v) {
+        const double y = v[0] * 1e-3;
+        const double lambda = v[1] * 1e-9;
+        const double separation = v[2] * 1e-3;
+        const double screen = v[3];
+        if (!std::isfinite(y) || y <= 0.0) return kNaN;
+        if (target != SlitInferenceTarget::Wavelength && (!std::isfinite(lambda) || lambda <= 0.0)) return kNaN;
+        if (target != SlitInferenceTarget::Separation && (!std::isfinite(separation) || separation <= 0.0)) return kNaN;
+        if (target != SlitInferenceTarget::ScreenDistance && (!std::isfinite(screen) || screen <= 0.0)) return kNaN;
+
+        if (target == SlitInferenceTarget::Wavelength) {
+            const double pathDifference = exact
+                ? PC::doubleSlitPathDifference(y, screen, separation)
+                : separation * y / screen;
+            return pathDifference / static_cast<double>(order) * 1e9;
+        }
+        const double pathDifference = static_cast<double>(order) * lambda;
+        if (!exact) {
+            if (target == SlitInferenceTarget::Separation)
+                return static_cast<double>(order) * v[1] * screen / (v[0] * 1e3);
+            return v[0] * v[2] * 1e3 / (static_cast<double>(order) * v[1]);
+        }
+        const double pathAbs = std::fabs(pathDifference);
+        if (!(pathAbs > 0.0) || 2.0 * y <= pathAbs) return kNaN;
+        if (target == SlitInferenceTarget::Separation) {
+            const double denominator = 4.0 * y * y - pathDifference * pathDifference;
+            const double radicand = (4.0 * y * y + 4.0 * screen * screen - pathDifference * pathDifference) / denominator;
+            return std::isfinite(radicand) && radicand > 0.0 ? pathAbs * std::sqrt(radicand) * 1e3 : kNaN;
+        }
+        if (target == SlitInferenceTarget::ScreenDistance) {
+            const double hSquared = separation * separation - pathDifference * pathDifference;
+            const double ySquared = y * y - 0.25 * pathDifference * pathDifference;
+            return hSquared > 0.0 && ySquared > 0.0
+                ? std::sqrt(hSquared) / pathAbs * std::sqrt(ySquared) : kNaN;
+        }
+        return kNaN;
+    };
+    const auto inDomain = [order, exact, target](const std::vector<double>& v, const std::vector<double>& s) {
+        if (v[0] - s[0] <= 0.0) return false;
+        if (target != SlitInferenceTarget::Wavelength && v[1] - s[1] <= 0.0) return false;
+        if (target != SlitInferenceTarget::Separation && v[2] - s[2] <= 0.0) return false;
+        if (target != SlitInferenceTarget::ScreenDistance && v[3] - s[3] <= 0.0) return false;
+        if (exact && target == SlitInferenceTarget::Separation) {
+            const double maximumPath = static_cast<double>(order) * (v[1] + s[1]) * 1e-9;
+            const double minimumY = (v[0] - s[0]) * 1e-3;
+            if (maximumPath <= 0.0 || maximumPath >= 2.0 * minimumY) return false;
+        }
+        if (exact && target == SlitInferenceTarget::ScreenDistance) {
+            const double maximumPath = static_cast<double>(order) * (v[1] + s[1]) * 1e-9;
+            const double minimumSeparation = (v[2] - s[2]) * 1e-3;
+            const double minimumY = (v[0] - s[0]) * 1e-3;
+            if (maximumPath <= 0.0 || maximumPath >= minimumSeparation || maximumPath >= 2.0 * minimumY) return false;
+        }
+        return true;
+    };
+    const UncertainEstimate estimate = propagateUncertainty(values, sigmas, evaluate, inDomain);
+    if (!estimate.valid || !std::isfinite(estimate.value) || estimate.value <= 0.0) return result;
+    result.valid = true;
+    result.value = estimate.value;
+    result.standardUncertainty = estimate.standardUncertainty;
+    return result;
+}
+
+DataSeries doubleSlitMeasurementSeries(const SlitInput& in, const SlitMeasurementResult& result) {
+    const bool inferWavelength = in.inferenceTarget == SlitInferenceTarget::Wavelength;
+    const bool inferSeparation = in.inferenceTarget == SlitInferenceTarget::Separation;
+    const std::string parameter = inferWavelength ? "λ" : inferSeparation ? "d" : "L";
+    const std::string unit = inferWavelength ? "nm" : inferSeparation ? "mm" : "m";
+    DataSeries series;
+    series.id = "double_slit_measurement";
+    series.name = "Young double-slit measurement";
+    series.description = "Measured bright-fringe position and inferred " + parameter + "";
+    series.note = "y is the measured distance from the central maximum; σ values are independent 1σ standard uncertainties; residual = predicted − measured.";
+    series.headers = {"fringe order m", "measured y (mm)", "σ(y) (mm)",
+                      "inferred " + parameter + " (" + unit + ")", "σ(" + parameter + ") (" + unit + ")",
+                      "predicted y (mm)", "residual (mm)"};
+    series.analysis = {{"Inference target", result.parameter}, {"Model", in.useExactFormula ? "Exact finite-screen path difference" : "Small-angle fringe position"},
+                       {"Measurement formula", result.formula},
+                       {"Measured position yₘ", measured(in.measuredPositionMm, in.sigmaMeasuredPositionMm, "mm")},
+                       {"Inferred value", measured(result.value, result.standardUncertainty, unit)}};
+    SlitInput effective = in;
+    effective.measurementMode = false;
+    if (inferWavelength) { effective.wavelengthNm = result.value; effective.sigmaWavelengthNm = 0.0; }
+    else if (inferSeparation) { effective.separationMm = result.value; effective.sigmaSeparationMm = 0.0; }
+    else { effective.screenM = result.value; effective.sigmaScreenM = 0.0; }
+    series.analysis.emplace_back("Wavelength λ", measured(effective.wavelengthNm, effective.sigmaWavelengthNm, "nm"));
+    series.analysis.emplace_back("Slit separation d", measured(effective.separationMm, effective.sigmaSeparationMm, "mm"));
+    series.analysis.emplace_back("Screen distance L", measured(effective.screenM, effective.sigmaScreenM, "m"));
+    series.analysis.emplace_back("Fringe order m", std::to_string(in.order));
+    const double lambda = effective.wavelengthNm * 1e-9;
+    const double separation = effective.separationMm * 1e-3;
+    const double predictedYmm = (effective.useExactFormula
+        ? PC::fringePositionExact(effective.order, lambda, effective.screenM, separation)
+        : PC::fringePosition(effective.order, lambda, effective.screenM, separation)) * 1e3;
+    series.rows.push_back({static_cast<double>(in.order), in.measuredPositionMm, in.sigmaMeasuredPositionMm,
+                           result.value, result.standardUncertainty, predictedYmm, predictedYmm - in.measuredPositionMm});
+    return series;
+}
+
+SlitFringeFit fitDoubleSlitFringeReadings(const std::vector<SlitFringeReading>& readings) {
+    SlitFringeFit result;
+    if (readings.size() < 2) return result;
+    std::vector<double> orders, positions, uncertainties;
+    orders.reserve(readings.size());
+    positions.reserve(readings.size());
+    uncertainties.reserve(readings.size());
+    for (const SlitFringeReading& reading : readings) {
+        if (reading.order <= 0 || !std::isfinite(reading.positionMm) || reading.positionMm <= 0.0 ||
+            !std::isfinite(reading.standardUncertaintyMm) || reading.standardUncertaintyMm < 0.0)
+            return result;
+        orders.push_back(static_cast<double>(reading.order));
+        positions.push_back(reading.positionMm);
+        uncertainties.push_back(reading.standardUncertaintyMm);
+    }
+    const LinearFit fit = linearFit(orders, positions, uncertainties);
+    if (!fit.ok || !std::isfinite(fit.slope) || fit.slope <= 0.0 ||
+        !std::isfinite(fit.slopeUncertainty) || fit.slopeUncertainty < 0.0 ||
+        !std::isfinite(fit.intercept) || !std::isfinite(fit.r2))
+        return result;
+    result.valid = true;
+    result.fringeSpacingMm = fit.slope;
+    result.standardUncertaintyMm = fit.slopeUncertainty;
+    result.interceptMm = fit.intercept;
+    result.rSquared = fit.r2;
+    result.weighted = fit.weighted;
+    result.degreesOfFreedom = fit.degreesOfFreedom;
+    return result;
+}
+
+DataSeries doubleSlitMicroscopeSeries(const SlitInput& in, const SlitMeasurementResult& measurement,
+                                      const std::vector<SlitFringeReading>& readings,
+                                      const SlitFringeFit& fit,
+                                      double zeroReferenceReadingMm, double leastCountMm) {
+    DataSeries series;
+    series.id = "double_slit_microscope";
+    series.name = "Young double-slit travelling microscope readings";
+    series.description = "Measured fringe positions, microscope stage readings, successive gaps and fitted fringe width";
+    series.note = "Position y is the absolute distance from the central maximum. Stage reading = zero reference + y; interval β = gap/Δm.";
+    series.headers = {"reading #", "fringe order m", "stage reading (mm)", "position y (mm)",
+                      "σ(y) (mm)", "gap from previous (mm)", "order gap Δm", "interval β (mm)"};
+    series.analysis = {{"Zero-reference stage reading", measured(zeroReferenceReadingMm, 0.0, "mm")},
+                       {"Microscope least count", num(leastCountMm) + " mm"},
+                       {"Position model", "yₘ = intercept + βm"},
+                       {"Geometry", in.useExactFormula ? "Exact finite-screen fringe positions" : "Small-angle fringe positions"},
+                       {"Wavelength λ", measured(in.wavelengthNm, in.sigmaWavelengthNm, "nm")},
+                       {"Slit separation d", measured(in.separationMm, in.sigmaSeparationMm, "mm")},
+                       {"Screen distance L", measured(in.screenM, in.sigmaScreenM, "m")}};
+    if (measurement.valid) {
+        series.analysis.emplace_back("Current inferred parameter", measured(measurement.value, measurement.standardUncertainty, measurement.unit));
+        series.analysis.emplace_back("Current single-fringe formula", measurement.formula);
+        series.analysis.emplace_back("Current measured fringe", "m = " + std::to_string(in.order) + ", yₘ = " + measured(in.measuredPositionMm, in.sigmaMeasuredPositionMm, "mm"));
+    }
+    const double modelBetaMm = in.separationMm > 0.0
+        ? in.wavelengthNm * 1e-9 * in.screenM / (in.separationMm * 1e-3) * 1e3 : kNaN;
+    if (std::isfinite(modelBetaMm)) series.analysis.emplace_back("Model β (small angle)", num(modelBetaMm) + " mm");
+    if (fit.valid) {
+        series.analysis.emplace_back("Fitted β", measured(fit.fringeSpacingMm, fit.standardUncertaintyMm, "mm"));
+        series.analysis.emplace_back("Fit intercept", num(fit.interceptMm) + " mm");
+        series.analysis.emplace_back("Fit R²", num(fit.rSquared));
+        series.analysis.emplace_back("Fit weighting", fit.weighted ? "Weighted least squares" : "Ordinary least squares");
+        series.analysis.emplace_back("Fit degrees of freedom", std::to_string(fit.degreesOfFreedom));
+    } else {
+        series.analysis.emplace_back("Fitted β", "Unavailable: record at least two distinct valid fringe orders");
+    }
+    series.rows.reserve(readings.size());
+    for (std::size_t i = 0; i < readings.size(); ++i) {
+        const SlitFringeReading& reading = readings[i];
+        const double stageReading = zeroReferenceReadingMm + reading.positionMm;
+        double gap = kNaN, orderGap = kNaN, intervalBeta = kNaN;
+        if (i > 0) {
+            gap = reading.positionMm - readings[i - 1].positionMm;
+            orderGap = static_cast<double>(reading.order - readings[i - 1].order);
+            if (orderGap != 0.0) intervalBeta = gap / orderGap;
+        }
+        series.rows.push_back({static_cast<double>(i + 1), static_cast<double>(reading.order), stageReading,
+                               reading.positionMm, reading.standardUncertaintyMm, gap, orderGap, intervalBeta});
+    }
+    return series;
+}
+
 Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
+    if (in.measurementMode) {
+        std::vector<FieldIssue> measurementIssues;
+        if (!std::isfinite(in.measuredPositionMm) || in.measuredPositionMm <= 0.0)
+            measurementIssues.push_back({FieldIds::measuredFringePosition, "Enter a measured distance yₘ > 0 mm.", "yₘ"});
+        validateSigma(measurementIssues, FieldIds::sigmaMeasuredFringePosition, in.sigmaMeasuredPositionMm, "σ(yₘ)");
+        if (in.order <= 0)
+            measurementIssues.push_back({FieldIds::order, "Enter a positive fringe order m > 0 for measurement mode.", "m"});
+        if (in.inferenceTarget != SlitInferenceTarget::Wavelength) {
+            if (!std::isfinite(in.wavelengthNm) || in.wavelengthNm <= 0.0)
+                measurementIssues.push_back({FieldIds::wavelength, "Enter a known wavelength λ > 0 nm.", "λ"});
+            validateSigma(measurementIssues, FieldIds::sigmaWavelength, in.sigmaWavelengthNm, "σ(λ)");
+        }
+        if (in.inferenceTarget != SlitInferenceTarget::Separation) {
+            if (!std::isfinite(in.separationMm) || in.separationMm <= 0.0)
+                measurementIssues.push_back({FieldIds::slitSeparation, "Enter a known slit separation d > 0 mm.", "d"});
+            validateSigma(measurementIssues, FieldIds::sigmaSlitSeparation, in.sigmaSeparationMm, "σ(d)");
+        }
+        if (in.inferenceTarget != SlitInferenceTarget::ScreenDistance) {
+            if (!std::isfinite(in.screenM) || in.screenM <= 0.0)
+                measurementIssues.push_back({FieldIds::screenDistance, "Enter a known screen distance L > 0 m.", "L"});
+            validateSigma(measurementIssues, FieldIds::sigmaScreenDistance, in.sigmaScreenM, "σ(L)");
+        }
+        if (!measurementIssues.empty()) {
+            return ReportSupport::pausedReport("E_MEASUREMENT_INPUT", measurementIssues,
+                {"MEASUREMENT / INPUT REQUIRED", measurementIssues.front().message, "ACTION: CORRECT the highlighted measurement input"},
+                {"Measurement paused / input out of range", measurementIssues.front().message + "\n\nThe last valid diagram and chart are retained."}, ctx);
+        }
+        const SlitMeasurementResult measurement = inferDoubleSlitParameter(in);
+        if (!measurement.valid) {
+            return ReportSupport::pausedReport("E_MEASUREMENT_DOMAIN",
+                {{FieldIds::measuredFringePosition, "This measurement/uncertainty range and the known parameters do not define a finite positive inferred value.", "yₘ"}},
+                {"MEASUREMENT / NO PHYSICAL SOLUTION", "Check m, yₘ, its 1σ range and the two known parameters.", "ACTION: ENTER a physically consistent measurement"},
+                {"Measurement paused / no physical solution", "The selected geometry cannot infer this quantity from the measured fringe, or its 1σ range crosses a physical boundary. Check the measurement, uncertainty, order and known parameters; the last valid diagram and chart are retained."}, ctx);
+        }
+        SlitInput effective = in;
+        effective.measurementMode = false;
+        if (in.inferenceTarget == SlitInferenceTarget::Wavelength) { effective.wavelengthNm = measurement.value; effective.sigmaWavelengthNm = 0.0; }
+        else if (in.inferenceTarget == SlitInferenceTarget::Separation) { effective.separationMm = measurement.value; effective.sigmaSeparationMm = 0.0; }
+        else { effective.screenM = measurement.value; effective.sigmaScreenM = 0.0; }
+        Report rep = doubleSlit(effective, ctx);
+        if (rep.paused) return rep;
+
+        if (!rep.registers.empty()) {
+            LcdRegister& first = rep.registers.front();
+            const std::string oldValue = first.resultValue;
+            first.resultLabel = "INFERRED " + measurement.parameter + " · MEASUREMENT";
+            first.resultValue = NF::fixed(measurement.value, 4) + " " + measurement.unit;
+            if (measurement.standardUncertainty > 0.0)
+                first.resultValue += " ± " + num(measurement.standardUncertainty) + " " + measurement.unit;
+            first.extraLines.push_back("Model fringe spacing β = " + oldValue);
+            std::string measuredPosition = NF::fixed(in.measuredPositionMm, 4);
+            if (in.sigmaMeasuredPositionMm > 0.0)
+                measuredPosition += " ± " + NF::fixed(in.sigmaMeasuredPositionMm, 4);
+            first.extraLines.push_back("Measured yₘ = " + measuredPosition + " mm · order m = " + std::to_string(in.order));
+            first.extraLines.push_back("Solve: " + measurement.formula);
+            if (measurement.standardUncertainty > 0.0)
+                first.extraLines.push_back("σ(" + measurement.parameter + ") = " + num(measurement.standardUncertainty) + " " + measurement.unit + " (1σ)");
+        }
+        if (rep.registers.size() > 1) {
+            LcdRegister& second = rep.registers[1];
+            const double predictedYmm = (in.useExactFormula
+                ? PC::fringePositionExact(in.order, effective.wavelengthNm * 1e-9, effective.screenM, effective.separationMm * 1e-3)
+                : PC::fringePosition(in.order, effective.wavelengthNm * 1e-9, effective.screenM, effective.separationMm * 1e-3)) * 1e3;
+            second.lines.push_back("Measured yₘ = " + NF::signedFixed(in.measuredPositionMm, 4) + " mm");
+            second.lines.push_back("Residual (predicted − measured) = " + NF::signedFixed(predictedYmm - in.measuredPositionMm, 5) + " mm");
+        }
+        const std::string measurementValue = measured(measurement.value, measurement.standardUncertainty, measurement.unit);
+        rep.headline = measurement.parameter + " = " + measurementValue;
+        for (auto& parameter : rep.parameters) {
+            if ((in.inferenceTarget == SlitInferenceTarget::Wavelength && parameter.first == "Wavelength λ") ||
+                (in.inferenceTarget == SlitInferenceTarget::Separation && parameter.first == "Slit separation d") ||
+                (in.inferenceTarget == SlitInferenceTarget::ScreenDistance && parameter.first == "Screen distance L"))
+                parameter.second = measurementValue;
+        }
+        rep.parameters.emplace_back("Measured fringe position yₘ", measured(in.measuredPositionMm, in.sigmaMeasuredPositionMm, "mm"));
+        rep.parameters.emplace_back("Measurement order m", std::to_string(in.order));
+        rep.parameters.emplace_back("Inferred by", measurement.formula);
+        if (!rep.notices.empty())
+            rep.notices.front().body += " Measurement mode: the measured positive position yₘ at order m was used to infer " + measurement.parameter + " = " + measurementValue + ". The chart overlays the observation on the resulting model.";
+        rep.retained.extraLines.push_back("measurement: " + measurement.parameter + " = " + measurementValue);
+        return rep;
+    }
+
     std::vector<FieldIssue> issues;
     if (!std::isfinite(in.wavelengthNm) || in.wavelengthNm <= 0.0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
     if (!std::isfinite(in.separationMm) || in.separationMm <= 0.0) issues.push_back({FieldIds::slitSeparation, "Enter d > 0 mm.", "d"});
@@ -867,9 +1153,14 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
     const std::string m = std::to_string(in.order);
     static const char* sub[] = {"₀", "₁", "₂", "₃", "₄", "₅", "₆", "₇", "₈", "₉"};
     const std::string yName = (in.order >= 0 && in.order < 10) ? std::string("y") + sub[in.order] : "y(m)";
-    const std::string formula = in.useExactFormula ? yName + " = L tan(asin(mλ/d))" : yName + " = mλL / d";
+    const std::string formula = in.useExactFormula ? "Solve r₂ − r₁ = mλ"
+        : yName + " ≈ mβ = mλL/d (small angle)";
+    const double actualPathDifference = PC::doubleSlitPathDifference(ym, L, d);
+    const double targetPathDifferenceNm = static_cast<double>(in.order) * in.wavelengthNm;
     r2.lines = {std::string("m = ") + m, formula, yName + std::string(" = ") + NF::signedFixed(ym * 1e3) + " mm",
-                std::string("Δ = ") + m + std::string("λ = ") + NF::fixed(std::abs(in.order) * in.wavelengthNm, 1) + " nm", std::string("I(") + yName + std::string(") / I₀ = ") + fx(intensity)};
+                std::string("Actual Δr = ") + NF::signedFixed(actualPathDifference * 1e9, 1) + " nm",
+                std::string("Target mλ = ") + NF::signedFixed(targetPathDifferenceNm, 1) + " nm",
+                std::string("I(") + yName + std::string(") / Imax = ") + fx(intensity)};
     if (in.showEnvelope && in.slitWidthMm > 0.0)
         r2.lines.push_back(std::string("Envelope sinc² = ") + fx(env));
     if (in.intensityRatio != 1.0)
@@ -877,16 +1168,21 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
     if (uncertain && fringeEstimate.valid)
         r2.extraLines.push_back(std::string("σ(") + yName + std::string(") = ") + num(fringeEstimate.standardUncertainty) + " mm (1σ)");
     if (uncertain && intensityEstimate.valid)
-        r2.extraLines.push_back(std::string("σ(I/I₀) = ") + num(intensityEstimate.standardUncertainty) + " (1σ)");
+        r2.extraLines.push_back(std::string("σ(I/Imax) = ") + num(intensityEstimate.standardUncertainty) + " (1σ)");
     rep.registers.push_back(r2);
-    std::string assumptions = "Equal slit intensities, coherent sources and L ≫ d.";
+    std::string assumptions = "Coherent, monochromatic, equal-phase sources. The graph and probe show I/Imax, "
+        "normalized to the on-axis constructive maximum Imax = (√I₁ + √I₂)².";
+    if (in.intensityRatio == 1.0)
+        assumptions += " Equal slit intensities.";
+    else
+        assumptions += std::string(" Unequal slit intensities I₂/I₁ = ") + fx(in.intensityRatio) + ".";
     if (in.showEnvelope && in.slitWidthMm > 0.0)
-        assumptions += std::string(" Single-slit envelope sinc²(π a sinθ / λ) applied with a = ") + NF::fixed(in.slitWidthMm, 3) + " mm.";
+        assumptions += std::string(" Finite-width envelope sinc²(π a sinθ / λ) applied with a = ") + NF::fixed(in.slitWidthMm, 3) + " mm.";
     else
         assumptions += " Ideal narrow slits; no diffraction envelope.";
-    if (in.intensityRatio != 1.0)
-        assumptions += std::string(" Unequal slit intensities I₂/I₁ = ") + fx(in.intensityRatio) + ".";
-    assumptions += std::string(" ") + (in.useExactFormula ? "Exact geometry y = L tan(asin(mλ/d))." : "Small-angle geometry y ≈ Lθ.");
+    assumptions += in.useExactFormula
+        ? " Selected bright-fringe position solves the exact finite-screen path difference r₂ − r₁ = mλ; β ≈ λL/d remains a far-field estimate."
+        : " β ≈ λL/d and yₘ ≈ mβ are far-field, small-angle estimates; the graph and probe intensity use exact path lengths.";
     assumptions += " Entered uncertainties are independent 1σ standard uncertainties.";
     rep.notices.push_back({"Model assumptions", assumptions, false});
     rep.headline = std::string("β = ") + fx(beta * 1e3) + " mm";
@@ -905,7 +1201,7 @@ Report doubleSlit(const SlitInput& in, const ReportContext& ctx) {
         rep.parameters.emplace_back("Slit width a", measured(in.slitWidthMm, 0.0, "mm"));
     if (in.intensityRatio != 1.0)
         rep.parameters.emplace_back("Intensity ratio I₂/I₁", measured(in.intensityRatio, 0.0));
-    rep.parameters.emplace_back("Formula", in.useExactFormula ? "Exact" : "Small-angle");
+    rep.parameters.emplace_back("Formula", in.useExactFormula ? "Exact path difference" : "Small-angle estimate");
     return rep;
 }
 
@@ -915,10 +1211,10 @@ DataSeries doubleSlitSweep(const SlitInput& in) {
         desc += std::string(" · envelope a = ") + NF::general(in.slitWidthMm, 3) + " mm";
     if (in.intensityRatio != 1.0)
         desc += std::string(" · I₂/I₁ = ") + NF::general(in.intensityRatio, 3);
-    desc += in.useExactFormula ? " · exact" : " · small-angle";
+    desc += in.useExactFormula ? " · exact finite-path position" : " · small-angle position";
     DataSeries s{"double_slit_sweep", "Double-slit intensity", desc,
-                 "ideal coherent sources; σ(I/I₀) is an independent-input 1σ uncertainty",
-                 {"y (mm)", "I / I₀", "σ(I / I₀)"}, {}, {}};
+                 "exact finite-screen path difference; Imax=(√I₁+√I₂)² on axis; σ(I/Imax) is an independent-input 1σ uncertainty",
+                 {"y (mm)", "I / Imax", "σ(I / Imax)"}, {}, {}};
     s.analysis = {{"Input wavelength λ", measured(in.wavelengthNm, in.sigmaWavelengthNm, "nm")},
                   {"Input slit separation d", measured(in.separationMm, in.sigmaSeparationMm, "mm")},
                   {"Input screen distance L", measured(in.screenM, in.sigmaScreenM, "m")}};
@@ -960,14 +1256,40 @@ namespace {
 Notice info(const std::string& body) { return {"Interpretation", body, false}; }
 Notice limit(const std::string& body) { return {"Model limits", body, false}; }
 
-/// Cauchy pairs of the Schott glasses the app names (A + B/λ², λ in µm). Only the shape of the curve matters
-/// here: the visible spread between red and blue is what the "Spectrum" tab shows.
-struct GlassCurve { const char* name; double a, b; };
-GlassCurve glassFor(double n) {
-    if (n < 1.45) return {"acrylic", 1.4750, 0.0140};
-    if (n < 1.62) return {"crown glass", 1.5046, 0.0042};
-    if (n < 1.75) return {"flint glass", 1.6030, 0.0100};
-    return {"heavy flint", 1.7150, 0.0150};
+// The Cauchy pairs live in ThickLens::glassFor (ThickLens.cpp), shared with the page chart and canvas.
+
+std::vector<FieldIssue> thickLensInputIssues(const ThickLensInput& in, const TL::Result& result) {
+    std::vector<FieldIssue> issues;
+    const auto add = [&issues, &result](const char* field, const char* label) {
+        issues.push_back({field, result.error, label});
+    };
+    if (!std::isfinite(in.n) || in.n <= 0.0) add(FieldIds::refractiveIndex, "n");
+    if (!std::isfinite(in.nMedium) || in.nMedium <= 0.0) add(FieldIds::surroundingIndex, "n₀");
+    if (!std::isfinite(in.thickness) || in.thickness < 0.0) add(FieldIds::thickness, "t");
+    if (!std::isfinite(in.diameter) || in.diameter <= 0.0) add("D", "D");
+    if (!std::isfinite(in.objectDistance) || in.objectDistance <= 0.0) add("do", "dₒ");
+    if (!std::isfinite(in.r1) || std::fabs(in.r1) < TL::kMinimumRadiusCm) add("r1", "R₁");
+    if (!std::isfinite(in.r2) || std::fabs(in.r2) < TL::kMinimumRadiusCm) add("r2", "R₂");
+
+    if (issues.empty() && result.error.find("no power") != std::string::npos) {
+        add("r1", "R₁");
+        add("r2", "R₂");
+    } else if (issues.empty() && result.error.find("aperture") != std::string::npos) {
+        add("D", "D");
+    } else if (issues.empty() && result.error.find("object distance") != std::string::npos) {
+        add("do", "dₒ");
+    } else if (issues.empty() && (result.error.find("relative refractive index") != std::string::npos ||
+                                  result.error.find("power") != std::string::npos)) {
+        add(FieldIds::refractiveIndex, "n");
+        add(FieldIds::surroundingIndex, "n₀");
+    } else if (issues.empty()) {
+        // The remaining failures come from derived principal-plane or image values, which depend
+        // on thickness and both radii rather than on a single independently invalid field.
+        add(FieldIds::thickness, "t");
+        add("r1", "R₁");
+        add("r2", "R₂");
+    }
+    return issues;
 }
 
 } // namespace
@@ -978,7 +1300,7 @@ Report thickLens(const ThickLensInput& in, const ReportContext& ctx) {
     ti.thickness = in.thickness; ti.diameter = in.diameter; ti.objectDistance = in.objectDistance;
     const TL::Result a = TL::analyse(ti);
     if (!a.valid)
-        return ReportSupport::pausedReport("E_INPUT_RANGE", {{FieldIds::thickness, a.error, "t"}},
+        return ReportSupport::pausedReport("E_INPUT_RANGE", thickLensInputIssues(in, a),
                             {std::string("n = ") + num(in.n) + std::string("   R₁ = ") + num(in.r1) + " cm", std::string("R₂ = ") + num(in.r2) + std::string(" cm   t = ") + num(in.thickness) + " cm",
                              std::string("ACTION: ") + a.error},
                             {"Calculation paused / element not usable", a.error + "\n\nDiagram, chart and retained results show %RUN%, not the current inputs."}, ctx);
@@ -1019,7 +1341,7 @@ Report thickLens(const ThickLensInput& in, const ReportContext& ctx) {
     const bool uncertain = anyUncertainty({in.sigmaN, in.sigmaNMedium, in.sigmaR1, in.sigmaR2, in.sigmaThickness});
 
     Report rep;
-    const GlassCurve glass = glassFor(in.n);
+    const TL::GlassCurve glass = TL::glassFor(in.n);
     const std::string fText = NF::signedFixed(a.focalLength, 4) + " cm";
 
     if (in.spectrum) {                                          // ---- third tab: the same lens in three colours
@@ -1068,9 +1390,13 @@ Report thickLens(const ThickLensInput& in, const ReportContext& ctx) {
 
     LcdRegister r1;
     r1.title = "THICK-LENS POWER / SI";
-    r1.lines = {"P = (n−1)(1/R₁ − 1/R₂) + (n−1)² t /(n R₁R₂)",
+    // The printed formula is the in-air form; immersed (n₀ ≠ 1) the same law runs on n_rel = n/n₀.
+    const std::string powerFormula = in.nMedium == 1.0
+        ? std::string("P = (n−1)(1/R₁ − 1/R₂) + (n−1)² t /(n R₁R₂)")
+        : std::string("P = (n_rel−1)(1/R₁ − 1/R₂) + (n_rel−1)² t /(n_rel R₁R₂),  n_rel = n/n₀ = ") + NF::fixed(in.n / in.nMedium, 4);
+    r1.lines = {powerFormula,
                 std::string("P = ") + NF::fixed(a.power, 6) + " cm⁻¹", std::string("f = 1/P = ") + fText,
-                std::string("ELEMENT: ") + a.element, std::string("BFL = ") + NF::signedFixed(a.backFocal, 4) + std::string(" cm   FFL = ") + NF::signedFixed(a.frontFocal, 4) + " cm"};
+                std::string("ELEMENT: ") + a.element, std::string("BFL = ") + NF::signedFixed(a.backFocal, 4) + std::string(" cm   FFL = ") + NF::signedFixed(-a.frontFocal, 4) + " cm"};
     r1.resultLabel = "THICK-LENS FOCAL LENGTH · f";
     r1.resultValue = fText;
     if (uncertain && focalEstimate.valid) {

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b2838"/>
+      <stop offset="1" stop-color="#0b111c"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f2c15d" stop-opacity="0.12"/>
+      <stop offset="0.6" stop-color="#f2c15d"/>
+      <stop offset="1" stop-color="#fff2bd"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5de0cf"/>
+      <stop offset="1" stop-color="#70aaff"/>
+    </linearGradient>
+    <radialGradient id="core">
+      <stop offset="0" stop-color="#fffdf4"/>
+      <stop offset="0.45" stop-color="#f2c15d"/>
+      <stop offset="1" stop-color="#f2c15d" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="7" y="7" width="242" height="242" rx="54" fill="url(#tile)" stroke="#c99c3c" stroke-width="6"/>
+  <rect x="15" y="15" width="226" height="226" rx="46" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="2"/>
+
+  <!-- Collimated source beam -->
+  <path d="M28 128H96" stroke="url(#beam)" stroke-width="8" stroke-linecap="round"/>
+  <path d="M31 128H96" stroke="#fff4ce" stroke-opacity="0.8" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="45" cy="128" r="16" fill="url(#core)" opacity="0.52"/>
+
+  <!-- Double-slit plate with two narrow apertures -->
+  <path d="M103 47V107M103 119V137M103 149V209" fill="none" stroke="#b8c5d5" stroke-width="11" stroke-linecap="round"/>
+  <path d="M103 107V119M103 137V149" fill="none" stroke="#f2c15d" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Two coherent wavelets expanding toward the detector -->
+  <g fill="none" stroke="url(#wave)" stroke-linecap="round">
+    <circle cx="112" cy="113" r="25" stroke-width="3" stroke-opacity="0.9"/>
+    <circle cx="112" cy="113" r="45" stroke-width="2.5" stroke-opacity="0.72"/>
+    <circle cx="112" cy="113" r="65" stroke-width="2" stroke-opacity="0.48"/>
+    <circle cx="112" cy="143" r="25" stroke-width="3" stroke-opacity="0.9"/>
+    <circle cx="112" cy="143" r="45" stroke-width="2.5" stroke-opacity="0.72"/>
+    <circle cx="112" cy="143" r="65" stroke-width="2" stroke-opacity="0.48"/>
+  </g>
+
+  <!-- Detector and bright/dark interference bands -->
+  <rect x="213" y="48" width="17" height="160" rx="8.5" fill="#111b29" stroke="#9bb0c6" stroke-width="3"/>
+  <g stroke-linecap="round" stroke-width="6">
+    <path d="M218 70h7M218 89h7M218 108h7M218 128h7M218 148h7M218 167h7M218 186h7" stroke="#f2c15d"/>
+    <path d="M218 80h7M218 99h7M218 118h7M218 138h7M218 158h7M218 177h7" stroke="#5de0cf" stroke-opacity="0.55" stroke-width="3"/>
+  </g>
+  <circle cx="221.5" cy="128" r="10" fill="url(#core)"/>
+</svg>

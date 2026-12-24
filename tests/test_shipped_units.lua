@@ -130,9 +130,10 @@ end
 
 -- Mirrors `src/core/Units.cpp`, in the source's own order, so the comparison below is exact and names
 -- the word that was added or removed.
-local bases = { "Hz", "W/m²", "W/m2", "lines/cm", "m", "s", "W", "V", "J", "N", "T", "F", "H", "C", "A", "K" }
+local bases = { "Hz", "W/m²", "W/m2", "mol/m³", "mol/m3", "m", "s", "W", "V", "J", "N", "T", "F", "H", "C", "A", "K" }
 local compounds = { "1/m", "F/m", "H/m", "V/m", "J·s", "J*s", "m/s", "N/m", "N·m", "N*m",
-                    "V·A", "W·s", "J/K", "mol/L" }
+                    "V·A", "W·s", "J/K" }
+local explicit_scales = { ["lines/cm"] = 100.0, ["mol/L"] = 1000.0 }
 local prefixes = { "p", "n", "µ", "u", "μ", "m", "c", "k", "M", "G", "T" }
 local angles = { "°", "deg", "rad", "integer", "order", "slits" }
 
@@ -142,6 +143,7 @@ end
 
 local function accepted(unit)
     for _, angle in ipairs(angles) do if unit == angle then return true end end
+    if explicit_scales[unit] then return true end
     for _, compound in ipairs(compounds) do if unit == compound then return true end end
     -- Only reciprocal lengths are accepted: "1/cm" is 100 m⁻¹.
     if unit:sub(1, 2) == "1/" then
@@ -223,6 +225,11 @@ if source_ok then
         local actual = array_entries(pair[1])
         check(same(actual, pair[2]),
               "the mirrored " .. pair[1] .. " matches src/core/Units.cpp: source has " .. describe(actual))
+    end
+    for unit, factor in pairs(explicit_scales) do
+        local expected = string.format('if (unit == "%s") return %.1f;', unit, factor)
+        check(source:find(expected, 1, true) ~= nil,
+              "the explicit scale for " .. unit .. " matches src/core/Units.cpp")
     end
     -- The prefix map is `std::map<std::string, double>`, not a string array, so its keys are read
     -- from the initializer list in order.

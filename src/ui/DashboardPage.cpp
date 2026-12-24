@@ -14,14 +14,18 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QBoxLayout>
 #include <QEvent>
 #include <QFrame>
 #include <QFontMetrics>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QScrollArea>
 #include <QSizePolicy>
 #include <QStyle>
 #include <QToolButton>
@@ -45,21 +49,22 @@ const CardInfo kCards[4] = {
     {PreviewIcon::Waves, "Wave Interference", 4}};
 
 struct ExperimentLink { const char* title; const char* description; const char* icon; int page; };
-const ExperimentLink kAllExperiments[12] = {
+constexpr int kExperimentCount = 12;
+const ExperimentLink kAllExperiments[kExperimentCount] = {
     {"Refraction & TIR", "Snell's law, critical angle and total internal reflection.", "split", 1},
     {"Lenses & Mirrors", "Thin lenses, mirrors and principal-ray imaging.", "focus", 2},
     {"Prisms", "Minimum deviation, index and dispersion.", "triangle", 3},
     {"Wave Interference (Double-Slit)", "Young's double slit, fringe spacing and intensity.", "waves", 4},
-    {"Polarization (Malus & Brewster)", "Malus' law, Fresnel reflection and Brewster angle.", "contrast", 5},
-    {"Single-Slit Diffraction", "First minimum, screen geometry and two-slit envelope.", "slit", 6},
-    {"Diffraction Grating", "Orders, resolving power and free spectral range.", "align-justify", 7},
-    {"Thin-Film Interference", "Reflection, transmission and visible film colours.", "layers", 8},
-    {"Michelson Interferometry", "Fringes, mirror motion and wavelength.", "git-merge", 9},
-    {"Newton's Rings", "Ring radii, contact and wavelength.", "circle-dot", 10},
-    {"Thick Lens & Aberration", "Principal planes, focal lengths and spherical aberration.", "aperture", 11},
-    {"Spherical Surface Refraction", "Paraxial imaging at a curved interface.", "split", -1}};
+    {"Malus' law", "Three polarizers: vary the middle axis θ₂ and analyzer axis θ to explore Malus' law.", "contrast", 5},
+    {"Brewster angle", "Explore s- and p-polarized Fresnel reflection; vary incidence around the Brewster reference θB.", "contrast", 6},
+    {"Single-Slit Diffraction", "First minimum, screen geometry and two-slit envelope.", "slit", 7},
+    {"Diffraction Grating", "Orders, resolving power and free spectral range.", "align-justify", 8},
+    {"Thin-Film Interference", "Reflection, transmission and visible film colours.", "layers", 9},
+    {"Michelson Interferometry", "Fringes, mirror motion and wavelength.", "git-merge", 10},
+    {"Newton's Rings", "Ring radii, contact and wavelength.", "circle-dot", 11},
+    {"Thick Lens & Aberration", "Principal planes, focal lengths and spherical aberration.", "aperture", 12}};
 
-/// One row of the activity log sidebar: run number, experiment, result, status.
+/// One row of the activity history: run number, experiment, result and validity status.
 class LogRow : public QFrame {
     Q_OBJECT
 public:
@@ -67,12 +72,16 @@ public:
         setObjectName("logRow");
         setCursor(Qt::PointingHandCursor);
         auto* rowLayout = new QVBoxLayout(this);
-        rowLayout->setContentsMargins(10, 6, 10, 6);
-        rowLayout->setSpacing(2);
+        rowLayout->setContentsMargins(
+            ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Compact),
+            ThemeManager::space(UiSpace::Comfortable), ThemeManager::space(UiSpace::Compact));
+        rowLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
 
         auto* header = new QHBoxLayout;
-        header->setContentsMargins(0, 0, 0, 0);
-        header->setSpacing(8);
+        header->setContentsMargins(
+            0, 0,
+            0, 0);
+        header->setSpacing(ThemeManager::space(UiSpace::Standard));
         m_run = new QLabel;
         m_run->setObjectName("logRun");
         m_run->setMinimumWidth(ThemeManager::scaled(34));
@@ -144,79 +153,89 @@ private:
 DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     : BasePage("Dashboard", "Your optical bench / choose an experiment or resume a saved run", ctx, parent) {
 
-    // ===================================================================== three-column layout
-    //   left (fixed): activity log sidebar
-    //   center (flex): featured experiments + browse all
-    //   right (fixed): lab notebook + recent export
-    //
-    // The centre column carries the featured cards, and at 1280x800 a 300/290 pair left it 427px:
-    // two 201px cards and a 12px gutter. Against the bundled fonts that gave the card 39px of text
-    // beside a 130px preview, so titles were painted over the previews and results were elided
-    // mid-number. The side panels give up the difference rather than the cards clip; the longest
-    // string that cannot wrap is the right panel's "Runs overlaid ..." at 158px and the notebook
-    // blurb wraps, so both still fit. The experiment pages already run narrower than this.
-    auto cols = addThreeColumns(272, 250);
+    // Replace the experiment-page three-column host with a scrollable, full-width dashboard.
+    // The earlier fixed sidebars squeezed the experiment cards and the run-comparison chart at
+    // normal laptop widths; the activity feed and tools now share a flexible lower workspace.
+    if (QWidget* oldColumns = findChild<QWidget*>(QStringLiteral("threeColumnsHost"))) {
+        content()->removeWidget(oldColumns);
+        delete oldColumns;
+    }
 
-    // ===================================================================== left: Designer-defined activity panel with data-driven log rows
-    auto* logPanel = new QFrame;
-    Ui::DashboardActivity activityForm;
-    activityForm.setupUi(logPanel);
-    activityForm.panelTitle->setObjectName("panelTitle");
-    activityForm.activitySessionMeta->setObjectName("panelMeta");
-    activityForm.activityHint->setObjectName("caption");
-    activityForm.activitySessionMeta->setText(QString(" ") + QString::number(ctx->log.sessionNumber()).rightJustified(2, '0'));
-    m_logLayout = activityForm.activityLogLayout;
-    m_logLayout->addStretch();
-    m_deleteRun = activityForm.deleteRunButton;
-    m_deleteRun->setObjectName("secondary");
-    m_clearLog = activityForm.clearLogButton;
-    m_clearLog->setObjectName("flat");
-    cols.left->addWidget(logPanel, 1);
+    auto* dashboardScroll = new QScrollArea;
+    dashboardScroll->setObjectName(QStringLiteral("dashboardScrollArea"));
+    dashboardScroll->setFrameShape(QFrame::NoFrame);
+    dashboardScroll->setWidgetResizable(true);
+    dashboardScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    dashboardScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
 
-    // ===================================================================== center: Designer-defined metrics and featured experiment cards
+    auto* dashboardBody = new QWidget;
+    dashboardBody->setObjectName(QStringLiteral("dashboardBody"));
+    dashboardBody->setMinimumWidth(0);
+    dashboardBody->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    auto* dashboardLayout = new QVBoxLayout(dashboardBody);
+    dashboardLayout->setContentsMargins(
+        0, 0,
+        0, 0);
+    dashboardLayout->setSpacing(ThemeManager::space(UiSpace::CardGap));
+    dashboardScroll->setWidget(dashboardBody);
+    content()->addWidget(dashboardScroll, 1);
+
+    // ===================================================================== overview + featured experiments
     auto* dashboardCenter = new QWidget;
-    dashboardCenter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     Ui::DashboardPage form;
     form.setupUi(dashboardCenter);
-    dashboardCenter->setObjectName("dashboardCenter");
-
-    // Metrics stay compact at the top, the featured cards take the flexible space,
-    // and the browse action is anchored after the grid instead of floating between rows.
-    if (QLayoutItem* browseRow = form.dashboardCenterLayout->takeAt(1))
-        form.dashboardCenterLayout->addItem(browseRow);
-    form.dashboardCenterLayout->setStretch(0, 0);
-    form.dashboardCenterLayout->setStretch(1, 1);
-    form.dashboardCenterLayout->setStretch(2, 0);
+    dashboardCenter->setObjectName(QStringLiteral("dashboardCenter"));
+    dashboardCenter->setMinimumWidth(0);
+    dashboardCenter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    if (auto* centerLayout = qobject_cast<QVBoxLayout*>(dashboardCenter->layout())) {
+        centerLayout->setSpacing(ThemeManager::space(UiSpace::Section));
+        centerLayout->setStretch(0, 0);       // session metrics
+        centerLayout->setStretch(1, 0);       // section title + Browse all
+        centerLayout->setStretch(2, 0);       // featured experiment cards
+    }
 
     m_savedValue = form.savedValue;
     m_seriesValue = form.seriesValue;
     // Keep the stable name used by interaction tests and external page integrations.
-    form.experimentCount->setObjectName("experimentCount");
+    form.experimentCount->setObjectName(QStringLiteral("experimentCount"));
     m_browseExperiments = form.browseExperiments;
+    form.featuredExperimentsTitle->setObjectName(QStringLiteral("dashboardSectionTitle"));
+
     QFrame* metricCards[] = {form.metricExperimentsCard, form.savedMetricCard, form.seriesMetricCard};
+    QLabel* metricValues[] = {form.experimentCount, form.savedValue, form.seriesValue};
     QLabel* metricTitles[] = {form.experimentsMetricTitle, form.savedMetricTitle, form.seriesMetricTitle};
-    QLabel* metricDescriptions[] = {form.experimentsMetricDescription, form.savedMetricDescription, form.seriesMetricDescription};
+    QLabel* metricDescriptions[] = {form.experimentsMetricDescription, form.savedMetricDescription,
+                                    form.seriesMetricDescription};
     for (QFrame* card : metricCards) {
-        card->setObjectName("card");
-        // A fixed height cuts off wrapped translations or larger text scales.
+        card->setObjectName(QStringLiteral("card"));
         card->setMinimumHeight(ThemeManager::scaled(72));
+        card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    }
+    for (QLabel* value : metricValues) {
+        value->setProperty("dashboardMetricValue", true);
+        value->setAlignment(Qt::AlignCenter);
+        value->setMinimumWidth(ThemeManager::scaled(36));
+        value->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     }
     for (QLabel* label : metricTitles) {
-        label->setObjectName("metricTitle");
+        label->setObjectName(QStringLiteral("metricTitle"));
         label->setWordWrap(true);
         label->setMinimumWidth(0);
         label->setToolTip(label->text());
     }
     for (QLabel* label : metricDescriptions) {
-        label->setObjectName("metricText");
+        label->setObjectName(QStringLiteral("metricText"));
         label->setWordWrap(true);
         label->setMinimumWidth(0);
         label->setToolTip(label->text());
     }
-    form.featuredGridLayout->setColumnStretch(0, 1);
-    form.featuredGridLayout->setColumnStretch(1, 1);
-    form.featuredGridLayout->setRowStretch(0, 1);
-    form.featuredGridLayout->setRowStretch(1, 1);
+
+    m_featuredGrid = form.featuredGridLayout;
+    m_featuredGrid->setContentsMargins(
+        0, 0,
+        0, 0);
+    m_featuredGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Section));
+    m_featuredGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Section));
 
     QFrame* featureCards[] = {form.featureCard1, form.featureCard2, form.featureCard3, form.featureCard4};
     QVBoxLayout* previewLayouts[] = {form.previewIconLayout1, form.previewIconLayout2,
@@ -229,25 +248,49 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     QLabel* arrows[] = {form.featureArrow1, form.featureArrow2, form.featureArrow3, form.featureArrow4};
     for (int i = 0; i < 4; ++i) {
         QFrame* card = featureCards[i];
-        card->setObjectName("cardHot");
+        card->setObjectName(QStringLiteral("cardHot"));
+        card->setMinimumWidth(0);
+        card->setMinimumHeight(ThemeManager::scaled(182));
+        card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         card->setCursor(Qt::PointingHandCursor);
         card->setFocusPolicy(Qt::StrongFocus);
         card->setAccessibleName(titles[i]->text());
+        card->setAccessibleDescription(descriptions[i]->text());
         card->setProperty("accessibleNameSourceKey", titles[i]->text());
         card->installEventFilter(this);
         for (QWidget* child : card->findChildren<QWidget*>()) {
             child->setCursor(Qt::PointingHandCursor);
             child->installEventFilter(this);
         }
-        kickers[i]->setObjectName("cardKicker");
+        if (auto* cardLayout = qobject_cast<QHBoxLayout*>(card->layout())) {
+            cardLayout->setContentsMargins(
+                ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Section),
+                ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Section));
+            cardLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+        }
+        kickers[i]->setObjectName(QStringLiteral("cardKicker"));
         kickers[i]->setWordWrap(true);
         kickers[i]->setMinimumWidth(0);
+        kickers[i]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
         kickers[i]->setToolTip(kickers[i]->text());
-        titles[i]->setObjectName("cardTitle");
-        descriptions[i]->setObjectName("cardText");
-        results[i]->setObjectName("cardResult");
+        titles[i]->setObjectName(QStringLiteral("cardTitle"));
+        titles[i]->setWordWrap(true);
+        titles[i]->setMinimumWidth(0);
+        titles[i]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+        titles[i]->setToolTip(titles[i]->text());
+        descriptions[i]->setObjectName(QStringLiteral("cardText"));
+        descriptions[i]->setWordWrap(true);
+        descriptions[i]->setMinimumWidth(0);
+        descriptions[i]->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+        descriptions[i]->setToolTip(descriptions[i]->text());
+        results[i]->setObjectName(QStringLiteral("cardResult"));
         results[i]->setProperty("dashboardElide", true);
+
+        QWidget* previewSlot = previewLayouts[i]->parentWidget();
+        previewSlot->setMinimumWidth(ThemeManager::scaled(62));
+        previewSlot->setMaximumWidth(ThemeManager::scaled(96));
         auto* previewIcon = new PreviewIcon(kCards[i].kind);
+        previewIcon->setFixedSize(ThemeManager::scaled(88), ThemeManager::scaled(90));
         previewIcon->setCursor(Qt::PointingHandCursor);
         previewIcon->installEventFilter(this);
         previewLayouts[i]->addWidget(previewIcon, 0, Qt::AlignTop);
@@ -255,106 +298,172 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
         m_featuredCards << card;
         m_results << results[i];
     }
-    cols.center->addWidget(dashboardCenter, 1);
+    dashboardLayout->addWidget(dashboardCenter);
+
+    // ===================================================================== activity history + session tools
+    auto* sessionWorkspace = new QWidget;
+    sessionWorkspace->setObjectName(QStringLiteral("dashboardSessionWorkspace"));
+    sessionWorkspace->setMinimumWidth(0);
+    sessionWorkspace->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    auto* sessionLayout = new QHBoxLayout(sessionWorkspace);
+    sessionLayout->setObjectName(QStringLiteral("dashboardSessionLayout"));
+    sessionLayout->setContentsMargins(
+        0, 0,
+        0, 0);
+    sessionLayout->setSpacing(ThemeManager::space(UiSpace::CardGap));
+    // QBoxLayout mirrors its horizontal order in RTL; in compact windows, stack the two panels
+    // instead of squeezing the run list and comparison chart into narrow columns.
+    m_sessionLayout = sessionLayout;
+
+    auto* activityColumn = new QWidget;
+    activityColumn->setObjectName(QStringLiteral("dashboardActivityColumn"));
+    activityColumn->setMinimumWidth(0);
+    activityColumn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    auto* activityColumnLayout = new QVBoxLayout(activityColumn);
+    activityColumnLayout->setContentsMargins(
+        0, 0,
+        0, 0);
+    activityColumnLayout->setSpacing(0);
+
+    auto* logPanel = new QFrame;
+    Ui::DashboardActivity activityForm;
+    activityForm.setupUi(logPanel);
+    activityForm.panelHeader->setMinimumHeight(ThemeManager::scaled(44));
+    activityForm.headerLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact));
+    activityForm.headerLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    activityForm.bodyLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::PanelInset),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::PanelInset));
+    activityForm.bodyLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+    activityForm.confirmLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    activityForm.confirmActionLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    activityForm.logButtonsLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    activityForm.activityLogLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
+    logPanel->setObjectName(QStringLiteral("panel"));
+    activityForm.panelTitle->setObjectName(QStringLiteral("panelTitle"));
+    activityForm.activitySessionMeta->setObjectName(QStringLiteral("panelMeta"));
+    activityForm.activityHint->setObjectName(QStringLiteral("caption"));
+    activityForm.activitySessionMeta->setText(
+        QStringLiteral(" ") + QString::number(ctx->log.sessionNumber()).rightJustified(2, QLatin1Char('0')));
+    m_logLayout = activityForm.activityLogLayout;
+    m_logLayout->addStretch();
+    m_deleteRun = activityForm.deleteRunButton;
+    m_deleteRun->setObjectName(QStringLiteral("secondary"));
+    m_clearLog = activityForm.clearLogButton;
+    m_clearLog->setObjectName(QStringLiteral("flat"));
+    m_activityColumn = activityColumn;
+    activityColumnLayout->addWidget(logPanel, 1);
+
+    auto* dashboardTools = new QWidget;
+    dashboardTools->setObjectName(QStringLiteral("dashboardTools"));
+    dashboardTools->setMinimumWidth(0);
+    dashboardTools->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    Ui::DashboardTools toolsForm;
+    toolsForm.setupUi(dashboardTools);
+    toolsForm.toolsColumnLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+    toolsForm.notebookHeader->setMinimumHeight(ThemeManager::scaled(44));
+    toolsForm.notebookHeaderLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact));
+    toolsForm.notebookHeaderLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    toolsForm.notebookBodyLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::CardGap),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::CardGap));
+    toolsForm.notebookBodyLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+    toolsForm.notebookButtonsLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    toolsForm.comparisonHeader->setMinimumHeight(ThemeManager::scaled(44));
+    toolsForm.comparisonHeaderLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact));
+    toolsForm.comparisonHeaderLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    toolsForm.comparisonBodyLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+    toolsForm.comparisonBodyLayout->setContentsMargins(
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Standard),
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Section));
+    toolsForm.comparisonControlsLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    toolsForm.runListScroll->setMaximumHeight(ThemeManager::scaled(150));
+    toolsForm.runListLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
+    toolsForm.comparisonChartHost->setMinimumSize(ThemeManager::scaled(220), ThemeManager::scaled(180));
+    toolsForm.toolsColumnLayout->setStretch(0, 0);
+    toolsForm.toolsColumnLayout->setStretch(1, 1);
+    toolsForm.notebookPanel->setMinimumHeight(ThemeManager::scaled(150));
+    toolsForm.notebookPanel->setMinimumWidth(0);
+    toolsForm.notebookPanel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    toolsForm.notebookPanel->setObjectName(QStringLiteral("panel"));
+    toolsForm.notebookHeader->setObjectName(QStringLiteral("panelHeader"));
+    toolsForm.notebookBody->setObjectName(QStringLiteral("panelBody"));
+    toolsForm.notebookTitle->setObjectName(QStringLiteral("panelTitle"));
+    toolsForm.notebookMeta->setObjectName(QStringLiteral("panelMeta"));
+    toolsForm.notebookBlurb->setObjectName(QStringLiteral("cardText"));
+    toolsForm.openNotesButton->setObjectName(QStringLiteral("secondary"));
+    toolsForm.exportDataButton->setObjectName(QStringLiteral("primary"));
+    m_lastSaved = toolsForm.lastSavedLabel;
+    m_lastSaved->setObjectName(QStringLiteral("hint"));
+    // The label ends with the session file path, which must never be rewritten by the language
+    // walk. Its one interface sentence is translated in refreshLastSaved() instead.
+    LanguageManager::setUserContent(m_lastSaved);
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged,
+            this, &DashboardPage::refreshLastSaved);
+
+    toolsForm.comparisonPanel->setObjectName(QStringLiteral("panel"));
+    toolsForm.comparisonHeader->setObjectName(QStringLiteral("panelHeader"));
+    toolsForm.comparisonControls->setMinimumWidth(ThemeManager::scaled(170));
+    toolsForm.comparisonTitle->setObjectName(QStringLiteral("panelTitle"));
+    toolsForm.comparisonMeta->setObjectName(QStringLiteral("panelMeta"));
+    toolsForm.experimentFilterLabel->setObjectName(QStringLiteral("caption"));
+    toolsForm.runSelectionHint->setObjectName(QStringLiteral("caption"));
+    m_comparisonFilter = toolsForm.comparisonFilter;
+    m_comparisonFilter->addItem(QStringLiteral("All experiments"), QString());
+    m_runListLayout = toolsForm.runListLayout;
+    m_runListLayout->addStretch();
+    m_comparisonChart = new LineChart;
+    m_comparisonChart->setObjectName(QStringLiteral("runComparisonChart"));
+    m_comparisonChart->setMinimumHeight(ThemeManager::scaled(180));
+    toolsForm.comparisonChartLayout->addWidget(m_comparisonChart, 1);
+    sessionLayout->addWidget(activityColumn, 1);
+    sessionLayout->addWidget(dashboardTools, 2);
+    dashboardLayout->addWidget(sessionWorkspace, 1);
 
     // --- browse all experiments
     auto* experimentMenu = new QMenu(m_browseExperiments);
-    experimentMenu->setObjectName("allExperimentsMenu");
-    for (int i = 0; i < 12; ++i) {
+    experimentMenu->setObjectName(QStringLiteral("allExperimentsMenu"));
+    for (int i = 0; i < kExperimentCount; ++i) {
         const ExperimentLink& experiment = kAllExperiments[i];
         const Theme& theme = ThemeManager::instance().theme();
         QAction* action = experimentMenu->addAction(
             Icons::get(experiment.icon, theme.text, theme.amber, 18),
-            QString("%1 · %2").arg(i + 1, 2, 10, QChar('0')).arg(QString::fromUtf8(experiment.title)));
+            QStringLiteral("%1 · %2").arg(i + 1, 2, 10, QLatin1Char('0')).arg(QString::fromUtf8(experiment.title)));
         action->setToolTip(QString::fromUtf8(experiment.description));
         const int page = experiment.page;
-        connect(action, &QAction::triggered, this, [this, page] { emit openPageRequested(page < 0 ? m_sphericalRefractionPage : page); });
+        connect(action, &QAction::triggered, this, [this, page] {
+            emit openPageRequested(page);
+        });
     }
     m_browseExperiments->setMenu(experimentMenu);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [experimentMenu] {
         const Theme& theme = ThemeManager::instance().theme();
         const auto actions = experimentMenu->actions();
-        for (int i = 0; i < 12; ++i) {
+        for (int i = 0; i < kExperimentCount; ++i) {
             const ExperimentLink& experiment = kAllExperiments[i];
             actions[i]->setIcon(Icons::get(experiment.icon, theme.text, theme.amber, 18));
         }
     });
 
-    // ===================================================================== right: Designer-defined notebook and run-comparison panels
-    auto* dashboardTools = new QWidget;
-    Ui::DashboardTools toolsForm;
-    toolsForm.setupUi(dashboardTools);
-    toolsForm.toolsColumnLayout->setStretch(0, 0);
-    toolsForm.toolsColumnLayout->setStretch(1, 1);
-    toolsForm.notebookPanel->setFixedHeight(ThemeManager::scaled(200));
-    toolsForm.notebookPanel->setObjectName("panel");
-    toolsForm.notebookHeader->setObjectName("panelHeader");
-    toolsForm.notebookBody->setObjectName("panelBody");
-    toolsForm.notebookTitle->setObjectName("panelTitle");
-    toolsForm.notebookMeta->setObjectName("panelMeta");
-    toolsForm.notebookBlurb->setObjectName("cardText");
-    toolsForm.openNotesButton->setObjectName("secondary");
-    toolsForm.exportDataButton->setObjectName("primary");
-    m_lastSaved = toolsForm.lastSavedLabel;
-    m_lastSaved->setObjectName("hint");
-    // The label ends with the session file path, which must never be rewritten by the language
-    // walk. Its one interface sentence is translated in refreshLastSaved() instead.
-    LanguageManager::setUserContent(m_lastSaved);
-    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, &DashboardPage::refreshLastSaved);
-
-    toolsForm.comparisonPanel->setObjectName("panel");
-    toolsForm.comparisonHeader->setObjectName("panelHeader");
-    toolsForm.comparisonBody->setObjectName("panelBody");
-    toolsForm.comparisonTitle->setObjectName("panelTitle");
-    toolsForm.comparisonMeta->setObjectName("panelMeta");
-    toolsForm.experimentFilterLabel->setObjectName("caption");
-    toolsForm.runSelectionHint->setObjectName("caption");
-    m_comparisonFilter = toolsForm.comparisonFilter;
-    m_comparisonFilter->addItem("All experiments", "");
-    m_runListLayout = toolsForm.runListLayout;
-    m_runListLayout->addStretch();
-    m_comparisonChart = new LineChart;
-    m_comparisonChart->setObjectName("runComparisonChart");
-    m_comparisonChart->setMinimumHeight(180);
-    toolsForm.comparisonChartLayout->addWidget(m_comparisonChart, 1);
-    cols.right->addWidget(dashboardTools, 1);
-
     // ===================================================================== connections
     connect(m_comparisonFilter, &QComboBox::currentIndexChanged, this, &DashboardPage::refreshComparison);
     connect(toolsForm.openNotesButton, &QPushButton::clicked, this, [this] { emit openPageRequested(m_notesPage); });
     connect(toolsForm.exportDataButton, &QPushButton::clicked, this, [this] { emit openPageRequested(m_exportPage); });
-    // "Clear all" and "Delete selected" both destroy saved runs with no undo, so both ask first. The
-    // question is a bar inside the panel rather than a modal dialog: it cannot be dismissed by accident,
-    // it does not cover the row being deleted, and a keyboard user keeps their place.
-    m_confirm = new QFrame(activityForm.panelBody);
-    m_confirm->setObjectName("confirmBar");
-    m_confirm->setVisible(false);
-    auto* confirmLayout = new QVBoxLayout(m_confirm);
-    confirmLayout->setContentsMargins(0, 0, 0, 0);
-    confirmLayout->setSpacing(6);
-    m_confirmText = new QLabel(m_confirm);
-    m_confirmText->setObjectName("caption");
+    // "Clear all" and "Delete selected" both destroy saved runs with no undo, so both ask first.
+    // The prompt is Designer-defined inside the panel; C++ only supplies its changing copy and behavior.
+    m_confirm = activityForm.confirmBar;
+    m_confirmText = activityForm.confirmText;
+    m_confirmText->setObjectName(QStringLiteral("caption"));
     m_confirmText->setMinimumWidth(0);
-    m_confirmText->setWordWrap(true);
-    confirmLayout->addWidget(m_confirmText);
-
-    // Keep the prompt and its controls on separate, layout-managed rows. The old single HBox forced
-    // a wrapped warning to compete with two buttons in the narrow activity column, especially in RTL.
-    auto* confirmActions = new QWidget(m_confirm);
-    confirmActions->setObjectName("confirmActionRow");
-    auto* confirmActionLayout = new QHBoxLayout(confirmActions);
-    confirmActionLayout->setContentsMargins(0, 0, 0, 0);
-    confirmActionLayout->setSpacing(6);
-    m_confirmYes = new QPushButton(confirmActions);
-    m_confirmYes->setObjectName("confirmDelete");
+    m_confirmYes = activityForm.confirmDelete;
     m_confirmYes->setProperty("destructive", true);
-    m_confirmNo = new QPushButton(confirmActions);
-    m_confirmNo->setObjectName("confirmCancel");
-    confirmActionLayout->addStretch(1);
-    confirmActionLayout->addWidget(m_confirmYes);
-    confirmActionLayout->addWidget(m_confirmNo);
-    confirmLayout->addWidget(confirmActions);
-    if (auto* body = qobject_cast<QVBoxLayout*>(activityForm.panelBody->layout())) body->addWidget(m_confirm);
+    m_confirmNo = activityForm.confirmCancel;
     connect(m_confirmNo, &QPushButton::clicked, this, &DashboardPage::hideConfirm);
     connect(m_confirmYes, &QPushButton::clicked, this, [this] {
         auto action = std::move(m_pendingAction);
@@ -369,9 +478,44 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     connect(ctx, &AppContext::runsChanged, this, &DashboardPage::refresh);
     connect(ctx, &AppContext::runsChanged, this, &DashboardPage::refreshComparison);
     connect(ctx, &AppContext::notesSaved, this, &DashboardPage::refresh);
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, &DashboardPage::refresh);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
+        refresh();
+        updateFeaturedGrid();
+        updateSessionLayout();
+    });
     refresh();
     refreshComparison();
+    updateFeaturedGrid();
+    updateSessionLayout();
+}
+
+void DashboardPage::resizeEvent(QResizeEvent* event) {
+    BasePage::resizeEvent(event);
+    updateFeaturedGrid();
+    updateSessionLayout();
+}
+
+void DashboardPage::updateSessionLayout() {
+    if (!m_sessionLayout) return;
+    const bool compact = width() < ThemeManager::scaled(960);
+    const QBoxLayout::Direction direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    if (m_sessionLayout->direction() != direction) m_sessionLayout->setDirection(direction);
+}
+
+void DashboardPage::updateFeaturedGrid() {
+    if (!m_featuredGrid || m_featuredCards.size() != 4) return;
+
+    const int columns = width() >= ThemeManager::scaled(1160) ? 4 : 2;
+    if (columns == m_featuredColumns && m_featuredGrid->count() == m_featuredCards.size()) return;
+
+    while (QLayoutItem* item = m_featuredGrid->takeAt(0)) delete item;
+    for (int i = 0; i < m_featuredCards.size(); ++i)
+        m_featuredGrid->addWidget(m_featuredCards[i], i / columns, i % columns);
+    for (int column = 0; column < 4; ++column)
+        m_featuredGrid->setColumnStretch(column, column < columns ? 1 : 0);
+    m_featuredGrid->setRowStretch(0, 0);
+    m_featuredGrid->setRowStretch(1, 0);
+    m_featuredColumns = columns;
 }
 
 // ======================================================================== activity log
@@ -385,16 +529,14 @@ void DashboardPage::refreshLog() {
 
     const auto recent = m_ctx->log.recent(10);
     m_selectedRunId = -1;
+    if (m_activityColumn) m_activityColumn->setVisible(!recent.empty());
 
     if (recent.empty()) {
-        auto* empty = new QLabel("No activity yet — press Calculate & Simulate");
-        empty->setObjectName("hint");
-        empty->setAlignment(Qt::AlignHCenter);
-        empty->setWordWrap(true);
-        m_logLayout->insertWidget(m_logLayout->count() - 1, empty);
         m_deleteRun->setEnabled(false);
+        m_clearLog->setEnabled(false);
         return;
     }
+    m_clearLog->setEnabled(true);
 
     for (const RunRecord& r : recent) {
         auto* row = new LogRow;
@@ -481,10 +623,11 @@ bool DashboardPage::eventFilter(QObject* obj, QEvent* event) {
 int DashboardPage::pageForExperiment(const std::string& name) const {
     static const struct { const char* name; int page; } map[] = {
         {"Refraction & TIR", 1}, {"Lenses & Mirrors", 2}, {"Prisms", 3},
-        {"Wave Interference", 4}, {"Polarization", 5}, {"Single-Slit Diffraction", 6},
-        {"Diffraction Grating", 7}, {"Thin-Film Interference", 8}, {"Michelson Interferometry", 9},
-        {"Newton's Rings", 10}, {"Thick Lens & Aberration", 11}};
-    if (name == "Spherical Surface Refraction") return m_sphericalRefractionPage;
+        {"Wave Interference", 4}, {"Malus' law", 5}, {"Brewster angle", 6},
+        {"Polarization", 5}, {"Polarization (Malus & Brewster)", 5},
+        {"Single-Slit Diffraction", 7}, {"Diffraction Grating", 8},
+        {"Thin-Film Interference", 9}, {"Michelson Interferometry", 10},
+        {"Newton's Rings", 11}, {"Thick Lens & Aberration", 12}};
     for (const auto& m : map)
         if (m.name == name) return m.page;
     return -1;
@@ -643,10 +786,13 @@ void DashboardPage::refreshComparison() {
 
     for (const auto* r : filtered) {
         auto* cb = new QCheckBox;
+        cb->setMinimumWidth(0);
+        cb->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         const QString label = QString("%1 · %2")
                                   .arg(QString::fromStdString(SessionLog::runLabel(r->id)))
                                   .arg(QString::fromStdString(r->description));
-        cb->setText(QFontMetrics(cb->font()).elidedText(label, Qt::ElideRight, 240));
+        cb->setText(QFontMetrics(cb->font()).elidedText(
+            label, Qt::ElideRight, ThemeManager::scaled(142)));
         cb->setToolTip(label);
         cb->setChecked(m_runSelections.value(r->id, true));
         m_runSelections.insert(r->id, cb->isChecked());
@@ -689,7 +835,7 @@ void DashboardPage::refreshComparison() {
         const double yPad = (yMax - yMin) * 0.05;
         const double yAxisMin = std::max(0.0, yMin - yPad);
         const double yAxisMax = std::max(yAxisMin + 1.0, yMax + yPad);
-        // The comparison chart sits in a narrow sidebar; fewer, shorter ticks stay legible there.
+        // The comparison chart now shares the panel with its controls; concise ticks leave room for the legend.
         m_comparisonChart->setAxes(xMin - xPad, xMax + xPad, 3, 1,
                                    QString::fromUtf8(filtered.front()->series.headers[0]),
                                    yAxisMin, yAxisMax, 3, 1,

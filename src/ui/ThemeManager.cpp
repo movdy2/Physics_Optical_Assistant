@@ -1,4 +1,5 @@
 #include "ThemeManager.h"
+#include "NourElAin.h"
 
 #include <QApplication>
 #include <QFile>
@@ -11,7 +12,11 @@
 #include <QList>
 #include <QPair>
 #include <QPalette>
+#include <QPainter>
+#include <QProxyStyle>
 #include <QRegularExpression>
+#include <QSlider>
+#include <QStyleOption>
 #include "data/BundledContent.h"
 #include "data/Preferences.h"
 #include <QStringList>
@@ -21,6 +26,22 @@
 namespace phy104 {
 
 namespace {
+const QString kNourElAinUnlockedPreference = QStringLiteral("ui/theme/nourElAinUnlocked");
+
+/// Fusion paints a full-widget PE_FrameFocusRect around focused sliders, which looks like a yellow
+/// selection box around the entire track in the experiment panels. Keep keyboard focus and the
+/// stylesheet's small handle cue, but suppress that redundant outer rectangle for every QSlider.
+class SliderFocusCueStyle final : public QProxyStyle {
+public:
+    SliderFocusCueStyle() : QProxyStyle(QStyleFactory::create(QStringLiteral("Fusion"))) {}
+
+    void drawPrimitive(PrimitiveElement element, const QStyleOption* option, QPainter* painter,
+                       const QWidget* widget = nullptr) const override {
+        if (element == PE_FrameFocusRect && qobject_cast<const QSlider*>(widget)) return;
+        QProxyStyle::drawPrimitive(element, option, painter, widget);
+    }
+};
+
 const QStringList& themeColorKeys() {
     static const QStringList keys{
         "bg", "bgPage", "sidebar", "titleBar", "card", "cardHover", "input", "canvas", "grid", "border", "borderCard",
@@ -36,11 +57,10 @@ const BundledTheme* lookupTheme(const QString& id) {
     const QList<BundledTheme>& themes = themeCatalog().themes();
     for (const BundledTheme& theme : themes)
         if (theme.id == id) return &theme;
-    return nullptr;
+    return NourElAin::find(id);
 }
 
-/// The catalog rows are copied and checked at start-up (registerBundledContent); these are the
-/// same checks the resources used to run, kept so a hand-built catalog cannot slip through.
+/// Shared 41-key validation for the SQLite catalog rows and code-defined hidden palettes.
 bool validateTheme(const BundledTheme& theme, QString* error = nullptr) {
     if (theme.family.isEmpty() || theme.label.isEmpty()) {
         if (error) *error = QStringLiteral("Theme %1 has invalid metadata").arg(theme.id);
@@ -128,30 +148,59 @@ Theme loadThemeData(const QString& id, QString* error = nullptr) {
                                      t.input, t.canvas, t.surface, t.surfaceHover}, 4.5);
     }
 
-    // Every source colour is assigned before this point. The status bar draws error text on errorBg
-    // composited over a card and a field error can land on the bare page, so errorText has to clear the
-    // tightest of the three surfaces; the rest each have a single fixed backdrop.
-    const QColor tintOnCard = [&] {
-        const double a = t.errorBg.alphaF();
-        const auto blend = [a](int top, int bottom) { return int(std::lround(top * a + bottom * (1.0 - a))); };
-        return QColor(blend(t.errorBg.red(), t.card.red()), blend(t.errorBg.green(), t.card.green()),
-                      blend(t.errorBg.blue(), t.card.blue()));
-    }();
-    t.errorText = readableOn(t.error, {tintOnCard, t.card, t.bg}, 4.5);
+    // Error text appears on fields/pages and on the status strip, where the 8%-alpha error tint is
+    // composited over the title bar (or a raised surface, depending on the style engine's paint path).
+    // Test both status backdrops so the same small-text ink remains readable in either case.
+    const auto errorTintOn = [&](const QColor& surface) {
+        const double alpha = t.errorBg.alphaF();
+        const auto blend = [alpha](int top, int bottom) {
+            return int(std::lround(top * alpha + bottom * (1.0 - alpha)));
+        };
+        return QColor(blend(t.errorBg.red(), surface.red()), blend(t.errorBg.green(), surface.green()),
+                      blend(t.errorBg.blue(), surface.blue()));
+    };
+    t.errorText = readableOn(t.error, {errorTintOn(t.card), errorTintOn(t.titleBar), errorTintOn(t.surface),
+                                       t.card, t.bg, t.input}, 4.5);
     t.canvasText = readableOn(t.muted, {t.canvas}, 4.5);
     t.canvasTick = readableOn(t.dim, {t.canvas}, 4.5);
     t.canvasAmber = readableOn(t.amber, {t.canvas}, 3.0);
     t.canvasSage = readableOn(t.sage, {t.canvas}, 3.0);
     t.pageDim = readableOn(t.dim, {t.bg, t.sidebar}, 3.0);   // the sidebar paints disabled and caption text
-    // Accent colours carry text in several places (card values, hover labels, the Equation Lab
-    // status), so they need the text floor on both surfaces they can land on, not just a stroke.
-    t.amberText = readableOn(t.accentAmber, {t.card, t.bg}, 4.5);
-    t.amberTextHover = readableOn(t.accentAmberHover, {t.card, t.bg}, 4.5);
-    t.limeText = readableOn(t.lime, {t.card, t.bg}, 4.5);
+    // Accent colours carry text in card values, hover labels, Equation Lab status and Markdown syntax;
+    // amber hover ink also appears on the title-bar panel header, so include that surface as well.
+    t.amberText = readableOn(t.accentAmber, {t.card, t.bg, t.input}, 4.5);
+    t.amberTextHover = readableOn(t.accentAmberHover,
+                                  {t.card, t.bg, t.input, t.titleBar}, 4.5);
+    t.limeText = readableOn(t.lime, {t.card, t.bg, t.input}, 4.5);
     t.yellowText = readableOn(t.yellow, {t.card, t.bg}, 4.5);
-    t.aquaText = readableOn(t.aqua, {t.card, t.bg}, 4.5);
-    t.mutedText = readableOn(t.muted, {t.bg, t.card, t.sidebar, t.surface}, 4.5);
-    t.primaryText = readableOn(t.accentPrimary, {t.bg, t.card}, 4.5);
+    t.aquaText = readableOn(t.aqua, {t.card, t.bg, t.input}, 4.5);
+    t.mutedText = readableOn(t.muted, {t.bg, t.bgPage, t.titleBar, t.card, t.cardHover, t.sidebar,
+                                       t.surface, t.surfaceHover, t.input}, 4.5);
+    // Primary ink is used on plain surfaces and on translucent navigation/menu/control tints.
+    // Calculate the composed surfaces rather than contrast-testing the raw tint color.
+    const auto compositeOver = [](const QColor& top, const QColor& bottom) {
+        const double alpha = top.alphaF();
+        const auto blend = [alpha](int foreground, int background) {
+            return int(std::lround(foreground * alpha + background * (1.0 - alpha)));
+        };
+        return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()),
+                      blend(top.blue(), bottom.blue()));
+    };
+    const QList<QColor> primarySurfaces{t.bg, t.bgPage, t.titleBar, t.card, t.cardHover, t.sidebar,
+                                        t.surface, t.surfaceHover, t.input};
+    QList<QColor> accentStateSurfaces = primarySurfaces;
+    for (const QColor& surface : primarySurfaces)
+        accentStateSurfaces.push_back(compositeOver(t.accentPrimaryTint, surface));
+    t.primaryText = readableOn(t.accentPrimary, accentStateSurfaces, 4.5);
+    // Every primary accent painted as a fill or stroke is a meaningful non-text cue. Preserve the
+    // palette's resting/hover/pressed colours unless one misses the 3:1 floor against a surface or
+    // a translucent accent state; these roles are separate from the text inks above.
+    t.accentPrimaryMark = readableOn(t.accentPrimary, accentStateSurfaces, 3.0);
+    t.accentPrimaryHoverMark = readableOn(t.accentPrimaryHover, accentStateSurfaces, 3.0);
+    t.accentPrimaryPressedMark = readableOn(t.accentPrimaryPressed, accentStateSurfaces, 3.0);
+    t.primaryOnAccent = readableOn(t.bg, {t.accentPrimaryMark}, 4.5);
+    t.primaryOnAccentHover = readableOn(t.bg, {t.accentPrimaryHoverMark}, 4.5);
+    t.primaryOnAccentPressed = readableOn(t.bg, {t.accentPrimaryPressedMark}, 4.5);
     t.okDotText = readableOn(t.okDot, {t.card, t.bg}, 4.5);
     t.badDotText = readableOn(t.badDot, {t.card, t.bg}, 4.5);
     t.placeholderText = readableOn(t.placeholder, {t.input, t.card, t.bg}, 4.5);
@@ -197,11 +246,34 @@ ThemeManager& ThemeManager::instance() {
     return manager;
 }
 
+bool ThemeManager::isNourElAinUnlocked() {
+    return preferences().value(kNourElAinUnlockedPreference, false).toBool();
+}
+
+bool ThemeManager::revealNourElAin() {
+    if (isNourElAinUnlocked()) return false;
+    IPreferences& settings = preferences();
+    const auto transaction = settings.transaction();
+    settings.setValue(kNourElAinUnlockedPreference, true);
+    if (!transaction->commit() || !isNourElAinUnlocked()) return false;
+    emit availableThemesChanged();
+    return true;
+}
+
 QList<ThemeDefinition> ThemeManager::availableThemes() {
     QList<ThemeDefinition> definitions;
     for (const BundledTheme& theme : themeCatalog().themes()) {
+        // Keep the Nord rows available to load old saved selections, but remove their regular
+        // Appearance choices; those colors are now represented by the hidden Nou Elan variants.
+        if (theme.id == QLatin1String("nord-dark") || theme.id == QLatin1String("nord-light")) continue;
         if (!validateTheme(theme)) continue;
         definitions.push_back({theme.id, theme.family, theme.label, theme.order, theme.dark});
+    }
+    if (isNourElAinUnlocked()) {
+        for (const BundledTheme& theme : NourElAin::palettes()) {
+            if (!validateTheme(theme)) continue;
+            definitions.push_back({theme.id, theme.family, theme.label, theme.order, theme.dark});
+        }
     }
     std::sort(definitions.begin(), definitions.end(), [](const ThemeDefinition& left, const ThemeDefinition& right) {
         return left.order < right.order;
@@ -218,6 +290,19 @@ bool ThemeManager::validateThemeData(QString* error) {
     QSet<QString> ids;
     QSet<int> orders;
     for (const BundledTheme& theme : bundled) {
+        QString reason;
+        if (!validateTheme(theme, &reason)) {
+            if (error) *error = reason;
+            return false;
+        }
+        if (ids.contains(theme.id) || orders.contains(theme.order)) {
+            if (error) *error = QStringLiteral("Duplicate theme ID or order at theme %1").arg(theme.id);
+            return false;
+        }
+        ids.insert(theme.id);
+        orders.insert(theme.order);
+    }
+    for (const BundledTheme& theme : NourElAin::palettes()) {
         QString reason;
         if (!validateTheme(theme, &reason)) {
             if (error) *error = reason;
@@ -266,8 +351,11 @@ bool isDarkThemeId(const QString& id) {
 
 QString ThemeManager::themeId() {
     const QString saved = preferences().value("ui/theme").toString().toLower();
-    for (const ThemeDefinition& definition : availableThemes())
-        if (definition.id == saved) return saved;
+    // A saved id stays the current id even while its palette is gated out of the menus
+    // (hidden Nou Elan themes are gated until unlocked; legacy Nord ids are also kept
+    // loadable but omitted from the menu). apply() loaded the palette, so a fallback here
+    // would contradict the saved appearance.
+    if (!saved.isEmpty() && lookupTheme(saved)) return saved;
     return preferences().value("ui/dark", true).toBool() ? QStringLiteral("gruvbox-dark")
                                                               : QStringLiteral("gruvbox-light");
 }
@@ -312,7 +400,9 @@ void ThemeManager::apply(QApplication& app, bool dark) {
     const QString current = themeId();
     QString family = current.left(current.lastIndexOf('-'));
     QString next;
-    if (family == "catppuccin") {
+    if (current == QLatin1String("nour-el-ain-light") || current == QLatin1String("nour-el-ain-dark-ocean")) {
+        next = dark ? QStringLiteral("nour-el-ain-dark-ocean") : QStringLiteral("nour-el-ain-light");
+    } else if (family == "catppuccin") {
         next = dark ? (current == "catppuccin-latte" ? QStringLiteral("catppuccin-mocha") : current)
                     : QStringLiteral("catppuccin-latte");
     } else {
@@ -323,10 +413,12 @@ void ThemeManager::apply(QApplication& app, bool dark) {
 
 void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     const QString normalized = requestedThemeId.toLower();
+    // Resolve against the whole bundled catalog, including hidden Nou Elan palettes and the
+    // legacy Nord IDs omitted from Appearance. availableThemes() gates menu choices, but a
+    // programmatic apply of a valid bundled id (including a saved legacy choice) must still load it.
     QString id = QStringLiteral("gruvbox-dark");
-    for (const ThemeDefinition& definition : availableThemes()) {
-        if (definition.id == normalized) { id = normalized; break; }
-    }
+    if (const BundledTheme* bundled = lookupTheme(normalized); bundled && validateTheme(*bundled))
+        id = normalized;
     QString loadError;
     m_theme = loadThemeData(id, &loadError);
     if (!m_theme.bg.isValid()) {
@@ -355,11 +447,11 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     }
     const Theme& t = m_theme;
 
-    app.setStyle(QStyleFactory::create("Fusion"));
+    app.setStyle(new SliderFocusCueStyle);
     const qreal scale = uiScaleFactor();
     QFont font(uiFont());
     font.setFamilies(uiFontFamilies());
-    font.setPixelSize(qRound(12 * scale));
+    font.setPixelSize(qRound(13 * scale));
     app.setFont(font);
 
     QPalette p;
@@ -370,8 +462,8 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     p.setColor(QPalette::Text, t.text);
     p.setColor(QPalette::Button, t.card);
     p.setColor(QPalette::ButtonText, t.text);
-    p.setColor(QPalette::Highlight, t.accentPrimary);
-    p.setColor(QPalette::HighlightedText, t.bg);
+    p.setColor(QPalette::Highlight, t.accentPrimaryMark);
+    p.setColor(QPalette::HighlightedText, t.primaryOnAccent);
     p.setColor(QPalette::ToolTipBase, t.card);
     p.setColor(QPalette::ToolTipText, t.text);
     p.setColor(QPalette::PlaceholderText, t.placeholderText);          // see Theme::placeholderText
@@ -385,19 +477,25 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
     const std::pair<const char*, QColor> tokens[] = {
         {"@bg@", t.bg}, {"@pageBg@", t.bgPage}, {"@placeholder@", t.placeholderText},
         {"@okDot@", t.okDot}, {"@badDot@", t.badDot},
-        {"@sidebar@", t.sidebar}, {"@card@", t.card}, {"@cardHover@", t.cardHover},
+        {"@sidebar@", t.sidebar}, {"@titleBar@", t.titleBar}, {"@card@", t.card}, {"@cardHover@", t.cardHover},
         {"@surface@", t.surface}, {"@surfaceHover@", t.surfaceHover},
         {"@border@", t.border}, {"@borderCard@", t.borderCard}, {"@headerButtonBorder@", t.headerButtonBorder},
         {"@text@", t.text}, {"@muted@", t.muted},
         {"@dimText@", t.pageDim},                        // must precede @dim@: it is a superstring of it
         {"@dim@", t.dim},
-        {"@accentPrimary@", t.accentPrimary}, {"@accentPrimaryHover@", t.accentPrimaryHover},
-        {"@accentPrimaryPressed@", t.accentPrimaryPressed},
+        {"@accentPrimary@", t.accentPrimaryMark}, {"@accentPrimaryHover@", t.accentPrimaryHoverMark},
+        {"@accentPrimaryPressed@", t.accentPrimaryPressedMark},
+        {"@accentPrimaryMark@", t.accentPrimaryMark},
+        {"@accentPrimaryHoverMark@", t.accentPrimaryHoverMark},
+        {"@accentPrimaryPressedMark@", t.accentPrimaryPressedMark},
         {"@accentAmber@", t.accentAmber}, {"@accentAmberHover@", t.accentAmberHover},
         {"@accentAmberPressed@", t.accentAmberPressed},
         {"@accentTeal@", t.accentTeal}, {"@accentTealHover@", t.accentTealHover},
         {"@mutedText@", t.mutedText}, {"@okDotText@", t.okDotText}, {"@badDotText@", t.badDotText},
         {"@primaryText@", t.primaryText},
+        {"@primaryOnAccent@", t.primaryOnAccent},
+        {"@primaryOnAccentHover@", t.primaryOnAccentHover},
+        {"@primaryOnAccentPressed@", t.primaryOnAccentPressed},
         {"@amberText@", t.amberText}, {"@amberTextHover@", t.amberTextHover},
         {"@limeText@", t.limeText},
         {"@lime@", t.lime}, {"@error@", t.errorText},   // text and borders only; see Theme::errorText
@@ -417,6 +515,8 @@ void ThemeManager::apply(QApplication& app, const QString& requestedThemeId) {
                     .arg(t.accentPrimaryTint.green())
                     .arg(t.accentPrimaryTint.blue())
                     .arg(t.accentPrimaryTint.alpha()));
+    qss.replace("@checkIcon@", t.dark ? QStringLiteral(":/icons/check.svg")
+                                         : QStringLiteral(":/icons/check-light.svg"));
     qss.replace("@accentAmberTint@",
                 QString("rgba(%1,%2,%3,%4)")
                     .arg(t.accentAmberTint.red())

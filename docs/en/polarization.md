@@ -21,17 +21,24 @@ An ideal analyzer transmits the component of linearly polarized light along its 
 
 ## Key relation
 
+On the Malus page, P₁ is at 0°, the middle polarizer is at θ₂, and the analyzer is at θ; both angles are measured from P₁. For unpolarized light the first ideal polarizer transmits half the input, while polarized input is assumed aligned with P₁:
+
 $$
-I=I_0\cos^2\theta,\qquad \tan\theta_B=\frac{n_2}{n_1}
+\begin{aligned}
+I_0 &= \begin{cases} I_{\rm in}/2 & \text{unpolarized input} \\ I_{\rm in} & \text{input polarized along P}_1 \end{cases},\\
+I_1 &= I_0\cos^2\theta_2,\\
+I_{\rm out} &= I_1\cos^2(\theta-\theta_2),\\
+\tan\theta_B &= \frac{n_2}{n_1}.
+\end{aligned}
 $$
 
 ## Variables and units
 
-I₀ is incident intensity, θ the relative axis angle, and θB Brewster angle for indices n₁ and n₂.
+Iᵢₙ is intensity before P₁, I₀ after P₁, and I₁ after the middle polarizer. θ₂ is the middle axis and θ the analyzer axis, both measured from P₁. θᵢ is the Brewster-page incidence angle measured from the normal; θB is the Brewster angle for indices n₁ and n₂.
 
 ## Using the experiment
 
-Vary the analyzer angle or use the Brewster view to compare polarization-dependent reflectance.
+Vary the analyzer angle on the Malus page, or open the separate Brewster page to compare polarization-dependent reflectance. Set θᵢ directly or drag the incident or reflected ray; the chart keeps θB marked as the zero-Rₚ reference. If n₁ = n₂, reflectance is zero at every angle and there is no unique Brewster angle.
 
 ## Worked check
 

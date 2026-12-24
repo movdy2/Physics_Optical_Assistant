@@ -210,8 +210,8 @@ local function trim(text)
     return text:sub(first, last)
 end
 
--- `.github` is here because it holds the workflows this file's own §13 cites. It was absent until
--- 2026-12-13, so every `path:.github/workflows/...` citation was silently not checked at all - the
+-- `.github` is here because it holds the workflows this file's own §13 cites. It was absent from
+-- the allowed prefixes, so every `path:.github/workflows/...` citation was silently not checked at all - the
 -- same failure mode this tool exists to prevent, in the tool itself. A prefix may contain a dot, so
 -- the scan below takes the word before the slash rather than a run of [A-Za-z0-9_].
 local CITATION_PREFIXES = { src = true, tests = true, tools = true, packaging = true, docs = true,
@@ -800,10 +800,12 @@ local function tracked_markdown(root)
     end
     local files = {}
     -- trim() as well as the empty check: a checkout with CRLF endings would hand back "docs/X.md\r",
-    -- a name that does not exist, and every document would then be reported unreadable.
+    -- a name that does not exist, and every document would then be reported unreadable. The index
+    -- also still lists a tracked Markdown file while its deletion is unstaged; skip that worktree
+    -- deletion so local validation matches the file set after the change is committed.
     for _, line in ipairs(split_lines((output or ""):gsub("\n$", ""))) do
         local name = trim(line)
-        if name ~= "" then files[#files + 1] = name end
+        if name ~= "" and path_exists(join(root, name)) then files[#files + 1] = name end
     end
     return files
 end

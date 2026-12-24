@@ -13,10 +13,11 @@ footer: "Optics guides"
 ---
 # Experiment index
 
-> These are draft learning guides awaiting independent scientific and Arabic-language review.
+These 11 student-facing guides cover the desktop app's 12 experiment pages; the polarization guide covers both Malus' law and Brewster angle. Start with the guide for the experiment you are using, and check its symbols, units, assumptions, and sign convention before comparing the model with measurements.
+
+> Draft guides: independent scientific and Arabic-language review is still needed.
 
 - [Refraction & total internal reflection](refraction.html)
-- [Spherical surface refraction](spherical-surface.html)
 - [Lenses & mirrors](lenses-mirrors.html)
 - [Prisms](prism.html)
 - [Double-slit interference](double-slit.html)

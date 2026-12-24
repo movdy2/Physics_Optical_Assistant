@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <defs>
+    <radialGradient id="photonGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="0.24" stop-color="__PARTICLE_COLOR__" stop-opacity="0.98"/>
+      <stop offset="0.58" stop-color="__PARTICLE_COLOR__" stop-opacity="0.68"/>
+      <stop offset="1" stop-color="__PARTICLE_COLOR__" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="18" cy="18" r="17" fill="url(#photonGlow)"/>
+  <path d="M18 1.5 20.6 13.8 32.8 18 20.6 20.6 18 34.5 15.3 20.6 3.2 18 15.3 13.8Z"
+        fill="__PARTICLE_COLOR__" fill-opacity="0.86"/>
+  <circle cx="18" cy="18" r="3.4" fill="#fffdf4"/>
+</svg>

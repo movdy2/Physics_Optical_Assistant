@@ -6,11 +6,14 @@
 
 #include <functional>
 
+class QBoxLayout;
 class QCheckBox;
 class QComboBox;
 class QFrame;
+class QGridLayout;
 class QLabel;
 class QPushButton;
+class QResizeEvent;
 class QToolButton;
 class QVBoxLayout;
 
@@ -29,15 +32,17 @@ public:
 
     void setNotesPage(int index) { m_notesPage = index; }
     void setExportPage(int index) { m_exportPage = index; }
-    void setSphericalRefractionPage(int index) { m_sphericalRefractionPage = index; }
 
 protected:
     bool eventFilter(QObject* obj, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
+    void updateFeaturedGrid();
+    void updateSessionLayout();
     void refresh();
     void refreshLastSaved();                              // the "Session restored" / time + session file label
-    void refreshLog();                                    // rebuild the activity-log sidebar rows
+    void refreshLog();                                    // rebuild the responsive activity-history rows
     void refreshComparison();                             // rebuild the run-comparison chart panel
     void deleteSelectedRun();
     void clearAllRuns();
@@ -50,17 +55,21 @@ private:
 
     int m_notesPage = 5;
     int m_exportPage = 5;
-    int m_sphericalRefractionPage = -1;
     int m_selectedRunId = -1;                             // id of the currently highlighted log row
 
     QToolButton* m_browseExperiments = nullptr;
+    QGridLayout* m_featuredGrid = nullptr;
+    QBoxLayout* m_sessionLayout = nullptr;
+    int m_featuredColumns = 0;
     QLabel* m_savedValue;
     QLabel* m_seriesValue;
     QList<QLabel*> m_results;          // "last result" line of each experiment card
     QList<QFrame*> m_featuredCards;
     QLabel* m_lastSaved;
 
-    // activity log sidebar
+    // Activity history is shown only when there are saved calculations; an empty panel would
+    // otherwise spend dashboard space before the student has used the lab.
+    QWidget* m_activityColumn = nullptr;
     QVBoxLayout* m_logLayout = nullptr;
     QPushButton* m_clearLog = nullptr;
     QPushButton* m_deleteRun = nullptr;
@@ -71,7 +80,7 @@ private:
     QPushButton* m_confirmNo = nullptr;
     std::function<void()> m_pendingAction;
 
-    // run comparison chart (center column)
+    // run comparison chart (session-tools workspace)
     QComboBox* m_comparisonFilter = nullptr;
     QVBoxLayout* m_runListLayout = nullptr;
     LineChart* m_comparisonChart = nullptr;

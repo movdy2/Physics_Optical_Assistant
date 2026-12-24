@@ -1,13 +1,17 @@
 #include "SvgDiagramView.h"
 #include "LanguageManager.h"
 #include "ThemeManager.h"
+#include "data/BundledContent.h"
 
 #include <QApplication>
 #include <QFile>
 #include <QImage>
 #include <QRegularExpression>
+#include <QSizePolicy>
 #include <QPainter>
 #include <QSizeF>
+
+#include <utility>
 
 namespace phy104 {
 namespace {
@@ -36,37 +40,54 @@ QSizeF svgSize(const QSvgRenderer& renderer) {
     return size;
 }
 
-QByteArray localizeSvgText(const QByteArray& svg) {
-    if (!LanguageManager::instance().isArabic()) return svg;
-    QString source = QString::fromUtf8(svg);
-    const QRegularExpression textElement(QStringLiteral("(<text\\b[^>]*>)(.*?)(</text>)"),
-                                         QRegularExpression::DotMatchesEverythingOption);
+QString localizeSvgElements(QString source, const QString& tag, bool preserveInlineMarkup, bool catalogOnly = false) {
+    const QRegularExpression element(QStringLiteral("(<%1\\b[^>]*>)(.*?)(</%1>)").arg(tag),
+                                     QRegularExpression::DotMatchesEverythingOption);
     QString output;
     qsizetype copied = 0;
-    auto matches = textElement.globalMatch(source);
+    auto matches = element.globalMatch(source);
     while (matches.hasNext()) {
         const QRegularExpressionMatch match = matches.next();
         output += source.mid(copied, match.capturedStart() - copied);
         const QString inner = match.captured(2);
         // Keep mathematical subscripts and inline SVG markup byte-for-byte. Their equations and notation are language-neutral.
-        if (inner.contains(QStringLiteral("<tspan"))) {
+        if (preserveInlineMarkup && inner.contains(QStringLiteral("<tspan"))) {
             output += match.captured();
         } else {
             const QString decoded = decodeXmlText(inner);
-            const QString translated = LanguageManager::instance().text(decoded);
-            output += translated == decoded ? match.captured()
-                                            : match.captured(1) + encodeXmlText(translated) + match.captured(3);
+            if (catalogOnly) {
+                const auto& catalog = translationCatalog().arabic();
+                const auto translated = catalog.constFind(decoded);
+                output += translated == catalog.constEnd()
+                    ? match.captured()
+                    : match.captured(1) + encodeXmlText(translated.value()) + match.captured(3);
+            } else {
+                const QString translated = LanguageManager::instance().text(decoded);
+                output += translated == decoded ? match.captured()
+                                                : match.captured(1) + encodeXmlText(translated) + match.captured(3);
+            }
         }
         copied = match.capturedEnd();
     }
     output += source.mid(copied);
-    return output.toUtf8();
+    return output;
+}
+
+QByteArray localizeSvgText(const QByteArray& svg) {
+    if (!LanguageManager::instance().isArabic()) return svg;
+    QString localized = QString::fromUtf8(svg);
+    // Keep the image's accessible title and description in the selected language as well as its visible labels.
+    localized = localizeSvgElements(std::move(localized), QStringLiteral("title"), false, true);
+    localized = localizeSvgElements(std::move(localized), QStringLiteral("desc"), false, true);
+    localized = localizeSvgElements(std::move(localized), QStringLiteral("text"), true);
+    return localized.toUtf8();
 }
 
 } // namespace
 
 SvgDiagramView::SvgDiagramView(QWidget* parent) : QWidget(parent) {
-    setMinimumSize(360, 240);
+    setMinimumSize(0, 220);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { reload(); });
 }
 
