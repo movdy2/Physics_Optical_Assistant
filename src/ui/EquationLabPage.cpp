@@ -241,9 +241,9 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     auto* equationLabFormHost = new QWidget(this);
     Ui::EquationLabPage form;
     form.setupUi(equationLabFormHost);
-    form.equationLabColumns->setStretch(0, 6); // give the source and docked keyboard a little more working width
-    form.equationLabColumns->setStretch(1, 5);
-    form.equationLabColumns->setSpacing(ThemeManager::space(UiSpace::Section));
+    form.eqColumns->setStretch(0, 6); // give the source and docked keyboard a little more working width
+    form.eqColumns->setStretch(1, 5);
+    form.eqColumns->setSpacing(ThemeManager::space(UiSpace::Section));
     content()->addWidget(equationLabFormHost, 1);
 
     // The Designer form owns the two-column page structure; C++ supplies the live editor panels.
@@ -252,14 +252,14 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     Ui::EquationSourcePanel sourceForm;
     sourceForm.setupUi(sourcePanelContent);
     m_sourcePanel->body()->addWidget(sourcePanelContent, 1);
-    form.sourcePanelLayout->addWidget(m_sourcePanel, 1);   // without this the panel (and its editor) never reaches the page tree
+    form.eqSourceHostLayout->addWidget(m_sourcePanel, 1);   // without this the panel (and its editor) never reaches the page tree
 
     // The same Formulas button and the same formula data as the Notes toolbar,
     // replacing the old Insert template menu: quick optics formulas first, then
     // every shipped course formula grouped by chapter from the content database.
     // Unlike Notes, Equation Lab source lines are bare LaTeX, so formulas are
     // inserted without the surrounding $...$ math markers.
-    auto* formulasButton = sourceForm.equationFormulasButton;
+    auto* formulasButton = sourceForm.eqFormulasButton;
     formulasButton->setText(QStringLiteral("Formulas"));
     formulasButton->setToolTip(QStringLiteral("Insert a standard optics formula"));
     formulasButton->setAccessibleName(QStringLiteral("Formulas"));
@@ -307,15 +307,15 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
         menu->addMenu(chapterMenu);
     }
     formulasButton->setMenu(menu);
-    m_keyboardToggle = sourceForm.equationKeyboardToggle;
+    m_keyboardToggle = sourceForm.eqKeyboardToggle;
     m_keyboardToggle->setObjectName("fmtAccent");
     m_keyboardToggle->setCheckable(true);
     m_keyboardToggle->setText("Keyboard · closed");
-    sourceForm.sourceModeLabel->setObjectName("hint");
-    sourceForm.sourceModeLabel->setText("One equation per line · the caret selects the active line");
-    sourceForm.sourceModeLabel->setToolTip("Each source line is parsed independently; move the caret to switch equations.");
+    sourceForm.eqSourceModeLabel->setObjectName("hint");
+    sourceForm.eqSourceModeLabel->setText("One equation per line · the caret selects the active line");
+    sourceForm.eqSourceModeLabel->setToolTip("Each source line is parsed independently; move the caret to switch equations.");
 
-    m_source = sourceForm.sourceEditor;
+    m_source = sourceForm.eqSourceEditor;
     m_source->setObjectName("mdEditor");
     m_source->setAccessibleName("LaTeX equation source");
     m_source->setPlaceholderText(LanguageManager::instance().text(
@@ -335,11 +335,11 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
         for (const auto& e : ctx->log.equations()) initial += (initial.empty() ? "" : "\n") + e;
     }
     m_source->setPlainText(QString::fromStdString(initial));
-    m_position = sourceForm.sourcePosition;
-    m_position->setObjectName("equationSourcePosition");
+    m_position = sourceForm.eqSourcePosition;
+    m_position->setObjectName("eqSourcePosition");
     m_position->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_parse = sourceForm.sourceParse;
-    m_parse->setObjectName("equationParseDiagnostic");
+    m_parse = sourceForm.eqSourceParse;
+    m_parse->setObjectName("eqParseDiagnostic");
 
     // ---------------------------------------------------------------- right: source equation, substitutions and computed result stay visually distinct
     m_renderPanel = new Panel("Equation preview and result", "");
@@ -347,44 +347,44 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     Ui::EquationRenderPanel renderForm;
     renderForm.setupUi(renderPanelContent);
     m_renderPanel->body()->addWidget(renderPanelContent, 1);
-    renderForm.renderedEquationLabel->setObjectName("equationRenderedLabel");
-    renderForm.renderedEquationLabel->setProperty("equationSectionLabel", true);
-    renderForm.substitutionLabel->setObjectName("equationSubstitutionLabel");
-    renderForm.substitutionLabel->setProperty("equationSectionLabel", true);
-    renderForm.computedResultLabel->setObjectName("equationComputedResultLabel");
-    renderForm.computedResultLabel->setProperty("equationSectionLabel", true);
-    m_substitutionLabel = renderForm.substitutionLabel;
-    m_substitutionHost = renderForm.substitutionHost;
-    m_resultUnits = renderForm.equationResultUnits;
-    m_resultUnits->setObjectName("equationResultUnits");
+    renderForm.eqRenderedCaption->setObjectName("eqRenderedCaptionLabel");
+    renderForm.eqRenderedCaption->setProperty("eqSectionLabel", true);
+    renderForm.eqSubstitutionCaption->setObjectName("eqSubstitutionCaptionLabel");
+    renderForm.eqSubstitutionCaption->setProperty("eqSectionLabel", true);
+    renderForm.eqComputedCaption->setObjectName("eqComputedCaptionLabel");
+    renderForm.eqComputedCaption->setProperty("eqSectionLabel", true);
+    m_substitutionLabel = renderForm.eqSubstitutionCaption;
+    m_substitutionHost = renderForm.eqSubstitutionHost;
+    m_resultUnits = renderForm.eqResultUnits;
+    m_resultUnits->setObjectName("eqResultUnits");
 
     m_rendered = new LatexWidget;
-    m_rendered->setObjectName("equationRenderedSource");
+    m_rendered->setObjectName("eqRenderedSource");
     m_rendered->setAccessibleName("Rendered source equation");
     m_rendered->setPointSize(30);
-    renderForm.renderedEquationLayout->addWidget(m_rendered);
+    renderForm.eqRenderedLayout->addWidget(m_rendered);
     m_substitution = new LatexWidget;
-    m_substitution->setObjectName("equationSubstitution");
+    m_substitution->setObjectName("eqSubstitution");
     m_substitution->setPointSize(16);
-    renderForm.substitutionLayout->addWidget(m_substitution);
+    renderForm.eqSubstitutionLayout->addWidget(m_substitution);
     m_result = new LatexWidget;
-    m_result->setObjectName("equationComputedResult");
+    m_result->setObjectName("eqComputedResult");
     m_result->setAccessibleName("Computed equation result");
     m_result->setCardStyle(true);
     m_result->setPointSize(28);
-    renderForm.equationResultLayout->addWidget(m_result, 1);
+    renderForm.eqResultLayout->addWidget(m_result, 1);
 
     // Optional graph: plotted when the active line is a bare expression in one variable.
     m_plot = new LineChart;
     m_plot->setMinimumHeight(150);
     m_plot->setAntialiased(true);
     m_plot->hide();
-    renderForm.equationPlotLayout->addWidget(m_plot);
-    form.renderPanelLayout->addWidget(m_renderPanel);
+    renderForm.eqPlotLayout->addWidget(m_plot);
+    form.eqRenderHostLayout->addWidget(m_renderPanel);
 
     m_varsPanel = new Panel("Extracted variables", "");
     m_vars = new QTableWidget(0, 4);
-    m_vars->setObjectName("equationVariablesTable");
+    m_vars->setObjectName("eqVariablesTable");
     m_vars->setHorizontalHeaderLabels({"SYMBOL", "VALUE", "UNIT", "STATUS"});
     m_vars->verticalHeader()->hide();
     m_vars->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
@@ -401,7 +401,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
         ThemeManager::space(UiSpace::Section), 0,
         ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Standard));
     m_varsPanel->body()->addWidget(m_vars);
-    form.variablesPanelLayout->addWidget(m_varsPanel, 1);
+    form.eqVariablesHostLayout->addWidget(m_varsPanel, 1);
 
     // ---------------------------------------------------------------- keyboard popup (docked bottom-left)
     m_keyboard = new ScientificKeyboard(std::move(keyboardPages), this);
@@ -409,7 +409,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     m_keyboard->setMinimumSize(0, ThemeManager::scaled(205));
     m_keyboard->setMaximumHeight(std::clamp(ThemeManager::scaled(260), 220, 315));
     m_keyboard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    sourceForm.keyboardHostLayout->addWidget(m_keyboard); // dock inside the source column; never cover the variables table
+    sourceForm.eqKeyboardHostLayout->addWidget(m_keyboard); // dock inside the source column; never cover the variables table
     m_keyboard->hide();
 
     m_timer = new QTimer(this);
@@ -521,7 +521,7 @@ void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const st
         LanguageManager::setUserContent(symbol);
 
         auto* symbolView = new LatexWidget;
-        symbolView->setObjectName(QStringLiteral("equationVariableSymbol"));
+        symbolView->setObjectName(QStringLiteral("eqVariableSymbol"));
         symbolView->setLatex(latex);
         symbolView->setPointSize(14);
         symbolView->setAccessibleName(idText);

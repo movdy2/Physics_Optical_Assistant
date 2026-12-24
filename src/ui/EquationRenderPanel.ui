@@ -2,20 +2,20 @@
 <ui version="4.0">
  <class>EquationRenderPanel</class>
  <widget class="QWidget" name="EquationRenderPanel">
-  <layout class="QVBoxLayout" name="equationRenderPanelLayout" stretch="0,0,0,0,0,0,0,1">
+  <layout class="QVBoxLayout" name="eqRenderPanelLayout" stretch="0,0,0,0,0,0,0,1">
    <property name="spacing"><number>6</number></property>
    <property name="leftMargin"><number>0</number></property>
    <property name="topMargin"><number>0</number></property>
    <property name="rightMargin"><number>0</number></property>
    <property name="bottomMargin"><number>0</number></property>
    <item>
-    <widget class="QLabel" name="renderedEquationLabel">
+    <widget class="QLabel" name="eqRenderedCaption">
      <property name="text"><string>Rendered equation</string></property>
     </widget>
    </item>
    <item>
-    <widget class="QWidget" name="renderedEquationHost">
-     <layout class="QVBoxLayout" name="renderedEquationLayout">
+    <widget class="QWidget" name="eqRenderedHost">
+     <layout class="QVBoxLayout" name="eqRenderedLayout">
       <property name="spacing"><number>0</number></property>
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>
@@ -25,15 +25,15 @@
     </widget>
    </item>
    <item>
-    <widget class="QLabel" name="substitutionLabel">
+    <widget class="QLabel" name="eqSubstitutionCaption">
      <property name="text"><string>Substituted values</string></property>
      <property name="visible"><bool>false</bool></property>
     </widget>
    </item>
    <item>
-    <widget class="QWidget" name="substitutionHost">
+    <widget class="QWidget" name="eqSubstitutionHost">
      <property name="visible"><bool>false</bool></property>
-     <layout class="QVBoxLayout" name="substitutionLayout">
+     <layout class="QVBoxLayout" name="eqSubstitutionLayout">
       <property name="spacing"><number>0</number></property>
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>
@@ -43,13 +43,13 @@
     </widget>
    </item>
    <item>
-    <widget class="QLabel" name="computedResultLabel">
+    <widget class="QLabel" name="eqComputedCaption">
      <property name="text"><string>Computed result</string></property>
     </widget>
    </item>
    <item>
-    <widget class="QWidget" name="equationResultHost">
-     <layout class="QHBoxLayout" name="equationResultLayout">
+    <widget class="QWidget" name="eqResultHost">
+     <layout class="QHBoxLayout" name="eqResultLayout">
       <property name="spacing"><number>4</number></property>
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>
@@ -59,14 +59,14 @@
     </widget>
    </item>
    <item>
-    <widget class="QLabel" name="equationResultUnits">
+    <widget class="QLabel" name="eqResultUnits">
      <property name="text"><string/></property>
      <property name="wordWrap"><bool>true</bool></property>
     </widget>
    </item>
    <item>
-    <widget class="QWidget" name="equationPlotHost">
-     <layout class="QVBoxLayout" name="equationPlotLayout">
+    <widget class="QWidget" name="eqPlotHost">
+     <layout class="QVBoxLayout" name="eqPlotLayout">
       <property name="spacing"><number>0</number></property>
       <property name="leftMargin"><number>0</number></property>
       <property name="topMargin"><number>0</number></property>

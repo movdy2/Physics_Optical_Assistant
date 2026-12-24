@@ -232,7 +232,7 @@ int main(int argc, char** argv) {
         const QString tabSelected = ruleBlock(QStringLiteral("QTabBar::tab:selected"));
         const QString foldout = ruleBlock(QStringLiteral("QToolButton[foldoutControl=\"true\"]"));
         const QString formulaList = ruleBlock(QStringLiteral("QListWidget#formulaList"));
-        const QString diagnosticError = ruleBlock(QStringLiteral("QLabel#equationParseDiagnostic[hasDiagnosticError=\"true\"]"));
+        const QString diagnosticError = ruleBlock(QStringLiteral("QLabel#eqParseDiagnostic[hasDiagnosticError=\"true\"]"));
         const QString controlsPanel = ruleBlock(QStringLiteral("QFrame#panel"));
         const QString statusBar = ruleBlock(QStringLiteral("QStatusBar"));
         const QString statusLeft = ruleBlock(QStringLiteral("QStatusBar QLabel#statusText[statusRole=\"left\"]"));
