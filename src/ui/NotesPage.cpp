@@ -3,6 +3,7 @@
 #include "Components.h"
 #include "MarkdownWorkspace.h"
 #include "ScientificKeyboard.h"
+#include "ThemeManager.h"
 #include "ui_NotesPage.h"
 
 #include <QToolButton>
@@ -42,13 +43,19 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
     m_keyboard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_keyboard->hide();
     form.keyboardSlotLayout->addWidget(m_keyboard);
+    m_keyboard->parentWidget()->hide(); // Hide the empty Designer slot too, so it cannot reserve keyboard height.
 
-    m_notesPanel->body()->setContentsMargins(12, 0, 12, 10);
+    m_notesPanel->body()->setContentsMargins(
+        ThemeManager::space(UiSpace::Section), 0,
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Comfortable));
     m_notesPanel->body()->addWidget(notesContent, 1);
     content()->addWidget(m_notesPanel, 1);
 
     connect(m_keyboardToggle, &QToolButton::toggled, this, &NotesPage::toggleKeyboard);
-    connect(m_keyboard, &ScientificKeyboard::closeRequested, this, [this] { m_keyboardToggle->setChecked(false); });
+    connect(m_keyboard, &ScientificKeyboard::closeRequested, this, [this] {
+        m_keyboardToggle->setChecked(false);
+        m_notes->editor()->setFocus(Qt::OtherFocusReason);
+    });
 
     // autosave: the workspace reports its content ~0.7 s after the last keystroke; the context stores it in the
     // session log (and into every snapshot's notesContent) and commits to SQLite
@@ -63,6 +70,7 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
 }
 
 void NotesPage::toggleKeyboard(bool on) {
+    if (m_keyboard->parentWidget()) m_keyboard->parentWidget()->setVisible(on);
     m_keyboard->setVisible(on);
     m_keyboardToggle->setText(on ? "⌨ Keyboard · open" : "⌨ Keyboard");
     if (!on) return;

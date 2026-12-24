@@ -9,6 +9,7 @@ class QLabel;
 class QPlainTextEdit;
 class QPushButton;
 class QTableWidget;
+class QTextBlock;
 class QTimer;
 class QToolButton;
 
@@ -36,15 +37,15 @@ public:
 public slots:
     void evaluate();
 
-protected:
-    void resizeEvent(QResizeEvent* event) override;
-
 private:
     struct VarState { QString value; QString unit; };
     QString currentEquation() const;
+    QTextBlock activeEquationBlock() const;
     void rebuildTable(const std::vector<std::string>& ids, const std::string& output);
+    void refreshSourceDecorations();
+    void setParseDiagnostic(const QString& sourceMessage, bool error);
+    void setParseDiagnostic(const QString& sourceMessage, const QString& displayMessage, bool error);
     void showKeyboard(bool visible);
-    void placeKeyboard();
     void saveEquations();
 
     QPlainTextEdit* m_source;
@@ -52,6 +53,9 @@ private:
     LatexWidget* m_result;
     LineChart* m_plot;
     QLabel *m_position, *m_parse;
+    QLabel *m_substitutionLabel = nullptr;
+    QLabel *m_resultUnits = nullptr;
+    QWidget* m_substitutionHost = nullptr;
     LatexWidget* m_substitution;
     Panel *m_sourcePanel, *m_renderPanel, *m_varsPanel;
     QTableWidget* m_vars;
@@ -62,6 +66,9 @@ private:
     std::map<std::string, VarState> m_values;
     bool m_parsedOk = false;
     bool m_updatingTable = false;
+    int m_errorBlockNumber = -1;
+    int m_errorOffsetInBlock = -1;
+    int m_errorSpan = 1;
 };
 
 } // namespace phy104

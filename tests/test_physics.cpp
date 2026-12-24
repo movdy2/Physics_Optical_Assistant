@@ -10,6 +10,7 @@
 #include "WaveExperiments.h"
 #include "ExperimentReports.h"
 #include "FieldIds.h"
+#include "RefractionExperiment.h"
 
 #include <cmath>
 #include <iostream>
@@ -122,6 +123,179 @@ static void testRefraction() {
         auto r = refraction(1.0, 1.5, 89.999);
         CHECK(r.valid);
         CHECK(!r.totalInternalReflection);
+    }
+
+    // The page model now owns validation/reporting and its sweep, regression, critical-angle and graph calculations.
+    const auto sameRegister = [](const LcdRegister& actual, const LcdRegister& expected) {
+        return actual.title == expected.title && actual.mode == expected.mode &&
+            actual.resultFirst == expected.resultFirst && actual.lines == expected.lines &&
+            actual.resultLabel == expected.resultLabel && actual.resultValue == expected.resultValue &&
+            actual.extraLines == expected.extraLines && actual.footer == expected.footer &&
+            actual.isError == expected.isError;
+    };
+    const auto sameReport = [&](const Report& actual, const Report& expected) {
+        if (actual.valid != expected.valid || actual.paused != expected.paused ||
+            actual.errorCode != expected.errorCode || actual.headline != expected.headline ||
+            actual.footnote != expected.footnote || actual.statusText != expected.statusText ||
+            actual.parameters != expected.parameters || actual.registers.size() != expected.registers.size() ||
+            actual.notices.size() != expected.notices.size() || actual.issues.size() != expected.issues.size() ||
+            !sameRegister(actual.retained, expected.retained)) return false;
+        for (std::size_t i = 0; i < actual.registers.size(); ++i)
+            if (!sameRegister(actual.registers[i], expected.registers[i])) return false;
+        for (std::size_t i = 0; i < actual.notices.size(); ++i)
+            if (actual.notices[i].title != expected.notices[i].title ||
+                actual.notices[i].body != expected.notices[i].body ||
+                actual.notices[i].error != expected.notices[i].error) return false;
+        for (std::size_t i = 0; i < actual.issues.size(); ++i)
+            if (actual.issues[i].field != expected.issues[i].field ||
+                actual.issues[i].message != expected.issues[i].message ||
+                actual.issues[i].label != expected.issues[i].label) return false;
+        return true;
+    };
+    const auto sameSeries = [](const DataSeries& actual, const DataSeries& expected) {
+        if (actual.id != expected.id || actual.name != expected.name || actual.description != expected.description ||
+            actual.note != expected.note || actual.headers != expected.headers || actual.analysis != expected.analysis ||
+            actual.rows.size() != expected.rows.size()) return false;
+        for (std::size_t row = 0; row < actual.rows.size(); ++row) {
+            if (actual.rows[row].size() != expected.rows[row].size()) return false;
+            for (std::size_t column = 0; column < actual.rows[row].size(); ++column) {
+                const double a = actual.rows[row][column];
+                const double b = expected.rows[row][column];
+                if (a != b && !(std::isnan(a) && std::isnan(b))) return false;
+            }
+        }
+        return true;
+    };
+    {
+        RefractionInput input;
+        const auto model = RefractionExperiment::evaluate(input);
+        CHECK(!model.report.paused);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(input)));
+        CHECK(sameSeries(model.sweep, ExperimentReports::refractionSweep(input)));
+        CHECK(model.sweep.rows.size() == 8);
+        CHECK(model.rayOutcome && model.rayOutcome->valid);
+        CHECK(model.rayOutcome && near(model.rayOutcome->refractedDeg, 48.59037789, 1e-8));
+        CHECK(model.report.headline == "θ₂ = 48.5904°");
+        CHECK(model.regression.ok);
+        CHECK(near(model.regression.slope, 1.5, 1e-8));
+        CHECK(model.regressionLine.size() == 2);
+        CHECK(near(model.regressionLine.front().first, 0.0));
+        CHECK(near(model.regressionLine.back().second, 0.9, 1e-8));
+    }
+    {
+        RefractionInput input;
+        input.theta1 = 50.0;
+        input.sigmaN1 = 0.02;
+        input.sigmaN2 = 0.01;
+        input.sigmaTheta1 = 0.25;
+        const auto model = RefractionExperiment::evaluate(input);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(input)));
+        CHECK(sameSeries(model.sweep, ExperimentReports::refractionSweep(input)));
+        CHECK(model.report.headline.find("TIR") != std::string::npos);
+        CHECK(model.regression.ok);
+    }
+    {
+        RefractionInput input;
+        input.tirMode = true;
+        input.theta1 = 50.0;
+        input.sigmaN1 = 0.01;
+        input.sigmaN2 = 0.02;
+        const auto model = RefractionExperiment::evaluate(input);
+        CHECK(!model.report.paused);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(input)));
+        CHECK(sameSeries(model.sweep, ExperimentReports::tirSweep(input)));
+        CHECK(model.sweep.rows.size() == 19);
+        CHECK(model.rayOutcome && model.rayOutcome->totalInternalReflection);
+        CHECK(model.criticalAngleDeg.has_value());
+        CHECK(near(*model.criticalAngleDeg, 41.81031490, 1e-6));
+        CHECK(model.criticalAngleEstimate.valid);
+        CHECK(model.criticalAngleEstimate.standardUncertainty > 0.0);
+        const double criticalRatio = input.n2 / input.n1;
+        const double criticalRoot = std::sqrt(1.0 - criticalRatio * criticalRatio);
+        const double degreesPerRadian = 180.0 / kPi;
+        const double dCriticalDn1 = degreesPerRadian * (-input.n2 / (input.n1 * input.n1)) / criticalRoot;
+        const double dCriticalDn2 = degreesPerRadian * (1.0 / input.n1) / criticalRoot;
+        const double expectedCriticalSigma = std::hypot(dCriticalDn1 * input.sigmaN1,
+                                                        dCriticalDn2 * input.sigmaN2);
+        CHECK(near(model.criticalAngleEstimate.standardUncertainty, expectedCriticalSigma, 1e-7));
+        CHECK(!model.refractedCurve.empty());
+        CHECK(near(model.refractedCurve.back().first, 41.5, 1e-12));
+        CHECK(model.refractedCurve.back().second <= 90.0);
+        CHECK(std::isnan(model.sweep.rows[9][1]));
+    }
+    {
+        RefractionInput input;
+        input.tirMode = true;
+        input.n1 = 1.0;
+        input.n2 = 1.5;
+        const auto model = RefractionExperiment::evaluate(input);
+        CHECK(!model.report.paused);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(input)));
+        CHECK(sameSeries(model.sweep, ExperimentReports::tirSweep(input)));
+        CHECK(model.rayOutcome && !model.rayOutcome->totalInternalReflection);
+        CHECK(!model.criticalAngleDeg.has_value());
+        CHECK(model.refractedCurve.size() == 181);
+        CHECK(near(model.refractedCurve.back().first, 90.0));
+    }
+    {
+        RefractionInput input;
+        input.tirMode = true;
+        const auto critical = criticalAngleDeg(input.n1, input.n2);
+        CHECK(critical.has_value());
+        input.theta1 = critical.value_or(41.81031490);
+        const auto model = RefractionExperiment::evaluate(input);
+        CHECK(!model.report.paused);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(input)));
+        CHECK(model.rayOutcome && model.rayOutcome->valid && !model.rayOutcome->totalInternalReflection);
+        CHECK(near(model.rayOutcome->refractedDeg, 90.0, 1e-5));
+        CHECK(model.report.registers.front().resultValue == "PARTIAL");
+    }
+    {
+        RefractionInput invalid;
+        invalid.n2 = 0.0;
+        const auto model = RefractionExperiment::evaluate(invalid);
+        CHECK(model.report.paused);
+        CHECK(sameReport(model.report, ExperimentReports::refraction(invalid)));
+        CHECK(!model.rayOutcome.has_value());
+        CHECK(model.sweep.rows.empty());
+        CHECK(model.refractedCurve.empty());
+        CHECK(!model.regression.ok);
+    }
+    {
+        const auto validModel = RefractionExperiment::evaluate(RefractionInput{});
+        const ReportContext context{&validModel.report, "RUN 008"};
+        const double badSigmas[]{-0.1, std::numeric_limits<double>::quiet_NaN(),
+                                 std::numeric_limits<double>::infinity()};
+        const struct { double RefractionInput::*member; const char* field; } sigmaFields[]{
+            {&RefractionInput::sigmaN1, FieldIds::sigmaRefractiveIndex1},
+            {&RefractionInput::sigmaN2, FieldIds::sigmaRefractiveIndex2},
+            {&RefractionInput::sigmaTheta1, FieldIds::sigmaIncidentAngle}};
+        for (const auto& sigmaField : sigmaFields) {
+            for (double badSigma : badSigmas) {
+                RefractionInput invalid;
+                invalid.*(sigmaField.member) = badSigma;
+                const auto pausedModel = RefractionExperiment::evaluate(invalid, context);
+                CHECK(pausedModel.report.paused);
+                CHECK(sameReport(pausedModel.report, ExperimentReports::refraction(invalid, context)));
+                CHECK(pausedModel.report.issues.size() == 1);
+                CHECK(pausedModel.report.issues.front().field == sigmaField.field);
+                CHECK(!pausedModel.rayOutcome.has_value());
+                CHECK(pausedModel.sweep.rows.empty());
+                CHECK(pausedModel.refractedCurve.empty());
+                CHECK(!pausedModel.regression.ok);
+            }
+        }
+    }
+    {
+        const auto validModel = RefractionExperiment::evaluate(RefractionInput{});
+        RefractionInput invalid;
+        invalid.theta1 = 90.0;
+        const ReportContext context{&validModel.report, "RUN 007"};
+        const auto pausedModel = RefractionExperiment::evaluate(invalid, context);
+        CHECK(pausedModel.report.paused);
+        CHECK(sameReport(pausedModel.report, ExperimentReports::refraction(invalid, context)));
+        CHECK(pausedModel.report.registers.size() == 2);
+        CHECK(pausedModel.report.registers.back().title == "LAST VALID / RUN 007");
     }
 }
 
@@ -290,16 +464,37 @@ static void testWaveInterference() {
         CHECK(near(y, 0.0));
     }
 
-    // ---- fringePositionExact: y = L * tan(asin(mλ/d)) ----
-    // For small angles this should match fringePosition closely
+    // ---- exact finite-screen geometry: Δr = r₂-r₁ ----
+    {
+        const double y = 12.0e-3, lambda = 600e-9, screen = 1.5, separation = 0.25e-3;
+        const double r1 = std::hypot(screen, y - separation / 2.0);
+        const double r2 = std::hypot(screen, y + separation / 2.0);
+        CHECK(near(doubleSlitPathDifference(y, screen, separation), r2 - r1, 1e-14));
+        CHECK(near(doubleSlitPathDifference(0.0, screen, separation), 0.0));
+        CHECK(std::isnan(doubleSlitPathDifference(y, screen, -separation)));
+
+        const double yBright = fringePositionExact(3, lambda, screen, separation);
+        CHECK(std::isfinite(yBright));
+        CHECK(near(doubleSlitPathDifference(yBright, screen, separation), 3.0 * lambda, 1e-15));
+        CHECK(near(relativeIntensity(yBright, lambda, screen, separation), 1.0, 1e-12));
+
+        const double yDark = screenPositionForPathDifference(lambda / 2.0, screen, separation);
+        CHECK(std::isfinite(yDark));
+        CHECK(near(doubleSlitPathDifference(yDark, screen, separation), lambda / 2.0, 1e-15));
+        CHECK(near(relativeIntensity(yDark, lambda, screen, separation), 0.0, 1e-12));
+        CHECK(near(screenPositionForPathDifference(-lambda / 2.0, screen, separation), -yDark, 1e-12));
+        CHECK(std::isnan(screenPositionForPathDifference(separation, screen, separation)));
+        CHECK(std::isnan(screenPositionForPathDifference(0.0, 0.0, separation)));
+    }
+
+    // For small angles, the exact path-difference position approaches y ≈ mλL/d.
     {
         double yExact = fringePositionExact(1, 600e-9, 1.5, 0.25e-3);
         double yApprox = fringePosition(1, 600e-9, 1.5, 0.25e-3);
-        CHECK(near(yExact, yApprox, 3e-8));  // small-angle approximation differs by only O(θ³)
+        CHECK(near(yExact, yApprox, 3e-8));
     }
 
-    // Edge cases: orders at or beyond grazing incidence have no finite screen position.
-    // The answer is NaN ("not defined"), not 0.0, which used to look like the central fringe.
+    // Orders with |mλ/d| >= 1 have no finite screen position; NaN is not a central fringe.
     {
         double atGrazing = fringePositionExact(1, 250e-6, 1.5, 0.25e-3);
         double beyondGrazing = fringePositionExact(500, 600e-9, 1.5, 0.25e-3);
@@ -309,18 +504,26 @@ static void testWaveInterference() {
         CHECK(std::isnan(fringePositionExact(1, std::numeric_limits<double>::quiet_NaN(), 1.5, 0.25e-3)));
     }
 
-    // ---- relativeIntensity: I = cos²(π d sinθ / λ), sinθ = y/sqrt(y²+L²) ----
-    // At y = 0: I = 1
+    // β ≈ λL/d increases with wavelength and screen distance, and decreases with slit separation.
+    {
+        const double beta = fringeSpacing(500e-9, 1.0, 0.25e-3);
+        CHECK(fringeSpacing(600e-9, 1.0, 0.25e-3) > beta);
+        CHECK(fringeSpacing(500e-9, 2.0, 0.25e-3) > beta);
+        CHECK(fringeSpacing(500e-9, 1.0, 0.125e-3) > beta);
+    }
+
+    // ---- equal-source intensity from exact Δr: I/Imax = cos²(πΔr/λ) ----
+    // The center is bright for equal-phase sources.
     {
         double I = relativeIntensity(0.0, 600e-9, 1.5, 0.25e-3);
         CHECK(near(I, 1.0));
     }
 
-    // At first minimum: y = λL/(2d) → phase = π/2 → cos²(π/2) = 0
+    // Exact first dark fringe is at Δr = λ/2, not merely the far-field y ≈ λL/(2d).
     {
-        double yMin = 600e-9 * 1.5 / (2 * 0.25e-3);  // = 1.8mm
-        double I = relativeIntensity(yMin, 600e-9, 1.5, 0.25e-3);
-        CHECK(near(I, 0.0, 1e-6));
+        const double yMin = screenPositionForPathDifference(600e-9 / 2.0, 1.5, 0.25e-3);
+        CHECK(near(doubleSlitPathDifference(yMin, 1.5, 0.25e-3), 300e-9, 1e-15));
+        CHECK(near(relativeIntensity(yMin, 600e-9, 1.5, 0.25e-3), 0.0, 1e-12));
     }
 
     // Edge case: λ * L = 0 → return 0 (guarded)
@@ -367,11 +570,23 @@ static void testWaveInterference() {
         CHECK(near(I, 1.0, 1e-6));
     }
 
-    // At destructive interference (δ = π): I = 1 + 1 + 2*cos(π) = 0
+    // At an exact destructive order, equal coherent sources cancel.
     {
-        double yMin = 600e-9 * 1.5 / (2 * 0.25e-3);  // first dark fringe
+        const double yMin = screenPositionForPathDifference(600e-9 / 2.0, 1.5, 0.25e-3);
         double I = relativeIntensityUnequal(yMin, 600e-9, 1.5, 0.25e-3, 1.0);
-        CHECK(near(I, 0.0, 1e-6));
+        CHECK(near(I, 0.0, 1e-12));
+    }
+
+    // Unequal source intensities leave a nonzero minimum and reduce fringe visibility.
+    {
+        constexpr double ratio = 0.25;
+        const double yDark = screenPositionForPathDifference(600e-9 / 2.0, 1.5, 0.25e-3);
+        const double minimum = relativeIntensityUnequal(yDark, 600e-9, 1.5, 0.25e-3, ratio);
+        const double expectedMinimum = std::pow((1.0 - std::sqrt(ratio)) / (1.0 + std::sqrt(ratio)), 2);
+        const double contrast = (1.0 - minimum) / (1.0 + minimum);
+        CHECK(near(minimum, expectedMinimum, 1e-12));
+        CHECK(near(contrast, 2.0 * std::sqrt(ratio) / (1.0 + ratio), 1e-12));
+        CHECK(near(relativeIntensityUnequal(0.0, 600e-9, 1.5, 0.25e-3, ratio), 1.0, 1e-12));
     }
 
     // Edge case: λ * L = 0 → return 0 (guarded)
@@ -452,6 +667,16 @@ static void testThinFilm() {
         CHECK(near(thinFilmReflectance(100.0, 1.0, 1.5, 2.0, 600.0, 0.0), 0.0, 1e-9));   // cos²(π/2) = 0
         CHECK(near(thinFilmReflectance(100.0, 1.0, 1.5, 1.0, 600.0, 0.0), 1.0, 1e-9));   // sin²(π/2) = 1
         CHECK(near(thinFilmReflectance(200.0, 1.0, 1.5, 1.0, 600.0, 0.0), 0.0, 1e-9));   // sin²(π) = 0
+    }
+
+    // The two-beam phase branch is the XOR of the reflection reversals at
+    // n0|n and n|n2. Check all four orderings at a quarter-wave film phase.
+    {
+        const double tQuarter = 600.0 / (4.0 * 1.5);
+        CHECK(near(thinFilmReflectance(tQuarter, 1.0, 1.5, 1.0, 600.0, 0.0), 1.0, 1e-12)); // one reversal
+        CHECK(near(thinFilmReflectance(tQuarter, 1.0, 1.5, 2.0, 600.0, 0.0), 0.0, 1e-12)); // two reversals
+        CHECK(near(thinFilmReflectance(tQuarter, 2.0, 1.5, 1.0, 600.0, 0.0), 0.0, 1e-12)); // zero reversals
+        CHECK(near(thinFilmReflectance(tQuarter, 2.0, 1.5, 2.0, 600.0, 0.0), 1.0, 1e-12)); // one reversal
     }
 
     // Oblique incidence: the path difference carries cosθₜ, so the first bright thickness grows by 1/cosθₜ
@@ -838,7 +1063,7 @@ static void testModelLayerValidation() {
 // The complementary half — that no compute() override in src/ui/ assigns headline —
 // is checked by the layering guard, which is the only test that looks at the UI.
 static void testEveryExperimentHasAHeadline() {
-    std::cout << "--- headline owned by the core (every experiment) ---\n";
+    std::cout << "--- headline owned by the core (all 12 experiment-page modes) ---\n";
 
     auto valid = [](const char* name, const Report& r) {
         if (r.headline.empty()) {
@@ -970,11 +1195,21 @@ static void testEveryExperimentHasAHeadline() {
 
     const PolarizationInput pol;
     const ModelReport polGood = WaveExperiments::polarization(pol);
-    valid("polarization", polGood.report);
+    valid("Malus' law", polGood.report);
     {
         PolarizationInput bad = pol; bad.incidentIntensity = kNaN;
-        valid("polarization (paused)",
+        valid("Malus' law (paused)",
               WaveExperiments::polarization(bad, paused(polGood.report)).report);
+    }
+
+    PolarizationInput brewsterPage;
+    brewsterPage.brewster = true;
+    const ModelReport brewsterPageGood = WaveExperiments::polarization(brewsterPage);
+    valid("Brewster angle", brewsterPageGood.report);
+    {
+        PolarizationInput bad = brewsterPage; bad.n1 = kNaN;
+        valid("Brewster angle (paused)",
+              WaveExperiments::polarization(bad, paused(brewsterPageGood.report)).report);
     }
     {
         // Malus: I = I₀ cos²θ, so σ(I) = I₀|sin 2θ|σθ(rad). Checked against that closed form rather
@@ -1058,14 +1293,13 @@ static void testEveryExperimentHasAHeadline() {
             if (line.rfind("σ(ΔN) = ", 0) == 0) shiftLine = true;
         CHECK(shiftLine);
 
-        // Fringe tab: spacing λ/(2n) gets σ = 0.6803938859 nm and the ±2 µm count 2n·4000/λ gets
-        // σ = 0.02718613343 fringes from the same two inputs.
+        // Fringe tab: spacing λ/(2n) gets σ = 0.6803938859 nm and the ±5 µm count
+        // 2n·10,000/λ gets σ = 0.06796533356 fringes from the wavelength and index inputs.
         MichelsonInput fringeTab = mic; fringeTab.fringes = true;
         const ModelReport fringeRep = WaveExperiments::michelson(fringeTab);
-        // The whole value-and-σ string, so a wrong centre value fails too: 316.4000 nm spacing
-        // (λ/2n = 632.8/2) and 12.6422 fringes across ±2 µm (800/(λ/1000)).
+        // Pin both value and σ: 316.4000 nm per fringe and 31.6056 fringes across ±5 µm.
         CHECK(fringeRep.report.registers[0].resultValue == "316.4000 nm ± 0.6804 nm");
-        CHECK(fringeRep.report.registers[1].resultValue == "12.6422 fringes ± 0.0272 fringes");
+        CHECK(fringeRep.report.registers[1].resultValue == "31.6056 fringes ± 0.0680 fringes");
 
         // An exact instrument shows no ± anywhere.
         MichelsonInput exactInstrument;
@@ -1138,7 +1372,7 @@ static void testEveryExperimentHasAHeadline() {
         CHECK(namesField);
     }
 
-    std::cout << "  every experiment reports a headline, valid and paused\n";
+    std::cout << "  every experiment-page mode reports a headline, valid and paused\n";
 }
 
 // ============================================================================

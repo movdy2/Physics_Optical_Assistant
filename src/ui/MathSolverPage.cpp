@@ -15,9 +15,9 @@
 #include <QListWidgetItem>
 #include <QPalette>
 #include <QPushButton>
+#include <QShowEvent>
 #include <QSize>
 #include <QSizePolicy>
-#include <QShowEvent>
 #include <QSplitter>
 
 namespace phy104 {
@@ -43,6 +43,17 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     m_angleButton->setObjectName("calcMode");
     m_input = ui.expressionInput;
     m_input->setObjectName("lcdInput");
+    m_input->ensurePolished(); // resolve the QLineEdit stylesheet first, then set its distinct placeholder role
+    // The stylesheet's QLineEdit text rule otherwise gives the placeholder a half-alpha copy of
+    // the text ink. Keep Qt's PlaceholderText palette role explicit so the calculator uses the
+    // theme's contrast-resolved placeholder ink (and follows appearance changes).
+    const auto refreshInputPalette = [this] {
+        QPalette palette = m_input->palette();
+        palette.setColor(QPalette::PlaceholderText, ThemeManager::instance().theme().placeholderText);
+        m_input->setPalette(palette);
+    };
+    refreshInputPalette();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshInputPalette);
     m_result = ui.resultValue;
     m_result->setObjectName("lcdResult");
     m_input->setFont(qApp->font());
@@ -54,7 +65,7 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     m_keypad->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     ui.keypadLayout->addWidget(m_keypad);
     ui.calculatorSplitter->setChildrenCollapsible(false);
-    ui.calculatorSplitter->setHandleWidth(ThemeManager::scaled(10));
+    ui.calculatorSplitter->setHandleWidth(ThemeManager::scaled(8));
     ui.calculatorSplitter->setStretchFactor(0, 0);
     ui.calculatorSplitter->setStretchFactor(1, 1);
     ui.calculatorSplitter->setSizes({ThemeManager::scaled(180), ThemeManager::scaled(300)});
@@ -74,6 +85,9 @@ MathSolverPage::MathSolverPage(AppContext* context, QWidget* parent)
     m_historyClear->setObjectName("calcHistoryClear");
     ui.historyHint->setObjectName("calcHint");
 
+    // QLineEdit paints its placeholder from this widget's own palette, and the application
+    // palette's PlaceholderText role does not reach this input once the page is polished;
+    // set the theme's contrast-checked role explicitly (and again on every show/theme change).
     refreshInputPlaceholderPalette();
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged,
             this, &MathSolverPage::refreshInputPlaceholderPalette);
@@ -134,7 +148,7 @@ void MathSolverPage::refreshInputPlaceholderPalette() {
     if (!m_input) return;
     QPalette palette = m_input->palette();
     const Theme& theme = ThemeManager::instance().theme();
-    palette.setColor(QPalette::PlaceholderText, theme.placeholder);
+    palette.setColor(QPalette::PlaceholderText, theme.placeholderText);
     m_input->setPalette(palette);
 }
 

@@ -4,18 +4,28 @@
 #include "AppContext.h"
 #include "Components.h"
 #include "LanguageManager.h"
+#include "ThemeManager.h"
 #include "data/Preferences.h"
+#include "ui_ExperimentActions.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDebug>
+#include <QEvent>
 #include <QHBoxLayout>
+#include <QLayoutItem>
 #include <QLabel>
+#include <QList>
 #include <QPushButton>
 #include <QSet>
 #include <QSlider>
+#include <QScrollArea>
 #include <QSizePolicy>
+#include <QSpacerItem>
+#include <QStyle>
 #include <QStringList>
+#include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace phy104 {
@@ -23,11 +33,11 @@ namespace phy104 {
 QString q(const std::string& s) { return QString::fromStdString(s); }
 
 namespace {
-enum class StatefulKind { Mode, Combo, Check, Slider };
+enum class StatefulKind { Mode, Combo, Check, Slider, Tab };
 struct StatefulControl { QWidget* widget; QString key; StatefulKind kind; };
 
 // A control is persisted under `control/<type>/<persistentStateKey>`, and only when the page
-// gave it that key (labeled(), compactLabeled() and the pages themselves set it). Object names,
+// gave it that key (labeled() and the pages themselves set it). Object names,
 // accessible names and the order of the controls are not stable: they change with the layout,
 // with the interface language and whenever a control is added, so they are never used as keys.
 QList<StatefulControl> statefulControls(const QWidget* root) {
@@ -37,6 +47,7 @@ QList<StatefulControl> statefulControls(const QWidget* root) {
         StatefulKind kind;
         QString type;
         if (qobject_cast<ModeTabs*>(widget)) { kind = StatefulKind::Mode; type = QStringLiteral("mode"); }
+        else if (qobject_cast<QTabWidget*>(widget)) { kind = StatefulKind::Tab; type = QStringLiteral("tab"); }
         else if (qobject_cast<QComboBox*>(widget)) { kind = StatefulKind::Combo; type = QStringLiteral("combo"); }
         else if (qobject_cast<QCheckBox*>(widget)) { kind = StatefulKind::Check; type = QStringLiteral("check"); }
         else if (qobject_cast<QSlider*>(widget)) { kind = StatefulKind::Slider; type = QStringLiteral("slider"); }
@@ -55,6 +66,75 @@ QList<StatefulControl> statefulControls(const QWidget* root) {
     }
     return controls;
 }
+
+/// Spread spare height between visible result sections so the Results panel does not end in an empty gutter.
+/// The stretch gaps track show/hide changes, so a hidden register or notice never leaves a phantom gap.
+class ResultPanelContentSpacing final : public QObject {
+public:
+    explicit ResultPanelContentSpacing(Panel* panel)
+        : QObject(panel), m_layout(panel ? panel->body() : nullptr), m_refreshTimer(new QTimer(this)) {
+        m_refreshTimer->setSingleShot(true);
+        QObject::connect(m_refreshTimer, &QTimer::timeout, this, [this] { distributeAvailableHeight(); });
+
+        if (m_layout) {
+            for (int index = 0; index < m_layout->count(); ++index) {
+                if (QWidget* widget = m_layout->itemAt(index)->widget()) {
+                    m_widgets.push_back(widget);
+                    widget->installEventFilter(this);
+                }
+            }
+            scheduleRefresh();
+        }
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        QWidget* widget = qobject_cast<QWidget*>(watched);
+        if (widget && m_widgets.contains(widget) &&
+            (event->type() == QEvent::Show || event->type() == QEvent::Hide)) {
+            scheduleRefresh();
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    void scheduleRefresh() {
+        if (m_refreshTimer && !m_refreshTimer->isActive()) m_refreshTimer->start(0);
+    }
+
+    void distributeAvailableHeight() {
+        if (!m_layout) return;
+
+        // Remove only the stretch items this helper inserted; any content spacer owned by a page is preserved.
+        for (int index = m_layout->count() - 1; index >= 0; --index) {
+            QLayoutItem* item = m_layout->itemAt(index);
+            if (item && item->spacerItem() && m_stretches.contains(item->spacerItem()))
+                delete m_layout->takeAt(index);
+        }
+        m_stretches.clear();
+
+        QList<QWidget*> visibleWidgets;
+        for (QWidget* widget : m_widgets)
+            if (widget && !widget->isHidden()) visibleWidgets.push_back(widget);
+
+        // Insert one equal stretch between each pair of visible sections. There is deliberately
+        // no trailing stretch: the final visible result reaches the bottom of the panel body.
+        for (int index = visibleWidgets.size() - 2; index >= 0; --index) {
+            const int layoutIndex = m_layout->indexOf(visibleWidgets[index]);
+            if (layoutIndex < 0) continue;
+            m_layout->insertStretch(layoutIndex + 1, 1);
+            if (QLayoutItem* item = m_layout->itemAt(layoutIndex + 1))
+                if (QSpacerItem* spacer = item->spacerItem()) m_stretches.push_back(spacer);
+        }
+        m_layout->invalidate();
+        m_layout->activate();
+    }
+
+    QVBoxLayout* m_layout = nullptr;
+    QTimer* m_refreshTimer = nullptr;
+    QList<QWidget*> m_widgets;
+    QList<QSpacerItem*> m_stretches;
+};
 }
 
 // ============================================================================ ExperimentBase (shared)
@@ -72,13 +152,18 @@ ExperimentBase::ExperimentBase(const QString& title, const QString& subtitle, co
     });
 }
 
-void ExperimentBase::bind(const QString& id, UnitField* field) {
+void ExperimentBase::bind(const QString& id, UnitField* field, bool attachGenericSlider) {
     field->setPasteButtonVisible(false);
-    // One place decides whether a numeric input gets a slider, so a new field only has to be bound.
-    // No entry means no slider: that covers a quantity with no meaningful range and the ids the
-    // Michelson page drives from its own sliders.
-    if (const auto spec = sliderSpecFor(id))
-        field->setSlider(spec->minimum, spec->maximum, spec->step, spec->decimals);
+    // The physics field id is also its stable QObject name. Tests, accessibility tooling, and
+    // host-page integration can then find bound inputs without depending on construction order.
+    if (field->objectName().isEmpty() || field->objectName() == QStringLiteral("field"))
+        field->setObjectName(id);
+    // One place decides whether a numeric input gets the shared generic slider. A page with a
+    // domain-specific slider keeps the field binding for validation/state but opts out of a duplicate.
+    if (attachGenericSlider) {
+        if (const auto spec = sliderSpecFor(id))
+            field->setSlider(spec->minimum, spec->maximum, spec->step, spec->decimals);
+    }
     m_bindings.push_back({id, field, 0, false});
 }
 
@@ -113,6 +198,9 @@ bool ExperimentBase::saveState(IPreferences& settings) const {
         case StatefulKind::Slider:
             settings.setValue(control.key, qobject_cast<QSlider*>(control.widget)->value());
             break;
+        case StatefulKind::Tab:
+            settings.setValue(control.key, qobject_cast<QTabWidget*>(control.widget)->currentIndex());
+            break;
         }
     }
     settings.endGroup();
@@ -129,10 +217,22 @@ QStringList ExperimentBase::stateKeys() const {
 void ExperimentBase::restoreState(IPreferences& settings) {
     if (m_stateRestored) return;
     const QString group = QStringLiteral("ui/experimentState/%1").arg(m_experiment);
+    const QString legacyGroup = m_legacyStateExperiment.isEmpty()
+        ? QString() : QStringLiteral("ui/experimentState/%1").arg(m_legacyStateExperiment);
     settings.beginGroup(group);
+    const auto storedValue = [&settings, &group, &legacyGroup](const QString& key) {
+        QVariant stored = settings.value(key);
+        if (stored.isValid() || legacyGroup.isEmpty()) return stored;
+        settings.endGroup();
+        settings.beginGroup(legacyGroup);
+        stored = settings.value(key);
+        settings.endGroup();
+        settings.beginGroup(group);
+        return stored;
+    };
     bool restoredAny = false;
     for (Binding& b : m_bindings) {
-        const QVariant stored = settings.value(b.id);
+        const QVariant stored = storedValue(b.id);
         if (!stored.isValid()) continue;
         b.field->setValue(stored.toDouble(), b.field->decimals());
         restoredAny = true;
@@ -142,7 +242,7 @@ void ExperimentBase::restoreState(IPreferences& settings) {
     // them by name and position (`control/<type>/<name or "unnamed">/<index>`), which points at
     // whichever control sits in that position now, so it is ignored and the controls keep their
     // defaults. Bound fields have always used stable ids and are restored from every version.
-    const QVariant storedVersion = settings.value(QStringLiteral("stateVersion"));
+    const QVariant storedVersion = storedValue(QStringLiteral("stateVersion"));
     const bool controlsRestorable = storedVersion.isValid() && storedVersion.toInt() == kStateVersion;
     const auto controls = controlsRestorable ? statefulControls(this) : QList<StatefulControl>{};
     // Restore sliders first; their value handlers may select a Custom combo entry.
@@ -150,7 +250,7 @@ void ExperimentBase::restoreState(IPreferences& settings) {
     for (const StatefulControl& control : controls) {
         if (control.kind == StatefulKind::Slider) {
             auto* slider = qobject_cast<QSlider*>(control.widget);
-            const QVariant stored = settings.value(control.key);
+            const QVariant stored = storedValue(control.key);
             if (stored.isValid()) {
                 slider->setValue(stored.toInt());
                 restoredAny = true;
@@ -160,7 +260,7 @@ void ExperimentBase::restoreState(IPreferences& settings) {
     for (const StatefulControl& control : controls) {
         if (control.kind == StatefulKind::Combo) {
             auto* combo = qobject_cast<QComboBox*>(control.widget);
-            const QVariant stored = settings.value(control.key);
+            const QVariant stored = storedValue(control.key);
             if (!stored.isValid()) continue;
             const int index = stored.toInt();
             if (index >= 0 && index < combo->count()) {
@@ -169,7 +269,7 @@ void ExperimentBase::restoreState(IPreferences& settings) {
             }
         } else if (control.kind == StatefulKind::Check) {
             auto* check = qobject_cast<QCheckBox*>(control.widget);
-            const QVariant stored = settings.value(control.key);
+            const QVariant stored = storedValue(control.key);
             if (stored.isValid()) {
                 check->setChecked(stored.toBool());
                 restoredAny = true;
@@ -179,11 +279,22 @@ void ExperimentBase::restoreState(IPreferences& settings) {
     for (const StatefulControl& control : controls) {
         if (control.kind != StatefulKind::Mode) continue;
         auto* tabs = qobject_cast<ModeTabs*>(control.widget);
-        const QVariant stored = settings.value(control.key);
+        const QVariant stored = storedValue(control.key);
         if (!stored.isValid()) continue;
         const int index = stored.toInt();
         if (index >= 0 && index < tabs->findChildren<QPushButton*>(QStringLiteral("modeTab")).size()) {
             tabs->setCurrent(index, true);
+            restoredAny = true;
+        }
+    }
+    for (const StatefulControl& control : controls) {
+        if (control.kind != StatefulKind::Tab) continue;
+        auto* tabs = qobject_cast<QTabWidget*>(control.widget);
+        const QVariant stored = storedValue(control.key);
+        if (!stored.isValid()) continue;
+        const int index = stored.toInt();
+        if (index >= 0 && index < tabs->count()) {
+            tabs->setCurrentIndex(index);
             restoredAny = true;
         }
     }
@@ -246,6 +357,52 @@ ReportContext ExperimentBase::reportContext() const {
     return {m_haveLast ? &m_last : nullptr, lastRunLabel().toStdString()};
 }
 
+void ExperimentBase::addResultsPanel(QVBoxLayout* column, Panel* results) {
+    if (!column || !results) return;
+
+    // Every experiment uses the same full-height result surface. Share any spare vertical room
+    // between visible sections so the final result does not stop above an empty strip at the bottom.
+    results->setProperty("experimentResultsPanel", true);
+    results->setTitle(QStringLiteral("Results"));
+    if (results->style()) {
+        results->style()->unpolish(results);
+        results->style()->polish(results);
+    }
+    results->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    QVBoxLayout* resultsBody = results->body();
+    resultsBody->setContentsMargins(
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Standard),
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Section));
+    resultsBody->setSpacing(ThemeManager::space(UiSpace::Standard));
+
+    // Larger display scales can make the answer, captions and explanation taller than the compact
+    // Results tab. Keep the panel heading fixed and scroll its content rather than compressing
+    // RegisterViews below their wrapped-text minimum, which caused labels and values to collide.
+    QWidget* bodyWidget = resultsBody->parentWidget();
+    auto* panelLayout = qobject_cast<QVBoxLayout*>(results->layout());
+    if (bodyWidget && panelLayout) {
+        const int bodyIndex = panelLayout->indexOf(bodyWidget);
+        if (bodyIndex >= 0) {
+            panelLayout->removeWidget(bodyWidget);
+            bodyWidget->setMinimumWidth(0);
+            bodyWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+            auto* scroll = new QScrollArea(results);
+            scroll->setObjectName(QStringLiteral("experimentResultsScroll"));
+            scroll->setProperty("experimentResultsScroll", true);
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setWidgetResizable(true);
+            scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+            scroll->setFocusPolicy(Qt::StrongFocus);
+            scroll->setWidget(bodyWidget);
+            panelLayout->insertWidget(bodyIndex, scroll, 1);
+        }
+    }
+
+    new ResultPanelContentSpacing(results);
+    column->addWidget(results, 1);
+}
+
 void ExperimentBase::setPanels(Panel* d, Panel* c, Panel* r, const QString& dm, const QString& cm) {
     m_diagramPanel = d; m_chartPanel = c; m_resultsPanel = r; m_diagramMeta = dm; m_chartMeta = cm;
 }
@@ -295,27 +452,37 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     // Clipboard paste adds visual clutter to dense experiment controls; keep it for non-experiment UnitFields.
     for (UnitField* field : findChildren<UnitField*>()) field->setPasteButtonVisible(false);
 
-    m_calc = new QPushButton("Calculate & Simulate");
+    auto* actionsWidget = new QWidget;
+    Ui::ExperimentActions form;
+    form.setupUi(actionsWidget);
+    form.experimentActionsLayout->setSpacing(ThemeManager::space(UiSpace::Tight));
+    form.primaryActionRowLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    m_calc = form.calculateButton;
     m_calc->setObjectName("primary");
     m_calc->setAccessibleName("Calculate and simulate experiment");
     m_calc->setProperty("primaryAction", true);
     m_calc->setProperty("controlId", QStringLiteral("calculate"));
-    m_reset = new QPushButton("Reset parameters");
+    m_stop = form.stopButton;
+    m_stop->setObjectName("secondary");
+    m_stop->setAccessibleName("Stop experiment motion");
+    m_stop->setProperty("controlId", QStringLiteral("stopSimulation"));
+    m_stop->setToolTip("Stop the moving parts of the experiment. Calculate starts them again.");
+    m_stop->setVisible(hasExperimentMotion());
+    m_stop->setEnabled(false);
+    m_reset = form.resetButton;
     m_reset->setObjectName("secondary");
     m_reset->setProperty("controlId", QStringLiteral("resetParameters"));
-    m_restore = new QPushButton;
+    m_restore = form.restoreButton;
     m_restore->setObjectName("secondary");
     m_restore->setProperty("controlId", QStringLiteral("restoreInput"));
     m_restore->hide();
-    for (auto* b : {m_calc, m_reset, m_restore}) b->setCursor(Qt::PointingHandCursor);
-    m_hint = new QLabel(hint);
+    m_hint = form.experimentHint;
     m_hint->setObjectName("hint");
+    m_hint->setText(hint);
     m_hint->setWordWrap(true);
     m_hintText = hint;
-    QVBoxLayout* actions = footer ? footer : fields;
-    if (!footer) fields->addSpacing(2);
-    // One shared placement for every experiment: calculate and append the latest valid result.
-    auto* send = new QPushButton("Send to Notes");
+
+    auto* send = form.sendToNotesButton;
     send->setObjectName("sendToNotes");
     send->setAccessibleName("Send to Notes");
     send->setCursor(Qt::PointingHandCursor);
@@ -326,19 +493,38 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     m_calc->setToolTip("Calculate the current inputs and simulate the experiment.");
     m_calc->setMinimumHeight(34);
     m_calc->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* actionRow = new QHBoxLayout;
-    actionRow->setSpacing(6);
-    actionRow->addWidget(m_calc, 1, Qt::AlignTop);
-    actionRow->addWidget(send, 1, Qt::AlignTop);
-    actions->addLayout(actionRow);
+    m_stop->setMinimumHeight(34);
+    m_stop->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    for (auto* button : {m_calc, m_stop, m_reset, m_restore}) button->setCursor(Qt::PointingHandCursor);
+
+    QVBoxLayout* actions = footer ? footer : fields;
+    if (!footer) {
+        fields->addSpacing(ThemeManager::space(UiSpace::Micro));
+        form.experimentActionsLayout->setSpacing(fields->spacing());
+    }
+    actions->addWidget(actionsWidget);
+    if (!footer) fields->addStretch();
     connect(send, &QPushButton::clicked, this, [this] { sendToNotes(); });
-    actions->addWidget(m_reset);
-    actions->addWidget(m_restore);
-    actions->addWidget(m_hint);
-    if (!footer) actions->addStretch();
-    connect(m_calc, &QPushButton::clicked, this, [this] { apply(true); });
+    connect(m_calc, &QPushButton::clicked, this, [this] {
+        apply(true);
+        if (hasExperimentMotion() && m_calc->isEnabled()) {
+            const bool motionWasRunning = m_stop->isEnabled();
+            startExperimentMotion();
+            m_stop->setEnabled(true);
+            // Publish a launch only on the stopped-to-running edge, through the shared Qt signal
+            // boundary; audio and the page remain independent of one another.
+            if (m_ctx && !motionWasRunning) emit m_ctx->bodySpawned();
+        }
+    });
+    connect(m_stop, &QPushButton::clicked, this, [this] {
+        stopExperimentMotion();
+        m_stop->setEnabled(false);
+    });
     connect(m_reset, &QPushButton::clicked, this, [this] {
+        stopExperimentMotion();
+        m_stop->setEnabled(false);
         reset();                                 // defaults for this module
+        if (m_ctx) emit m_ctx->simulationReset(); // audio and other observers react via Qt signals
         if (!saveState(preferences())) {         // remember the reset state
             emit m_ctx->message(LanguageManager::instance().text(
                 "The reset values could not be saved; they will be back to the previous ones next time."));

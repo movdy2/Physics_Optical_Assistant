@@ -103,57 +103,85 @@ ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx) {
     if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
     if (!std::isfinite(in.radiusM) || in.radiusM <= 0) issues.push_back({FieldIds::radiusOfCurvature, "Enter R > 0 m.", "R"});
     if (!std::isfinite(in.n) || in.n <= 0) issues.push_back({FieldIds::refractiveIndex, "Enter n > 0.", "n"});
+    if (!std::isfinite(in.centralGapNm) || in.centralGapNm < 0)
+        issues.push_back({FieldIds::newtonCentralGap, "Enter t₀ ≥ 0 nm.", "t₀"});
     // The upper bound keeps the cast to int below defined (lround of 1e300 is not).
     if (in.order < 0 || in.order > 1.0e9 || !isInteger(in.order)) issues.push_back({FieldIds::order, "Enter an integer m ≥ 0.", "m"});
     validateSigma(issues, FieldIds::sigmaNewtonLambda, in.sigmaLambdaNm, "σ(λ)");
     validateSigma(issues, FieldIds::sigmaNewtonRadius, in.sigmaRadiusM, "σ(R)");
     validateSigma(issues, FieldIds::sigmaNewtonIndex, in.sigmaN, "σ(n)");
-    const std::string guardText = "Require λ, R, n > 0 and integer m ≥ 0. This relation assumes normal incidence, contact at the center and r ≪ R.";
+    const std::string guardText = "Require λ, R, n > 0, t₀ ≥ 0 and integer m ≥ 0. Assume normal incidence. At radius r the film thickness is t₀ + r²/(2R); a selected dark ring exists only when t₀ ≤ m′λ/(2n), and the approximation requires r ≪ R.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
-                      {std::string("λ = ") + describe(in.lambdaNm) + std::string(" nm   R = ") + describe(in.radiusM) + " m", std::string("n = ") + describe(in.n) + std::string("   m = ") + describe(in.order), std::string("ACTION: ") + issues.front().message},
+                      {std::string("λ = ") + describe(in.lambdaNm) + std::string(" nm   R = ") + describe(in.radiusM) + " m",
+                       std::string("n = ") + describe(in.n) + "   m = " + describe(in.order),
+                       std::string("t₀ = ") + describe(in.centralGapNm) + " nm",
+                       std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
     const int m = static_cast<int>(std::lround(in.order));
     const double lam = in.lambdaNm * 1e-9;
-    // Transmitted light: both surfaces reverse the phase, the contact point is bright and the dark
-    // rings sit at half orders, so the same r² relation is evaluated at m + ½.
+    const double t0 = in.centralGapNm * 1e-9;
+    // Transmission dark rings are half orders; the central gap shifts either mode by the same 2Rt₀ term.
     const double order = in.transmitted ? m + 0.5 : double(m);
-    const double r2 = order * lam * in.radiusM / in.n;              // r_m² = m'λR/n
+    const double ringThickness = order * lam / (2 * in.n);
+    const double remainingThickness = ringThickness - t0;
+    const double thicknessTolerance = 16.0 * std::numeric_limits<double>::epsilon() *
+                                     std::max(std::fabs(ringThickness), std::fabs(t0));
+    if (remainingThickness < -thicknessTolerance) {
+        issues.push_back({FieldIds::newtonCentralGap,
+                          "The selected dark ring lies inside the central gap; reduce t₀ or choose a higher order.", "t₀"});
+        return paused("Selected dark ring does not exist at this central gap", issues,
+                      {std::string("m = ") + std::to_string(m) + (in.transmitted ? " + ½ (transmitted)" : " (reflected)"),
+                       std::string("t₀ = ") + num(in.centralGapNm) + " nm",
+                       std::string("Required ring thickness = ") + num(ringThickness * 1e9) + " nm",
+                       std::string("ACTION: ") + issues.front().message},
+                      guardText + "\n\nThe lens diagram still follows the current central gap; choose an order with a real ring radius to update the calculation.", ctx);
+    }
+
+    const double r2 = 2.0 * in.radiusM * std::max(0.0, remainingThickness); // r² = R[m′λ/n − 2t₀]
     const double r = std::sqrt(r2);
 
     // --- Geometry constraint: r must be ≪ R (thin-film / small-angle approximation) ---
     const bool rExceedsR = r > in.radiusM;
     if (rExceedsR) {
         issues.push_back({FieldIds::radiusOfCurvature, "Ring radius r exceeds R: small-angle approximation breaks down.", "R"});
-        const std::string guardText2 = std::string("The computed ring radius r = ") + fx(r * 1e3) + std::string(" mm exceeds R = ") + num(in.radiusM) + " m. The relation t ≈ r²/(2R) is only valid for r ≪ R. Reduce m, λ, or increase R.";
+        const std::string guardText2 = std::string("The computed ring radius r = ") + fx(r * 1e3) + std::string(" mm exceeds R = ") + num(in.radiusM) + " m. The relation t(r) = t₀ + r²/(2R) is only valid for r ≪ R. Reduce m, λ, or increase R.";
         return paused("Ring radius exceeds lens curvature", issues,
-                      {std::string("λ = ") + num(in.lambdaNm) + std::string(" nm   R = ") + num(in.radiusM) + " m", std::string("n = ") + num(in.n) + std::string("   m = ") + num(in.order), std::string("r = ") + fx(r * 1e3) + std::string(" mm > R = ") + num(in.radiusM) + " m", "ACTION: Reduce m, increase R, or choose a smaller λ."},
+                      {std::string("λ = ") + num(in.lambdaNm) + std::string(" nm   R = ") + num(in.radiusM) + " m",
+                       std::string("n = ") + num(in.n) + "   m = " + num(in.order),
+                       std::string("t₀ = ") + num(in.centralGapNm) + " nm",
+                       std::string("r = ") + fx(r * 1e3) + std::string(" mm > R = ") + num(in.radiusM) + " m",
+                       "ACTION: Reduce m, increase R, or choose a smaller λ."},
                       guardText2 + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
     }
 
-    const double t = order * lam / (2 * in.n);                      // film thickness at ring m
+    const double t = ringThickness;                                  // total film thickness at the selected ring
     const std::string ms = sub(m);
     const std::string orderExpr = in.transmitted ? std::string("(") + std::to_string(m) + " + ½)" : std::to_string(m);
 
-    // --- Uncertainty propagation: σ(r)/r = ½(σ(λ)/λ + σ(R)/R + σ(n)/n) ---
+    // Propagate λ, R and n through r = sqrt(R[m′λ/n − 2t₀]); the user-set central gap is treated as exact.
     const bool uncertain = anyUncertainty({in.sigmaLambdaNm, in.sigmaRadiusM, in.sigmaN});
     double sigmaR = 0.0;
     if (uncertain && r > 0.0) {
-        const double relErr = 0.5 * std::sqrt(
-            std::pow(in.sigmaLambdaNm / in.lambdaNm, 2) +
-            std::pow(in.sigmaRadiusM / in.radiusM, 2) +
-            std::pow(in.sigmaN / in.n, 2));
-        sigmaR = r * relErr;
+        const double bracket = order * lam / in.n - 2.0 * t0;
+        const double sigmaLambdaM = in.sigmaLambdaNm * 1e-9;
+        const double termRadius = bracket * in.sigmaRadiusM;
+        const double termLambda = in.radiusM * order * sigmaLambdaM / in.n;
+        const double termIndex = in.radiusM * order * lam * in.sigmaN / (in.n * in.n);
+        sigmaR = std::sqrt(termRadius * termRadius + termLambda * termLambda + termIndex * termIndex) / (2.0 * r);
     }
 
     ModelReport out;
     Report& rep = out.report;
     LcdRegister a;
     a.title = in.transmitted ? "TRANSMITTED DARK RING" : "REFLECTED DARK RING";
-    a.lines = {std::string("rₘ² = ") + (in.transmitted ? "(m + ½)λR / n" : "mλR / n"),
+    a.lines = {std::string("rₘ² = R[") + (in.transmitted ? "(m + ½)" : "m") + "λ/n − 2t₀]",
                std::string(" = ") + orderExpr + std::string(" × ") + num(in.lambdaNm) + std::string("×10⁻⁹ × ") + num(in.radiusM) + std::string(" / ") + num(in.n),
-               std::string(" = ") + NF::scientific(r2, 4) + " m²", std::string("r") + ms + std::string(" = √(") + NF::general(r2 * 1e6, 5) + "×10⁻⁶) m"};
+               std::string(" − 2 × ") + num(in.radiusM) + std::string(" × ") + NF::general(in.centralGapNm, 6) + "×10⁻⁹",
+               std::string(" = ") + NF::scientific(r2, 4) + " m²",
+               std::string("r") + ms + std::string(" = √(") + NF::general(r2 * 1e6, 5) + "×10⁻⁶) m",
+               std::string("t₀ = ") + NF::general(in.centralGapNm, 6) + " nm"};
     a.resultLabel = std::string("RADIUS · r") + ms;
     a.resultValue = fx(r * 1e3) + " mm";
     if (uncertain && sigmaR > 0.0) {
@@ -162,21 +190,27 @@ ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx) {
     }
     LcdRegister b;
     b.title = "DIAMETER / FILM THICKNESS";
+    const std::string centerLine = in.centralGapNm == 0.0
+        ? (in.transmitted ? "m = 0 → bright center, first dark at ½ order" : "m = 0 → r₀ = 0 (dark)")
+        : std::string("At r = 0: t = t₀ = ") + NF::general(in.centralGapNm, 6) + " nm";
     b.lines = {std::string("D") + ms + std::string(" = 2r") + ms,
-               std::string("t") + ms + std::string(" = ") + (in.transmitted ? std::string("(m+½)λ/(2n)") : std::string("mλ/(2n)")) + std::string(" = ") + NF::general(t * 1e9, 6) + " nm",
-               in.transmitted ? "m = 0 → bright center, first dark at ½ order" : "m = 0 → r₀ = 0 (dark)"};
+               std::string("t") + ms + std::string(" = t₀ + rₘ²/(2R) = ") + (in.transmitted ? std::string("(m+½)λ/(2n)") : std::string("mλ/(2n)")) + std::string(" = ") + NF::general(t * 1e9, 6) + " nm",
+               centerLine};
     b.resultLabel = std::string("DIAMETER · D") + ms;
     b.resultValue = fx(2 * r * 1e3) + " mm";
     rep.registers = {a, b};
     rep.notices = {interpretation(in.transmitted
-                       ? "On transmission both surfaces reverse the phase, so the contact point is bright and the dark rings sit at half orders: squared radii still grow linearly, but with an offset of ½λR/n."
-                       : "One reflection phase reversal makes the contact point dark. Squared radius, not radius, grows linearly with dark-ring order."),
+                       ? "With t₀ = 0, the transmitted center is bright and dark rings lie at half orders. A nonzero central gap shifts the pattern."
+                       : "One reflection phase reversal gives a dark center only at t₀ = 0. A nonzero central gap shifts the dark rings and the r²-versus-order line."),
                    guard(guardText)};
     rep.headline = std::string("r") + ms + std::string(" = ") + fx(r * 1e3) + " mm";
     if (uncertain && sigmaR > 0.0) rep.headline += std::string(" ± ") + fx(sigmaR * 1e3) + " mm";
-    rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · R = ") + NF::fixed(in.radiusM, 4) + " m", std::string("n = ") + NF::fixed(in.n, 4) + std::string(" · m = ") + std::to_string(m)}, std::string("RETAINED RADIUS · r") + ms, a.resultValue);
+    rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · R = ") + NF::fixed(in.radiusM, 4) + " m",
+                             std::string("n = ") + NF::fixed(in.n, 4) + std::string(" · m = ") + std::to_string(m),
+                             std::string("t₀ = ") + NF::general(in.centralGapNm, 6) + " nm"},
+                            std::string("RETAINED RADIUS · r") + ms, a.resultValue);
     rep.parameters = {{"λ", num(in.lambdaNm) + " nm"}, {"R", num(in.radiusM) + " m"}, {"m", std::to_string(m)}, {"n", num(in.n)},
-                      {"mode", in.transmitted ? "transmitted" : "reflected"}};
+                      {"t₀", num(in.centralGapNm) + " nm"}, {"mode", in.transmitted ? "transmitted" : "reflected"}};
     if (uncertain) {
         rep.parameters.emplace_back("σ(λ)", num(in.sigmaLambdaNm) + " nm");
         rep.parameters.emplace_back("σ(R)", num(in.sigmaRadiusM) + " m");
@@ -184,63 +218,151 @@ ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx) {
     }
 
     const double slope = lam * in.radiusM / in.n * 1e6;             // mm² per order
+    const double gapOffset = 2.0 * in.radiusM * t0 * 1e6;            // mm²; negative y-intercept
+    const double orderOffset = in.transmitted ? 0.5 : 0.0;
     ChartData& c = out.chart;
     c.xLabel = "m (order)"; c.yLabel = "rₘ² (mm²)";
-    c.xMin = 0; c.xMax = std::max(6.0, std::ceil(in.order * 1.0));
-    c.yMin = 0; c.yMax = slope * c.xMax;
+    c.xMin = 0; c.xMax = std::max(6.0, std::ceil(in.order));
     c.xTicks = static_cast<int>(c.xMax); c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 1;
-    c.curve = {{0, 0}, {c.xMax, slope * c.xMax}};
-    c.marker = {{double(m), slope * order}};                            // transmitted: half-order ring
-    c.legend = std::string("Slope = λR/n = ") + fx(slope) + std::string(" mm²/order   ● m = ") + std::to_string(m);
+    const double zeroRadiusOrder = 2.0 * in.n * t0 / lam - orderOffset;
+    const double curveStartOrder = std::max(0.0, zeroRadiusOrder);
+    const auto radiusSquaredMm2 = [slope, gapOffset, orderOffset](double orderValue) {
+        return std::max(0.0, slope * (orderValue + orderOffset) - gapOffset);
+    };
+    c.curve = {{curveStartOrder, radiusSquaredMm2(curveStartOrder)},
+               {c.xMax, radiusSquaredMm2(c.xMax)}};
+    c.marker = {{double(m), r2 * 1e6}};                             // selected reflected integer / transmitted half order
+    c.yMin = 0;
+    c.yMax = std::max({slope, c.curve.back().second, r2 * 1e6});
+    c.legend = std::string("Slope = λR/n = ") + fx(slope) + std::string(" mm²/order   ● m = ") + std::to_string(m) +
+               std::string("   · t₀ = ") + NF::general(in.centralGapNm, 6) + " nm";
     return out;
 }
 
 // ================================================================================ Michelson interferometer
 namespace {
+constexpr double kUmToM = 1e-6;
+constexpr double kNmToM = 1e-9;
+constexpr double kTwoPi = 2.0 * std::numbers::pi;
+
 struct MichelsonState {
-    double displacementUm = 0.0;
-    double wavelengthNm = 632.8;
+    // All calculated lengths are stored in SI. The public input/display structs keep the units
+    // shown in the UI (nm and µm) and convert only at their boundaries.
+    double displacementM = 0.75e-6;
+    double wavelengthM = 632.8e-9;
     double fringeCount = 0.0;
-    double pathDifferenceNm = 0.0;
-    double phaseRad = 0.0;
-    double visibility = 1.0;
-    double intensity = 1.0;
+    double pathDifferenceM = 0.0;
+    double phaseRad = 0.0;                  // signed, unwrapped phase
+    double wrappedPhaseRad = 0.0;
+    double wrappedPhaseDeg = 0.0;
+    double beamSplitterRatio = 0.5;
+    double peakBrightnessFraction = 1.0;    // physical peak relative to incident I₀
+    double contrastScale = 1.0;            // arm-overlap visibility, independent of splitter ratio
+    double visibility = 1.0;               // overlap visibility after the coherence cutoff
+    double measurementTravelM = 0.0;
+    double solvedTravelM = 0.0;
+    bool lowCoherence = false;
+    double intensity = 1.0;                 // normalized to the coherent peak (I/Imax)
 };
+
+double michelsonWrappedPhase(double phaseRad) {
+    double wrapped = std::fmod(phaseRad, kTwoPi);
+    if (wrapped < 0.0) wrapped += kTwoPi;
+    // Avoid a floating-point residue just below 2π appearing as 360° in the requested [0, 360°) range.
+    if (wrapped >= kTwoPi) wrapped = 0.0;
+    return wrapped;
+}
+
+bool michelsonLowCoherenceAt(const MichelsonInput& in, double pathDifferenceM) {
+    if (!std::isfinite(in.coherenceLengthUm) || in.coherenceLengthUm <= 0.0) return false;
+    const double cutoffM = in.coherenceLengthUm * kUmToM;
+    // `nextafter` makes the inclusive physical boundary stable against a one-ULP conversion difference.
+    return std::fabs(pathDifferenceM) >= std::nextafter(cutoffM, 0.0);
+}
+
+double michelsonVisibilityAt(const MichelsonInput& in, double overlapVisibility, double pathDifferenceM) {
+    // The supplied source model uses a hard coherence cutoff, not a gradual envelope. At and beyond
+    // Lc the phase is unresolved, so equal detector contributions average to one half of the peak.
+    if (michelsonLowCoherenceAt(in, pathDifferenceM)) return 0.0;
+    return std::clamp(std::isfinite(overlapVisibility) ? overlapVisibility : 0.0, 0.0, 1.0);
+}
+
+double michelsonNormalizedIntensity(double visibility, double phaseRad) {
+    // I/Imax = (1 + V cos φ)/(1 + V). For ideal overlap (V = 1), this is
+    // cos²(φ/2) = cos²(πΔ/λ). V = 0 (the hard coherence cutoff) is the unmodulated 50% level.
+    if (!(visibility > 0.0)) return 0.5;
+    return (1.0 + visibility * std::cos(phaseRad)) / (1.0 + visibility);
+}
 
 MichelsonState resolveMichelsonState(const MichelsonInput& in) {
     MichelsonState state;
-    state.displacementUm = in.displacementUm;
-    state.wavelengthNm = in.lambdaNm;
-    state.fringeCount = in.fringeCount;
+    state.displacementM = std::isfinite(in.displacementUm) ? in.displacementUm * kUmToM : 0.0;
+    state.wavelengthM = std::isfinite(in.lambdaNm) ? in.lambdaNm * kNmToM : 0.0;
+    state.fringeCount = std::isfinite(in.fringeCount) ? in.fringeCount : 0.0;
+    state.beamSplitterRatio = std::isfinite(in.beamSplitterRatio)
+        ? std::clamp(in.beamSplitterRatio, 0.0, 1.0) : 0.5;
+
+    // The user-specified normalized trace is independent of the splitter ratio. In an ideal symmetric
+    // lossless interferometer each return route carries r(1−r)I₀, so the peak is 4r(1−r)I₀ while
+    // the normalized fringe contrast remains unity. Imperfect arm overlap is modeled separately.
+    const double intrinsicVisibility = std::isfinite(in.visibility)
+        ? std::clamp(in.visibility, 0.0, 1.0) : 0.0;
+    state.peakBrightnessFraction = 4.0 * state.beamSplitterRatio * (1.0 - state.beamSplitterRatio);
+    state.contrastScale = intrinsicVisibility;
+
+    const double requestedAngle = std::isfinite(in.viewAngleDeg) ? in.viewAngleDeg : 0.0;
+    const double theta = std::clamp(requestedAngle, -89.999, 89.999) * kDeg;
+    const double cosTheta = std::cos(theta);
+    const double referenceUm = std::isfinite(in.measurementStartUm) ? in.measurementStartUm : 0.0;
+    const double requestedTravelUm = std::isfinite(in.accumulatedTravelUm) && in.accumulatedTravelUm >= 0.0
+        ? in.accumulatedTravelUm : 0.0;
+    const bool legacyZeroReference = std::fabs(referenceUm) < 1e-12 && !in.measurementReversed &&
+                                     requestedTravelUm == 0.0;
+    const double measuredTravelM = (requestedTravelUm > 0.0
+        ? requestedTravelUm
+        : legacyZeroReference ? std::fabs(state.displacementM) / kUmToM : 0.0) * kUmToM;
+    state.measurementTravelM = measuredTravelM;
+    state.solvedTravelM = measuredTravelM;
     if (in.wavelengthMode) {
-        if (in.solveFor == 0 && in.fringeCount != 0.0)
-            state.wavelengthNm = 2.0 * in.displacementUm * 1000.0 / in.fringeCount;
-        else if (in.solveFor == 1 && in.lambdaNm != 0.0)
-            state.fringeCount = 2.0 * in.displacementUm * 1000.0 / in.lambdaNm;
-        else if (in.solveFor == 2)
-            state.displacementUm = in.fringeCount * in.lambdaNm / 2000.0;
-        state.pathDifferenceNm = 2.0 * state.displacementUm * 1000.0 * std::cos(in.viewAngleDeg * kDeg)
-                               + state.wavelengthNm / 2.0;
+        // The display phase follows the signed absolute mirror position. Estimates instead use the
+        // counter's accumulated travel from its preset reference, which stays meaningful after reversals.
+        if (in.solveFor == 0 && state.fringeCount > 0.0)
+            state.wavelengthM = (2.0 * measuredTravelM * cosTheta) / state.fringeCount;
+        else if (in.solveFor == 1 && state.wavelengthM > 0.0)
+            state.fringeCount = (2.0 * measuredTravelM * cosTheta) / state.wavelengthM;
+        else if (in.solveFor == 2 && state.wavelengthM > 0.0 && cosTheta > 0.0)
+            state.solvedTravelM = state.fringeCount * state.wavelengthM / (2.0 * cosTheta);
+        state.pathDifferenceM = 2.0 * state.displacementM * cosTheta;
     } else {
-        const double plateNm = 2.0 * (in.plateIndex - 1.0) * in.plateThicknessUm * 1000.0;
-        state.pathDifferenceNm = 2.0 * in.n * state.displacementUm * 1000.0 + plateNm;
-        state.fringeCount = state.pathDifferenceNm / state.wavelengthNm;
+        const double n = std::isfinite(in.n) && in.n > 0.0 ? in.n : 1.0;
+        const double plateIndex = std::isfinite(in.plateIndex) && in.plateIndex > 0.0 ? in.plateIndex : 1.0;
+        const double plateThicknessM = std::isfinite(in.plateThicknessUm) ? in.plateThicknessUm * kUmToM : 0.0;
+        const double platePathDifferenceM = 2.0 * (plateIndex - 1.0) * plateThicknessM;
+        state.pathDifferenceM = 2.0 * n * state.displacementM + platePathDifferenceM;
     }
-    // (1 + V) is the denominator of the normalized intensity, so V stays inside [0, 1] whatever
-    // the caller passes; a non-finite V means "no fringes" instead of a NaN picture.
-    const double baseVisibility = std::isfinite(in.visibility) ? std::clamp(in.visibility, 0.0, 1.0) : 0.0;
-    state.visibility = baseVisibility;
-    if (std::isfinite(in.coherenceLengthUm) && in.coherenceLengthUm > 0.0)
-        state.visibility *= std::exp(-std::fabs(state.pathDifferenceNm) / 1000.0 / in.coherenceLengthUm);
-    if (!std::isfinite(state.pathDifferenceNm) || !std::isfinite(state.wavelengthNm) || state.wavelengthNm <= 0.0) {
+
+    if (!std::isfinite(state.pathDifferenceM) || !std::isfinite(state.wavelengthM) || state.wavelengthM <= 0.0) {
         state.visibility = 0.0;               // no defined phase: a uniform field, never NaN
-        state.phaseRad = 0.0;
+        state.phaseRad = state.wrappedPhaseRad = state.wrappedPhaseDeg = 0.0;
         state.intensity = 1.0;
         state.fringeCount = 0.0;              // fringes per wavelength: not defined without one
+        state.lowCoherence = false;
         return state;
     }
-    state.phaseRad = 2.0 * std::numbers::pi * state.pathDifferenceNm / state.wavelengthNm;
-    state.intensity = (1.0 + state.visibility * std::cos(state.phaseRad)) / (1.0 + state.visibility);
+
+    const double phaseCycles = state.pathDifferenceM / state.wavelengthM;
+    if (!in.wavelengthMode) {
+        state.fringeCount = phaseCycles;
+    } else if (in.solveFor == 1) {
+        state.fringeCount = (2.0 * measuredTravelM * cosTheta) / state.wavelengthM;
+    }
+    // For λ and travel estimates N is the counter's accumulated magnitude, not signed phase cycles.
+    state.phaseRad = kTwoPi * phaseCycles;
+    state.wrappedPhaseRad = michelsonWrappedPhase(state.phaseRad);
+    state.wrappedPhaseDeg = state.wrappedPhaseRad / kDeg;
+    state.lowCoherence = michelsonLowCoherenceAt(in, state.pathDifferenceM);
+    state.visibility = michelsonVisibilityAt(in, state.contrastScale, state.pathDifferenceM);
+    state.intensity = std::clamp(michelsonNormalizedIntensity(state.visibility, state.phaseRad), 0.0, 1.0);
     return state;
 }
 } // namespace
@@ -248,15 +370,22 @@ MichelsonState resolveMichelsonState(const MichelsonInput& in) {
 MichelsonDisplayData michelsonDisplayData(const MichelsonInput& in, int fieldResolution, int detectorSamples) {
     const MichelsonState state = resolveMichelsonState(in);
     MichelsonDisplayData display;
-    display.displacementUm = state.displacementUm;
-    display.wavelengthNm = state.wavelengthNm;
-    display.refractiveIndex = in.wavelengthMode ? 1.0 : in.n;
+    display.displacementUm = state.displacementM / kUmToM;
+    display.wavelengthNm = state.wavelengthM / kNmToM;
+    display.refractiveIndex = in.wavelengthMode ? 1.0 : (std::isfinite(in.n) && in.n > 0.0 ? in.n : 1.0);
     display.fringeCount = state.fringeCount;
-    display.pathDifferenceNm = state.pathDifferenceNm;
+    display.pathDifferenceNm = state.pathDifferenceM / kNmToM;
     display.normalizedIntensity = state.intensity;
     display.visibility = state.visibility;
-    display.viewAngleDeg = in.viewAngleDeg;
-    display.tiltMrad = in.tiltMrad;
+    display.unwrappedPhaseRad = state.phaseRad;
+    display.wrappedPhaseDeg = state.wrappedPhaseDeg;
+    display.beamSplitterRatio = state.beamSplitterRatio;
+    display.peakBrightnessFraction = state.peakBrightnessFraction;
+    display.measurementTravelUm = state.measurementTravelM / kUmToM;
+    display.solvedTravelUm = state.solvedTravelM / kUmToM;
+    display.lowCoherence = state.lowCoherence;
+    display.viewAngleDeg = std::isfinite(in.viewAngleDeg) ? in.viewAngleDeg : 0.0;
+    display.tiltMrad = std::isfinite(in.tiltMrad) ? in.tiltMrad : 0.0;
     display.wavelengthMode = in.wavelengthMode;
     display.piezo = in.piezo;
     display.fringes = in.fringes;
@@ -266,7 +395,7 @@ MichelsonDisplayData michelsonDisplayData(const MichelsonInput& in, int fieldRes
     const int n = display.fieldResolution;
     display.circularIntensity.reserve(static_cast<std::size_t>(n * n));
     const double basePhase = state.phaseRad;
-    const double tiltRad = in.tiltMrad * 1e-3;
+    const double tiltRad = display.tiltMrad * 1e-3;
     for (int y = 0; y < n; ++y) {
         for (int x = 0; x < n; ++x) {
             const double nx = (x + 0.5 - n / 2.0) / (n / 2.0);
@@ -276,24 +405,19 @@ MichelsonDisplayData michelsonDisplayData(const MichelsonInput& in, int fieldRes
                 display.circularIntensity.push_back(-1.0); // outside the circular field
                 continue;
             }
-            double intensity = 0.0;
+            double localPathDifferenceM = state.pathDifferenceM;
+            double phase = basePhase;
             if (in.wavelengthMode) {
-                if (std::fabs(state.displacementUm) < 1e-9) {
-                    // At equal virtual mirrors the phase offset gives the central dark spot.
-                    // The bright surrounding field is a schematic aid to make its location visible.
-                    intensity = r2 < 0.015 ? 0.0 : 0.72;
-                } else {
-                    const double theta = std::sqrt(r2) * 18.0 * kDeg;
-                    const double delta = 2.0 * state.displacementUm * 1000.0 * std::cos(theta)
-                                       + state.wavelengthNm / 2.0;
-                    const double visibility = state.visibility;
-                    intensity = (1.0 + visibility * std::cos(2.0 * std::numbers::pi * delta / state.wavelengthNm))
-                              / (1.0 + visibility);
-                }
+                const double theta = std::sqrt(r2) * 18.0 * kDeg;
+                localPathDifferenceM = 2.0 * state.displacementM * std::cos(theta);
+                phase = state.wavelengthM > 0.0 ? kTwoPi * localPathDifferenceM / state.wavelengthM : 0.0;
             } else {
-                const double phase = basePhase + 18.0 * r2 + 8.0 * tiltRad * nx * n;
-                intensity = (1.0 + state.visibility * std::cos(phase)) / (1.0 + state.visibility);
+                phase += 18.0 * r2 + 8.0 * tiltRad * nx * n;
+                if (state.wavelengthM > 0.0)
+                    localPathDifferenceM += (phase - basePhase) * state.wavelengthM / kTwoPi;
             }
+            const double localVisibility = michelsonVisibilityAt(in, state.contrastScale, localPathDifferenceM);
+            const double intensity = michelsonNormalizedIntensity(localVisibility, phase);
             display.circularIntensity.push_back(std::clamp(intensity, 0.0, 1.0));
         }
     }
@@ -301,322 +425,439 @@ MichelsonDisplayData michelsonDisplayData(const MichelsonInput& in, int fieldRes
     for (int i = 0; i < detectorSamples; ++i) {
         const double x = (2.0 * i / (detectorSamples - 1)) - 1.0;
         const double phase = basePhase + (in.wavelengthMode ? 0.0 : 8.0 * tiltRad * x * detectorSamples);
-        display.detectorIntensity.push_back(std::clamp((1.0 + state.visibility * std::cos(phase))
-                                                       / (1.0 + state.visibility), 0.0, 1.0));
+        const double localPathDifferenceM = state.wavelengthM > 0.0
+            ? phase * state.wavelengthM / kTwoPi : 0.0;
+        const double localVisibility = michelsonVisibilityAt(in, state.contrastScale, localPathDifferenceM);
+        display.detectorIntensity.push_back(std::clamp(michelsonNormalizedIntensity(localVisibility, phase), 0.0, 1.0));
     }
     return display;
 }
 
 namespace {
 /// What the wavelength tab solves for (MichelsonInput::solveFor 0, 1, 2), as the report names it.
-const char* const kSolveForNames[] = {"wavelength", "fringe count", "mirror shift"};
+const char* const kSolveForNames[] = {"wavelength", "fringe count", "travel from preset start"};
+
+/// Axis decimals for a fringe-zoomed Michelson chart, where the useful span can be nanometres wide.
+int michelsonZoomDecimals(double spanUm) {
+    if (spanUm >= 1.0) return 1;
+    if (spanUm >= 0.1) return 2;
+    if (spanUm >= 0.01) return 3;
+    if (spanUm >= 0.001) return 4;
+    return 5;
+}
 } // namespace
 
 ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx) {
     if (in.wavelengthMode) {
         std::vector<FieldIssue> issues;
         const bool validTarget = in.solveFor >= 0 && in.solveFor <= 2;
-        if (!validTarget) issues.push_back({FieldIds::wavelength, "Choose wavelength, fringe count, or mirror shift.", "Solve for"});
-        if (in.solveFor != 2 && (!std::isfinite(in.displacementUm) || in.displacementUm < 0.0 || in.displacementUm > 2.0))
-            issues.push_back({FieldIds::mirrorDisplacement, "Enter M1 displacement d from 0 to 2 µm.", "d"});
+        if (!validTarget) issues.push_back({FieldIds::wavelength, "Choose wavelength, fringe count, or travel from the preset start.", "Solve for"});
+        if (!std::isfinite(in.displacementUm) || std::fabs(in.displacementUm) > 5.1)
+            issues.push_back({FieldIds::mirrorDisplacement, "Keep the signed mirror position within −5.1 to +5.1 µm.", "d"});
         if (!std::isfinite(in.viewAngleDeg) || std::fabs(in.viewAngleDeg) >= 90.0)
             issues.push_back({FieldIds::michelsonViewAngle, "Enter a viewing angle between −90° and 90°.", "θ"});
+        if (!std::isfinite(in.beamSplitterRatio) || in.beamSplitterRatio < 0.0 || in.beamSplitterRatio > 1.0)
+            issues.push_back({FieldIds::michelsonBeamSplitterRatio, "Set the beam-splitter power fraction r between 0 and 1.", "R:T"});
         if (!std::isfinite(in.visibility) || in.visibility < 0.0 || in.visibility > 1.0)
-            issues.push_back({FieldIds::michelsonVisibility, "Enter 0 ≤ V ≤ 1.", "V"});
+            issues.push_back({FieldIds::michelsonVisibility, "Enter 0 ≤ arm-overlap visibility ≤ 1.", "V"});
         if (!std::isfinite(in.coherenceLengthUm) || in.coherenceLengthUm < 0.0)
             issues.push_back({FieldIds::michelsonCoherenceLength, "Coherence length must be ≥ 0 (0 = infinite).", "Lc"});
+        if (!std::isfinite(in.measurementStartUm) || std::fabs(in.measurementStartUm) > 5.1)
+            issues.push_back({FieldIds::mirrorDisplacement, "The preset reference position must be within the mirror-stage range.", "Reference"});
+        if (!std::isfinite(in.accumulatedTravelUm) || in.accumulatedTravelUm < 0.0)
+            issues.push_back({FieldIds::michelsonFringeCount, "Accumulated travel must be finite and non-negative.", "Travel"});
         if (in.solveFor == 0 && (!std::isfinite(in.fringeCount) || in.fringeCount <= 0.0))
-            issues.push_back({FieldIds::michelsonFringeCount, "Count a positive number of central fringes N.", "N"});
-        if (in.solveFor == 1 && (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0.0))
-            issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm to calculate N.", "λ"});
-        if (in.solveFor == 2 && (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0.0))
-            issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm to calculate d.", "λ"});
+            issues.push_back({FieldIds::michelsonFringeCount,
+                              "N must be greater than zero to infer λ; zero counted fringes do not determine a wavelength.", "N"});
+        if (in.solveFor == 0 && (std::fabs(in.measurementStartUm) > 1e-12 || in.measurementReversed))
+            issues.push_back({FieldIds::michelsonFringeCount,
+                              "Wavelength recovery requires one-way travel from a zero-reference start; reset the Measure λ preset after any reversal.", "N"});
+        if (in.solveFor == 0 && in.accumulatedTravelUm <= 0.0 && std::fabs(in.displacementUm) <= 1e-12)
+            issues.push_back({FieldIds::mirrorDisplacement,
+                              "Move the mirror from the zero-reference start before inferring λ.", "d"});
+        if ((in.solveFor == 1 || in.solveFor == 2) && (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0.0))
+            issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm to calculate N or travel.", "λ"});
         if (in.solveFor == 2 && (!std::isfinite(in.fringeCount) || in.fringeCount < 0.0))
-            issues.push_back({FieldIds::michelsonFringeCount, "Enter N ≥ 0 to calculate d.", "N"});
+            issues.push_back({FieldIds::michelsonFringeCount, "Enter N ≥ 0 to estimate travel from the preset start.", "N"});
         validateSigma(issues, FieldIds::sigmaMichelsonLambda, in.sigmaLambdaNm, "σ(λ)");
-        validateSigma(issues, FieldIds::sigmaMichelsonDisplacement, in.sigmaDisplacementUm, "σ(Δx)");
+        validateSigma(issues, FieldIds::sigmaMichelsonDisplacement, in.sigmaDisplacementUm, "σ(d)");
         validateSigma(issues, FieldIds::sigmaMichelsonFringeCount, in.sigmaFringeCount, "σ(N)");
         if (!issues.empty()) {
             const std::string issueLabel = issues.front().label;
             const std::string issueMessage = issues.front().message;
             return paused(issueLabel + " out of range", std::move(issues),
-                          {"λ = 2d/N", "d = mirror M1 displacement", "N = counted central fringes", std::string("ACTION: ") + issueMessage},
-                          "For a laser in air: λ = 2d/N. Keep d between 0 and 2 µm.", ctx);
+                          {"Δ = 2d cos θ", "N counts absolute travel from the preset reference",
+                           std::string("ACTION: ") + issueMessage},
+                          "At normal view in air, one fringe corresponds to λ/2 mirror travel. Wavelength recovery uses λ = 2s/N only for one-way motion from a zero reference; intensity alone cannot reveal direction.", ctx);
         }
 
         const MichelsonState state = resolveMichelsonState(in);
+        const double displacementUm = state.displacementM / kUmToM;
+        const double wavelengthNm = state.wavelengthM / kNmToM;
+        const double pathDifferenceNm = state.pathDifferenceM / kNmToM;
+        const double measuredTravelUm = state.measurementTravelM / kUmToM;
+        const double solvedTravelUm = state.solvedTravelM / kUmToM;
         std::vector<FieldIssue> rangeIssues;
-        if (!std::isfinite(state.wavelengthNm) || state.wavelengthNm <= 0.0)
-            rangeIssues.push_back({FieldIds::wavelength, "The calculated wavelength must be greater than zero.", "λ"});
-        if (!std::isfinite(state.displacementUm) || state.displacementUm < 0.0 || state.displacementUm > 2.0)
-            rangeIssues.push_back({FieldIds::mirrorDisplacement, "The calculated M1 displacement is outside the 0–2 µm stage range.", "d"});
+        if (!std::isfinite(state.wavelengthM) || state.wavelengthM <= 0.0)
+            rangeIssues.push_back({FieldIds::wavelength, "The calculated wavelength must be greater than zero; check travel and N.", "λ"});
+        if (!std::isfinite(displacementUm) || std::fabs(displacementUm) > 5.1)
+            rangeIssues.push_back({FieldIds::mirrorDisplacement, "The mirror position is outside the ±5.1 µm stage range.", "d"});
+        if (!std::isfinite(solvedTravelUm) || solvedTravelUm < 0.0)
+            rangeIssues.push_back({FieldIds::michelsonFringeCount, "The calculated travel must be finite and non-negative.", "s"});
         if (!rangeIssues.empty())
-            return paused("calculated value out of range", std::move(rangeIssues), {"λ = 2d/N", "Check λ, d and N."},
-                          "Wavelength must be positive and mirror travel must remain within the 0–2 µm stage range.", ctx);
+            return paused("calculated value out of range", std::move(rangeIssues),
+                          {"λ = 2s cos θ/N", "s is accumulated travel from the preset start."},
+                          "Wavelength must be positive; the mirror position is limited to ±5.1 µm.", ctx);
+
         ModelReport out;
         Report& report = out.report;
         LcdRegister primary;
-        // The register title and the result caption follow the unknown the tab solves for; each of
-        // the six strings is a catalog key of its own.
-        primary.title = in.solveFor == 0 ? "LASER WAVELENGTH" : in.solveFor == 1 ? "CENTRAL FRINGE COUNT" : "M1 MIRROR DISPLACEMENT";
+        primary.title = in.solveFor == 0 ? "LASER WAVELENGTH" : in.solveFor == 1 ? "CENTRAL FRINGE COUNT" : "M1 TRAVEL FROM PRESET START";
         primary.mode = in.solveFor == 0 ? "nm" : in.solveFor == 1 ? "fringes" : "µm";
-        primary.lines = {"λ = 2d/N", std::string("d = ") + fx(state.displacementUm) + " µm",
-                         std::string("N = ") + fx(state.fringeCount) + " central fringes"};
-        primary.resultLabel = in.solveFor == 0 ? "CALCULATED LASER WAVELENGTH" : in.solveFor == 1 ? "CALCULATED FRINGE COUNT" : "CALCULATED M1 DISPLACEMENT";
-        primary.resultValue = in.solveFor == 0 ? fx(state.wavelengthNm) + " nm" : in.solveFor == 1 ? fx(state.fringeCount) + " fringes" : fx(state.displacementUm) + " µm";
+        primary.lines = {"Δ = 2d cos θ · d is signed position from equal path",
+                         std::string("Preset start = ") + NF::signedFixed(in.measurementStartUm) + " µm · accumulated travel s = " + fx(measuredTravelUm) + " µm",
+                         std::string("N = ") + fx(state.fringeCount) + " counted fringes (fraction retained)",
+                         "λ = 2s cos θ / N · at θ = 0°: λ = 2s/N"};
+        primary.resultLabel = in.solveFor == 0 ? "CALCULATED LASER WAVELENGTH" : in.solveFor == 1 ? "CALCULATED FRINGE COUNT" : "ESTIMATED TRAVEL FROM PRESET START";
+        primary.resultValue = in.solveFor == 0 ? fx(wavelengthNm) + " nm" : in.solveFor == 1 ? fx(state.fringeCount) + " fringes" : fx(solvedTravelUm) + " µm";
         primary.footer.clear();
-        // λ = 2d/N, N = 2d/λ, d = Nλ/2 - three different unknowns, so the propagation is written per
-        // branch instead of once. Only the two inputs that branch actually divides carry a σ.
+
         const bool wavelengthUncertain = anyUncertainty({in.sigmaLambdaNm, in.sigmaDisplacementUm, in.sigmaFringeCount});
+        const double cosTheta = std::cos(in.viewAngleDeg * kDeg);
         if (wavelengthUncertain) {
-            const auto solvedInDomain = [](const std::vector<double>& val, const std::vector<double>& sig) {
-                return val[0] - sig[0] > 0.0 && val[1] - sig[1] > 0.0;      // both inputs stay positive
+            const auto lambdaDomain = [](const std::vector<double>& value, const std::vector<double>& sigma) {
+                return std::fabs(value[0]) > sigma[0] && value[1] - sigma[1] > 0.0;
             };
-            if (in.solveFor == 0) {                                          // λ = 2000d/N
-                const auto est = propagateUncertainty({in.displacementUm, in.fringeCount},
-                                                      {in.sigmaDisplacementUm, in.sigmaFringeCount},
-                                                      [](const std::vector<double>& v) { return 2000.0 * v[0] / v[1]; },
-                                                      solvedInDomain);
+            if (in.solveFor == 0) {
+                const auto est = propagateUncertainty({state.measurementTravelM, in.fringeCount},
+                                                      {in.sigmaDisplacementUm * kUmToM, in.sigmaFringeCount},
+                                                      [cosTheta](const std::vector<double>& v) {
+                    return 2.0 * v[0] * cosTheta / v[1];
+                }, lambdaDomain);
                 if (est.valid) {
-                    primary.extraLines.push_back(std::string("σ(λ) = ") + fx(est.standardUncertainty) + " nm (1σ)");
-                    primary.resultValue += std::string(" ± ") + fx(est.standardUncertainty) + " nm";
+                    const double sigmaNm = est.standardUncertainty / kNmToM;
+                    primary.extraLines.push_back(std::string("σ(λ) = ") + fx(sigmaNm) + " nm (1σ)");
+                    primary.resultValue += std::string(" ± ") + fx(sigmaNm) + " nm";
                 }
-            } else if (in.solveFor == 1) {                                   // N = 2000d/λ
-                const auto est = propagateUncertainty({in.displacementUm, in.lambdaNm},
-                                                      {in.sigmaDisplacementUm, in.sigmaLambdaNm},
-                                                      [](const std::vector<double>& v) { return 2000.0 * v[0] / v[1]; },
-                                                      solvedInDomain);
+            } else if (in.solveFor == 1) {
+                const auto est = propagateUncertainty({state.measurementTravelM, state.wavelengthM},
+                                                      {in.sigmaDisplacementUm * kUmToM, in.sigmaLambdaNm * kNmToM},
+                                                      [cosTheta](const std::vector<double>& v) {
+                    return 2.0 * v[0] * cosTheta / v[1];
+                }, lambdaDomain);
                 if (est.valid) {
                     primary.extraLines.push_back(std::string("σ(N) = ") + NF::general(est.standardUncertainty, 6) + " fringes (1σ)");
                     primary.resultValue += std::string(" ± ") + NF::general(est.standardUncertainty, 6) + " fringes";
                 }
-            } else {                                                         // d = Nλ/2000
-                const auto est = propagateUncertainty({in.fringeCount, in.lambdaNm},
-                                                      {in.sigmaFringeCount, in.sigmaLambdaNm},
-                                                      [](const std::vector<double>& v) { return v[0] * v[1] / 2000.0; },
-                                                      [](const std::vector<double>& val, const std::vector<double>& sig) {
-                    return val[0] - sig[0] >= 0.0 && val[1] - sig[1] > 0.0;      // N may be zero, λ may not
+            } else {
+                const auto est = propagateUncertainty({in.fringeCount, state.wavelengthM},
+                                                      {in.sigmaFringeCount, in.sigmaLambdaNm * kNmToM},
+                                                      [cosTheta](const std::vector<double>& v) {
+                    return v[0] * v[1] / (2.0 * cosTheta);
+                }, [](const std::vector<double>& value, const std::vector<double>& sigma) {
+                    return value[0] - sigma[0] >= 0.0 && value[1] - sigma[1] > 0.0;
                 });
                 if (est.valid) {
-                    primary.extraLines.push_back(std::string("σ(d) = ") + fx(est.standardUncertainty) + " µm (1σ)");
-                    primary.resultValue += std::string(" ± ") + fx(est.standardUncertainty) + " µm";
+                    const double sigmaUm = est.standardUncertainty / kUmToM;
+                    primary.extraLines.push_back(std::string("σ(travel from preset start) = ") + fx(sigmaUm) + " µm (1σ)");
+                    primary.resultValue += std::string(" ± ") + fx(sigmaUm) + " µm";
                 }
             }
         }
 
         LcdRegister path;
-        path.title = "PATH DIFFERENCE · HAIDINGER FRINGES";
-        path.mode = "air";
-        path.lines = {"Δ = 2d cos θ + λ/2",
-                      "θ = " + fx(in.viewAngleDeg) + "°",
-                      "Bright (constructive): Δ = 2d cos θ + λ/2 = mλ",
-                      "Dark (destructive): Δdestr = 2d cos θ + λ/2 = (m + ½)λ",
-                      "m = 0, 1, 2, …",
-                      "At d = 0: Δdestr = λ/2 · dark centre",
-                      "M1 travel λ/4 changes path by λ/2 (one fringe)"};
-        path.resultLabel = "CURRENT TOTAL PATH DIFFERENCE";
-        path.resultValue = fx(state.pathDifferenceNm) + " nm";
+        path.title = "PATH DIFFERENCE · PHASE · INTENSITY";
+        path.mode = "nm";
+        path.lines = {"Mirror displacement d is not the path difference Δ", "Δ = 2d cos θ · equal path at d = 0",
+                      std::string("φunwrapped = 2πΔ/λ = ") + NF::signedFixed(state.phaseRad) + " rad",
+                      std::string("φwrapped = ") + NF::fixed(state.wrappedPhaseDeg, 2) + "°  (0° ≤ φ < 360°)",
+                      std::string("I/Imax = ") + fx(state.intensity) + " · ideal overlap: cos²(πΔ/λ)",
+                      std::string("Overlap visibility V = ") + NF::fixed(state.visibility, 3),
+                      std::string("R:T = ") + NF::fixed(state.beamSplitterRatio * 100.0, 1) + ":" + NF::fixed((1.0 - state.beamSplitterRatio) * 100.0, 1) +
+                          "% · peak = " + NF::fixed(state.peakBrightnessFraction, 4) + " I₀",
+                      "Bright: Δ = mλ · dark: Δ = (m + ½)λ",
+                      "One cycle: λ/2 mirror travel · bright↔dark: λ/4 (θ = 0°)",
+                      "Intensity alone does not encode motion direction."};
+        if (in.coherenceLengthUm > 0.0)
+            path.lines.push_back(std::string("Hard coherence cutoff: |Δ| ≥ Lc = ") + num(in.coherenceLengthUm) + " µm → I/Imax = 0.5000");
+        else
+            path.lines.push_back("Lc = ∞ · no coherence cutoff in this source preset");
+        path.resultLabel = "CURRENT OPTICAL PATH DIFFERENCE · Δ";
+        path.resultValue = fx(pathDifferenceNm) + " nm";
         path.footer.clear();
         report.registers = {primary, path};
         const std::string output = primary.resultValue;
-        report.notices = {interpretation("M1 is movable on the bench. As d increases the bright/dark circular fringes expand; reversing the travel contracts them. Count central fringes N and use λ = 2d/N."),
-                          guard("Air-path approximation · coherent source · BS reflection adds λ/2 to the path difference.")};
+        report.statusText = state.lowCoherence ? "Low coherence · |Δ| ≥ Lc"
+            : in.coherenceLengthUm > 0.0 ? "Coherent · |Δ| < Lc" : "Coherent · Lc = ∞";
+        report.notices = {interpretation("The counter accumulates absolute mirror travel from the selected preset start; its fractional fringe count is retained in every estimate. Wavelength recovery is valid only for one-way travel from the zero-reference Measure λ preset. A reversal still adds traveled distance but intensity cannot reveal its direction. One full cycle takes λ/2 mirror travel and bright-to-dark takes λ/4 at normal view."),
+                          guard("Air path · Δ = 2d cos θ (Δ = 2d on axis). The splitter ratio changes peak brightness, not normalized fringe visibility. At |Δ| ≥ Lc the model uses a hard 50% intensity cutoff; Lc = 0 denotes infinite coherence.")};
         report.headline = output;
-        report.retained = retained({"λ = 2d/N", std::string("d = ") + fx(state.displacementUm) + " µm · N = " + fx(state.fringeCount)}, primary.resultLabel, output);
-        report.parameters = {{"d", fx(state.displacementUm) + " µm"}, {"N", fx(state.fringeCount)},
-                             {"λ", fx(state.wavelengthNm) + " nm"}, {"Δ", fx(state.pathDifferenceNm) + " nm"},
-                             {"θ", fx(in.viewAngleDeg) + "°"}, {"solveFor", kSolveForNames[in.solveFor]},
-                             {"mode", "wavelength"}};
+        report.retained = retained({"λ = 2s cos θ/N", std::string("s = ") + fx(measuredTravelUm) + " µm · N = " + fx(state.fringeCount)}, primary.resultLabel, output);
+        report.parameters = {{"d (position)", NF::signedFixed(displacementUm) + " µm"},
+                             {"start", NF::signedFixed(in.measurementStartUm) + " µm"}, {"travel s", fx(measuredTravelUm) + " µm"},
+                             {"N", fx(state.fringeCount)}, {"reversed", in.measurementReversed ? "yes" : "no"},
+                             {"λ", fx(wavelengthNm) + " nm"}, {"Δ", fx(pathDifferenceNm) + " nm"},
+                             {"φ unwrapped", NF::signedFixed(state.phaseRad) + " rad"},
+                             {"φ wrapped", NF::fixed(state.wrappedPhaseDeg, 2) + "°"},
+                             {"I/Imax", fx(state.intensity)}, {"R", fx(state.beamSplitterRatio)},
+                             {"peak/I₀", fx(state.peakBrightnessFraction)}, {"θ", fx(in.viewAngleDeg) + "°"},
+                             {"solveFor", kSolveForNames[in.solveFor]}, {"mode", "wavelength"}};
 
         ChartData& chart = out.chart;
-        chart.xLabel = "M1 displacement d (µm)";
-        chart.yLabel = "Central normalized intensity";
-        chart.xMin = 0.0; chart.xMax = 2.0; chart.yMin = 0.0; chart.yMax = 1.0;
-        chart.xTicks = 4; chart.yTicks = 2; chart.xDecimals = 1; chart.yDecimals = 1;
-        chart.curve.reserve(201);
-        for (int i = 0; i <= 200; ++i) {
-            const double d = 2.0 * i / 200.0;
-            const double delta = 2.0 * d * 1000.0 * std::cos(in.viewAngleDeg * kDeg) + state.wavelengthNm / 2.0;
-            const double intensity = (1.0 + state.visibility * std::cos(2.0 * std::numbers::pi * delta / state.wavelengthNm))
-                                   / (1.0 + state.visibility);
-            chart.curve.emplace_back(d, std::clamp(intensity, 0.0, 1.0));
+        chart.xLabel = "M1 mirror displacement d (µm)";
+        chart.yLabel = "Central normalized intensity · I/Imax";
+        chart.xMin = -5.1; chart.xMax = 5.1; chart.yMin = 0.0; chart.yMax = 1.0;
+        if (in.fringeZoom) {
+            const double half = 1.25 * wavelengthNm / (2000.0 * cosTheta);
+            chart.xMin = displacementUm - half;
+            chart.xMax = displacementUm + half;
+            chart.xDecimals = michelsonZoomDecimals(chart.xMax - chart.xMin);
         }
-        chart.marker = {{state.displacementUm, state.intensity}};
+        chart.xTicks = 4; chart.yTicks = 2; chart.yDecimals = 1;
+        if (!in.fringeZoom) chart.xDecimals = 1;
+        chart.curve.reserve(401);
+        for (int i = 0; i <= 400; ++i) {
+            const double dUm = chart.xMin + (chart.xMax - chart.xMin) * i / 400.0;
+            const double pathM = 2.0 * dUm * kUmToM * cosTheta;
+            const double phase = state.wavelengthM > 0.0 ? kTwoPi * pathM / state.wavelengthM : 0.0;
+            const double visibilityAtD = michelsonVisibilityAt(in, state.contrastScale, pathM);
+            chart.curve.emplace_back(dUm, michelsonNormalizedIntensity(visibilityAtD, phase));
+        }
+        chart.marker = {{displacementUm, state.intensity}};
+        chart.markerLabel = std::string("d = ") + fx(displacementUm) + " µm · I/Imax = " + fx(state.intensity);
         chart.legend = "Central intensity · current d";
         return out;
     }
+
     std::vector<FieldIssue> issues;
-    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
-    if (!std::isfinite(in.n) || in.n < 1) issues.push_back({FieldIds::refractiveIndex, "Enter n ≥ 1.", "n"});
-    if (!std::isfinite(in.displacementUm) || in.displacementUm < -2.0 || in.displacementUm > 2.0)
-        issues.push_back({FieldIds::mirrorDisplacement, "Keep the movable mirror stage within −2 to +2 µm.", "Δx"});
-    if (!std::isfinite(in.coherenceLengthUm) || in.coherenceLengthUm < 0) issues.push_back({FieldIds::michelsonCoherenceLength, "Coherence length must be ≥ 0 (0 = infinite).", "Lc"});
-    if (!std::isfinite(in.plateThicknessUm) || in.plateThicknessUm < 0) issues.push_back({FieldIds::michelsonPlateThickness, "Plate thickness must be ≥ 0.", "t"});
-    if (!std::isfinite(in.plateIndex) || in.plateIndex < 1) issues.push_back({FieldIds::michelsonPlateIndex, "Plate index must be ≥ 1.", "n_plate"});
-    // The normalized intensity divides by (1 + V): V = −1 would be a division by zero.
+    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0.0)
+        issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
+    if (!std::isfinite(in.n) || in.n < 1.0)
+        issues.push_back({FieldIds::refractiveIndex, "Enter n ≥ 1.", "n"});
+    if (!std::isfinite(in.displacementUm) || in.displacementUm < -5.1 || in.displacementUm > 5.1)
+        issues.push_back({FieldIds::mirrorDisplacement, "Keep the movable mirror stage within −5.1 to +5.1 µm.", "d"});
+    if (!std::isfinite(in.beamSplitterRatio) || in.beamSplitterRatio < 0.0 || in.beamSplitterRatio > 1.0)
+        issues.push_back({FieldIds::michelsonBeamSplitterRatio, "Set the beam-splitter power fraction R between 0 and 1.", "R:T"});
+    if (!std::isfinite(in.coherenceLengthUm) || in.coherenceLengthUm < 0.0)
+        issues.push_back({FieldIds::michelsonCoherenceLength, "Coherence length must be ≥ 0 (0 = infinite).", "Lc"});
+    if (!std::isfinite(in.plateThicknessUm) || in.plateThicknessUm < 0.0)
+        issues.push_back({FieldIds::michelsonPlateThickness, "Plate thickness must be ≥ 0.", "t"});
+    if (!std::isfinite(in.plateIndex) || in.plateIndex < 1.0)
+        issues.push_back({FieldIds::michelsonPlateIndex, "Plate index must be ≥ 1.", "n_plate"});
+    // `visibility` is the additional arm-overlap factor. The splitter ratio is logged separately and
+    // changes physical peak brightness, not the normalized intensity curve.
     if (!std::isfinite(in.visibility) || in.visibility < 0.0 || in.visibility > 1.0)
-        issues.push_back({FieldIds::michelsonVisibility, "Enter 0 ≤ V ≤ 1.", "V"});
-    if (!std::isfinite(in.tiltMrad)) issues.push_back({FieldIds::michelsonTiltMrad, "Enter a finite mirror tilt.", "tilt"});
+        issues.push_back({FieldIds::michelsonVisibility, "Enter 0 ≤ overlap visibility ≤ 1.", "V"});
+    if (!std::isfinite(in.tiltMrad))
+        issues.push_back({FieldIds::michelsonTiltMrad, "Enter a finite mirror tilt.", "tilt"});
     validateSigma(issues, FieldIds::sigmaMichelsonLambda, in.sigmaLambdaNm, "σ(λ)");
-    validateSigma(issues, FieldIds::sigmaMichelsonDisplacement, in.sigmaDisplacementUm, "σ(Δx)");
+    validateSigma(issues, FieldIds::sigmaMichelsonDisplacement, in.sigmaDisplacementUm, "σ(d)");
     validateSigma(issues, FieldIds::sigmaMichelsonIndex, in.sigmaIndex, "σ(n)");
-    const std::string guardText = "Require λ > 0 and n ≥ 1. The simulated movable mirror stage travels ±2 µm; equal-amplitude beams give full visibility, while unequal beams reduce fringe contrast. Coherence length 0 = infinite.";
+    const std::string guardText = "Require λ > 0 and n ≥ 1. Mirror position is limited to ±5.1 µm. The splitter ratio changes peak brightness 4r(1−r)I₀, not normalized contrast. Lc = 0 means infinite coherence; at |Δ| ≥ Lc the normalized intensity is fixed at 50%.";
     if (!issues.empty())
-        return paused(issues.front().label + " out of range", issues, {std::string("λ = ") + describe(in.lambdaNm) + " nm", std::string("n = ") + describe(in.n), std::string("ACTION: ") + issues.front().message},
+        return paused(issues.front().label + " out of range", issues,
+                      {std::string("λ = ") + describe(in.lambdaNm) + " nm",
+                       std::string("d = ") + describe(in.displacementUm) + " µm · n = " + describe(in.n),
+                       std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
-    // Total OPD: mirror travel contribution (2nΔx) plus glass-plate contribution (2(n_plate−1)t, round trip)
-    const double opdMirror = 2 * in.n * in.displacementUm * 1e3;          // nm
-    const double opdPlate = 2 * (in.plateIndex - 1.0) * in.plateThicknessUm * 1e3;  // nm
-    const double opd = opdMirror + opdPlate;                               // nm
-    const double shift = opd / in.lambdaNm;                         // fringes
-    const double phase = 2 * std::numbers::pi * shift;
-    const double vBase = in.visibility;
+    const MichelsonState state = resolveMichelsonState(in);
+    const double lambdaM = in.lambdaNm * kNmToM;
+    const double displacementM = in.displacementUm * kUmToM;
+    const double platePathDifferenceM = 2.0 * (in.plateIndex - 1.0) * in.plateThicknessUm * kUmToM;
+    const double pathDifferenceM = state.pathDifferenceM;
+    const double pathDifferenceNm = pathDifferenceM / kNmToM;
+    const double pathDifferenceUm = pathDifferenceM / kUmToM;
+    const double shift = state.fringeCount;                 // signed unwrapped fringe count
+    const double phase = state.phaseRad;                    // signed unwrapped phase in rad
+    const double wrappedPhaseDeg = state.wrappedPhaseDeg;   // [0°, 360°)
+    const double baseVisibility = state.contrastScale;      // arm-overlap only; splitter ratio is not plotted
+    const double visibility = state.visibility;             // effective visibility at the current OPD
+    const double intensity = state.intensity;               // normalized by the constructive maximum
 
-    // Coherence-length decay: V = V_base · exp(−|ΔOPD| / Lc), with Lc in µm and ΔOPD converted to µm
-    double v = vBase;
-    if (in.coherenceLengthUm > 0.0) {
-        const double opdUm = std::fabs(opd) / 1e3;          // µm
-        v = vBase * std::exp(-opdUm / in.coherenceLengthUm);
-    }
-    const double intensity = (1 + v * std::cos(phase)) / (1 + v);
-
-    // ---- propagated 1σ uncertainties ------------------------------------------------------------
-    // Each number below is a closed-form function of the measured inputs, so the propagation is taken
-    // on that form rather than on the displayed string. A wavelength or an index that reaches zero is
-    // outside every one of them; the fringe count may reach zero - ΔN = 0 is an honest reading - so it
-    // is not filtered.
+    // ---- propagated 1σ uncertainties, evaluated with lengths in SI --------------------------------
     const bool uncertain = anyUncertainty({in.sigmaLambdaNm, in.sigmaDisplacementUm, in.sigmaIndex, in.sigmaFringeCount});
-    // The predicate names where the *models* are singular - λ = 0 and n = 0, where ΔN and the fringe
-    // spacing diverge - not where the input guard draws its line. Requiring n ≥ 1 over the whole range
-    // would refuse every σ(n) entered against air, n = 1.000, which is the ordinary case here.
-    const auto michelsonDomain = [](const std::vector<double>& val, const std::vector<double>& sig) {
-        return val[0] - sig[0] > 0.0 && val[1] - sig[1] > 0.0;
+    const auto michelsonDomain = [](const std::vector<double>& value, const std::vector<double>& sigma) {
+        return value[0] - sigma[0] > 0.0 && value[2] - sigma[2] > 0.0; // λ and n stay positive; signed d is allowed
     };
-    // Fringe shift ΔN = (2nΔx·10³ + 2(n_plate−1)t·10³)/λ, in fringes. The plate term does not move with
-    // any of the four inputs that carry a σ.
-    const auto shiftEstimate = propagateUncertainty({in.lambdaNm, in.displacementUm, in.n},
-                                                    {in.sigmaLambdaNm, in.sigmaDisplacementUm, in.sigmaIndex},
-                                                    [opdPlate](const std::vector<double>& values) {
-        return (2.0 * values[2] * values[1] * 1e3 + opdPlate) / values[0];
+    const auto shiftEstimate = propagateUncertainty({lambdaM, displacementM, in.n},
+                                                    {in.sigmaLambdaNm * kNmToM, in.sigmaDisplacementUm * kUmToM, in.sigmaIndex},
+                                                    [platePathDifferenceM](const std::vector<double>& value) {
+        return (2.0 * value[2] * value[1] + platePathDifferenceM) / value[0];
     }, michelsonDomain);
-    // Mirror travel per fringe Δx = λ/(2n). Spacing is where a student measures with the micrometer.
-    const auto spacingEstimate = propagateUncertainty({in.lambdaNm, in.n}, {in.sigmaLambdaNm, in.sigmaIndex},
-                                                      [](const std::vector<double>& values) { return values[0] / (2.0 * values[1]); },
-                                                      michelsonDomain);
-    // Count across the ±2 µm sweep, N = 2nΔx/λ with Δx = 2 µm fixed by the chart.
-    const auto countEstimate = propagateUncertainty({in.lambdaNm, in.n}, {in.sigmaLambdaNm, in.sigmaIndex},
-                                                    [](const std::vector<double>& values) { return 2.0 * values[1] * 4000.0 / values[0]; },
-                                                    michelsonDomain);
+    const auto spacingEstimate = propagateUncertainty({lambdaM, in.n},
+                                                      {in.sigmaLambdaNm * kNmToM, in.sigmaIndex},
+                                                      [](const std::vector<double>& value) { return value[0] / (2.0 * value[1]); },
+                                                      [](const std::vector<double>& value, const std::vector<double>& sigma) {
+        return value[0] - sigma[0] > 0.0 && value[1] - sigma[1] > 0.0;
+    });
+    constexpr double sweepUm = 5.0;    // the coarse mirror travel is ±5,000 nm
+    const auto countEstimate = propagateUncertainty({lambdaM, in.n},
+                                                    {in.sigmaLambdaNm * kNmToM, in.sigmaIndex},
+                                                    [](const std::vector<double>& value) {
+        return 2.0 * value[1] * (10.0 * kUmToM) / value[0];
+    }, [](const std::vector<double>& value, const std::vector<double>& sigma) {
+        return value[0] - sigma[0] > 0.0 && value[1] - sigma[1] > 0.0;
+    });
 
     ModelReport out;
     Report& rep = out.report;
     if (in.fringes) {
-        // Second tab: hold the mirror and read the pattern itself — spacing, count and contrast.
-        const double spacingNm = in.lambdaNm / (2 * in.n);          // mirror travel per fringe
-        const double sweepUm = 2.0;                                 // the chart spans ±2 µm
-        const double count = 2 * in.n * (2 * sweepUm * 1e3) / in.lambdaNm;
+        // The ±5 µm coarse scan spans 10 µm of mirror travel; each λ/(2n) moves one full fringe.
+        const double spacingM = lambdaM / (2.0 * in.n);
+        const double spacingNm = spacingM / kNmToM;
+        const double count = 2.0 * in.n * (2.0 * sweepUm * kUmToM) / lambdaM;
         LcdRegister a;
         a.title = "FRINGE SPACING";
         a.mode = "nm";
-        a.lines = {"Δx = λ / (2n) per fringe", std::string(" = ") + num(in.lambdaNm) + std::string(" nm / (2 × ") + fx(in.n) + ")",
-                   std::string(" = ") + fx(spacingNm) + " nm of mirror travel", std::string("2n/λ = ") + fx(2 * in.n / (in.lambdaNm * 1e-3)) + " fringes per µm"};
+        a.lines = {"Δx = λ / (2n) per fringe", std::string(" = ") + num(in.lambdaNm) + " nm / (2 × " + fx(in.n) + ")",
+                   std::string(" = ") + fx(spacingNm) + " nm of mirror travel",
+                   std::string("2n/λ = ") + fx(2.0 * in.n / (in.lambdaNm * 1e-3)) + " fringes per µm"};
         a.resultLabel = "MIRROR MOTION PER FRINGE";
         a.resultValue = fx(spacingNm) + " nm";
         if (uncertain && spacingEstimate.valid) {
-            a.extraLines.push_back(std::string("σ(Δx) = ") + fx(spacingEstimate.standardUncertainty) + " nm (1σ)");
-            a.resultValue += std::string(" ± ") + fx(spacingEstimate.standardUncertainty) + " nm";
+            const double sigmaSpacingNm = spacingEstimate.standardUncertainty / kNmToM;
+            a.extraLines.push_back(std::string("σ(Δx) = ") + fx(sigmaSpacingNm) + " nm (1σ)");
+            a.resultValue += std::string(" ± ") + fx(sigmaSpacingNm) + " nm";
         }
         LcdRegister b;
-        b.title = "COUNT ACROSS A ±2 µm SWEEP";
+        b.title = "COUNT ACROSS A ±5 µm SWEEP";
         b.mode = "fringes";
-        b.lines = {"N = 2nΔx / λ", std::string(" = 2 × ") + fx(in.n) + std::string(" × ") + NF::fixed(2 * sweepUm * 1e3, 1) + std::string(" nm / ") + num(in.lambdaNm) + " nm",
-                   std::string("V = ") + NF::fixed(vBase, 2) + (vBase >= 1 ? "  (equal beams)" : "  (unequal beams)"),
-                   "I/Imax = (1 + V cos 2πN)/(1 + V)"};
-        b.resultLabel = "FRINGES IN ±2 µm";
+        b.lines = {"N = 2n · total mirror travel / λ", "total travel = 10.0 µm",
+                   std::string("R:T = ") + NF::fixed(in.beamSplitterRatio * 100.0, 1) + ":" + NF::fixed((1.0 - in.beamSplitterRatio) * 100.0, 1) +
+                       "% · peak = " + NF::fixed(state.peakBrightnessFraction, 4) + " I₀",
+                   "I/Imax = cos²(πΔ/λ) for ideal overlap; splitter ratio does not change the normalized plot"};
+        b.resultLabel = "FRINGES IN ±5 µm";
         b.resultValue = fx(count) + " fringes";
         if (uncertain && countEstimate.valid) {
             b.extraLines.push_back(std::string("σ(N) = ") + fx(countEstimate.standardUncertainty) + " fringes (1σ)");
             b.resultValue += std::string(" ± ") + fx(countEstimate.standardUncertainty) + " fringes";
         }
         rep.registers = {a, b};
-        rep.notices = {interpretation(std::string("Every λ/(2n) = ") + fx(spacingNm) + std::string(" nm of mirror travel adds one round-trip wavelength, so one more fringe crosses the detector. Unequal beams change only the contrast V = ") + NF::fixed(vBase, 2) + ", never the spacing."),
+        rep.statusText = state.lowCoherence ? "Low coherence · |Δ| ≥ Lc"
+            : in.coherenceLengthUm > 0.0 ? "Coherent · |Δ| < Lc" : "Coherent · Lc = ∞";
+        rep.notices = {interpretation(std::string("Every λ/(2n) = ") + fx(spacingNm) + " nm of mirror travel adds one full round-trip wavelength. The splitter ratio is recorded and changes peak brightness to 4r(1−r)I₀, but it does not alter the normalized fringe curve or spacing."),
                        guard(guardText)};
-        rep.headline = fx(count) + " fringes in ±2 µm";
-        rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · n = ") + fx(in.n),
-                                 std::string("sweep Δx = ±") + NF::fixed(sweepUm, 1) + std::string(" µm · V = ") + NF::fixed(vBase, 2)},
+        rep.headline = fx(count) + " fringes in ±5 µm";
+        rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + " nm · n = " + fx(in.n),
+                                 std::string("sweep Δx = ±") + NF::fixed(sweepUm, 1) + " µm · R:T = " + NF::fixed(in.beamSplitterRatio * 100.0, 1) + ":" + NF::fixed((1.0 - in.beamSplitterRatio) * 100.0, 1)},
                                 "RETAINED FRINGE SPACING", a.resultValue);
         rep.parameters = {{"λ", num(in.lambdaNm) + " nm"}, {"Δx", num(in.displacementUm) + " µm"}, {"n", num(in.n)},
-                          {"V", num(vBase)}, {"mount", in.piezo ? "piezo scan" : "micrometer"}, {"mode", "fringes"}};
+                          {"R:T", NF::fixed(in.beamSplitterRatio * 100.0, 1) + ":" + NF::fixed((1.0 - in.beamSplitterRatio) * 100.0, 1)},
+                          {"peak/I₀", fx(state.peakBrightnessFraction)}, {"V", num(visibility)},
+                          {"mount", in.piezo ? "piezo scan" : "micrometer"}, {"mode", "fringes"}};
 
         ChartData& c = out.chart;
-        c.xLabel = "Δx (µm)"; c.yLabel = "I / Imax";
-        c.xMin = -sweepUm; c.xMax = sweepUm; c.yMin = 0; c.yMax = 1; c.xTicks = 4; c.yTicks = 2; c.xDecimals = 1; c.yDecimals = 1;
+        c.xLabel = "Mirror displacement Δx (µm)";
+        c.yLabel = "Normalized intensity · I/Imax";
+        c.xMin = -sweepUm; c.xMax = sweepUm; c.yMin = 0.0; c.yMax = 1.0;
+        c.xTicks = 4; c.yTicks = 2; c.xDecimals = 1; c.yDecimals = 1;
+        const double markedUm = std::clamp(in.displacementUm, -sweepUm, sweepUm);
+        if (in.fringeZoom) {
+            const double half = 1.25 * in.lambdaNm / (2000.0 * in.n);
+            c.xMin = markedUm - half;
+            c.xMax = markedUm + half;
+            c.xDecimals = michelsonZoomDecimals(c.xMax - c.xMin);
+        }
         c.curve.reserve(601);
         for (int k = 0; k <= 600; ++k) {
-            const double x = -sweepUm + 2 * sweepUm * k / 600.0;
-            const double opdX = 2 * in.n * x * 1e3 + opdPlate;
-            const double vx = (in.coherenceLengthUm > 0.0) ? vBase * std::exp(-std::fabs(opdX) / 1e3 / in.coherenceLengthUm) : vBase;
-            c.curve.push_back({x, (1 + vx * std::cos(2 * std::numbers::pi * opdX / in.lambdaNm)) / (1 + vx)});
+            const double xUm = c.xMin + (c.xMax - c.xMin) * k / 600.0;
+            const double pathM = 2.0 * in.n * xUm * kUmToM + platePathDifferenceM;
+            const double phaseAtX = kTwoPi * pathM / lambdaM;
+            const double vAtX = michelsonVisibilityAt(in, baseVisibility, pathM);
+            c.curve.push_back({xUm, michelsonNormalizedIntensity(vAtX, phaseAtX)});
         }
-        const double marked = std::clamp(in.displacementUm, -sweepUm, sweepUm);
-        const double opdM = 2 * in.n * marked * 1e3 + opdPlate;
-        const double vm = (in.coherenceLengthUm > 0.0) ? vBase * std::exp(-std::fabs(opdM) / 1e3 / in.coherenceLengthUm) : vBase;
-        c.marker = {{marked, (1 + vm * std::cos(2 * std::numbers::pi * opdM / in.lambdaNm)) / (1 + vm)}};
-        c.legend = "Fringe Spacing   ● current Δx";
+        const double markedPathM = 2.0 * in.n * markedUm * kUmToM + platePathDifferenceM;
+        const double markedVisibility = michelsonVisibilityAt(in, baseVisibility, markedPathM);
+        const double markedIntensity = michelsonNormalizedIntensity(markedVisibility, kTwoPi * markedPathM / lambdaM);
+        c.marker = {{markedUm, markedIntensity}};
+        c.markerLabel = std::string("Δx = ") + fx(markedUm) + " µm · I/Imax = " + fx(markedIntensity);
+        c.legend = "Fringe intensity   ● current mirror position";
         return out;
     }
-    // Item 12: explicit fringe count — integer number of full fringes crossed plus fractional part
-    const int fullFringes = static_cast<int>(std::floor(std::fabs(shift)));
-    const double fringeFraction = shift - std::copysign(static_cast<double>(fullFringes), shift);
+
+    // Displacement view: keep signed fringe count and unwrapped phase; the detector intensity itself
+    // is even in d and therefore cannot tell the direction of travel.
+    const double fullFringes = std::floor(std::fabs(shift));
+    const double fringeFraction = shift - std::copysign(fullFringes, shift);
+    const std::string fullFringeText = fullFringes <= static_cast<double>(std::numeric_limits<int>::max())
+        ? std::to_string(static_cast<int>(fullFringes)) : NF::general(fullFringes, 6);
     LcdRegister a;
     a.title = "ROUND-TRIP PATH CHANGE";
     a.mode = "µm";
-    std::vector<std::string> aLines = {"ΔOPD = 2nΔx", std::string(" = 2 × ") + fx(in.n) + std::string(" × ") + NF::signedFixed(in.displacementUm) + " µm", std::string(" = ") + NF::signedFixed(opd / 1e3) + " µm",
-               "ΔN = ΔOPD / λ", std::string(" = ") + NF::general(opd, 6) + std::string(" nm / ") + num(in.lambdaNm) + " nm"};
+    std::vector<std::string> aLines = {"d = signed physical mirror displacement", "ΔOPD = 2n·d + 2(n_plate−1)t",
+               std::string("ΔOPD = ") + NF::signedFixed(pathDifferenceUm) + " µm  (" + NF::general(pathDifferenceNm, 6) + " nm)",
+               "ΔN = ΔOPD / λ", std::string(" = ") + NF::general(pathDifferenceNm, 6) + " nm / " + num(in.lambdaNm) + " nm"};
     if (in.plateThicknessUm > 0.0)
-        aLines.push_back(std::string("ΔOPD_plate = 2(n_plate − 1)t = ") + fx(opdPlate / 1e3) + " µm");
-    aLines.push_back(std::string("Full fringes crossed: ") + std::to_string(fullFringes));
+        aLines.push_back(std::string("Plate contribution = ") + fx(platePathDifferenceM / kUmToM) + " µm");
+    aLines.push_back(std::string("Full fringes crossed: ") + fullFringeText);
     aLines.push_back(std::string("Fractional fringe: ") + NF::general(fringeFraction, 4));
     a.lines = aLines;
-    a.resultLabel = "FRINGE SHIFT · ΔN";
+    a.resultLabel = "SIGNED FRINGE SHIFT · ΔN";
     a.resultValue = NF::signedFixed(shift);
     if (uncertain && shiftEstimate.valid) {
         a.extraLines.push_back(std::string("σ(ΔN) = ") + NF::general(shiftEstimate.standardUncertainty, 6) + " fringes (1σ)");
         a.resultValue += std::string(" ± ") + NF::general(shiftEstimate.standardUncertainty, 6);
     }
+
     LcdRegister b;
     b.title = "PHASE-REFERENCED DETECTOR";
     b.mode = "rad";
-    std::vector<std::string> bLines = {std::string("Δφ = 2πΔN = ") + NF::signedFixed(phase) + " rad", "I/Imax = (1 + V cos Δφ)/(1 + V)", std::string("V = ") + NF::fixed(v, 2) + (v >= 1 ? "  (equal beams)" : "  (unequal beams)")};
+    std::vector<std::string> bLines = {std::string("φunwrapped = 2πΔ/λ = ") + NF::signedFixed(phase) + " rad",
+               std::string("φwrapped = ") + NF::fixed(wrappedPhaseDeg, 2) + "°  (0° ≤ φ < 360°)",
+               "I/Imax = (1 + V cos φ)/(1 + V); V = 1 gives cos²(πΔ/λ)",
+               std::string("Arm overlap V₀ = ") + NF::fixed(baseVisibility, 3) + " · effective V = " + NF::fixed(visibility, 3),
+               std::string("Peak brightness = 4r(1−r)I₀ = ") + NF::fixed(state.peakBrightnessFraction, 4) + " I₀; normalized plot is r-independent"};
     if (in.coherenceLengthUm > 0.0)
-        bLines.push_back(std::string("V_eff = V · exp(−|ΔOPD|/Lc) = ") + NF::fixed(v, 4) + std::string("  (Lc = ") + num(in.coherenceLengthUm) + " µm)");
+        bLines.push_back(std::string("Hard cutoff: |Δ| ≥ Lc = ") + num(in.coherenceLengthUm) + " µm → I/Imax = 0.5000");
+    else
+        bLines.push_back("Lc = ∞ · no coherence cutoff in this source preset");
     b.lines = bLines;
     b.resultLabel = "NORMALIZED INTENSITY · I/Imax";
     b.resultValue = fx(intensity);
+
     rep.registers = {a, b};
-    rep.notices = {interpretation(std::string("Moving one mirror by λ/(2n) = ") + NF::fixed(in.lambdaNm / (2 * in.n) / 1e3, 4) + " µm adds one full round-trip wavelength and shifts the pattern by one fringe."), guard(guardText)};
-    rep.headline = std::string("ΔN = ") + NF::signedFixed(shift) + std::string(" fringes (") + std::to_string(fullFringes) + std::string(" full · ") + NF::general(std::fabs(fringeFraction), 3) + " fractional)";
+    rep.statusText = state.lowCoherence ? "Low coherence · |Δ| ≥ Lc"
+        : in.coherenceLengthUm > 0.0 ? "Coherent · |Δ| < Lc" : "Coherent · Lc = ∞";
+    rep.notices = {interpretation(std::string("Moving the mirror by Δx changes the round-trip path by ΔOPD = 2nΔx, plus any plate contribution. One full fringe cycle takes λ/(2n) = ") + NF::fixed(lambdaM / (2.0 * in.n) / kUmToM, 4) + " µm of travel; bright-to-dark takes λ/(4n). The splitter ratio affects peak brightness only, not the normalized plot, and intensity cannot encode direction."),
+                   guard(guardText)};
+    rep.headline = std::string("ΔN = ") + NF::signedFixed(shift) + " fringes (" + fullFringeText + " full · " + NF::general(std::fabs(fringeFraction), 3) + " fractional)";
     if (uncertain && shiftEstimate.valid)
         rep.headline += std::string(" ± ") + NF::general(shiftEstimate.standardUncertainty, 6) + " fringes";
-    rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · n = ") + fx(in.n), std::string("Δx = ") + NF::signedFixed(in.displacementUm) + " µm"}, "RETAINED FRINGE SHIFT · ΔN", a.resultValue);
+    rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + " nm · n = " + fx(in.n),
+                             std::string("mirror displacement d = ") + NF::signedFixed(in.displacementUm) + " µm"},
+                            "RETAINED FRINGE SHIFT · ΔN", a.resultValue);
     if (uncertain && shiftEstimate.valid)
         rep.retained.lines.push_back(std::string("σ(ΔN) = ") + NF::general(shiftEstimate.standardUncertainty, 6) + " fringes (1σ)");
-    rep.parameters = {{"λ", num(in.lambdaNm) + " nm"}, {"Δx", num(in.displacementUm) + " µm"}, {"n", num(in.n)}, {"V", num(v)},
+    rep.parameters = {{"λ", num(in.lambdaNm) + " nm"}, {"d", num(in.displacementUm) + " µm"}, {"n", num(in.n)},
+                      {"R:T", NF::fixed(in.beamSplitterRatio * 100.0, 1) + ":" + NF::fixed((1.0 - in.beamSplitterRatio) * 100.0, 1)},
+                      {"peak/I₀", fx(state.peakBrightnessFraction)}, {"V", num(visibility)},
+                      {"φ unwrapped", NF::signedFixed(phase) + " rad"},
+                      {"φ wrapped", NF::fixed(wrappedPhaseDeg, 2) + "°"}, {"I/Imax", fx(intensity)},
+                      {"Lc (µm)", in.coherenceLengthUm == 0.0 ? "infinity" : num(in.coherenceLengthUm)},
                       {"mount", in.piezo ? "piezo scan" : "micrometer"}, {"mode", "displacement"}};
 
     ChartData& c = out.chart;
-    c.xLabel = "Δx (µm)"; c.yLabel = "I / Imax";
-    c.xMin = -2; c.xMax = 2; c.yMin = 0; c.yMax = 1; c.xTicks = 4; c.yTicks = 2; c.xDecimals = 1; c.yDecimals = 1;
+    c.xLabel = "Mirror displacement d (µm)"; c.yLabel = "Normalized intensity · I/Imax";
+    c.xMin = -5.1; c.xMax = 5.1; c.yMin = 0.0; c.yMax = 1.0;
+    c.xTicks = 4; c.yTicks = 2; c.xDecimals = 1; c.yDecimals = 1;
+    if (in.fringeZoom) {
+        const double half = 1.25 * in.lambdaNm / (2000.0 * in.n);
+        c.xMin = in.displacementUm - half;
+        c.xMax = in.displacementUm + half;
+        c.xDecimals = michelsonZoomDecimals(c.xMax - c.xMin);
+    }
     c.curve.reserve(801);
     for (int k = 0; k <= 800; ++k) {
-        const double x = -2 + k * 0.005;
-        const double opdX = 2 * in.n * x * 1e3 + opdPlate;
-        const double vx = (in.coherenceLengthUm > 0.0) ? vBase * std::exp(-std::fabs(opdX) / 1e3 / in.coherenceLengthUm) : vBase;
-        c.curve.push_back({x, (1 + vx * std::cos(2 * std::numbers::pi * opdX / in.lambdaNm)) / (1 + vx)});
+        const double xUm = c.xMin + (c.xMax - c.xMin) * k / 800.0;
+        const double pathM = 2.0 * in.n * xUm * kUmToM + platePathDifferenceM;
+        const double phaseAtX = kTwoPi * pathM / lambdaM;
+        const double vAtX = michelsonVisibilityAt(in, baseVisibility, pathM);
+        c.curve.push_back({xUm, michelsonNormalizedIntensity(vAtX, phaseAtX)});
     }
     c.marker = {{in.displacementUm, intensity}};
-        c.legend = "Theoretical Intensity   ● current Δx";
+    c.markerLabel = std::string("Δx = ") + fx(in.displacementUm) + " µm · I/Imax = " + fx(intensity);
+    c.legend = "Theoretical intensity   ● current mirror position";
     return out;
 }
 
@@ -635,7 +876,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     validateSigma(issues, FieldIds::sigmaFilmSubstrate, in.sigmaN2, "σ(n₂)");
     validateSigma(issues, FieldIds::sigmaFilmThickness, in.sigmaThicknessNm, "σ(t)");
     validateSigma(issues, FieldIds::sigmaFilmIncidence, in.sigmaThetaDeg, "σ(θ)");
-    const std::string guardText = "Require λ, n, n₂, t > 0 and |θ| < 90°. Assumes equal-amplitude interface reflections; phase reversal depends on n₀=1.0 vs n vs n₂ relations.";
+    const std::string guardText = "Require λ, n, n₂, t > 0 and |θ| < 90°. Assumes coherent, equal-amplitude two-beam interference at a single incidence angle; additional internal reflections, Fresnel amplitude differences and absorption are neglected. These outputs are normalized intensities, not absolute reflectance/transmittance. A reflected ray gains π phase when it reflects toward a higher index; the top boundary compares n₀ = 1.0 with n, and the bottom compares n with n₂.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
                       {std::string("λ = ") + describe(in.lambdaNm) + std::string(" nm   n = ") + describe(in.n), std::string("n₂ = ") + describe(in.n2) + std::string("   t = ") + describe(in.thicknessNm) + " nm", std::string("θ = ") + describe(in.thetaDeg) + std::string("°   ACTION: ") + issues.front().message},
@@ -686,12 +927,12 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     const bool colours = in.colours;
     if (colours) {
         // Third tab: every wavelength at once. The film reflects a comb of wavelengths; the eye sees their sum.
-        const FilmColour fc = thinFilmColour(in.thicknessNm, in.n, in.n2);
-        const double vis = thinFilmColourVisibility(in.thicknessNm, in.n);
+        const FilmColour fc = thinFilmColour(in.thicknessNm, in.n, in.n2, in.thetaDeg);
+        const double vis = thinFilmColourVisibility(in.thicknessNm, in.n, in.thetaDeg);
         ModelReport out;
         Report& rep = out.report;
         LcdRegister a;
-        const std::string formula = oneReversal ? "R(λ) = sin²(2πnt/λ)" : "R(λ) = cos²(2πnt/λ)";
+        const std::string formula = oneReversal ? "R(λ) = sin²(2πnt·cosθₜ/λ)" : "R(λ) = cos²(2πnt·cosθₜ/λ)";
         a.title = "FILM COLOUR / λ SWEEP";
         a.lines = {formula, std::string("OPD = 2nt·cosθₜ = ") + num(opd) + " nm", std::string("visibility V = ") + NF::fixed(vis, 3) + "  (1 = saturated, 0 = grey)"};
         for (const FilmColourSample& s : fc.lines)
@@ -708,9 +949,9 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
         b.resultValue = fc.hex;
         rep.registers = {a, b};
         rep.notices = {interpretation(std::string("A ") + num(in.thicknessNm) + " nm film reflects " +
-                                      (fc.hueNm > 0 ? NF::fixed(fc.hueNm, 0) + std::string(" nm strongest, so it reads as ") + fc.lines[4].name +
-                                                       ". Thicker films reflect many orders at once and the colours add up to grey — which is why soap films show colour bands only where they are thin."
-                                                     : "many wavelengths at once with no clear winner: the film looks grey.")),
+                                      (fc.hueNm > 0 ? NF::fixed(fc.hueNm, 0) + std::string(" nm strongest (") + fc.dominantName +
+                                                       "), but the swatch integrates the whole reflected spectrum under a flat illuminant, so a broad peak looks paler than that single wavelength. Thicker films reflect many orders at once and the colours add up to grey — which is why soap films show colour bands only where they are thin."
+                                                     : "many wavelengths at once with no clear winner, so no single wavelength is named: the swatch is the integrated pale-grey colour of the whole spectrum.")),
                        guard("The swatch is a CIE 1931 integration of R(λ) under a flat illuminant, with equal-amplitude reflections. Real soap films vary in thickness across the surface.")};
         rep.headline = std::string("film ") + num(in.thicknessNm) + std::string(" nm · ") + (fc.hueNm > 0 ? NF::fixed(fc.hueNm, 0) + " nm" : std::string("grey"));
         rep.retained = retained({std::string("t = ") + NF::fixed(in.thicknessNm, 2) + std::string(" nm · n = ") + fx(in.n) + std::string(" · n₂ = ") + fx(in.n2), "λ range 400–700 nm"}, "RETAINED FILM COLOUR", fc.hex);
@@ -721,13 +962,16 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
 
         ChartData& c = out.chart;
         c.xLabel = "λ (nm)"; c.yLabel = "R(λ)";
-        c.xMin = 400; c.xMax = 700; c.yMin = 0; c.yMax = 1; c.xTicks = 3; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 1;
+        c.xMin = 400; c.xMax = 700; c.yMin = 0; c.yMax = 1; c.xTicks = 6; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 1;
         c.curve.reserve(401);
         for (int k = 0; k <= 400; ++k) {
             const double w = 400 + 300.0 * k / 400.0;
             c.curve.push_back({w, thinFilmReflectance(in.thicknessNm, 1.0, in.n, in.n2, w, in.thetaDeg)});
         }
-        c.marker = {{in.lambdaNm, thinFilmReflectance(in.thicknessNm, 1.0, in.n, in.n2, in.lambdaNm, in.thetaDeg)}};
+        const double reflectedAtLambda = thinFilmReflectance(in.thicknessNm, 1.0, in.n, in.n2, in.lambdaNm, in.thetaDeg);
+        c.marker = {{in.lambdaNm, reflectedAtLambda}};
+        if (in.lambdaNm >= c.xMin && in.lambdaNm <= c.xMax)
+            c.markerLabel = std::string("λ = ") + fx(in.lambdaNm) + " nm · R = " + fx(reflectedAtLambda);
         c.legend = std::string("R(λ) of the film   ● your λ = ") + num(in.lambdaNm) + " nm";
         return out;
     }
@@ -735,7 +979,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
     ModelReport out;
     Report& rep = out.report;
     if (in.transmission) {
-        const double trans = 1.0 - refl;                            // lossless, equal-amplitude interfaces
+        const double trans = 1.0 - refl;                            // complementary normalized intensity in the equal-amplitude two-beam model
         LcdRegister a;
         a.title = "OPTICAL PATH / PHASE";
         const std::string opdLine = "OPD = 2nt·cosθₜ";
@@ -753,7 +997,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
         b.resultLabel = "FIRST DARK THICKNESS";
         b.resultValue = firstThickness;
         rep.registers = {a, b};
-        rep.notices = {interpretation("Transmission is the complement of reflection: I_t = 1 − I_r. Phase reversal depends on whether n₂ > n (substrate denser) or n₂ < n (substrate rarer)."),
+        rep.notices = {interpretation("In this equal-amplitude two-beam model, normalized transmission is 1 − normalized reflection; this is not an absolute energy balance. Phase reversal depends on the index ordering at both boundaries."),
                        guard(guardText)};
         rep.headline = std::string("I_t/I_t,max = ") + fx(trans) + reflectUncertainty;
         rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · n = ") + fx(in.n) + std::string(" · n₂ = ") + fx(in.n2), std::string("t = ") + NF::fixed(in.thicknessNm, 2) + " nm"},
@@ -773,6 +1017,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
             c.curve.push_back({t, 1.0 - reflectanceAt(t)});
         }
         c.marker = {{in.thicknessNm, trans}};
+        c.markerLabel = std::string("t = ") + fx(in.thicknessNm) + " nm · I_t/I_t,max = " + fx(trans);
         c.legend = std::string("I_t = ") + tFormula + std::string("   ● t = ") + num(in.thicknessNm) + " nm";
         return out;
     }
@@ -808,6 +1053,7 @@ ModelReport thinFilm(const ThinFilmInput& in, const ReportContext& ctx) {
         c.curve.push_back({t, reflectanceAt(t)});
     }
     c.marker = {{in.thicknessNm, refl}};
+    c.markerLabel = std::string("t = ") + fx(in.thicknessNm) + " nm · I_r/I_r,max = " + fx(refl);
     c.legend = std::string("I_r = ") + (oneReversal ? "sin²(2πnt·cosθₜ/λ)" : "cos²(2πnt·cosθₜ/λ)") + std::string("   ● t = ") + num(in.thicknessNm) + " nm";
     return out;
 }
@@ -849,7 +1095,7 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     if (!std::isfinite(in.sigmaLinesPerCm) || in.sigmaLinesPerCm < 0.0) issues.push_back({FieldIds::sigmaGratingDensity, "Enter σ(N) ≥ 0 lines/cm.", "σ(N)"});
     if (!std::isfinite(in.sigmaLambdaNm) || in.sigmaLambdaNm < 0.0) issues.push_back({FieldIds::sigmaGratingWavelength, "Enter σ(λ) ≥ 0 nm.", "σ(λ)"});
     if (!std::isfinite(in.sigmaIncidenceDeg) || in.sigmaIncidenceDeg < 0.0) issues.push_back({FieldIds::sigmaGratingIncidence, "Enter σ(θᵢ) ≥ 0°.", "σ(θᵢ)"});
-    const std::string guardText = "Require N, λ > 0 and integer M ≥ 2. Reject selected m if |mλ/d| > 1; never evaluate asin outside its domain.";
+    const std::string guardText = "Require N, λ > 0 and integer M ≥ 2. Reject selected m if |mλ/d − sin θᵢ| > 1; never evaluate asin outside its domain. If λ₂ is enabled, keep d/λ₂ ≤ 1000 so its order enumeration remains bounded.";
     if (issues.empty()) {
         const double d = 0.01 / in.linesPerCm, lam = in.lambdaNm * 1e-9;
         const double ratio = d / lam;
@@ -859,11 +1105,21 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
             issues.push_back({FieldIds::gratingDensity, "d/λ = " + num(ratio) + " is out of range: the model needs 0 < d/λ ≤ " + num(kMaxGratingRatio) + ". Raise N or lower λ.", "N"});
         } else {
             const double s = in.order * lam / d - std::sin(in.incidenceDeg * kDeg);
-            if (std::fabs(s) > 1.0) issues.push_back({FieldIds::order, "No real angle: |mλ/d| > 1.", "m"});
-            if (in.lambda2Nm > 0.0) {
-                const double lam2 = in.lambda2Nm * 1e-9;
-                const double s2 = in.order * lam2 / d - std::sin(in.incidenceDeg * kDeg);
-                if (std::fabs(s2) > 1.0) issues.push_back({FieldIds::wavelength, "No real angle for λ₂: |mλ₂/d| > 1.", "λ₂"});
+            if (std::fabs(s) > 1.0) {
+                issues.push_back({FieldIds::order, "No real angle: |mλ/d| > 1.", "m"});
+            } else if (in.lambda2Nm > 0.0) {
+                const double lambda2 = in.lambda2Nm * 1e-9;
+                const double ratio2 = d / lambda2;
+                // allowedGratingOrders deliberately caps each wavelength at 2001 orders. Do not
+                // keep λ₁'s report while silently dropping a numerically unenumerable λ₂ fan.
+                if (!(ratio2 > 0.0 && ratio2 <= kMaxGratingRatio)) {
+                    const std::string adjustment = ratio2 > kMaxGratingRatio
+                        ? "Increase λ₂ or line density N to lower d/λ₂."
+                        : "Decrease λ₂ or line density N to raise d/λ₂.";
+                    issues.push_back({FieldIds::gratingLambda2,
+                                      "d/λ₂ = " + describe(ratio2) + " is out of range: the model needs 0 < d/λ₂ ≤ " + num(kMaxGratingRatio) + ". " + adjustment,
+                                      "λ₂"});
+                }
             }
         }
     }
@@ -945,6 +1201,7 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
                                  std::string("M = ") + num(in.slits) + std::string(" · θᵢ = ") + num(in.incidenceDeg) + "°"}, "RETAINED ORDER COUNT", a.resultValue);
         rep.parameters = {{"N", num(in.linesPerCm) + " lines/cm"}, {"λ", num(in.lambdaNm) + " nm"}, {"m", std::to_string(m)},
                           {"M", num(in.slits)}, {"θᵢ", num(in.incidenceDeg) + " °"}, {"mode", "orders"}};
+        if (in.lambda2Nm > 0.0) rep.parameters.push_back({"λ₂", num(in.lambda2Nm) + " nm"});
 
         ChartData& c = out.chart;
         c.xLabel = "θ (degrees)"; c.yLabel = "I / Imax";
@@ -1001,11 +1258,19 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     std::string angles;
     for (std::size_t i = 0; i < orderTexts.size(); ++i) angles += (i ? ", " : "") + orderTexts[i];
     const std::string limits = orders.empty() ? std::string() : std::string("; no real angle for m < ") + signedOrder(orders.front()) + " or m > " + signedOrder(orders.back());
-    rep.notices = {interpretation(std::string("The zero order is undeviated. Order angles: ") + angles + limits + "."), guard(guardText)};
+    std::string orderExplanation = std::string("The zero order is undeviated. Order angles: ") + angles + limits + ".";
+    if (in.lambda2Nm > 0.0) {
+        const double sinTheta2 = m * in.lambda2Nm * 1e-9 / d - sinIncidence;
+        if (std::fabs(sinTheta2) > 1.0)
+            orderExplanation += std::string(" Selected order m = ") + signedOrder(m) +
+                " does not propagate for λ₂; the colored comparison still shows the other allowed λ₂ orders.";
+    }
+    rep.notices = {interpretation(orderExplanation), guard(guardText)};
     rep.headline = orderSymbol(m) + " = " + a.resultValue;
     rep.retained = retained({std::string("N = ") + num(in.linesPerCm) + std::string(" lines/cm · λ = ") + NF::fixed(in.lambdaNm, 1) + " nm", std::string("m = ") + std::to_string(m) + std::string(" · M = ") + num(in.slits)}, "RETAINED ORDER ANGLE", a.resultValue);
     rep.parameters = {{"N", num(in.linesPerCm) + " lines/cm"}, {"λ", num(in.lambdaNm) + " nm"}, {"m", std::to_string(m)}, {"M", num(in.slits)},
                       {"θᵢ", num(in.incidenceDeg) + " °"}, {"mode", "transmission"}};
+    if (in.lambda2Nm > 0.0) rep.parameters.push_back({"λ₂", num(in.lambda2Nm) + " nm"});
 
     ChartData& c = out.chart;
     c.xLabel = "θ (degrees)"; c.yLabel = "I / Imax";
@@ -1158,6 +1423,7 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
         c.xTicks = maxOrder; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 1;
         for (int k = 0; k <= maxOrder; ++k) c.curve.push_back({double(k), k == 0 ? 0.0 : yAt(k) * 1e3});
         c.marker = {{1.0, y1 * 1e3}};
+        c.markerLabel = std::string("y₁ = ±") + fx(y1 * 1e3) + " mm (first minimum)";
         c.legend = "yₘ vs order · yₘ ≈ m y₁   ● first minimum";
         return out;
     }
@@ -1187,113 +1453,163 @@ ModelReport singleSlit(const SingleSlitInput& in, const ReportContext& ctx) {
 
     ChartData& c = out.chart;
     c.xLabel = "θ (degrees)"; c.yLabel = "I / I₀";
-    const double range = std::max(0.3, std::round(4.2 * theta * 10) / 10);
+    // ±4.2θ₁ shows the first side lobes; the central-lobe zoom trades them for a bigger
+    // central maximum. The frame never leaves |θ| <= 90°: as λ/a -> 1 the first minimum runs
+    // to grazing incidence and an unclamped span would fold the pattern back on itself.
+    const double span = in.centralZoom ? 1.6 : 4.2;
+    const double range = std::min(90.0, std::max(0.3, std::round(span * theta * 10) / 10));
     c.xMin = -range; c.xMax = range; c.yMin = 0; c.yMax = 1; c.xTicks = 4; c.yTicks = 2; c.xDecimals = 1; c.yDecimals = 1;
     c.curve.reserve(801);
     for (int k = 0; k <= 800; ++k) {
         const double th = -range + 2 * range * k / 800.0;
         c.curve.push_back({th, singleSlitIntensity(th, in.widthMm, in.lambdaNm)});
     }
-    c.marker = {{theta, 0.0}};
-    c.legend = "Theoretical Intensity   ● First Minimum";
+    c.marker = {{theta, 0.0}, {-theta, 0.0}, {0.0, 1.0}};
+    c.markerLabel = std::string("θ₁ = ") + fx(theta) + "° · I = 0 (first minimum)";
+    c.legend = "sinc² intensity   ● first minima ±θ₁ · central maximum";
     return out;
 }
 
 // ================================================================================ Malus' law and Brewster's angle
 ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) {
     std::vector<FieldIssue> issues;
-    if (!std::isfinite(in.incidentIntensity) || in.incidentIntensity < 0) issues.push_back({FieldIds::incidentIntensity, "Enter Iᵢₙ ≥ 0.", "Iᵢₙ"});
-    if (!std::isfinite(in.angleDeg) || in.angleDeg < 0 || in.angleDeg > 90) issues.push_back({FieldIds::relativeAngle, "Enter 0° ≤ θ ≤ 90°.", "θ"});
-    if (!std::isfinite(in.n1) || in.n1 <= 0) issues.push_back({FieldIds::refractiveIndex1, "Enter n₁ > 0.", "n₁"});
-    if (!std::isfinite(in.n2) || in.n2 <= 0) issues.push_back({FieldIds::refractiveIndex2, "Enter n₂ > 0.", "n₂"});
-    if (!std::isfinite(in.sigmaAngleDeg) || in.sigmaAngleDeg < 0) issues.push_back({FieldIds::sigmaPolarAngle, "Enter σ(θ) ≥ 0°.", "σ(θ)"});
-    if (!std::isfinite(in.sigmaN1) || in.sigmaN1 < 0) issues.push_back({FieldIds::sigmaPolarIndex1, "Enter σ(n₁) ≥ 0.", "σ(n₁)"});
-    if (!std::isfinite(in.sigmaN2) || in.sigmaN2 < 0) issues.push_back({FieldIds::sigmaPolarIndex2, "Enter σ(n₂) ≥ 0.", "σ(n₂)"});
-    const std::string guardText = "Require Iᵢₙ ≥ 0 and n₁, n₂ > 0. Brewster assumes transparent, nonmagnetic media.";
-    if (!issues.empty())
-        return paused(issues.front().label + " out of range", issues, {std::string("Iᵢₙ = ") + describe(in.incidentIntensity) + std::string(" W/m²   θ = ") + describe(in.angleDeg) + "°", std::string("n₁ = ") + describe(in.n1) + std::string("   n₂ = ") + describe(in.n2), std::string("ACTION: ") + issues.front().message},
+    if (in.brewster) {
+        if (!std::isfinite(in.incidenceAngleDeg) || in.incidenceAngleDeg < 0 || in.incidenceAngleDeg > 90)
+            issues.push_back({FieldIds::polarIncidenceAngle, "Enter 0° ≤ θᵢ ≤ 90°.", "θᵢ"});
+        if (!std::isfinite(in.n1) || in.n1 <= 0) issues.push_back({FieldIds::refractiveIndex1, "Enter n₁ > 0.", "n₁"});
+        if (!std::isfinite(in.n2) || in.n2 <= 0) issues.push_back({FieldIds::refractiveIndex2, "Enter n₂ > 0.", "n₂"});
+        if (!std::isfinite(in.sigmaN1) || in.sigmaN1 < 0) issues.push_back({FieldIds::sigmaPolarIndex1, "Enter σ(n₁) ≥ 0.", "σ(n₁)"});
+        if (!std::isfinite(in.sigmaN2) || in.sigmaN2 < 0) issues.push_back({FieldIds::sigmaPolarIndex2, "Enter σ(n₂) ≥ 0.", "σ(n₂)"});
+    } else {
+        if (!std::isfinite(in.incidentIntensity) || in.incidentIntensity < 0)
+            issues.push_back({FieldIds::incidentIntensity, "Enter Iᵢₙ ≥ 0.", "Iᵢₙ"});
+        if (!std::isfinite(in.angleDeg) || in.angleDeg < 0 || in.angleDeg > 90)
+            issues.push_back({FieldIds::relativeAngle, "Enter 0° ≤ θ ≤ 90°.", "θ"});
+        if (!std::isfinite(in.middleAngleDeg) || in.middleAngleDeg < 0 || in.middleAngleDeg > 90)
+            issues.push_back({FieldIds::polarMiddleAngle, "Enter 0° ≤ θ₂ ≤ 90° for the middle polarizer.", "θ₂"});
+        if (!std::isfinite(in.sigmaAngleDeg) || in.sigmaAngleDeg < 0)
+            issues.push_back({FieldIds::sigmaPolarAngle, "Enter σ(θ) ≥ 0°.", "σ(θ)"});
+    }
+    const std::string guardText = in.brewster
+        ? "Require 0° ≤ θᵢ ≤ 90° and n₁, n₂ > 0. Brewster assumes transparent, nonmagnetic media."
+        : "Require Iᵢₙ ≥ 0, 0° ≤ θ, θ₂ ≤ 90°, and σ(θ) ≥ 0. The first ideal polarizer transmits half of unpolarized input.";
+    if (!issues.empty()) {
+        const std::vector<std::string> failedInputs = in.brewster
+            ? std::vector<std::string>{std::string("θᵢ = ") + describe(in.incidenceAngleDeg) + "°",
+                                      std::string("n₁ = ") + describe(in.n1) + std::string("   n₂ = ") + describe(in.n2),
+                                      std::string("ACTION: ") + issues.front().message}
+            : std::vector<std::string>{std::string("Iᵢₙ = ") + describe(in.incidentIntensity) + std::string(" W/m² · θ = ") + describe(in.angleDeg) + "°",
+                                      std::string("θ₂ = ") + describe(in.middleAngleDeg) + std::string("° · ") +
+                                          (in.unpolarized ? "unpolarized" : "polarized"),
+                                      std::string("ACTION: ") + issues.front().message};
+        return paused(issues.front().label + " out of range", issues, failedInputs,
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
-
-    const double i0 = in.unpolarized ? in.incidentIntensity / 2 : in.incidentIntensity;
-    const double c2 = std::pow(std::cos(in.angleDeg * kDeg), 2);
-    const double out2 = i0 * c2 < 1e-12 ? 0.0 : i0 * c2;   // clamp tiny floating-point residual at θ = 90°
-    const double brewster = std::atan(in.n2 / in.n1) / kDeg;
-
-    // Malus' law is I = I₀ cos²θ, so σ(I) = I₀·|sin 2θ|·σθ (radians). θ is bounded to the guarded
-    // [0°, 90°] range, so a σ larger than the distance to either end has no meaning: outside that
-    // window the analyser angle is not something the model describes, and the estimate is refused
-    // rather than clamped to an endpoint whose derivative is zero.
-    const UncertainEstimate analyzerEstimate = in.sigmaAngleDeg > 0.0
-        ? propagateUncertainty({in.angleDeg}, {in.sigmaAngleDeg},
-                               [i0](const std::vector<double>& v) {
-                                   return i0 * std::pow(std::cos(v[0] * kDeg), 2);
-                               },
-                               [](const std::vector<double>& v, const std::vector<double>& s) {
-                                   return v[0] - s[0] >= 0.0 && v[0] + s[0] <= 90.0;
-                               })
-        : UncertainEstimate{};
-
-    // Brewster's angle is atan(n₂/n₁), which only needs both indices positive. Their ranges have to
-    // stay positive: a σ that reaches zero takes the model through its singular point at n₁ = 0.
-    const bool anyIndexSigma = in.sigmaN1 > 0.0 || in.sigmaN2 > 0.0;
-    const UncertainEstimate brewsterEstimate = anyIndexSigma
-        ? propagateUncertainty({in.n1, in.n2}, {in.sigmaN1, in.sigmaN2},
-                               [](const std::vector<double>& v) {
-                                   return v[0] > 0.0 && v[1] > 0.0 ? std::atan(v[1] / v[0]) / kDeg
-                                                                   : std::numeric_limits<double>::quiet_NaN();
-                               },
-                               [](const std::vector<double>& v, const std::vector<double>& s) {
-                                   return v[0] - s[0] > 0.0 && v[1] - s[1] > 0.0;
-                               })
-        : UncertainEstimate{};
-    auto medium = [](double n) { return std::fabs(n - 1.0) < 1e-6 ? "AIR" : std::fabs(n - 1.5) < 1e-6 ? "GLASS" : std::fabs(n - 1.333) < 1e-3 ? "WATER" : "MEDIUM"; };
+    }
 
     ModelReport out;
     Report& rep = out.report;
     if (in.brewster) {
-        // Second tab: the interface at Brewster, with Fresnel reflectances instead of Malus' law.
-        auto fresnel = [&](double th, double& rs, double& rp) {           // unpolarized light, n₁ → n₂
-            const double s2 = (in.n1 / in.n2) * std::sin(th);
-            const double ct = std::sqrt(std::max(0.0, 1 - s2 * s2));
-            const double c = std::cos(th);
+        const double brewster = std::atan(in.n2 / in.n1) / kDeg;
+        const bool matchedMedia = in.n1 == in.n2;
+        // Brewster's angle is atan(n₂/n₁), which only needs both indices positive. Their ranges have to
+        // stay positive: a σ that reaches zero takes the model through its singular point at n₁ = 0.
+        const bool anyIndexSigma = in.sigmaN1 > 0.0 || in.sigmaN2 > 0.0;
+        const UncertainEstimate brewsterEstimate = !matchedMedia && anyIndexSigma
+            ? propagateUncertainty({in.n1, in.n2}, {in.sigmaN1, in.sigmaN2},
+                                   [](const std::vector<double>& v) {
+                                       return v[0] > 0.0 && v[1] > 0.0 ? std::atan(v[1] / v[0]) / kDeg
+                                                                       : std::numeric_limits<double>::quiet_NaN();
+                                   },
+                                   [](const std::vector<double>& v, const std::vector<double>& s) {
+                                       return v[0] - s[0] > 0.0 && v[1] - s[1] > 0.0;
+                                   })
+            : UncertainEstimate{};
+        const auto medium = [](double n) {
+            return std::fabs(n - 1.0) < 1e-6 ? "AIR"
+                 : std::fabs(n - 1.5) < 1e-6 ? "GLASS"
+                 : std::fabs(n - 1.333) < 1e-3 ? "WATER" : "MEDIUM";
+        };
+        // Brewster page: the interface with Fresnel reflectances instead of Malus' law.
+        struct FresnelValues { double rs = 0.0, rp = 0.0, thetaT = 0.0; bool totalInternalReflection = false; };
+        const auto fresnel = [&](double th) {                         // unpolarized light, n₁ → n₂
+            FresnelValues values;
+            if (in.n1 == in.n2) {
+                values.thetaT = th;
+                return values;                                        // no index discontinuity: no reflection or TIR
+            }
+            const double sinT = (in.n1 / in.n2) * std::sin(th);
+            const double criticalAngle = in.n1 > in.n2 ? std::asin(in.n2 / in.n1) : 0.0;
+            const double criticalTolerance = 8.0 * std::numeric_limits<double>::epsilon();
+            if (in.n1 > in.n2 && th > criticalAngle + criticalTolerance) {
+                values.rs = values.rp = 1.0;
+                values.totalInternalReflection = true;
+                return values;
+            }
+            values.thetaT = std::asin(std::clamp(sinT, -1.0, 1.0));
+            const double c = std::cos(th), ct = std::cos(values.thetaT);
             const double as = (in.n1 * c - in.n2 * ct) / (in.n1 * c + in.n2 * ct);
             const double ap = (in.n2 * c - in.n1 * ct) / (in.n2 * c + in.n1 * ct);
-            rs = as * as;
-            rp = ap * ap;
+            values.rs = as * as;
+            values.rp = ap * ap;
+            return values;
         };
         const double thB = std::atan(in.n2 / in.n1);
-        const double thR = std::numbers::pi / 2 - thB;
-        double rsB = 0, rpB = 0;
-        fresnel(thB, rsB, rpB);
+        const FresnelValues atBrewster = fresnel(thB);
+        const FresnelValues atIncidence = fresnel(in.incidenceAngleDeg * kDeg);
+        const double rsB = atBrewster.rs, rpB = atBrewster.rp;
         const double r0 = std::pow((in.n1 - in.n2) / (in.n1 + in.n2), 2);
         LcdRegister a;
-        a.title = std::string("BREWSTER / ") + medium(in.n1) + std::string(" → ") + medium(in.n2);
-        a.lines = {std::string("tan θB = n₂ / n₁ = ") + NF::fixed(in.n2, 4) + std::string(" / ") + NF::fixed(in.n1, 4),
-                   std::string("θB = atan(") + NF::fixed(in.n2 / in.n1, 6) + std::string(") = ") + fx(brewster) + "°",
-                   std::string("θr = 90° − θB = ") + fx(thR / kDeg) + "°",
-                   "reflected and refracted rays are perpendicular"};
-        a.resultLabel = "INCIDENCE FROM NORMAL";
-        a.resultValue = fx(brewster) + "°";
-        if (brewsterEstimate.valid) {
-            a.resultValue += std::string(" ± ") + num(brewsterEstimate.standardUncertainty) + "°";
-            a.extraLines.push_back(std::string("σ(θB) = ") + num(brewsterEstimate.standardUncertainty) + "° (1σ)");
+        if (matchedMedia) {
+            a.title = "MATCHED MEDIA / NO INTERFACE";
+            a.lines = {"n₁ = n₂: no refractive-index discontinuity",
+                       "R_p = R_s = 0 at every incidence",
+                       "θB is not unique for matched media"};
+            a.resultLabel = "BREWSTER ANGLE NOT UNIQUE";
+            a.resultValue = "not unique";
+        } else {
+            a.title = std::string("BREWSTER / ") + medium(in.n1) + std::string(" → ") + medium(in.n2);
+            a.lines = {std::string("tan θB = n₂ / n₁ = ") + NF::fixed(in.n2, 4) + std::string(" / ") + NF::fixed(in.n1, 4),
+                       std::string("θB = atan(") + NF::fixed(in.n2 / in.n1, 6) + std::string(") = ") + fx(brewster) + "°",
+                       std::string("θt at Brewster = ") + fx(atBrewster.thetaT / kDeg) + "°",
+                       "at θB, reflected and refracted rays are perpendicular"};
+            a.resultLabel = "INCIDENCE FROM NORMAL";
+            a.resultValue = fx(brewster) + "°";
+            if (brewsterEstimate.valid) {
+                a.resultValue += std::string(" ± ") + num(brewsterEstimate.standardUncertainty) + "°";
+                a.extraLines.push_back(std::string("σ(θB) = ") + num(brewsterEstimate.standardUncertainty) + "° (1σ)");
+            }
         }
         LcdRegister b;
-        b.title = "FRESNEL AT θB";
-        b.lines = {std::string("R_p = ") + fx(rpB) + "   (p-polarized, no reflection)",
-                   std::string("R_s = ") + fx(rsB) + "   (s-polarized)",
-                   std::string("R_unpolarized = (R_s) = ") + fx((rsB + rpB) / 2),
+        b.title = "FRESNEL AT θᵢ";
+        b.lines = {std::string("θᵢ = ") + fx(in.incidenceAngleDeg) + "°",
+                   std::string("R_p(θᵢ) = ") + fx(atIncidence.rp) + "   (p-polarized)",
+                   std::string("R_s(θᵢ) = ") + fx(atIncidence.rs) + "   (s-polarized)",
+                   std::string("R_unpolarized(θᵢ) = ") + fx((atIncidence.rs + atIncidence.rp) / 2),
+                   atIncidence.totalInternalReflection ? std::string("total internal reflection")
+                                                       : std::string("θt = ") + fx(atIncidence.thetaT / kDeg) + "°",
+                   matchedMedia ? std::string("matched media: R_p = R_s = 0 at every angle")
+                                : std::string("at θB: R_p = ") + fx(rpB) + " · R_s = " + fx(rsB),
                    std::string("at normal incidence R = ") + fx(r0)};
-        b.resultLabel = "s-POLARIZED REFLECTANCE · Rs";
-        b.resultValue = fx(rsB);
+        b.resultLabel = "s-POLARIZED REFLECTANCE · Rs(θᵢ)";
+        b.resultValue = fx(atIncidence.rs);
         rep.registers = {a, b};
-        rep.notices = {interpretation(std::string("At θB the reflected beam is purely s-polarized: R_p falls to ") + fx(rpB) + std::string(" while R_s stays at ") + fx(rsB) + std::string(", so ") + NF::general((rsB + rpB) / 2 * 100, 3) + std::string("% of an unpolarized beam is reflected. The refracted ray leaves at 90° − θB = ") + fx(thR / kDeg) + "°."),
-                       guard(guardText)};
-        rep.headline = std::string("θB = ") + fx(brewster) + std::string("° · R_p = ") + fx(rpB);
-        if (brewsterEstimate.valid) rep.headline += std::string(" · σ(θB) = ") + num(brewsterEstimate.standardUncertainty) + "°";
-        rep.retained = retained({std::string("n₁ = ") + num(in.n1) + std::string(" · n₂ = ") + num(in.n2), std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + " W/m²"},
-                                "RETAINED BREWSTER ANGLE", a.resultValue);
-        rep.parameters = {{"n₁", num(in.n1)}, {"n₂", num(in.n2)}, {"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"mode", "brewster"}};
+        const std::string interpretationText = matchedMedia
+            ? "Equal refractive indices mean there is no optical boundary: R_p = R_s = 0 for every incidence angle, so θB is not unique."
+            : std::string("The selected incidence is θᵢ = ") + fx(in.incidenceAngleDeg) + "°. At this angle R_p = " + fx(atIncidence.rp) + " and R_s = " + fx(atIncidence.rs) +
+                  ". At the Brewster reference θB = " + fx(brewster) + "°, R_p falls to " + fx(rpB) + " while R_s remains " + fx(rsB) +
+                  "; the reflected and refracted rays are perpendicular at θB.";
+        rep.notices = {interpretation(interpretationText), guard(guardText)};
+        rep.headline = matchedMedia
+            ? "Matched media · R_p = R_s = 0 at every incidence"
+            : std::string("θB = ") + fx(brewster) + std::string("° · R_p(θᵢ) = ") + fx(atIncidence.rp);
+        if (!matchedMedia && brewsterEstimate.valid)
+            rep.headline += std::string(" · σ(θB) = ") + num(brewsterEstimate.standardUncertainty) + "°";
+        rep.retained = retained({std::string("n₁ = ") + num(in.n1) + std::string(" · n₂ = ") + num(in.n2),
+                                 std::string("θᵢ = ") + num(in.incidenceAngleDeg) + "°"},
+                                matchedMedia ? "RETAINED INCIDENCE" : "RETAINED BREWSTER ANGLE",
+                                matchedMedia ? fx(in.incidenceAngleDeg) + "°" : a.resultValue);
+        rep.parameters = {{"n₁", num(in.n1)}, {"n₂", num(in.n2)}, {"θᵢ", num(in.incidenceAngleDeg)},
+                          {"mode", "brewster"}};
 
         ChartData& c = out.chart;
         c.xLabel = "θ (degrees)"; c.yLabel = "R";
@@ -1301,46 +1617,82 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
         c.curve.reserve(181);
         c.curve2.reserve(181);
         for (int k = 0; k <= 180; ++k) {
-            double rs = 0, rp = 0;
-            fresnel(k * 0.5 * kDeg, rs, rp);
-            c.curve.push_back({k * 0.5, rp});
-            c.curve2.push_back({k * 0.5, rs});
+            const FresnelValues values = fresnel(k * 0.5 * kDeg);
+            c.curve.push_back({k * 0.5, values.rp});
+            c.curve2.push_back({k * 0.5, values.rs});
         }
-        c.marker = {{brewster, rpB}};
-        c.legend = std::string("R_p(θ) reaches 0 at θB = ") + fx(brewster) + "°   ● p-pol";
-        c.legend2 = "R_s(θ) stays non-zero   ● s-pol";
+        if (matchedMedia) {
+            c.marker = {{in.incidenceAngleDeg, atIncidence.rp}};
+            c.legend = "Matched media: R_p(θ) = R_s(θ) = 0 at every incidence";
+            c.legend2 = "No unique Brewster angle when n₁ = n₂";
+        } else {
+            c.marker = {{brewster, rpB}, {in.incidenceAngleDeg, atIncidence.rp}};
+            c.legend = std::string("R_p(θ) reaches 0 at θB = ") + fx(brewster) + "°   ● p-pol · θᵢ = " + fx(in.incidenceAngleDeg) + "°";
+            c.legend2 = "R_s(θ) remains non-zero at Brewster   ● s-pol";
+        }
         return out;
     }
+
+    const double i0 = in.unpolarized ? in.incidentIntensity / 2 : in.incidentIntensity;
+    // Three polarizers: P1 leaves I₀, the middle polarizer at θ₂ leaves I₁ = I₀ cos²θ₂, and the
+    // analyzer at θ (both measured from P1's axis) applies Malus' law to I₁ with the relative angle
+    // θ − θ₂ between the middle and analyzer axes.
+    const double cos2Middle = std::pow(std::cos(in.middleAngleDeg * kDeg), 2);
+    const double i1 = i0 * cos2Middle;
+    const double relAngleDeg = in.angleDeg - in.middleAngleDeg;
+    const double c2 = std::pow(std::cos(relAngleDeg * kDeg), 2);
+    const double out2 = i1 * c2 < 1e-12 ? 0.0 : i1 * c2;   // clamp tiny floating-point residual at θ − θ₂ = 90°
+
+    // Malus' law is I = I₁ cos²(θ − θ₂), so σ(I) = I₁·|sin 2(θ − θ₂)|·σθ (radians). θ is bounded to
+    // the guarded [0°, 90°] range, so a σ larger than the distance to either end has no meaning:
+    // outside that window the analyser angle is not something the model describes, and the estimate
+    // is refused rather than clamped to an endpoint whose derivative is zero.
+    const UncertainEstimate analyzerEstimate = in.sigmaAngleDeg > 0.0
+        ? propagateUncertainty({in.angleDeg}, {in.sigmaAngleDeg},
+                               [i1, middle = in.middleAngleDeg](const std::vector<double>& v) {
+                                   return i1 * std::pow(std::cos((v[0] - middle) * kDeg), 2);
+                               },
+                               [](const std::vector<double>& v, const std::vector<double>& s) {
+                                   return v[0] - s[0] >= 0.0 && v[0] + s[0] <= 90.0;
+                               })
+        : UncertainEstimate{};
+
     LcdRegister a;
     a.title = "MALUS / DEG";
-    a.lines = {in.unpolarized ? std::string("I₀ = Iᵢₙ / 2 = ") + num(i0) + " W/m²" : std::string("I₀ = Iᵢₙ = ") + num(i0) + " W/m²", "I = I₀ cos²θ", std::string("  = ") + num(i0) + std::string(" × cos²(") + num(in.angleDeg) + "°)", std::string("  = ") + num(i0) + std::string(" × ") + fx(c2)};
+    a.lines = {in.unpolarized ? std::string("I₀ = Iᵢₙ / 2 = ") + num(i0) + " W/m²" : std::string("I₀ = Iᵢₙ = ") + num(i0) + " W/m²",
+               std::string("I₁ = I₀ cos²θ₂ = ") + num(i0) + std::string(" × cos²(") + num(in.middleAngleDeg) + "°) = " + num(i1) + " W/m²",
+               "I = I₁ cos²(θ − θ₂)",
+               std::string("  = ") + num(i1) + std::string(" × cos²(") + num(relAngleDeg) + "°)",
+               std::string("  = ") + num(i1) + std::string(" × ") + fx(c2)};
     a.resultLabel = "ANALYZER OUTPUT";
     a.resultValue = fx(out2) + " W/m²";
     if (analyzerEstimate.valid) {
         a.resultValue += std::string(" ± ") + num(analyzerEstimate.standardUncertainty);
         a.extraLines.push_back(std::string("σ(I) = ") + num(analyzerEstimate.standardUncertainty) + " W/m² (1σ)");
     }
-    LcdRegister b;
-    b.title = std::string("BREWSTER / ") + medium(in.n1) + std::string(" → ") + medium(in.n2);
-    b.lines = {"tan θB = n₂ / n₁", std::string("θB = atan(") + NF::fixed(in.n2, 1) + std::string(" / ") + NF::fixed(in.n1, 1) + ")"};
-    b.resultLabel = "INCIDENCE FROM NORMAL";
-    b.resultValue = fx(brewster) + "°";
-    rep.registers = {a, b};
-    const double passed = c2 * 100, ofOriginal = in.incidentIntensity > 0 ? out2 / in.incidentIntensity * 100 : 0;
-    rep.notices = {interpretation(std::string("The analyzer passes ") + NF::general(passed, 4) + std::string("% of I₀, or ") + NF::general(ofOriginal, 4) + "% of the original beam. At θB the reflected beam is purely s-polarized for an ideal dielectric."), guard(guardText)};
+    rep.registers = {a};
+    const double passedMiddle = cos2Middle * 100, passed = c2 * 100,
+                 ofOriginal = in.incidentIntensity > 0 ? out2 / in.incidentIntensity * 100 : 0;
+    rep.notices = {
+        interpretation(std::string("The middle polarizer passes ") + NF::general(passedMiddle, 4) +
+                       "% of I₀ and the analyzer passes " + NF::general(passed, 4) +
+                       "% of that, or " + NF::general(ofOriginal, 4) +
+                       "% of the original beam. With crossed polarizers (θ = 90°) a middle polarizer at 45° still lets light through."),
+        guard(guardText)};
     rep.headline = std::string("I = ") + fx(out2) + " W/m²";
     if (analyzerEstimate.valid) rep.headline += std::string(" ± ") + num(analyzerEstimate.standardUncertainty);
-    rep.retained = retained({std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + std::string(" W/m² · θ = ") + NF::fixed(in.angleDeg, 2) + "°"}, "RETAINED ANALYZER OUTPUT", a.resultValue);
-    rep.parameters = {{"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"θ", num(in.angleDeg) + " °"}, {"n₁", num(in.n1)}, {"n₂", num(in.n2)},
+    rep.retained = retained({std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + std::string(" W/m² · θ = ") + NF::fixed(in.angleDeg, 2) + std::string("° · θ₂ = ") + NF::fixed(in.middleAngleDeg, 2) + "°"}, "RETAINED ANALYZER OUTPUT", a.resultValue);
+    rep.parameters = {{"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"θ", num(in.angleDeg) + " °"},
+                      {"θ₂", num(in.middleAngleDeg) + " °"},
                       {"Beam", in.unpolarized ? "Unpolarized" : "Polarized"}, {"mode", "malus"}};
 
     ChartData& c = out.chart;
     c.xLabel = "θ (degrees)"; c.yLabel = "I (W/m²)";
-    c.xMin = 0; c.xMax = 90; c.yMin = 0; c.yMax = std::max(1.0, i0); c.xTicks = 3; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 0;
+    c.xMin = 0; c.xMax = 90; c.yMin = 0; c.yMax = std::max(1.0, i1); c.xTicks = 3; c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 0;
     c.curve.reserve(181);
-    for (int k = 0; k <= 180; ++k) c.curve.push_back({k * 0.5, i0 * std::pow(std::cos(k * 0.5 * kDeg), 2)});
+    for (int k = 0; k <= 180; ++k) c.curve.push_back({k * 0.5, i1 * std::pow(std::cos((k * 0.5 - in.middleAngleDeg) * kDeg), 2)});
     c.marker = {{in.angleDeg, out2}};
-    c.legend = std::string("Malus: I = I₀ cos²θ   ● θ = ") + num(in.angleDeg) + "°";
+    c.legend = std::string("Three polarizers: I = I₁ cos²(θ − θ₂)   ● θ = ") + num(in.angleDeg) + "°";
     return out;
 }
 
@@ -1420,15 +1772,17 @@ ModelReport doubleSlitEnvelope(const SingleSlitInput& in, const ReportContext& c
 
     ChartData& c = out.chart;
     c.xLabel = "θ (degrees)"; c.yLabel = "I / I₀";
-    const double range = std::max(0.6, std::round(3.2 * theta1 * 10) / 10);
+    const double spanE = in.centralZoom ? 1.6 : 3.2;
+    const double range = std::min(90.0, std::max(0.6, std::round(spanE * theta1 * 10) / 10));
     c.xMin = -range; c.xMax = range; c.yMin = 0; c.yMax = 1; c.xTicks = 4; c.yTicks = 2; c.xDecimals = 1; c.yDecimals = 1;
     c.curve.reserve(1401);
     for (int k = 0; k <= 1400; ++k) {
         const double th = -range + 2 * range * k / 1400.0;
         c.curve.push_back({th, doubleSlitEnvelopeIntensity(th, in.widthMm, in.separationMm, in.lambdaNm)});
     }
-    c.marker = {{theta1, 0.0}};
-    c.legend = "cos² fringe × sinc² envelope   ● first slit minimum";
+    c.marker = {{theta1, 0.0}, {-theta1, 0.0}};
+    c.markerLabel = std::string("θ₁ = ") + fx(theta1) + "° · first slit minimum";
+    c.legend = "cos² fringe × sinc² envelope   ● first slit minima ±θ₁";
     return out;
 }
 
@@ -1577,8 +1931,10 @@ double thinFilmReflectance(double thicknessNm, double n0, double n, double n2, d
     return oneReversal ? std::pow(std::sin(phase), 2) : std::pow(std::cos(phase), 2);
 }
 
-double thinFilmColourVisibility(double thicknessNm, double n) {
-    const double opd = 2 * n * thicknessNm;
+double thinFilmColourVisibility(double thicknessNm, double n, double thetaDeg) {
+    // Orders across the visible band at the refracted angle: OPD = 2nt·cosθₜ with sinθₜ = sinθ₀/n (n₀ = 1).
+    const double sinThetaT = std::isfinite(thetaDeg) ? std::sin(thetaDeg * std::numbers::pi / 180.0) / n : 0.0;
+    const double opd = 2 * n * thicknessNm * std::sqrt(std::max(0.0, 1.0 - sinThetaT * sinThetaT));
     if (!std::isfinite(opd) || opd <= 0) return 0.0;
     const double orders = opd * (1.0 / 400.0 - 1.0 / 700.0);          // how many orders fit across the visible band
     return std::exp(-orders * orders / 2.2);                         // 1 for a thin film, -> 0 for a thick one
@@ -1588,14 +1944,21 @@ FilmColour thinFilmColour(double thicknessNm, double n) {
     return thinFilmColour(thicknessNm, n, n);                        // n2 = n: no substrate contrast → two reversals → cos²
 }
 
-FilmColour thinFilmColour(double thicknessNm, double n, double n2) {
+FilmColour thinFilmColour(double thicknessNm, double n, double n2, double thetaDeg) {
     // A NaN would reach Rgb::hex() (lround of NaN); treat it like "no film at all".
     if (!std::isfinite(thicknessNm) || !std::isfinite(n) || !std::isfinite(n2)) { thicknessNm = 0.0; n = 1.0; n2 = 1.0; }
+    if (!std::isfinite(thetaDeg)) thetaDeg = 0.0;
     FilmColour out;
-    const auto refl = [thicknessNm, n, n2](double w) { return thinFilmReflectance(thicknessNm, 1.0, n, n2, w, 0.0); };
+    // At the chosen incidence angle, so the swatch is the integral of the same R(λ) the chart draws.
+    const auto refl = [thicknessNm, n, n2, thetaDeg](double w) { return thinFilmReflectance(thicknessNm, 1.0, n, n2, w, thetaDeg); };
     const Rgb rgb = Spectrum::reflectanceToRgb(refl);
-    const double vis = thinFilmColourVisibility(thicknessNm, n);
-    // dominant hue: the strongest reflected line (a washed-out film has none -> neutral)
+    const double vis = thinFilmColourVisibility(thicknessNm, n, thetaDeg);
+    // Strongest reflected wavelength: the peak of R(λ). Naming it is only honest when the peak
+    // stands out from the whole spectrum - a broad, high reflectance (a thin film reflecting most
+    // of the visible band) integrates to a pale swatch, and labelling that swatch by its peak
+    // wavelength alone ("600 nm dominant" beside a cream swatch) is the mismatch this guards.
+    // So a hue is named only when the visibility is high AND the peak exceeds the mean reflectance
+    // by a clear margin; otherwise hueNm stays 0 and the readout calls the colour pale/grey.
     double best = -1, hue = 0, mean = 0;
     for (int w = 400; w <= 700; w += 10) {
         const double r = refl(w);
@@ -1604,7 +1967,7 @@ FilmColour thinFilmColour(double thicknessNm, double n, double n2) {
     }
     mean /= 31.0;
     out.meanReflectance = mean;
-    out.hueNm = vis > 0.35 ? hue : 0.0;
+    out.hueNm = (vis > 0.5 && best - mean > 0.05) ? hue : 0.0;
     const double lightness = std::clamp(0.45 + 0.55 * mean, 0.0, 1.0);  // many orders add up to a pale film
     static const char* names[] = {"Violet", "Blue", "Cyan", "Green", "Yellow", "Orange", "Red"};
     const auto describe = [](double w) {
@@ -1618,7 +1981,10 @@ FilmColour thinFilmColour(double thicknessNm, double n, double n2) {
     const double pale = 0.35 + 0.65 * lightness;
     out.hex = Rgb{(luma + (rgb.r - luma) * keep) * pale, (luma + (rgb.g - luma) * keep) * pale, (luma + (rgb.b - luma) * keep) * pale}.hex();
     for (int w = 400; w <= 700; w += 50) out.lines.push_back({double(w), std::clamp(refl(w), 0.0, 1.0), describe(w)});
-    if (out.lines.size() > 4) out.lines[4].name = out.hueNm > 0 ? describe(out.hueNm) : "Neutral grey";   // 600 nm row names the hue
+    // The line rows keep the name of their own wavelength; the dominant wavelength's name travels
+    // in dominantName. (The 600 nm row used to be renamed after the hue, so its label described a
+    // different wavelength from the reflectance beside it.)
+    out.dominantName = out.hueNm > 0 ? describe(out.hueNm) : std::string();
     return out;
 }
 

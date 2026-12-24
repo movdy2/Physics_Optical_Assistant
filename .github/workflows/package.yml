@@ -11,7 +11,7 @@ on:
       - "packaging/**"
       - "docs/releases/**"
       - "README.md"
-      - "tools/smoke_windows_packages.ps1"
+      - "packaging/windows/smoke_windows_packages.ps1"
   push:
     tags:
       - "v*"
@@ -58,7 +58,7 @@ jobs:
             exit "$update_status"
           fi
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools qt6-svg-dev \
+            build-essential cmake ninja-build qt6-base-dev qt6-base-dev-tools qt6-svg-dev qt6-multimedia-dev \
             libqt6sql6-sqlite sqlite3 libgl1-mesa-dev libegl1-mesa-dev curl desktop-file-utils 2>&1 | tee apt-install.log
           install_status=${PIPESTATUS[0]}
           if [ "$install_status" -ne 0 ]; then
@@ -130,12 +130,19 @@ jobs:
 
       - name: Assemble the AppDir
         run: |
-          mkdir -p AppDir/usr/bin AppDir/usr/share/applications \
-            AppDir/usr/share/icons/hicolor/scalable/apps dist
+          mkdir -p AppDir/usr/bin/assets AppDir/usr/share/applications \
+            AppDir/usr/share/icons/hicolor/scalable/apps \
+            AppDir/usr/share/icons/hicolor/512x512/apps dist
           cp build/src/PHY104OpticalAssistant AppDir/usr/bin/
           cp -R build/src/data AppDir/usr/bin/data
-          cp assets/icons/aperture.svg \
+          cp -R assets/sounds AppDir/usr/bin/assets/sounds
+          for sound in collision.wav bounce.wav launch.wav gravity_on.wav gravity_off.wav reset.wav button_click.wav page_navigate.wav item_move.wav; do
+            test -s "AppDir/usr/bin/assets/sounds/$sound"
+          done
+          cp assets/icons/phy104-optical-assistant.svg \
             AppDir/usr/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg
+          cp assets/icons/phy104-optical-assistant.png \
+            AppDir/usr/share/icons/hicolor/512x512/apps/phy104-optical-assistant.png
           cat > AppDir/usr/share/applications/phy104-optical-assistant.desktop <<'EOF'
           [Desktop Entry]
           Type=Application
@@ -171,7 +178,7 @@ jobs:
       - name: Bundle Qt and create AppImage
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-          EXTRA_QT_MODULES: svg sql
+          EXTRA_QT_MODULES: svg sql multimedia
           EXTRA_QT_PLUGINS: sqldrivers/libqsqlite.so
           EXTRA_PLATFORM_PLUGINS: libqoffscreen.so
         run: |
@@ -181,7 +188,7 @@ jobs:
             --appdir AppDir \
             --executable AppDir/usr/bin/PHY104OpticalAssistant \
             --desktop-file AppDir/usr/share/applications/phy104-optical-assistant.desktop \
-            --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg \
+            --icon-file AppDir/usr/share/icons/hicolor/512x512/apps/phy104-optical-assistant.png \
             --plugin qt \
             --output appimage
           appimage="$(find . -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
@@ -238,7 +245,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build qt6-base-dev qt6-svg-dev \
+            build-essential cmake ninja-build qt6-base-dev qt6-svg-dev qt6-multimedia-dev \
             libqt6sql6-sqlite sqlite3 libgl1-mesa-dev libegl1-mesa-dev \
             dpkg-dev file desktop-file-utils
 
@@ -324,6 +331,10 @@ jobs:
             echo "::error title=deb depends::The package does not depend on libqt6sql6-sqlite"
             exit 1
           fi
+          if [[ ", $depends," != *", libqt6multimedia6-plugins,"* ]]; then
+            echo "::error title=deb depends::The package does not depend on the Qt Multimedia plugin package"
+            exit 1
+          fi
           # dpkg-shlibdeps resolved the executable's own ELF dependencies against this Ubuntu
           # release; without it the Qt libraries would be missing from Depends entirely. Every Qt
           # module the executable links must be there: a silent --ignore-missing-info would leave
@@ -339,8 +350,21 @@ jobs:
           for path in \
             ./usr/bin/PHY104OpticalAssistant \
             ./usr/bin/data/content.sqlite3 \
+            ./usr/bin/assets/sounds/README.md \
+            ./usr/bin/assets/sounds/SOURCES.md \
+            ./usr/bin/assets/sounds/LICENSE-CC0-1.0.txt \
+            ./usr/bin/assets/sounds/collision.wav \
+            ./usr/bin/assets/sounds/bounce.wav \
+            ./usr/bin/assets/sounds/launch.wav \
+            ./usr/bin/assets/sounds/gravity_on.wav \
+            ./usr/bin/assets/sounds/gravity_off.wav \
+            ./usr/bin/assets/sounds/reset.wav \
+            ./usr/bin/assets/sounds/button_click.wav \
+            ./usr/bin/assets/sounds/page_navigate.wav \
+            ./usr/bin/assets/sounds/item_move.wav \
             ./usr/share/applications/io.github.movdy2.PhysicsOpticalAssistant.desktop \
-            ./usr/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg; do
+            ./usr/share/icons/hicolor/scalable/apps/phy104-optical-assistant.svg \
+            ./usr/share/icons/hicolor/512x512/apps/phy104-optical-assistant.png; do
             if ! grep -Fq "$path" <<< "$contents"; then
               echo "::error title=deb contents::Missing $path"
               exit 1
@@ -426,7 +450,7 @@ jobs:
           ref: ${{ inputs.source_tag || github.ref }}
 
       - name: Install Arch build and runtime dependencies
-        run: pacman -Syu --noconfirm --needed base-devel cmake ninja qt6-base qt6-svg mesa libegl git sqlite
+        run: pacman -Syu --noconfirm --needed base-devel cmake ninja qt6-base qt6-svg qt6-multimedia mesa libegl git sqlite
 
       - name: Point the PKGBUILD at the checked-out commit
         run: |
@@ -587,7 +611,7 @@ jobs:
         run: |
           python -m pip install --quiet --disable-pip-version-check "aqtinstall==3.3.*" py7zr
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir C:/Qt 2>&1 |
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --modules qtmultimedia --outputdir C:/Qt 2>&1 |
             Tee-Object -FilePath qtinstall-package.log
           if ($LASTEXITCODE -ne 0) {
             Get-Content qtinstall-package.log -Tail 25 | ForEach-Object {
@@ -683,11 +707,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           $exe = Join-Path $PWD "build\src\Release\PHY104OpticalAssistant.exe"
           $data = Join-Path $PWD "build\src\Release\data"
+          $sounds = Join-Path $PWD "build\src\Release\assets\sounds"
           Copy-Item $exe $stage
           Copy-Item $data (Join-Path $stage "data") -Recurse
-          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime --sql (Join-Path $stage "PHY104OpticalAssistant.exe")
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "assets") | Out-Null
+          Copy-Item $sounds (Join-Path $stage "assets\sounds") -Recurse
+          foreach ($soundName in @("collision.wav", "bounce.wav", "launch.wav", "gravity_on.wav", "gravity_off.wav", "reset.wav", "button_click.wav", "page_navigate.wav", "item_move.wav")) {
+            $soundFile = Join-Path (Join-Path $stage "assets\sounds") $soundName
+            if (!(Test-Path $soundFile -PathType Leaf)) { throw "Missing sound asset: $soundName" }
+          }
+          & "$env:QT_ROOT_DIR\bin\windeployqt.exe" --release --compiler-runtime --sql --multimedia (Join-Path $stage "PHY104OpticalAssistant.exe")
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path (Join-Path $stage "Qt6Widgets.dll"))) { throw "Qt runtime was not deployed" }
+          if (!(Test-Path (Join-Path $stage "Qt6Multimedia.dll"))) { throw "Qt Multimedia runtime was not deployed" }
           if (!(Test-Path (Join-Path $stage "platforms\qwindows.dll"))) { throw "Windows Qt platform plugin was not deployed" }
           $offscreen = Join-Path $env:QT_ROOT_DIR "plugins\platforms\qoffscreen.dll"
           if (!(Test-Path $offscreen)) { throw "Qt offscreen platform plugin was not found at $offscreen" }
@@ -722,7 +754,7 @@ jobs:
       - name: Install and smoke-test packaged Windows artifacts
         shell: pwsh
         run: |
-          & "package-workflow-tools/tools/smoke_windows_packages.ps1" `
+          & "package-workflow-tools/packaging/windows/smoke_windows_packages.ps1" `
             -InstallerPath "dist/PHY104OpticalAssistant-$($env:APP_VERSION)-Windows-x64-Setup.exe" `
             -PortableZipPath "dist/PHY104OpticalAssistant-$($env:APP_VERSION)-Windows-x64-portable.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -818,7 +850,6 @@ jobs:
             exit 1
           fi
           notes_file="docs/releases/${version}.md"
-          test -s "$notes_file"
           if gh release view "$tag" >/dev/null 2>&1; then
             if [[ "$REPLACE_EXISTING_RELEASE_ASSETS" != "true" ]]; then
               echo "::notice title=Existing release protected::Skipping $tag; replacement requires an explicit manual dispatch."
@@ -834,6 +865,8 @@ jobs:
               echo "::error title=Missing release::Replacement was requested, but release $tag does not exist."
               exit 1
             fi
+            # New releases need notes; an existing release asset-only refresh preserves its current body.
+            test -s "$notes_file"
             gh release create "$tag" release-assets/* --title "$tag" --verify-tag --notes-file "$notes_file"
           fi
 

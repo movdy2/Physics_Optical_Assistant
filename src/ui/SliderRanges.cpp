@@ -21,6 +21,7 @@ constexpr SliderSpec sigmaAngle{0.0, 5.0, 0.01, 2};             // degrees
 constexpr SliderSpec focalLength{-200.0, 200.0, 0.1, 1};        // a concave lens has f < 0
 constexpr SliderSpec imageDistance{-100.0, 100.0, 0.1, 1};      // virtual images are negative
 constexpr SliderSpec positiveLength{0.0, 100.0, 0.1, 1};        // a thickness is never negative
+constexpr SliderSpec positiveLensDistance{0.1, 200.0, 0.1, 1};   // object distance and clear aperture must be > 0
 constexpr SliderSpec objectHeight{-10.0, 10.0, 0.1, 1};         // upright or inverted
 constexpr SliderSpec sigmaLength{0.0, 0.2, 0.001, 3};           // cm
 constexpr SliderSpec radiusOfCurvature{0.01, 10.0, 0.001, 3};   // m
@@ -33,7 +34,6 @@ constexpr SliderSpec screenDistance{0.05, 10.0, 0.01, 2};       // m
 constexpr SliderSpec sigmaSlitGap{0.0, 0.5, 0.001, 3};          // mm, one fringe spacing
 constexpr SliderSpec sigmaDistance{0.0, 0.5, 0.001, 3};         // m, the screen distance
 constexpr SliderSpec order{-20.0, 20.0, 1.0, 0};                // signed, integer
-constexpr SliderSpec positiveOrder{0.0, 50.0, 1.0, 0};          // Newton's rings count upwards
 constexpr SliderSpec slitWidth{0.0, 0.5, 0.001, 3};             // mm
 constexpr SliderSpec gratingDensity{100.0, 6000.0, 10.0, 0};    // lines per cm
 constexpr SliderSpec sigmaGratingDensitySpec{0.0, 100.0, 1.0, 0}; // lines per cm, a resolution measurement
@@ -42,6 +42,7 @@ constexpr SliderSpec ratio{0.0, 1.0, 0.01, 2};                  // 0..1
 constexpr SliderSpec filmThickness{0.0, 2000.0, 1.0, 0};        // nm
 constexpr SliderSpec intensity{0.1, 1000.0, 0.1, 1};            // W/m²
 constexpr SliderSpec mirrorTravel{0.0, 2000.0, 1.0, 0};         // µm
+constexpr SliderSpec coherenceLength{0.0, 300.0, 0.1, 1};      // µm; 0 = infinite, white-light preset = 1.5 µm
 constexpr SliderSpec tilt{0.0, 50.0, 0.01, 2};                  // mrad
 constexpr SliderSpec viewingAngle{0.0, 89.0, 0.1, 1};           // degrees from the axis
 
@@ -107,6 +108,7 @@ constexpr Entry kTable[] = {
     {FI::sigmaFilmIncidence, sigmaAngle},
 
     // Newton's rings
+    {FI::newtonCentralGap, filmThickness},
     {FI::sigmaNewtonLambda, sigmaWavelength},
     {FI::sigmaNewtonRadius, sigmaLength},
     {FI::sigmaNewtonIndex, sigmaIndex},
@@ -114,16 +116,19 @@ constexpr Entry kTable[] = {
     // polarization
     {FI::incidentIntensity, intensity},
     {FI::relativeAngle, angleTo90},
+    {FI::polarMiddleAngle, angleTo90},
 
     // thick-lens page: it predates FieldIds and binds under plain names, so it needs its own
     // spellings for the same quantities. Renaming them would move its saved state.
+    // "nMedium" already resolves above (FI::surroundingIndex, the same spec), but plain "n" has
+    // no entry of its own in this table, so it keeps its literal spelling here. "t" must stay the
+    // thin-film entry (nm): a second insert here used to win and silently give the thin-film
+    // thickness a 0-100 cm slider. The page sets its own cm slider for t before bind() instead.
     {"n", refractiveIndex},
-    {"nMedium", refractiveIndex},
-    {"r1", focalLength},        // cm, and the sign matters: the two surfaces curve opposite ways
-    {"r2", focalLength},
-    {"t", positiveLength},      // thickness
-    {"D", positiveLength},      // diameter
-    {"do", positiveLength},     // object distance, measured forward from the first surface
+    // r1/r2 stay numeric-only: the type selector represents a plane with the large-radius sentinel,
+    // which a finite slider range would clamp and desynchronize from its numeric field.
+    {"D", positiveLensDistance}, // clear aperture, strictly positive
+    {"do", positiveLensDistance}, // object distance, measured forward from the first surface
     {FI::sigmaThickLensIndex, sigmaIndex},
     {FI::sigmaThickLensMedium, sigmaIndex},
     {FI::sigmaThickLensR1, sigmaLength},
@@ -131,12 +136,10 @@ constexpr Entry kTable[] = {
     {FI::sigmaThickLensThickness, sigmaLength},
 
     // Michelson
-    {FI::michelsonFringeCount, positiveOrder},      // central fringes counted while the mirror moves
-    // mirrorDisplacement and refractiveIndex on the Michelson page keep the page's own sliders:
-    // their range switches with the mode and they are wired to the canvas, so a field slider
-    // underneath would be a second control for the same value.
+    // Michelson mirror position, wavelength and fringe count are paired with page-owned slider/counter
+    // controls, so no generic UnitField slider is attached to those fields.
     {FI::michelsonViewAngle, viewingAngle},
-    {FI::michelsonCoherenceLength, mirrorTravel},
+    {FI::michelsonCoherenceLength, coherenceLength},
     {FI::sigmaMichelsonLambda, sigmaWavelength},
     {FI::sigmaMichelsonDisplacement, sigmaLength},
     {FI::sigmaMichelsonIndex, sigmaIndex},

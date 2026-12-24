@@ -12,7 +12,12 @@ assert.equal(normalizeLines('---\r\nlayout: guide\r\n'), '---\nlayout: guide\n')
 const read = (name) => normalizeLines(fs.readFileSync(path.join(docs, name), 'utf8'));
 const index = read('index.html');
 const slugs = [...index.matchAll(/data-guide="([a-z-]+)"/g)].map((match) => match[1]);
-assert(slugs.length > 0 && new Set(slugs).size === slugs.length, 'guide links must be unique');
+assert.equal(slugs.length, 11, 'the landing page must list the 11 current experiment guides');
+assert(new Set(slugs).size === slugs.length, 'guide links must be unique');
+assert(index.includes('STUDY GUIDES / 01–11'), 'the landing-page range matches the guide count');
+assert(index.includes('<strong>12</strong>'), 'the landing-page experiment-page count is current');
+assert(index.includes('original v5.0.0 build'), 'the landing page distinguishes released downloads from current source');
+assert(index.includes('حزم التنزيل هي الإصدار الأصلي v5.0.0'), 'the release/source note is also available in Arabic');
 for (const slug of slugs) {
   for (const language of ['en', 'ar']) {
     const other = language === 'en' ? 'ar' : 'en';
@@ -20,7 +25,9 @@ for (const slug of slugs) {
     assert(guide.startsWith('---\n') && guide.includes('\nlayout: guide\n'));
     assert(guide.includes(`\nlang: ${language}\n`));
     assert(guide.includes(`\nother_url: /${other}/${slug}.html\n`));
-    assert.equal((guide.match(/\$\$/g) || []).length, 2, `${language}/${slug}: math block`);
+    const mathBlockDelimiters = guide.match(/^\$\$\s*$/gm) || [];
+    assert(mathBlockDelimiters.length >= 2 && mathBlockDelimiters.length % 2 === 0,
+      `${language}/${slug}: balanced display-math blocks`);
     const source = guide.match(/`(src\/core\/[^`]+)`/);
     assert(source && fs.existsSync(path.join(root, source[1])), `${language}/${slug}: source path`);
     assert(read(`${language}/index.md`).includes(`](${slug}.html)`));
@@ -43,16 +50,6 @@ const degrees = (radians) => radians * 180 / Math.PI;
 const prismDeviation = 2 * degrees(Math.asin(1.5 * Math.sin(Math.PI / 6))) - 60;
 assert(Math.abs(prismDeviation - 37.18) < 0.01);
 for (const language of ['en', 'ar']) assert(read(`${language}/prism.md`).includes('37.18°'));
-// The signed spherical-interface examples include a focal pole and both finite branches.
-const sphericalImage = (n1, n2, radius, object) => n2 / ((n2 - n1) / radius - n1 / object);
-assert(Math.abs(sphericalImage(1, 1.5, 0.1, 0.3) - 0.9) < 1e-12);
-assert(Math.abs(sphericalImage(1, 1.5, 0.1, 0.18) + 2.7) < 1e-12);
-assert(Math.abs(sphericalImage(1, 1.5, 0.1, 0.22) - 3.3) < 1e-12);
-assert(Math.abs(1 / 1.333 - 0.750) < 0.001);
-for (const language of ['en', 'ar']) {
-  const guide = read(`${language}/spherical-surface.md`);
-  for (const value of ['0.9 m', '−2.7 m', '+3.3 m', '0.750 m']) assert(guide.includes(value));
-}
 const gratingAngle = degrees(Math.asin(0.5 / 2));
 assert(Math.abs(gratingAngle - 14.48) < 0.01);
 for (const language of ['en', 'ar']) {

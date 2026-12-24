@@ -72,10 +72,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(PHY104_BUILD_GUI   "Build the Qt6 desktop application" ON)
 option(PHY104_BUILD_TESTS "Build unit tests"                  ON)
+if(WIN32 AND PHY104_BUILD_GUI)
+    enable_language(RC)
+endif()
 
-# Lua runs the tools in tools/ (diagram generation, screenshot comparison, warning annotation and
-# the citation guard); the application itself does not embed or depend on a Lua runtime. The
-# executable was located above, because CMake also uses it to read the release metadata.
+# Lua runs the tools in tools/ (architecture metrics, diagram generation, screenshot comparison,
+# warning annotation and documentation checks); the application itself does not embed or depend on
+# a Lua runtime. The executable was located above, because CMake also uses it to read release metadata.
 if(PHY104_LUA_EXECUTABLE)
     add_custom_target(generate_diagrams
         COMMAND "${PHY104_LUA_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/make_diagrams.lua"

@@ -6,12 +6,17 @@
 #include <map>
 #include <vector>
 
+class QBoxLayout;
 class QComboBox;
+class QFrame;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QResizeEvent;
+class QShowEvent;
+class QSplitter;
 class QStackedWidget;
 class QTableWidget;
 class QTimer;
@@ -47,13 +52,27 @@ public:
 public slots:
     void selectTopic(int row);
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+
 private:
+    void updateResponsiveLayout();
+
     std::vector<StudyTopic> m_topics;
     std::vector<StudyNote> m_studyMaterials;
     ModeTabs* m_sections = nullptr;
     QStackedWidget* m_sectionStack = nullptr;
+    QBoxLayout* m_chaptersLayout = nullptr;
+    QWidget* m_chapterListColumn = nullptr;
+    QWidget* m_constantsColumn = nullptr;
+    QWidget* m_summaryColumn = nullptr;
     ModeTabs* m_noteViews = nullptr;
     QStackedWidget* m_noteStack = nullptr;
+    QSplitter* m_noteEditors = nullptr;
+    QBoxLayout* m_catalogColumnsLayout = nullptr;
+    QBoxLayout* m_catalogFilterLayout = nullptr;
+    QFrame* m_studyMaterialsPanel = nullptr;
     QLineEdit* m_studyMaterialSearch = nullptr;
     QComboBox* m_studyMaterialChapterFilter = nullptr;
     QListWidget* m_studyMaterialList = nullptr;
@@ -67,6 +86,7 @@ private:
     QLabel* m_summary = nullptr;
     QVBoxLayout* m_rules = nullptr;          // filled again for every chapter
     QTableWidget* m_constants = nullptr;
+    QLabel* m_constantsMeta = nullptr;
     QComboBox* m_noteChapter = nullptr;
     QPlainTextEdit* m_notesEditor = nullptr;
     QPlainTextEdit* m_noteSummaryEditor = nullptr;

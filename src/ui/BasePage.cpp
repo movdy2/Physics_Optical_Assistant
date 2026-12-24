@@ -42,6 +42,13 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
     m_exportButton = showHeader ? form.exportMenu : nullptr;
     if (!showHeader) delete form.exportMenu;
 
+    // Every page, including workspaces without a title row, uses the same outer rhythm.
+    m_root->setContentsMargins(
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Section),
+        ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Comfortable));
+    m_root->setSpacing(ThemeManager::space(UiSpace::Standard));
+    m_content->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+
     form.pageTitle->setObjectName("pageTitle");
     form.pageSubtitle->setObjectName("pageSubtitle");
     form.pageTitle->setText(title);
@@ -52,10 +59,6 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
     form.pageSubtitle->setMinimumWidth(0);
     form.pageSubtitle->setVisible(!subtitle.isEmpty());
     form.pageHeader->setVisible(showHeader);
-    if (!showHeader) {
-        m_root->setContentsMargins(0, 0, 0, 0);
-        m_root->setSpacing(0);
-    }
 
     m_saveButton->setCursor(Qt::PointingHandCursor);
     m_saveButton->setFixedHeight(ThemeManager::scaled(36));
@@ -82,13 +85,6 @@ BasePage::BasePage(const QString& title, const QString& subtitle, AppContext* co
     });
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { updateResponsiveColumns(); });
 
-}
-
-void BasePage::setCompactLayout() {
-    if (!m_root) return;
-    m_root->setContentsMargins(12, 10, 12, 8);
-    m_root->setSpacing(8);
-    m_content->setSpacing(8);
 }
 
 void BasePage::useSaveExportHeader() {
@@ -120,6 +116,9 @@ BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool 
 
     setColumnWidth(m_firstColumn, firstWidth);
     setColumnWidth(m_lastColumn, lastWidth);
+    m_columnsLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    for (QVBoxLayout* column : {m_firstColumnLayout, m_centerColumnLayout, m_lastColumnLayout})
+        column->setSpacing(ThemeManager::space(UiSpace::Standard));
     m_columnsLayout->setStretch(0, firstWidth > 0 ? 0 : 1);
     m_columnsLayout->setStretch(1, 1);
     m_columnsLayout->setStretch(2, lastWidth > 0 ? 0 : 1);
@@ -139,6 +138,7 @@ BasePage::Columns BasePage::addThreeColumns(int leftWidth, int rightWidth, bool 
         m_responsiveEnabled = true;
         m_firstColumnWidth = firstWidth;
         m_lastColumnWidth = lastWidth;
+        // Desktop and compact layouts preserve the same semantic reading order on every page.
         m_controlsColumn = c.left->parentWidget();
         m_diagramColumn = c.center->parentWidget();
         m_resultsColumn = c.right->parentWidget();
@@ -178,6 +178,9 @@ void BasePage::setResponsiveColumns(bool compact) {
     m_responsiveActive = compact; // Set first to make geometry-triggered re-entry idempotent.
 
     if (compact) {
+        // The Diagram tab has the full page width. Put its diagram and plot side by side so their
+        // minimum heights do not push the lower canvas out of the compact viewport.
+        m_centerColumnLayout->setDirection(QBoxLayout::LeftToRight);
         for (QWidget* column : {m_firstColumn, m_centerColumn, m_lastColumn}) {
             m_columnsLayout->removeWidget(column);
             column->setMinimumWidth(0);
@@ -199,10 +202,15 @@ void BasePage::setResponsiveColumns(bool compact) {
         m_columnsHost->hide();
         m_responsiveTabs->show();
     } else {
+        m_centerColumnLayout->setDirection(QBoxLayout::TopToBottom);
         while (m_responsiveTabs->count() > 0) {
             QWidget* column = m_responsiveTabs->widget(0);
             m_responsiveTabs->removeTab(0);
             column->setParent(m_columnsHost);
+            // QTabWidget hides a page when it is removed, and reparenting does not undo that.
+            // Re-show each column before restoring the desktop layout or its controls and results
+            // remain invisible until the page is rebuilt.
+            column->show();
         }
         if (m_firstColumnWidth > 0) m_firstColumn->setFixedWidth(m_firstColumnWidth);
         else { m_firstColumn->setMinimumWidth(0); m_firstColumn->setMaximumWidth(QWIDGETSIZE_MAX); }

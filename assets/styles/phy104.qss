@@ -1,7 +1,7 @@
 /* ============================================================
-   PHY104 Optical Assistant — Compact Responsive QSS
-   Optimized for 1280×800 and 1920×1080. Zero text clipping.
-   Tokens replaced at runtime by ThemeManager.
+   PHY104 Optical Assistant — Shared Visual System
+   Clear hierarchy, calm surfaces, and precise controls across every palette.
+   Theme tokens are resolved at runtime by ThemeManager.
    ============================================================ */
 
 /* ---------- Application Root ---------- */
@@ -9,34 +9,74 @@ QMainWindow {
     background: @bg@;
 }
 
+/* Modal workspaces and their action rows use the same page surface and control vocabulary. */
+QDialog, QMessageBox {
+    background: @pageBg@;
+    color: @text@;
+}
+
+QDialogButtonBox {
+    background: transparent;
+}
+
 QWidget#pageArea {
     background: @pageBg@;
+}
+
+/* Data-rendered widgets can request a named shared surface without setting a local palette. */
+QWidget[themeSurfaceRole="surface"] {
+    background: @surface@;
 }
 
 QWidget {
     color: @text@;
     font-family: 'Inter', 'Noto Sans Arabic', 'DejaVu Sans', 'Segoe UI', 'Arial';
-    font-size: 12px;
+    font-size: 13px;
     selection-background-color: @accentPrimary@;
-    selection-color: @bg@;
+    selection-color: @primaryOnAccent@;
 }
 
 QToolTip {
-    background: @surface@;
+    background: @card@;
     color: @text@;
-    border: 1px solid @border@;
-    border-radius: 6px;
-    padding: 5px 9px;
+    border: 1px solid @borderCard@;
+    border-radius: 8px;
+    padding: 6px 10px;
     font-size: 11px;
 }
 
 /* ---------- Sidebar ---------- */
 QFrame#sidebar {
     background: @sidebar@;
-    border-right: 1px solid @border@;
+    border: none;
 }
 
-QWidget#sidebarBrand,
+/* The separator follows the sidebar's physical trailing edge in both LTR and RTL layouts. */
+QFrame#sidebar[separatorEdge="right"] { border-right: 1px solid @border@; }
+QFrame#sidebar[separatorEdge="left"] { border-left: 1px solid @border@; }
+
+QToolButton#sidebarToggle {
+    background: transparent;
+    color: @mutedText@;
+    border: none;
+    border-radius: 9px;
+    padding: 0;
+    font-family: 'Inter', 'Noto Sans Arabic', 'DejaVu Sans', 'Segoe UI', 'Arial';
+    font-size: 20px;
+    font-weight: 500;
+}
+
+QToolButton#sidebarToggle:hover, QToolButton#sidebarToggle:focus {
+    background: @surfaceHover@;
+    border: none;
+    color: @primaryText@;
+}
+
+QWidget#sidebarBrand {
+    background: @titleBar@;
+    border-bottom: 1px solid @border@;
+}
+
 QWidget#navigationContents,
 QWidget#navigationItems,
 QWidget#navigationViewport,
@@ -48,58 +88,75 @@ QFrame#sidebar QLabel {
     background: transparent;
 }
 
+QFrame#sidebar QLabel#brandIconLabel {
+    background: @accentPrimaryTint@;
+    border: none;
+    border-radius: 10px;
+    padding: 6px;
+}
+
 QLabel#brandName {
-    color: @amberText@;
-    font-family: 'JetBrains Mono';
-    font-size: 20px;
+    color: @text@;
+    font-family: 'Inter';
+    font-size: 19px;
     font-weight: 700;
 }
 
 QLabel#brandProduct {
     color: @text@;
-    font-size: 12px;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 600;
 }
 
 QLabel#brandMeta, QLabel#sidebarMeta {
-    color: @dimText@;
+    color: @mutedText@;
     font-family: 'JetBrains Mono';
-    font-size: 8px;
+    font-size: 10px;
 }
 
 QLabel#sidebarCount {
-    color: @amberTextHover@;
+    color: @primaryText@;
+    background: @accentPrimaryTint@;
+    border: 1px solid @borderCard@;
+    border-radius: 999px;
+    min-width: 32px;
+    padding: 3px 8px;
     font-family: 'JetBrains Mono';
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
 }
 
 QWidget#sidebarFooter {
-    background: @sidebar@;
+    background: @titleBar@;
+    border: none;
     border-top: 1px solid @border@;
 }
 
 QToolButton#settingsButton {
     background: transparent;
-    color: @text@;
-    border: 1px solid transparent;
-    border-radius: 6px;
+    color: @mutedText@;
+    border: none;
+    border-radius: 9px;
     text-align: left;
     font-weight: 600;
-    padding: 6px 10px;
-    min-height: 34px;
+    padding: 7px 11px;
+    min-height: 36px;
 }
 
 QToolButton#settingsButton:hover, QToolButton#settingsButton:focus {
     background: @surfaceHover@;
-    border-color: @border@;
-    color: @amberText@;
+    border: none;
+    color: @text@;
 }
 
-QLabel#engineReady {
-    color: @limeText@;
-    font-family: 'JetBrains Mono';
-    font-size: 8px;
+QToolButton#settingsButton:pressed {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+}
+
+QToolButton#settingsButton:disabled {
+    color: @dimText@;
+    background: transparent;
 }
 
 QLabel#logStatus {
@@ -111,63 +168,326 @@ QLabel#logStatus[valid="false"] {
 
 QPushButton#navItem {
     text-align: left;
-    padding: 6px 12px;
-    border: none;
-    border-radius: 8px;
+    padding: 8px 12px;
+    border: 1px solid transparent;
+    border-radius: 12px;
     background: transparent;
     color: @mutedText@;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
-    min-height: 34px;
+    min-height: 40px;
 }
 
 QPushButton#navItem:hover {
     background: @surfaceHover@;
     color: @text@;
+    border-color: @borderCard@;
 }
 
 QPushButton#navItem:checked {
     background: @accentPrimaryTint@;
-    color: @accentPrimaryHover@;
-    font-weight: 600;
+    color: @primaryText@;
+    border: 1px solid @primaryText@;
+    font-weight: 700;
+}
+
+QPushButton#navItem:checked:hover {
+    background: @surfaceHover@;
+    border-color: @accentPrimaryHover@;
+}
+
+QPushButton#navItem:pressed {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+    border-color: @accentPrimaryPressed@;
+}
+
+QPushButton#navItem:disabled {
+    color: @dimText@;
+}
+
+QPushButton#navItem[collapsed="true"] {
+    padding: 0;
+    min-height: 44px;
+    border-radius: 12px;
+    text-align: center;
+}
+
+QPushButton#navItem[collapsed="true"]:checked {
+    background: @accentPrimaryTint@;
+    border: 1px solid @primaryText@;
+}
+
+QToolButton#settingsButton[collapsed="true"] {
+    padding: 0;
+    min-width: 42px;
+    min-height: 38px;
+    text-align: center;
 }
 
 QLabel#navSection {
     font-family: 'JetBrains Mono';
-    font-size: 9px;
-    color: @dimText@;
+    font-size: 10px;
+    color: @mutedText@;
     padding: 8px 12px 2px 12px;
 }
 
 /* ---------- Page Header ---------- */
 QLabel#pageTitle {
     font-family: 'Inter';
-    font-size: 22px;
+    font-size: 28px;
     font-weight: 600;
     color: @text@;
     padding-bottom: 4px;
 }
 
 QLabel#pageSubtitle {
-    font-size: 12px;
+    font-size: 13px;
     color: @mutedText@;
     padding-bottom: 4px;
 }
 
 QLabel#sectionTitle {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
-    color: @amberText@;
+    color: @primaryText@;
     text-transform: uppercase;
     letter-spacing: 0.4px;
     padding-top: 10px;
     padding-bottom: 6px;
 }
+QLabel#equationRenderedLabel,
+QLabel#equationSubstitutionLabel,
+QLabel#equationComputedResultLabel {
+    font-size: 12px;
+    font-weight: 700;
+    color: @mutedText@;
+    text-transform: uppercase;
+    letter-spacing: 0.35px;
+    padding-top: 4px;
+}
+QLabel#equationResultUnits {
+    font-size: 12px;
+    color: @mutedText@;
+    padding-top: 2px;
+}
+
+/* Study Hub chapter and material lists share a quiet, readable resting row and a distinct active row. */
+QListWidget#studyTopics,
+QListWidget#studyMaterialList {
+    background: @surface@;
+    color: @text@;
+    border: none;
+    outline: none;
+    padding: 4px;
+}
+
+QListWidget#studyTopics::item,
+QListWidget#studyMaterialList::item {
+    color: @text@;
+    padding: 9px 10px;
+    margin: 2px 1px;
+    border-bottom: 1px solid @border@;
+    border-radius: 5px;
+    min-height: 42px;
+}
+
+QListWidget#studyTopics::item:hover,
+QListWidget#studyMaterialList::item:hover {
+    background: @surfaceHover@;
+}
+
+QListWidget#studyTopics::item:selected,
+QListWidget#studyMaterialList::item:selected {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+    border-left: 3px solid @primaryText@;
+    font-weight: 700;
+}
+
+QTableWidget#chapterConstants {
+    background: @surface@;
+    alternate-background-color: @card@;
+    color: @text@;
+    gridline-color: @border@;
+    border: none;
+    selection-background-color: @accentPrimaryTint@;
+    selection-color: @primaryText@;
+}
+
+QTableWidget#chapterConstants::item {
+    padding: 7px 8px;
+    border-bottom: 1px solid @border@;
+}
+
+QTableWidget#chapterConstants QHeaderView::section {
+    background: @surfaceHover@;
+    color: @mutedText@;
+    border: none;
+    border-bottom: 1px solid @border@;
+    padding: 7px 8px;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+QLabel#studyChapterEyebrow {
+    color: @amberText@;
+    font-family: 'JetBrains Mono';
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+QLabel#studyTitle, QLabel#studyMaterialTitle {
+    color: @text@;
+    font-family: 'Inter';
+    font-size: 19px;
+    font-weight: 700;
+    padding-top: 2px;
+    padding-bottom: 4px;
+}
+
+QLabel#studyBody {
+    color: @text@;
+    font-size: 12px;
+    padding-top: 2px;
+    padding-bottom: 4px;
+}
+
+QLabel#studyMaterialMeta {
+    color: @mutedText@;
+    font-family: 'JetBrains Mono';
+    font-size: 11px;
+    padding: 4px 0;
+}
+
+QLabel#studyMaterialSectionHeading[studyMaterialSection="keyPoints"] {
+    color: @amberText@;
+    border-bottom: 1px solid @border@;
+    padding-top: 8px;
+    padding-bottom: 7px;
+}
+
+QLabel#studyMaterialSectionHeading[studyMaterialSection="equations"] {
+    color: @limeText@;
+    border-bottom: 1px solid @border@;
+    padding-top: 8px;
+    padding-bottom: 7px;
+}
+
+QLabel#studyMaterialPoint {
+    color: @text@;
+    padding: 4px 7px;
+}
+
+QFrame#studyMaterialEquationDivider {
+    color: @border@;
+    max-height: 1px;
+}
+
+QScrollArea#studyHubChaptersScroll,
+QScrollArea#studyHubMaterialsScroll,
+QScrollArea#studyHubPersonalNotesScroll,
+QScrollArea#studyHubOpticalSetupsScroll {
+    background: transparent;
+    border: none;
+}
+
+QLabel#diagramGalleryPrompt {
+    color: @mutedText@;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 0;
+}
+
+QListWidget#diagramList {
+    background: @surface@;
+    color: @text@;
+    border: none;
+    outline: none;
+    padding: 4px;
+}
+
+QListWidget#diagramList::item {
+    padding: 10px 9px;
+    margin: 2px 1px;
+    border-bottom: 1px solid @border@;
+    border-radius: 5px;
+    min-height: 36px;
+}
+
+QListWidget#diagramList::item:hover { background: @surfaceHover@; }
+QListWidget#diagramList::item:selected {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+    border-left: 3px solid @primaryText@;
+    font-weight: 700;
+}
+
+QFrame#diagramExplanation {
+    background: @surface@;
+    border: 1px solid @borderCard@;
+    border-radius: 8px;
+}
+
+QLabel#sectionTitle[diagramTitle="true"] {
+    color: @text@;
+    font-family: 'Inter';
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: normal;
+    text-transform: none;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+QLabel#diagramCaption {
+    color: @mutedText@;
+    font-size: 11px;
+}
+
+QWidget#diagramEquations { background: transparent; }
+QScrollArea#diagramEquationScroll { background: transparent; border: none; }
+QPushButton#exportDiagramButton {
+    background: @accentPrimary@;
+    color: @primaryOnAccent@;
+    border: none;
+    font-weight: 700;
+}
+QPushButton#exportDiagramButton:hover {
+    background: @accentPrimaryHover@;
+    color: @primaryOnAccentHover@;
+}
+QPushButton#exportDiagramButton:pressed {
+    background: @accentPrimaryPressed@;
+    color: @primaryOnAccentPressed@;
+}
+
+QWidget#studyHubTabs QPushButton#modeTab,
+QWidget#studyHubNoteTabs QPushButton#modeTab {
+    min-width: 0;
+    min-height: 38px;
+    text-align: center;
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 12px;
+}
+
+QWidget#studyHubTabs QPushButton#modeTab:checked,
+QWidget#studyHubNoteTabs QPushButton#modeTab:checked {
+    border: 1px solid @primaryText@;
+    font-weight: 700;
+}
 
 QLabel#muted { color: @mutedText@; }
 QLabel#caption {
     font-family: 'JetBrains Mono';
-    font-size: 9px;
+    font-size: 10px;
+    color: @dimText@;
+}
+QLabel#equationSourcePosition {
+    font-family: 'JetBrains Mono';
+    font-size: 12px;
     color: @dimText@;
 }
 QLabel#colourSwatch {
@@ -177,10 +497,18 @@ QLabel#colourSwatch {
 }
 
 /* ---------- Panels / Cards (compact) ---------- */
+QFrame#panelHeader {
+    background: @titleBar@;
+    border: none;
+    border-bottom: 1px solid @borderCard@;
+    border-top-left-radius: 13px;
+    border-top-right-radius: 13px;
+}
+
 QFrame#panel {
     background: @surface@;
     border: 1px solid @borderCard@;
-    border-radius: 8px;
+    border-radius: 14px;
     padding: 0;
 }
 
@@ -189,30 +517,44 @@ QFrame#panel[hover="true"] {
     background: @surfaceHover@;
 }
 
+QFrame#panel[experimentControlsPanel="true"] {
+    background: @card@;
+    border: 1px solid @borderCard@;
+}
+
+QFrame#panel[experimentResultsPanel="true"] {
+    background: @card@;
+    border: 1px solid @borderCard@;
+}
+
+QFrame#panel[experimentResultsPanel="true"] QLabel#panelTitle {
+    color: @primaryText@;
+}
+
+QFrame#panel[experimentResultsPanel="true"] QLabel#panelMeta {
+    color: @amberTextHover@;
+}
+
 QLabel#panelTitle {
     font-family: 'Inter';
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 600;
     color: @text@;
 }
 
-QLabel#panelMeta {
+QLabel#panelMeta, QLabel#constantsMeta {
     font-family: 'JetBrains Mono';
-    font-size: 9px;
-    color: @dimText@;
+    font-size: 10px;
+    color: @mutedText@;
 }
 
 QLabel#statusText {
     color: @mutedText@;
-    padding: 0 4px;
+    padding: 0 8px;
 }
 QLabel#statusText[error="true"] {
     color: @badDotText@;
     font-weight: 600;
-}
-QLabel#statusSeparator {
-    color: @dimText@;
-    padding: 0 2px;
 }
 QLabel#uiScaleLabel {
     color: @mutedText@;
@@ -230,17 +572,39 @@ QToolButton#panelHeaderAction {
 }
 
 QToolButton#panelHeaderAction:hover {
-    color: @amberTextHover@;
-    border-color: @borderCard@;
+    color: @primaryText@;
+    border-color: transparent;
     background: @surfaceHover@;
 }
 
 /* ---------- Field Labels & Inputs (compact) ---------- */
 QLabel#fieldLabel {
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 600;
     color: @mutedText@;
     padding-bottom: 4px;
+}
+
+/* Controls use quiet labels; the active palette accent is reserved for actions and selection. */
+QFrame#panel[experimentControlsPanel="true"] QLabel#panelTitle {
+    color: @primaryText@;
+}
+
+QFrame#panel[experimentControlsPanel="true"] QLabel#fieldLabel {
+    color: @mutedText@;
+}
+
+QLabel#diagramOptionsTitle {
+    color: @primaryText@;
+    font-size: 11px;
+    font-weight: 700;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+
+QWidget[experimentDiagramOptions="true"] {
+    background: transparent;
+    border: none;
 }
 
 QLabel#hint {
@@ -248,21 +612,78 @@ QLabel#hint {
     color: @dimText@;
 }
 
+QLabel#doubleSlitPhysicsGuide {
+    color: @text@;
+    background: @card@;
+    border: 1px solid @borderCard@;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 10px;
+}
+
+QWidget#doubleSlitParticleRunControls {
+    background: @surface@;
+    border: 1px solid @border@;
+    border-radius: 8px;
+}
+
+QLabel#doubleSlitParticleRateValue {
+    color: @primaryText@;
+    font-family: 'JetBrains Mono';
+    font-weight: 700;
+}
+
+QLabel#doubleSlitParticleRateMinimum, QLabel#doubleSlitParticleRateMaximum {
+    color: @mutedText@;
+    font-size: 10px;
+}
+
+QLabel#doubleSlitDetectionCount {
+    color: @okDotText@;
+    font-weight: 700;
+}
+
+QLabel#equationParseDiagnostic {
+    color: @mutedText@;
+    font-size: 10px;
+}
+
+QLabel#equationParseDiagnostic[hasDiagnosticError="true"] {
+    color: @error@;
+}
+
 QLineEdit {
     background: @surface@;
     color: @text@;
     border: 1px solid @border@;
-    border-radius: 6px;
-    padding: 6px 10px;
+    border-radius: 9px;
+    padding: 7px 11px;
     font-family: 'JetBrains Mono';
-    font-size: 12px;
-    min-height: 32px;
+    font-size: 13px;
+    min-height: 34px;
 }
 
 QLineEdit:focus {
     border: 2px solid @accentPrimary@;
     background: @surfaceHover@;
-    padding: 5px 9px;
+    padding: 6px 10px;
+}
+
+QSpinBox, QDoubleSpinBox {
+    background: @surface@;
+    color: @text@;
+    border: 1px solid @border@;
+    border-radius: 9px;
+    padding: 7px 11px;
+    min-height: 34px;
+    selection-background-color: @accentPrimary@;
+    selection-color: @primaryOnAccent@;
+}
+
+QSpinBox:focus, QDoubleSpinBox:focus {
+    border: 2px solid @accentPrimary@;
+    background: @surfaceHover@;
+    padding: 6px 10px;
 }
 
 QLineEdit[error="true"] {
@@ -278,12 +699,12 @@ QLineEdit[error="true"]:focus {
 QFrame#inputShell {
     background: @surface@;
     border: 1px solid @border@;
-    border-radius: 6px;
+    border-radius: 9px;
 }
 
 QFrame#inputShell[focused="true"] {
     background: @surfaceHover@;
-    border: 2px solid @accentPrimary@;
+    border: 1px solid @accentPrimaryHover@;
 }
 
 QFrame#inputShell[error="true"] {
@@ -302,8 +723,8 @@ QLineEdit#numberEdit {
     border-radius: 0;
     padding: 6px 0;
     font-family: 'JetBrains Mono';
-    font-size: 12px;
-    min-height: 24px;
+    font-size: 13px;
+    min-height: 26px;
 }
 
 QLineEdit#numberEdit:focus {
@@ -333,31 +754,46 @@ QComboBox {
     background: @surface@;
     color: @text@;
     border: 1px solid @border@;
-    border-radius: 6px;
-    padding: 6px 10px;
-    min-height: 32px;
-    min-width: 130px;
-    font-family: 'JetBrains Mono';
-    font-size: 12px;
+    border-radius: 9px;
+    padding: 7px 30px 7px 12px;
+    min-height: 34px;
+    min-width: 0;
+    font-size: 13px;
     selection-background-color: @accentPrimary@;
-    selection-color: @bg@;
+    selection-color: @primaryOnAccent@;
 }
 
 QComboBox:focus {
-    border: 2px solid @accentPrimary@;
+    border: 2px solid @accentPrimaryHover@;
     background: @surfaceHover@;
-    padding: 5px 9px;
+    padding: 6px 29px 6px 11px;
+}
+
+/* Solver unit selectors have one shared width; reclaim horizontal padding so compound SI units fit. */
+QComboBox#solverUnitSelector, QComboBox#solverUnitSelector:focus {
+    padding: 6px 24px 6px 8px;
+}
+QComboBox#solverUnitSelector::drop-down {
+    width: 20px;
 }
 
 QComboBox::drop-down {
     border: none;
-    width: 24px;
+    width: 26px;
 }
 
+/* A small filled triangle matches the shared foldout caret, instead of a platform-specific glyph. */
 QComboBox::down-arrow {
-    image: url(:/icons/chevron-down.svg);
-    width: 14px;
-    height: 14px;
+    image: none;
+    width: 0;
+    height: 0;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid @mutedText@;
+}
+
+QComboBox::down-arrow:hover {
+    border-top-color: @text@;
 }
 
 QComboBox QAbstractItemView {
@@ -365,7 +801,7 @@ QComboBox QAbstractItemView {
     color: @text@;
     border: 1px solid @border@;
     selection-background-color: @accentPrimary@;
-    selection-color: @bg@;
+    selection-color: @primaryOnAccent@;
     outline: 0;
     padding: 5px;
     min-width: 130px;
@@ -379,7 +815,7 @@ QComboBox QAbstractItemView::item {
 
 QComboBox QAbstractItemView::item:selected {
     background: @accentPrimary@;
-    color: @bg@;
+    color: @primaryOnAccent@;
 }
 
 /* ---------- Compact scientific calculator ---------- */
@@ -389,17 +825,20 @@ QWidget#calculatorKeypad {
 
 QSplitter#calculatorSplitter::handle:vertical {
     height: 10px;
-    background: @border@;
-    border-radius: 4px;
-    margin: 2px 80px;
+    background: @surfaceHover@;
+    border: 1px solid @borderCard@;
+    border-radius: 999px;
+    margin: 3px 14px;
 }
 
 QSplitter#calculatorSplitter::handle:vertical:hover {
-    background: @accentAmber@;
+    background: @accentPrimaryTint@;
+    border-color: @accentPrimary@;
 }
 
 QSplitter#calculatorSplitter::handle:vertical:pressed {
     background: @accentPrimary@;
+    border-color: @accentPrimaryPressed@;
 }
 
 QLineEdit#lcdInput {
@@ -416,6 +855,12 @@ QLineEdit#lcdInput {
 
 QLineEdit#lcdInput:focus {
     border: 1px solid @accentPrimary@;
+}
+
+QLineEdit#lcdInput[error="true"],
+QLineEdit#lcdInput[error="true"]:focus {
+    border: 2px solid @error@;
+    padding: 5px 9px;
 }
 
 QLabel#lcdResult {
@@ -463,7 +908,7 @@ QPushButton#calcEquals {
     border-radius: 5px;
     padding: 1px 4px;
     min-height: 30px;
-    font-size: 11px;
+    font-size: 12px;
 }
 
 QPushButton#calcScientific {
@@ -493,7 +938,7 @@ QPushButton#calcAction {
 
 QPushButton#calcEquals {
     background: @accentPrimary@;
-    color: @bg@;
+    color: @primaryOnAccent@;
     border-color: @accentPrimary@;
     font-size: 13px;
     font-weight: 700;
@@ -509,26 +954,32 @@ QPushButton#calcAction:hover {
 
 QPushButton#calcEquals:hover {
     background: @accentPrimaryHover@;
+    color: @primaryOnAccentHover@;
+}
+
+QPushButton#calcEquals:pressed {
+    background: @accentPrimaryPressed@;
+    color: @primaryOnAccentPressed@;
 }
 
 QListWidget#calcHistory {
-    background: @bg@;
+    background: @surface@;
     color: @text@;
-    border: 1px solid @border@;
-    border-radius: 6px;
-    padding: 4px;
+    border: none;
+    border-radius: 10px;
+    padding: 6px;
     outline: none;
 }
 
 QListWidget#calcHistory::item {
-    padding: 6px 7px;
-    border-bottom: 1px solid @border@;
-    border-radius: 4px;
+    padding: 7px 8px;
+    border: none;
+    border-radius: 6px;
 }
 
 QListWidget#calcHistory::item:selected {
     background: @accentPrimaryTint@;
-    color: @text@;
+    color: @primaryText@;
 }
 
 QLabel#calcHint,
@@ -568,11 +1019,11 @@ QPushButton {
     background: @surface@;
     color: @text@;
     border: 1px solid @border@;
-    border-radius: 6px;
-    padding: 6px 14px;
-    font-size: 12px;
+    border-radius: 9px;
+    padding: 7px 14px;
+    font-size: 13px;
     font-weight: 600;
-    min-height: 34px;
+    min-height: 36px;
 }
 
 QPushButton:hover {
@@ -590,37 +1041,100 @@ QPushButton:disabled {
     border-color: @bg@;
 }
 
+/* Unnamed and one-off tool buttons still belong to the shared control family. */
+QToolButton {
+    background: @surface@;
+    color: @text@;
+    border: 1px solid @border@;
+    border-radius: 8px;
+    padding: 5px 9px;
+    min-height: 30px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+QToolButton:hover {
+    background: @surfaceHover@;
+    border-color: @accentPrimary@;
+}
+
+QToolButton:pressed {
+    background: @border@;
+}
+
+QToolButton:disabled {
+    color: @dimText@;
+    background: @bg@;
+    border-color: @bg@;
+}
+
+/* UnitField spinners are compact input affordances, not full-size toolbar targets. */
+QWidget#spinnerControls QToolButton {
+    background: transparent;
+    color: @dimText@;
+    border: none;
+    border-radius: 3px;
+    padding: 0;
+    min-width: 18px;
+    max-width: 18px;
+    min-height: 0px;
+    max-height: 13px;
+    font-size: 10px;
+    font-weight: 400;
+}
+
+QWidget#spinnerControls QToolButton:hover,
+QWidget#spinnerControls QToolButton:focus {
+    background: @surfaceHover@;
+    color: @text@;
+    border: none;
+}
+
+QWidget#spinnerControls QToolButton:pressed {
+    background: @border@;
+}
+
+QWidget#spinnerControls QToolButton:disabled {
+    color: @dimText@;
+    background: transparent;
+    border: none;
+}
+
 QPushButton#primary {
     background: @accentPrimary@;
-    color: @bg@;
+    color: @primaryOnAccent@;
     border: none;
+    border-radius: 10px;
     font-weight: 700;
-    font-size: 12px;
-    min-height: 40px;
+    font-size: 13px;
+    min-height: 42px;
     padding: 0 16px;
 }
 
 QPushButton#primary[primaryAction="true"] {
-    font-size: 10px;
-    min-height: 34px;
-    padding: 0 4px;
+    font-size: 11px;
+    min-height: 36px;
+    padding: 0 8px;
 }
 
 QPushButton#primary:hover {
     background: @accentPrimaryHover@;
+    color: @primaryOnAccentHover@;
 }
 
 QPushButton#primary:pressed {
     background: @accentPrimaryPressed@;
+    color: @primaryOnAccentPressed@;
 }
 
 QPushButton#secondary {
     background: @surface@;
     color: @text@;
     border: 1px solid @border@;
+    border-radius: 9px;
     font-weight: 600;
     font-size: 12px;
-    min-height: 34px;
+    min-height: 36px;
     padding: 0 14px;
 }
 
@@ -645,6 +1159,15 @@ QPushButton#secondary:hover {
     background: @surfaceHover@;
 }
 
+/* The ID-scoped base rule outranks the generic QPushButton:disabled selector. Preserve a visible
+   disabled state for named secondary actions, including the shared Stop control. */
+QPushButton#secondary:disabled,
+QPushButton#secondary:disabled:hover {
+    color: @dimText@;
+    background: @bg@;
+    border-color: @bg@;
+}
+
 QPushButton#outlineAmber, QPushButton#sendToNotes {
     background: @surface@;
     color: @text@;
@@ -657,8 +1180,8 @@ QPushButton#outlineAmber, QPushButton#sendToNotes {
 }
 
 QPushButton#sendToNotes {
-    font-size: 10px;
-    padding: 0 4px;
+    font-size: 11px;
+    padding: 0 8px;
 }
 
 QPushButton#outlineAmber:hover, QPushButton#sendToNotes:hover {
@@ -688,16 +1211,16 @@ QPushButton#presetBtn {
     background: @surface@;
     color: @text@;
     border: 1px solid @border@;
-    border-radius: 6px;
-    padding: 6px 10px;
-    font-size: 11px;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 12px;
     font-weight: 600;
     min-height: 32px;
     text-align: center;
 }
 
 QPushButton#presetBtn:hover {
-    border-color: @accentAmber@;
+    border-color: @accentPrimary@;
     background: @surfaceHover@;
 }
 
@@ -705,29 +1228,79 @@ QPushButton#presetBtn:pressed {
     background: @bg@;
 }
 
-/* ---------- Mode Tabs (compact) ---------- */
+/* ---------- Shared segmented mode selector ---------- */
+QWidget[segmentedControl="true"] {
+    background: @surface@;
+    border: 1px solid @borderCard@;
+    border-radius: 12px;
+    padding: 3px;
+}
+
 QPushButton#modeTab {
-    background: @surfaceHover@;
-    color: @text@;
-    border: 1px solid @border@;
-    border-radius: 6px;
-    min-height: 34px;
+    background: transparent;
+    color: @mutedText@;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    min-height: 36px;
     min-width: 0;
-    font-size: 11px;
-    font-weight: 500;
-    padding: 2px 5px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 8px;
 }
 
 QPushButton#modeTab:hover {
+    background: @surfaceHover@;
+    border-color: @borderCard@;
+    color: @text@;
+}
+
+QPushButton#modeTab:checked {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+    border: 1px solid @primaryText@;
+    border-radius: 9px;
+    font-weight: 700;
+}
+
+/* ---------- Markdown note toolbar ---------- */
+QScrollArea#markdownToolbarScroll {
+    background: @titleBar@;
+    border: 1px solid @borderCard@;
+    border-radius: 12px;
+}
+
+QWidget#markdownToolbarContents {
+    background: transparent;
+}
+
+QToolButton#fmt, QToolButton#fmtAccent, QToolButton#markdownFormulaMenu {
+    background: @surface@;
+    color: @text@;
+    border: 1px solid @borderCard@;
+    border-radius: 9px;
+    padding: 4px 8px;
+    min-height: 28px;
+    font-size: 11px;
+}
+
+QToolButton#fmt:hover, QToolButton#fmt:focus,
+QToolButton#markdownFormulaMenu:hover, QToolButton#markdownFormulaMenu:focus {
+    background: @surface@;
     border-color: @accentAmber@;
     color: @amberTextHover@;
 }
 
-QPushButton#modeTab:checked {
-    background: @accentPrimary@;
-    color: @bg@;
-    border: none;
+QToolButton#fmtAccent {
+    background: @accentAmberTint@;
+    border-color: @accentAmber@;
+    color: @amberText@;
     font-weight: 600;
+}
+
+QToolButton#fmtAccent:hover, QToolButton#fmtAccent:focus {
+    background: @surface@;
+    border-color: @accentAmberHover@;
+    color: @amberTextHover@;
 }
 
 /* ---------- Scientific calculator popup ---------- */
@@ -758,34 +1331,63 @@ QLabel#lcdKeyDisplay {
     font-weight: 700;
 }
 
-QLabel#lcdCaption { color: @dimText@; font-family: 'JetBrains Mono'; font-size: 9px; }
+QLabel#lcdCaption { color: @dimText@; font-family: 'JetBrains Mono'; font-size: 10px; }
+
+QScrollArea[scientificKeyboardKeysScroll="true"],
+QScrollArea[scientificKeyboardKeysScroll="true"] QWidget#qt_scrollarea_viewport {
+    background: transparent;
+    border: none;
+}
 
 QPushButton#rkey {
     background: @surfaceHover@;
     color: @text@;
     border: 1px solid @border@;
-    border-bottom: 3px solid @border@;
-    border-radius: 4px;
+    border-radius: 8px;
     padding: 1px 4px;
-    min-height: 24px;
+    min-height: 26px;
     font-family: 'JetBrains Mono';
     font-size: 12px;
     font-weight: 600;
 }
-QPushButton#rkey:hover { border-color: @accentAmber@; color: @amberTextHover@; }
-QPushButton#rkey:pressed { background: @accentAmber@; color: @bg@; border-bottom-width: 1px; }
-QPushButton#rkeyCtl {
-    background: @bg@;
-    color: @amberText@;
-    border: 1px solid @border@;
+QPushButton#rkey[roomyKeys="true"] {
     border-bottom: 3px solid @border@;
-    border-radius: 4px;
+    padding: 2px 6px;
+    min-height: 30px;
+    font-size: 13px;
+}
+QPushButton#rkey:hover { border-color: @accentAmber@; color: @amberTextHover@; }
+QPushButton#rkey:pressed {
+    background: @accentPrimaryPressed@;
+    color: @primaryOnAccentPressed@;
+    border-color: @accentPrimary@;
+    padding-top: 3px;
+    padding-bottom: 0px;
+}
+QPushButton#rkeyCtl {
+    background: @surface@;
+    color: @primaryText@;
+    border: 1px solid @border@;
+    border-radius: 8px;
     padding: 1px 5px;
-    min-height: 24px;
+    min-height: 26px;
     font-size: 10px;
     font-weight: 700;
 }
-QPushButton#rkeyCtl:hover { border-color: @accentAmber@; color: @amberTextHover@; background: @accentAmberTint@; }
+QPushButton#rkeyCtl:hover { border-color: @accentPrimary@; color: @primaryText@; background: @accentPrimaryTint@; }
+QPushButton#rkeyCtl:checked {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+    border-color: @accentPrimary@;
+}
+QPushButton#rkeyCtl:checked:hover { background: @accentPrimaryTint@; }
+QPushButton#rkeyCtl:pressed {
+    background: @accentPrimaryPressed@;
+    color: @primaryOnAccentPressed@;
+    border-color: @accentPrimary@;
+    padding-top: 3px;
+    padding-bottom: 0px;
+}
 QToolButton#keyClose {
     background: transparent;
     color: @mutedText@;
@@ -802,43 +1404,121 @@ QCheckBox {
     color: @text@;
     spacing: 8px;
     font-size: 12px;
+    min-height: 22px;
+    padding: 2px 0;
+    background: transparent;
+    border: none;
+}
+
+/* Keep the focus cue on the control itself; never draw a frame around the full label row. */
+QCheckBox:focus {
+    background: transparent;
+    border: none;
+}
+
+QCheckBox:hover {
+    color: @text@;
+}
+
+QCheckBox[compactOption="true"] {
+    font-size: 11px;
+    min-height: 24px;
+    padding: 2px 0;
 }
 
 QCheckBox::indicator {
     width: 18px;
     height: 18px;
     border: 1px solid @border@;
-    border-radius: 4px;
+    border-radius: 5px;
     background: @surface@;
 }
 
 QCheckBox::indicator:checked {
     background: @accentPrimary@;
-    border-color: @border@;
-    image: url(:/icons/check.svg);
+    border-color: @accentPrimary@;
+    image: url(@checkIcon@);
+}
+
+QCheckBox::indicator:hover {
+    border-color: @accentPrimaryHover@;
+}
+
+QRadioButton {
+    color: @text@;
+    spacing: 8px;
+    font-size: 12px;
+    min-height: 22px;
+    padding: 2px 0;
+    background: transparent;
+    border: none;
+}
+
+QRadioButton::indicator {
+    width: 18px;
+    height: 18px;
+    border: 1px solid @border@;
+    border-radius: 9px;
+    background: @surface@;
+}
+
+QRadioButton::indicator:checked {
+    background: @accentPrimary@;
+    border-color: @accentPrimary@;
+}
+
+QRadioButton::indicator:hover {
+    border-color: @accentPrimaryHover@;
+}
+
+QRadioButton:focus {
+    background: transparent;
+    border: none;
+}
+
+QRadioButton:focus::indicator {
+    border: 2px solid @accentPrimaryHover@;
 }
 
 /* ---------- Sliders and progress tracks ---------- */
+QSlider {
+    background: transparent;
+    border: none;
+    padding: 0;
+    min-height: 32px;
+}
+
+/* The platform focus frame used to outline the entire track; focus stays on the circular handle. */
+QSlider:focus {
+    background: transparent;
+    border: none;
+}
+
 QSlider::groove:horizontal {
     height: 6px;
-    background: @border@;
-    border: none;
+    background: @surfaceHover@;
+    border: 1px solid @borderCard@;
     border-radius: 999px;
+    margin: 0 8px;
 }
 
 QSlider::sub-page:horizontal {
-    background: @accentPrimary@;
+    background: @accentPrimaryMark@;
     border: none;
     border-radius: 999px;
 }
 
-/* There is no XP mechanic in the current app. This common rule keeps any QProgressBar that is
-   added later theme-aware and pill-shaped; keep its value label as a sibling so labels across rows
-   share one layout grid instead of being painted over the fill. */
+QSlider::add-page:horizontal {
+    background: @surfaceHover@;
+    border: none;
+    border-radius: 999px;
+}
+
+/* Progress fill and value readout remain separate so text never sits over the moving fill. */
 QProgressBar {
     background: @surfaceHover@;
     color: transparent;
-    border: none;
+    border: 1px solid @borderCard@;
     border-radius: 999px;
     min-height: 10px;
     max-height: 10px;
@@ -846,20 +1526,36 @@ QProgressBar {
 }
 
 QProgressBar::chunk {
-    background: @accentPrimary@;
+    background: @accentPrimaryMark@;
     border: none;
     border-radius: 999px;
-    margin: 0;
+    margin: 1px;
 }
 
 QSlider::handle:horizontal {
-    background: @accentPrimary@;
-    width: 18px;
-    height: 18px;
+    background: @surface@;
+    width: 16px;
+    height: 16px;
     margin: -6px 0;
     border-radius: 9px;
-    border: 1px solid @surface@;
+    border: 3px solid @accentPrimaryMark@;
 }
+
+QSlider::handle:horizontal:hover {
+    background: @accentPrimaryTint@;
+    border-color: @accentPrimaryHover@;
+}
+
+QSlider::handle:horizontal:pressed {
+    background: @accentPrimary@;
+    border-color: @surface@;
+}
+
+QSlider::handle:horizontal:disabled {
+    background: @surfaceHover@;
+    border-color: @border@;
+}
+
 
 /* ---------- One continuous experiment output surface; no nested boxes/grid separators ---------- */
 QFrame#registerFrame,
@@ -944,36 +1640,37 @@ QToolButton#resultDetailsToggle:hover {
    One control for every collapsible section of the controls column. Before this rule both object
    names fell through to stock Qt rendering, which is why the same button looked different from
    page to page. */
-QToolButton#experimentFoldout,
-QToolButton#uncertaintyToggle {
-    background: @card@;
-    color: @text@;
-    border: 1px solid @border@;
-    border-radius: 6px;
+QToolButton[foldoutControl="true"] {
+    background: transparent;
+    color: @mutedText@;
+    border: none;
+    border-radius: 8px;
     font-weight: 600;
-    padding: 7px 10px;
+    min-height: 34px;
+    padding: 6px 8px;
     text-align: left;
 }
 
-QToolButton#experimentFoldout:hover,
-QToolButton#uncertaintyToggle:hover {
-    background: @cardHover@;
-    color: @amberText@;
-    border-color: @accentPrimaryHover@;
+QToolButton[foldoutControl="true"]:hover {
+    background: @surfaceHover@;
+    color: @text@;
+    border: none;
 }
 
-/* Expanded: the button heads the section it opens, so it takes the accent label and a bottom-only
-   border that meets the body. */
-QToolButton#experimentFoldout:checked,
-QToolButton#uncertaintyToggle:checked {
-    color: @amberText@;
-    border-color: @accentPrimaryHover@;
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
+/* The expanded button and its body read as one compact foldout without a bright box. */
+QToolButton[foldoutControl="true"]:checked {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+    border: none;
 }
 
-QToolButton#experimentFoldout::menu-indicator,
-QToolButton#uncertaintyToggle::menu-indicator {
+QWidget[foldoutBody="true"] {
+    background: @surfaceHover@;
+    border: none;
+    border-radius: 10px;
+}
+
+QToolButton[foldoutControl="true"]::menu-indicator {
     image: none;
 }
 
@@ -992,15 +1689,15 @@ QLabel#resultCardDetails {
 
 /* ---------- Notices (compact) ---------- */
 QFrame#notice {
-    background: @surface@;
-    border: 1px solid @border@;
-    border-radius: 6px;
+    background: @surfaceHover@;
+    border: none;
+    border-radius: 12px;
     padding: 0;
 }
 
 QFrame#notice[error="true"] {
     background: @errorBg@;
-    border: 1px solid @error@;
+    border: none;
 }
 
 QLabel#noticeTitle {
@@ -1019,7 +1716,7 @@ QLabel#noticeBody {
     line-height: 1.4;
 }
 
-/* ---------- Scrollbars (compact) ---------- */
+/* ---------- Scrollbars ---------- */
 QScrollArea {
     background: transparent;
     border: none;
@@ -1027,71 +1724,211 @@ QScrollArea {
 
 QScrollBar:vertical {
     background: transparent;
-    width: 8px;
-    margin: 0;
+    width: 12px;
+    margin: 4px 1px;
 }
 
 QScrollBar::handle:vertical {
-    background: @dim@;
-    border: none;
+    background: @mutedText@;
+    border: 1px solid @surface@;
     border-radius: 999px;
-    min-height: 24px;
+    min-height: 32px;
+    margin: 1px 2px;
 }
 
 QScrollBar::handle:vertical:hover {
-    background: @muted@;
+    background: @accentPrimaryMark@;
+    border-color: @surface@;
+}
+
+QScrollBar::handle:vertical:pressed {
+    background: @accentPrimaryPressed@;
+    border-color: @surface@;
 }
 
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    width: 0;
     height: 0;
+    border: none;
+}
+
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical,
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    background: transparent;
+    border: none;
 }
 
 QScrollBar:horizontal {
     background: transparent;
-    height: 8px;
-    margin: 0;
+    height: 12px;
+    margin: 1px 4px;
 }
 
 QScrollBar::handle:horizontal {
-    background: @dim@;
-    border: none;
+    background: @mutedText@;
+    border: 1px solid @surface@;
     border-radius: 999px;
-    min-width: 24px;
+    min-width: 32px;
+    margin: 2px 1px;
 }
 
 QScrollBar::handle:horizontal:hover {
-    background: @muted@;
+    background: @accentPrimaryMark@;
+    border-color: @surface@;
+}
+
+QScrollBar::handle:horizontal:pressed {
+    background: @accentPrimaryPressed@;
+    border-color: @surface@;
 }
 
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
     width: 0;
+    height: 0;
+    border: none;
 }
 
 /* ---------- Status Bar ---------- */
 QStatusBar {
-    background: @surface@;
+    background: @titleBar@;
     color: @dimText@;
+    border: none;
     border-top: 1px solid @border@;
+    min-height: 40px;
     font-size: 11px;
+}
+
+QStatusBar::item {
+    border: none;
+}
+
+QStatusBar QLabel#statusText {
+    background: @surface@;
+    border: 1px solid @borderCard@;
+    border-radius: 999px;
+    padding: 4px 10px;
+    margin: 3px 4px;
+}
+
+QStatusBar QLabel#soundMuteStatus {
+    background: @surface@;
+    color: @primaryText@;
+    border: 1px solid @borderCard@;
+    border-radius: 999px;
+    padding: 4px 10px;
+    margin: 3px 4px;
+    font-weight: 600;
+}
+
+QStatusBar QLabel#soundMuteStatus[muted="true"] {
+    color: @mutedText@;
+}
+
+QStatusBar QLabel#statusText[statusRole="left"] {
+    background: @surface@;
+    border-color: @primaryText@;
+    color: @primaryText@;
+    font-weight: 700;
+}
+
+QStatusBar QLabel#statusText[statusRole="middle"] {
+    color: @mutedText@;
+}
+
+QStatusBar QLabel#statusText[statusRole="right"] {
+    color: @mutedText@;
+}
+
+QStatusBar QLabel#statusText[error="true"] {
+    background: @errorBg@;
+    border-color: @error@;
+    color: @error@;
+    font-weight: 700;
 }
 
 /* ---------- Sticky experiment actions ---------- */
 QFrame#experimentActionFooter {
+    background: @titleBar@;
+    border: none;
+    border-top: 1px solid @borderCard@;
+    padding-top: 8px;
+}
+
+/* ---------- Dashboard overview, cards and activity ---------- */
+QLabel#dashboardSectionTitle {
+    font-family: 'Inter';
+    font-size: 16px;
+    font-weight: 700;
+    color: @text@;
+}
+
+QLabel#metricTitle {
+    font-size: 10px;
+    font-weight: 700;
+    color: @text@;
+    letter-spacing: 0.3px;
+}
+
+QLabel#metricText {
+    font-size: 10px;
+    color: @mutedText@;
+}
+
+QLabel[dashboardMetricValue="true"] {
+    font-family: 'JetBrains Mono';
+    font-size: 22px;
+    font-weight: 700;
+    color: @amberTextHover@;
+}
+
+/* Recent-run controls and activity rows share the dashboard panel surface, not the darker window base. */
+QScrollArea#runListScroll, QWidget#runListContainer {
     background: @surface@;
-    border-top: 1px solid @border@;
+}
+
+QFrame#logRow {
+    background: @surface@;
+    border: 1px solid @borderCard@;
+    border-radius: 10px;
+}
+
+QFrame#logRow:hover, QFrame#logRow[selected="true"] {
+    background: @surfaceHover@;
+    border-color: @accentPrimary@;
+}
+
+QLabel#logRun {
+    font-family: 'JetBrains Mono';
+    font-size: 10px;
+    font-weight: 700;
+    color: @amberTextHover@;
+}
+
+QLabel#logExperiment {
+    font-weight: 600;
+    color: @text@;
+}
+
+QLabel#logResult {
+    font-size: 10px;
+    color: @mutedText@;
+}
+
+QLabel#logStatus {
+    font-size: 12px;
 }
 
 /* ---------- Dashboard cards ---------- */
-QFrame#card {
+QFrame#card, QFrame#formulaBrowserPanel {
     background: @card@;
     border: 1px solid @borderCard@;
-    border-radius: 8px;
+    border-radius: 12px;
 }
 
 QFrame#cardHot {
     background: @surface@;
     border: 1px solid @borderCard@;
-    border-radius: 8px;
+    border-radius: 12px;
 }
 
 QFrame#cardHot:hover {
@@ -1104,7 +1941,7 @@ QFrame#cardHot:focus {
 }
 
 QLabel#cardKicker {
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 600;
     color: @amberTextHover@;
     text-transform: uppercase;
@@ -1138,8 +1975,11 @@ QLabel#cardResult {
 /* Arabic: app->setLayoutDirection(Qt::RightToLeft) */
 /* Numeric inputs & formulas force LTR via C++: widget->setLayoutDirection(Qt::LeftToRight) */
 
-/* Keyboard focus is visible without changing the calm Gruvbox hierarchy. */
+/* Keyboard focus stays visible within each palette's own accent hierarchy. */
 QPushButton:focus, QToolButton:focus {
+    border: 2px solid @accentPrimaryHover@;
+}
+QPushButton#navItem:focus, QToolButton#sidebarToggle:focus, QToolButton#settingsButton:focus {
     border: 2px solid @accentPrimaryHover@;
 }
 QPushButton#primary:focus, QPushButton#secondary:focus, QPushButton#outlineAmber:focus,
@@ -1147,11 +1987,31 @@ QPushButton#sendToNotes:focus, QPushButton#presetBtn:focus, QPushButton#modeTab:
 QPushButton#saveSessionButton:focus, QToolButton#exportMenu:focus {
     border: 2px solid @accentPrimaryHover@;
 }
-QPushButton#primary:focus { border-color: @text@; }
+QPushButton#primary:focus { border-color: @primaryOnAccent@; }
+
+/* Segmented tabs and foldout headers keep a thin focus edge, not a second heavy box. */
+QPushButton#modeTab:focus,
+QPushButton#modeTab:checked:focus,
+QToolButton[foldoutControl="true"]:focus {
+    border: 1px solid @accentPrimaryHover@;
+}
+
+QCheckBox:focus {
+    background: transparent;
+    border: none;
+}
 QCheckBox:focus::indicator {
     border: 2px solid @accentPrimaryHover@;
 }
+QSlider:focus {
+    background: transparent;
+    border: none;
+}
 QSlider:focus::handle:horizontal {
+    border: 3px solid @accentPrimaryHover@;
+}
+QPlainTextEdit:focus, QTextEdit:focus, QTextBrowser:focus,
+QListWidget:focus, QTableWidget:focus, QTreeWidget:focus {
     border: 2px solid @accentPrimaryHover@;
 }
 
@@ -1173,4 +2033,218 @@ QFrame#confirmBar QPushButton {
 }
 QFrame#confirmBar QPushButton[destructive="true"] {
     color: @badDotText@;
+}
+
+/* ---------- Shared bars, menus, tables and text editors ---------- */
+QMenuBar {
+    background: @titleBar@;
+    color: @mutedText@;
+    border: none;
+    border-bottom: 1px solid @border@;
+    padding: 4px 8px;
+}
+
+QMenuBar::item {
+    background: transparent;
+    color: @mutedText@;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 6px 10px;
+    margin: 1px;
+}
+
+QMenuBar::item:selected {
+    background: @surfaceHover@;
+    border-color: @borderCard@;
+    color: @text@;
+}
+
+QMenuBar::item:pressed {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+}
+
+QToolBar {
+    background: @titleBar@;
+    border: none;
+    border-bottom: 1px solid @border@;
+    spacing: 6px;
+    padding: 6px 8px;
+}
+
+QToolBar::separator {
+    width: 1px;
+    height: 18px;
+    background: @borderCard@;
+    margin: 0 4px;
+}
+
+QToolBar QToolButton {
+    background: @surface@;
+    color: @text@;
+    border: 1px solid @borderCard@;
+    border-radius: 9px;
+    padding: 4px 8px;
+    min-height: 28px;
+}
+
+QToolBar QToolButton:hover, QToolBar QToolButton:focus {
+    background: @surfaceHover@;
+    border-color: @accentPrimary@;
+}
+
+QToolBar QToolButton:checked {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+    border-color: @primaryText@;
+}
+
+QMenu {
+    background: @surface@;
+    color: @text@;
+    border: 1px solid @borderCard@;
+    border-radius: 10px;
+    padding: 6px;
+}
+
+QMenu::item {
+    padding: 8px 28px 8px 12px;
+    border-radius: 6px;
+    min-height: 20px;
+}
+
+QMenu::item:selected {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+}
+
+QMenu::item:disabled {
+    color: @dimText@;
+}
+
+/* Keep menu grouping, but use whitespace rather than a decorative rule. */
+QMenu::separator {
+    height: 6px;
+    background: transparent;
+    margin: 2px 8px;
+}
+
+QGroupBox {
+    color: @text@;
+    border: 1px solid @borderCard@;
+    border-radius: 10px;
+    margin-top: 12px;
+    padding: 10px;
+    font-weight: 600;
+}
+
+QGroupBox::title {
+    subcontrol-origin: margin;
+    left: 12px;
+    padding: 0 6px;
+    color: @mutedText@;
+    background: @pageBg@;
+}
+
+QTabWidget::pane {
+    background: @surface@;
+    border: 1px solid @borderCard@;
+    border-radius: 12px;
+    top: -1px;
+}
+
+QTabWidget::tab-bar {
+    left: 8px;
+}
+
+QTabBar::tab {
+    background: @surfaceHover@;
+    color: @mutedText@;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    min-height: 32px;
+    padding: 6px 13px;
+    margin: 2px 3px 0 0;
+}
+
+QTabBar::tab:hover {
+    background: @surface@;
+    border-color: @borderCard@;
+    color: @text@;
+}
+
+QTabBar::tab:selected {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+    border-color: @primaryText@;
+    font-weight: 700;
+}
+
+QTabBar::tab:disabled {
+    color: @dimText@;
+}
+
+QTextEdit, QPlainTextEdit, QTextBrowser {
+    background: @surface@;
+    color: @text@;
+    border: 1px solid @border@;
+    border-radius: 10px;
+    padding: 10px;
+    selection-background-color: @accentPrimary@;
+    selection-color: @primaryOnAccent@;
+}
+
+QListWidget#formulaList {
+    background: transparent;
+    border: none;
+}
+
+QListWidget#formulaList::item {
+    border: none;
+}
+
+QListWidget, QTreeWidget, QTableWidget, QTableView {
+    background: @surface@;
+    alternate-background-color: @surfaceHover@;
+    color: @text@;
+    border: none;
+    border-radius: 10px;
+    gridline-color: @surface@;
+    outline: none;
+    selection-background-color: @accentPrimaryTint@;
+    selection-color: @primaryText@;
+}
+
+QListWidget::item, QTreeWidget::item, QTableWidget::item {
+    padding: 7px 9px;
+    border: none;
+}
+
+QListWidget::item:selected, QTreeWidget::item:selected,
+QTableWidget::item:selected {
+    background: @accentPrimaryTint@;
+    color: @primaryText@;
+    border: none;
+}
+
+QHeaderView::section {
+    background: @titleBar@;
+    color: @mutedText@;
+    border: none;
+    border-bottom: 1px solid @borderCard@;
+    padding: 9px 11px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+QTableCornerButton::section {
+    background: @titleBar@;
+    border: none;
+    border-bottom: 1px solid @borderCard@;
+}
+
+/* Remove chrome from decorative status and resize grips; keep interactive focus cues. */
+QSizeGrip {
+    background: transparent;
+    border: none;
 }

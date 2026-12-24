@@ -92,7 +92,8 @@ local titles = {
     spherical_mirror = "Spherical-mirror ray diagram",
     double_slit = "Double-slit interference",
     prism = "Prism deviation",
-    polarization = "Polarization and Malus's law",
+    polarization = "Three polarizers and Malus's law",
+    brewster = "Fresnel reflection at Brewster's angle",
     single_slit = "Single-slit diffraction",
     grating = "Diffraction grating",
     thin_film = "Thin-film interference",
@@ -108,7 +109,8 @@ local descriptions = {
     spherical_mirror = "Principal rays show image formation by a concave spherical mirror.",
     double_slit = "Coherent light from two slits forms bright and dark interference fringes on a screen.",
     prism = "A ray refracts at both faces of a glass prism and emerges with angular deviation.",
-    polarization = "Two polarizers illustrate Malus's law and the Brewster angle.",
+    polarization = "Three ideal polarizers show how each transmission axis projects the remaining electric field and changes the transmitted intensity.",
+    brewster = "An incident ray reflects and refracts at a dielectric interface; at Brewster's angle the reflected p-polarized component vanishes.",
     single_slit = "A single slit produces a diffraction pattern with a broad central maximum.",
     grating = "A diffraction grating separates light into principal orders on an observation screen.",
     thin_film = "Reflections from the two surfaces of a thin film interfere.",
@@ -299,20 +301,67 @@ local function prism()
 end
 
 local function polarization()
-    local W,H=840,500; local y=250
-    local b={line(vec(35,y),vec(805,y),"@muted@",1.6),text(24,35,"POLARIZATION · MALUS AND BREWSTER",17,"@yellow@","start",false,true),
-        ray(vec(55,y),vec(180,y),"@red@",3),text(70,y-24,"Unpolarized",16,"@muted@"),
-        '<rect x="185" y="180" width="20" height="140" fill="@card@" stroke="@blue@" stroke-width="3"/>',line(vec(195,195),vec(195,305),"@blue@",3),text(195,160,"P₁ · vertical axis",17,"@blue@","middle")}
-    b[#b+1]=ray(vec(205,y),vec(420,y),"@yellow@",3.5)
-    local theta=rad(50); local ux,uy=math.cos(theta),-math.sin(theta); local cx,cy=440,y
-    b[#b+1]='<rect x="430" y="180" width="20" height="140" fill="@card@" stroke="@green@" stroke-width="3"/>'
-    b[#b+1]=line(vec(cx-ux*58,cy-uy*58),vec(cx+ux*58,cy+uy*58),"@green@",3); b[#b+1]=text(cx,160,"Analyzer · axis θ",17,"@green@","middle")
-    b[#b+1]=arc(vec(cx,cy),vec(0,-1),vec(ux,uy),52,"@orange@"); b[#b+1]=sym(cx+40,cy-52,"θ",nil,22,"@orange@")
-    b[#b+1]=ray(vec(450,y),vec(650,y),"@green@",3*math.cos(theta)^2)
-    b[#b+1]='<rect x="662" y="195" width="28" height="110" fill="@card@" stroke="@muted@" stroke-width="3"/>'
-    b[#b+1]=text(676,170,"Detector",16,"@muted@","middle"); b[#b+1]=text(805,385,"I = I₀ cos²θ",24,"@yellow@","end",false,true)
-    b[#b+1]=text(805,415,"Brewster: reflected ⟂ refracted",17,"@muted@","end"); b[#b+1]=text(805,442,"tan θB = n₂ / n₁",20,"@yellow@","end",false,true)
+    local W,H=840,500; local y=245
+    local x1,x2,x3,detector=150,350,550,755
+    local theta2,theta=rad(45),rad(70)
+    local axis2,axis=vec(math.sin(theta2),-math.cos(theta2)),vec(math.sin(theta),-math.cos(theta))
+    local b={text(24,35,"THREE POLARIZERS · MALUS’ LAW",18,"@yellow@","start",false,true),
+        ray(vec(35,y),vec(125,y),"@red@",3),text(42,y-24,"Unpolarized",15,"@muted@"),
+        line(vec(35,y+20),vec(800,y+20),"@muted@",1.2,"4 7")}
+    local function polarizer(x, color, label, direction)
+        b[#b+1]=string.format('<rect x="%d" y="%d" width="20" height="120" fill="@card@" stroke="%s" stroke-width="3"/>',x-10,y-60,color)
+        local half=54
+        local u=direction or vec(0,-1)
+        b[#b+1]=line(vec(x-u.x*half,y-u.y*half),vec(x+u.x*half,y+u.y*half),color,3)
+        b[#b+1]=text(x,160,label,16,color,"middle")
+    end
+    polarizer(x1,"@blue@","P₁ · 0°")
+    polarizer(x2,"@green@","P₂ · θ₂",axis2)
+    polarizer(x3,"@orange@","Analyzer · θ",axis)
+    b[#b+1]=ray(vec(x1+12,y),vec(x2-12,y),"@aqua@",3)
+    b[#b+1]=ray(vec(x2+12,y),vec(x3-12,y),"@yellow@",2.4)
+    b[#b+1]=ray(vec(x3+12,y),vec(detector-15,y),"@green@",1.8)
+    b[#b+1]=text((x1+x2)/2,y-15,"I₀",17,"@aqua@","middle")
+    b[#b+1]=text((x2+x3)/2,y-15,"I₁",17,"@yellow@","middle")
+    b[#b+1]=text((x3+detector)/2,y-15,"Iout",17,"@green@","middle")
+    b[#b+1]=arc(vec(x2,y),vec(0,-1),axis2,48,"@orange@")
+    b[#b+1]=sym(x2+38,y-42,"θ", "2",18,"@orange@")
+    b[#b+1]=arc(vec(x3,y),vec(0,-1),axis,48,"@orange@")
+    b[#b+1]=sym(x3+39,y-34,"θ",nil,18,"@orange@")
+    b[#b+1]=string.format('<rect x="%d" y="%d" width="26" height="100" fill="@card@" stroke="@muted@" stroke-width="3"/>',detector-13,y-50)
+    b[#b+1]=text(detector,y-64,"Detector",15,"@muted@","middle")
+    b[#b+1]=text(810,365,"I₀ = Iᵢₙ / 2",19,"@yellow@","end",false,true)
+    b[#b+1]=text(810,398,"I₁ = I₀ cos²θ₂",20,"@muted@","end",false,true)
+    b[#b+1]=text(810,435,"Iout = I₁ cos²(θ − θ₂)",20,"@yellow@","end",false,true)
     write("polarization",W,H,b)
+end
+
+local function brewster()
+    local W,H=840,500; local p=vec(420,255)
+    local inc=vec(-0.55470,-0.83205) -- direction from the interface back toward the incident source at θB ≈ 56.31°
+    local reflected=vec(-0.55470,0.83205)
+    local transmitted=vec(0.83205,0.55470) -- θt ≈ 33.69° when n₁=1.00 and n₂=1.50
+    local b={text(24,35,"FRESNEL INTERFACE · BREWSTER ANGLE",17,"@yellow@","start",false,true),
+        '<rect x="422" y="62" width="398" height="388" fill="@blue@" fill-opacity="0.08"/>',
+        line(vec(420,58),vec(420,452),"@blue@",4),line(vec(120,255),vec(800,255),"@muted@",1.6,"8 6"),
+        text(728,240,"Normal",15,"@muted@","start"),text(240,232,"n₁ = 1.00",17,"@blue@","middle"),
+        text(620,232,"n₂ = 1.50",17,"@blue@","middle"),text(420,72,"Dielectric interface",15,"@muted@","middle")}
+    b[#b+1]=ray(pt(p,inc,255),p,"@red@",3)
+    b[#b+1]=ray(p,pt(p,reflected,255),"@orange@",3)
+    b[#b+1]=ray(p,pt(p,transmitted,420),"@green@",3)
+    b[#b+1]=arc(p,vec(-1,0),inc,62,"@yellow@")
+    b[#b+1]=sym(350,205,"θ","B",20,"@yellow@")
+    b[#b+1]=arc(p,vec(-1,0),reflected,62,"@orange@")
+    b[#b+1]=text(180,410,"Reflected · s remains",15,"@orange@","middle")
+    b[#b+1]=arc(p,vec(1,0),transmitted,62,"@green@")
+    b[#b+1]=sym(485,302,"θ","t",20,"@green@")
+    b[#b+1]=text(310,80,"Incident",15,"@red@","middle")
+    b[#b+1]=text(650,455,"Refracted",15,"@green@","middle")
+    b[#b+1]=text(810,105,"tan θB = n₂ / n₁",21,"@yellow@","end",false,true)
+    b[#b+1]=text(810,137,"θB + θt = 90°",18,"@muted@","end")
+    b[#b+1]=text(810,170,"Rₚ(θB) = 0",19,"@yellow@","end",false,true)
+    b[#b+1]=text(810,193,"p-polarized reflection vanishes",14,"@muted@","end")
+    write("brewster",W,H,b)
 end
 
 local function single_slit()
@@ -398,5 +447,5 @@ local function thick_lens()
     write("thick_lens",W,H,b)
 end
 
-for _,generator in ipairs({refraction,tir,thin_lens,mirror,double_slit,prism,polarization,single_slit,grating,thin_film,michelson,newton_rings,thick_lens}) do generator() end
+for _,generator in ipairs({refraction,tir,thin_lens,mirror,double_slit,prism,polarization,brewster,single_slit,grating,thin_film,michelson,newton_rings,thick_lens}) do generator() end
 print("written to " .. out_dir)

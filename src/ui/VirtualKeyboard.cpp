@@ -1,4 +1,6 @@
 #include "VirtualKeyboard.h"
+#include "ThemeManager.h"
+#include "ui_VirtualKeyboard.h"
 
 #include <QApplication>
 #include <QHBoxLayout>
@@ -11,8 +13,9 @@ namespace phy104 {
 
 VirtualKeyboard::VirtualKeyboard(const std::vector<KeyboardGroup>& groups, QWidget* parent)
     : QWidget(parent) {
-    auto* root = new QVBoxLayout(this);
-    root->setSpacing(4);
+    Ui::VirtualKeyboard form;
+    form.setupUi(this);
+    auto* root = form.keyboardGroupsLayout;
 
     auto makeButton = [this](const QString& label) {
         auto* b = new QPushButton(label);
@@ -24,7 +27,7 @@ VirtualKeyboard::VirtualKeyboard(const std::vector<KeyboardGroup>& groups, QWidg
     QHBoxLayout* lastRow = nullptr;
     for (const auto& group : groups) {
         auto* row = new QHBoxLayout;
-        row->setSpacing(4);
+        row->setSpacing(ThemeManager::space(UiSpace::Tight));
         auto* label = new QLabel(QString::fromStdString(group.name));
         label->setMinimumWidth(70);
         row->addWidget(label);

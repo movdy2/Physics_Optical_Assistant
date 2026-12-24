@@ -33,7 +33,7 @@ inline QString header() {
         "#\n"
         "# One key per line: <experiment> TAB <key> TAB <type>. The key is relative to the page's\n"
         "# `ui/experimentState/<experiment>` group; the type is what saveState() writes (double for a\n"
-        "# bound input field, int for `stateVersion` and for mode, combo and slider controls, bool for\n"
+        "# bound input field, int for `stateVersion` and for mode, tab, combo and slider controls, bool for\n"
         "# check boxes). The pages come in the order of the sidebar, the keys of a page sorted.\n"
         "#\n"
         "# Every page's block starts with `# owned by <page class>`, the class that persists its keys.\n"
@@ -60,7 +60,7 @@ inline QString ownerOf(const QMetaObject* metaObject) {
     return separator < 0 ? name : name.mid(separator + 2);
 }
 
-/// The type saveState() writes for a key: int for `stateVersion` and for mode, combo and slider
+/// The type saveState() writes for a key: int for `stateVersion` and for mode, tab, combo and slider
 /// controls, bool for check boxes, double for a bound input field.
 inline QString typeOf(const QString& key) {
     if (key == QStringLiteral("stateVersion")) return QStringLiteral("int");

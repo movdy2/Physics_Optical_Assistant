@@ -9,11 +9,11 @@ Item **5 (Improve and extend the experiments)** asks for the plan before the cod
 
 This file is that record. It is updated as experiments are proposed, accepted and built.
 
-> **A note on method.** The first version of this document proposed a "Fresnel reflection & Brewster
-> angle" experiment. Checking it against the code showed the Polarization page **already** charts
-> R_p(θ) and R_s(θ) over 0–90° with a Brewster marker, and that its internal-reflection behaviour is
-> correct (see §5). The proposal was dropped rather than re-implemented. Each proposal below was
-> verified against the source before it was written down.
+> **A note on method.** The first version of this document proposed a separate "Fresnel reflection &
+> Brewster angle" model. Checking the source showed the polarization model already computes the
+> Fresnel curves and Brewster reference. The interface now exposes that model as a dedicated Brewster
+> angle page alongside the separate Malus page, rather than duplicating the physics. Each proposal
+> below was verified against the source before it was written down.
 
 ---
 
@@ -29,97 +29,22 @@ external course outline.
 | # | Study Hub chapter | Experiment page(s) | Status |
 |---|---|---|---|
 | 1 | Geometrical optics | Refraction & TIR | covered |
-| 2 | Imaging | Lenses & Mirrors; Spherical Surface Refraction | **covered** (new page awaiting Qt and scientific review; see P1) |
+| 2 | Imaging | Lenses & Mirrors | **partially covered** (thin lenses and spherical mirrors are included; no standalone curved-interface refraction page) |
 | 3 | Dispersion | Prisms | covered |
 | 4 | Interference | Wave Interference (double slit) | covered |
 | 5 | Diffraction | Single-Slit Diffraction | covered |
 | 6 | Gratings | Diffraction Grating | covered |
-| 7 | Polarized light | Polarization (Malus & Brewster) | covered |
+| 7 | Polarized light | Malus' law; Brewster angle | covered (two pages) |
 | 8 | Interference in films | Thin-Film Interference, Newton's Rings | covered (two pages) |
 | 9 | Interferometry | Michelson Interferometry | covered |
 | 10 | **Light sources** | *none* | **gap — deliberately** |
 
-The application has **ten Study Hub topics and twelve experiment pages**, including the new,
-not-yet-verified spherical-interface page. The Study Hub comparison is a proxy for course coverage,
+The application has **ten Study Hub topics and twelve experiment pages**. The Study Hub comparison is a proxy for course coverage,
 not verification against an external syllabus.
 
 ---
 
 ## 3. Proposals
-
-### P1 — Refraction at a single spherical surface
-
-**Priority: 1 (recommended).**
-
-**In progress:** `src/core/SphericalRefraction.h` and `.cpp` implement the paraxial numerical model;
-`src/core/SphericalRefractionReport.cpp` adapts it to the existing `Report` format, with core regression
-and report HTML tests. A numerical object-distance sweep returns separate finite data segments on
-opposite sides of an image-at-infinity pole. The new page connects these results to a schematic,
-chart, session data and report sources; it includes an interaction test and initial Arabic strings.
-The Qt build, interaction test, screenshots, accessibility and Arabic review have not been run in this
-environment. Scientific review remains open. The schematic is not a ray construction, and no ray-angle
-control has been added.
-
-* **Learning objective.** Track a ray across one *curved* refracting surface and find where it images,
-  which is the step between a flat interface (Refraction & TIR) and a thin lens (Lenses & Mirrors).
-  Students meet this as "the cornea", "the water drop", or the first surface of a thick lens.
-* **Why it is a real gap (verified).** The catalog defines the imaging relation
-  `na/s + nb/s' = (nb − na)/R` and the special case `s' = −(nb/na)s` (apparent depth) under
-  `mirrors_lenses`, but:
-  * `RefractionInput` is `{n₁, n₂, θ₁}` — it has **no curvature and no object distance**, so no
-    interface page can express this;
-  * Lenses & Mirrors has exactly two modes, *Thin lens* and *Mirror*, and works from a focal length,
-    so it never shows the surface itself;
-  * before the new standalone core model, no dedicated experiment implemented these formulas; the
-    model is not yet connected to a page.
-* **Equations.**
-  * `n_a/s + n_b/s' = (n_b − n_a)/R` (signed R, positive when the centre of curvature is on the
-    outgoing side)
-  * `m = −(n_a s')/(n_b s)`
-  * Snell's law: `n_a sin θ_a = n_b sin θ_b`, with `θ` from the surface normal; in the paraxial
-    approximation this becomes `n_a θ_a ≈ n_b θ_b` for angles in radians
-  * plane-interface limit `|R| → ∞`: `s' = −(n_b/n_a)s`; this gives apparent depth for the stated
-    propagation direction, with the object in medium `a` and the observer in medium `b`
-  * distant-object limit `s → ∞`: `s' → n_b R/(n_b − n_a)` for finite nonzero `R` and `n_b ≠ n_a`;
-    this is the image-side focal distance, not the plane-interface limit
-* **Assumptions.** Paraxial (small angles to the normal); spherical surface; homogeneous isotropic
-  media; real refractive indices; light travelling left to right with the standard sign convention
-  already used by the app (`real-is-positive`, documented in the reference topics).
-* **Inputs.** `n_a`, `n_b` (unitless, > 0, presets from `optics_media`), radius of curvature R (m or
-  cm, signed, default +0.10 m), object distance s (m, default 0.30), object height h (cm) to draw the
-  image, and a small ray-fan angle for the diagram. A scientifically reviewed limit is still needed:
-  the previously suggested 40° is not generally a paraxial angle.
-* **Ranges / guards.** `n > 0`; `R ≠ 0` (zero radius is degenerate, not a flat surface; a flat
-  interface is the `|R| → ∞` limit); `s ≠ 0`; the image is at infinity when the denominator
-  `(n_b − n_a)/R − n_a/s` vanishes — for air→glass with `R = +0.10 m` that is `s = +0.20 m`, the
-  surface's front focal point — and the model must say so instead of returning `inf`; a virtual image
-  gets a negative `s'` and a dashed construction — no sign is silently clamped.
-* **Outputs.** Image distance `s'`, transverse magnification `m`, the image type (real/virtual,
-  upright/inverted, enlarged/reduced), the surface power `Φ = (n_b − n_a)/R` (D) for cross-checking
-  against the thick-lens page, and the apparent-depth limit as a sanity row. Chart: `s'` versus `s`
-  sweeping the object, with the marker at the current `s` — the same presentation as Lenses & Mirrors.
-* **Validation.** The paraxial imaging equation, sign convention, focal limit and magnification
-  were compared with [UC Davis spherical refractors](https://phys.libretexts.org/Courses/University_of_California_Davis/UCD:_Physics_9B__Waves_Sound_Optics_Thermodynamics_and_Fluids/04:_Geometrical_Optics/4.04:_Spherical_Refractors)
-  and the plane-interface worked example with [University of Tennessee single interface](http://labman.phys.utk.edu/phys222core/modules/m8/images_refraction.html).
-  This is a reference check, not independent scientific review. Worked values:
-
-  | case | result |
-  |---|---|
-  | air→glass, `R = +0.10 m`, `s = 0.30 m` | `s' = +0.900 m`, `m = −2.000` (real, inverted, enlarged) |
-  | same, `s = 0.20 m` (front focal point) | `s' → ∞` — the guard case |
-  | same, `s = 0.18 / 0.22 m` | `s' = −2.70 / +3.30 m` — the sign flips through infinity |
-  | water→air, `n_a = 1.333`, `n_b = 1.0`, `R → ∞`, `s = 1.0 m` | `s' ≈ −0.750 m`, apparent depth about 3/4 of the real depth |
-  | air→water, `n_a = 1.0`, `n_b = 1.333`, `R → ∞`, `s = 1.0 m` | `s' = −1.333 m` for an observer in water |
-  | surface power `Φ = (n_b − n_a)/R` | `5.00 D`, cross-checkable against the thick-lens page |
-
-  `R → ∞` must reproduce the flat interface exactly; that is the invariant tying this page to the
-  existing Refraction page.
-* **Tests.** `pausedWith` for `n_a`, `n_b ∈ {0, −1, NaN, inf}`; `R = 0`; `s = 0`; the infinity case;
-  `allFinite` on every report; the `R → ∞` limit reproduces flat-interface `s'` to 1e-9; `m` sign
-  behaviour across real/virtual.
-* **Cost.** New core model and input struct, canvas, page, tests and screenshot baselines. Any new
-  labels, explanations and validation messages need Arabic translations and review; existing symbols
-  in the `variables` catalog include `s`, `s'`, `R`, `n₁`, `n₂`, `m` and `P`.
 
 ### P2 — Inverse-square law for a point source *(needs a decision)*
 
@@ -131,8 +56,8 @@ control has been added.
 * **Assumptions.** Isotropic source, no absorption or scattering, detector small against r, and the
   source small against r (the departure from the law is precisely what a lab measures).
 * **Inputs / outputs.** P (W), r (m), tilt θ (°) → E (W/m²), and an E-versus-r curve.
-* **Why it is blocked.** This is chapter 10, whose page was **removed on request** on 2026-12-05. A
-  physics model is not the same artefact as the removed UI, but that call is the maintainer's.
+* **Why it is blocked.** This is chapter 10, whose page was **removed on request**. A physics model is not the
+  same artefact as the removed UI, but that call is the maintainer's.
   **Do not build before that is answered.**
 
 ### P3 — Not proposed
@@ -150,17 +75,19 @@ control has been added.
 
 ## 4. Implementation order and checklist
 
-One experiment at a time. Per experiment:
+One experiment at a time. For each proposal accepted for implementation, tailor this checklist to the
+current architecture; it is a guide, not a requirement that every page use `ModelPage` or live in
+`ModelExperimentPages.cpp`.
 
-- [ ] core model + input struct in `src/core/` (Qt-free, so `test_core` can reach it)
-- [ ] `ModelReport` with registers, issues and guards in the house style
-- [ ] canvas in `OpticsCanvases.cpp`, light drawn with `spectralInk` where a wavelength applies
-- [ ] page in `ModelExperimentPages.cpp` on `ModelPage`, fields bound to existing `FieldIds`
-- [ ] registration in `src/App.cpp` (page + `setSources` for report export)
-- [ ] unit tests: valid, invalid, limiting cases, `allFinite`
-- [ ] interaction test: the page opens, the register shows the expected value, the chart responds
-- [ ] baselines re-rendered; README experiment list updated
-- [ ] translate and review any new user-facing strings in the content database
+- [ ] Qt-free core model + input struct in `src/core/` where a numerical model is needed
+- [ ] Report adapter with registers, issues and guards in the house style
+- [ ] Diagram/canvas where it teaches the model; use `spectralInk` when a wavelength applies
+- [ ] Page using the closest existing UI pattern, with fields bound to existing `FieldIds`
+- [ ] Registration in `src/App.cpp`, including report-source wiring for export
+- [ ] Unit tests for valid, invalid and limiting cases; check finite results where applicable
+- [ ] Interaction test: the page opens, the register shows expected values and the chart responds
+- [ ] Review screenshots, then update baselines only for intentional and reviewed changes; update the README experiment list
+- [ ] Translate new user-facing strings and obtain the appropriate language/scientific review
 
 ---
 
@@ -168,12 +95,12 @@ One experiment at a time. Per experiment:
 
 Recorded because they were checked, not assumed:
 
-* The Polarization "Brewster" tab charts `R_p(θ)` and `R_s(θ)` across 0–90° with a marker at θ_B and
-  reports `R_p = 0` there. No new page is needed for Fresnel reflection at a dielectric interface.
-* Its Fresnel helper clamps `cos θ_t` at zero, `sqrt(max(0, 1 − sin²θ_t))`. For internal reflection
-  past θ_c this gives `cos θ_t = 0`, hence `r = (n₁cos θ_i − 0)/(n₁cos θ_i + 0) = 1`, which is the
-  correct total-internal-reflection result. Verified numerically at 45°, 60°, 80°, 89° for
-  `n₁ = 1.5 → n₂ = 1.0`. **Not a bug** — and worth noting because it looks like one at a glance.
+* The Brewster angle page charts `R_p(θ)` and `R_s(θ)` across 0–90°, marks θ_B separately
+  from the selected incidence, and reports Fresnel reflectance at θᵢ. Dragging either visible ray changes
+  θᵢ. It shares the tested polarization physics model with the separate Malus page.
+* The Fresnel evaluator reports `R_s = R_p = 1` only above the critical angle when `n₁ > n₂`; at the
+  critical limit it shows a grazing transmitted ray (`θ_t = 90°`). Equal indices produce no reflection
+  and no total internal reflection. These cases are regression-tested, including the critical limit.
 * Every chapter except chapter 10 has at least one experiment page.
 
 ## Still open

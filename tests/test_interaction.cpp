@@ -1,6 +1,8 @@
 // Drives the REAL application with simulated mouse clicks and key presses (QtTest) and checks
 // that every control does something. This is the regression test for "a button does not work".
 #include "App.h"
+#include "FieldIds.h"
+#include "DataExport.h"
 #include "ui/Accessibility.h"
 #include "ui/Busy.h"
 #include "ui/AppContext.h"
@@ -9,6 +11,7 @@
 #include "ui/DiagramsPage.h"
 #include "ui/ExperimentPages.h"
 #include "ui/MainWindow.h"
+#include "ui/SoundManager.h"
 #include "ui/EquationLabPage.h"
 #include "ui/ExperimentBase.h"
 #include "ui/ExportPage.h"
@@ -20,13 +23,16 @@
 #include "ui/ScientificKeyboard.h"
 #include "ui/MarkdownWorkspace.h"
 #include "ui/MathSolverPage.h"
+#include "ui/NourElAin.h"
 #include "ui/NotesPage.h"
 #include "ui/OpticsCanvases.h"
+#include "ui/Plots.h"
 #include "ui/ReportPage.h"
 #include "ui/SolverPage.h"
 #include "ui/StudyHubPage.h"
 #include "ui/ThickLensPage.h"
-#include "ui/SphericalRefractionPage.h"
+#include "ThickLens.h"
+#include "ui/SvgDiagramView.h"
 #include "version.h"
 #include "SqliteContent.h"
 #include "data/BundledContent.h"
@@ -37,10 +43,14 @@
 #include "SqliteSettings.h"
 #include "ExperimentStateKeys.h"
 
+#include <QAbstractAnimation>
+#include <QAbstractItemModel>
 #include <QApplication>
+#include <QBoxLayout>
 #include <QGuiApplication>
 #include <QAccessible>
 #include <QAction>
+#include <QBoxLayout>
 #include <QColor>
 #include <QCheckBox>
 #include <QDate>
@@ -48,6 +58,8 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QHash>
+#include <QHeaderView>
+#include <QIcon>
 #include <QMetaType>
 #include <QStringList>
 #include <QDir>
@@ -58,29 +70,35 @@
 #include <QFontMetrics>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGraphicsOpacityEffect>
 #include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QKeySequence>
+#include <QLayoutItem>
 #include <QSignalSpy>
+#include <QRegularExpression>
+#include <QPalette>
+#include <QTextBlock>
+#include <QTextLayout>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QUuid>
 #include <QSplitter>
 #include <QSizePolicy>
 #include <QSlider>
+#include <QScrollBar>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QMenu>
 #include <QScrollArea>
-#include <QScrollBar>
 #include <QSet>
-#include <QPalette>
 #include <QPlainTextEdit>
+#include <QPixmap>
 #include <QPoint>
+#include <QPropertyAnimation>
 #include <QPointF>
 #include <QRawFont>
-#include <QRegularExpression>
 #include <QRect>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -92,8 +110,10 @@
 #include <QTest>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
-#include <QTextBlock>
+#include <QVariantAnimation>
+#include <QWheelEvent>
 #include <QTextCursor>
+#include <QTextCharFormat>
 #include <QTextDocument>
 #include <QTextOption>
 #include <QTextBrowser>
@@ -107,6 +127,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <numbers>
 #include <tuple>
 #include <utility>
@@ -133,6 +154,16 @@ void click(QWidget* w) {
     QVERIFY2(w->isVisibleTo(w->window()), qPrintable(w->metaObject()->className() + QString(" is not visible")));
     QVERIFY2(w->isEnabled(), qPrintable(w->metaObject()->className() + QString(" is disabled")));
     QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier, w->rect().center());
+}
+
+int soundRequestCount(const QSignalSpy& requests, SoundManager::SoundId id) {
+    return static_cast<int>(std::count_if(requests.cbegin(), requests.cend(), [id](const QList<QVariant>& arguments) {
+        return !arguments.isEmpty() && arguments.front().toInt() == static_cast<int>(id);
+    }));
+}
+
+bool soundRequestPresent(const QSignalSpy& requests, SoundManager::SoundId id) {
+    return soundRequestCount(requests, id) > 0;
 }
 
 int expandVisibleResultDetails(QWidget* root) {
@@ -297,13 +328,17 @@ private slots:
     }
     void cleanupTestCase() { m_app.reset(); }
 
-    void experimentModeAndToggleStateSurviveLeavingAndReopeningPage() {
+    void experimentModeToggleAndVisualizationStateSurviveLeavingAndReopeningPages() {
         goTo(m_app->wave);
         auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        auto* source = m_app->wave->findChild<QComboBox*>();
-        QVERIFY(tabs && envelope && source && source->count() > 1);
+        auto* source = comboWith(m_app->wave, QStringLiteral("Custom"));
+        auto* labMode = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitLabMode"));
+        auto* inferenceTarget = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitInferenceTarget"));
+        QVERIFY(tabs && envelope && source && labMode && inferenceTarget && source->count() > 1);
         source->setCurrentIndex(source->count() - 1);
+        labMode->setCurrentIndex(1);
+        inferenceTarget->setCurrentIndex(2);
         auto* wavefronts = modeTab(m_app->wave, QStringLiteral("Wavefronts"));
         QVERIFY(wavefronts);
         if (!envelope->isChecked()) click(envelope);
@@ -311,7 +346,28 @@ private slots:
         QCOMPARE(tabs->current(), 1);
         QVERIFY(envelope->isChecked());
 
+        goTo(m_app->michelson);
+        auto* fringeZoom = m_app->michelson->findChild<ToggleBar*>(QStringLiteral("michelsonFringeZoom"));
+        QVERIFY(fringeZoom);
+        // The control panel stretches the toggle horizontally, while QCheckBox's native hit area
+        // covers its visible track and label. Click the track itself rather than the blank trailing
+        // area at the midpoint of a wide row.
+        if (!fringeZoom->isChecked())
+            QTest::mouseClick(fringeZoom, Qt::LeftButton, Qt::NoModifier,
+                              QPoint(10, fringeZoom->height() / 2));
+        QCOMPARE(fringeZoom->focusPolicy(), Qt::StrongFocus);
+        fringeZoom->setFocus(Qt::OtherFocusReason);
+        QVERIFY(fringeZoom->hasFocus());
+        QTest::keyClick(fringeZoom, Qt::Key_Space);
+        QVERIFY(!fringeZoom->isChecked());
+        QTest::keyClick(fringeZoom, Qt::Key_Space);
+        QVERIFY(fringeZoom->isChecked());
+
         goTo(m_app->refraction); // leaving saves the current experiment state
+        auto* visualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
+        QVERIFY(visualization);
+        visualization->setCurrentIndex(1);
+        goTo(m_app->wave); // save the selected Refraction visualization before recreating the app
         m_app.reset();
         m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         win().resize(1280, 800);
@@ -320,19 +376,33 @@ private slots:
         goTo(m_app->wave);
         tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        source = m_app->wave->findChild<QComboBox*>();
-        QVERIFY(tabs && envelope && source);
+        source = comboWith(m_app->wave, QStringLiteral("Custom"));
+        labMode = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitLabMode"));
+        inferenceTarget = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitInferenceTarget"));
+        QVERIFY(tabs && envelope && source && labMode && inferenceTarget);
         QCOMPARE(tabs->current(), 1);
         QVERIFY(envelope->isChecked());
         QCOMPARE(source->currentIndex(), source->count() - 1);
+        QCOMPARE(labMode->currentIndex(), 1);
+        QCOMPARE(inferenceTarget->currentIndex(), 2);
+
+        goTo(m_app->michelson);
+        fringeZoom = m_app->michelson->findChild<ToggleBar*>(QStringLiteral("michelsonFringeZoom"));
+        QVERIFY(fringeZoom);
+        QTRY_VERIFY_WITH_TIMEOUT(fringeZoom->isChecked(), 1000);
+
+        goTo(m_app->refraction);
+        visualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
+        QVERIFY(visualization);
+        QCOMPARE(visualization->currentIndex(), 1);
     }
 
     void experimentControlsCarryUniquePersistentStateKeys() {
-        // Every mode strip, combo, check box and slider of an experiment page carries its own
-        // persistentStateKey: the persisted key is control/<type>/<key>, never a name or a position.
+        // Every mode strip, user-selectable keyed tab, combo, check box and slider of an experiment
+        // page carries its own persistentStateKey: control/<type>/<key>, never a name or a position.
         const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
-            m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-            m_app->newton, m_app->thickLens, m_app->sphericalRefraction};
+            m_app->polarization, m_app->brewster, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
+            m_app->newton, m_app->thickLens};
         QCOMPARE(pages.size(), 12);
         int keyed = 0;
         for (ExperimentBase* page : pages) {
@@ -340,6 +410,12 @@ private slots:
             for (QWidget* widget : page->findChildren<QWidget*>()) {
                 QString type;
                 if (qobject_cast<ModeTabs*>(widget)) type = QStringLiteral("mode");
+                else if (qobject_cast<QTabWidget*>(widget)) {
+                    // Responsive page tabs are layout scaffolding. Only an explicitly keyed tab
+                    // widget represents a user selection that should survive a page restart.
+                    if (widget->property("persistentStateKey").toString().trimmed().isEmpty()) continue;
+                    type = QStringLiteral("tab");
+                }
                 else if (qobject_cast<QComboBox*>(widget)) type = QStringLiteral("combo");
                 else if (qobject_cast<QCheckBox*>(widget)) type = QStringLiteral("check");
                 else if (qobject_cast<QSlider*>(widget)) {
@@ -366,8 +442,62 @@ private slots:
                  QStringLiteral("View"));
         QCOMPARE(m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"))->property("persistentStateKey").toString(),
                  QStringLiteral("Show diffraction envelope"));
-        QCOMPARE(m_app->wave->findChild<QComboBox*>()->property("persistentStateKey").toString(),
-                 QStringLiteral("Source preset"));
+        QCOMPARE(comboWith(m_app->wave, QStringLiteral("Custom"))->property("persistentStateKey").toString(),
+                 QStringLiteral("Light source · λ preset"));
+        auto* refractionVisualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
+        QVERIFY(refractionVisualization);
+        QCOMPARE(refractionVisualization->property("persistentStateKey").toString(), QStringLiteral("Visualization"));
+    }
+
+    void experimentPagesShareTheSameControlComponents() {
+        const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
+            m_app->polarization, m_app->brewster, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
+            m_app->newton, m_app->thickLens};
+        for (ExperimentBase* page : pages) {
+            bool foundControls = false;
+            for (Panel* panel : page->findChildren<Panel*>()) {
+                auto* title = panel->findChild<QLabel*>(QStringLiteral("panelTitle"));
+                if (!title || title->text() != QStringLiteral("Experiment controls")) continue;
+                foundControls = true;
+                QVERIFY2(panel->property("experimentControlsPanel").toBool(),
+                         qPrintable(page->experimentName() + QStringLiteral(" bypasses the shared controls-panel setup")));
+                QCOMPARE(panel->objectName(), QStringLiteral("panel"));
+                QCOMPARE(panel->body()->spacing(), ThemeManager::space(UiSpace::Comfortable));
+                QScrollArea* scroll = nullptr;
+                for (QScrollArea* candidate : panel->findChildren<QScrollArea*>())
+                    if (candidate->property("experimentControlsScroll").toBool()) scroll = candidate;
+                auto* footer = panel->findChild<QFrame*>(QStringLiteral("experimentActionFooter"));
+                QVERIFY2(scroll && footer, qPrintable(page->experimentName() + QStringLiteral(" has no shared controls scroll/footer")));
+                QVERIFY(!scroll->widget()->isAncestorOf(footer));
+                bool hasCalculate = false;
+                for (QPushButton* button : footer->findChildren<QPushButton*>())
+                    hasCalculate |= button->property("controlId").toString() == QStringLiteral("calculate");
+                QVERIFY(hasCalculate);
+                QVERIFY(footer->findChild<QPushButton*>(QStringLiteral("sendToNotes")));
+            }
+            QVERIFY2(foundControls, qPrintable(page->experimentName() + QStringLiteral(" has no Experiment controls panel")));
+
+            for (ModeTabs* tabs : page->findChildren<ModeTabs*>()) {
+                QVERIFY2(tabs->property("segmentedControl").toBool(),
+                         qPrintable(page->experimentName() + QStringLiteral(" has an unsegmented mode selector")));
+                QVERIFY(tabs->layout());
+                QCOMPARE(tabs->layout()->spacing(), ThemeManager::space(UiSpace::Micro));
+            }
+            for (QCheckBox* option : page->findChildren<QCheckBox*>()) {
+                QVERIFY2(option->property("compactOption").toBool(),
+                         qPrintable(page->experimentName() + QStringLiteral(" has a checkbox outside the shared diagram-options component")));
+                auto* toggle = qobject_cast<ToggleBar*>(option);
+                QVERIFY2(toggle, qPrintable(page->experimentName() + QStringLiteral(" has a native checkbox instead of the shared toggle bar")));
+                QCOMPARE(toggle->focusPolicy(), Qt::StrongFocus);
+                QVERIFY(toggle->sizeHint().height() >= ThemeManager::scaled(28));
+            }
+            for (QToolButton* foldout : page->findChildren<QToolButton*>()) {
+                if (foldout->objectName() != QStringLiteral("experimentFoldout") &&
+                    foldout->objectName() != QStringLiteral("uncertaintyToggle")) continue;
+                QVERIFY(foldout->property("foldoutControl").toBool());
+                QCOMPARE(foldout->arrowType(), foldout->isChecked() ? Qt::DownArrow : Qt::RightArrow);
+            }
+        }
     }
 
     /// The dynamic experiment-state keys (docs/SQLITE_MIGRATION_PLAN.md, item 6): the inventory in
@@ -378,8 +508,8 @@ private slots:
         const auto collect = [this, &problems] {
             QVector<ExperimentStateKeys::Entry> entries;
             const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
-                m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-                m_app->newton, m_app->thickLens, m_app->sphericalRefraction};
+                m_app->polarization, m_app->brewster, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
+                m_app->newton, m_app->thickLens};
             if (pages.size() != 12) problems << QStringLiteral("the app has %1 experiment pages, not 12").arg(pages.size());
             for (ExperimentBase* page : pages) {
                 const QStringList keys = page->stateKeys();
@@ -526,6 +656,58 @@ private slots:
         QCOMPARE(saved.value(group + QStringLiteral("control/combo/Source preset")).toInt(), 0);
     }
 
+    void splitPolarizationPagesRestoreLegacyFieldsAndControls() {
+        const QString legacyGroup = QStringLiteral("ui/experimentState/Polarization (Malus & Brewster)/");
+        SqliteSettings legacy;
+        legacy.setValue(legacyGroup + QStringLiteral("stateVersion"), ExperimentBase::kStateVersion);
+        legacy.setValue(legacyGroup + QStringLiteral("I"), 82.0);
+        legacy.setValue(legacyGroup + QStringLiteral("theta"), 37.0);
+        legacy.setValue(legacyGroup + QStringLiteral("theta2Pol"), 21.0);
+        legacy.setValue(legacyGroup + QStringLiteral("sigmaPolTheta"), 0.4);
+        legacy.setValue(legacyGroup + QStringLiteral("control/combo/Incident beam"), 1);
+        legacy.setValue(legacyGroup + QStringLiteral("control/mode/Mode"), 1); // no longer a page-local mode
+        legacy.setValue(legacyGroup + QStringLiteral("n1"), 1.2);
+        legacy.setValue(legacyGroup + QStringLiteral("n2"), 1.33);
+        legacy.setValue(legacyGroup + QStringLiteral("thetaIPol"), 47.0);
+        legacy.setValue(legacyGroup + QStringLiteral("sigmaPolN1"), 0.01);
+        legacy.setValue(legacyGroup + QStringLiteral("sigmaPolN2"), 0.02);
+
+        QCOMPARE(idx(m_app->polarization), 5);
+        QCOMPARE(idx(m_app->brewster), 6);
+        QCOMPARE(idx(m_app->singleSlit), 7);
+        goTo(m_app->polarization);
+        auto* intensity = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidentIntensity));
+        auto* analyzer = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::relativeAngle));
+        auto* middle = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarMiddleAngle));
+        auto* sigmaAngle = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::sigmaPolarAngle));
+        auto* beam = m_app->polarization->findChild<QComboBox*>();
+        QVERIFY(intensity && analyzer && middle && sigmaAngle && beam);
+        QCOMPARE(intensity->value(), 82.0);
+        QCOMPARE(analyzer->value(), 37.0);
+        QCOMPARE(middle->value(), 21.0);
+        QCOMPARE(sigmaAngle->value(), 0.4);
+        QCOMPARE(beam->currentIndex(), 1);
+
+        goTo(m_app->brewster);
+        auto* n1 = m_app->brewster->findChild<UnitField*>(QString::fromLatin1(FieldIds::refractiveIndex1));
+        auto* n2 = m_app->brewster->findChild<UnitField*>(QString::fromLatin1(FieldIds::refractiveIndex2));
+        auto* incidence = m_app->brewster->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarIncidenceAngle));
+        auto* sigmaN1 = m_app->brewster->findChild<UnitField*>(QString::fromLatin1(FieldIds::sigmaPolarIndex1));
+        auto* sigmaN2 = m_app->brewster->findChild<UnitField*>(QString::fromLatin1(FieldIds::sigmaPolarIndex2));
+        QVERIFY(n1 && n2 && incidence && sigmaN1 && sigmaN2);
+        QCOMPARE(n1->value(), 1.2);
+        QCOMPARE(n2->value(), 1.33);
+        QCOMPARE(incidence->value(), 47.0);
+        QCOMPARE(sigmaN1->value(), 0.01);
+        QCOMPARE(sigmaN2->value(), 0.02);
+        QVERIFY(!m_app->brewster->findChild<QComboBox*>());
+        goTo(m_app->refraction); // save the restored Brewster fields into the new page group
+
+        SqliteSettings saved;
+        QCOMPARE(saved.value(QStringLiteral("ui/experimentState/Malus' law/I")).toDouble(), 82.0);
+        QCOMPARE(saved.value(QStringLiteral("ui/experimentState/Brewster angle/n1")).toDouble(), 1.2);
+    }
+
     void experimentPagesSaveAndRestoreThroughAnyPreferencesStore() {
         // A store that is not the SQLite one. The pages know IPreferences only, so this shows
         // that they do not depend on the store that keeps the preferences.
@@ -571,9 +753,11 @@ private slots:
         for (UnitField* field : page->findChildren<UnitField*>())
             if (field->property("accessibleNameSourceKey").toString() == QStringLiteral("Refractive index · n₁")) n1 = field;
         ModeTabs* mode = page->findChild<ModeTabs*>();
-        QVERIFY(n1 && mode);
+        QTabWidget* visualization = page->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
+        QVERIFY(n1 && mode && visualization);
         n1->setValue(1.7, n1->decimals());
         mode->setCurrent(1);
+        visualization->setCurrentIndex(1);
 
         MemoryPreferences memory;
         QVERIFY(page->saveState(memory));                    // the scope committed
@@ -591,15 +775,20 @@ private slots:
         QCOMPARE(storedMode.toInt(), 1);
         const QVariant storedCombo = memory.value(group + QStringLiteral("control/combo/Incident medium"));
         QVERIFY(storedCombo.isValid() && storedCombo.metaType().id() == QMetaType::Int);
+        const QVariant storedVisualization = memory.value(group + QStringLiteral("control/tab/Visualization"));
+        QVERIFY(storedVisualization.isValid() && storedVisualization.metaType().id() == QMetaType::Int);
+        QCOMPARE(storedVisualization.toInt(), 1);
         SqliteSettings applicationStore;
         QVERIFY(!applicationStore.value(group + QStringLiteral("stateVersion")).isValid());   // nothing went to the application
 
         n1->setValue(1.1, n1->decimals());
         mode->setCurrent(0);
+        visualization->setCurrentIndex(0);
         page->restoreState(memory);
         QVERIFY(page->stateRestored());
         QCOMPARE(n1->value(), 1.7);
         QCOMPARE(mode->current(), 1);
+        QCOMPARE(visualization->currentIndex(), 1);
         QVERIFY(!applicationStore.value(group + QStringLiteral("stateVersion")).isValid());
     }
 
@@ -622,12 +811,285 @@ private slots:
         QVERIFY(details->isHidden());
 
         goTo(m_app->michelson);
-        auto* nativeToggle = m_app->michelson->findChild<QToolButton*>("resultDetailsToggle");
-        auto* nativeDetails = m_app->michelson->findChild<QLabel*>("resultCardDetails");
-        QVERIFY(nativeToggle && nativeDetails);
-        QVERIFY(!nativeToggle->isChecked() && nativeDetails->isHidden());
-        click(nativeToggle);
-        QVERIFY(nativeDetails->isVisibleTo(m_app->michelson));
+        auto* sharedToggle = m_app->michelson->findChild<QToolButton*>("resultDetailsToggle");
+        auto* sharedDetails = m_app->michelson->findChild<QWidget*>("resultDetails");
+        QVERIFY(sharedToggle && sharedDetails);
+        QVERIFY(!sharedToggle->isChecked() && sharedDetails->isHidden());
+        click(sharedToggle);
+        QVERIFY(sharedDetails->isVisibleTo(m_app->michelson));
+    }
+
+    void registerViewsReflowAfterDisplayScaleChanges() {
+        const QString previousScale = ThemeManager::uiScaleMode();
+        struct RestoreScale {
+            QString mode;
+            ~RestoreScale() {
+                ThemeManager::setUiScaleMode(mode);
+                ThemeManager::instance().apply(*qApp, ThemeManager::instance().isDark());
+            }
+        } restore{previousScale};
+
+        goTo(m_app->michelson);
+        ThemeManager::setUiScaleMode(QStringLiteral("150"));
+        ThemeManager::instance().apply(*qApp, true);
+        win().resize(1280, 800);
+
+        auto* responsiveTabs = m_app->michelson->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        QVERIFY(responsiveTabs);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()), 1500);
+        responsiveTabs->setCurrentIndex(2);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->currentIndex() == 2, 1500);
+        auto* resultsScroll = m_app->michelson->findChild<QScrollArea*>(QStringLiteral("experimentResultsScroll"));
+        QVERIFY(resultsScroll && resultsScroll->widget());
+        QTRY_VERIFY_WITH_TIMEOUT(resultsScroll->verticalScrollBar()->maximum() > 0, 1500);
+
+        const QList<RegisterView*> registers = m_app->michelson->findChildren<RegisterView*>();
+        QCOMPARE(registers.size(), 2);
+        for (RegisterView* view : registers) {
+            QTRY_VERIFY_WITH_TIMEOUT(view->isVisibleTo(&win()), 1500);
+            const QList<QLabel*> headings = view->findChildren<QLabel*>(QStringLiteral("regTitle"));
+            QCOMPARE(headings.size(), 2);
+            QLabel* title = headings[0]->property("regMode").toBool() ? headings[1] : headings[0];
+            QLabel* mode = headings[0]->property("regMode").toBool() ? headings[0] : headings[1];
+            auto* caption = view->findChild<QLabel*>(QStringLiteral("regCaption"));
+            auto* value = view->findChild<QLabel*>(QStringLiteral("lcdBig"));
+            auto* details = view->findChild<QToolButton*>(QStringLiteral("resultDetailsToggle"));
+            QVERIFY(title && mode && caption && value && details);
+
+            const auto boundsInView = [view](QWidget* child) {
+                return QRect(child->mapTo(view, QPoint(0, 0)), child->size());
+            };
+            const QRect titleBounds = boundsInView(title);
+            const QRect modeBounds = boundsInView(mode);
+            const QRect captionBounds = boundsInView(caption);
+            const QRect valueBounds = boundsInView(value);
+            const QRect detailsBounds = boundsInView(details);
+            const auto rectText = [](const QRect& r) {
+                return QStringLiteral("[%1,%2 %3x%4]").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
+            };
+            QVERIFY2(!titleBounds.intersects(modeBounds), "result title and mode overlap after UI-scale change");
+            QVERIFY2(titleBounds.bottom() < captionBounds.top() && modeBounds.bottom() < captionBounds.top(),
+                     qPrintable(QStringLiteral("result header %1/%2 and caption %3 overlap")
+                                    .arg(rectText(titleBounds), rectText(modeBounds), rectText(captionBounds))));
+            QVERIFY2(captionBounds.bottom() < valueBounds.top(), "result caption and value overlap after UI-scale change");
+            QVERIFY2(valueBounds.bottom() < detailsBounds.top(), "result value and detail toggle overlap after UI-scale change");
+
+            for (QLabel* label : view->findChildren<QLabel*>()) {
+                if (!label->isVisibleTo(view) || !label->hasHeightForWidth()) continue;
+                const int requiredHeight = label->heightForWidth(label->width());
+                QVERIFY2(requiredHeight <= 0 || label->height() >= requiredHeight,
+                         qPrintable(QStringLiteral("%1 has %2 px height, needs %3 px after scale change")
+                                        .arg(label->objectName()).arg(label->height()).arg(requiredHeight)));
+            }
+        }
+        chooseLanguage(UiLanguage::Arabic);
+        goTo(m_app->wave);
+        auto* waveTabs = m_app->wave->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        auto* waveCanvas = m_app->wave->findChild<WaveCanvas*>(QStringLiteral("doubleSlit2dCanvas"));
+        auto* waveGuide = m_app->wave->findChild<QLabel*>(QStringLiteral("doubleSlitPhysicsGuide"));
+        QVERIFY(waveTabs && waveCanvas && waveGuide);
+        waveTabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(waveCanvas->isVisibleTo(&win()), 1500);
+        Panel* diagramPanel = nullptr;
+        for (QWidget* ancestor = waveCanvas; ancestor && !diagramPanel; ancestor = ancestor->parentWidget())
+            diagramPanel = qobject_cast<Panel*>(ancestor);
+        QVERIFY(diagramPanel);
+        auto* diagramTitle = diagramPanel->findChild<QLabel*>(QStringLiteral("panelTitle"));
+        QVERIFY(diagramTitle);
+        QVERIFY2(diagramTitle->height() <= 2 * diagramTitle->fontMetrics().height(),
+                 qPrintable(QStringLiteral("Arabic Wave diagram title wraps to %1 px (%2 lines) at 150% scale")
+                                .arg(diagramTitle->height())
+                                .arg(diagramTitle->height() / diagramTitle->fontMetrics().height())));
+        const QRect canvasBounds(waveCanvas->mapTo(diagramPanel, QPoint(0, 0)), waveCanvas->size());
+        const QRect guideBounds(waveGuide->mapTo(diagramPanel, QPoint(0, 0)), waveGuide->size());
+        QVERIFY2(diagramPanel->rect().contains(canvasBounds) && diagramPanel->rect().contains(guideBounds),
+                 "Arabic Wave diagram canvas or guide is clipped by the panel");
+        QVERIFY2(!canvasBounds.intersects(guideBounds), "Arabic Wave diagram guide overlaps the canvas");
+        if (waveGuide->hasHeightForWidth())
+            QVERIFY2(waveGuide->height() >= waveGuide->heightForWidth(waveGuide->width()),
+                     "Arabic Wave diagram guide text is clipped at 150%");
+
+        waveTabs->setCurrentIndex(2);
+        auto* waveResultsScroll = m_app->wave->findChild<QScrollArea*>(QStringLiteral("experimentResultsScroll"));
+        QVERIFY(waveResultsScroll && waveResultsScroll->widget());
+        QTRY_COMPARE_WITH_TIMEOUT(waveTabs->currentIndex(), 2, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(waveResultsScroll->isVisibleTo(&win()), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(waveResultsScroll->verticalScrollBar()->maximum() > 0, 1500);
+        const QList<RegisterView*> waveRegisters = m_app->wave->findChildren<RegisterView*>();
+        QCOMPARE(waveRegisters.size(), 2);
+        for (RegisterView* view : waveRegisters) {
+            QTRY_VERIFY_WITH_TIMEOUT(view->isVisibleTo(&win()), 1500);
+            QTRY_VERIFY_WITH_TIMEOUT(view->width() > 200, 1500);
+        }
+        QApplication::processEvents();
+        bool waveHasVisibleAnswer = false;
+        for (RegisterView* view : waveRegisters) {
+            auto* caption = view->findChild<QLabel*>(QStringLiteral("regCaption"));
+            auto* value = view->findChild<QLabel*>(QStringLiteral("lcdBig"));
+            auto* details = view->findChild<QToolButton*>(QStringLiteral("resultDetailsToggle"));
+            QVERIFY(caption && value && details);
+            if (caption->isVisibleTo(view) && value->isVisibleTo(view)) {
+                waveHasVisibleAnswer |= !value->text().trimmed().isEmpty();
+                const QRect captionBounds(caption->mapTo(view, QPoint(0, 0)), caption->size());
+                const QRect valueBounds(value->mapTo(view, QPoint(0, 0)), value->size());
+                QVERIFY2(captionBounds.bottom() < valueBounds.top(), "Arabic Wave result caption and value overlap at 150%");
+                if (details->isVisibleTo(view)) {
+                    const QRect detailsBounds(details->mapTo(view, QPoint(0, 0)), details->size());
+                    QVERIFY2(valueBounds.bottom() < detailsBounds.top(), "Arabic Wave result value and detail toggle overlap at 150%");
+                }
+            }
+            for (QLabel* label : view->findChildren<QLabel*>()) {
+                if (!label->isVisibleTo(view) || !label->hasHeightForWidth()) continue;
+                const int requiredHeight = label->heightForWidth(label->width());
+                QVERIFY2(requiredHeight <= 0 || label->height() >= requiredHeight,
+                         qPrintable(QStringLiteral("Arabic Wave %1 has %2 px height, needs %3 px at 150%")
+                                        .arg(label->objectName()).arg(label->height()).arg(requiredHeight)));
+            }
+        }
+        QVERIFY2(waveHasVisibleAnswer, "Arabic Wave Results lost the visible answer while reflowing at 150%");
+    }
+
+    void lensAndMirrorResultsExposeDistanceMagnificationAndImageType() {
+        win().resize(1280, 800);
+        goTo(m_app->lenses);
+
+        const auto registers = m_app->lenses->findChildren<RegisterView*>();
+        QCOMPARE(registers.size(), 2);
+        auto* distanceLabel = registers[0]->findChild<QLabel*>(QStringLiteral("regCaption"));
+        auto* distanceValue = registers[0]->findChild<QLabel*>(QStringLiteral("lcdBig"));
+        auto* magnificationLabel = registers[1]->findChild<QLabel*>(QStringLiteral("regCaption"));
+        auto* magnificationValue = registers[1]->findChild<QLabel*>(QStringLiteral("lcdBig"));
+        QVERIFY(distanceLabel && distanceValue && magnificationLabel && magnificationValue);
+        QCOMPARE(distanceLabel->text(), QStringLiteral("IMAGE DISTANCE / cm"));
+        QCOMPARE(distanceValue->text(), QStringLiteral("+15.0000"));
+        QCOMPARE(magnificationLabel->text(), QStringLiteral("MAGNIFICATION · m = -dᵢ/dₒ"));
+        QCOMPARE(magnificationValue->text(), QStringLiteral("-0.5000"));
+        QVERIFY(distanceValue->isVisibleTo(m_app->lenses) && magnificationValue->isVisibleTo(m_app->lenses));
+
+        auto* notice = m_app->lenses->findChild<NoticeCard*>();
+        QVERIFY(notice);
+        auto* outcome = notice->findChild<QLabel*>(QStringLiteral("noticeTitle"));
+        QVERIFY(outcome);
+        QCOMPARE(outcome->text(), QStringLiteral("Real · inverted"));
+        QVERIFY(!notice->property("error").toBool());
+
+        click(modeTab(m_app->lenses, QStringLiteral("Mirror")));
+        QTRY_COMPARE(distanceValue->text(), QStringLiteral("+15.0000"));
+        QTRY_COMPARE(magnificationValue->text(), QStringLiteral("-0.5000"));
+        QCOMPARE(outcome->text(), QStringLiteral("Real · inverted"));
+        QVERIFY(!notice->property("error").toBool());
+    }
+
+    void experimentResultsPanelsUseTheFullHeightSharedTemplate() {
+        win().resize(1536, 864);
+        const auto pages = win().findChildren<ExperimentBase*>();
+        QVERIFY(!pages.isEmpty());
+
+        for (ExperimentBase* page : pages) {
+            goTo(page);
+            Panel* controls = nullptr;
+            Panel* results = nullptr;
+            for (Panel* panel : page->findChildren<Panel*>()) {
+                if (panel->property("experimentControlsPanel").toBool()) controls = panel;
+                if (panel->property("experimentResultsPanel").toBool()) {
+                    QVERIFY2(!results, qPrintable(QStringLiteral("multiple Results surfaces: %1").arg(page->experimentName())));
+                    results = panel;
+                }
+            }
+            QVERIFY2(results, qPrintable(QStringLiteral("missing shared Results surface: %1").arg(page->experimentName())));
+            QVERIFY2(controls, qPrintable(QStringLiteral("missing shared Controls surface: %1").arg(page->experimentName())));
+            QVERIFY(results->isVisibleTo(page));
+            QVERIFY(controls->isVisibleTo(page));
+            auto* resultTitle = results->findChild<QLabel*>(QStringLiteral("panelTitle"));
+            QVERIFY(resultTitle);
+            QCOMPARE(resultTitle->text(), QStringLiteral("Results"));
+            QCOMPARE(results->objectName(), QStringLiteral("panel"));
+            QCOMPARE(controls->objectName(), QStringLiteral("panel"));
+            QCOMPARE(results->sizePolicy().verticalPolicy(), QSizePolicy::Expanding);
+            QVERIFY(!results->findChildren<RegisterView*>().isEmpty());
+            QVERIFY(results->findChildren<ResultCard*>().isEmpty());
+            QVERIFY(!results->findChildren<NoticeCard*>().isEmpty());
+
+            const QRect controlsRect(controls->mapTo(page, QPoint(0, 0)), controls->size());
+            const QRect sharedResultsRect(results->mapTo(page, QPoint(0, 0)), results->size());
+            if (QGuiApplication::layoutDirection() == Qt::RightToLeft)
+                QVERIFY2(sharedResultsRect.right() < controlsRect.left(),
+                         qPrintable(QStringLiteral("Results and Controls order differs in RTL: %1").arg(page->experimentName())));
+            else
+                QVERIFY2(controlsRect.right() < sharedResultsRect.left(),
+                         qPrintable(QStringLiteral("Results and Controls order differs in LTR: %1").arg(page->experimentName())));
+
+            QWidget* column = results->parentWidget();
+            QVERIFY(column);
+            auto* layout = qobject_cast<QVBoxLayout*>(column->layout());
+            QVERIFY(layout);
+            QCOMPARE(layout->count(), 1);
+            QCOMPARE(layout->itemAt(0)->widget(), static_cast<QWidget*>(results));
+            QCOMPARE(layout->stretch(0), 1);
+
+            const QRect columnRect(column->mapTo(page, QPoint(0, 0)), column->size());
+            const QRect resultsRect(results->mapTo(page, QPoint(0, 0)), results->size());
+            QVERIFY2(resultsRect.top() <= columnRect.top() + 1,
+                     qPrintable(QStringLiteral("Results starts below its column: %1").arg(page->experimentName())));
+            QVERIFY2(resultsRect.bottom() >= columnRect.bottom() - 1,
+                     qPrintable(QStringLiteral("Results stops above its column bottom: %1").arg(page->experimentName())));
+
+            // Share spare height between visible sections, and make sure the last one reaches
+            // the content edge instead of leaving a dead strip at the bottom of Results.
+            QVBoxLayout* resultsBody = results->body();
+            QWidget* resultsBodyWidget = resultsBody->parentWidget();
+            QVERIFY(resultsBodyWidget);
+            QList<QWidget*> visibleSections;
+            int stretchCount = 0;
+            int stretchHeight = 0;
+            for (int i = 0; i < resultsBody->count(); ++i) {
+                QLayoutItem* item = resultsBody->itemAt(i);
+                if (QWidget* section = item->widget()) {
+                    if (!section->isHidden()) visibleSections.push_back(section);
+                } else if (item->spacerItem()) {
+                    ++stretchCount;
+                    stretchHeight += item->geometry().height();
+                }
+            }
+            const int expectedStretches = std::max(0, static_cast<int>(visibleSections.size()) - 1);
+            QCOMPARE(stretchCount, expectedStretches);
+            if (visibleSections.size() > 1) {
+                const int contentBottom = resultsBodyWidget->mapTo(
+                    page, QPoint(0, resultsBodyWidget->height() - resultsBody->contentsMargins().bottom())).y();
+                const QWidget* lastSection = visibleSections.constLast();
+                const int lastSectionBottom = lastSection->mapTo(page, QPoint(0, lastSection->height())).y();
+                QVERIFY2(std::abs(contentBottom - lastSectionBottom) <= 2,
+                         qPrintable(QStringLiteral("Results content leaves a bottom gutter: %1").arg(page->experimentName())));
+            }
+            if (page == m_app->singleSlit) {
+                QVERIFY(visibleSections.size() >= 3);
+                QVERIFY(stretchHeight > 0);
+
+                const auto visibleSectionCount = [resultsBody] {
+                    int count = 0;
+                    for (int i = 0; i < resultsBody->count(); ++i)
+                        if (QWidget* section = resultsBody->itemAt(i)->widget())
+                            count += !section->isHidden();
+                    return count;
+                };
+                const auto stretchItemCount = [resultsBody] {
+                    int count = 0;
+                    for (int i = 0; i < resultsBody->count(); ++i)
+                        count += resultsBody->itemAt(i)->spacerItem() != nullptr;
+                    return count;
+                };
+                QWidget* lastSection = visibleSections.constLast();
+                lastSection->hide();
+                QTRY_COMPARE(stretchItemCount(), visibleSectionCount() - 1);
+                lastSection->show();
+                QTRY_COMPARE(stretchItemCount(), visibleSectionCount() - 1);
+            }
+
+            bool hasVisibleAnswer = false;
+            for (QLabel* value : results->findChildren<QLabel*>(QStringLiteral("lcdBig")))
+                hasVisibleAnswer |= value->isVisibleTo(results) && !value->text().trimmed().isEmpty();
+            QVERIFY2(hasVisibleAnswer, qPrintable(QStringLiteral("the visible answer was lost: %1").arg(page->experimentName())));
+        }
     }
 
     void sqlitePreferencesShareTheApplicationUserDatabase() {
@@ -671,13 +1133,13 @@ private slots:
         QCOMPARE(SqliteSettings::statistics().commits, 1);
         SqliteSettings settings;
         QCOMPARE(settings.value(QStringLiteral("ui/lastPage")).toInt(), idx(m_app->refraction));
+        QCOMPARE(settings.value(QStringLiteral("ui/lastPageSchema")).toInt(), 4);
         QVERIFY(settings.value(QStringLiteral("ui/experimentState/Wave Interference/stateVersion")).isValid());
         QVERIFY(settings.value(QStringLiteral("ui/experimentState/Refraction & TIR/stateVersion")).isValid());
     }
 
-    /// A last-page index saved while Photometry was page 12 is moved to the page it meant: Notes and
-    /// the later tools keep their destination, and the removed page itself opens the dashboard.
-    void lastPageIndexSurvivesTheRemovedPhotometryPage() {
+    /// Migrate saved navigation indices across removed pages and the inserted Brewster page.
+    void lastPageIndexMigrationsSkipRemovedExperimentPages() {
         const auto restartWith = [this](int lastPage, int schema) {
             m_app.reset();
             {
@@ -689,6 +1151,8 @@ private slots:
             win().resize(1280, 800);
             win().show();
             QVERIFY(QTest::qWaitForWindowExposed(&win()));
+            SqliteSettings settings;
+            QCOMPARE(settings.value(QStringLiteral("ui/lastPageSchema")).toInt(), 4);
         };
         restartWith(14, 1);                                   // Equation Lab in the layout with Photometry
         QCOMPARE(win().currentPage(), idx(m_app->equationLab));
@@ -696,7 +1160,20 @@ private slots:
         QCOMPARE(win().currentPage(), idx(m_app->dashboard));
         restartWith(12, 0);                                   // Notes in the layout before Photometry
         QCOMPARE(win().currentPage(), idx(m_app->notes));
-        restartWith(13, 2);                                   // Equation Lab in the current layout
+        restartWith(13, 2);                                   // Equation Lab before the appended experiment was removed
+        QCOMPARE(win().currentPage(), idx(m_app->equationLab));
+        restartWith(18, 2);                                   // removed spherical-refraction page opens the dashboard
+        QCOMPARE(win().currentPage(), idx(m_app->dashboard));
+        SqliteSettings legacyMode;
+        legacyMode.setValue(QStringLiteral("ui/experimentState/Polarization (Malus & Brewster)/control/mode/Mode"), 0);
+        restartWith(5, 3);                                    // old combined page defaults to Malus
+        QCOMPARE(win().currentPage(), idx(m_app->polarization));
+        legacyMode.setValue(QStringLiteral("ui/experimentState/Polarization (Malus & Brewster)/control/mode/Mode"), 1);
+        restartWith(5, 3);                                    // a saved Brewster mode restores the new Brewster page
+        QCOMPARE(win().currentPage(), idx(m_app->brewster));
+        restartWith(6, 3);                                    // old Single-Slit index shifts to 7
+        QCOMPARE(win().currentPage(), idx(m_app->singleSlit));
+        restartWith(13, 3);                                   // Equation Lab shifts to 14
         QCOMPARE(win().currentPage(), idx(m_app->equationLab));
     }
 
@@ -795,7 +1272,7 @@ private slots:
 
     void presetButtonsKeepFullLabelsAvailable() {
         const QWidget* pages[] = {m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
-                                  m_app->polarization, m_app->singleSlit, m_app->grating,
+                                  m_app->polarization, m_app->brewster, m_app->singleSlit, m_app->grating,
                                   m_app->thinFilm, m_app->michelson, m_app->newton, m_app->thickLens};
         int checked = 0;
         for (const QWidget* page : pages) {
@@ -840,15 +1317,111 @@ private slots:
         QCOMPARE(win().currentPage(), 0);
     }
 
+    void openingPageAndThemeTransitionsAreAnimated() {
+        auto* startup = win().findChild<QVariantAnimation*>(QStringLiteral("startupAnimation"));
+        auto* startupOverlay = win().findChild<QWidget*>(QStringLiteral("startupAnimationOverlay"));
+        auto* pageTransition = win().findChild<QPropertyAnimation*>(QStringLiteral("pageTransitionAnimation"));
+        auto* pageOpacity = win().findChild<QGraphicsOpacityEffect*>(QStringLiteral("pageTransitionOpacityEffect"));
+        auto* themeTransition = win().findChild<QVariantAnimation*>(QStringLiteral("themeTransitionAnimation"));
+        QVERIFY(startup && startupOverlay && pageTransition && pageOpacity && themeTransition);
+        QCOMPARE(startup->duration(), 760);
+        QCOMPARE(pageTransition->duration(), 230);
+        QCOMPARE(themeTransition->duration(), 420);
+
+        const int targetPage = win().currentPage() == idx(m_app->refraction)
+            ? idx(m_app->wave) : idx(m_app->refraction);
+        win().setCurrentPage(targetPage);
+        QCOMPARE(win().currentPage(), targetPage); // navigation remains immediate for keyboard and assistive-technology users
+        QVERIFY(pageTransition->state() == QAbstractAnimation::Running);
+        QTRY_VERIFY_WITH_TIMEOUT(pageTransition->state() == QAbstractAnimation::Stopped, 1000);
+        QCOMPARE(pageOpacity->opacity(), 1.0);
+
+        const QString originalTheme = ThemeManager::themeId();
+        const QString nextTheme = originalTheme == QLatin1String("gruvbox-light")
+            ? QStringLiteral("gruvbox-dark") : QStringLiteral("gruvbox-light");
+        ThemeManager::instance().apply(*qApp, nextTheme);
+        QVERIFY(themeTransition->state() == QAbstractAnimation::Running);
+        QTRY_VERIFY_WITH_TIMEOUT(themeTransition->state() == QAbstractAnimation::Stopped, 1000);
+        ThemeManager::instance().apply(*qApp, originalTheme);
+    }
+
+    void sidebarCollapsesIntoAnAccessiblePersistentIconRail() {
+        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("sidebar"));
+        auto* toggle = win().findChild<QToolButton*>(QStringLiteral("sidebarToggle"));
+        auto* brandName = win().findChild<QLabel*>(QStringLiteral("brandName"));
+        QVERIFY(sidebar && toggle && brandName);
+        QVERIFY(!win().sidebarCollapsed());
+        const int expandedMinimumWidth = win().minimumWidth();
+        const int collapsedMinimumWidth = expandedMinimumWidth - ThemeManager::scaled(224) + ThemeManager::scaled(72);
+        QCOMPARE(sidebar->width(), ThemeManager::scaled(224));
+        QCOMPARE(toggle->text(), QStringLiteral("‹"));
+        QCOMPARE(toggle->accessibleName(), QStringLiteral("Collapse navigation"));
+        QVERIFY(toggle->focusPolicy() & Qt::StrongFocus);
+
+        const QList<QPushButton*> navigation = win().navButtons();
+        QVERIFY(!navigation.isEmpty());
+        const QString firstName = navigation.front()->accessibleName();
+        toggle->setFocus(Qt::TabFocusReason);
+        QApplication::processEvents();
+        QVERIFY(toggle->hasFocus());
+        QTest::keyClick(toggle, Qt::Key_Space);
+        QTRY_VERIFY(win().sidebarCollapsed());
+        QTRY_COMPARE(sidebar->width(), ThemeManager::scaled(72));
+        QCOMPARE(win().minimumWidth(), collapsedMinimumWidth);
+        win().resize(collapsedMinimumWidth, win().height());
+        QTRY_COMPARE_WITH_TIMEOUT(win().width(), collapsedMinimumWidth, 1500);
+        QCOMPARE(preferences().value(QStringLiteral("ui/sidebarCollapsed")).toBool(), true);
+        QCOMPARE(toggle->text(), QStringLiteral("›"));
+        QCOMPARE(toggle->accessibleName(), QStringLiteral("Expand navigation"));
+        QVERIFY(brandName->isHidden());
+        QVERIFY(navigation.front()->property("collapsed").toBool());
+        QVERIFY(navigation.front()->height() >= ThemeManager::scaled(44));
+        QCOMPARE(navigation.front()->accessibleName(), firstName);
+        QCOMPARE(win().settingsButton()->toolButtonStyle(), Qt::ToolButtonIconOnly);
+
+        chooseLanguage(UiLanguage::Arabic);
+        QTRY_COMPARE_WITH_TIMEOUT(toggle->accessibleName(), QStringLiteral("توسيع شريط التنقل"), 1500);
+        QCOMPARE(toggle->text(), QStringLiteral("‹"));
+        QCOMPARE(navigation.front()->accessibleName(), QStringLiteral("لوحة التحكم"));
+        click(toggle);
+        QTRY_VERIFY(!win().sidebarCollapsed());
+        QCOMPARE(toggle->text(), QStringLiteral("›"));
+        QCOMPARE(win().minimumWidth(), expandedMinimumWidth);
+        QTRY_VERIFY_WITH_TIMEOUT(win().width() >= expandedMinimumWidth, 1500);
+        QCOMPARE(preferences().value(QStringLiteral("ui/sidebarCollapsed")).toBool(), false);
+        QCOMPARE(win().settingsButton()->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+        chooseLanguage(UiLanguage::English);
+
+        click(toggle);
+        QTRY_VERIFY(win().sidebarCollapsed());
+        m_app.reset();
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
+        win().resize(1280, 800);
+        win().show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        QVERIFY(win().sidebarCollapsed());
+        QCOMPARE(win().minimumWidth(), collapsedMinimumWidth);
+        QCOMPARE(win().findChild<QFrame*>(QStringLiteral("sidebar"))->width(), ThemeManager::scaled(72));
+    }
+
     void shellUsesSingleV23SidebarAndKeepsActivityData() {
         QVERIFY(win().windowTitle().isEmpty());
+        auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("brandIconLabel"));
+        QVERIFY(brandIcon);
+        QCOMPARE(brandIcon->accessibleName(), QStringLiteral("PHY104 Optical Assistant"));
+        QVERIFY(!win().windowIcon().isNull());
         const QStringList labels = allLabelTexts(&win());
         for (const QString& expected : {QStringLiteral("PHY104"), QStringLiteral("Optical Assistant"),
                                         QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)), QStringLiteral("PAGES"),
-                                        QStringLiteral("LAB SESSION"), QStringLiteral("ENGINE READY")}) {
+                                        QStringLiteral("LAB SESSION")}) {
             bool found = false;
             for (const QString& label : labels) found |= label.contains(expected, Qt::CaseInsensitive);
             QVERIFY2(found, qPrintable("missing v2.3 sidebar label: " + expected));
+        }
+        QVERIFY(!win().findChild<QLabel*>(QStringLiteral("engineStatusIndicator")));
+        for (const QString& label : labels) {
+            QVERIFY2(!label.contains(QStringLiteral("ENGINE READY"), Qt::CaseInsensitive),
+                     qPrintable(QStringLiteral("stale engine-ready indicator remains: ") + label));
         }
         for (const QString& label : labels) {
             QVERIFY2(!label.contains("TOOLS", Qt::CaseInsensitive), qPrintable("extra Tools group remains: " + label));
@@ -878,69 +1451,154 @@ private slots:
             QVERIFY(page->findChild<QWidget*>("guidedLabDialog") == nullptr);
         }
     }
-    void dashboardContentStartsAtTheTopOfTheCenterColumn() {
+    void dashboardOverviewStartsAtTheTopOfItsScrollableWorkspace() {
         win().resize(1536, 864);
         go(0);
-        auto* centerColumn = m_app->dashboard->findChild<QWidget*>("centerColumn");
-        auto* dashboardCenter = m_app->dashboard->findChild<QWidget*>("dashboardCenter");
-        auto* experimentCount = m_app->dashboard->findChild<QLabel*>("experimentCount");
+        auto* dashboardScroll = m_app->dashboard->findChild<QScrollArea*>(QStringLiteral("dashboardScrollArea"));
+        auto* dashboardBody = m_app->dashboard->findChild<QWidget*>(QStringLiteral("dashboardBody"));
+        auto* dashboardCenter = m_app->dashboard->findChild<QWidget*>(QStringLiteral("dashboardCenter"));
+        auto* experimentCount = m_app->dashboard->findChild<QLabel*>(QStringLiteral("experimentCount"));
         auto* metrics = experimentCount ? qobject_cast<QFrame*>(experimentCount->parentWidget()) : nullptr;
-        QVERIFY(centerColumn && dashboardCenter && metrics);
-        QTRY_VERIFY(dashboardCenter->height() > 300);
-        const int contentTop = dashboardCenter->mapTo(centerColumn, QPoint(0, 0)).y();
+        QVERIFY(dashboardScroll && dashboardBody && dashboardCenter && metrics);
+        QTRY_VERIFY(dashboardCenter->height() > 200);
+        const int overviewTop = dashboardCenter->mapTo(dashboardBody, QPoint(0, 0)).y();
         const int metricsTop = metrics->mapTo(dashboardCenter, QPoint(0, 0)).y();
-        QVERIFY2(contentTop <= 12, qPrintable(QStringLiteral("dashboard center begins %1 px below its column top").arg(contentTop)));
-        QVERIFY2(metricsTop <= 12, qPrintable(QStringLiteral("dashboard metrics begin %1 px below dashboard content top").arg(metricsTop)));
+        QVERIFY2(overviewTop <= 2,
+                 qPrintable(QStringLiteral("dashboard overview begins %1 px below its scroll content top").arg(overviewTop)));
+        QVERIFY2(metricsTop <= 12,
+                 qPrintable(QStringLiteral("dashboard metrics begin %1 px below the overview top").arg(metricsTop)));
     }
 
-    void dashboardRowsKeepMetricsCompactAndBrowseAtTheBottom() {
+    void dashboardOnlyAllocatesHistorySpaceWhenRunsExist() {
+        QCOMPARE(m_app->context().log.savedCalculations(), 0);
+        auto* activityColumn = m_app->dashboard->findChild<QWidget*>(QStringLiteral("dashboardActivityColumn"));
+        QVERIFY(activityColumn);
+        QVERIFY(activityColumn->isHidden());
+
+        goTo(m_app->refraction);
+        click(findControl(m_app->refraction, "calculate"));
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->context().log.savedCalculations(), 1, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(!activityColumn->isHidden(), 1500);
+        goTo(m_app->dashboard);
+        QVERIFY(activityColumn->isVisibleTo(&win()));
+    }
+
+    void dashboardCategoryHeadingsWrapAtNarrowAndRtlWidths() {
+        goTo(m_app->dashboard);
+        const bool startedArabic = LanguageManager::instance().isArabic();
+        if (!startedArabic) chooseLanguage(UiLanguage::Arabic);
+        for (const auto& [logicalWidth, logicalHeight] : {QPair<int, int>{1080, 700}, {1280, 800}, {1536, 864}}) {
+            const int width = ThemeManager::scaled(logicalWidth);
+            win().resize(width, ThemeManager::scaled(logicalHeight));
+            QApplication::processEvents();
+            const auto featureCards = m_app->dashboard->findChildren<QFrame*>(QStringLiteral("cardHot"));
+            QCOMPARE(featureCards.size(), 4);
+            for (int i = 0; i < featureCards.size(); ++i) {
+                // DashboardPage applies the shared QSS object name to each Designer kicker.
+                auto* kicker = featureCards[i]->findChild<QLabel*>(QStringLiteral("cardKicker"));
+                QVERIFY(kicker);
+                QVERIFY(kicker->wordWrap());
+                QVERIFY(kicker->hasHeightForWidth());
+                QVERIFY(kicker->width() > 0);
+                QCOMPARE(kicker->toolTip(), kicker->text());
+                const QFontMetrics metrics(kicker->font());
+                const QRect wrapped = metrics.boundingRect(
+                    QRect(0, 0, kicker->contentsRect().width(), 1000), Qt::TextWordWrap, kicker->text());
+                QVERIFY2(kicker->contentsRect().height() >= wrapped.height(),
+                         qPrintable(QStringLiteral("dashboard kicker %1 needs %2 px but has %3 px at window width %4")
+                                        .arg(i).arg(wrapped.height()).arg(kicker->contentsRect().height()).arg(width)));
+            }
+        }
+        if (!startedArabic) chooseLanguage(UiLanguage::English);
+    }
+
+    void dashboardUsesAResponsiveExperimentGridAndSessionWorkspace() {
         win().resize(1536, 864);
         go(0);
-        auto* dashboardCenter = m_app->dashboard->findChild<QWidget*>("dashboardCenter");
-        auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
-        const auto featureCards = m_app->dashboard->findChildren<QFrame*>("cardHot");
+        auto* dashboardCenter = m_app->dashboard->findChild<QWidget*>(QStringLiteral("dashboardCenter"));
+        auto* browse = m_app->dashboard->findChild<QToolButton*>(QStringLiteral("browseExperiments"));
+        const auto featureCards = m_app->dashboard->findChildren<QFrame*>(QStringLiteral("cardHot"));
         QVERIFY(dashboardCenter && browse && featureCards.size() == 4);
         auto* dashboardCenterLayout = qobject_cast<QVBoxLayout*>(dashboardCenter->layout());
         QVERIFY(dashboardCenterLayout);
-        QCOMPARE(dashboardCenterLayout->stretch(1), 1);
-        auto* featuredGrid = dashboardCenter->findChild<QGridLayout*>("featuredGridLayout");
+        QCOMPARE(dashboardCenterLayout->stretch(1), 0);
+        auto* featuredGrid = dashboardCenter->findChild<QGridLayout*>(QStringLiteral("featuredGridLayout"));
         QVERIFY(featuredGrid);
-        QCOMPARE(featuredGrid->rowStretch(0), 1);
-        QCOMPARE(featuredGrid->rowStretch(1), 1);
+        QCOMPARE(featuredGrid->rowStretch(0), 0);
+
+        const auto lastFeaturedColumn = [featuredGrid] {
+            int lastColumn = -1;
+            for (int i = 0; i < featuredGrid->count(); ++i) {
+                int row = 0, column = 0, rowSpan = 0, columnSpan = 0;
+                featuredGrid->getItemPosition(i, &row, &column, &rowSpan, &columnSpan);
+                lastColumn = std::max(lastColumn, column + columnSpan - 1);
+            }
+            return lastColumn;
+        };
+        QTRY_COMPARE(lastFeaturedColumn(), 3);  // four generous cards across the full desktop workspace
         for (const char* name : {"experimentCount", "savedValue", "seriesValue"}) {
-            auto* value = m_app->dashboard->findChild<QLabel*>(name);
+            auto* value = m_app->dashboard->findChild<QLabel*>(QString::fromLatin1(name));
             auto* card = value ? qobject_cast<QFrame*>(value->parentWidget()) : nullptr;
             QVERIFY(card);
             QTRY_VERIFY(card->height() >= ThemeManager::scaled(72));
+            QVERIFY(value->property("dashboardMetricValue").toBool());
         }
         for (const char* name : {"metricTitle", "metricText", "cardKicker"}) {
-            const auto labels = m_app->dashboard->findChildren<QLabel*>(name);
+            const auto labels = m_app->dashboard->findChildren<QLabel*>(QString::fromLatin1(name));
             QVERIFY(!labels.isEmpty());
             for (const QLabel* label : labels) {
                 QVERIFY(label->wordWrap());
                 QVERIFY(!label->toolTip().isEmpty());
             }
         }
-        QTRY_VERIFY(featureCards.front()->height() > 180);
-        const auto browseFollowsFeaturedGrid = [&] {
-            int featuredBottom = 0;
-            for (QFrame* card : featureCards)
-                featuredBottom = std::max(featuredBottom, card->mapTo(dashboardCenter, QPoint(0, card->height())).y());
-            return browse->mapTo(dashboardCenter, QPoint(0, 0)).y() > featuredBottom;
-        };
-        QTRY_VERIFY(browseFollowsFeaturedGrid());
+        QTRY_VERIFY(featureCards.front()->height() >= ThemeManager::scaled(182));
+        int featuredTop = std::numeric_limits<int>::max();
+        for (QFrame* card : featureCards)
+            featuredTop = std::min(featuredTop, card->mapTo(dashboardCenter, QPoint(0, 0)).y());
+        QVERIFY(browse->mapTo(dashboardCenter, QPoint(0, 0)).y() < featuredTop);
+
+        auto* sessionWorkspace = m_app->dashboard->findChild<QWidget*>(QStringLiteral("dashboardSessionWorkspace"));
+        QVERIFY(sessionWorkspace);
+        auto* sessionLayout = qobject_cast<QBoxLayout*>(sessionWorkspace->layout());
+        QVERIFY(sessionLayout);
+        QTRY_COMPARE(sessionLayout->direction(), QBoxLayout::LeftToRight);
+
+        auto* comparisonBody = m_app->dashboard->findChild<QWidget*>(QStringLiteral("comparisonBody"));
+        auto* comparisonControls = m_app->dashboard->findChild<QWidget*>(QStringLiteral("comparisonControls"));
+        auto* comparisonChartHost = m_app->dashboard->findChild<QWidget*>(QStringLiteral("comparisonChartHost"));
+        QVERIFY(comparisonBody && comparisonControls && comparisonChartHost);
+        QTRY_VERIFY(comparisonControls->width() >= ThemeManager::scaled(170));
+        QTRY_VERIFY(comparisonChartHost->width() >= 220);
+        QCOMPARE(comparisonControls->mapTo(comparisonBody, QPoint(0, 0)).y(),
+                 comparisonChartHost->mapTo(comparisonBody, QPoint(0, 0)).y());
+
+        win().resize(1080, 700);
+        QApplication::processEvents();
+        QTRY_COMPARE(lastFeaturedColumn(), 1);  // compact windows keep the copy readable in two columns
+        QTRY_COMPARE(sessionLayout->direction(), QBoxLayout::TopToBottom);
+
         QLabel* notebookTitle = nullptr;
+        const QString notebookHeading = LanguageManager::instance().text(QStringLiteral("LAB NOTEBOOK"));
         for (QLabel* label : m_app->dashboard->findChildren<QLabel*>())
-            if (label->text() == QStringLiteral("LAB NOTEBOOK")) { notebookTitle = label; break; }
+            if (label->text() == notebookHeading) { notebookTitle = label; break; }
         QVERIFY(notebookTitle);
         auto* notebookPanel = qobject_cast<QFrame*>(notebookTitle->parentWidget()->parentWidget());
         QVERIFY(notebookPanel);
-        QCOMPARE(notebookPanel->height(), ThemeManager::scaled(200));
+        QTRY_VERIFY(notebookPanel->height() >= ThemeManager::scaled(150));
+        QVERIFY(notebookPanel->maximumHeight() > notebookPanel->minimumHeight());
+        QCOMPARE(notebookPanel->sizePolicy().verticalPolicy(), QSizePolicy::Preferred);
         QVERIFY(qApp->styleSheet().contains(QStringLiteral("QFrame#card")));
+        win().resize(1536, 864);
+        QApplication::processEvents();
+        QTRY_COMPARE(sessionLayout->direction(), QBoxLayout::LeftToRight);
     }
 
     void dashboardCardsAndButtonsNavigate() {
         go(0);
+        auto* dashboardScroll = m_app->dashboard->findChild<QScrollArea*>(QStringLiteral("dashboardScrollArea"));
+        QVERIFY(dashboardScroll);
+        dashboardScroll->verticalScrollBar()->setValue(0);
+        QApplication::processEvents();
         const auto cards = m_app->dashboard->findChildren<QFrame*>("cardHot");
         QCOMPARE(cards.size(), 4);
         for (int i = 0; i < 4; ++i) {
@@ -958,45 +1616,20 @@ private slots:
             QCOMPARE(win().currentPage(), i + 1);
         }
         go(0);
+        dashboardScroll->verticalScrollBar()->setValue(dashboardScroll->verticalScrollBar()->maximum());
+        QApplication::processEvents();
         click(findButton(m_app->dashboard, "Open notes"));
         QCOMPARE(win().currentPage(), idx(m_app->notes));
         go(0);
+        dashboardScroll->verticalScrollBar()->setValue(dashboardScroll->verticalScrollBar()->maximum());
+        QApplication::processEvents();
         click(findButton(m_app->dashboard, "Export data"));
         QCOMPARE(win().currentPage(), idx(m_app->exportPage));
         auto* exportModes = m_app->exportPage->findChild<ModeTabs*>("exportModeTabs");
         QVERIFY(exportModes);
         QCOMPARE(exportModes->current(), 0);
     }
-    void sphericalRefractionInputsAndExport() {
-        auto* page = m_app->sphericalRefraction;
-        goTo(page);
-        auto* object = page->findChild<UnitField*>("s");
-        auto* radius = page->findChild<UnitField*>("R");
-        QVERIFY(object && radius && page->diagramCanvas() && page->chartWidget());
-        QCOMPARE(bigValue(page), QStringLiteral("0.9 m"));
-        QCOMPARE(allLabelTexts(page).count(QStringLiteral("Paraxial approximation")), 1);
-        m_app->context().setNotes("");
-        click(findButton(page, "Send to Notes"));
-        const QString notes = QString::fromStdString(m_app->context().log.notes());
-        QVERIFY(notes.contains("m = −n₁s′/(n₂s)") && notes.contains("Real · inverted"));
-        const Snapshot* snapshot = m_app->context().log.snapshot("Spherical Surface Refraction");
-        QVERIFY(snapshot);
-        QVERIFY(!snapshot->series.rows.empty());
-        const double firstX = snapshot->series.rows.front()[0];
-        typeInto(object, "0.18");
-        QTRY_COMPARE(bigValue(page), QStringLiteral("-2.7 m"));
-        snapshot = m_app->context().log.snapshot("Spherical Surface Refraction");
-        QVERIFY(snapshot && !snapshot->series.rows.empty());
-        QVERIFY(snapshot->series.rows.front()[0] != firstX);
-        typeInto(object, "0.2");
-        QTRY_COMPARE(bigValue(page), QStringLiteral("At infinity"));
-        typeInto(radius, "0");
-        QTRY_COMPARE(bigValue(page), QStringLiteral("E_INPUT_RANGE"));
-        typeInto(radius, "0.1");
-        QTRY_COMPARE(bigValue(page), QStringLiteral("At infinity"));
-    }
-
-    void dashboardBrowseListsAllElevenExperiments() {
+    void dashboardBrowseListsAllTwelveExperiments() {
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
@@ -1004,13 +1637,58 @@ private slots:
         QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 12 experiment screens"));
         const auto actions = browse->menu()->actions();
         QCOMPARE(actions.size(), 12);
-        QVERIFY(actions.back()->text().contains("Spherical Surface Refraction"));
+        QVERIFY(actions[4]->text().contains("Malus' law"));
+        QVERIFY(actions[5]->text().contains("Brewster angle"));
+        QVERIFY(actions.back()->text().contains("Thick Lens & Aberration"));
+        QCOMPARE(idx(m_app->polarization), 5);
+        QCOMPARE(idx(m_app->brewster), 6);
+        QCOMPARE(idx(m_app->singleSlit), 7);
         auto* count = m_app->dashboard->findChild<QLabel*>("experimentCount");
         QVERIFY(count);
         QCOMPARE(count->text(), QString("12"));
         QVERIFY(allLabelTexts(m_app->dashboard).contains("EXPERIMENTS"));
+        actions[4]->trigger();
+        QCOMPARE(win().currentPage(), idx(m_app->polarization));
+        actions[5]->trigger();
+        QCOMPARE(win().currentPage(), idx(m_app->brewster));
         actions.back()->trigger();
-        QCOMPARE(win().currentPage(), idx(m_app->sphericalRefraction));
+        QCOMPARE(win().currentPage(), idx(m_app->thickLens));
+    }
+
+    void dashboardRunNamesNavigateToSplitPolarizationPages() {
+        AppContext& context = m_app->context();
+        const std::pair<QString, QWidget*> cases[] = {
+            {QStringLiteral("Malus' law"), m_app->polarization},
+            {QStringLiteral("Brewster angle"), m_app->brewster},
+            {QStringLiteral("Polarization (Malus & Brewster)"), m_app->polarization},
+            {QStringLiteral("Polarization"), m_app->polarization},
+        };
+        QList<int> runIds;
+        for (const auto& [name, page] : cases) {
+            context.recordRun(name, QStringLiteral("saved %1 run").arg(name), QStringLiteral("result"), true);
+            runIds << context.log.runs().back().id;
+            QVERIFY(page);
+        }
+        go(0);
+        auto* dashboardScroll = m_app->dashboard->findChild<QScrollArea*>(QStringLiteral("dashboardScrollArea"));
+        auto* activityScroll = m_app->dashboard->findChild<QScrollArea*>(QStringLiteral("activityLogScroll"));
+        QVERIFY(dashboardScroll && activityScroll);
+        dashboardScroll->verticalScrollBar()->setValue(dashboardScroll->verticalScrollBar()->maximum());
+        QApplication::processEvents();
+
+        for (int i = 0; i < runIds.size(); ++i) {
+            QFrame* row = nullptr;
+            for (QFrame* candidate : m_app->dashboard->findChildren<QFrame*>(QStringLiteral("logRow")))
+                if (candidate->property("runId").toInt() == runIds[i]) row = candidate;
+            QVERIFY(row);
+            activityScroll->ensureWidgetVisible(row);
+            QApplication::processEvents();
+            click(row);
+            QCOMPARE(win().currentPage(), idx(cases[i].second));
+            go(0);
+            dashboardScroll->verticalScrollBar()->setValue(dashboardScroll->verticalScrollBar()->maximum());
+            QApplication::processEvents();
+        }
     }
 
     void dashboardActivityRowsShowFullTextAndStatusColours() {
@@ -1022,6 +1700,23 @@ private slots:
         ctx.recordRun(QStringLiteral("Refraction & TIR"), description, result, false);
         const int invalidId = ctx.log.runs().back().id;
         go(0);
+
+        const QString styleSheet = qApp->styleSheet();
+        const auto ruleBlock = [&styleSheet](const QString& selector) {
+            const QRegularExpression expression(QRegularExpression::escape(selector) + QStringLiteral("\\s*\\{([^}]*)\\}"));
+            const auto match = expression.match(styleSheet);
+            return match.hasMatch() ? match.captured(1) : QString();
+        };
+        const Theme& theme = ThemeManager::instance().theme();
+        const QString savedRunListStyle =
+            ruleBlock(QStringLiteral("QScrollArea#runListScroll, QWidget#runListContainer"));
+        const QString rowStyle = ruleBlock(QStringLiteral("QFrame#logRow"));
+        const QString rowInteractionStyle =
+            ruleBlock(QStringLiteral("QFrame#logRow:hover, QFrame#logRow[selected=\"true\"]"));
+        QVERIFY(savedRunListStyle.contains(QStringLiteral("background: %1;").arg(theme.surface.name())));
+        QVERIFY(rowStyle.contains(QStringLiteral("background: %1;").arg(theme.surface.name())));
+        QVERIFY(rowInteractionStyle.contains(QStringLiteral("background: %1;").arg(theme.surfaceHover.name())));
+        QVERIFY(rowInteractionStyle.contains(QStringLiteral("border-color: %1;").arg(theme.accentPrimaryMark.name())));
 
         auto findRow = [this](int runId) -> QFrame* {
             for (QFrame* row : m_app->dashboard->findChildren<QFrame*>("logRow"))
@@ -1062,6 +1757,12 @@ private slots:
         const int newest = ctx.log.runs().back().id;
         QVERIFY(ctx.log.runs().back().id > 0 && ctx.log.runs().back().series.rows.size() == 3);   // the sweep travelled with the run
         go(0);
+        auto* dashboardScroll = m_app->dashboard->findChild<QScrollArea*>(QStringLiteral("dashboardScrollArea"));
+        QVERIFY(dashboardScroll);
+        const auto scrollToDashboardBottom = [&] {
+            dashboardScroll->verticalScrollBar()->setValue(dashboardScroll->verticalScrollBar()->maximum());
+            QApplication::processEvents();
+        };
 
         // The dashboard's comparison panel overlays checked saved runs without a separate tab.
         auto* comparisonFilter = m_app->dashboard->findChild<QComboBox*>("comparisonFilter");
@@ -1098,12 +1799,15 @@ private slots:
         for (auto* row : m_app->dashboard->findChildren<QFrame*>("logRow"))
             if (row->property("runId").toInt() == newest) newestRow = row;
         QVERIFY2(newestRow, "the newest run is listed in the activity log");
+        scrollToDashboardBottom();
         click(newestRow);
         go(0);
+        scrollToDashboardBottom();
         QPushButton* del = findButton(m_app->dashboard, "Delete selected");
         QVERIFY(del && del->isEnabled());
         click(del);
         QApplication::processEvents();
+        scrollToDashboardBottom();
         // The run is not gone yet: deleting it cannot be undone, so the dashboard asks first, in a bar
         // inside the panel rather than a modal dialog that has to be dismissed.
         QCOMPARE(ctx.log.savedCalculations(), before + 2);
@@ -1130,10 +1834,12 @@ private slots:
         QVERIFY2(confirmControlsFit(), "confirmation text and actions should have separate rows wholly inside the pill");
         win().resize(1080, 700); // MainWindow's declared minimum size is the narrow layout target.
         QApplication::processEvents();
+        scrollToDashboardBottom();
         QCOMPARE(win().size(), QSize(1080, 700));
         QVERIFY2(confirmControlsFit(), "confirmation controls should remain contained at the compact minimum window size");
         win().resize(1280, 800);
         QApplication::processEvents();
+        scrollToDashboardBottom();
         click(confirmCancel);                                        // a misclick stays reversible
         QApplication::processEvents();
         QCOMPARE(ctx.log.savedCalculations(), before + 2);
@@ -1141,6 +1847,7 @@ private slots:
 
         click(del);
         QApplication::processEvents();
+        scrollToDashboardBottom();
         QVERIFY(confirmBar->isVisible());
         click(confirmDelete);
         QApplication::processEvents();
@@ -1150,8 +1857,10 @@ private slots:
         QVERIFY(!confirmBar->isVisible());
 
         // "Clear all" destroys every saved run, so it asks the same way and says how much is at stake.
+        scrollToDashboardBottom();
         click(findButton(m_app->dashboard, "Clear all"));
         QApplication::processEvents();
+        scrollToDashboardBottom();
         QVERIFY(confirmBar->isVisible());
         QVERIFY(confirmBar->findChild<QLabel*>(QStringLiteral("caption"))->text().contains("every"));
         QCOMPARE(ctx.log.savedCalculations(), before + 1);
@@ -1208,13 +1917,248 @@ private slots:
     }
     void keyboardShortcutsAreInstalled() {
         const QStringList keys = win().shortcutKeys();
-        for (const char* sequence : {"Ctrl+S", "Ctrl+P", "Ctrl+Return", "Ctrl+1", "Ctrl+9", "Ctrl+Tab"}) {
+        for (const char* sequence : {"Ctrl+S", "Ctrl+P", "Ctrl+Return", "Ctrl+1", "Ctrl+9", "Ctrl+Tab", "M"}) {
             const QString expected = QKeySequence(sequence).toString(QKeySequence::NativeText);
             QVERIFY2(keys.contains(expected), qPrintable("missing shortcut: " + QString(sequence)));
         }
     }
+    void soundMuteShortcutUpdatesStatusAndDoesNotStealTypedM() {
+        SoundManager* sounds = win().soundManager();
+        QLabel* status = win().findChild<QLabel*>(QStringLiteral("soundMuteStatus"));
+        QVERIFY(sounds && status);
+        QVERIFY(!sounds->isMuted());
+        QCOMPARE(status->text(), LanguageManager::instance().text(QStringLiteral("Sound effects: On")));
+
+        goTo(m_app->calculator);
+        QLineEdit* input = m_app->calculator->findChild<QLineEdit*>(QStringLiteral("lcdInput"));
+        QVERIFY(input);
+        input->clear();
+        input->setFocus();
+        QTest::keyClick(input, Qt::Key_M);
+        QVERIFY(!sounds->isMuted());
+        QCOMPARE(input->text(), QStringLiteral("m")); // the shortcut must not consume editor text
+        input->clear();
+
+        win().navButtons().front()->setFocus();
+        QTest::keyClick(win().navButtons().front(), Qt::Key_M);
+        QVERIFY(sounds->isMuted());
+        QVERIFY(preferences().value(QStringLiteral("sound/muted"), false).toBool());
+        QCOMPARE(status->text(), LanguageManager::instance().text(QStringLiteral("Sound effects: Muted")));
+
+        toggleLanguage();
+        QVERIFY(status->text().contains(QChar(0x0645))); // the status remains translated in Arabic
+        QTest::keyClick(win().navButtons().front(), Qt::Key_M);
+        QVERIFY(!sounds->isMuted());
+        toggleLanguage();
+    }
+    void settingsMenuCanMuteSoundEffectsAndStayInSync() {
+        auto* settings = win().settingsButton();
+        QVERIFY(settings && settings->menu());
+        QAction* muteAction = settings->menu()->findChild<QAction*>(QStringLiteral("settingsMuteSoundAction"));
+        QVERIFY(muteAction && muteAction->isCheckable());
+        SoundManager* sounds = win().soundManager();
+        QVERIFY(sounds);
+        sounds->setMuted(false);
+        QVERIFY(!sounds->isMuted());
+        QVERIFY(!muteAction->isChecked());
+
+        muteAction->trigger();
+        QVERIFY(sounds->isMuted());
+        QVERIFY(muteAction->isChecked());
+        QVERIFY(preferences().value(QStringLiteral("sound/muted"), false).toBool());
+
+        sounds->setMuted(false);
+        QVERIFY(!muteAction->isChecked());
+        QVERIFY(!preferences().value(QStringLiteral("sound/muted"), true).toBool());
+    }
+    void settingsMenuControlsAndPersistsSoundVolume() {
+        QToolButton* settings = win().settingsButton();
+        QVERIFY(settings && settings->menu());
+        QMenu* volumeMenu = settings->menu()->findChild<QMenu*>(QStringLiteral("settingsSoundVolumeMenu"));
+        QVERIFY(volumeMenu);
+        // QWidgetAction creates its default widget when the submenu is shown.
+        volumeMenu->popup(QPoint(0, 0));
+        QApplication::processEvents();
+        QSlider* volumeSlider = settings->menu()->findChild<QSlider*>(QStringLiteral("settingsSoundVolumeSlider"));
+        QLabel* volumeValue = settings->menu()->findChild<QLabel*>(QStringLiteral("settingsSoundVolumeValue"));
+        QVERIFY(volumeSlider && volumeValue);
+        QCOMPARE(volumeSlider->minimum(), 0);
+        QCOMPARE(volumeSlider->maximum(), 100);
+        QCOMPARE(volumeSlider->value(), 65);
+        QCOMPARE(volumeValue->text(), QStringLiteral("65%"));
+        QCOMPARE(volumeSlider->accessibleName(), LanguageManager::instance().text(QStringLiteral("Sound volume")));
+
+        SoundManager* sounds = win().soundManager();
+        QVERIFY(sounds);
+        QCOMPARE(sounds->volume(), 0.65F);
+        volumeSlider->setValue(37);
+        QCOMPARE(sounds->volume(), 0.37F);
+        QCOMPARE(volumeValue->text(), QStringLiteral("37%"));
+        QCOMPARE(preferences().value(QStringLiteral("sound/volume"), -1).toInt(), 37);
+
+        sounds->setVolume(0.42F);
+        QCOMPARE(volumeSlider->value(), 42);
+        QCOMPARE(volumeValue->text(), QStringLiteral("42%"));
+        QCOMPARE(preferences().value(QStringLiteral("sound/volume"), -1).toInt(), 42);
+
+        toggleLanguage();
+        QCOMPARE(volumeSlider->accessibleName(), LanguageManager::instance().text(QStringLiteral("Sound volume")));
+        QVERIFY(volumeSlider->accessibleName().contains(QChar(0x0645)));
+        toggleLanguage();
+        volumeMenu->hide();
+    }
+    void soundManagerClampsVolumeAndOnlyReportsStateTransitions() {
+        SoundManager sounds;
+        QSignalSpy mutedSpy(&sounds, &SoundManager::mutedChanged);
+        QSignalSpy volumeSpy(&sounds, &SoundManager::volumeChanged);
+        QVERIFY(mutedSpy.isValid() && volumeSpy.isValid());
+        QCOMPARE(sounds.volume(), 0.65F);
+
+        sounds.setVolume(-0.25F);
+        QCOMPARE(sounds.volume(), 0.0F);
+        QCOMPARE(volumeSpy.count(), 1);
+        QCOMPARE(volumeSpy.at(0).at(0).toFloat(), 0.0F);
+        sounds.setVolume(0.0F); // a clamped no-op is not another state transition
+        QCOMPARE(volumeSpy.count(), 1);
+        sounds.setVolume(1.25F);
+        QCOMPARE(sounds.volume(), 1.0F);
+        QCOMPARE(volumeSpy.count(), 2);
+        QCOMPARE(volumeSpy.at(1).at(0).toFloat(), 1.0F);
+        sounds.setVolume(std::numeric_limits<float>::quiet_NaN());
+        QCOMPARE(sounds.volume(), 0.0F);
+        QCOMPARE(volumeSpy.count(), 3);
+
+        sounds.setMuted(true);
+        sounds.setMuted(true);
+        sounds.setMuted(false);
+        QCOMPARE(mutedSpy.count(), 2);
+        QCOMPARE(mutedSpy.at(0).at(0).toBool(), true);
+        QCOMPARE(mutedSpy.at(1).at(0).toBool(), false);
+    }
+    void soundManagerRoutesPhysicsEventsToTheMatchingEffects() {
+        SoundManager sounds;
+        PhysicsEventSource source;
+        QSignalSpy requestSpy(&sounds, &SoundManager::effectRequested);
+        QVERIFY(requestSpy.isValid());
+        sounds.connectPhysicsEvents(&source);
+
+        const std::vector<SoundManager::SoundId> expected{
+            SoundManager::SoundId::Collision,
+            SoundManager::SoundId::Bounce,
+            SoundManager::SoundId::GravityOn,
+            SoundManager::SoundId::GravityOff,
+            SoundManager::SoundId::Launch,
+            SoundManager::SoundId::Reset,
+        };
+        emit source.collisionOccurred();
+        emit source.bounceOccurred();
+        emit source.gravityChanged(true);
+        emit source.gravityChanged(false);
+        emit source.bodySpawned();
+        emit source.simulationReset();
+        QCOMPARE(requestSpy.count(), static_cast<qsizetype>(expected.size()));
+        for (qsizetype i = 0; i < requestSpy.count(); ++i)
+            QCOMPARE(requestSpy.at(i).at(0).toInt(), static_cast<int>(expected[static_cast<std::size_t>(i)]));
+
+        sounds.connectPhysicsEvents(&source); // connecting the same source again must not duplicate routes
+        emit source.collisionOccurred();
+        QCOMPARE(requestSpy.count(), static_cast<qsizetype>(expected.size() + 1));
+        QCOMPARE(requestSpy.last().at(0).toInt(), static_cast<int>(SoundManager::SoundId::Collision));
+
+        PhysicsEventSource replacement;
+        sounds.connectPhysicsEvents(&replacement);
+        emit source.bounceOccurred(); // the replaced source is disconnected
+        QCOMPARE(requestSpy.count(), static_cast<qsizetype>(expected.size() + 1));
+        emit replacement.bounceOccurred();
+        QCOMPARE(requestSpy.last().at(0).toInt(), static_cast<int>(SoundManager::SoundId::Bounce));
+
+        sounds.setMuted(true);
+        const qsizetype requestsBeforeMute = requestSpy.count();
+        emit replacement.gravityChanged(true);
+        QCOMPARE(requestSpy.count(), requestsBeforeMute); // mute gates event-driven requests too
+        sounds.connectPhysicsEvents(nullptr);
+        sounds.setMuted(false);
+        emit replacement.collisionOccurred();
+        QCOMPARE(requestSpy.count(), requestsBeforeMute);
+    }
+    void uiActionsRequestTheirMatchingEffects() {
+        SoundManager* sounds = win().soundManager();
+        QVERIFY(sounds);
+        QSignalSpy requestSpy(sounds, &SoundManager::effectRequested);
+        QVERIFY(requestSpy.isValid());
+
+        QToolButton* settings = win().settingsButton();
+        QVERIFY(settings && settings->menu());
+        // The offscreen QPA plugin cannot raise/grab an InstantPopup menu; opening it here can
+        // stall QtTest's event loop. Keep the real button and its event filter, but use delayed
+        // popup semantics just for this click-sound assertion. Menu interaction is covered below.
+        const QToolButton::ToolButtonPopupMode popupMode = settings->popupMode();
+        settings->setPopupMode(QToolButton::DelayedPopup);
+        QTest::mouseClick(settings, Qt::LeftButton, Qt::NoModifier, settings->rect().center());
+        settings->setPopupMode(popupMode);
+        QTRY_VERIFY(soundRequestPresent(requestSpy, SoundManager::SoundId::ButtonClick));
+        requestSpy.clear();
+
+        const QList<QPushButton*> navigation = win().navButtons();
+        QVERIFY(navigation.size() > 1);
+        QTest::mouseClick(navigation[1], Qt::LeftButton, Qt::NoModifier, navigation[1]->rect().center());
+        QCOMPARE(win().currentPage(), 1);
+        QTRY_VERIFY(soundRequestPresent(requestSpy, SoundManager::SoundId::PageNavigate));
+        QApplication::processEvents();
+        QVERIFY(!soundRequestPresent(requestSpy, SoundManager::SoundId::ButtonClick));
+    }
+    void totalInternalReflectionCalculationPublishesBounceEvents() {
+        QSignalSpy bounceSpy(&m_app->context(), &PhysicsEventSource::bounceOccurred);
+        QSignalSpy effectRequests(win().soundManager(), &SoundManager::effectRequested);
+        QVERIFY(bounceSpy.isValid() && effectRequests.isValid());
+        goTo(m_app->refraction);
+        QPushButton* calculate = findControl(m_app->refraction, "calculate");
+        QPushButton* refractionTab = modeTab(m_app->refraction, QStringLiteral("Refraction"));
+        QPushButton* tirTab = modeTab(m_app->refraction, QStringLiteral("TIR"));
+        UnitField* angle = nullptr;
+        const QString angleName = LanguageManager::instance().text(QStringLiteral("Incidence angle · θ₁"));
+        for (UnitField* field : m_app->refraction->findChildren<UnitField*>())
+            if (field->property("accessibleNameSourceKey").toString() == angleName) angle = field;
+        QVERIFY(calculate && refractionTab && tirTab && angle);
+
+        click(calculate); // ordinary refraction below critical is not a bounce
+        QCOMPARE(bounceSpy.count(), 0);
+        click(tirTab); // choosing a mode or restoring its values is not a simulated ray
+        QCOMPARE(bounceSpy.count(), 0);
+        click(calculate); // 1.50 -> 1.00 at 50 degrees is above the critical angle
+        QCOMPARE(bounceSpy.count(), 1);
+        QCOMPARE(soundRequestCount(effectRequests, SoundManager::SoundId::Bounce), 1);
+
+        click(refractionTab);
+        angle->setValue(50.0, 2);
+        click(calculate); // the same physical TIR event is independent of which result tab is selected
+        QCOMPARE(bounceSpy.count(), 2);
+        QCOMPARE(soundRequestCount(effectRequests, SoundManager::SoundId::Bounce), 2);
+        angle->setValue(30.0, 2);
+        click(calculate);
+        QCOMPARE(bounceSpy.count(), 2); // subcritical incidence transmits rather than reflecting internally
+    }
+    void experimentLaunchAndResetArePublishedAsQtSignals() {
+        QSignalSpy launchSpy(&m_app->context(), &PhysicsEventSource::bodySpawned);
+        QSignalSpy resetSpy(&m_app->context(), &PhysicsEventSource::simulationReset);
+        QSignalSpy effectRequests(win().soundManager(), &SoundManager::effectRequested);
+        QVERIFY(launchSpy.isValid() && resetSpy.isValid() && effectRequests.isValid());
+
+        goTo(m_app->wave);
+        click(findControl(m_app->wave, "calculate"));
+        QCOMPARE(launchSpy.count(), 1);
+        QCOMPARE(soundRequestCount(effectRequests, SoundManager::SoundId::Launch), 1);
+        click(findControl(m_app->wave, "calculate"));
+        QCOMPARE(launchSpy.count(), 1); // recalculating an already-running animation is not another launch
+        QCOMPARE(soundRequestCount(effectRequests, SoundManager::SoundId::Launch), 1);
+        click(findControl(m_app->wave, "resetParameters"));
+        QCOMPARE(resetSpy.count(), 1);
+        QCOMPARE(soundRequestCount(effectRequests, SoundManager::SoundId::Reset), 1);
+    }
     void keyboardNavigationAndScreenReaderNamesAreAvailable() {
         go(0);
+        QSignalSpy navigationSoundRequests(win().soundManager(), &SoundManager::effectRequested);
+        QVERIFY(navigationSoundRequests.isValid());
         const QList<QPushButton*> navigation = win().navButtons();
         QVERIFY(navigation.size() > 1);
         QCOMPARE(navigation[0]->focusPolicy(), Qt::StrongFocus);
@@ -1239,6 +2183,8 @@ private slots:
         QTRY_VERIFY(navigation[1]->hasFocus());
         QTest::keyClick(navigation[1], Qt::Key_Space);
         QCOMPARE(win().currentPage(), 1);
+        QTRY_COMPARE(soundRequestCount(navigationSoundRequests, SoundManager::SoundId::PageNavigate), 1);
+        QCOMPARE(soundRequestCount(navigationSoundRequests, SoundManager::SoundId::ButtonClick), 0);
         QPushButton* calculate = nullptr;
         for (QPushButton* button : m_app->refraction->findChildren<QPushButton*>())
             if (button->property("controlId").toString() == QLatin1String("calculate")) calculate = button;
@@ -1252,7 +2198,83 @@ private slots:
                  "experiment inputs need names associated with their visible labels");
     }
 
+    void calculatorExpressionInputHasLocalizedGuidance() {
+        goTo(m_app->calculator);
+        auto* input = m_app->calculator->findChild<QLineEdit*>(QStringLiteral("lcdInput"));
+        QVERIFY(input);
+        QCOMPARE(input->accessibleName(), QStringLiteral("Expression"));
+        QCOMPARE(input->toolTip(), QStringLiteral(
+            "Type an expression, then press Enter or = to calculate. Use the keypad to insert functions, constants, units, and operators."));
+        auto* accessible = QAccessible::queryAccessibleInterface(input);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Expression"));
+
+        chooseLanguage(UiLanguage::Arabic);
+        QCOMPARE(input->accessibleName(), QStringLiteral("التعبير"));
+        QCOMPARE(input->placeholderText(), QStringLiteral("التعبير"));
+        QCOMPARE(input->toolTip(), QStringLiteral(
+            "اكتب تعبيرًا، ثم اضغط مفتاح الإدخال أو زر = لحساب الناتج. استخدم لوحة المفاتيح لإدراج الدوال والثوابت والوحدات والعمليات."));
+        QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("التعبير"));
+        chooseLanguage(UiLanguage::English);
+    }
+
+    void iconOnlyControlsHaveLocalizedTooltipsAndNames() {
+        goTo(m_app->exportPage);
+        auto* sessionSave = m_app->exportPage->findChild<QPushButton*>(QStringLiteral("saveSessionButton"));
+        QVERIFY(sessionSave);
+        QCOMPARE(sessionSave->accessibleName(), QStringLiteral("Save the session"));
+        QCOMPARE(sessionSave->toolTip(), QStringLiteral("Save the session"));
+
+        auto* fileName = m_app->exportPage->findChild<UnitField*>(QStringLiteral("exportFileName"));
+        QVERIFY(fileName);
+        QCOMPARE(fileName->edit()->accessibleName(), QStringLiteral("File name · .xls"));
+        QCOMPARE(fileName->edit()->toolTip(),
+                 QStringLiteral("Enter a file name; the selected format supplies its extension."));
+        auto* format = m_app->exportPage->findChild<ModeTabs*>(QStringLiteral("seriesFormatTabs"));
+        QVERIFY(format);
+        format->setCurrent(1, true);
+        QCOMPARE(fileName->edit()->accessibleName(), QStringLiteral("File name · .csv"));
+
+        goTo(m_app->solver);
+        auto* previous = m_app->solver->findChild<QPushButton*>(QStringLiteral("formulaPrev"));
+        auto* next = m_app->solver->findChild<QPushButton*>(QStringLiteral("formulaNext"));
+        QVERIFY(previous && next);
+        QCOMPARE(previous->accessibleName(), QStringLiteral("Go to the previous page"));
+        QCOMPARE(previous->toolTip(), QStringLiteral("Go to the previous page"));
+        QCOMPARE(next->accessibleName(), QStringLiteral("Go to the next page"));
+        QCOMPARE(next->toolTip(), QStringLiteral("Go to the next page"));
+
+        auto* increase = m_app->refraction->findChild<QToolButton*>(QStringLiteral("spinUp"));
+        auto* decrease = m_app->refraction->findChild<QToolButton*>(QStringLiteral("spinDown"));
+        QVERIFY(increase && decrease);
+        QCOMPARE(increase->accessibleName(), QStringLiteral("Increase the value"));
+        QCOMPARE(increase->toolTip(), QStringLiteral("Increase the value"));
+        QCOMPARE(decrease->accessibleName(), QStringLiteral("Decrease the value"));
+        QCOMPARE(decrease->toolTip(), QStringLiteral("Decrease the value"));
+
+        chooseLanguage(UiLanguage::Arabic);
+        QCOMPARE(sessionSave->accessibleName(), QStringLiteral("حفظ الجلسة"));
+        QCOMPARE(sessionSave->toolTip(), QStringLiteral("حفظ الجلسة"));
+        QCOMPARE(fileName->edit()->accessibleName(), QStringLiteral("اسم الملف · .csv"));
+        QCOMPARE(fileName->edit()->toolTip(),
+                 QStringLiteral("أدخل اسم الملف؛ يضيف التنسيق المحدد امتداده."));
+        QCOMPARE(previous->accessibleName(), QStringLiteral("الانتقال إلى الصفحة السابقة"));
+        QCOMPARE(previous->toolTip(), QStringLiteral("الانتقال إلى الصفحة السابقة"));
+        QCOMPARE(next->accessibleName(), QStringLiteral("الانتقال إلى الصفحة التالية"));
+        QCOMPARE(next->toolTip(), QStringLiteral("الانتقال إلى الصفحة التالية"));
+        QCOMPARE(increase->accessibleName(), QStringLiteral("زيادة القيمة"));
+        QCOMPARE(increase->toolTip(), QStringLiteral("زيادة القيمة"));
+        QCOMPARE(decrease->accessibleName(), QStringLiteral("تقليل القيمة"));
+        QCOMPARE(decrease->toolTip(), QStringLiteral("تقليل القيمة"));
+    }
+
     void longWritesAnnounceThemselvesWithAWaitState() {
+        // Clear all is hidden until the activity log has a saved run. Create one so this test exercises
+        // the real, visible action instead of passing a null pointer through the helper.
+        goTo(m_app->refraction);
+        click(findControl(m_app->refraction, "calculate"));
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->context().log.savedCalculations(), 1, 1500);
+        goTo(m_app->dashboard);
         // Writing an export, rendering a diagram and saving a report all block the GUI thread. Before
         // this, the click returned later with a message and the window looked idle in between, which is
         // exactly how a student ends up clicking twice. Busy raises the wait cursor, disables the
@@ -1309,8 +2331,9 @@ private slots:
                                             control->objectName());
                 if (control->focusPolicy() == Qt::NoFocus) {
                     // Qt's interactive widgets default to a Tab-reachable policy, so an opt-out is a
-                    // deliberate choice (a keyboard that must not steal the caret, an editor toolbar).
-                    // Counted rather than failed: the guard below proves no page is keyboard-dead.
+                    // deliberate input helper (a keypad or unit-field stepper that must leave the caret
+                    // in the field it types into). Counted rather than failed: the guard below proves
+                    // no page is keyboard-dead.
                     ++optOuts;
                     continue;   // a control that is not a tab stop is not announced either
                 }
@@ -1445,16 +2468,17 @@ private slots:
     /// because the value starts at 0 and the label is a symbol. The unit beside the box is now spoken
     /// with the caption: a screen reader hears the same thing a sighted reader sees.
     void anUncertaintyFieldIsSpokenWithItsUnit() {
-        goTo(m_app->polarization);
+        goTo(m_app->brewster);
         // A dimensionless field says only its caption - there is no unit to add, and inventing one
         // would be worse than leaving it out.
-        auto* sigmaIndex = m_app->polarization->findChild<UnitField*>("sigmaPolN1");
+        auto* sigmaIndex = m_app->brewster->findChild<UnitField*>("sigmaPolN1");
         QVERIFY2(sigmaIndex, "the polarization index uncertainty field");
         QAccessibleInterface* indexBox = QAccessible::queryAccessibleInterface(sigmaIndex->edit());
         QVERIFY(indexBox);
         QCOMPARE(indexBox->text(QAccessible::Name), QStringLiteral("σ(n₁)"));
 
         // A field that measures in degrees says so, and the unit survives an error being set and cleared.
+        goTo(m_app->polarization);
         auto* sigmaAngle = m_app->polarization->findChild<UnitField*>("sigmaPolTheta");
         QVERIFY(sigmaAngle);
         QAccessibleInterface* angleBox = QAccessible::queryAccessibleInterface(sigmaAngle->edit());
@@ -1581,6 +2605,65 @@ private slots:
         ThemeManager::instance().apply(*qApp, true);
         QCOMPARE(ThemeManager::storedDarkTheme(), true);
     }
+    void equationLabUnlockPhraseRevealsNouElanThemesWithoutApplyingOne() {
+        auto* settings = win().settingsButton();
+        QVERIFY(settings && settings->menu());
+        auto* themeMenu = settings->menu()->findChild<QMenu*>(QStringLiteral("settingsThemeMenu"));
+        QVERIFY(themeMenu);
+        QCOMPARE(ThemeManager::availableThemes().size(), 14);
+        const auto actionWithData = [](QMenu* root, const QString& data) -> QAction* {
+            QList<QMenu*> pending{root};
+            while (!pending.isEmpty()) {
+                QMenu* current = pending.takeFirst();
+                for (QAction* action : current->actions()) {
+                    if (action->data().toString() == data) return action;
+                    if (action->menu()) pending.push_back(action->menu());
+                }
+            }
+            return nullptr;
+        };
+        QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-dark")));
+        QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-light")));
+        QVERIFY(!actionWithData(themeMenu, QStringLiteral("nour-el-ain-light")));
+        const QString activeBeforeUnlock = ThemeManager::themeId();
+        QSignalSpy themesChanged(&ThemeManager::instance(), &ThemeManager::availableThemesChanged);
+
+        m_app->equationLab->source()->setPlainText(QStringLiteral("Nou Elan"));
+        QTRY_VERIFY_WITH_TIMEOUT(ThemeManager::isNourElAinUnlocked(), 2000);
+        QCOMPARE(themesChanged.count(), 1);
+        QCOMPARE(ThemeManager::themeId(), activeBeforeUnlock); // entering the alias only unlocks; it does not apply
+        QTRY_COMPARE_WITH_TIMEOUT(ThemeManager::availableThemes().size(), 16, 1000);
+        QAction* light = actionWithData(themeMenu, QStringLiteral("nour-el-ain-light"));
+        QAction* darkOcean = actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean"));
+        QVERIFY(light && darkOcean);
+
+        light->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
+        QVERIFY(!ThemeManager::storedDarkTheme());
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#eceff4")));
+        darkOcean->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-dark-ocean"));
+        QVERIFY(ThemeManager::storedDarkTheme());
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#2e3440")));
+        ThemeManager::instance().apply(*qApp, false);
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
+
+        // The unlock and selected hidden theme survive a restart in this test's isolated preferences DB.
+        m_app.reset();
+        m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
+        win().resize(1280, 800);
+        win().show();
+        QVERIFY(QTest::qWaitForWindowExposed(&win()));
+        QVERIFY(ThemeManager::isNourElAinUnlocked());
+        QCOMPARE(ThemeManager::availableThemes().size(), 16);
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
+        settings = win().settingsButton();
+        QVERIFY(settings && settings->menu());
+        themeMenu = settings->menu()->findChild<QMenu*>(QStringLiteral("settingsThemeMenu"));
+        QVERIFY(themeMenu);
+        QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-light")));
+        QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean")));
+    }
     void sidebarSettingsMenuChangesLanguageScaleAndPalette() {
         auto* settings = win().settingsButton();
         QVERIFY(settings && settings->isVisibleTo(&win()));
@@ -1608,8 +2691,7 @@ private slots:
         QAction* arabic = actionWithData(languageMenu, QStringLiteral("ar"));
         QAction* english = actionWithData(languageMenu, QStringLiteral("en"));
         QAction* scale125 = actionWithData(scaleMenu, QStringLiteral("125"));
-        QAction* nordDark = actionWithData(themeMenu, QStringLiteral("nord-dark"));
-        QAction* nordLight = actionWithData(themeMenu, QStringLiteral("nord-light"));
+        QAction* gruvboxLight = actionWithData(themeMenu, QStringLiteral("gruvbox-light"));
         QAction* catppuccinLatte = actionWithData(themeMenu, QStringLiteral("catppuccin-latte"));
         QAction* catppuccinMocha = actionWithData(themeMenu, QStringLiteral("catppuccin-mocha"));
         QAction* draculaDark = actionWithData(themeMenu, QStringLiteral("dracula-dark"));
@@ -1618,10 +2700,11 @@ private slots:
         QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
         QAction* neonCyber = actionWithData(themeMenu, QStringLiteral("neon-cyber-dark"));
         QAction* neonMagenta = actionWithData(themeMenu, QStringLiteral("neon-cyber-magenta"));
-        QVERIFY(arabic && english && scale125 && nordDark && nordLight && catppuccinLatte &&
-                catppuccinMocha && draculaDark && tokyoDark && solarizedDark && solarizedLight && neonCyber &&
-                neonMagenta);
-        QCOMPARE(themeMenu->actions().size(), 7);
+        QVERIFY(arabic && english && scale125 && gruvboxLight && catppuccinLatte && catppuccinMocha &&
+                draculaDark && tokyoDark && solarizedDark && solarizedLight && neonCyber && neonMagenta);
+        QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-dark")));
+        QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-light")));
+        QCOMPARE(themeMenu->actions().size(), 6);
         QSet<QString> menuThemeIds;
         QList<QMenu*> pendingMenus{themeMenu};
         while (!pendingMenus.isEmpty()) {
@@ -1635,20 +2718,16 @@ private slots:
         for (const ThemeDefinition& definition : ThemeManager::availableThemes())
             definitionIds.insert(definition.id);
         QVERIFY(menuThemeIds == definitionIds);
-        QCOMPARE(menuThemeIds.size(), 16);
+        QCOMPARE(menuThemeIds.size(), 14);
 
-        nordDark->trigger();
-        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nord-dark"));
-        QVERIFY(ThemeManager::storedDarkTheme());
-        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#2e3440")));
+        gruvboxLight->trigger();
+        QCOMPARE(ThemeManager::themeId(), QStringLiteral("gruvbox-light"));
+        QVERIFY(!ThemeManager::storedDarkTheme());
+        QVERIFY(!ThemeManager::instance().isDark());
         scale125->trigger();
         QCOMPARE(ThemeManager::uiScaleMode(), QStringLiteral("125"));
         arabic->trigger();
         QVERIFY(LanguageManager::instance().isArabic());
-        nordLight->trigger();
-        QCOMPARE(ThemeManager::themeId(), QStringLiteral("nord-light"));
-        QVERIFY(!ThemeManager::storedDarkTheme());
-        QVERIFY(!ThemeManager::instance().isDark());
 
         solarizedDark->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("solarized-dark"));
@@ -1687,6 +2766,66 @@ private slots:
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("gruvbox-dark"));
     }
+    void activeThemeReachesMarkdownAndApplicationSemanticStates() {
+        const QString originalTheme = ThemeManager::themeId();
+        struct RestoreTheme {
+            QString id;
+            ~RestoreTheme() { if (qApp) ThemeManager::instance().apply(*qApp, id); }
+        } restoreTheme{originalTheme};
+        // Include the code-defined palettes in the same sweep as the catalog themes. They are
+        // intentionally absent from the appearance menu until unlocked, so unlock them here.
+        ThemeManager::instance().revealNourElAin();
+        QVERIFY(ThemeManager::isNourElAinUnlocked());
+        MarkdownWorkspace workspace;
+        workspace.setMarkdown(QStringLiteral("# Theme heading\n$E=mc^2$"));
+        QApplication::processEvents();
+        QPlainTextEdit* editor = workspace.editor();
+        QVERIFY(editor);
+        auto foregroundAt = [editor](int blockNumber, int position) {
+            const QTextBlock block = editor->document()->findBlockByNumber(blockNumber);
+            if (!block.isValid() || !block.layout()) return QColor();
+            for (const QTextLayout::FormatRange& range : block.layout()->formats())
+                if (position >= range.start && position < range.start + range.length)
+                    return range.format.foreground().color();
+            return QColor();
+        };
+        const auto styleRule = [](const QString& sheet, const QString& selector) {
+            const QRegularExpression re(QRegularExpression::escape(selector) + QStringLiteral("\\s*\\{([^}]*)\\}"));
+            const auto match = re.match(sheet);
+            return match.hasMatch() ? match.captured(1) : QString();
+        };
+        const QStringList expectedThemes = [&] {
+            QStringList ids;
+            for (const ThemeDefinition& definition : ThemeManager::availableThemes()) ids.push_back(definition.id);
+            for (const BundledTheme& hidden : NourElAin::palettes())
+                if (!ids.contains(hidden.id)) ids.push_back(hidden.id);
+            return ids;
+        }();
+        QVERIFY(!expectedThemes.isEmpty());
+        QSignalSpy themeChanges(&ThemeManager::instance(), &ThemeManager::themeChanged);
+        int appliedThemes = 0;
+        for (const QString& id : expectedThemes) {
+            ThemeManager::instance().apply(*qApp, id);
+            ++appliedThemes;
+            QCOMPARE(themeChanges.count(), appliedThemes);
+            const Theme& theme = ThemeManager::instance().theme();
+            QApplication::processEvents();
+            QCOMPARE(ThemeManager::themeId(), id);
+            QCOMPARE(qApp->palette().color(QPalette::Window), theme.bg);
+            QCOMPARE(qApp->palette().color(QPalette::Text), theme.text);
+            QCOMPARE(foregroundAt(0, 0), theme.primaryText);
+            QCOMPARE(foregroundAt(1, 1), theme.aquaText);
+
+            const QString sheet = qApp->styleSheet();
+            QVERIFY2(!sheet.contains(QLatin1Char('@')), qPrintable(id + QStringLiteral(": unresolved theme token")));
+            QVERIFY(styleRule(sheet, QStringLiteral("QPushButton#primary")).contains(theme.accentPrimaryMark.name()));
+            QVERIFY(styleRule(sheet, QStringLiteral("QPushButton#primary:hover")).contains(theme.accentPrimaryHoverMark.name()));
+            QVERIFY(styleRule(sheet, QStringLiteral("QPushButton#primary:pressed")).contains(theme.accentPrimaryPressedMark.name()));
+            QVERIFY(styleRule(sheet, QStringLiteral("QLabel#fieldError")).contains(theme.errorText.name()));
+            QVERIFY(styleRule(sheet, QStringLiteral("QPushButton#modeTab:checked")).contains(theme.primaryText.name()));
+        }
+    }
+
     void saveSessionButtonWritesToTheDatabase() {
         go(1);
         m_app->context().log.setNotes("toolbar-save-marker");
@@ -1714,12 +2853,160 @@ private slots:
         click(findControl(m_app->refraction, "calculate"));
         QCOMPARE(m_app->context().log.savedCalculations(), runs + 1);
     }
+    void refractionPresetsSynchronizeMediaNamesIndicesAndModeDefaults() {
+        goTo(m_app->refraction);
+        click(findControl(m_app->refraction, QStringLiteral("resetParameters")));
+        auto* controlsScroll = m_app->refraction->findChild<QScrollArea*>(QStringLiteral("refractionControlsScroll"));
+        auto* presetFoldout = m_app->refraction->findChild<QToolButton*>(QStringLiteral("experimentFoldout"));
+        auto* n1 = m_app->refraction->findChild<UnitField*>(QString::fromLatin1(FieldIds::refractiveIndex1));
+        auto* n2 = m_app->refraction->findChild<UnitField*>(QString::fromLatin1(FieldIds::refractiveIndex2));
+        auto* angle = m_app->refraction->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidentAngle));
+        auto* incidentMedium = m_app->refraction->findChild<QComboBox*>(QStringLiteral("refractionIncidentMedium"));
+        auto* transmittedMedium = m_app->refraction->findChild<QComboBox*>(QStringLiteral("refractionTransmittedMedium"));
+        auto* mode = m_app->refraction->findChild<ModeTabs*>();
+        auto* canvas = m_app->refraction->findChild<RefractionCanvas*>();
+        QVERIFY(controlsScroll && presetFoldout && n1 && n2 && angle && incidentMedium && transmittedMedium && mode && canvas);
+        controlsScroll->ensureWidgetVisible(presetFoldout);
+        QApplication::processEvents();
+        if (!presetFoldout->isChecked()) click(presetFoldout);
+        const auto clickPreset = [this, controlsScroll](const QString& label) {
+            QPushButton* button = findButton(m_app->refraction, label);
+            if (!button) return false;
+            controlsScroll->ensureWidgetVisible(button);
+            QApplication::processEvents();
+            click(button);
+            return true;
+        };
+
+        QVERIFY(clickPreset(QStringLiteral("Air→Glass · 30°")));
+        QCOMPARE(incidentMedium->currentData().toString(), QStringLiteral("air"));
+        QCOMPARE(transmittedMedium->currentData().toString(), QStringLiteral("crown"));
+        QCOMPARE(n1->value(), 1.0);
+        QCOMPARE(n2->value(), 1.5);
+        QCOMPARE(QString::fromStdString(canvas->input().name1), QStringLiteral("Air"));
+        QCOMPARE(QString::fromStdString(canvas->input().name2), QStringLiteral("Crown glass"));
+
+        QVERIFY(clickPreset(QStringLiteral("TIR · 50°")));
+        QCOMPARE(mode->current(), 1);
+        QCOMPARE(angle->value(), 50.0);
+        QCOMPARE(incidentMedium->currentData().toString(), QStringLiteral("crown"));
+        QCOMPARE(transmittedMedium->currentData().toString(), QStringLiteral("air"));
+        click(findButton(m_app->refraction, QStringLiteral("Refraction")));
+        QCOMPARE(mode->current(), 0);
+        QCOMPARE(angle->value(), 30.0); // preset mode changes update the same default-angle tracker as manual mode changes
+
+        QVERIFY(clickPreset(QStringLiteral("Water→Air · 45°")));
+        QCOMPARE(incidentMedium->currentData().toString(), QStringLiteral("water"));
+        QCOMPARE(transmittedMedium->currentData().toString(), QStringLiteral("air"));
+        QCOMPARE(n1->value(), 1.333);
+        QCOMPARE(n2->value(), 1.0);
+        QCOMPARE(angle->value(), 45.0);
+        QCOMPARE(QString::fromStdString(canvas->input().name1), QStringLiteral("Water"));
+        QCOMPARE(QString::fromStdString(canvas->input().name2), QStringLiteral("Air"));
+        const Snapshot* snapshot = m_app->context().log.snapshot("Refraction & TIR");
+        QVERIFY(snapshot);
+        QVERIFY(QString::fromStdString(snapshot->series.description).contains(QStringLiteral("Water → Air")));
+    }
+    void refractionOutOfRangeAngleRetainsLastValidDiagramAndAnalysis() {
+        goTo(m_app->refraction);
+        click(findControl(m_app->refraction, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->refraction->findChild<RefractionCanvas*>();
+        auto* chart = m_app->refraction->findChild<LineChart*>();
+        auto* angle = m_app->refraction->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidentAngle));
+        QVERIFY(canvas && chart && angle);
+        const double lastValidAngle = canvas->input().theta1;
+        const QList<ChartSeries> lastValidSeries = chart->series();
+        const Snapshot* lastValidSnapshot = m_app->context().log.snapshot("Refraction & TIR");
+        QVERIFY(lastValidSnapshot);
+        const std::string lastValidHeadline = lastValidSnapshot->headline;
+        QSignalSpy snapshotSpy(&m_app->context(), &AppContext::snapshotChanged);
+        QVERIFY(snapshotSpy.isValid());
+
+        typeInto(angle, QStringLiteral("90"));
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->refraction->isPaused(), 1500);
+        QVERIFY(angle->hasError());
+        QCOMPARE(angle->value(), 90.0);
+        QCOMPARE(canvas->input().theta1, lastValidAngle);
+        QCOMPARE(chart->series().size(), lastValidSeries.size());
+        for (qsizetype i = 0; i < lastValidSeries.size(); ++i) {
+            const ChartSeries& actual = chart->series()[i];
+            const ChartSeries& expected = lastValidSeries[i];
+            QCOMPARE(actual.line, expected.line);
+            QCOMPARE(actual.markers, expected.markers);
+            QCOMPARE(actual.points.size(), expected.points.size());
+            for (qsizetype point = 0; point < expected.points.size(); ++point)
+                QCOMPARE(actual.points[point], expected.points[point]);
+            QCOMPARE(actual.xUncertainties, expected.xUncertainties);
+            QCOMPARE(actual.yUncertainties, expected.yUncertainties);
+        }
+        QCOMPARE(snapshotSpy.count(), 0); // a paused edit is not a new published experiment snapshot
+        const Snapshot* retainedSnapshot = m_app->context().log.snapshot("Refraction & TIR");
+        QVERIFY(retainedSnapshot);
+        QCOMPARE(QString::fromStdString(retainedSnapshot->headline), QString::fromStdString(lastValidHeadline));
+
+        click(findControl(m_app->refraction, QStringLiteral("restoreInput")));
+        QTRY_VERIFY_WITH_TIMEOUT(!m_app->refraction->isPaused(), 1500);
+        QCOMPARE(angle->value(), lastValidAngle);
+        QCOMPARE(canvas->input().theta1, lastValidAngle);
+    }
     void resetButtonRestoresDefaults() {
         go(1);
         click(findControl(m_app->refraction, "resetParameters"));
         auto fields = m_app->refraction->findChildren<UnitField*>();
         QCOMPARE(fields[2]->text(), QString("30.00"));
         QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->refraction), QString("48.5904°"), 1500);
+    }
+    void refractionDiagramAndGraphUseSeparateReachableTabs() {
+        const QSize originalSize = win().size();
+        win().resize(1536, 864);
+        go(1);
+        auto* responsiveTabs = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        auto* tabs = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
+        auto* canvas = m_app->refraction->findChild<RefractionCanvas*>();
+        auto* chart = m_app->refraction->findChild<LineChart*>();
+        auto* angle = m_app->refraction->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidentAngle));
+        QVERIFY(responsiveTabs && tabs && canvas && chart && angle);
+        QCOMPARE(tabs->count(), 2);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Diagram"));
+        QCOMPARE(tabs->tabText(1), QStringLiteral("Analysis"));
+        QCOMPARE(tabs->widget(0)->findChild<RefractionCanvas*>(), canvas);
+        QCOMPARE(tabs->widget(1)->findChild<LineChart*>(), chart);
+        QVERIFY(!responsiveTabs->isVisibleTo(&win()));
+        QVERIFY(canvas->isVisibleTo(&win()));
+        QVERIFY(!chart->isVisibleTo(&win()));
+        auto* chartTitle = tabs->widget(1)->findChild<QLabel*>(QStringLiteral("panelTitle"));
+        QVERIFY(chartTitle);
+        QCOMPARE(chartTitle->text(), QStringLiteral("Regression analysis"));
+
+        tabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(chart->isVisibleTo(&win()), 1000);
+        click(findButton(m_app->refraction, QStringLiteral("TIR")));
+        QCOMPARE(tabs->currentIndex(), 1);
+        QCOMPARE(chartTitle->text(), QStringLiteral("Critical-angle sweep"));
+        QVERIFY(chart->isVisibleTo(&win()));
+        click(findButton(m_app->refraction, QStringLiteral("Refraction")));
+        QCOMPARE(chartTitle->text(), QStringLiteral("Regression analysis"));
+        tabs->setCurrentIndex(0);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()), 1000);
+        QCOMPARE(angle->toolTip(), QStringLiteral("Angle of incidence measured from the surface normal, in degrees (0° ≤ θ₁ < 90°)."));
+        chooseLanguage(UiLanguage::Arabic);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("المخطط"));
+        QCOMPARE(tabs->tabText(1), QStringLiteral("التحليل"));
+        QCOMPARE(angle->toolTip(), QStringLiteral("زاوية السقوط مقيسة من العمود المقام، بالدرجات (0° ≤ θ₁ < 90°)."));
+        chooseLanguage(UiLanguage::English);
+        QCOMPARE(tabs->tabText(0), QStringLiteral("Diagram"));
+        QCOMPARE(tabs->tabText(1), QStringLiteral("Analysis"));
+        QCOMPARE(angle->toolTip(), QStringLiteral("Angle of incidence measured from the surface normal, in degrees (0° ≤ θ₁ < 90°)."));
+
+        win().resize(1080, 720);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()) && responsiveTabs->count() == 3, 1500);
+        responsiveTabs->setCurrentIndex(1); // Reveal the central visualization workspace.
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()), 1000);
+        tabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(chart->isVisibleTo(&win()), 1000);
+        tabs->setCurrentIndex(0);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()), 1000);
+        win().resize(originalSize);
     }
     void unitSuffixAndSpinnersShareTheInputShell() {
         goTo(m_app->michelson);
@@ -1773,6 +3060,45 @@ private slots:
         QTest::qWait(50);
         click(findButton(m_app->lenses, "Thin lens"));
     }
+    void refractionAndTirAnnotationsStayInsideNarrowCanvases() {
+        RefractionInput input;
+        input.n1 = 1.5;
+        input.n2 = 1.0;
+        input.theta1 = 50.0;
+        const bool startedArabic = LanguageManager::instance().isArabic();
+        const auto hasClearSideMargins = [](GridCanvas* canvas) {
+            canvas->setBackgroundGrid(false);
+            QApplication::processEvents();
+            QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            shot.fill(Qt::transparent);
+            canvas->render(&shot);
+            const QColor background = ThemeManager::instance().theme().canvas;
+            for (int y = 0; y < shot.height(); ++y) {
+                for (int x : {0, 1, 2, 3, shot.width() - 4, shot.width() - 3, shot.width() - 2, shot.width() - 1})
+                    if (shot.pixelColor(x, y) != background) return false;
+            }
+            return true;
+        };
+        for (UiLanguage language : {UiLanguage::English, UiLanguage::Arabic}) {
+            chooseLanguage(language);
+            RefractionCanvas refraction;
+            refraction.resize(220, 300);
+            refraction.setInput(input, QStringLiteral("Crown glass"), QStringLiteral("Air"));
+            refraction.show();
+            QApplication::processEvents();
+            QCOMPARE(refraction.width(), 220);
+            QVERIFY2(hasClearSideMargins(&refraction), "Refraction text or legend touched the narrow canvas edge");
+
+            TirCanvas tir;
+            tir.resize(220, 300);
+            tir.setInput(input);
+            tir.show();
+            QApplication::processEvents();
+            QCOMPARE(tir.width(), 220);
+            QVERIFY2(hasClearSideMargins(&tir), "TIR annotation or adaptive legend touched the narrow canvas edge");
+        }
+        chooseLanguage(startedArabic ? UiLanguage::Arabic : UiLanguage::English);
+    }
     void experimentActionsStayPinnedOutsideControlScrollAreas() {
         win().resize(1280, 720);
         goTo(m_app->wave);
@@ -1786,6 +3112,7 @@ private slots:
         QVERIFY(!waveScroll->widget()->isAncestorOf(waveCalculate));
         QVERIFY(!waveScroll->widget()->isAncestorOf(waveNotes));
         QVERIFY(!waveScroll->widget()->isAncestorOf(waveReset));
+        // Mode tabs live beside the scroll area, so changing views never requires scrolling to them.
         QVERIFY(!waveScroll->widget()->isAncestorOf(waveTabs));
         QVERIFY(waveFooter->isAncestorOf(waveCalculate) && waveFooter->isAncestorOf(waveNotes));
         QVERIFY(waveFooter->isAncestorOf(waveReset));
@@ -1808,7 +3135,7 @@ private slots:
         michelsonScroll->ensureWidgetVisible(presets);
         QApplication::processEvents();
         if (!presets->isChecked()) click(presets);
-        QPushButton* preset = findButton(m_app->michelson, "Air · Δx 0.75");
+        QPushButton* preset = findButton(m_app->michelson, "He-Ne · 632.8 nm");
         QVERIFY(preset);
         michelsonScroll->ensureWidgetVisible(preset);
         QApplication::processEvents();
@@ -1891,14 +3218,17 @@ private slots:
         QVERIFY(singleSlitCanvas);
         click(modeTab(m_app->singleSlit, "Envelope"));
         auto* envelopeOnly = m_app->singleSlit->findChild<QCheckBox*>("showEnvelopeOnly");
+        auto* singleSlitSeparation = m_app->singleSlit->findChild<UnitField*>(QString::fromLatin1(FieldIds::slitSeparation));
         auto* singleSlitOptions = m_app->singleSlit->findChild<QWidget*>("singleSlitDiagramOptions");
         auto* singleSlitControls = m_app->singleSlit->findChild<QScrollArea*>("controlsScroll");
-        QVERIFY(envelopeOnly && singleSlitOptions && singleSlitControls);
+        QVERIFY(envelopeOnly && singleSlitSeparation && singleSlitOptions && singleSlitControls);
         QVERIFY(singleSlitControls->widget()->isAncestorOf(singleSlitOptions));
         QVERIFY(singleSlitOptions->findChild<QCheckBox*>("showEnvelopeOnly") == envelopeOnly);
         QTRY_VERIFY(singleSlitCanvas->input().envelope && !envelopeOnly->isHidden());
         click(envelopeOnly);
         QTRY_VERIFY(singleSlitCanvas->input().envelopeOnly);
+        QTRY_VERIFY(singleSlitCanvas->secondApertureRect().isEmpty());
+        QTRY_VERIFY(singleSlitSeparation->parentWidget()->isHidden());
         auto* controlsScroll = m_app->singleSlit->findChild<QScrollArea*>("controlsScroll");
         auto* presetFoldout = m_app->singleSlit->findChild<QToolButton*>("experimentFoldout");
         QVERIFY(controlsScroll && presetFoldout);
@@ -1913,10 +3243,434 @@ private slots:
         QApplication::processEvents();
         click(envelopePreset);
         QTRY_VERIFY(singleSlitCanvas->input().envelope && !singleSlitCanvas->input().envelopeOnly && !envelopeOnly->isChecked());
+        QTRY_VERIFY(!singleSlitCanvas->secondApertureRect().isEmpty());
+        QTRY_VERIFY(!singleSlitSeparation->parentWidget()->isHidden());
         auto* reset = findControl(m_app->singleSlit, "resetParameters");
         QVERIFY(reset && reset->isEnabled());
         reset->click();
         QTRY_VERIFY(!singleSlitCanvas->input().envelope && envelopeOnly->isHidden());
+        QVERIFY(singleSlitSeparation->parentWidget()->isHidden());
+    }
+
+    void doubleSlitMeasurementModeInfersParametersAndExportsObservation() {
+        goTo(m_app->wave);
+        auto* labMode = m_app->wave->findChild<QComboBox*>("doubleSlitLabMode");
+        auto* target = m_app->wave->findChild<QComboBox*>("doubleSlitInferenceTarget");
+        auto* measurementFields = m_app->wave->findChild<QWidget*>("doubleSlitMeasurementFields");
+        auto* measuredY = m_app->wave->findChild<UnitField*>("measuredY");
+        auto* wavelength = m_app->wave->findChild<UnitField*>("lambda");
+        auto* chart = m_app->wave->findChild<LineChart*>();
+        auto* readout = m_app->wave->findChild<QLabel*>("doubleSlitChartReadout");
+        QVERIFY(labMode && target && measurementFields && measuredY && wavelength && chart && readout);
+        QVERIFY(chart->readoutEnabled());
+        QCOMPARE(readout->contentsMargins().bottom(), ThemeManager::space(UiSpace::Compact));
+
+        labMode->setCurrentIndex(1);
+        QTRY_VERIFY(measurementFields->isVisible());
+        QVERIFY(!wavelength->isEnabled());
+        const Snapshot* snapshot = m_app->context().log.snapshot("Wave Interference");
+        QVERIFY(snapshot);
+        QCOMPARE(QString::fromStdString(snapshot->series.id), QStringLiteral("double_slit_measurement"));
+        QCOMPARE(snapshot->series.rows.size(), std::size_t(1));
+        QVERIFY(std::fabs(snapshot->series.rows[0][6]) < 1e-8);
+
+        target->setCurrentIndex(1); // infer d; λ and L are the known inputs
+        QTRY_VERIFY(wavelength->isEnabled());
+        const Snapshot* separationSnapshot = m_app->context().log.snapshot("Wave Interference");
+        QVERIFY(separationSnapshot);
+        QVERIFY(std::fabs(separationSnapshot->series.rows[0][3] - 0.25) < 1e-8);
+
+        QSignalSpy readoutSpy(chart, &LineChart::readoutChanged);
+        QTest::mouseMove(chart, QPoint(chart->width() / 2, chart->height() / 2));
+        QTRY_VERIFY(readoutSpy.count() > 0);
+        QVERIFY(!readout->text().contains(QStringLiteral("Hover")));
+
+        const double beforeClick = measuredY->value();
+        QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(static_cast<int>(chart->width() * 0.75), chart->height() / 2));
+        QTRY_VERIFY(std::fabs(measuredY->value() - beforeClick) > 0.01);
+        const Snapshot* clickedSnapshot = m_app->context().log.snapshot("Wave Interference");
+        QVERIFY(clickedSnapshot);
+        QVERIFY(std::fabs(clickedSnapshot->series.rows[0][1] - measuredY->value()) < 1e-4);
+
+        auto* canvas = m_app->wave->findChild<WaveCanvas*>("doubleSlit2dCanvas");
+        auto* displayModes = m_app->wave->findChild<ModeTabs*>("waveModeTabs");
+        QVERIFY(canvas && displayModes);
+        QVERIFY(canvas->accessibleName().contains(QStringLiteral("2D")));
+        QVERIFY(canvas->accessibleDescription().contains(QStringLiteral("two-dimensional")));
+        QVERIFY(displayModes->toolTip().contains(QStringLiteral("two-dimensional")));
+        QTRY_VERIFY(!canvas->screenProbeRect().isEmpty());
+        QSignalSpy probeSpy(canvas, &WaveCanvas::measuredPositionSelected);
+        QSignalSpy itemMoveSpy(canvas, &GridCanvas::interactiveItemMoved);
+        QSignalSpy itemSoundRequests(win().soundManager(), &SoundManager::effectRequested);
+        QVERIFY(itemSoundRequests.isValid());
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(8, 8));
+        QTest::mouseMove(canvas, QPoint(24, 24), 20);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, QPoint(24, 24));
+        QCOMPARE(itemMoveSpy.count(), 0); // dragging empty canvas is not an item move
+        QCOMPARE(itemSoundRequests.count(), 0);
+        const QRectF screen = canvas->screenProbeRect();
+        const QPoint pressPoint(qRound(screen.center().x()), qRound(screen.top() + screen.height() * 0.18));
+        const QPoint dragPoint(qRound(screen.center().x()), qRound(screen.top() + screen.height() * 0.32));
+        const double beforeDrag = measuredY->value();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, pressPoint);
+        QTest::mouseMove(canvas, dragPoint, 30);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, dragPoint);
+        QCOMPARE(itemMoveSpy.count(), 1);
+        QTRY_COMPARE(soundRequestCount(itemSoundRequests, SoundManager::SoundId::ItemMove), 1);
+        QTRY_VERIFY(probeSpy.count() >= 2);
+        QTRY_VERIFY(std::fabs(measuredY->value() - beforeDrag) > 0.01);
+        const Snapshot* draggedSnapshot = m_app->context().log.snapshot("Wave Interference");
+        QVERIFY(draggedSnapshot);
+        QVERIFY(std::fabs(draggedSnapshot->series.rows[0][1] - measuredY->value()) < 1e-4);
+
+        auto* microscopeTable = m_app->wave->findChild<QTableWidget*>("doubleSlitMicroscopeTable");
+        auto* recordReading = m_app->wave->findChild<QPushButton*>("doubleSlitRecordReading");
+        auto* microscopeFit = m_app->wave->findChild<QLabel*>("doubleSlitMicroscopeFit");
+        auto* controlsScroll = m_app->wave->findChild<QScrollArea*>("controlsScroll");
+        QVERIFY(microscopeTable && recordReading && microscopeFit && controlsScroll);
+        controlsScroll->ensureWidgetVisible(recordReading);
+        QApplication::processEvents();
+        click(recordReading);
+        QTRY_COMPARE(microscopeTable->rowCount(), 1);
+        const Snapshot* firstReadingSnapshot = m_app->context().log.snapshot("Wave Interference");
+        QVERIFY(firstReadingSnapshot);
+        QCOMPARE(QString::fromStdString(firstReadingSnapshot->series.id), QStringLiteral("double_slit_microscope"));
+
+        UnitField* orderField = nullptr;
+        for (UnitField* field : m_app->wave->findChildren<UnitField*>())
+            if (field->property("fieldId").toString() == QLatin1String("m")) orderField = field;
+        QVERIFY(orderField);
+        controlsScroll->ensureWidgetVisible(orderField);
+        QApplication::processEvents();
+        typeInto(orderField, "3");
+        QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(static_cast<int>(chart->width() * 0.82), chart->height() / 2));
+        controlsScroll->ensureWidgetVisible(recordReading);
+        QApplication::processEvents();
+        click(recordReading);
+        QTRY_COMPARE(microscopeTable->rowCount(), 2);
+        QTRY_VERIFY(microscopeFit->text().contains(QStringLiteral("Fit β")));
+        const Snapshot* fittedSnapshot = m_app->context().log.snapshot("Wave Interference");
+        QVERIFY(fittedSnapshot && fittedSnapshot->series.rows.size() == 2);
+        QCOMPARE(QString::fromStdString(fittedSnapshot->series.id), QStringLiteral("double_slit_microscope"));
+
+        auto* clearReadings = m_app->wave->findChild<QPushButton*>("doubleSlitClearReadings");
+        QVERIFY(clearReadings);
+        controlsScroll->ensureWidgetVisible(clearReadings);
+        QApplication::processEvents();
+        click(clearReadings);
+        QTRY_COMPARE(microscopeTable->rowCount(), 0);
+        const Snapshot* clearedSnapshot = m_app->context().log.snapshot("Wave Interference");
+        QVERIFY(clearedSnapshot);
+        QCOMPARE(QString::fromStdString(clearedSnapshot->series.id), QStringLiteral("double_slit_measurement"));
+    }
+
+    void doubleSlitBenchMovesWithDAndLAndBuildsSingleParticleDetections() {
+        goTo(m_app->wave);
+        click(findControl(m_app->wave, "resetParameters"));
+        auto* canvas = m_app->wave->findChild<WaveCanvas*>("doubleSlit2dCanvas");
+        auto* separation = m_app->wave->findChild<UnitField*>(QString::fromLatin1(FieldIds::slitSeparation));
+        auto* screenDistance = m_app->wave->findChild<UnitField*>(QString::fromLatin1(FieldIds::screenDistance));
+        auto* wavelength = m_app->wave->findChild<UnitField*>(QString::fromLatin1(FieldIds::wavelength));
+        auto* particleMode = m_app->wave->findChild<QComboBox*>("doubleSlitParticleMode");
+        auto* inferenceTarget = m_app->wave->findChild<QComboBox*>("doubleSlitInferenceTarget");
+        auto* particleRate = m_app->wave->findChild<QSlider*>("doubleSlitParticleRate");
+        auto* particleRateValue = m_app->wave->findChild<QLabel*>("doubleSlitParticleRateValue");
+        auto* clearDetections = m_app->wave->findChild<QPushButton*>("doubleSlitClearDetections");
+        auto* detectionCount = m_app->wave->findChild<QLabel*>("doubleSlitDetectionCount");
+        QVERIFY(canvas && separation && screenDistance && wavelength && particleMode && inferenceTarget);
+        QVERIFY(particleRate && particleRateValue && clearDetections && detectionCount);
+        auto* calculate = findControl(m_app->wave, "calculate");
+        auto* stop = findControl(m_app->wave, "stopSimulation");
+        auto* waveAnimation = canvas->findChild<QVariantAnimation*>();
+        QVERIFY(calculate && stop && waveAnimation);
+        QVERIFY(!canvas->simulationRunning()); // opening the page does not silently launch the experiment
+        QVERIFY(waveAnimation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(!stop->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->apparatusScreenRect().isValid(), 1500);
+        const double initialGap = canvas->displayedSlitSeparationPx();
+        const double initialScreenX = canvas->apparatusScreenRect().left();
+
+        typeInto(separation, "4.0");
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().separationMm - 4.0) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitSeparationPx() > initialGap + 12.0, 1500);
+        typeInto(screenDistance, "0.10");
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().screenM - 0.10) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->apparatusScreenRect().left() < initialScreenX - 12.0, 1500);
+
+        auto* controlsScroll = m_app->wave->findChild<QScrollArea*>("controlsScroll");
+        auto* presets = m_app->wave->findChild<QToolButton*>("experimentFoldout");
+        QVERIFY(controlsScroll && presets);
+        controlsScroll->ensureWidgetVisible(presets);
+        QApplication::processEvents();
+        if (!presets->isChecked()) click(presets);
+        auto* electronPreset = findButton(m_app->wave, "Electrons");
+        QVERIFY(electronPreset);
+        click(electronPreset);
+        QVERIFY(canvas->particleMode() == WaveParticleMode::Electron);
+        QVERIFY(!wavelength->isEnabled());
+        QVERIFY(wavelength->slider() && wavelength->slider()->isHidden());
+        QVERIFY(std::fabs(wavelength->value() - 1.2264) < 1e-4);
+        QCOMPARE(inferenceTarget->currentData().toInt(), static_cast<int>(SlitInferenceTarget::Separation));
+        QVERIFY(!inferenceTarget->model()->flags(inferenceTarget->model()->index(0, 0)).testFlag(Qt::ItemIsEnabled));
+        inferenceTarget->setCurrentIndex(static_cast<int>(SlitInferenceTarget::Wavelength));
+        QCOMPARE(inferenceTarget->currentData().toInt(), static_cast<int>(SlitInferenceTarget::Separation));
+        QVERIFY(std::fabs(separation->value() - 0.01) < 1e-9);
+        QVERIFY(std::fabs(screenDistance->value() - 10.0) < 1e-9);
+
+        auto* photonPreset = findButton(m_app->wave, "Single photon");
+        QVERIFY(photonPreset);
+        click(photonPreset);
+        QVERIFY(canvas->particleMode() == WaveParticleMode::SinglePhoton);
+        QVERIFY(wavelength->isEnabled());
+        QVERIFY(wavelength->slider() && !wavelength->slider()->isHidden());
+        QVERIFY(std::fabs(wavelength->value() - 532.0) < 1e-9);
+        QVERIFY(std::fabs(separation->value() - 0.20) < 1e-9);
+        QVERIFY(std::fabs(screenDistance->value() - 1.0) < 1e-9);
+        QCOMPARE(particleRate->value(), 10);
+        QCOMPARE(canvas->particleRate(), 10);
+        particleRate->setValue(50);
+        QCOMPARE(canvas->particleRate(), 50);
+        QCOMPARE(particleRateValue->text(), QStringLiteral("50/s"));
+        QSignalSpy collisionSpy(&m_app->context(), &PhysicsEventSource::collisionOccurred);
+        QSignalSpy collisionEffectSpy(win().soundManager(), &SoundManager::effectRequested);
+        QVERIFY(collisionSpy.isValid() && collisionEffectSpy.isValid());
+        click(calculate);
+        QVERIFY(canvas->simulationRunning());
+        QVERIFY(waveAnimation->state() == QAbstractAnimation::Running);
+        QVERIFY(stop->isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->detectionCount() > 0, 3000);
+        const int firstDetectionCount = canvas->detectionCount();
+        QCOMPARE(collisionSpy.count(), firstDetectionCount);
+        QCOMPARE(soundRequestCount(collisionEffectSpy, SoundManager::SoundId::Collision), firstDetectionCount);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->detectionCount() > firstDetectionCount, 1600);
+        QCOMPARE(collisionSpy.count(), canvas->detectionCount());
+        QCOMPARE(soundRequestCount(collisionEffectSpy, SoundManager::SoundId::Collision), canvas->detectionCount());
+        click(stop);
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(waveAnimation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(!stop->isEnabled());
+        const int stoppedDetectionCount = canvas->detectionCount();
+        const int stoppedCollisionCount = collisionSpy.count();
+        QTest::qWait(220);
+        QCOMPARE(canvas->detectionCount(), stoppedDetectionCount);
+        QCOMPARE(collisionSpy.count(), stoppedCollisionCount);
+        click(calculate);
+        QVERIFY(canvas->simulationRunning());
+        QVERIFY(waveAnimation->state() == QAbstractAnimation::Running);
+        controlsScroll->ensureWidgetVisible(clearDetections);
+        QApplication::processEvents();
+        const int collisionsBeforeClear = collisionSpy.count();
+        const int collisionRequestsBeforeClear = soundRequestCount(collisionEffectSpy, SoundManager::SoundId::Collision);
+        click(clearDetections);
+        QCOMPARE(canvas->detectionCount(), 0);
+        QCOMPARE(detectionCount->text(), QStringLiteral("Detected: 0"));
+        QCOMPARE(collisionSpy.count(), collisionsBeforeClear); // clearing recorded hits is not another collision
+        QCOMPARE(soundRequestCount(collisionEffectSpy, SoundManager::SoundId::Collision), collisionRequestsBeforeClear);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->detectionCount() > 0, 1800);
+        QCOMPARE(collisionSpy.count() - collisionsBeforeClear, canvas->detectionCount());
+        QCOMPARE(soundRequestCount(collisionEffectSpy, SoundManager::SoundId::Collision) - collisionRequestsBeforeClear,
+                 canvas->detectionCount());
+    }
+
+    void singleSlitBenchTracksControlsAndAllDrags() {
+        goTo(m_app->singleSlit);
+        click(findControl(m_app->singleSlit, "resetParameters"));
+        auto* canvas = m_app->singleSlit->findChild<SingleSlitCanvas*>();
+        auto* width = m_app->singleSlit->findChild<UnitField*>(QString::fromLatin1(FieldIds::slitWidth));
+        auto* wavelength = m_app->singleSlit->findChild<UnitField*>(QString::fromLatin1(FieldIds::wavelength));
+        auto* screenDistance = m_app->singleSlit->findChild<UnitField*>(QString::fromLatin1(FieldIds::screenDistance));
+        auto* separation = m_app->singleSlit->findChild<UnitField*>(QString::fromLatin1(FieldIds::slitSeparation));
+        auto* animateLight = m_app->singleSlit->findChild<QCheckBox*>(QStringLiteral("singleSlitAnimateLight"));
+        QVERIFY(canvas && width && wavelength && screenDistance && separation && animateLight);
+        auto* animation = canvas->findChild<QVariantAnimation*>();
+        QVERIFY(animation);
+        QCOMPARE(animation->duration(), 1320);
+        QVERIFY(animation->state() == QAbstractAnimation::Stopped);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->screenRect().isValid(), 1500);
+        QVERIFY(animateLight->isChecked());
+        QVERIFY(canvas->animationEnabled());
+        QVERIFY(!canvas->simulationRunning());
+        auto* calculate = findControl(m_app->singleSlit, "calculate");
+        auto* stop = findControl(m_app->singleSlit, "stopSimulation");
+        QVERIFY(calculate && stop && !stop->isEnabled());
+        click(calculate);
+        QVERIFY(canvas->simulationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Running);
+        QVERIFY(stop->isEnabled());
+        const auto renderBench = [canvas] {
+            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas->render(&image);
+            return image;
+        };
+        const QImage firstAnimationFrame = renderBench();
+        const double firstPhase = canvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->animationPhase() - firstPhase) > 0.15, 1500);
+        const QImage secondAnimationFrame = renderBench();
+        int animatedPixels = 0;
+        for (int y = 0; y < firstAnimationFrame.height(); ++y)
+            for (int x = 0; x < firstAnimationFrame.width(); ++x)
+                if (firstAnimationFrame.pixelColor(x, y) != secondAnimationFrame.pixelColor(x, y)) ++animatedPixels;
+        QVERIFY(animatedPixels > 10);
+
+        animateLight->click();
+        QVERIFY(!animateLight->isChecked());
+        QVERIFY(!canvas->animationEnabled());
+        const double pausedPhase = canvas->animationPhase();
+        QTest::qWait(110);
+        QCOMPARE(canvas->animationPhase(), pausedPhase);
+        animateLight->click();
+        QVERIFY(animateLight->isChecked());
+        QVERIFY(canvas->animationEnabled());
+        const double resumedPhase = canvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->animationPhase() - resumedPhase) > 0.03, 600);
+        click(stop);
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Stopped);
+        const double stoppedPhase = canvas->animationPhase();
+        QTest::qWait(110);
+        QCOMPARE(canvas->animationPhase(), stoppedPhase);
+        const double initialScreenX = canvas->screenRect().left();
+        const double initialLobeSpan = canvas->displayedFirstMinimumSpanPx();
+
+        typeInto(screenDistance, "2.0");
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().screenM - 2.0) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->screenRect().left() > initialScreenX + 10.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedFirstMinimumSpanPx() > initialLobeSpan * 1.9, 1500);
+
+        // Both ends of L's slider move the screen across the bench, not just the diffraction marks.
+        QVERIFY(screenDistance->hasSlider());
+        QSlider* screenSlider = screenDistance->slider();
+        QVERIFY(screenSlider);
+        const double screenAtTwoMetres = canvas->screenRect().left();
+        screenSlider->setValue(screenSlider->maximum());
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().screenM - 10.0) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->screenRect().left() > screenAtTwoMetres + 20.0, 1500);
+        screenSlider->setValue(screenSlider->minimum());
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().screenM - 0.05) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->screenRect().left() < screenAtTwoMetres - 20.0, 1500);
+        screenSlider->setValue(qRound(2.0 / 0.01));
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().screenM - 2.0) < 1e-6, 1500);
+
+        click(modeTab(m_app->singleSlit, "Geometry"));
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QStringLiteral("10.0001 mm"), 1500);
+
+        // The screen itself is a drag handle; moving it updates L, the displayed pattern and the result.
+        const double lBeforeDrag = screenDistance->value();
+        const QRectF screenBeforeDrag = canvas->screenRect();
+        const QPoint screenStart(qRound(screenBeforeDrag.center().x()), qRound(screenBeforeDrag.center().y()));
+        const QPoint screenEnd = screenStart + QPoint(20, 0);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, screenStart);
+        QTest::mouseMove(canvas, screenEnd, 20);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, screenEnd);
+        QTRY_VERIFY_WITH_TIMEOUT(screenDistance->value() > lBeforeDrag + 0.05, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().screenM - screenDistance->value()) < 1e-4, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) != QStringLiteral("10.0001 mm"), 1500);
+
+        click(modeTab(m_app->singleSlit, "Envelope"));
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitSeparationPx() > 0.0, 1500);
+        const double initialGap = canvas->displayedSlitSeparationPx();
+        typeInto(separation, "2.0");
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().separationMm - 2.0) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1) == QStringLiteral("39 bright"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitSeparationPx() > initialGap + 8.0, 1500);
+        QVERIFY(!canvas->secondApertureRect().isEmpty());
+        QVERIFY(std::fabs((canvas->secondApertureRect().center().y() - canvas->apertureRect().center().y()) -
+                          canvas->displayedSlitSeparationPx()) < 1.0);
+        typeInto(separation, "0.2");
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().separationMm - 0.2) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitSeparationPx() < 40.0, 1500);
+
+        // Drag the d dimension handle: both openings move symmetrically and the UnitField follows.
+        const double dBeforeDrag = separation->value();
+        const double gapBeforeDrag = canvas->displayedSlitSeparationPx();
+        const QPoint dStart(qRound(canvas->apertureRect().center().x() - 12.0),
+                            qRound(canvas->screenRect().center().y()));
+        const QPoint dEnd = dStart + QPoint(0, -10);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, dStart);
+        QTest::mouseMove(canvas, dEnd, 20);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, dEnd);
+        QTRY_VERIFY_WITH_TIMEOUT(separation->value() > dBeforeDrag, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitSeparationPx() > gapBeforeDrag + 8.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().separationMm - separation->value()) < 1e-4, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit, 1) != QStringLiteral("39 bright"), 1500);
+
+        // A slit face is also a d handle: moving that one slit outward shifts the pair symmetrically.
+        const double dBeforeFaceDrag = separation->value();
+        const double gapBeforeFaceDrag = canvas->displayedSlitSeparationPx();
+        const QPoint dFaceStart(qRound(canvas->apertureRect().center().x()),
+                                qRound(canvas->apertureRect().center().y()));
+        const QPoint dFaceEnd = dFaceStart + QPoint(0, -2);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, dFaceStart);
+        QTest::mouseMove(canvas, dFaceEnd, 20);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, dFaceEnd);
+        QTRY_VERIFY_WITH_TIMEOUT(separation->value() > dBeforeFaceDrag, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitSeparationPx() > gapBeforeFaceDrag + 1.0, 1500);
+
+        // Dragging the opening changes a as well as the visible aperture height.
+        const double aBeforeDrag = width->value();
+        const double apertureBeforeDrag = canvas->displayedSlitWidthPx();
+        const QPoint aStart(qRound(canvas->apertureRect().center().x() + 12.0),
+                            qRound(canvas->apertureRect().center().y() + apertureBeforeDrag * 0.25));
+        const QPoint aEnd = aStart + QPoint(0, 8);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, aStart);
+        QTest::mouseMove(canvas, aEnd, 20);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, aEnd);
+        QTRY_VERIFY_WITH_TIMEOUT(width->value() > aBeforeDrag, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitWidthPx() > apertureBeforeDrag + 3.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().widthMm - width->value()) < 1e-4, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QStringLiteral("0.0573°"), 1500);
+
+        // The a control follows the same path in the other direction: the opening narrows from its dragged width and the lobe widens.
+        const double apertureBeforeWidthControl = canvas->displayedSlitWidthPx();
+        const double lobeBeforeWidthControl = canvas->displayedFirstMinimumSpanPx();
+        typeInto(width, "0.2");
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().widthMm - 0.2) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitWidthPx() < apertureBeforeWidthControl, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedFirstMinimumSpanPx() > lobeBeforeWidthControl, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QStringLiteral("0.1432°"), 1500);
+
+        const double lobeBeforeWavelengthChange = canvas->displayedFirstMinimumSpanPx();
+        typeInto(wavelength, "700");
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().lambdaNm - 700.0) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedFirstMinimumSpanPx() > lobeBeforeWavelengthChange * 1.3, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QStringLiteral("0.2005°"), 1500);
+
+        // At the right end of the a slider, d can be smaller than a on the Envelope tab. Keep
+        // the slit geometry draggable in that paused state so a or d can be adjusted back in range.
+        QVERIFY(width->hasSlider());
+        QSlider* widthSlider = width->slider();
+        QVERIFY(widthSlider);
+        widthSlider->setValue(widthSlider->maximum());
+        typeInto(separation, "0.2");
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().widthMm - 0.5) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().separationMm - 0.2) < 1e-6, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitWidthPx() > 35.0, 1500);
+        QVERIFY(!canvas->apertureRect().isEmpty());
+        QVERIFY(!canvas->secondApertureRect().isEmpty());
+
+        const double highWidthMm = width->value();
+        const double highOpeningPx = canvas->displayedSlitWidthPx();
+        const auto dragWidthEdge = [canvas](int dy) {
+            const QRectF opening = canvas->apertureRect();
+            const QPoint start(qRound(opening.center().x() + 12.0), qRound(opening.top() + 1.0));
+            const QPoint end = start + QPoint(0, dy);
+            QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+            QTest::mouseMove(canvas, end, 20);
+            QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, end);
+        };
+        dragWidthEdge(+4); // Pull the upper edge inward: a must move down from its maximum.
+        QTRY_VERIFY_WITH_TIMEOUT(width->value() < highWidthMm - 0.05, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitWidthPx() < highOpeningPx - 3.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().widthMm - width->value()) < 1e-4, 1500);
+
+        const double narrowedWidthMm = width->value();
+        const double narrowedOpeningPx = canvas->displayedSlitWidthPx();
+        dragWidthEdge(-4); // Expand it again to the high-a/invalid-d boundary; the handle stays live.
+        QTRY_VERIFY_WITH_TIMEOUT(width->value() > narrowedWidthMm + 0.05, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitWidthPx() > narrowedOpeningPx + 3.0, 1500);
     }
 
     void newtonRingsLayoutKeepsControlsAndDiagramReadable() {
@@ -1935,6 +3689,833 @@ private slots:
         const int helpBottom = help->mapTo(m_app->newton, QPoint(0, help->height())).y();
         const int canvasTop = canvas->mapTo(m_app->newton, QPoint(0, 0)).y();
         QVERIFY(helpBottom < canvasTop);
+    }
+
+    void newtonRingsShineAnimatesOnlyWhileVisible() {
+        goTo(m_app->newton);
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        QVERIFY(canvas);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->glintAnimationRunning(), 1500);
+        const auto renderCanvas = [canvas] {
+            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas->render(&image);
+            return image;
+        };
+        const QImage firstFrame = renderCanvas();
+        const double firstPhase = canvas->glintPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->glintPhase() - firstPhase) > 0.08, 1000);
+        const QImage nextFrame = renderCanvas();
+        int changedPixels = 0;
+        for (int y = 0; y < firstFrame.height(); ++y)
+            for (int x = 0; x < firstFrame.width(); ++x)
+                if (firstFrame.pixelColor(x, y) != nextFrame.pixelColor(x, y)) ++changedPixels;
+        QVERIFY(changedPixels > 10);
+
+        goTo(m_app->michelson);
+        QTRY_VERIFY_WITH_TIMEOUT(!canvas->glintAnimationRunning(), 1000);
+        const double pausedPhase = canvas->glintPhase();
+        QTest::qWait(120);
+        QCOMPARE(canvas->glintPhase(), pausedPhase);
+
+        canvas->setGlintAnimationEnabled(false);
+        goTo(m_app->newton);
+        QVERIFY(!canvas->glintAnimationRunning());
+        const double disabledPhase = canvas->glintPhase();
+        QTest::qWait(120);
+        QCOMPARE(canvas->glintPhase(), disabledPhase);
+        canvas->setGlintAnimationEnabled(true);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->glintAnimationRunning(), 1000);
+        goTo(m_app->michelson);
+    }
+
+    void newtonCentralGapLiftsLensAndRecomputesSelectedRing() {
+        goTo(m_app->newton);
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        auto* gap = m_app->newton->findChild<UnitField*>(QString::fromLatin1(FieldIds::newtonCentralGap));
+        QVERIFY(canvas && gap);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->newton) == QStringLiteral("1.5492 mm"), 1500);
+        QVERIFY(gap->hasSlider());
+        const QPointF contactApex = canvas->lensApexPosition();
+        QCOMPARE(canvas->input().centralGapNm, 0.0);
+        const auto renderCanvas = [canvas] {
+            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas->render(&image);
+            return image;
+        };
+        const QImage contactRender = renderCanvas();
+
+        gap->slider()->setValue(600);
+        QTRY_VERIFY_WITH_TIMEOUT(gap->value() == 600.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->input().centralGapNm == 600.0, 1500);
+        // The painted lens uses this same apex position: a 600 nm central gap shifts it 6 px up
+        // in the schematic while the plate stays fixed.
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->lensApexPosition().y() - (contactApex.y() - 6.0)) < 0.1, 1500);
+        const QImage liftedRender = renderCanvas();
+        int changedLensPixels = 0;
+        const QRect apexRegion(qRound(contactApex.x()) - 12, qRound(contactApex.y()) - 10, 25, 22);
+        for (int y = apexRegion.top(); y <= apexRegion.bottom(); ++y)
+            for (int x = apexRegion.left(); x <= apexRegion.right(); ++x)
+                if (contactRender.pixelColor(x, y) != liftedRender.pixelColor(x, y)) ++changedLensPixels;
+        QVERIFY(changedLensPixels > 0);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->newton) == QStringLiteral("1.0954 mm"), 1500);
+    }
+
+    void newtonCurvatureRadiusChangesGlassShapeAndRingRadius() {
+        goTo(m_app->newton);
+        click(findControl(m_app->newton, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        auto* radius = m_app->newton->findChild<UnitField*>(QString::fromLatin1(FieldIds::radiusOfCurvature));
+        QVERIFY(canvas && radius);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().radiusM - 1.0) < 1e-9, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("1.5492 mm"), 1500);
+        const double initialSagitta = canvas->lensSagittaPx();
+        QVERIFY(initialSagitta > 0.0);
+
+        typeInto(radius, QStringLiteral("2"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().radiusM - 2.0) < 1e-9, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->lensSagittaPx() - initialSagitta * 0.5) < 0.1, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("2.1909 mm"), 1500);
+
+        // Invalid orders pause the calculation, but the canvas still paints the last input state.
+        // Keep its display-side rounding safe even for values much larger than the model limit.
+        const NewtonInput validInput = canvas->input();
+        NewtonInput extremeOrder = validInput;
+        extremeOrder.order = std::numeric_limits<double>::max();
+        canvas->setInput(extremeOrder);
+        QImage safeRender(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+        safeRender.fill(Qt::transparent);
+        canvas->render(&safeRender);
+        QVERIFY(!safeRender.isNull());
+        canvas->setInput(validInput);
+    }
+
+    void newtonLensApexDragUpdatesCentralGapField() {
+        goTo(m_app->newton);
+        click(findControl(m_app->newton, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        auto* gap = m_app->newton->findChild<UnitField*>(QString::fromLatin1(FieldIds::newtonCentralGap));
+        QVERIFY(canvas && gap);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().centralGapNm) < 1e-9, 1500);
+        const QPoint start = canvas->lensApexPosition().toPoint();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas, start + QPoint(0, -6), 30);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, start + QPoint(0, -6));
+        QTRY_VERIFY_WITH_TIMEOUT(gap->value() >= 500.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().centralGapNm - gap->value()) < 1e-9, 1500);
+        QVERIFY(canvas->lensApexPosition().y() < start.y());
+    }
+
+    void thinFilmLowerInterfaceDragUpdatesThicknessField() {
+        goTo(m_app->thinFilm);
+        click(findControl(m_app->thinFilm, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->thinFilm->findChild<ThinFilmCanvas*>();
+        auto* thickness = m_app->thinFilm->findChild<UnitField*>(QString::fromLatin1(FieldIds::thickness));
+        QVERIFY(canvas && thickness);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().thicknessNm - thickness->value()) < 1e-9, 1500);
+        const QImage renderBeforeDrag = canvas->grab().toImage();
+        const double before = thickness->value();
+        const QPoint start = canvas->thicknessHandlePosition().toPoint();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas, start + QPoint(0, 14), 30);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, start + QPoint(0, 14));
+        QTRY_VERIFY_WITH_TIMEOUT(thickness->value() > before + 20.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().thicknessNm - thickness->value()) < 0.1, 1500);
+        QVERIFY(canvas->thicknessHandlePosition().y() > start.y() + 3.0);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != renderBeforeDrag, 1500);
+
+        const QPointF beforeNumericEdit = canvas->thicknessHandlePosition();
+        const double typedThickness = thickness->value() + 100.0;
+        typeInto(thickness, QString::number(typedThickness, 'f', 2));
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().thicknessNm - typedThickness) < 0.1, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->thicknessHandlePosition().y() > beforeNumericEdit.y() + 1.0, 1500);
+    }
+
+    void refractionRayPulsesStartOnCalculateStopAndTrackLiveInputs() {
+        goTo(m_app->refraction);
+        click(findControl(m_app->refraction, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->refraction->findChild<RefractionCanvas*>();
+        auto* tirCanvas = m_app->refraction->findChild<TirCanvas*>();
+        auto* angle = m_app->refraction->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidentAngle));
+        auto* calculate = findControl(m_app->refraction, QStringLiteral("calculate"));
+        auto* stop = findControl(m_app->refraction, QStringLiteral("stopSimulation"));
+        QVERIFY(canvas && tirCanvas && angle && calculate && stop);
+        auto* animation = canvas->findChild<QVariantAnimation*>();
+        auto* tirAnimation = tirCanvas->findChild<QVariantAnimation*>();
+        QVERIFY(animation && tirAnimation);
+        QCOMPARE(animation->duration(), 1200);
+        QCOMPARE(tirAnimation->duration(), 1200);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0, 1500);
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(!tirCanvas->simulationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(tirAnimation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(stop->isVisibleTo(m_app->refraction));
+        QVERIFY(!stop->isEnabled()); // entering the page never launches ray motion
+
+        const auto renderCanvas = [canvas] {
+            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas->render(&image);
+            return image;
+        };
+        const QImage idleFrame = renderCanvas();
+        QSignalSpy snapshotSpy(&m_app->context(), &AppContext::snapshotChanged);
+        QVERIFY(snapshotSpy.isValid());
+        click(calculate);
+        QVERIFY(canvas->simulationRunning());
+        QVERIFY(tirCanvas->simulationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Running);
+        QVERIFY(tirAnimation->state() == QAbstractAnimation::Running);
+        QVERIFY(stop->isEnabled());
+        const QString resultBeforeMotion = bigValue(m_app->refraction);
+        QVERIFY(!resultBeforeMotion.isEmpty());
+        const int snapshotsAfterCalculation = snapshotSpy.count();
+        const std::size_t runsAfterCalculation = m_app->context().log.runs().size();
+        const double firstPhase = canvas->animationPhase();
+        const double firstTirPhase = tirCanvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->animationPhase() - firstPhase) > 0.08 &&
+                                 std::fabs(tirCanvas->animationPhase() - firstTirPhase) > 0.08, 1000);
+        QVERIFY(renderCanvas() != idleFrame);
+        QCOMPARE(bigValue(m_app->refraction), resultBeforeMotion); // pulse phase does not alter Snell's-law results
+        QCOMPARE(snapshotSpy.count(), snapshotsAfterCalculation);
+        QCOMPARE(m_app->context().log.runs().size(), runsAfterCalculation);
+
+        typeInto(angle, QStringLiteral("35"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().theta1 - 35.0) < 1e-9 &&
+                                 std::fabs(tirCanvas->input().theta1 - 35.0) < 1e-9, 1500);
+        const QString resultAfterEdit = bigValue(m_app->refraction);
+        QVERIFY(!resultAfterEdit.isEmpty());
+        const int snapshotsAfterInputEdit = snapshotSpy.count();
+        const std::size_t runsAfterInputEdit = m_app->context().log.runs().size();
+        const double phaseAfterEdit = canvas->animationPhase();
+        QTest::qWait(140);
+        QVERIFY(canvas->simulationRunning());
+        QVERIFY(std::fabs(canvas->animationPhase() - phaseAfterEdit) > 0.02);
+        QVERIFY(renderCanvas() != idleFrame); // current pulses are drawn on paths from the live input
+        QCOMPARE(bigValue(m_app->refraction), resultAfterEdit);
+        QCOMPARE(snapshotSpy.count(), snapshotsAfterInputEdit);
+        QCOMPARE(m_app->context().log.runs().size(), runsAfterInputEdit);
+
+        click(stop);
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(!tirCanvas->simulationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(tirAnimation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(!stop->isEnabled());
+        const double stoppedPhase = canvas->animationPhase();
+        const double stoppedTirPhase = tirCanvas->animationPhase();
+        const QImage frozenFrame = renderCanvas();
+        QVERIFY(frozenFrame != idleFrame); // Stop holds the current light pulse on the ray.
+        QTest::qWait(140);
+        QCOMPARE(canvas->animationPhase(), stoppedPhase);
+        QCOMPARE(tirCanvas->animationPhase(), stoppedTirPhase);
+        QVERIFY(renderCanvas() == frozenFrame);
+
+        click(calculate);
+        QVERIFY(canvas->simulationRunning());
+        QVERIFY(tirCanvas->simulationRunning());
+        QVERIFY(stop->isEnabled());
+        click(stop);
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(!tirCanvas->simulationRunning());
+        click(findControl(m_app->refraction, QStringLiteral("resetParameters")));
+    }
+
+    void lensAndMirrorRayPulsesStartOnCalculateStopAndTrackInputs() {
+        goTo(m_app->lenses);
+        click(findControl(m_app->lenses, QStringLiteral("resetParameters")));
+        auto* lens = m_app->lenses->findChild<LensCanvas*>();
+        auto* objectDistance = m_app->lenses->findChild<UnitField*>(QString::fromLatin1(FieldIds::objectDistance));
+        auto* calculate = findControl(m_app->lenses, QStringLiteral("calculate"));
+        auto* stop = findControl(m_app->lenses, QStringLiteral("stopSimulation"));
+        QVERIFY(lens && objectDistance && calculate && stop);
+        auto* lensAnimation = lens->findChild<QVariantAnimation*>();
+        QVERIFY(lensAnimation);
+        QCOMPARE(lensAnimation->duration(), 1400);
+        QTRY_VERIFY_WITH_TIMEOUT(lens->isVisibleTo(m_app->lenses) && lens->width() > 0 && lens->height() > 0, 1500);
+        auto* centerStack = m_app->lenses->findChild<QStackedWidget*>(QStringLiteral("lensMirrorStack"));
+        QVERIFY(centerStack);
+        QVERIFY(stop->isVisibleTo(m_app->lenses));
+        QVERIFY(!stop->isEnabled());
+        const QImage idleStopControl = stop->grab().toImage();
+        QVERIFY(!lens->simulationRunning()); // page entry does not start the visual motion
+
+        const auto renderCanvas = [](QWidget* canvas) {
+            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas->render(&image);
+            return image;
+        };
+        const auto imagingCsv = [this] {
+            const Snapshot* snapshot = m_app->context().log.snapshot("Lenses & Mirrors");
+            return snapshot ? DataExport::toCsv(snapshot->series) : std::string{};
+        };
+        const QSize idleLensSize = lens->size();
+        const QImage idleLensFrame = renderCanvas(lens);
+        QSignalSpy snapshotSpy(&m_app->context(), &AppContext::snapshotChanged);
+        QVERIFY(snapshotSpy.isValid());
+        click(calculate);
+        QVERIFY(lens->simulationRunning());
+        QVERIFY(lensAnimation->state() == QAbstractAnimation::Running);
+        QVERIFY(stop->isEnabled());
+        QVERIFY(stop->grab().toImage() != idleStopControl); // Enabled/disabled control feedback must be visible, not only logical.
+        const QString lensResultBeforeMotion = bigValue(m_app->lenses);
+        QVERIFY(!lensResultBeforeMotion.isEmpty());
+        const Snapshot* lensSnapshotAfterCalculation = m_app->context().log.snapshot("Lenses & Mirrors");
+        QVERIFY(lensSnapshotAfterCalculation && !lensSnapshotAfterCalculation->series.rows.empty());
+        const std::string lensCsvAfterCalculation = imagingCsv();
+        QVERIFY(!lensCsvAfterCalculation.empty());
+        const int lensSnapshotsAfterCalculation = snapshotSpy.count();
+        const std::size_t lensRunsAfterCalculation = m_app->context().log.runs().size();
+        const double lensStartPhase = lens->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(lens->animationPhase() - lensStartPhase) > 0.08, 1200);
+        QVERIFY(renderCanvas(lens) != idleLensFrame);
+        QCOMPARE(bigValue(m_app->lenses), lensResultBeforeMotion);
+        QVERIFY(imagingCsv() == lensCsvAfterCalculation);
+        QCOMPARE(snapshotSpy.count(), lensSnapshotsAfterCalculation);
+        QCOMPARE(m_app->context().log.runs().size(), lensRunsAfterCalculation);
+
+        typeInto(objectDistance, QStringLiteral("24"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(lens->input().s - 24.0) < 1e-9, 1500);
+        const QString lensResultAfterEdit = bigValue(m_app->lenses);
+        QVERIFY(!lensResultAfterEdit.isEmpty());
+        QVERIFY(lensResultAfterEdit != lensResultBeforeMotion); // dₒ edits flow through to the image calculation.
+        const std::string lensCsvAfterEdit = imagingCsv();
+        QVERIFY(!lensCsvAfterEdit.empty());
+        QVERIFY(lensCsvAfterEdit != lensCsvAfterCalculation); // The live field update is reflected in export metadata.
+        const int lensSnapshotsAfterEdit = snapshotSpy.count();
+        const std::size_t lensRunsAfterEdit = m_app->context().log.runs().size();
+        const double lensPhaseAfterEdit = lens->animationPhase();
+        QTest::qWait(140);
+        QVERIFY(lens->simulationRunning());
+        QVERIFY(std::fabs(lens->animationPhase() - lensPhaseAfterEdit) > 0.02);
+        QCOMPARE(bigValue(m_app->lenses), lensResultAfterEdit);
+        QVERIFY(imagingCsv() == lensCsvAfterEdit);
+        QCOMPARE(snapshotSpy.count(), lensSnapshotsAfterEdit);
+        QCOMPARE(m_app->context().log.runs().size(), lensRunsAfterEdit);
+
+        click(modeTab(m_app->lenses, QStringLiteral("Mirror")));
+        QTRY_VERIFY_WITH_TIMEOUT(centerStack->currentIndex() == 1, 1500);
+        MirrorCanvas* mirror = nullptr;
+        for (MirrorCanvas* candidate : m_app->lenses->findChildren<MirrorCanvas*>())
+            if (candidate->isVisibleTo(m_app->lenses)) mirror = candidate;
+        QVERIFY(mirror && mirror->input().mirrorMode);
+        QVERIFY(std::fabs(mirror->input().s - 24.0) < 1e-9);
+        auto* mirrorAnimation = mirror->findChild<QVariantAnimation*>();
+        QVERIFY(mirrorAnimation);
+        QVERIFY(!lens->simulationRunning());
+        QVERIFY(mirror->simulationRunning()); // a running Calculate follows the selected diagram
+        QVERIFY(stop->isEnabled());
+        const double firstMirrorPhase = mirror->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(mirror->animationPhase() - firstMirrorPhase) > 0.04, 900);
+        const QString mirrorResultDuringRun = bigValue(m_app->lenses);
+        const std::string mirrorCsvDuringRun = imagingCsv();
+        QVERIFY(!mirrorCsvDuringRun.empty());
+        const int mirrorSnapshotsDuringRun = snapshotSpy.count();
+        const std::size_t mirrorRunsDuringRun = m_app->context().log.runs().size();
+        const double mirrorPhaseDuringRun = mirror->animationPhase();
+        QTest::qWait(140);
+        QVERIFY(mirror->simulationRunning());
+        QVERIFY(std::fabs(mirror->animationPhase() - mirrorPhaseDuringRun) > 0.02);
+        QCOMPARE(bigValue(m_app->lenses), mirrorResultDuringRun);
+        QVERIFY(imagingCsv() == mirrorCsvDuringRun);
+        QCOMPARE(snapshotSpy.count(), mirrorSnapshotsDuringRun);
+        QCOMPARE(m_app->context().log.runs().size(), mirrorRunsDuringRun);
+
+        click(modeTab(m_app->lenses, QStringLiteral("Thin lens")));
+        QTRY_VERIFY_WITH_TIMEOUT(centerStack->currentIndex() == 0, 1500);
+        QVERIFY(lens->input().mirrorMode == false);
+        QVERIFY(lens->simulationRunning());
+        QVERIFY(!mirror->simulationRunning());
+        QVERIFY(stop->isEnabled());
+
+        click(stop);
+        QVERIFY(!lens->simulationRunning());
+        QVERIFY(!mirror->simulationRunning());
+        QVERIFY(lensAnimation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(!stop->isEnabled());
+        const double stoppedLensPhase = lens->animationPhase();
+        const QImage frozenLensFrame = renderCanvas(lens);
+        QTest::qWait(140);
+        QCOMPARE(lens->animationPhase(), stoppedLensPhase);
+        QVERIFY(renderCanvas(lens) == frozenLensFrame);
+
+        click(modeTab(m_app->lenses, QStringLiteral("Mirror")));
+        QTRY_VERIFY_WITH_TIMEOUT(centerStack->currentIndex() == 1, 1500);
+        QVERIFY(mirror && mirror->input().mirrorMode);
+        QCOMPARE(mirrorAnimation->duration(), 1400);
+        QVERIFY(!mirror->simulationRunning()); // changing modes while stopped does not auto-start it
+
+        click(calculate);
+        QVERIFY(mirror->simulationRunning());
+        QVERIFY(mirrorAnimation->state() == QAbstractAnimation::Running);
+        QVERIFY(stop->isEnabled());
+        const QImage mirrorStartedFrame = renderCanvas(mirror);
+        const QString mirrorResultBeforeMotion = bigValue(m_app->lenses);
+        QVERIFY(!mirrorResultBeforeMotion.isEmpty());
+        const std::string mirrorCsvAfterCalculation = imagingCsv();
+        QVERIFY(!mirrorCsvAfterCalculation.empty());
+        const int mirrorSnapshotsAfterCalculation = snapshotSpy.count();
+        const std::size_t mirrorRunsAfterCalculation = m_app->context().log.runs().size();
+        const double mirrorStartPhase = mirror->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(mirror->animationPhase() - mirrorStartPhase) > 0.08, 1200);
+        QVERIFY(renderCanvas(mirror) != mirrorStartedFrame);
+        QCOMPARE(bigValue(m_app->lenses), mirrorResultBeforeMotion);
+        QVERIFY(imagingCsv() == mirrorCsvAfterCalculation);
+        QCOMPARE(snapshotSpy.count(), mirrorSnapshotsAfterCalculation);
+        QCOMPARE(m_app->context().log.runs().size(), mirrorRunsAfterCalculation);
+
+        click(stop);
+        QVERIFY(!mirror->simulationRunning());
+        QVERIFY(mirrorAnimation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(!stop->isEnabled());
+        const double stoppedMirrorPhase = mirror->animationPhase();
+        const QImage frozenMirrorFrame = renderCanvas(mirror);
+        QTest::qWait(140);
+        QCOMPARE(mirror->animationPhase(), stoppedMirrorPhase);
+        QVERIFY(renderCanvas(mirror) == frozenMirrorFrame);
+        click(findControl(m_app->lenses, QStringLiteral("resetParameters")));
+        QVERIFY(!lens->simulationRunning());
+        QVERIFY(!mirror->simulationRunning());
+        QVERIFY(!stop->isEnabled());
+        QCOMPARE(centerStack->currentIndex(), 0);
+        QCOMPARE(lens->animationPhase(), 0.0);
+        QCOMPARE(mirror->animationPhase(), 0.0);
+        QTRY_VERIFY_WITH_TIMEOUT(lens->size() == idleLensSize, 1500);
+        QVERIFY(renderCanvas(lens) == idleLensFrame);
+    }
+
+    void lensAndMirrorPulsesContinueAcrossCompactResponsiveTabs() {
+        const QSize originalSize = win().size();
+        win().resize(QSize(1080, 720));
+        QApplication::processEvents();
+        goTo(m_app->lenses);
+        auto* responsiveTabs = m_app->lenses->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        auto* lens = m_app->lenses->findChild<LensCanvas*>();
+        auto* centerStack = m_app->lenses->findChild<QStackedWidget*>(QStringLiteral("lensMirrorStack"));
+        QVERIFY(responsiveTabs && lens && centerStack);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()) && responsiveTabs->count() == 3, 1500);
+        responsiveTabs->setCurrentIndex(0); // Controls
+        auto* calculate = findControl(m_app->lenses, QStringLiteral("calculate"));
+        auto* stop = findControl(m_app->lenses, QStringLiteral("stopSimulation"));
+        QVERIFY(calculate && stop);
+        click(findControl(m_app->lenses, QStringLiteral("resetParameters")));
+
+        const auto renderCanvas = [](QWidget* canvas) {
+            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas->render(&image);
+            return image;
+        };
+        responsiveTabs->setCurrentIndex(1); // Diagram
+        QTRY_VERIFY_WITH_TIMEOUT(lens->isVisibleTo(&win()) && lens->width() > 0 && lens->height() > 0, 1500);
+        const QImage idleLensFrame = renderCanvas(lens);
+        responsiveTabs->setCurrentIndex(0);
+        click(calculate);
+        QTRY_VERIFY_WITH_TIMEOUT(lens->simulationRunning() && stop->isEnabled(), 1500);
+        responsiveTabs->setCurrentIndex(2); // Results
+        QVERIFY(!lens->isVisibleTo(&win())); // Motion must not depend on the Diagram tab being selected.
+        const double hiddenLensPhase = lens->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(lens->animationPhase() - hiddenLensPhase) > 0.06, 1000);
+        responsiveTabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(lens->isVisibleTo(&win()), 1500);
+        const double visibleLensPhase = lens->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(lens->animationPhase() - visibleLensPhase) > 0.03, 800);
+        QVERIFY(renderCanvas(lens) != idleLensFrame);
+
+        const double lensPhaseBeforeWideResize = lens->animationPhase();
+        win().resize(QSize(1440, 900));
+        QTRY_VERIFY_WITH_TIMEOUT(!responsiveTabs->isVisibleTo(&win()) && lens->isVisibleTo(&win()) &&
+                                 stop->isVisibleTo(&win()) && stop->isEnabled(), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(lens->animationPhase() - lensPhaseBeforeWideResize) > 0.03, 800);
+        win().resize(QSize(1080, 720));
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()) && responsiveTabs->count() == 3, 1500);
+        responsiveTabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(lens->isVisibleTo(&win()), 1500);
+
+        responsiveTabs->setCurrentIndex(0);
+        click(stop);
+        QVERIFY(!lens->simulationRunning());
+        const double stoppedLensPhase = lens->animationPhase();
+        responsiveTabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(lens->isVisibleTo(&win()), 1500);
+        const QImage frozenLensFrame = renderCanvas(lens);
+        QTest::qWait(140);
+        QCOMPARE(lens->animationPhase(), stoppedLensPhase);
+        QVERIFY(renderCanvas(lens) == frozenLensFrame);
+
+        responsiveTabs->setCurrentIndex(0);
+        click(findControl(m_app->lenses, QStringLiteral("resetParameters")));
+        click(modeTab(m_app->lenses, QStringLiteral("Mirror")));
+        QTRY_VERIFY_WITH_TIMEOUT(centerStack->currentIndex() == 1, 1500);
+        responsiveTabs->setCurrentIndex(1);
+        MirrorCanvas* mirror = nullptr;
+        for (MirrorCanvas* candidate : m_app->lenses->findChildren<MirrorCanvas*>())
+            if (candidate->isVisibleTo(&win())) mirror = candidate;
+        QVERIFY(mirror && mirror->input().mirrorMode);
+        QTRY_VERIFY_WITH_TIMEOUT(mirror->width() > 0 && mirror->height() > 0, 1500);
+        const QImage idleMirrorFrame = renderCanvas(mirror);
+        responsiveTabs->setCurrentIndex(0);
+        click(calculate);
+        QTRY_VERIFY_WITH_TIMEOUT(mirror->simulationRunning() && stop->isEnabled(), 1500);
+        responsiveTabs->setCurrentIndex(2); // Results
+        QVERIFY(!mirror->isVisibleTo(&win()));
+        const double hiddenMirrorPhase = mirror->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(mirror->animationPhase() - hiddenMirrorPhase) > 0.06, 1000);
+        responsiveTabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(mirror->isVisibleTo(&win()), 1500);
+        const double visibleMirrorPhase = mirror->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(mirror->animationPhase() - visibleMirrorPhase) > 0.03, 800);
+        QVERIFY(renderCanvas(mirror) != idleMirrorFrame);
+        responsiveTabs->setCurrentIndex(0);
+        click(stop);
+        QVERIFY(!mirror->simulationRunning());
+        const double stoppedMirrorPhase = mirror->animationPhase();
+        responsiveTabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(mirror->isVisibleTo(&win()), 1500);
+        const QImage frozenMirrorFrame = renderCanvas(mirror);
+        QTest::qWait(140);
+        QCOMPARE(mirror->animationPhase(), stoppedMirrorPhase);
+        QVERIFY(renderCanvas(mirror) == frozenMirrorFrame);
+
+        responsiveTabs->setCurrentIndex(0);
+        click(findControl(m_app->lenses, QStringLiteral("resetParameters")));
+        QVERIFY(!lens->simulationRunning());
+        QVERIFY(!mirror->simulationRunning());
+        QVERIFY(!stop->isEnabled());
+        win().resize(originalSize);
+        QTRY_VERIFY_WITH_TIMEOUT(!responsiveTabs->isVisibleTo(&win()), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(lens->isVisibleTo(&win()), 1500);
+    }
+
+    void lensAndMirrorObjectDragsMoveTheirPrincipalRays() {
+        win().resize(QSize(1440, 900));
+        QApplication::processEvents();
+        goTo(m_app->lenses);
+        click(findControl(m_app->lenses, QStringLiteral("resetParameters")));
+        auto* lens = m_app->lenses->findChild<LensCanvas*>();
+        auto* distance = m_app->lenses->findChild<UnitField*>(QString::fromLatin1(FieldIds::objectDistance));
+        auto* centerStack = m_app->lenses->findChild<QStackedWidget*>(QStringLiteral("lensMirrorStack"));
+        QVERIFY(lens && distance && centerStack);
+        QTRY_VERIFY_WITH_TIMEOUT(lens->isVisibleTo(m_app->lenses) && lens->width() > 0 && lens->height() > 0, 1500);
+        typeInto(distance, QStringLiteral("15")); // Keep the object inside 2f so its drawn position visibly shifts.
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(lens->input().s - 15.0) < 1e-9, 1500);
+        const auto renderCanvas = [](QWidget* canvas) {
+            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas->render(&image);
+            return image;
+        };
+        QTest::mouseMove(lens, QPoint(5, 5), 30);
+        QApplication::processEvents();
+        const double lensDistanceBefore = distance->value();
+        const QPointF lensHandleBefore = lens->objectDistanceHandlePosition();
+        const QImage lensFrameBefore = renderCanvas(lens);
+        const QPoint lensStart = lensHandleBefore.toPoint();
+        const QPoint lensTarget = lensStart - QPoint(20, 0);
+        QTest::mousePress(lens, Qt::LeftButton, Qt::NoModifier, lensStart);
+        QTest::mouseMove(lens, lensTarget, 30);
+        QTest::mouseRelease(lens, Qt::LeftButton, Qt::NoModifier, lensTarget);
+        QTRY_VERIFY_WITH_TIMEOUT(distance->value() > lensDistanceBefore + 0.5, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(lens->input().s - distance->value()) < 1e-9, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(lens->objectDistanceHandlePosition().x() < lensHandleBefore.x() - 1.0, 1500);
+        QTest::mouseMove(lens, QPoint(5, 5), 30);
+        QApplication::processEvents();
+        QVERIFY(renderCanvas(lens) != lensFrameBefore); // Principal rays and image geometry follow dₒ.
+
+        click(modeTab(m_app->lenses, QStringLiteral("Mirror")));
+        QTRY_VERIFY_WITH_TIMEOUT(centerStack->currentIndex() == 1, 1500);
+        MirrorCanvas* mirror = nullptr;
+        for (MirrorCanvas* candidate : m_app->lenses->findChildren<MirrorCanvas*>())
+            if (candidate->isVisibleTo(m_app->lenses)) mirror = candidate;
+        QVERIFY(mirror && mirror->input().mirrorMode);
+        QTRY_VERIFY_WITH_TIMEOUT(mirror->width() > 0 && mirror->height() > 0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(mirror->input().s - distance->value()) < 1e-9, 1500);
+        QTest::mouseMove(mirror, QPoint(5, 5), 30);
+        QApplication::processEvents();
+        const double mirrorDistanceBefore = distance->value();
+        const QPointF mirrorHandleBefore = mirror->objectDistanceHandlePosition();
+        const QImage mirrorFrameBefore = renderCanvas(mirror);
+        const QPoint mirrorStart = mirrorHandleBefore.toPoint();
+        const QPoint mirrorTarget = mirrorStart - QPoint(20, 0);
+        QTest::mousePress(mirror, Qt::LeftButton, Qt::NoModifier, mirrorStart);
+        QTest::mouseMove(mirror, mirrorTarget, 30);
+        QTest::mouseRelease(mirror, Qt::LeftButton, Qt::NoModifier, mirrorTarget);
+        QTRY_VERIFY_WITH_TIMEOUT(distance->value() > mirrorDistanceBefore + 0.5, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(mirror->input().s - distance->value()) < 1e-9, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(mirror->objectDistanceHandlePosition().x() < mirrorHandleBefore.x() - 1.0, 1500);
+        QTest::mouseMove(mirror, QPoint(5, 5), 30);
+        QApplication::processEvents();
+        QVERIFY(renderCanvas(mirror) != mirrorFrameBefore); // Reflected rays and image geometry follow dₒ.
+        click(findControl(m_app->lenses, QStringLiteral("resetParameters")));
+    }
+
+    void gratingAnimationStartsOnCalculateStopsAndTracksLiveInputs() {
+        goTo(m_app->grating);
+        click(findControl(m_app->grating, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->grating->findChild<GratingCanvas*>();
+        auto* density = m_app->grating->findChild<UnitField*>(QString::fromLatin1(FieldIds::gratingDensity));
+        auto* wavelength = m_app->grating->findChild<UnitField*>(QString::fromLatin1(FieldIds::wavelength));
+        auto* order = m_app->grating->findChild<UnitField*>(QString::fromLatin1(FieldIds::order));
+        auto* incidence = m_app->grating->findChild<QComboBox*>(QString::fromLatin1(FieldIds::gratingIncidence));
+        auto* calculate = findControl(m_app->grating, QStringLiteral("calculate"));
+        auto* stop = findControl(m_app->grating, QStringLiteral("stopSimulation"));
+        QVERIFY(canvas && density && wavelength && order && incidence && calculate && stop);
+        QSignalSpy snapshotSpy(&m_app->context(), &AppContext::snapshotChanged);
+        QVERIFY(snapshotSpy.isValid());
+        auto* animation = canvas->findChild<QVariantAnimation*>();
+        QVERIFY(animation);
+        QCOMPARE(animation->duration(), 1800);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0, 1500);
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(!stop->isEnabled());
+        QVERIFY(std::abs(canvas->selectedOrderAngleDegrees() - 17.4576) < 0.001);
+
+        const auto renderCanvas = [canvas] {
+            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas->render(&image);
+            return image;
+        };
+        const QImage idleFrame = renderCanvas();
+        click(calculate);
+        QVERIFY(canvas->simulationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Running);
+        QVERIFY(stop->isEnabled());
+        const double startPhase = canvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->animationPhase() - startPhase) > 0.08, 1200);
+        QVERIFY(renderCanvas() != idleFrame);
+
+        typeInto(density, QStringLiteral("6000"));
+        typeInto(wavelength, QStringLiteral("532"));
+        typeInto(order, QStringLiteral("2"));
+        incidence->setFocus();
+        QTest::keyClick(incidence, Qt::Key_Down);
+        QTRY_VERIFY_WITH_TIMEOUT(incidence->currentData().toDouble() == 15.0 &&
+                                 std::abs(canvas->input().linesPerCm - 6000.0) < 1e-9 &&
+                                 std::abs(canvas->input().lambdaNm - 532.0) < 1e-9 &&
+                                 std::abs(canvas->input().order - 2.0) < 1e-9 &&
+                                 std::abs(canvas->input().incidenceDeg - 15.0) < 1e-9, 1500);
+        const double expectedAngle = std::asin(2.0 * 532e-9 / (0.01 / 6000.0) - std::sin(15.0 * std::numbers::pi / 180.0)) *
+                                     180.0 / std::numbers::pi;
+        QVERIFY(std::isfinite(canvas->selectedOrderAngleDegrees()));
+        QVERIFY(std::abs(canvas->selectedOrderAngleDegrees() - expectedAngle) < 1e-9);
+        const QString calculatedValue = bigValue(m_app->grating);
+        const int publishedSnapshots = snapshotSpy.count();
+        const std::size_t savedRuns = m_app->context().log.runs().size();
+        QTest::qWait(150);
+        QCOMPARE(bigValue(m_app->grating), calculatedValue); // animation ticks are visual only
+        QCOMPARE(snapshotSpy.count(), publishedSnapshots); // animation ticks do not republish exported model data
+        QCOMPARE(m_app->context().log.runs().size(), savedRuns);
+
+        click(stop);
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(!stop->isEnabled());
+        const double stoppedPhase = canvas->animationPhase();
+        const QImage frozenFrame = renderCanvas();
+        QVERIFY(frozenFrame != idleFrame); // Stop holds the last pulse in place.
+        QTest::qWait(150);
+        QCOMPARE(canvas->animationPhase(), stoppedPhase);
+        QVERIFY(renderCanvas() == frozenFrame);
+
+        // Hidden-page diagram capture (as used by the report) stays independent of the live pulse.
+        goTo(m_app->dashboard);
+        QVERIFY(!canvas->isVisible());
+        const QImage inactiveCapture = renderCanvas();
+        QVERIFY(inactiveCapture != frozenFrame);
+        goTo(m_app->grating);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible(), 1500);
+        QVERIFY(renderCanvas() == frozenFrame);
+    }
+
+    void gratingSpacingDragAndSlitCountUpdateTheDiagram() {
+        goTo(m_app->grating);
+        click(findControl(m_app->grating, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->grating->findChild<GratingCanvas*>();
+        auto* density = m_app->grating->findChild<UnitField*>(QString::fromLatin1(FieldIds::gratingDensity));
+        auto* slitCount = m_app->grating->findChild<UnitField*>(QString::fromLatin1(FieldIds::illuminatedSlits));
+        auto* secondEnabled = m_app->grating->findChild<QCheckBox*>(QStringLiteral("gratingLambda2On"));
+        auto* secondLambda = m_app->grating->findChild<UnitField*>(QString::fromLatin1(FieldIds::gratingLambda2));
+        auto* wavelength1 = m_app->grating->findChild<UnitField*>(QString::fromLatin1(FieldIds::wavelength));
+        auto* selectedOrder = m_app->grating->findChild<UnitField*>(QString::fromLatin1(FieldIds::order));
+        QVERIFY(canvas && density && slitCount && secondEnabled && secondLambda && wavelength1 && selectedOrder);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().linesPerCm - density->value()) < 1e-9, 1500);
+
+        const double initialDensity = density->value();
+        const QImage renderBeforeDensityDrag = canvas->grab().toImage();
+        const QPoint start = canvas->densityHandlePosition().toPoint();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas, start - QPoint(0, 4), 30);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, start - QPoint(0, 4));
+        QTRY_VERIFY_WITH_TIMEOUT(density->value() > initialDensity + 100.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().linesPerCm - density->value()) < 1e-9, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != renderBeforeDensityDrag, 1500);
+
+        const double handleBeforeNumericEdit = canvas->densityHandlePosition().y();
+        typeInto(density, QStringLiteral("5000"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().linesPerCm - 5000.0) < 1e-9, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->densityHandlePosition().y() > handleBeforeNumericEdit + 1.0, 1500);
+
+        const double widePeak = canvas->angularPeakWidthPx();
+        QVERIFY(slitCount->slider());
+        slitCount->slider()->setValue(80);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().slits - 80.0) < 1e-9, 1500);
+        QVERIFY(canvas->angularPeakWidthPx() < widePeak);
+
+        secondEnabled->setChecked(true);
+        QVERIFY(secondLambda->isEnabled() && secondLambda->slider());
+        secondLambda->slider()->setValue(600);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().lambda2Nm - 600.0) < 1e-9, 1500);
+        const QImage sameColourFan = canvas->grab().toImage();
+        secondLambda->slider()->setValue(450);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().lambda2Nm - 450.0) < 1e-9, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != sameColourFan, 1500);
+        const auto containsInk = [](const QImage& image, const QColor& expected) {
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x) {
+                    const QColor actual = image.pixelColor(x, y);
+                    if (std::abs(actual.red() - expected.red()) <= 28 &&
+                        std::abs(actual.green() - expected.green()) <= 28 &&
+                        std::abs(actual.blue() - expected.blue()) <= 28) return true;
+                }
+            return false;
+        };
+        const QImage twoWavelengths = canvas->grab().toImage();
+        QVERIFY(containsInk(twoWavelengths, spectralInk(600.0)));
+        QVERIFY(containsInk(twoWavelengths, spectralInk(450.0)));
+
+        // Refuse a λ₂ that would exceed the bounded order enumeration, then recover through the same field.
+        secondLambda->slider()->setValue(1); // N = 5000 lines/cm gives d/λ₂ = 2000
+        QTRY_VERIFY_WITH_TIMEOUT(secondLambda->hasError(), 1500);
+        QVERIFY(!wavelength1->hasError() && !selectedOrder->hasError());
+        secondLambda->slider()->setValue(450);
+        QTRY_VERIFY_WITH_TIMEOUT(!secondLambda->hasError(), 1500);
+
+        // The same independently colored order fans stay available on the order-list tab.
+        click(modeTab(m_app->grating, QStringLiteral("Orders")));
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->input().orderList, 1500);
+        const QImage coloredOrderList = canvas->grab().toImage();
+        QVERIFY(containsInk(coloredOrderList, spectralInk(600.0)));
+        QVERIFY(containsInk(coloredOrderList, spectralInk(450.0)));
+        click(modeTab(m_app->grating, QStringLiteral("Transmission")));
+        QTRY_VERIFY_WITH_TIMEOUT(!canvas->input().orderList, 1500);
+
+        // λ₁'s selected order may propagate while the same order for λ₂ does not. Keep the
+        // primary result valid and still show λ₂'s other allowed orders in the colored overlay.
+        typeInto(density, QStringLiteral("5200"));
+        typeInto(wavelength1, QStringLiteral("400"));
+        typeInto(selectedOrder, QStringLiteral("4"));
+        secondLambda->slider()->setValue(600);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().lambdaNm - 400.0) < 1e-9 &&
+                                 std::abs(canvas->input().lambda2Nm - 600.0) < 1e-9 &&
+                                 std::abs(canvas->input().order - 4.0) < 1e-9, 1500);
+        QVERIFY(!wavelength1->hasError() && !selectedOrder->hasError());
+        QVERIFY(!bigValue(m_app->grating).trimmed().isEmpty());
+
+        click(modeTab(m_app->grating, QStringLiteral("Resolution")));
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->input().resolutionMode, 1500);
+        QVERIFY(!secondEnabled->isVisibleTo(m_app->grating->window()));
+        QVERIFY(!secondLambda->parentWidget()->isVisibleTo(m_app->grating->window()));
+    }
+
+    void waveDistanceHandleDragsTheScreenAndUpdatesL() {
+        goTo(m_app->wave);
+        click(findControl(m_app->wave, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->wave->findChild<WaveCanvas*>(QStringLiteral("doubleSlit2dCanvas"));
+        auto* distance = m_app->wave->findChild<UnitField*>(QString::fromLatin1(FieldIds::screenDistance));
+        QVERIFY(canvas && distance);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(distance->isEnabled() && !canvas->apparatusScreenRect().isEmpty(), 1500);
+        // Layout can resize the canvas after its first paint. Force a render so the cached screen/handle
+        // geometry matches the final size the pointer is interacting with before synthesizing a drag.
+        (void)canvas->grab();
+        const double before = distance->value();
+        const double screenBefore = canvas->apparatusScreenRect().left();
+        const QPoint start = canvas->screenDistanceHandlePosition().toPoint();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas, start + QPoint(8, 0), 30);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, start + QPoint(8, 0));
+        QTRY_VERIFY_WITH_TIMEOUT(distance->value() > before, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().screenM - distance->value()) < 0.01, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->apparatusScreenRect().left() > screenBefore, 1500);
+
+        // The dimension grip must remain draggable in measurement mode when a different parameter is inferred.
+        auto* labMode = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitLabMode"));
+        QVERIFY(labMode);
+        labMode->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(labMode->currentIndex() == 1 && distance->isEnabled() &&
+                                 std::abs(canvas->input().screenM - distance->value()) < 0.01, 1500);
+        const QPoint measureModeStart = canvas->screenDistanceHandlePosition().toPoint();
+        const double beforeMeasureModeDrag = distance->value();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, measureModeStart);
+        QTest::mouseMove(canvas, measureModeStart + QPoint(8, 0), 30);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, measureModeStart + QPoint(8, 0));
+        QTRY_VERIFY_WITH_TIMEOUT(distance->value() > beforeMeasureModeDrag, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().screenM - distance->value()) < 0.01, 1500);
+
+        const double beforeNumericEdit = distance->value();
+        const double screenBeforeNumericEdit = canvas->apparatusScreenRect().left();
+        const double typedDistance = beforeNumericEdit >= 9.5 ? beforeNumericEdit - 0.5 : beforeNumericEdit + 0.5;
+        typeInto(distance, QString::number(typedDistance, 'f', 2));
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().screenM - typedDistance) < 0.01, 1500);
+        if (typedDistance > beforeNumericEdit)
+            QTRY_VERIFY_WITH_TIMEOUT(canvas->apparatusScreenRect().left() > screenBeforeNumericEdit, 1500);
+        else
+            QTRY_VERIFY_WITH_TIMEOUT(canvas->apparatusScreenRect().left() < screenBeforeNumericEdit, 1500);
+    }
+
+    void doubleSlitScreenUsesTheAvailableCanvasWidthAtLongDistance() {
+        goTo(m_app->wave);
+        click(findControl(m_app->wave, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->wave->findChild<WaveCanvas*>(QStringLiteral("doubleSlit2dCanvas"));
+        auto* distance = m_app->wave->findChild<UnitField*>(QString::fromLatin1(FieldIds::screenDistance));
+        QVERIFY(canvas && distance);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 0, 1500);
+
+        typeInto(distance, QStringLiteral("10.00"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().screenM - 10.0) < 1e-9 &&
+                                 !canvas->apparatusScreenRect().isEmpty(), 1500);
+        const QRectF screen = canvas->apparatusScreenRect();
+        const double rightGutter = canvas->width() - screen.right();
+        QVERIFY2(rightGutter >= 20.0 && rightGutter <= 36.0,
+                 qPrintable(QStringLiteral("screen right gutter is %1 px at canvas width %2 px")
+                                .arg(rightGutter, 0, 'f', 1).arg(canvas->width())));
+        QVERIFY(screen.left() > canvas->width() * 0.80);
+    }
+
+    void thickLensObjectArrowDragUpdatesObjectDistance() {
+        goTo(m_app->thickLens);
+        click(findControl(m_app->thickLens, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->thickLens->findChild<ThickLensCanvas*>();
+        auto* distance = m_app->thickLens->findChild<UnitField*>(QStringLiteral("do"));
+        QVERIFY(canvas && distance);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().objectDistance - distance->value()) < 1e-9, 1500);
+        const double before = distance->value();
+        const QPointF handle = canvas->objectDistanceHandlePosition();
+        QVERIFY(handle.x() > 0.0 && handle.y() > 0.0);
+        const QPoint start = handle.toPoint();
+        const QImage beforeDrag = canvas->grab().toImage();
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas, start - QPoint(24, 0), 30);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, start - QPoint(24, 0));
+        QTRY_VERIFY_WITH_TIMEOUT(distance->value() > before + 1.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().objectDistance - distance->value()) < 0.01, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->objectDistanceHandlePosition().x() < handle.x() - 1.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != beforeDrag, 1500);
+
+        const QPointF beforeNumericEdit = canvas->objectDistanceHandlePosition();
+        const double typedDistance = distance->value() + 10.0;
+        typeInto(distance, QString::number(typedDistance, 'f', 2));
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().objectDistance - typedDistance) < 0.01, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->objectDistanceHandlePosition().x() < beforeNumericEdit.x() - 1.0, 1500);
     }
 
     void prismAndImagingDiagramsUseSmoothGridAndResponsiveSizing() {
@@ -1968,6 +4549,18 @@ private slots:
         QCOMPARE(prism->sizePolicy().verticalPolicy(), QSizePolicy::Expanding);
 
         goTo(m_app->lenses);
+        QList<QToolButton*> lensMirrorHelpButtons;
+        for (QToolButton* button : m_app->lenses->findChildren<QToolButton*>())
+            if (button->toolTip() == QStringLiteral("How to use — Lenses & Mirrors"))
+                lensMirrorHelpButtons.append(button);
+        QCOMPARE(lensMirrorHelpButtons.size(), 2);
+        QToolButton* lensModeHelp = nullptr;
+        QToolButton* mirrorModeHelp = nullptr;
+        for (QToolButton* button : lensMirrorHelpButtons) {
+            if (button->isVisibleTo(m_app->lenses)) lensModeHelp = button;
+            else mirrorModeHelp = button;
+        }
+        QVERIFY(lensModeHelp && mirrorModeHelp);
         auto* lens = m_app->lenses->findChild<LensCanvas*>();
         const auto mirrors = m_app->lenses->findChildren<MirrorCanvas*>();
         QVERIFY(lens);
@@ -2008,6 +4601,22 @@ private slots:
         }
         click(modeTab(m_app->lenses, "Mirror"));
         QApplication::processEvents();
+        QVERIFY(!lensModeHelp->isVisibleTo(m_app->lenses));
+        QVERIFY(mirrorModeHelp->isVisibleTo(m_app->lenses));
+        // Mirror mode now gives the diagram the whole center workspace; the old distance chart is gone.
+        auto* lensMirrorStack = m_app->lenses->findChild<QStackedWidget*>(QStringLiteral("lensMirrorStack"));
+        QVERIFY(lensMirrorStack);
+        QCOMPARE(lensMirrorStack->currentIndex(), 1);
+        QVERIFY(!m_app->lenses->chartWidget());
+        QVERIFY(m_app->lenses->findChildren<LineChart*>().isEmpty());
+        auto* mirrorModeLayout = qobject_cast<QVBoxLayout*>(lensMirrorStack->currentWidget()->layout());
+        QVERIFY(mirrorModeLayout);
+        QCOMPARE(mirrorModeLayout->count(), 1);
+        QCOMPARE(mirrorModeLayout->stretch(0), 1);
+        auto* mirrorPanelLayout = lensMirrorStack->currentWidget()->findChild<QVBoxLayout*>(QStringLiteral("mirrorPanelLayout"));
+        QVERIFY(mirrorPanelLayout);
+        QCOMPARE(mirrorPanelLayout->count(), 1);
+        QCOMPARE(mirrorPanelLayout->stretch(0), 1);
         QVERIFY(mirrorRayControls->isVisibleTo(m_app->lenses));
         bool testedDetailedMirrorToggle = false;
         for (MirrorCanvas* mirror : mirrors) {
@@ -2069,6 +4678,94 @@ private slots:
             QRect(lastUncertainty->mapTo(scroll->viewport(), QPoint(0, 0)), lastUncertainty->size())));
     }
 
+    void prismCalculationOpensTheResultsTabOnCompactWindows() {
+        const QSize originalSize = win().size();
+        win().resize(QSize(1080, 720));
+        goTo(m_app->prisms);
+        auto* responsiveTabs = m_app->prisms->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        QVERIFY(responsiveTabs);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()), 1500);
+        QCOMPARE(responsiveTabs->count(), 3);
+        responsiveTabs->setCurrentIndex(0);                       // Controls
+        click(findControl(m_app->prisms, QStringLiteral("resetParameters")));
+        QApplication::processEvents();
+
+        Panel* results = nullptr;
+        for (Panel* panel : m_app->prisms->findChildren<Panel*>())
+            if (panel->property("experimentResultsPanel").toBool()) results = panel;
+        QVERIFY(results);
+        QVERIFY(!results->isVisibleTo(&win()));
+        click(findControl(m_app->prisms, QStringLiteral("calculate")));
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->currentIndex() == 2, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(results->isVisibleTo(&win()), 1500);
+        const QString result = bigValue(m_app->prisms);
+        QVERIFY2(!result.trimmed().isEmpty(), "the prism calculation completed without showing its result");
+        QVERIFY2(result.endsWith(QChar(0x00b0)), qPrintable(QStringLiteral("unexpected prism result: ") + result));
+
+        win().resize(originalSize);
+        QApplication::processEvents();
+    }
+
+    void prismPulsesContinueAcrossCompactResponsiveTabs() {
+        const QSize originalSize = win().size();
+        win().resize(QSize(1080, 720));
+        QApplication::processEvents();
+        goTo(m_app->prisms);
+        auto* responsiveTabs = m_app->prisms->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        auto* canvas = m_app->prisms->findChild<PrismCanvas*>();
+        QVERIFY(responsiveTabs && canvas);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()) && responsiveTabs->count() == 3, 1500);
+        responsiveTabs->setCurrentIndex(0); // Controls
+        click(findControl(m_app->prisms, QStringLiteral("resetParameters")));
+        auto* calculate = findControl(m_app->prisms, QStringLiteral("calculate"));
+        auto* stop = findControl(m_app->prisms, QStringLiteral("stopSimulation"));
+        QVERIFY(calculate && stop);
+
+        const auto renderCanvas = [canvas] {
+            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas->render(&image);
+            return image;
+        };
+        responsiveTabs->setCurrentIndex(1); // Diagram
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()) && canvas->width() > 0 && canvas->height() > 0, 1500);
+        QTest::mouseMove(canvas, QPoint(5, 5), 30);
+        QApplication::processEvents();
+        QCOMPARE(canvas->cursor().shape(), Qt::ArrowCursor);
+        const QImage idleFrame = renderCanvas();
+        responsiveTabs->setCurrentIndex(0); // Return to Controls before Calculate.
+        click(calculate);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->currentIndex() == 2, 1500); // Prism results open after Calculate.
+        QVERIFY(!canvas->isVisibleTo(&win()));
+        QVERIFY(canvas->rayAnimationRunning());
+        QVERIFY(stop->isEnabled());
+        const double hiddenStartPhase = canvas->rayAnimationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->rayAnimationPhase() - hiddenStartPhase) > 0.08, 1000);
+
+        responsiveTabs->setCurrentIndex(1); // The hidden diagram should reveal the still-moving pulse.
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()), 1500);
+        const double visibleStartPhase = canvas->rayAnimationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->rayAnimationPhase() - visibleStartPhase) > 0.04, 800);
+        QVERIFY(canvas->rayAnimationRunning());
+        QVERIFY(renderCanvas() != idleFrame);
+
+        responsiveTabs->setCurrentIndex(0); // Stop remains reachable from Controls.
+        click(stop);
+        QVERIFY(!canvas->rayAnimationRunning());
+        const double stoppedPhase = canvas->rayAnimationPhase();
+        responsiveTabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()), 1500);
+        const QImage frozenFrame = renderCanvas();
+        QTest::qWait(140);
+        QCOMPARE(canvas->rayAnimationPhase(), stoppedPhase);
+        QVERIFY(renderCanvas() == frozenFrame);
+
+        responsiveTabs->setCurrentIndex(0);
+        click(findControl(m_app->prisms, QStringLiteral("resetParameters")));
+        win().resize(originalSize);
+        QApplication::processEvents();
+    }
+
     void prismDispersionShowsSevenWavelengthDependentColours() {
         goTo(m_app->prisms);
         click(findControl(m_app->prisms, "resetParameters"));
@@ -2086,9 +4783,12 @@ private slots:
         const QString singleRayResult = bigValue(m_app->prisms);
         QVERIFY(!singleRayResult.isEmpty());
 
-        click(modeTab(m_app->prisms, "White light / dispersion"));
+        auto* whiteLightTab = modeTab(m_app->prisms, QStringLiteral("White light"));
+        QCOMPARE(whiteLightTab->text(), QStringLiteral("White light"));
+        click(whiteLightTab);
         const auto& paths = canvas->spectrumPaths();
         QCOMPARE(paths.size(), qsizetype(7));
+        QCOMPARE(canvas->sourceCaption(), QStringLiteral("White light"));
         const double wavelengths[] = {700.0, 620.0, 580.0, 540.0, 490.0, 450.0, 400.0};
         // The fan is drawn in the observer fit, so the expected swatch is that fit and not a stored palette: this
         // still fails if the canvas stops deriving its colour from the wavelength.
@@ -2126,8 +4826,255 @@ private slots:
 
         click(modeTab(m_app->prisms, "Single ray"));
         QCOMPARE(canvas->spectrumPaths().size(), qsizetype(0));
+        QCOMPARE(canvas->sourceCaption(), QStringLiteral("Incident ray"));
         QCOMPARE(bigValue(m_app->prisms), singleRayResult);      // dispersion does not alter the single-ray calculation
         click(findControl(m_app->prisms, "resetParameters"));
+    }
+
+    void prismRayPulsesStartOnCalculateStopAndTrackLiveInputs() {
+        win().resize(QSize(1440, 900)); // Keep all three experiment columns visible during this lifecycle test.
+        QApplication::processEvents();
+        goTo(m_app->prisms);
+        click(findControl(m_app->prisms, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->prisms->findChild<PrismCanvas*>();
+        auto* incidence = m_app->prisms->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidenceAngle));
+        auto* apexField = m_app->prisms->findChild<UnitField*>(QString::fromLatin1(FieldIds::prismApex));
+        auto* calculate = findControl(m_app->prisms, QStringLiteral("calculate"));
+        auto* stop = findControl(m_app->prisms, QStringLiteral("stopSimulation"));
+        QVERIFY(canvas && incidence && apexField && calculate && stop && incidence->slider());
+        auto* animation = canvas->findChild<QVariantAnimation*>();
+        QVERIFY(animation);
+        QCOMPARE(animation->duration(), 960);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0, 1500);
+        QVERIFY(stop->isVisibleTo(m_app->prisms));
+        QVERIFY(!stop->isEnabled());
+        QVERIFY(!canvas->rayAnimationRunning()); // entering the page does not launch ray motion
+        QVERIFY(animation->state() == QAbstractAnimation::Stopped);
+
+        const auto renderCanvas = [canvas] {
+            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas->render(&image);
+            return image;
+        };
+        const auto prismCsv = [this] {
+            const Snapshot* snapshot = m_app->context().log.snapshot("Prisms");
+            return snapshot ? DataExport::toCsv(snapshot->series) : std::string{};
+        };
+        QTest::mouseMove(canvas, QPoint(5, 5), 30);
+        QApplication::processEvents();
+        QCOMPARE(canvas->cursor().shape(), Qt::ArrowCursor);
+        const QSize idleCanvasSize = canvas->size();
+        const QImage idleFrame = renderCanvas();
+        QSignalSpy snapshotSpy(&m_app->context(), &AppContext::snapshotChanged);
+        QVERIFY(snapshotSpy.isValid());
+        click(calculate);
+        QVERIFY(canvas->rayAnimationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Running);
+        QVERIFY(stop->isEnabled());
+        const QString resultBeforeMotion = bigValue(m_app->prisms);
+        QVERIFY(!resultBeforeMotion.isEmpty());
+        const Snapshot* calculatedSnapshot = m_app->context().log.snapshot("Prisms");
+        QVERIFY(calculatedSnapshot && !calculatedSnapshot->series.rows.empty());
+        const std::string exportAfterCalculation = prismCsv();
+        QVERIFY(!exportAfterCalculation.empty());
+        const int snapshotsAfterCalculation = snapshotSpy.count();
+        const std::size_t runsAfterCalculation = m_app->context().log.runs().size();
+        const double firstPhase = canvas->rayAnimationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->rayAnimationPhase() - firstPhase) > 0.08, 1000);
+        QVERIFY(renderCanvas() != idleFrame);
+        QCOMPARE(bigValue(m_app->prisms), resultBeforeMotion);
+        QVERIFY(prismCsv() == exportAfterCalculation);
+        QCOMPARE(snapshotSpy.count(), snapshotsAfterCalculation);
+        QCOMPARE(m_app->context().log.runs().size(), runsAfterCalculation);
+
+        typeInto(incidence, QStringLiteral("35"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().incidence - 35.0) < 1e-9, 1500);
+        const QString resultAfterEdit = bigValue(m_app->prisms);
+        QVERIFY(!resultAfterEdit.isEmpty());
+        const std::string exportAfterEdit = prismCsv();
+        QVERIFY(!exportAfterEdit.empty());
+        const int snapshotsAfterEdit = snapshotSpy.count();
+        const std::size_t runsAfterEdit = m_app->context().log.runs().size();
+        const double phaseAfterEdit = canvas->rayAnimationPhase();
+        QTest::qWait(140);
+        QVERIFY(canvas->rayAnimationRunning());
+        QVERIFY(std::fabs(canvas->rayAnimationPhase() - phaseAfterEdit) > 0.02);
+        QCOMPARE(bigValue(m_app->prisms), resultAfterEdit);
+        QVERIFY(prismCsv() == exportAfterEdit);
+        QCOMPARE(snapshotSpy.count(), snapshotsAfterEdit);
+        QCOMPARE(m_app->context().log.runs().size(), runsAfterEdit);
+
+        const double halfApexRad = apexField->value() * std::numbers::pi / 360.0;
+        const QPointF apex(canvas->width() / 2.0, 40.0);
+        const double height = std::min(canvas->height() * 0.60,
+            canvas->width() * 0.40 / std::max(0.2, std::tan(halfApexRad)));
+        const QPointF left(apex.x() - height * std::tan(halfApexRad), apex.y() + height);
+        const QPointF entry = apex + (left - apex) * 0.55;
+        const auto pointOnIncidentRay = [&](double angleDegrees) {
+            const double rayAngle = halfApexRad - angleDegrees * std::numbers::pi / 180.0;
+            const QPointF direction(std::cos(rayAngle), std::sin(rayAngle));
+            const double length = (entry.x() - 22.0) / std::max(0.05, direction.x());
+            return (entry - direction * length * 0.55).toPoint();
+        };
+        const QPoint runningDragStart = pointOnIncidentRay(incidence->value());
+        const QPoint runningDragTarget = pointOnIncidentRay(32.0);
+        QTest::mouseMove(canvas, runningDragStart, 30);
+        QApplication::processEvents();
+        QCOMPARE(canvas->cursor().shape(), Qt::OpenHandCursor);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, runningDragStart);
+        QVERIFY(canvas->rayAnimationRunning());
+        QTest::mouseMove(canvas, runningDragTarget, 30);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(incidence->value() - 32.0) < 0.7, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().incidence - incidence->value()) < 1e-9, 1500);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, runningDragTarget);
+        QVERIFY(canvas->rayAnimationRunning()); // Releasing the ray does not stop Calculate motion.
+        const double phaseBeforeRunningDragWait = canvas->rayAnimationPhase();
+        const QString resultAfterRunningDrag = bigValue(m_app->prisms);
+        QVERIFY(!resultAfterRunningDrag.isEmpty());
+        QVERIFY(resultAfterRunningDrag != resultAfterEdit); // The live incidence change updates the prism calculation.
+        const std::string exportAfterRunningDrag = prismCsv();
+        QVERIFY(!exportAfterRunningDrag.empty());
+        const int snapshotsAfterRunningDrag = snapshotSpy.count();
+        const std::size_t runsAfterRunningDrag = m_app->context().log.runs().size();
+        QTest::qWait(140);
+        QVERIFY(canvas->rayAnimationRunning());
+        QVERIFY(std::fabs(canvas->rayAnimationPhase() - phaseBeforeRunningDragWait) > 0.02);
+        QCOMPARE(bigValue(m_app->prisms), resultAfterRunningDrag);
+        QVERIFY(prismCsv() == exportAfterRunningDrag);
+        QCOMPARE(snapshotSpy.count(), snapshotsAfterRunningDrag);
+        QCOMPARE(m_app->context().log.runs().size(), runsAfterRunningDrag);
+
+        click(stop);
+        QVERIFY(!canvas->rayAnimationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(!stop->isEnabled());
+        const double stoppedPhase = canvas->rayAnimationPhase();
+        QTest::mouseMove(canvas, QPoint(5, 5), 30);
+        QApplication::processEvents();
+        QCOMPARE(canvas->cursor().shape(), Qt::ArrowCursor);
+        const QImage frozenFrame = renderCanvas();
+        QTest::qWait(140);
+        QCOMPARE(canvas->rayAnimationPhase(), stoppedPhase);
+        QVERIFY(renderCanvas() == frozenFrame);
+
+        const QPoint dragStart = pointOnIncidentRay(incidence->value());
+        const QPoint dragTarget = pointOnIncidentRay(29.0);
+        QTest::mouseMove(canvas, dragStart, 30);
+        QApplication::processEvents();
+        QCOMPARE(canvas->cursor().shape(), Qt::OpenHandCursor);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, dragStart);
+        QVERIFY(!canvas->rayAnimationRunning()); // Stop leaves the ray handle interactive.
+        QTest::mouseMove(canvas, dragTarget, 30);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(incidence->value() - 29.0) < 0.7, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().incidence - incidence->value()) < 1e-9, 1500);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, dragTarget);
+        QVERIFY(!canvas->rayAnimationRunning());
+        QCOMPARE(canvas->rayAnimationPhase(), stoppedPhase);
+        QCOMPARE(incidence->slider()->value(), qRound(incidence->value() * 10.0));
+        const QString resultAfterDrag = bigValue(m_app->prisms);
+        QVERIFY(!resultAfterDrag.isEmpty());
+        QVERIFY(resultAfterDrag != resultAfterRunningDrag); // Stopped dragging still changes incidence and ray geometry.
+        const std::string exportAfterDrag = prismCsv();
+        QVERIFY(!exportAfterDrag.empty());
+        const int snapshotsAfterDrag = snapshotSpy.count();
+        const std::size_t runsAfterDrag = m_app->context().log.runs().size();
+        QTest::mouseMove(canvas, QPoint(5, 5), 30);
+        QApplication::processEvents();
+        QCOMPARE(canvas->cursor().shape(), Qt::ArrowCursor);
+        const QImage frozenAfterDrag = renderCanvas();
+        QVERIFY(frozenAfterDrag != frozenFrame); // The rays and frozen pulse follow the changed incidence angle.
+        QTest::qWait(140);
+        QCOMPARE(canvas->rayAnimationPhase(), stoppedPhase);
+        QVERIFY(renderCanvas() == frozenAfterDrag);
+        QCOMPARE(bigValue(m_app->prisms), resultAfterDrag);
+        QVERIFY(prismCsv() == exportAfterDrag);
+        QCOMPARE(snapshotSpy.count(), snapshotsAfterDrag);
+        QCOMPARE(m_app->context().log.runs().size(), runsAfterDrag);
+
+        const QString resultBeforeApexEdit = bigValue(m_app->prisms);
+        const QImage frameBeforeApexEdit = renderCanvas();
+        typeInto(apexField, QStringLiteral("55"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(apexField->value() - 55.0) < 1e-9 &&
+                                 std::fabs(canvas->input().apex - 55.0) < 1e-9, 1500);
+        const QString resultAfterApexEdit = bigValue(m_app->prisms);
+        QVERIFY(resultAfterApexEdit != resultBeforeApexEdit);
+        const std::string exportAfterApexEdit = prismCsv();
+        QVERIFY(!exportAfterApexEdit.empty());
+        const int snapshotsAfterApexEdit = snapshotSpy.count();
+        const std::size_t runsAfterApexEdit = m_app->context().log.runs().size();
+        const QImage frozenAfterApexEdit = renderCanvas();
+        QVERIFY(frozenAfterApexEdit != frameBeforeApexEdit); // Apex input moves the prism and attached ray construction.
+        QTest::qWait(140);
+        QCOMPARE(canvas->rayAnimationPhase(), stoppedPhase);
+        QVERIFY(renderCanvas() == frozenAfterApexEdit);
+        QCOMPARE(bigValue(m_app->prisms), resultAfterApexEdit);
+        QVERIFY(prismCsv() == exportAfterApexEdit);
+        QCOMPARE(snapshotSpy.count(), snapshotsAfterApexEdit);
+        QCOMPARE(m_app->context().log.runs().size(), runsAfterApexEdit);
+
+        canvas->resetSimulation();
+        QCOMPARE(canvas->rayAnimationPhase(), 0.0);
+        QVERIFY(renderCanvas() != frozenAfterDrag); // Reset clears the frozen pulse without changing the ray geometry.
+        click(calculate);
+        QVERIFY(canvas->rayAnimationRunning());
+        click(findControl(m_app->prisms, QStringLiteral("resetParameters")));
+        QVERIFY(!canvas->rayAnimationRunning());
+        QVERIFY(animation->state() == QAbstractAnimation::Stopped);
+        QVERIFY(!stop->isEnabled());
+        QCOMPARE(canvas->rayAnimationPhase(), 0.0);
+        QVERIFY(std::fabs(canvas->input().incidence - 48.5904) < 1e-9);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->size() == idleCanvasSize, 1500);
+        QTest::mouseMove(canvas, QPoint(5, 5), 30);
+        QApplication::processEvents();
+        QCOMPARE(canvas->cursor().shape(), Qt::ArrowCursor);
+        QVERIFY(renderCanvas() == idleFrame);
+    }
+
+    void prismIncidentRayDragRemainsAvailableWhenMotionIsStopped() {
+        goTo(m_app->prisms);
+        click(findControl(m_app->prisms, "resetParameters"));
+        auto* canvas = m_app->prisms->findChild<PrismCanvas*>();
+        auto* incidence = m_app->prisms->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidenceAngle));
+        auto* apexField = m_app->prisms->findChild<UnitField*>(QString::fromLatin1(FieldIds::prismApex));
+        QVERIFY(canvas && incidence && apexField && incidence->slider());
+        QVERIFY(canvas->hasMouseTracking());
+
+        const double halfApexRad = apexField->value() * std::numbers::pi / 360.0;
+        const QPointF apex(canvas->width() / 2.0, 40.0);
+        const double height = std::min(canvas->height() * 0.60,
+            canvas->width() * 0.40 / std::max(0.2, std::tan(halfApexRad)));
+        const QPointF left(apex.x() - height * std::tan(halfApexRad), apex.y() + height);
+        const QPointF entry = apex + (left - apex) * 0.55;
+        const auto pointOnIncidentRay = [&](double angleDegrees) {
+            const double rayAngle = halfApexRad - angleDegrees * std::numbers::pi / 180.0;
+            const QPointF direction(std::cos(rayAngle), std::sin(rayAngle));
+            const double length = (entry.x() - 22.0) / std::max(0.05, direction.x());
+            return (entry - direction * length * 0.55).toPoint();
+        };
+        const auto pointJustInsidePrism = [&](double angleDegrees) {
+            const double rayAngle = halfApexRad - angleDegrees * std::numbers::pi / 180.0;
+            return (entry + QPointF(std::cos(rayAngle), std::sin(rayAngle)) * 8.0).toPoint();
+        };
+        const QPoint start = pointOnIncidentRay(incidence->value());
+        const QPoint target = pointOnIncidentRay(34.0);
+        const QPoint justInside = pointJustInsidePrism(34.0);
+        QTest::mouseMove(canvas, start, 30);
+        QApplication::processEvents();
+        QCOMPARE(canvas->cursor().shape(), Qt::OpenHandCursor);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        QVERIFY(!canvas->rayAnimationRunning()); // dragging the ray is independent of Calculate/Stop
+        const double rayPhaseBefore = canvas->rayAnimationPhase();
+        QTest::qWait(120);
+        QCOMPARE(canvas->rayAnimationPhase(), rayPhaseBefore);
+        QTest::mouseMove(canvas, justInside, 30); // Crossing the face must not flip the incidence angle.
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(incidence->value() - 34.0) < 0.7, 1500);
+        QTest::mouseMove(canvas, target, 30);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, target);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(incidence->value() - 34.0) < 0.7, 1500);
+        QCOMPARE(incidence->slider()->value(), qRound(incidence->value() * 10.0));
+        QVERIFY(!canvas->rayAnimationRunning());
+        QCOMPARE(canvas->cursor().shape(), Qt::OpenHandCursor);
     }
 
     // ------------------------------------------------------------------ calculator
@@ -2171,6 +5118,194 @@ private slots:
     }
 
     // ------------------------------------------------------------------ formula solver, constants
+    void formulaSolverUsesBrowserSpaceForTheFormulaList() {
+        goTo(m_app->solver);
+        auto* browser = m_app->solver->findChild<QFrame*>("formulaBrowserPanel");
+        auto* list = m_app->solver->findChild<QListWidget*>("formulaList");
+        QVERIFY(browser && list);
+        QVERIFY(list->count() > 0);
+        QVERIFY2(!m_app->solver->findChild<QWidget*>("recentFormulasPanel") &&
+                     !m_app->solver->findChild<QListWidget*>("recentFormulaList"),
+                 "the browser should not reserve space for recently opened formulas");
+    }
+
+    void formulaSolverUsesPrimarySolveAndSecondaryClearActions() {
+        goTo(m_app->solver);
+        m_app->solver->selectFormula(QStringLiteral("thin_film_destructive"));
+        auto* solve = m_app->solver->findChild<QPushButton*>(QStringLiteral("primary"));
+        auto* clear = m_app->solver->findChild<QPushButton*>(QStringLiteral("secondary"));
+        auto* list = m_app->solver->findChild<QListWidget*>(QStringLiteral("formulaList"));
+        QVERIFY(solve && clear && list);
+        QVERIFY(!solve->isEnabled());
+        QVERIFY(clear->isEnabled());
+        QCOMPARE(list->selectedItems().size(), 1);
+    }
+
+    void formulaSolverEnablesSolveOnlyForOneValidUnknown() {
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("snell_law");
+        auto edits = m_app->solver->findChildren<QLineEdit*>("lcdInput");
+        auto* solveButton = m_app->solver->findChild<QPushButton*>("primary");
+        QVERIFY(edits.size() >= 4 && solveButton);
+        QVERIFY(!solveButton->isEnabled());
+
+        edits[0]->setText("1.0");
+        QVERIFY(!solveButton->isEnabled());
+        edits[1]->setText("30");
+        QVERIFY(!solveButton->isEnabled());
+        edits[2]->setText("1.5");
+        QVERIFY(solveButton->isEnabled());                    // exactly one empty field remains
+
+        edits[0]->setText("not a number");
+        QVERIFY(!solveButton->isEnabled());
+        edits[0]->setText("1+0");             // the solver accepts expressions, not just decimal literals
+        QVERIFY(solveButton->isEnabled());
+        edits[3]->setText("20");
+        QVERIFY(!solveButton->isEnabled());                   // no unknown remains
+    }
+
+    void formulaSolverUsesConsistentNumberPlaceholders() {
+        chooseLanguage(UiLanguage::Arabic);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("fringe_spacing");
+        const auto edits = m_app->solver->findChildren<QLineEdit*>(QStringLiteral("lcdInput"));
+        const auto units = m_app->solver->findChildren<QComboBox*>(QStringLiteral("solverUnitSelector"));
+        QCOMPARE(edits.size(), 4);
+        QCOMPARE(units.size(), edits.size());
+        QCOMPARE(LanguageManager::instance().text(QStringLiteral("number")), QStringLiteral("عدد"));
+        for (QLineEdit* edit : edits) {
+            QCOMPARE(edit->placeholderText(), LanguageManager::instance().text(QStringLiteral("number")));
+            bool hasUnitSelector = false;
+            for (QComboBox* unit : units)
+                hasUnitSelector |= unit->property("variableId").toString() ==
+                                   edit->property("variableId").toString();
+            QVERIFY(hasUnitSelector);
+        }
+    }
+
+    void formulaSolverUnitFieldsFitAtCompactAndWideSizes() {
+        const QList<QSize> windowSizes{QSize(1280, 800), QSize(1568, 880)};
+        for (const QSize& windowSize : windowSizes) {
+            win().resize(windowSize);
+            goTo(m_app->solver);
+            m_app->solver->selectFormula("wave_intensity");
+            QApplication::processEvents();
+
+            auto* controls = m_app->solver->findChild<QFrame*>(QStringLiteral("formulaSolverControls"));
+            auto* controlsScroll = m_app->solver->findChild<QScrollArea*>(QStringLiteral("solverControlsScroll"));
+            const auto edits = m_app->solver->findChildren<QLineEdit*>(QStringLiteral("lcdInput"));
+            const auto units = m_app->solver->findChildren<QComboBox*>(QStringLiteral("solverUnitSelector"));
+            QVERIFY(controls && controlsScroll);
+            QCOMPARE(edits.size(), 4);
+            QCOMPARE(units.size(), edits.size());
+            QTRY_VERIFY_WITH_TIMEOUT(controlsScroll->viewport()->width() > 0 && controls->width() > 0, 1500);
+            const int commonInputMinimum = edits.front()->minimumWidth();
+            const int commonSelectorWidth = units.front()->width();
+            QVERIFY(commonInputMinimum >= 200);
+            QVERIFY(commonSelectorWidth >= 100);
+
+            for (QLineEdit* edit : edits) {
+                QCOMPARE(edit->minimumWidth(), commonInputMinimum);
+                QVERIFY(edit->width() >= commonInputMinimum);
+                QWidget* valueRow = edit->parentWidget();
+                QWidget* field = valueRow ? valueRow->parentWidget() : nullptr;
+                QVERIFY(valueRow && field);
+                QVERIFY2(controls->rect().contains(field->geometry()),
+                         qPrintable(QStringLiteral("field %1 escapes solver controls at %2x%3")
+                                        .arg(edit->property("variableId").toString())
+                                        .arg(windowSize.width()).arg(windowSize.height())));
+                QComboBox* selector = nullptr;
+                for (QComboBox* unit : units)
+                    if (unit->property("variableId").toString() == edit->property("variableId").toString())
+                        selector = unit;
+                QVERIFY(selector);
+                QCOMPARE(selector->width(), commonSelectorWidth);
+                QCOMPARE(selector->minimumWidth(), selector->maximumWidth());
+                const QRect editRect(edit->mapTo(field, QPoint(0, 0)), edit->size());
+                const QRect unitRect(selector->mapTo(field, QPoint(0, 0)), selector->size());
+                QVERIFY(field->rect().contains(editRect));
+                QVERIFY(field->rect().contains(unitRect));
+                QVERIFY2(!editRect.intersects(unitRect),
+                         qPrintable(QStringLiteral("unit selector overlaps field %1")
+                                        .arg(edit->property("variableId").toString())));
+            }
+        }
+    }
+
+    void formulaSolverExplainsInvalidValuesInline() {
+        chooseLanguage(UiLanguage::English);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("snell_law");
+        const auto edits = m_app->solver->findChildren<QLineEdit*>(QStringLiteral("lcdInput"));
+        QVERIFY(!edits.isEmpty());
+        QLineEdit* input = edits.front();
+        QLabel* error = nullptr;
+        for (QLabel* label : m_app->solver->findChildren<QLabel*>(QStringLiteral("fieldError")))
+            if (label->property("variableId").toString() == input->property("variableId").toString()) error = label;
+        QVERIFY(error);
+        auto* solveButton = m_app->solver->findChild<QPushButton*>(QStringLiteral("primary"));
+        QVERIFY(solveButton);
+
+        input->setFocus();
+        input->clear();
+        QTest::keyClicks(input, QStringLiteral("not-a-number"));
+        QVERIFY(error->isHidden());
+        QVERIFY(!input->property("error").toBool());
+        QTest::keyClick(input, Qt::Key_Tab);
+        QTRY_VERIFY(error->isVisibleTo(&win()));
+        QCOMPARE(error->text(), LanguageManager::instance().text(QStringLiteral("Enter a valid value.")));
+        QCOMPARE(input->accessibleDescription(), error->text());
+        QVERIFY(input->property("error").toBool());
+        QVERIFY(!solveButton->isEnabled());
+
+        chooseLanguage(UiLanguage::Arabic);
+        QTRY_COMPARE(error->text(), QStringLiteral("أدخل قيمة صالحة."));
+        QCOMPARE(input->accessibleDescription(), error->text());
+        QVERIFY(input->property("error").toBool());
+
+        input->setFocus();
+        input->selectAll();
+        QTest::keyClicks(input, QStringLiteral("1.25"));
+        QTRY_VERIFY(error->isHidden());
+        QVERIFY(!input->property("error").toBool());
+        QVERIFY(input->accessibleDescription().isEmpty());
+    }
+
+    void formulaSolverShowsLocalizedDescriptionsAndNewtonRingsUsesCurvatureRadius() {
+        chooseLanguage(UiLanguage::English);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula(QStringLiteral("newton_rings"));
+        QLabel* description = nullptr;
+        for (QLabel* label : m_app->solver->findChildren<QLabel*>())
+            if (label->property("solverRole").toString() == QLatin1String("formulaDescription")) description = label;
+        QVERIFY(description);
+        const QString source = QStringLiteral("For a plano-convex lens on a flat plate, this small-curvature approximation gives the radius of the m-th Newton ring from the lens curvature radius.");
+        QCOMPARE(description->text(), source);
+        QVERIFY(description->wordWrap());
+
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>(QStringLiteral("lcdInput")))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        QLineEdit* curvatureRadius = field(QStringLiteral("R"));
+        QVERIFY(curvatureRadius);
+        QVERIFY(!field(QStringLiteral("L")));
+        QVERIFY(curvatureRadius->toolTip().contains(QStringLiteral("Radius of curvature")));
+        QLabel* radiusLabel = nullptr;
+        for (QLabel* label : m_app->solver->findChildren<QLabel*>())
+            if (label->buddy() == curvatureRadius) radiusLabel = label;
+        QVERIFY(radiusLabel);
+        QVERIFY(radiusLabel->text().contains(QStringLiteral("Radius of curvature")));
+        QVERIFY(radiusLabel->text().contains(QStringLiteral("<bdi dir='ltr'>R</bdi>")));
+
+        chooseLanguage(UiLanguage::Arabic);
+        const QString arabic = translationCatalog().arabic().value(source);
+        QVERIFY(!arabic.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(description->text(), arabic, 1500);
+        chooseLanguage(UiLanguage::English);
+    }
+
     void formulaSolverKeepsRelatedControlsTightlySpaced() {
         win().resize(1536, 864);
         goTo(m_app->solver);
@@ -2179,21 +5314,22 @@ private slots:
         auto* controls = m_app->solver->findChild<QFrame*>("formulaSolverControls");
         auto* formula = m_app->solver->findChild<LatexWidget*>("formulaCard");
         auto* form = m_app->solver->findChild<QFormLayout*>("solverFields");
-        QLabel *title = nullptr, *category = nullptr, *hint = nullptr;
+        QLabel *title = nullptr, *category = nullptr, *description = nullptr, *hint = nullptr;
         for (QLabel* label : m_app->solver->findChildren<QLabel*>()) {
             const QString role = label->property("solverRole").toString();
             if (role == QLatin1String("formulaName")) title = label;
             else if (role == QLatin1String("formulaCategory")) category = label;
+            else if (role == QLatin1String("formulaDescription")) description = label;
             else if (role == QLatin1String("solverHint")) hint = label;
         }
-        QVERIFY(controls && title && category && formula && hint && form);
+        QVERIFY(controls && title && category && description && formula && hint && form);
         const auto gap = [controls](QWidget* upper, QWidget* lower) {
             const int lowerTop = lower->mapTo(controls, QPoint(0, 0)).y();
             const int upperBottom = upper->mapTo(controls, QPoint(0, upper->height())).y();
             return lowerTop - upperBottom;
         };
-        for (const auto& [upper, lower] : {std::pair<QWidget*, QWidget*>{title, category}, {category, formula},
-                                          {formula, hint}}) {
+        for (const auto& [upper, lower] : {std::pair<QWidget*, QWidget*>{title, category}, {category, description},
+                                          {description, formula}, {formula, hint}}) {
             QTRY_VERIFY_WITH_TIMEOUT(gap(upper, lower) >= 12 && gap(upper, lower) <= 16, 1500);
         }
         const int formGap = form->geometry().top() -
@@ -2211,6 +5347,273 @@ private slots:
         click(findButton(m_app->solver, "Solve"));
         const QString all = allLabelTexts(m_app->solver).join("|");
         QVERIFY2(all.contains("Solved"), "Solve showed no success status");
+        auto* steps = m_app->solver->findChild<QPlainTextEdit*>("solverStepDetails");
+        auto* stepsToggle = m_app->solver->findChild<QToolButton*>("solverStepsFoldout");
+        QVERIFY(steps && stepsToggle);
+        QVERIFY(steps->toPlainText().contains("Substitute:"));
+        QVERIFY(steps->toPlainText().contains("Answer:"));
+        QVERIFY(!steps->isVisibleTo(&win()));
+        click(stepsToggle);
+        QVERIFY(steps->isVisibleTo(&win()));
+    }
+
+    void solverPlotAndExpandedStepsUseAnUnclippedViewport() {
+        win().resize(1568, 880);
+        goTo(m_app->solver);
+        chooseLanguage(UiLanguage::Arabic);
+        m_app->solver->selectFormula(QStringLiteral("thin_film_destructive"));
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>(QStringLiteral("lcdInput")))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        QLineEdit* thickness = field(QStringLiteral("t"));
+        QLineEdit* order = field(QStringLiteral("m"));
+        QLineEdit* wavelength = field(QStringLiteral("lambda0"));
+        QLineEdit* refractiveIndex = field(QStringLiteral("n"));
+        QVERIFY(thickness && order && wavelength && refractiveIndex);
+        thickness->setText(QStringLiteral("2"));
+        order->setText(QStringLiteral("4"));
+        wavelength->setText(QStringLiteral("3"));
+        refractiveIndex->clear();
+        click(m_app->solver->findChild<QPushButton*>(QStringLiteral("primary")));
+        auto* chart = m_app->solver->findChild<LineChart*>(QStringLiteral("solverEquationChart"));
+        auto* steps = m_app->solver->findChild<QPlainTextEdit*>(QStringLiteral("solverStepDetails"));
+        auto* stepsToggle = m_app->solver->findChild<QToolButton*>(QStringLiteral("solverStepsFoldout"));
+        auto* controls = m_app->solver->findChild<QFrame*>(QStringLiteral("formulaSolverControls"));
+        auto* graphHost = m_app->solver->findChild<QFrame*>(QStringLiteral("solverGraphHost"));
+        auto* controlsScroll = m_app->solver->findChild<QScrollArea*>(QStringLiteral("solverControlsScroll"));
+        QVERIFY(chart && steps && stepsToggle && controls && graphHost && controlsScroll);
+        click(stepsToggle);
+        QTRY_VERIFY_WITH_TIMEOUT(chart->series().size() >= 2 && steps->isVisibleTo(&win()), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(controlsScroll->verticalScrollBar()->maximum() > 0, 1500);
+        QApplication::processEvents();
+        const QRect chartRect(chart->mapTo(controls, QPoint(0, 0)), chart->size());
+        const QRect graphRect(graphHost->mapTo(controls, QPoint(0, 0)), graphHost->size());
+        QWidget* stepsContainer = stepsToggle->parentWidget();
+        QVERIFY(stepsContainer);
+        const QRect stepsRect(stepsContainer->mapTo(controls, QPoint(0, 0)), stepsContainer->size());
+        QVERIFY2(controls->rect().contains(chartRect) && controls->rect().contains(graphRect),
+                 "solver graph extends beyond its scrollable content");
+        QVERIFY2(!graphRect.intersects(stepsRect), "solver graph overlaps the expanded steps section");
+        QVERIFY2(graphRect.bottom() < stepsRect.top(), "expanded steps should follow the equation graph");
+        controlsScroll->ensureWidgetVisible(chart, 0, 0);
+        QTRY_VERIFY_WITH_TIMEOUT(controlsScroll->viewport()->rect().contains(
+                                     QRect(chart->mapTo(controlsScroll->viewport(), QPoint(0, 0)), chart->size())), 1500);
+        controlsScroll->ensureWidgetVisible(stepsContainer, 0, 0);
+        QTRY_VERIFY_WITH_TIMEOUT(controlsScroll->viewport()->rect().contains(
+                                     QRect(stepsContainer->mapTo(controlsScroll->viewport(), QPoint(0, 0)),
+                                           stepsContainer->size())), 1500);
+    }
+
+    void formulaSolverPlotsBothEquationSidesAgainstTheUnknown() {
+        chooseLanguage(UiLanguage::English);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("snell_law");
+        auto* chart = m_app->solver->findChild<LineChart*>("solverEquationChart");
+        QVERIFY(chart);
+        QVERIFY(chart->isVisibleTo(&win()));
+
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>("lcdInput"))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        QLineEdit* nA = field("na");
+        QLineEdit* thetaA = field("thetaa");
+        QLineEdit* nB = field("nb");
+        QLineEdit* thetaB = field("thetab");
+        QVERIFY(nA && thetaA && nB && thetaB);
+        nA->setText("1");
+        thetaA->setText("30");
+        nB->setText("1.5");
+        thetaB->clear();
+
+        QTRY_VERIFY_WITH_TIMEOUT(chart->series().size() >= 2, 1500);
+        QCOMPARE(chart->xAxisMinimum(), 0.0);
+        QCOMPARE(chart->xAxisMaximum(), 90.0);
+        QVERIFY(chart->xAxisLabel().contains("deg"));
+        QCOMPARE(chart->yAxisLabel(), QStringLiteral("Equation value (SI)"));
+        const QStringList expectedLegend{QStringLiteral("Left side"), QStringLiteral("Right side")};
+        QCOMPARE(chart->legendItems(), expectedLegend);
+        const QList<QColor> expectedLegendColors{ThemeManager::instance().theme().amber,
+                                                  ThemeManager::instance().theme().accentTeal};
+        QCOMPARE(chart->legendItemColors(), expectedLegendColors);
+        QVERIFY(chart->legendUsesLineSwatches());
+        QCOMPARE(chart->series().at(0).color, ThemeManager::instance().theme().amber);
+        QCOMPARE(chart->series().at(1).color, ThemeManager::instance().theme().accentTeal);
+        const double firstLeftValue = chart->series().at(0).points.first().y();
+        QVERIFY(std::abs(firstLeftValue - 0.5) < 1e-8);
+        const double rootDeg = std::asin(0.5 / 1.5) * 180.0 / std::numbers::pi;
+        const auto valueAt = [](const ChartSeries& series, double x) {
+            const auto nearest = std::min_element(series.points.cbegin(), series.points.cend(), [x](
+                const QPointF& a, const QPointF& b) { return std::abs(a.x() - x) < std::abs(b.x() - x); });
+            return nearest == series.points.cend() ? std::numeric_limits<double>::quiet_NaN() : nearest->y();
+        };
+        QVERIFY(std::abs(valueAt(chart->series().at(0), rootDeg) - valueAt(chart->series().at(1), rootDeg)) < 1e-8);
+        QVERIFY(!chart->annotationPoints().isEmpty());
+        QVERIFY(std::abs(chart->annotationPoints().first().x - rootDeg) < 1e-10);
+        QCOMPARE(chart->annotationPoints().first().label, QStringLiteral("Solution"));
+        QCOMPARE(chart->annotationPoints().first().color, ThemeManager::instance().theme().lime);
+        QVERIFY(chart->annotationPoints().first().crosshair);
+
+        QComboBox* thetaBUnit = nullptr;
+        for (QComboBox* combo : m_app->solver->findChildren<QComboBox*>("solverUnitSelector"))
+            if (combo->property("variableId").toString() == QLatin1String("thetab")) thetaBUnit = combo;
+        QVERIFY(thetaBUnit);
+        const int radIndex = thetaBUnit->findData(QStringLiteral("rad"));
+        QVERIFY(radIndex >= 0);
+        thetaBUnit->setCurrentIndex(radIndex);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(chart->xAxisMaximum() - std::numbers::pi / 2.0) < 1e-10, 1500);
+        QVERIFY(chart->xAxisLabel().contains("rad"));
+        const double rootRad = std::asin(0.5 / 1.5);
+        QVERIFY(std::abs(valueAt(chart->series().at(0), rootRad) - valueAt(chart->series().at(1), rootRad)) < 1e-8);
+
+        thetaA->setText("60");
+        const double expectedLeft = std::sin(std::numbers::pi / 3.0);
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(chart->series().at(0).points.first().y() - expectedLeft) < 1e-8, 1500);
+        const double updatedRootRad = std::asin(expectedLeft / 1.5);
+        QVERIFY(std::abs(valueAt(chart->series().at(0), updatedRootRad) -
+                         valueAt(chart->series().at(1), updatedRootRad)) < 1e-8);
+        QVERIFY(std::abs(chart->annotationPoints().first().x - updatedRootRad) < 1e-10);
+
+        thetaB->setText("0.6");
+        QVERIFY(chart->series().isEmpty());                  // no unknown remains, so stale curves disappear
+    }
+
+    void formulaSolverGraphExplainsTotalInternalReflectionWithoutAnIntersection() {
+        chooseLanguage(UiLanguage::English);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula(QStringLiteral("snell_law"));
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>(QStringLiteral("lcdInput")))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        QLineEdit* incidentIndex = field(QStringLiteral("na"));
+        QLineEdit* incidentAngle = field(QStringLiteral("thetaa"));
+        QLineEdit* transmittedIndex = field(QStringLiteral("nb"));
+        QLineEdit* transmittedAngle = field(QStringLiteral("thetab"));
+        QVERIFY(incidentIndex && incidentAngle && transmittedIndex && transmittedAngle);
+        incidentIndex->setText(QStringLiteral("1.5"));
+        incidentAngle->setText(QStringLiteral("60"));
+        transmittedIndex->setText(QStringLiteral("1"));
+        transmittedAngle->clear();
+
+        auto* chart = m_app->solver->findChild<LineChart*>(QStringLiteral("solverEquationChart"));
+        auto* graphHint = m_app->solver->findChild<QLabel*>(QStringLiteral("solverGraphHint"));
+        auto* status = m_app->solver->findChild<QLabel*>(QStringLiteral("solverStatus"));
+        auto* solveButton = m_app->solver->findChild<QPushButton*>(QStringLiteral("primary"));
+        QVERIFY(chart && graphHint && status && solveButton);
+        click(solveButton);
+        QTRY_VERIFY_WITH_TIMEOUT(chart->series().size() >= 2, 1500);
+        QVERIFY(chart->annotationPoints().isEmpty());
+        QCOMPARE(graphHint->text(), QStringLiteral(
+                     "Total internal reflection: sin(θ_b) would be greater than 1, so no light is refracted - all of it is reflected."));
+        QCOMPARE(status->objectName(), QStringLiteral("sWarn"));
+        QVERIFY(!status->text().isEmpty());
+    }
+
+    void formulaSolverDoesNotShowAOneSidedUnsupportedGraph() {
+        chooseLanguage(UiLanguage::English);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula(QStringLiteral("numerical_aperture"));
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>(QStringLiteral("lcdInput")))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        QLineEdit* n1 = field(QStringLiteral("n1"));
+        QLineEdit* n2 = field(QStringLiteral("n2"));
+        QLineEdit* aperture = field(QStringLiteral("NA"));
+        QVERIFY(n1 && n2 && aperture);
+        n1->setText(QStringLiteral("1.4"));
+        n2->setText(QStringLiteral("1.5"));
+        aperture->clear();
+
+        auto* chart = m_app->solver->findChild<LineChart*>(QStringLiteral("solverEquationChart"));
+        auto* graphHint = m_app->solver->findChild<QLabel*>(QStringLiteral("solverGraphHint"));
+        auto* status = m_app->solver->findChild<QLabel*>(QStringLiteral("solverStatus"));
+        auto* solveButton = m_app->solver->findChild<QPushButton*>(QStringLiteral("primary"));
+        QVERIFY(chart && graphHint && status && solveButton);
+        click(solveButton);
+        QTRY_VERIFY_WITH_TIMEOUT(status->objectName() == QStringLiteral("sWarn"), 1500);
+        QVERIFY(chart->series().isEmpty());
+        QVERIFY(chart->annotationPoints().isEmpty());
+        QCOMPARE(graphHint->text(), QStringLiteral("n₁ must be larger than n₂ (core index above cladding index)."));
+    }
+
+    void formulaSolverLocalizesAndSolvesAnAddedLensmakerCase() {
+        chooseLanguage(UiLanguage::Arabic);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("lensmaker_medium");
+        QApplication::processEvents();
+
+        QLabel* title = nullptr;
+        for (QLabel* label : m_app->solver->findChildren<QLabel*>())
+            if (label->property("solverRole").toString() == QLatin1String("formulaName")) title = label;
+        QVERIFY(title);
+        const QHash<QString, QString>& arabic = translationCatalog().arabic();
+        const QString sourceTitle = QStringLiteral("Lensmaker Equation in a Medium");
+        QVERIFY(!arabic.value(sourceTitle).isEmpty());
+        QCOMPARE(title->text(), arabic.value(sourceTitle));
+
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>("lcdInput"))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        QLineEdit* focalLength = field("f_lens");
+        QLineEdit* elementIndex = field("n_element");
+        QLineEdit* mediumIndex = field("n_medium");
+        QLineEdit* radius1 = field("R1");
+        QLineEdit* radius2 = field("R2");
+        QVERIFY(focalLength && elementIndex && mediumIndex && radius1 && radius2);
+        QVERIFY(elementIndex->toolTip().contains(arabic.value("Refractive index of the lens or prism")));
+        QVERIFY(elementIndex->toolTip().contains(arabic.value("Index of the optical element at the wavelength being used.")));
+
+        auto* formula = m_app->solver->findChild<LatexWidget*>("formulaCard");
+        QVERIFY(formula);
+        QString renderError;
+        QVERIFY2(LatexRenderer::validate(formula->latex(), &renderError), qPrintable(renderError));
+        focalLength->clear();
+        elementIndex->setText("1.50");
+        mediumIndex->setText("1.33");
+        radius1->setText("0.10");
+        radius2->setText("-0.10");
+        QPushButton* solveButton = m_app->solver->findChild<QPushButton*>("primary");
+        QVERIFY(solveButton);
+        click(solveButton);
+        QApplication::processEvents();
+        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswer");
+        QVERIFY(answer && answer->isVisibleTo(&win()));
+        QVERIFY2(answer->latex().contains("0.391176"), qPrintable(answer->latex()));
+        chooseLanguage(UiLanguage::English);
+    }
+
+    void formulaSolverUsesTheConventionalNearPointDefault() {
+        chooseLanguage(UiLanguage::English);
+        goTo(m_app->solver);
+        m_app->solver->selectFormula("magnifier_near_point");
+        QApplication::processEvents();
+
+        const auto field = [this](const QString& id) -> QLineEdit* {
+            for (QLineEdit* edit : m_app->solver->findChildren<QLineEdit*>("lcdInput"))
+                if (edit->property("variableId").toString() == id) return edit;
+            return nullptr;
+        };
+        QLineEdit* nearPoint = field("Dnear");
+        QLineEdit* focalLength = field("f_lens");
+        QVERIFY(nearPoint && focalLength);
+        QCOMPARE(nearPoint->text(), QStringLiteral("0.25"));
+        focalLength->setText(QStringLiteral("0.05"));
+
+        QPushButton* solveButton = m_app->solver->findChild<QPushButton*>("primary");
+        auto* answer = m_app->solver->findChild<LatexWidget*>("solverAnswer");
+        QVERIFY(solveButton && answer);
+        click(solveButton);
+        QTRY_VERIFY(answer->isVisibleTo(&win()));
+        QVERIFY2(answer->latex().contains(QStringLiteral("=6")), qPrintable(answer->latex()));
     }
 
     void formulaSolverConvertsSelectedUnitsAndInvalidatesStaleAnswers() {
@@ -2297,11 +5700,15 @@ private slots:
         goTo(m_app->solver);
         auto* status = win().statusBar();
         QVERIFY(status);
+        QCOMPARE(status->minimumHeight(), ThemeManager::scaled(40));
         const auto labels = status->findChildren<QLabel*>(QStringLiteral("statusText"));
         QCOMPARE(labels.size(), qsizetype(3));
         QCOMPARE(labels[0]->text(), QStringLiteral("Ready"));
         QCOMPARE(labels[1]->text(), QStringLiteral("Double precision"));
         QCOMPARE(labels[2]->text(), QStringLiteral("Angles measured from normal"));
+        auto* soundStatus = status->findChild<QLabel*>(QStringLiteral("soundMuteStatus"));
+        QVERIFY(soundStatus && soundStatus->isVisibleTo(&win()));
+        QCOMPARE(soundStatus->text(), LanguageManager::instance().text(QStringLiteral("Sound effects: On")));
         QVERIFY2(!findButton(status, "⌨ Keyboard"), "the bottom-bar keyboard control is still present");
         for (QPushButton* button : status->findChildren<QPushButton*>())
             QVERIFY2(!button->text().contains("Keyboard", Qt::CaseInsensitive),
@@ -2325,7 +5732,7 @@ private slots:
     }
     void prismHelpButtonDoesNotCoverMetaLabel() {
         goTo(m_app->prisms);
-        click(modeTab(m_app->prisms, "White light / dispersion"));
+        click(modeTab(m_app->prisms, "White light"));
         Panel* diagramPanel = nullptr;
         for (Panel* panel : m_app->prisms->findChildren<Panel*>()) {
             auto* title = panel->findChild<QLabel*>(QStringLiteral("panelTitle"));
@@ -2344,14 +5751,28 @@ private slots:
         QVERIFY(!meta->geometry().intersects(help->geometry()));
     }
     MarkdownWorkspace* workspace() { goTo(m_app->notes); return m_app->notes->findChild<MarkdownWorkspace*>(); }
+    QAction* toolbarAction(MarkdownWorkspace* w, const QString& text) {
+        for (QMenu* menu : w->findChildren<QMenu*>())
+            for (QAction* action : menu->actions())
+                if (action->text() == text) return action;
+        return nullptr;
+    }
     QToolButton* tool(MarkdownWorkspace* w, const QString& text) {
-        for (auto* b : w->findChildren<QToolButton*>()) if (b->text() == text && b->isVisibleTo(w->window())) return b;
+        for (QToolButton* button : w->findChildren<QToolButton*>()) {
+            if (!button->isVisibleTo(w->window())) continue;
+            if (button->text() == text) return button;
+            if (button->menu())
+                for (QAction* action : button->menu()->actions())
+                    if (action->text() == text) return button;
+        }
         return nullptr;
     }
     void clickTool(MarkdownWorkspace* w, const QString& text) {
-        QToolButton* b = tool(w, text);
-        QVERIFY2(b, qPrintable("toolbar button not found: " + text));
-        click(b);
+        for (QToolButton* button : w->findChildren<QToolButton*>())
+            if (button->text() == text && button->isVisibleTo(w->window())) { click(button); return; }
+        QAction* action = toolbarAction(w, text);
+        QVERIFY2(action, qPrintable("toolbar action not found: " + text));
+        action->trigger();
     }
     void builtinStarterNotesTranslateButUserContentStaysUntouched() {
         auto* w = workspace();
@@ -2384,13 +5805,119 @@ private slots:
         QVERIFY2(w->markdown() == authored,
                  qPrintable(QStringLiteral("user notes changed on English switch: ") + w->markdown()));
     }
-    void workspaceHasSnippetToolbar() {
+
+    /// The fallback catalog is applied longest-first, not left-to-right. "All chapters" starts
+    /// later than "Clear all" and wins their overlap, while the still-uncovered "Clear" prefix
+    /// must remain available just as it did in the original sequential replacement pass.
+    void embeddedFallbackKeepsLongestOverlappingMatchFirst() {
+        auto& language = LanguageManager::instance();
+        if (!language.isArabic()) toggleLanguage();
+        QCOMPARE(language.language(), UiLanguage::Arabic);
+        const QString shortPrefix = language.text("Clear");
+        const QString longMatch = language.text("All chapters");
+        QVERIFY(shortPrefix != QStringLiteral("Clear"));
+        QVERIFY(longMatch != QStringLiteral("All chapters"));
+        QCOMPARE(language.text("Clear all chapters"), shortPrefix + QLatin1Char(' ') + longMatch);
+        QCOMPARE(language.text("CLEAR ALL CHAPTERS"), shortPrefix + QLatin1Char(' ') + longMatch);
+
+        // Higher-priority replacement can leave a Latin symbol that a later catalog key matches.
+        // Keep that cascade too: "f not defined" leaves its leading f for the "Red F" entry.
+        const QString redF = language.text("Red F");
+        const QString fNotDefined = language.text("f not defined");
+        QVERIFY(redF != QStringLiteral("Red F"));
+        QVERIFY(fNotDefined != QStringLiteral("f not defined"));
+        QCOMPARE(language.text("Red F not defined"), redF + fNotDefined.mid(1));
+        toggleLanguage();
+    }
+
+    void workspaceHasCompactAccessibleSnippetGroups() {
         auto* w = workspace();
         QVERIFY(w);
         w->setMode(MarkdownWorkspace::Split);
-        for (const char* label : {"θ", "λ", "δ", "n₁", "n₂", "sin", "arcsin", "$ $", "H1", "H2", "H3", "H4 ⚠", "•", "Problem template", "Formulas ▾"})
+        for (const char* label : {"θ", "λ", "δ", "n₁", "n₂", "sin", "arcsin", "$ $", "H1", "H2", "H3", "H4 ⚠", "•", "Problem template", "Formulas"})
             QVERIFY2(tool(w, label), label);
+        auto* symbols = w->findChild<QToolButton*>(QStringLiteral("markdownSymbolsButton"));
+        auto* functions = w->findChild<QToolButton*>(QStringLiteral("markdownFunctionsButton"));
+        auto* headings = w->findChild<QToolButton*>(QStringLiteral("markdownHeadingsButton"));
+        auto* toolbar = w->findChild<QScrollArea*>(QStringLiteral("markdownToolbarScroll"));
+        QVERIFY(symbols && functions && headings && toolbar);
+        QVERIFY(symbols->menu() && toolbarAction(w, QStringLiteral("δ")));
+        QVERIFY(functions->menu() && toolbarAction(w, QStringLiteral("arcsin")));
+        QCOMPARE(headings->menu()->actions().size(), 4);
+        QCOMPARE(toolbar->horizontalScrollBarPolicy(), Qt::ScrollBarAsNeeded);
+        QCOMPARE(toolbar->verticalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+        QCOMPARE(toolbar->height(), ThemeManager::scaled(48));
+        QVERIFY(symbols->focusPolicy() & Qt::StrongFocus);
+        QCOMPARE(symbols->accessibleName(), QStringLiteral("Symbols"));
+        auto* inlineFormula = w->findChild<QToolButton*>(QStringLiteral("markdownInlineFormulaButton"));
+        auto* bullet = w->findChild<QToolButton*>(QStringLiteral("markdownBulletButton"));
+        QVERIFY(inlineFormula && bullet);
+        const bool startedArabic = LanguageManager::instance().isArabic();
+        if (!startedArabic) chooseLanguage(UiLanguage::Arabic);
+        QCOMPARE(symbols->accessibleName(), QString::fromUtf8("الرموز"));
+        QCOMPARE(headings->accessibleName(), QString::fromUtf8("مستويات العناوين"));
+        QCOMPARE(inlineFormula->accessibleName(), QString::fromUtf8("معادلة ضمن السطر"));
+        QCOMPARE(bullet->accessibleName(), QString::fromUtf8("قائمة نقطية"));
+        if (!startedArabic) chooseLanguage(UiLanguage::English);
     }
+    void notesWorkspaceUsesAvailableVerticalSpace() {
+        auto* w = workspace();
+        QVERIFY(w);
+        auto* splitter = w->findChild<QSplitter*>(QStringLiteral("markdownSplitter"));
+        auto* tabs = w->findChild<ModeTabs*>();
+        QVERIFY(splitter && tabs);
+        w->setMode(MarkdownWorkspace::Split);
+        QApplication::processEvents();
+
+        // Keep mode controls compact and give most of the available height to the editor/preview.
+        const int compactTabHeight = ThemeManager::scaled(64);
+        QVERIFY2(tabs->height() <= compactTabHeight,
+                 qPrintable(QStringLiteral("mode selector is consuming %1 px of vertical space")
+                                .arg(tabs->height())));
+        QVERIFY2(splitter->height() * 2 >= w->height(),
+                 qPrintable(QStringLiteral("split editor/preview gets only %1 px of the %2 px workspace")
+                                .arg(splitter->height()).arg(w->height())));
+        QCOMPARE(splitter->orientation(), Qt::Horizontal);
+
+        win().resize(1080, 700);
+        QApplication::processEvents();
+        QVERIFY2(tabs->height() <= compactTabHeight,
+                 qPrintable(QStringLiteral("compact mode selector is %1 px tall").arg(tabs->height())));
+        QVERIFY2(splitter->height() * 2 >= w->height(),
+                 qPrintable(QStringLiteral("compact split editor/preview gets only %1 px of the %2 px workspace")
+                                .arg(splitter->height()).arg(w->height())));
+        QCOMPARE(splitter->orientation(), Qt::Vertical);
+        QVERIFY(w->editor()->isVisible() && w->preview()->isVisible());
+    }
+    void notesSplitReflowsVerticallyWhenNarrow() {
+        MarkdownWorkspace workspace;
+        workspace.resize(ThemeManager::scaled(760), ThemeManager::scaled(520));
+        workspace.show();
+        QApplication::processEvents();
+        auto* splitter = workspace.findChild<QSplitter*>(QStringLiteral("markdownSplitter"));
+        QVERIFY(splitter);
+        QCOMPARE(splitter->orientation(), Qt::Vertical);
+        QVERIFY(workspace.editor()->isVisible() && workspace.preview()->isVisible());
+
+        workspace.resize(ThemeManager::scaled(1040), ThemeManager::scaled(520));
+        QApplication::processEvents();
+        QCOMPARE(splitter->orientation(), Qt::Horizontal);
+        QVERIFY(workspace.editor()->isVisible() && workspace.preview()->isVisible());
+        workspace.close();
+    }
+    void notesToolbarActionsCanBeUsedFromTheKeyboard() {
+        auto* w = workspace();
+        QVERIFY(w);
+        w->setMarkdown("");
+        auto* theta = tool(w, "θ");
+        QVERIFY(theta);
+        theta->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(theta->hasFocus());
+        QTest::keyClick(theta, Qt::Key_Space);
+        QTRY_COMPARE(w->markdown(), QStringLiteral("θ"));
+        QTRY_VERIFY(w->editor()->hasFocus());
+    }
+
     void snippetButtonsInsertAtTheCursor() {
         auto* w = workspace();
         w->setMarkdown("");
@@ -2457,6 +5984,10 @@ private slots:
         QCOMPARE(w->markdown(), QString("- first\n- second\n"));
     }
     void editorIsColourCoded() {
+        // The highlighter paints semantic roles, not raw palette hexes; these derived inks follow
+        // the theme's contrast adjustments.
+        ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
+        const Theme theme = ThemeManager::instance().theme();
         auto* w = workspace();
         w->setMarkdown("# Title\n## Chapter\n### Section\n#### Warning\n- item with $x$\n");
         QApplication::processEvents();
@@ -2466,12 +5997,12 @@ private slots:
             for (const auto& r : formats) if (r.start <= column && column < r.start + r.length) return r.format.foreground().color();
             return QColor();
         };
-        QCOMPARE(colorOf(0), QColor("#d79921"));
-        QCOMPARE(colorOf(1), QColor("#e78a4e"));
-        QCOMPARE(colorOf(2), QColor("#a9b665"));
-        QCOMPARE(colorOf(3), QColor("#ea696c"));
-        QCOMPARE(colorOf(4, 2), QColor("#ebdbb2"));                                  // bullet text
-        QCOMPARE(colorOf(4, 14), QColor("#b8bb26"));                                 // the formula inside the bullet
+        QCOMPARE(colorOf(0), theme.primaryText);                                     // H1
+        QCOMPARE(colorOf(1), theme.amberText);                                       // H2
+        QCOMPARE(colorOf(2), theme.limeText);                                        // H3
+        QCOMPARE(colorOf(3), theme.errorText);                                       // H4
+        QCOMPARE(colorOf(4, 2), theme.text);                                         // bullet text
+        QCOMPARE(colorOf(4, 14), theme.aquaText);                                    // the formula inside the bullet
     }
     void previewShowsHeadingsAndFormulas() {
         auto* w = workspace();
@@ -2480,8 +6011,15 @@ private slots:
         QVERIFY(w->preview()->isVisible() && !w->editor()->isVisible());
         QTextBlock heading = w->preview()->document()->begin();
         QCOMPARE(heading.blockFormat().headingLevel(), 1);
-        QCOMPARE(heading.begin().fragment().charFormat().foreground().color(), QColor("#d79921"));
-        QCOMPARE(heading.begin().fragment().charFormat().fontPointSize(), 18.0);
+        // H1 uses the theme's primary-text role, which may be contrast-adjusted rather than the
+        // raw accent colour.
+        const QTextCharFormat h1 = heading.begin().fragment().charFormat();
+        const QColor expectedH1 = ThemeManager::instance().theme().primaryText;
+        QVERIFY2(h1.foreground().color() == expectedH1 && h1.fontPointSize() == 18.0,
+                 qPrintable(QStringLiteral("H1 actual colour=%1 size=%2, expected %3 at 18pt")
+                                .arg(h1.foreground().color().name())
+                                .arg(h1.fontPointSize())
+                                .arg(expectedH1.name())));
         bool formulaImage = false;                                                   // the formula is a LaTeX image, not code text
         for (QTextBlock b = w->preview()->document()->begin(); b.isValid(); b = b.next())
             for (auto it = b.begin(); !it.atEnd(); ++it)
@@ -2515,6 +6053,52 @@ private slots:
         QVERIFY(w->preview()->toPlainText().contains("![](not-an-image-in-a-fence.png)"));
         w->setMarkdown("");
         w->setMode(MarkdownWorkspace::Split);
+    }
+    void notesModesKeepIndependentScrollPositions() {
+        auto* w = workspace();
+        QStringList paragraphs;
+        for (int i = 1; i <= 100; ++i) {
+            paragraphs << QStringLiteral("### Section %1").arg(i)
+                       << QStringLiteral("Observation %1 remains readable.").arg(i);
+        }
+        w->setMarkdown(paragraphs.join(QStringLiteral("\n\n")));
+        QApplication::processEvents();
+        auto* editorScroll = w->editor()->verticalScrollBar();
+        auto* previewScroll = w->preview()->verticalScrollBar();
+        QVERIFY(editorScroll->maximum() > 0 && previewScroll->maximum() > 0);
+        const int editorPosition = editorScroll->maximum() / 2;
+        const int previewPosition = previewScroll->maximum() / 2;
+        editorScroll->setValue(editorPosition);
+        previewScroll->setValue(previewPosition);
+
+        w->setMode(MarkdownWorkspace::Edit);
+        QApplication::processEvents();
+        QCOMPARE(editorScroll->value(), editorPosition);
+        w->setMode(MarkdownWorkspace::Split);
+        QApplication::processEvents();
+        QCOMPARE(editorScroll->value(), editorPosition);
+        QCOMPARE(previewScroll->value(), previewPosition);
+        w->setMode(MarkdownWorkspace::Preview);
+        QApplication::processEvents();
+        QCOMPARE(previewScroll->value(), previewPosition);
+        w->setMode(MarkdownWorkspace::Split);
+        QApplication::processEvents();
+        QCOMPARE(editorScroll->value(), editorPosition);
+        QCOMPARE(previewScroll->value(), previewPosition);
+    }
+    void notesStatsAndEmptyPromptStayAccurate() {
+        auto* w = workspace();
+        QLabel* stats = nullptr;
+        for (auto* label : w->findChildren<QLabel*>())
+            if (label->text().contains(QStringLiteral("words"))) { stats = label; break; }
+        QVERIFY(stats);
+        w->setMarkdown(QStringLiteral("n₁ = λ\nSnell's law"));
+        QCOMPARE(stats->text(), QStringLiteral("5 words · 18 characters · 2 lines"));
+        w->setMarkdown(QString());
+        QCOMPARE(w->markdown(), QString());
+        QVERIFY(!w->editor()->placeholderText().trimmed().isEmpty());
+        QVERIFY(w->editor()->placeholderText().contains(QStringLiteral("$ n₁ sin θ₁ = n₂ sin θ₂ $")));
+        QCOMPARE(stats->text(), QStringLiteral("0 words · 0 characters · 1 lines"));
     }
     void toolbarFromPreviewModeSwitchesToSplit() {
         auto* w = workspace();
@@ -2588,7 +6172,8 @@ private slots:
         click(findControl(m_app->grating, "resetParameters"));
         struct Case { QWidget* page; const char* big; };
         const Case cases[] = {{m_app->newton, "1.5492 mm"}, {m_app->thinFilm, "1.0000"}, {m_app->grating, "+17.4576°"},
-                              {m_app->singleSlit, "0.2865°"}, {m_app->polarization, "12.5000 W/m²"}, {m_app->michelson, "+2.3704"}};
+                              {m_app->singleSlit, "0.2865°"}, {m_app->polarization, "12.5000 W/m²"},
+                              {m_app->brewster, "56.3099°"}, {m_app->michelson, "+2.3704"}};
         for (const Case& c : cases) {
             goTo(c.page);
             QTRY_COMPARE_WITH_TIMEOUT(bigValue(c.page, 0), QString::fromUtf8(c.big), 1500);
@@ -2663,6 +6248,144 @@ private slots:
         chooseLanguage(UiLanguage::English);
     }
 
+    void malusDiagramUsesItsCompactViewportWithoutClipping() {
+        win().resize(1080, 720);
+        goTo(m_app->polarization);
+
+        auto* responsiveTabs = m_app->polarization->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        auto* canvas = m_app->polarization->findChild<PolarizationCanvas*>();
+        QVERIFY(responsiveTabs && canvas);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()), 1500);
+        QCOMPARE(responsiveTabs->tabText(1), QStringLiteral("Diagram"));
+        responsiveTabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()) && canvas->width() > 300 && canvas->height() > 300, 1500);
+
+        QWidget* centerColumn = responsiveTabs->widget(1);
+        Panel* diagramPanel = nullptr;
+        Panel* chartPanel = nullptr;
+        for (Panel* panel : m_app->polarization->findChildren<Panel*>()) {
+            if (panel->findChild<PolarizationCanvas*>()) diagramPanel = panel;
+            if (panel->findChild<LineChart*>()) chartPanel = panel;
+        }
+        QVERIFY(centerColumn && diagramPanel && chartPanel);
+        const QRect diagramBounds(diagramPanel->mapTo(centerColumn, QPoint(0, 0)), diagramPanel->size());
+        const QRect chartBounds(chartPanel->mapTo(centerColumn, QPoint(0, 0)), chartPanel->size());
+        QVERIFY(centerColumn->rect().contains(diagramBounds));
+        QVERIFY(centerColumn->rect().contains(chartBounds));
+        QVERIFY(!diagramBounds.intersects(chartBounds));
+
+        QImage rendered(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+        rendered.fill(Qt::transparent);
+        canvas->render(&rendered);
+        const QColor sage = ThemeManager::instance().theme().sage;
+        int top = rendered.height();
+        int bottom = -1;
+        int sagePixels = 0;
+        for (int y = 0; y < rendered.height(); ++y) {
+            for (int x = 0; x < rendered.width(); ++x) {
+                const QColor pixel = rendered.pixelColor(x, y);
+                if (std::abs(pixel.red() - sage.red()) > 24 ||
+                    std::abs(pixel.green() - sage.green()) > 24 ||
+                    std::abs(pixel.blue() - sage.blue()) > 24)
+                    continue;
+                top = std::min(top, y);
+                bottom = std::max(bottom, y);
+                ++sagePixels;
+            }
+        }
+        QVERIFY(sagePixels > 100);
+        const int verticalArtwork = bottom - top + 1;
+        QVERIFY2(top > 20 && bottom < rendered.height() - 20,
+                 "the enlarged polarizer artwork must retain clear space at both canvas edges");
+        QVERIFY2(verticalArtwork >= rendered.height() * 0.32,
+                 qPrintable(QStringLiteral("the Malus axes use only %1 px of a %2 px canvas")
+                                .arg(verticalArtwork).arg(rendered.height())));
+    }
+
+    void malusPagePolarizerAxesCanBeDragged() {
+        goTo(m_app->polarization);
+        click(findControl(m_app->polarization, "resetParameters"));
+        auto* canvas = m_app->polarization->findChild<PolarizationCanvas*>();
+        auto* middle = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarMiddleAngle));
+        auto* analyzer = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::relativeAngle));
+        QVERIFY(canvas && middle && analyzer);
+
+        const double halfLength = std::clamp(std::min(canvas->height() * 0.27, canvas->width() * 0.16), 32.0, 100.0);
+        const auto axisPoint = [canvas, halfLength](double centerFraction, double angleDegrees) {
+            const QPointF center(canvas->width() * centerFraction, canvas->height() * 0.50);
+            const double radians = angleDegrees * std::numbers::pi / 180.0;
+            const QPointF axis(std::sin(radians), std::cos(radians));
+            return (center + axis * halfLength * 0.75).toPoint();
+        };
+        const QImage renderBeforeMiddleDrag = canvas->grab().toImage();
+        const QPoint middlePress = axisPoint(0.50, middle->value());
+        const QPoint middleTarget = axisPoint(0.50, 25.0);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, middlePress);
+        QTest::mouseMove(canvas, middleTarget);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, middleTarget);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(middle->value() - 25.0) < 0.6, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != renderBeforeMiddleDrag, 1500);
+
+        const QImage renderBeforeAnalyzerDrag = canvas->grab().toImage();
+        const QPoint analyzerPress = axisPoint(0.78, analyzer->value());
+        const QPoint analyzerTarget = axisPoint(0.78, 40.0);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, analyzerPress);
+        QTest::mouseMove(canvas, analyzerTarget);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, analyzerTarget);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(analyzer->value() - 40.0) < 0.6, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != renderBeforeAnalyzerDrag, 1500);
+        QVERIFY(!m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarIncidenceAngle)));
+    }
+
+    void brewsterPageRayCanBeDraggedWithTheMouse() {
+        goTo(m_app->brewster);
+        auto* canvas = m_app->brewster->findChild<PolarizationCanvas*>();
+        auto* incidence = m_app->brewster->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarIncidenceAngle));
+        QVERIFY(canvas && incidence);
+        QVERIFY(incidence->isVisibleTo(&win()));
+        QVERIFY(canvas->accessibleDescription().contains(QStringLiteral("Drag the incident or reflected ray")));
+        QVERIFY(!m_app->brewster->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidentIntensity)));
+        QVERIFY(!m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarIncidenceAngle)));
+        const double beforeReflectance = bigValue(m_app->brewster, 1).toDouble();
+        QVERIFY(std::fabs(incidence->value() - 56.31) < 0.02);
+
+        const QPointF pivot(canvas->width() / 2.0, canvas->height() * 0.42);
+        const double rayLength = std::min(canvas->height() * 0.30, 110.0) * 0.75;
+        const auto incidentPoint = [&](double angleDegrees) {
+            const double radians = angleDegrees * std::numbers::pi / 180.0;
+            return (pivot + QPointF(-std::sin(radians), -std::cos(radians)) * rayLength).toPoint();
+        };
+        const QPoint press = incidentPoint(incidence->value());
+        const QPoint target = incidentPoint(35.0);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, press);
+        QTest::mouseMove(canvas, target);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, target);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(incidence->value() - 35.0) < 0.6, 1000);
+        QVERIFY(std::fabs(bigValue(m_app->brewster, 1).toDouble() - beforeReflectance) > 1e-4);
+        QCOMPARE(bigValue(m_app->brewster), QStringLiteral("56.3099°"));
+        const int runs = m_app->context().log.savedCalculations();
+        click(findControl(m_app->brewster, "calculate"));
+        QCOMPARE(m_app->context().log.savedCalculations(), runs + 1);
+        const QString description = QString::fromStdString(m_app->context().log.runs().back().description);
+        QVERIFY(description.contains(QStringLiteral("θᵢ")) && description.contains(QStringLiteral("n₁")));
+        QVERIFY(!description.contains(QStringLiteral("Iᵢₙ")));
+    }
+
+    void brewsterPageMatchedIndicesHaveNoUniqueAngle() {
+        goTo(m_app->brewster);
+        click(findControl(m_app->brewster, "resetParameters"));
+        auto* n2 = m_app->brewster->findChild<UnitField*>(QString::fromLatin1(FieldIds::refractiveIndex2));
+        auto* canvas = m_app->brewster->findChild<PolarizationCanvas*>();
+        QVERIFY(n2 && canvas);
+        typeInto(n2, "1.0");
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->brewster), QStringLiteral("not unique"), 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->brewster, 1), QStringLiteral("0.0000"), 1500);
+        QVERIFY(allLabelTexts(m_app->brewster).contains(QStringLiteral("MATCHED MEDIA / NO INTERFACE")));
+        QVERIFY(canvas->toolTip().contains(QStringLiteral("Matched indices give zero reflection")));
+        click(findControl(m_app->brewster, "resetParameters"));
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->brewster), QStringLiteral("56.3099°"), 1500);
+    }
+
     void secondTabsAndDropdownsDriveTheDiagram() {
         const auto waitForBigValue = [](QWidget* page, const QString& expected, int timeoutMs = 1500) {
             QElapsedTimer timer;
@@ -2688,83 +6411,172 @@ private slots:
                  qPrintable(QStringLiteral("thin-film reflection after switching back: ") + bigValue(m_app->thinFilm)));
         QVERIFY(allLabelTexts(m_app->thinFilm).contains("Film layers / two reflected rays"));
 
-        // --- Michelson: the Fringes tab shows the pattern numbers instead of the displacement numbers
+        // --- Michelson uses the same Controls / Diagram / Results order as every experiment.
+        win().resize(1280, 720);
         goTo(m_app->michelson);
+        Panel* controlsPanel = nullptr;
+        Panel* resultPanel = nullptr;
+        for (Panel* panel : m_app->michelson->findChildren<Panel*>()) {
+            if (panel->property("experimentControlsPanel").toBool()) controlsPanel = panel;
+            if (panel->property("experimentResultsPanel").toBool()) resultPanel = panel;
+        }
+        QVERIFY(controlsPanel && resultPanel);
+        QTRY_VERIFY_WITH_TIMEOUT(controlsPanel->isVisibleTo(&win()) && resultPanel->isVisibleTo(&win()), 1000);
+        QVERIFY(controlsPanel->mapTo(m_app->michelson, QPoint(0, 0)).x()
+                < resultPanel->mapTo(m_app->michelson, QPoint(0, 0)).x());
+        auto* responsiveTabs = m_app->michelson->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        QVERIFY(responsiveTabs);
+        QVERIFY(!responsiveTabs->isVisibleTo(&win()));  // 1280 px window retains the three-column layout
+        win().resize(900, 720);  // MainWindow may clamp to its configured minimum; assert the page crosses the breakpoint.
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->michelson->width() < ThemeManager::scaled(1000), 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()), 1000);
+        QCOMPARE(responsiveTabs->tabText(0), QStringLiteral("Controls"));
+        QCOMPARE(responsiveTabs->tabText(1), QStringLiteral("Diagram"));
+        QCOMPARE(responsiveTabs->tabText(2), QStringLiteral("Results"));
+        QVERIFY(responsiveTabs->widget(0)->isAncestorOf(controlsPanel));
+        QVERIFY(responsiveTabs->widget(1)->isAncestorOf(m_app->michelson->findChild<MichelsonCanvas*>(QStringLiteral("michelsonCanvas"))));
+        QVERIFY(responsiveTabs->widget(2)->isAncestorOf(resultPanel));
+        win().resize(1280, 720);
+        QTRY_VERIFY_WITH_TIMEOUT(!responsiveTabs->isVisibleTo(&win()), 1000);
+        QTRY_VERIFY_WITH_TIMEOUT(controlsPanel->isVisibleTo(&win()) && resultPanel->isVisibleTo(&win()), 1000);
+
+        // --- Michelson: wavelength/count controls, coarse scan, splitter brightness and travel solving
+        goTo(m_app->michelson);
+        click(findControl(m_app->michelson, "resetParameters"));
+        UnitField* michelsonLambda = m_app->michelson->findChild<UnitField*>(QStringLiteral("lambda"));
+        auto* wavelengthSlider = m_app->michelson->findChild<QSlider*>(QStringLiteral("michelsonWavelengthSlider"));
+        QVERIFY(michelsonLambda && wavelengthSlider);
+        QVERIFY(!michelsonLambda->hasSlider()); // this page uses a separate 0.1 nm slider
+        QCOMPARE(wavelengthSlider->minimum(), 4000);
+        QCOMPARE(wavelengthSlider->maximum(), 7000);
+        QCOMPARE(wavelengthSlider->singleStep(), 1);
         QVERIFY2(bigValue(m_app->michelson) == QString("+2.3704"),
                  qPrintable(QStringLiteral("Michelson displacement result: ") + bigValue(m_app->michelson)));
+
         click(modeTab(m_app->michelson, "Fringes"));
         QVERIFY2(bigValue(m_app->michelson) == QString("316.4000 nm"),
                  qPrintable(QStringLiteral("Michelson fringe spacing: ") + bigValue(m_app->michelson)));
-        QVERIFY2(bigValue(m_app->michelson, 1) == QString("12.6422 fringes"),
+        QVERIFY2(bigValue(m_app->michelson, 1) == QString("31.6056 fringes"),
                  qPrintable(QStringLiteral("Michelson fringe count: ") + bigValue(m_app->michelson, 1)));
         QVERIFY2(allLabelTexts(m_app->michelson).contains("Optical bench / fringe pattern"), "bench title did not follow the tab");
-        // beam balance sets the contrast, not the fringe spacing
-        chooseItem(comboWith(m_app->michelson, "Unequal beams · V = 0.60"), 1);
-        QVERIFY2(bigValue(m_app->michelson) == QString("316.4000 nm"),
-                 qPrintable(QStringLiteral("Michelson spacing after balance change: ") + bigValue(m_app->michelson)));
-        QTRY_VERIFY_WITH_TIMEOUT(allLabelTexts(m_app->michelson).join(QStringLiteral(" ")).contains("contrast V = 0.60"), 1500);
-        // M2 drive dropdown: piezo actuator, and the diagram says so
+        auto* chart = m_app->michelson->findChild<LineChart*>();
+        QVERIFY(chart);
+        QCOMPARE(chart->xAxisMinimum(), -5.0);
+        QCOMPARE(chart->xAxisMaximum(), 5.0);
+        QVERIFY(!chart->series().isEmpty());
+        const QList<QPointF> balancedCurve = chart->series().front().points;
+
+        // The splitter's reflected fraction controls peak brightness, not the normalized curve.
+        auto* splitter = m_app->michelson->findChild<QSlider*>(QStringLiteral("michelsonSplitterSlider"));
+        QVERIFY(splitter);
+        QCOMPARE(splitter->value(), 50);
+        splitter->setValue(60);
+        QTRY_VERIFY_WITH_TIMEOUT(allLabelTexts(m_app->michelson).join(QStringLiteral(" ")).contains("peak brightness 0.9600 I₀"), 1500);
+        QCOMPARE(bigValue(m_app->michelson), QString("316.4000 nm"));
+        QCOMPARE(bigValue(m_app->michelson, 1), QString("31.6056 fringes"));
+        QVERIFY(!chart->series().isEmpty());
+        const QList<QPointF> unbalancedCurve = chart->series().front().points;
+        QCOMPARE(unbalancedCurve.size(), balancedCurve.size());
+        for (qsizetype i = 0; i < balancedCurve.size(); ++i) {
+            QVERIFY(std::fabs(unbalancedCurve[i].x() - balancedCurve[i].x()) < 1e-12);
+            QVERIFY(std::fabs(unbalancedCurve[i].y() - balancedCurve[i].y()) < 1e-12);
+        }
+
+        // M2 drive dropdown still selects the piezo view.
         chooseItem(comboWith(m_app->michelson, "Piezo actuator"), 1);
         QTRY_VERIFY_WITH_TIMEOUT(allLabelTexts(m_app->michelson).contains("Optical bench / piezo scan of M2"), 1500);
         click(modeTab(m_app->michelson, "Shift"));
         QVERIFY2(bigValue(m_app->michelson) == QString("+2.3704"),
                  qPrintable(QStringLiteral("Michelson displacement after switching tabs: ") + bigValue(m_app->michelson)));
-        click(findControl(m_app->michelson, "resetParameters"));                                  // return to the default displacement mode
+        QCOMPARE(chart->xAxisMinimum(), -5.1);
+        QCOMPARE(chart->xAxisMaximum(), 5.1);
+
+        // Coarse position and fine trim combine to the ±5.1 µm allowed stage.
+        auto* coarseSlider = m_app->michelson->findChild<QSlider*>(QStringLiteral("michelsonCoarseMirrorSlider"));
+        auto* fineSlider = m_app->michelson->findChild<QSlider*>(QStringLiteral("michelsonFineMirrorSlider"));
+        QVERIFY(coarseSlider && fineSlider);
+        QCOMPARE(coarseSlider->minimum(), -5000);
+        QCOMPARE(coarseSlider->maximum(), 5000);
+        QCOMPARE(fineSlider->minimum(), -1000);
+        QCOMPARE(fineSlider->maximum(), 1000);
+        coarseSlider->setValue(5000);
+        fineSlider->setValue(1000);
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->michelson->findChild<UnitField*>(QStringLiteral("dx"))->value() == 5.1, 1500);
+        QCOMPARE(chart->xAxisMinimum(), -5.1);
+        QCOMPARE(chart->xAxisMaximum(), 5.1);
+
+        // Reset retains the original default display. At d = 0.75 µm, Δ = 1.50 µm; setting Lc to
+        // that exact boundary must flatten both the displayed intensity and every chart sample to 50%.
+        click(findControl(m_app->michelson, "resetParameters"));
         QVERIFY2(bigValue(m_app->michelson) == QString("+2.3704"),
                  qPrintable(QStringLiteral("Michelson displacement after reset: ") + bigValue(m_app->michelson)));
+        QToolButton* advanced = nullptr;
+        for (QToolButton* foldout : m_app->michelson->findChildren<QToolButton*>("experimentFoldout"))
+            if (foldout->text() == QStringLiteral("Advanced settings")) { advanced = foldout; break; }
+        QVERIFY(advanced);
+        if (!advanced->isChecked()) click(advanced);
+        UnitField* coherence = m_app->michelson->findChild<UnitField*>(QStringLiteral("cohLengthMichelson"));
+        QVERIFY(coherence);
+        typeInto(coherence, "1.5");
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson, 1), QString("0.5000"), 1500);
+        // The status line lives in the window status bar (BasePage::setStatusInfo feeds
+        // MainWindow::refreshStatus), not on the page itself, so search the whole window.
+        QVERIFY(allLabelTexts(&m_app->window()).join(QStringLiteral(" ")).contains("Low coherence"));
+        const auto cutoffCurve = chart->series().front().points;
+        for (const QPointF& point : cutoffCurve)
+            if (std::fabs(point.x()) >= 0.75 - 1e-12)
+                QVERIFY(std::fabs(point.y() - 0.5) < 1e-12);
 
-        // --- Michelson: dragging M2 syncs slider, field, and display ---
-        goTo(m_app->michelson);
+        // Restore the no-cutoff (Lc = 0) default before starting a wavelength run.
+        click(findControl(m_app->michelson, "resetParameters"));
+
+        // A wavelength run starts from the zero-reference preset; N is entered from the observed cycles.
+        auto* measureWavelength = m_app->michelson->findChild<QPushButton*>(QStringLiteral("measureMichelsonWavelength"));
+        QVERIFY(measureWavelength && measureWavelength->isVisibleTo(&win()));
+        click(measureWavelength);
+        QCOMPARE(m_app->michelson->findChild<ModeTabs*>()->current(), 2);
+        auto* solveFor = comboWith(m_app->michelson, "Laser wavelength λ");
+        auto* fringeCount = m_app->michelson->findChild<UnitField*>(QStringLiteral("michelsonFringeCount"));
+        QVERIFY(solveFor && fringeCount);
+        typeInto(fringeCount, "5");
+        coarseSlider->setValue(1250); // s = 1.25 µm from the zero reference
+        QVERIFY2(waitForBigValue(m_app->michelson, QString("500.0000 nm")),
+                 qPrintable(QStringLiteral("Michelson wavelength solve actual=%1, travel=%2")
+                                .arg(bigValue(m_app->michelson),
+                                     m_app->michelson->findChild<QLabel*>(QStringLiteral("michelsonCounterReadout"))->text())));
+        auto* counterReadout = m_app->michelson->findChild<QLabel*>(QStringLiteral("michelsonCounterReadout"));
+        QVERIFY2(allLabelTexts(m_app->michelson).join(QStringLiteral(" ")).contains("Accumulated travel s = 1.2500 µm"),
+                 qPrintable(QStringLiteral("counter readout visible=%1 text=%2")
+                                .arg(counterReadout ? counterReadout->isVisibleTo(&win()) : false)
+                                .arg(counterReadout ? counterReadout->text() : QStringLiteral("<missing>"))));
+
+        // Reversal still adds travel but makes λ recovery invalid; N and travel solves use the full accumulated path.
+        coarseSlider->setValue(1000); // reverse 0.25 µm; accumulated s = 1.50 µm
+        QTRY_VERIFY_WITH_TIMEOUT(fringeCount->hasError(), 1500);
+        chooseItem(solveFor, 1);
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("6.0000 fringes"), 1500);
+        chooseItem(solveFor, 2);
+        typeInto(fringeCount, "5");
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->michelson), QString("1.2500 µm"), 1500);
+
+        // --- Michelson: dragging the M1 mirror in wavelength mode updates the position controls ---
+        click(findControl(m_app->michelson, "resetParameters"));
         auto* canvas = m_app->michelson->findChild<MichelsonCanvas*>(QStringLiteral("michelsonCanvas"));
         QVERIFY2(canvas, "Michelson canvas not found");
-        auto* slider = m_app->michelson->findChild<QSlider*>(QStringLiteral("michelsonMirrorSlider"));
-        QVERIFY2(slider, "Michelson slider not found");
-
-        // Drag M2 rightward by +1 µm (10 px at 10 px/µm) from the default 0.75 µm → 1.75 µm
-        const QPointF mirrorCenter = canvas->movableMirrorCenter();
-        const QPoint pressPos = mirrorCenter.toPoint();
-        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, pressPos);
-        QTest::mouseMove(canvas, pressPos + QPoint(10, 0));
-        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, pressPos + QPoint(10, 0));
-        QApplication::processEvents();
-        QTRY_VERIFY_WITH_TIMEOUT(slider->value() == 17500, 1500);
-
-        // Slider → field/register: move slider to 0 µm → zero fringe shift
-        slider->setValue(0);
-        QApplication::processEvents();
-        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->michelson) == QString("+0.0000"), 1500);
-
-        // Slider → field/register: move slider to −1 µm → negative fringe shift
-        slider->setValue(-10000);
-        QApplication::processEvents();
-        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->michelson).startsWith("-"), 1500);
-
-        // --- Michelson wavelength mode: M1 moves vertically while legacy tabs retain M2 behavior
-        click(findControl(m_app->michelson, "resetParameters"));
-        click(modeTab(m_app->michelson, "Laser λ"));
-        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->michelson) == QString("632.8046 nm"), 1500);
-        const QPoint m1Press = canvas->movableMirrorCenter().toPoint();
+        click(measureWavelength);   // the page-owned button carries an objectName, not a controlId
+        auto* mirrorSlider = m_app->michelson->findChild<QSlider*>(QStringLiteral("michelsonCoarseMirrorSlider"));
+        QVERIFY(mirrorSlider);
+        const QPointF m1CenterBeforeDrag = canvas->movableMirrorCenter();
+        const QImage benchBeforeDrag = canvas->grab().toImage();
+        const QPoint m1Press = m1CenterBeforeDrag.toPoint();
         QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, m1Press);
         QTest::mouseMove(canvas, m1Press + QPoint(0, -10));
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, m1Press + QPoint(0, -10));
-        QTRY_VERIFY_WITH_TIMEOUT(slider->value() == 17500, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(mirrorSlider->value() == 1000, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->movableMirrorCenter().y() < m1CenterBeforeDrag.y() - 1.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != benchBeforeDrag, 1500); // M1, its arm rays and guide follow the moved mirror.
         QVERIFY2(allLabelTexts(m_app->michelson).contains("Michelson setup / virtual images M1′ and M2"),
                  "wavelength-mode setup title was not shown");
-        auto* solveFor = comboWith(m_app->michelson, "Laser wavelength λ");
-        QVERIFY(solveFor);
-        auto wavelengthFields = m_app->michelson->findChildren<UnitField*>();
-        QVERIFY(wavelengthFields.size() >= 3);
-        chooseItem(solveFor, 1);
-        typeInto(wavelengthFields[0], "632.8");
-        const bool fringeCountUpdated = waitForBigValue(m_app->michelson, QString("5.5310 fringes"));
-        QVERIFY2(fringeCountUpdated,
-                 qPrintable(QStringLiteral("solve-for fringe count actual=%1, wavelength=%2 nm, displacement=%3 µm, target=%4")
-                                .arg(bigValue(m_app->michelson), wavelengthFields[0]->text(),
-                                     m_app->michelson->findChildren<UnitField*>()[1]->text(), solveFor->currentText())));
-        chooseItem(solveFor, 2);
-        typeInto(wavelengthFields[2], "5");
-        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->michelson) == QString("1.5820 µm"), 1500);
-        QTRY_VERIFY_WITH_TIMEOUT(slider->value() == 15820, 1500);
 
         // --- Newton's rings: the viewing-mode dropdown now reaches the physics and the diagram
         goTo(m_app->newton);
@@ -2810,14 +6622,440 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(0) > strongestChannel(1), 1500);
         }
     }
+    void michelsonCircularFringeInsetScalesAndFollowsWavelength() {
+        goTo(m_app->michelson);
+        click(findControl(m_app->michelson, "resetParameters"));
+        auto* canvas = m_app->michelson->findChild<MichelsonCanvas*>(QStringLiteral("michelsonCanvas"));
+        QVERIFY(canvas);
+        QTRY_VERIFY(canvas->width() > 250 && canvas->height() > 240);
+        const QRectF fieldRect = canvas->fringeFieldRect();
+        QVERIFY(fieldRect.height() <= canvas->height() * 0.35 + 2.0);
+        QVERIFY(fieldRect.height() <= 184.0);
+        QVERIFY(canvas->movableMirrorCenter().y() < canvas->height() * 0.40);
+        // M2's face extends 20 px below its center; keep at least 10 px of clear space before the ring.
+        QVERIFY(fieldRect.top() > canvas->movableMirrorCenter().y() + 30.0);
+
+        const auto fields = m_app->michelson->findChildren<UnitField*>();
+        QVERIFY(!fields.isEmpty());
+        UnitField* wavelength = fields.front();
+        QCOMPARE(wavelength->value(), 632.8);
+
+        struct FringeSample {
+            int strongestRed = 0;
+            int strongestGreen = 0;
+            int strongestBlue = 0;
+            QRect chromaticBounds;
+            int chromaticPixels = 0;
+        };
+        const auto renderFringeField = [canvas](int targetChannel) {
+            FringeSample sample;
+            QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            shot.fill(Qt::transparent);
+            canvas->render(&shot);
+            const QRectF field = canvas->fringeFieldRect();
+            const QRect pixels = field.toAlignedRect().intersected(shot.rect());
+            const QPointF center = field.center();
+            const double radius = field.width() / 2.0 - 2.0;   // ignore the neutral outline
+            int left = shot.width(), top = shot.height(), right = -1, bottom = -1;
+            for (int y = pixels.top(); y <= pixels.bottom(); ++y) {
+                for (int x = pixels.left(); x <= pixels.right(); ++x) {
+                    const double dx = x + 0.5 - center.x(), dy = y + 0.5 - center.y();
+                    if (dx * dx + dy * dy > radius * radius) continue;
+                    const QColor color = shot.pixelColor(x, y);
+                    sample.strongestRed = std::max(sample.strongestRed, color.red());
+                    sample.strongestGreen = std::max(sample.strongestGreen, color.green());
+                    sample.strongestBlue = std::max(sample.strongestBlue, color.blue());
+                    const int target = targetChannel == 0 ? color.red() : color.green();
+                    const int other = targetChannel == 0 ? std::max(color.green(), color.blue())
+                                                         : std::max(color.red(), color.blue());
+                    if (target < 80 || target - other < 18) continue;
+                    ++sample.chromaticPixels;
+                    left = std::min(left, x);
+                    top = std::min(top, y);
+                    right = std::max(right, x);
+                    bottom = std::max(bottom, y);
+                }
+            }
+            if (right >= left && bottom >= top)
+                sample.chromaticBounds = QRect(QPoint(left, top), QPoint(right, bottom));
+            return sample;
+        };
+
+        typeInto(wavelength, "550");
+        FringeSample green;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            green = renderFringeField(1);
+            return green.strongestGreen > green.strongestRed + 15;
+        })(), 1500);
+        QVERIFY2(green.chromaticPixels > 4000,
+                 qPrintable(QStringLiteral("the enlarged fringe inset has only %1 colored pixels").arg(green.chromaticPixels)));
+        QVERIFY2(green.chromaticBounds.height() >= canvas->height() * 0.27,
+                 qPrintable(QStringLiteral("fringe field spans only %1 px of a %2 px canvas")
+                                .arg(green.chromaticBounds.height()).arg(canvas->height())));
+
+        typeInto(wavelength, "650");
+        FringeSample red;
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            red = renderFringeField(0);
+            return red.strongestRed > red.strongestGreen + 15;
+        })(), 1500);
+    }
+    void responsiveDiagramAndChartShareTheCompactViewportWithoutClipping() {
+        win().resize(1080, 720);
+        goTo(m_app->michelson);
+
+        auto* responsiveTabs = m_app->michelson->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        auto* centerLayout = m_app->michelson->findChild<QVBoxLayout*>(QStringLiteral("centerColumnLayout"));
+        auto* canvas = m_app->michelson->findChild<MichelsonCanvas*>(QStringLiteral("michelsonCanvas"));
+        auto* pattern = m_app->michelson->findChild<MichelsonFringePatternWidget*>(QStringLiteral("michelsonFringePattern"));
+        QVERIFY(responsiveTabs && centerLayout && canvas && pattern);
+
+        Panel* diagramPanel = nullptr;
+        Panel* patternPanel = nullptr;
+        for (Panel* panel : m_app->michelson->findChildren<Panel*>()) {
+            if (panel->findChild<MichelsonCanvas*>()) diagramPanel = panel;
+            if (panel->findChild<MichelsonFringePatternWidget*>()) patternPanel = panel;
+        }
+        QVERIFY(diagramPanel && patternPanel);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()), 1500);
+        QCOMPARE(responsiveTabs->tabText(0), QStringLiteral("Controls"));
+        QCOMPARE(responsiveTabs->tabText(1), QStringLiteral("Diagram"));
+        QCOMPARE(responsiveTabs->tabText(2), QStringLiteral("Results"));
+        QCOMPARE(centerLayout->direction(), QBoxLayout::LeftToRight);
+
+        responsiveTabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()) && pattern->isVisibleTo(&win()) &&
+                                 canvas->width() > 250 && canvas->height() > 240 && pattern->height() > 180, 1500);
+        QWidget* centerColumn = responsiveTabs->widget(1);
+        QVERIFY(centerColumn);
+        const QRect diagramBounds(diagramPanel->mapTo(centerColumn, QPoint(0, 0)), diagramPanel->size());
+        const QRect patternBounds(patternPanel->mapTo(centerColumn, QPoint(0, 0)), patternPanel->size());
+        QVERIFY(centerColumn->rect().contains(diagramBounds));
+        QVERIFY(centerColumn->rect().contains(patternBounds));
+        QVERIFY(!diagramBounds.intersects(patternBounds));
+
+        QWidget* diagramBody = diagramPanel->body()->parentWidget();
+        QWidget* patternBody = patternPanel->body()->parentWidget();
+        QVERIFY(diagramBody && patternBody);
+        const QRect canvasBounds(canvas->mapTo(diagramBody, QPoint(0, 0)), canvas->size());
+        const QRect fieldBounds(pattern->mapTo(patternBody, QPoint(0, 0)), pattern->size());
+        QVERIFY(diagramBody->rect().contains(canvasBounds));
+        QVERIFY(patternBody->rect().contains(fieldBounds));
+        QVERIFY(canvas->rect().contains(canvas->fringeFieldRect().toAlignedRect()));
+
+        win().resize(1280, 800);
+        QTRY_VERIFY_WITH_TIMEOUT(!responsiveTabs->isVisibleTo(&win()), 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(centerLayout->direction(), QBoxLayout::TopToBottom, 1500);
+    }
+
+    void youngDoubleSlitChartReadoutStaysInsideTheCompactPanel() {
+        win().resize(1080, 720);
+        goTo(m_app->wave);
+
+        auto* responsiveTabs = m_app->wave->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
+        auto* centerLayout = m_app->wave->findChild<QVBoxLayout*>(QStringLiteral("centerColumnLayout"));
+        auto* canvas = m_app->wave->findChild<WaveCanvas*>(QStringLiteral("doubleSlit2dCanvas"));
+        auto* chart = m_app->wave->findChild<LineChart*>();
+        auto* readout = m_app->wave->findChild<QLabel*>(QStringLiteral("doubleSlitChartReadout"));
+        QVERIFY(responsiveTabs && centerLayout && canvas && chart && readout);
+
+        Panel* diagramPanel = nullptr;
+        Panel* chartPanel = nullptr;
+        for (Panel* panel : m_app->wave->findChildren<Panel*>()) {
+            if (panel->findChild<WaveCanvas*>()) diagramPanel = panel;
+            if (panel->findChild<LineChart*>()) chartPanel = panel;
+        }
+        QVERIFY(diagramPanel && chartPanel);
+        QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()), 1500);
+        QCOMPARE(centerLayout->direction(), QBoxLayout::LeftToRight);
+        responsiveTabs->setCurrentIndex(1);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()) && chart->isVisibleTo(&win()) &&
+                                 readout->isVisibleTo(&win()), 1500);
+
+        QWidget* centerColumn = responsiveTabs->widget(1);
+        const QRect diagramBounds(diagramPanel->mapTo(centerColumn, QPoint(0, 0)), diagramPanel->size());
+        const QRect chartBounds(chartPanel->mapTo(centerColumn, QPoint(0, 0)), chartPanel->size());
+        QVERIFY(centerColumn->rect().contains(diagramBounds));
+        QVERIFY(centerColumn->rect().contains(chartBounds));
+        QVERIFY(!diagramBounds.intersects(chartBounds));
+
+        QWidget* chartBody = chartPanel->body()->parentWidget();
+        QVERIFY(chartBody);
+        const QRect chartWidgetBounds(chart->mapTo(chartBody, QPoint(0, 0)), chart->size());
+        const QRect readoutBounds(readout->mapTo(chartBody, QPoint(0, 0)), readout->size());
+        QVERIFY(chartBody->rect().contains(chartWidgetBounds));
+        QVERIFY(chartBody->rect().contains(readoutBounds));
+        QCOMPARE(readout->contentsMargins().bottom(), ThemeManager::space(UiSpace::Compact));
+
+        win().resize(1280, 800);
+        QTRY_VERIFY_WITH_TIMEOUT(!responsiveTabs->isVisibleTo(&win()), 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(centerLayout->direction(), QBoxLayout::TopToBottom, 1500);
+    }
+
+    void michelsonFringePatternReplacesTheVisibleSweepPlot() {
+        goTo(m_app->michelson);
+        click(findControl(m_app->michelson, "resetParameters"));
+        auto* pattern = m_app->michelson->findChild<MichelsonFringePatternWidget*>(QStringLiteral("michelsonFringePattern"));
+        QVERIFY2(pattern, "Michelson fringe-pattern display was not created");
+        QTRY_VERIFY_WITH_TIMEOUT(pattern->isVisibleTo(&win()) && pattern->width() > 260 && pattern->height() > 180, 1500);
+        QVERIFY(allLabelTexts(m_app->michelson).contains(QStringLiteral("Fringe Pattern")));
+        QVERIFY(pattern->accessibleDescription().contains(QStringLiteral("constructive maxima"), Qt::CaseInsensitive));
+
+        // Keep the computed sweep for export and reporting, but replace its visible plot with a large circular field.
+        auto* sweepChart = m_app->michelson->findChild<LineChart*>();
+        QVERIFY(sweepChart);
+        QVERIFY(!sweepChart->isVisibleTo(&win()));
+        QVERIFY(!sweepChart->series().isEmpty());
+
+        const QRectF field = pattern->fringeFieldRect();
+        QVERIFY2(field.width() > 120.0 && field.height() > 120.0,
+                 qPrintable(QStringLiteral("circular fringe field is too small: %1 × %2 px")
+                                .arg(field.width()).arg(field.height())));
+        QImage rendered(pattern->size(), QImage::Format_ARGB32_Premultiplied);
+        rendered.fill(Qt::transparent);
+        pattern->render(&rendered);
+        int darkest = 255;
+        int brightest = 0;
+        const int sampleY = std::clamp(qRound(field.center().y()), 0, rendered.height() - 1);
+        for (int x = qRound(field.left()) + 4; x < qRound(field.right()) - 4; ++x) {
+            const QColor pixel = rendered.pixelColor(x, sampleY);
+            if (qGray(pixel.rgb()) < darkest) darkest = qGray(pixel.rgb());
+            if (qGray(pixel.rgb()) > brightest) brightest = qGray(pixel.rgb());
+        }
+        QVERIFY2(brightest - darkest > 25, "circular field did not render distinct bright and dark rings");
+        const QColor initialCenter = rendered.pixelColor(qRound(field.center().x()), sampleY);
+
+        UnitField* wavelength = m_app->michelson->findChild<UnitField*>(QStringLiteral("lambda"));
+        QVERIFY(wavelength);
+        typeInto(wavelength, "550");
+        QTRY_VERIFY_WITH_TIMEOUT(pattern->accessibleDescription().contains(QStringLiteral("Wavelength λ = 550.0 nm")), 1500);
+        QImage updated(pattern->size(), QImage::Format_ARGB32_Premultiplied);
+        updated.fill(Qt::transparent);
+        pattern->render(&updated);
+        const QColor updatedCenter = updated.pixelColor(qRound(field.center().x()), sampleY);
+        const int colorChange = std::abs(initialCenter.red() - updatedCenter.red()) +
+                                std::abs(initialCenter.green() - updatedCenter.green()) +
+                                std::abs(initialCenter.blue() - updatedCenter.blue());
+        QVERIFY2(colorChange > 10, "fringe field did not respond to the changed wavelength");
+    }
+
     // ------------------------------------------------------------------ v2.8 experiment extras
+    void thickLensTypeSelectorTracksSignedRadiiAndActualConvergence() {
+        goTo(m_app->thickLens);
+        click(findControl(m_app->thickLens, QStringLiteral("resetParameters")));
+        auto* type = m_app->thickLens->findChild<QComboBox*>();
+        auto* r1 = m_app->thickLens->findChild<UnitField*>(QStringLiteral("r1"));
+        auto* r2 = m_app->thickLens->findChild<UnitField*>(QStringLiteral("r2"));
+        auto* medium = m_app->thickLens->findChild<UnitField*>(QStringLiteral("nMedium"));
+        auto* canvas = m_app->thickLens->findChild<ThickLensCanvas*>();
+        QVERIFY(type && r1 && r2 && medium && canvas);
+        QCOMPARE(type->count(), 5);
+        QCOMPARE(type->currentIndex(), 0);
+
+        const auto selectType = [type](int index) {
+            type->setCurrentIndex(index);
+            return QMetaObject::invokeMethod(type, "activated", Qt::DirectConnection, Q_ARG(int, index));
+        };
+        QVERIFY(selectType(1)); // biconcave
+        QCOMPARE(type->currentIndex(), 1);
+        QCOMPARE(r1->value(), -10.0);
+        QCOMPARE(r2->value(), +10.0);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->thickLens->elementName(), QStringLiteral("Biconcave (diverging)"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().r1 + 10.0) < 1e-9 &&
+                                 std::fabs(canvas->input().r2 - 10.0) < 1e-9, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->thickLens), QStringLiteral("-9.6774 cm"), 1500);
+
+        QVERIFY(selectType(2)); // plano-convex uses the documented large-radius sentinel
+        QCOMPARE(type->currentIndex(), 2);
+        QCOMPARE(r1->value(), +10.0);
+        QCOMPARE(r2->value(), +1.0e6);
+        QVERIFY(m_app->thickLens->elementName().startsWith(QStringLiteral("Plano-convex")));
+        QVERIFY(selectType(3)); // the curved radius magnitude survives changing plano orientation
+        QCOMPARE(type->currentIndex(), 3);
+        QCOMPARE(r1->value(), -10.0);
+        QCOMPARE(r2->value(), -1.0e6);
+        QVERIFY(m_app->thickLens->elementName().startsWith(QStringLiteral("Plano-concave")));
+        QVERIFY(selectType(4)); // return from plano to a curved meniscus without retaining the flat sentinel
+        QCOMPARE(type->currentIndex(), 4);
+        QCOMPARE(r1->value(), +10.0);
+        QCOMPARE(r2->value(), +10.0);
+        QVERIFY(m_app->thickLens->elementName().startsWith(QStringLiteral("Meniscus")));
+
+        // A small but valid radius must not be silently replaced with the old 10 cm fallback.
+        QVERIFY(selectType(0));
+        typeInto(r1, QStringLiteral("0.25"));
+        QTRY_COMPARE_WITH_TIMEOUT(type->currentIndex(), 0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(r1->value() - 0.25) < 1e-12, 1500);
+        QVERIFY(selectType(1));
+        QCOMPARE(r1->value(), -0.25);
+        QCOMPARE(r2->value(), +10.0);
+        QVERIFY(m_app->thickLens->elementName().contains(QStringLiteral("(diverging)")));
+
+        // The UI reports the correct field when a zero radius is entered, rather than flagging t.
+        typeInto(r1, QStringLiteral("0"));
+        QTRY_VERIFY_WITH_TIMEOUT(r1->hasError(), 1500);
+        QVERIFY(!m_app->thickLens->findChild<UnitField*>(QStringLiteral("t"))->hasError());
+        typeInto(r1, QStringLiteral("10"));
+        QTRY_VERIFY_WITH_TIMEOUT(!r1->hasError(), 1500);
+        QVERIFY(selectType(1));
+
+        // Convergence follows the calculated power, not the shape's usual in-air shortcut label.
+        typeInto(medium, QStringLiteral("2"));
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->thickLens->elementName() == QStringLiteral("Biconcave (converging)"), 1500);
+        QCOMPARE(type->currentIndex(), 1);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->input().nMedium > 1.99, 1500);
+        typeInto(medium, QStringLiteral("1"));
+        QTRY_VERIFY_WITH_TIMEOUT(m_app->thickLens->elementName() == QStringLiteral("Biconcave (diverging)"), 1500);
+    }
+
+    void thickLensGraphControlsAndCurrentPointStayLive() {
+        goTo(m_app->thickLens);
+        click(findControl(m_app->thickLens, QStringLiteral("resetParameters")));
+        auto* chart = m_app->thickLens->findChild<LineChart*>();
+        auto* canvas = m_app->thickLens->findChild<ThickLensCanvas*>();
+        auto* object = m_app->thickLens->findChild<UnitField*>(QStringLiteral("do"));
+        auto* thickness = m_app->thickLens->findChild<UnitField*>(QStringLiteral("t"));
+        auto* r1 = m_app->thickLens->findChild<UnitField*>(QStringLiteral("r1"));
+        QVERIFY(chart && canvas && object && thickness && r1);
+
+        auto* controlsScroll = m_app->thickLens->findChild<QScrollArea*>(QStringLiteral("thickLensControlsScroll"));
+        auto* actionFooter = m_app->thickLens->findChild<QFrame*>(QStringLiteral("experimentActionFooter"));
+        auto* fieldLayout = m_app->thickLens->findChild<QVBoxLayout*>(QStringLiteral("experimentFieldsLayout"));
+        auto* controlsLayout = m_app->thickLens->findChild<QVBoxLayout*>(QStringLiteral("experimentControlsPanelLayout"));
+        auto* centerLayout = m_app->thickLens->findChild<QVBoxLayout*>(QStringLiteral("centerColumnLayout"));
+        QVERIFY(controlsScroll && actionFooter && fieldLayout && controlsLayout && centerLayout);
+        QCOMPARE(fieldLayout->spacing(), ThemeManager::space(UiSpace::Compact));
+        QCOMPARE(controlsLayout->spacing(), ThemeManager::space(UiSpace::Tight));
+        QCOMPARE(centerLayout->spacing(), ThemeManager::space(UiSpace::Tight));
+        QVERIFY(!controlsScroll->widget()->isAncestorOf(actionFooter));
+        QVERIFY(controlsScroll->verticalScrollBar()->maximum() > 0);
+        controlsScroll->verticalScrollBar()->setValue(controlsScroll->verticalScrollBar()->maximum());
+        QApplication::processEvents();
+        QVERIFY(actionFooter->isVisibleTo(&win())); // actions stay available while the long form scrolls
+        controlsScroll->verticalScrollBar()->setValue(0);
+
+        QVERIFY(!r1->slider()); // signed radii include the large plane sentinel; keep them numeric
+        QVERIFY(r1->toolTip().contains(QStringLiteral("1e−9")));
+        QVERIFY(r1->toolTip().contains(QStringLiteral("100,000")));
+        QVERIFY(thickness->slider());
+        thickness->slider()->setValue(50); // the page-owned t slider is 0.05 cm per tick, not the film's nm range
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(thickness->value() - 2.5) < 1e-9, 1500);
+        typeInto(thickness, QStringLiteral("3.25"));
+        QTRY_COMPARE_WITH_TIMEOUT(thickness->slider()->value(), 65, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().thickness - 3.25) < 1e-9, 1500);
+
+        QTRY_VERIFY_WITH_TIMEOUT(chart->annotationPoints().size() == 1, 1500);
+        const ChartPoint initial = chart->annotationPoints().first();
+        QVERIFY(initial.crosshair);
+        QVERIFY(std::fabs(initial.x - object->value()) < 1e-9);
+        QVERIFY(chart->xAxisMaximum() > initial.x);
+        QVERIFY(chart->yAxisMinimum() <= initial.y && chart->yAxisMaximum() > initial.y);
+        QVERIFY(initial.label.startsWith(QStringLiteral("Now")));
+
+        typeInto(object, QStringLiteral("180"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().objectDistance - 180.0) < 1e-9, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(chart->annotationPoints().size() == 1 &&
+                                 std::fabs(chart->annotationPoints().first().x - 180.0) < 1e-9, 1500);
+        QVERIFY(chart->xAxisMaximum() > 180.0);
+        const auto farImage = ThickLens::analyse(canvas->input());
+        QVERIFY(farImage.valid && chart->yAxisMinimum() <= farImage.imageFromH2 &&
+                chart->yAxisMaximum() > farImage.imageFromH2);
+
+        // A finite image close to focus stays off-scale rather than stretching the useful curve's y-axis.
+        // Its live object-plane annotation names the finite image distance as off scale.
+        const auto currentLensResult = ThickLens::analyse(canvas->input());
+        const double frontFocusObjectDistance = currentLensResult.focalLength - currentLensResult.h1;
+        const double curveYAxisMaximum = chart->yAxisMaximum();
+        typeInto(object, QString::number(frontFocusObjectDistance + 0.1, 'g', 17));
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            const auto nearFocus = ThickLens::analyse(canvas->input());
+            return nearFocus.valid && !nearFocus.atInfinity && nearFocus.imageFromH2 > curveYAxisMaximum;
+        }()), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(chart->yAxisMaximum() - curveYAxisMaximum) < 1e-9, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(chart->annotationPoints().isEmpty() &&
+                                 !chart->verticalAnnotations().isEmpty() &&
+                                 chart->verticalAnnotations().first().label.startsWith(QStringLiteral("Now")), 1500);
+
+        // At the exact front focal plane the chart marks the live asymptote, and the finite object
+        // arrow remains on-canvas and can still be dragged to update the numeric field.
+        typeInto(object, QString::number(frontFocusObjectDistance, 'g', 17));
+        QTRY_VERIFY_WITH_TIMEOUT(ThickLens::analyse(canvas->input()).atInfinity, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(chart->annotationPoints().isEmpty() &&
+                                 !chart->verticalAnnotations().isEmpty() &&
+                                 chart->verticalAnnotations().first().label.startsWith(QStringLiteral("Current")), 1500);
+        const QPoint handle = canvas->objectDistanceHandlePosition().toPoint();
+        QVERIFY(handle.x() > 0 && handle.y() > 0 &&
+                handle.x() < canvas->width() && handle.y() < canvas->height());
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, handle);
+        QTest::mouseMove(canvas, handle - QPoint(18, 0), 30);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, handle - QPoint(18, 0));
+        QTRY_VERIFY_WITH_TIMEOUT(object->value() > frontFocusObjectDistance + 1.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(!ThickLens::analyse(canvas->input()).atInfinity, 1500);
+    }
+
+    void thickLensCanvasRendersAtCompactAndWideSizes() {
+        ThickLensCanvas canvas;
+        canvas.setInput({});
+        canvas.show();
+        for (const QSize size : {QSize(220, 230), QSize(360, 260), QSize(640, 420)}) {
+            canvas.resize(size);
+            QApplication::processEvents();
+            QImage rendered = canvas.grab().toImage();
+            QVERIFY(!rendered.isNull());
+            const QPointF handle = canvas.objectDistanceHandlePosition();
+            QVERIFY(handle.x() >= 0.0 && handle.x() < canvas.width());
+            QVERIFY(handle.y() >= 0.0 && handle.y() < canvas.height());
+        }
+    }
+
     void thickLensScreenShowsThePrincipalPlanesAndTheAberration() {
         goTo(m_app->thickLens);
+        auto* typeLabel = m_app->thickLens->findChild<QLabel*>(QStringLiteral("thickLensTypeLabel"));
+        QVERIFY(typeLabel);
+        QVERIFY(!typeLabel->text().trimmed().isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens) == QString("+10.3448 cm"), 1500);   // the focal length register
         // the magnification register (the second LCD card of the page, the first invisible one is skipped)
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens, 1) == QString("-0.5085"), 1500);    // the magnification register
         QVERIFY2(allLabelTexts(m_app->thickLens).contains("Thick element / principal planes"), "the diagram title is missing");
         QVERIFY2(m_app->thickLens->elementName() == "Biconvex (converging)", "the element type is wrong");
+        auto* thickLensChart = m_app->thickLens->findChild<LineChart*>();
+        QVERIFY(thickLensChart);
+        QVERIFY2(thickLensChart->xAxisLabel() == QString("dₒ from V₁ (cm)"),
+                 qPrintable(QStringLiteral("thick-lens chart x label: actual=[%1]").arg(thickLensChart->xAxisLabel())));
+        QVERIFY(!thickLensChart->series().isEmpty() && thickLensChart->series().first().line);
+        auto* thickLensCanvas = m_app->thickLens->findChild<ThickLensCanvas*>();
+        QVERIFY(thickLensCanvas);
+        QVERIFY(thickLensCanvas->accessibleDescription().contains("not to scale"));
+
+        // The clear-aperture slider and numeric input stay in sync in both directions.
+        UnitField* aperture = nullptr;
+        for (UnitField* field : m_app->thickLens->findChildren<UnitField*>()) {
+            if (field->slider() && field->accessibleName().contains("Clear aperture")) {
+                aperture = field;
+                break;
+            }
+        }
+        QVERIFY2(aperture, "the clear-aperture slider is missing");
+        aperture->slider()->setValue(100);                                       // 10.0 cm
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(aperture->value() - 10.0) < 1e-9, 1500);
+        typeInto(aperture, "5");                                                // numeric edit returns slider to 5.0 cm
+        QTRY_COMPARE_WITH_TIMEOUT(aperture->slider()->value(), 50, 1500);
+
+        // Selecting the meniscus preset applies its opposite-signed surface radii; return to biconvex.
+        auto* elementType = m_app->thickLens->findChild<QComboBox*>();
+        QVERIFY(elementType);
+        UnitField* secondRadius = nullptr;
+        for (UnitField* field : m_app->thickLens->findChildren<UnitField*>())
+            if (field->accessibleName().contains("Second radius")) { secondRadius = field; break; }
+        QVERIFY(secondRadius);
+        elementType->setCurrentIndex(4);
+        QVERIFY(QMetaObject::invokeMethod(elementType, "activated", Qt::DirectConnection, Q_ARG(int, 4)));
+        QVERIFY(secondRadius->value() > 0.0);
+        QVERIFY(m_app->thickLens->elementName().startsWith("Meniscus"));
+        elementType->setCurrentIndex(0);
+        QVERIFY(QMetaObject::invokeMethod(elementType, "activated", Qt::DirectConnection, Q_ARG(int, 0)));
+        QVERIFY(secondRadius->value() < 0.0);
+        QVERIFY(m_app->thickLens->elementName() == "Biconvex (converging)");
 
         // a bigger aperture makes the spherical aberration grow (△SA ∝ D²) and the notice says so
         auto fields = m_app->thickLens->findChildren<UnitField*>();                            // R₁, R₂, n, n₀, t, D, dₒ
@@ -2837,10 +7075,41 @@ private slots:
         QVERIFY(expandVisibleResultDetails(m_app->thickLens) > 0);
         QVERIFY(allLabelTexts(m_app->thickLens).join(" ").contains("+10.0628"));              // red focus at 656 nm
         QVERIFY2(allLabelTexts(m_app->thickLens).contains("Thick element / three colours"), "the spectrum title is missing");
+        QVERIFY2(thickLensChart->xAxisLabel() == QString("Wavelength λ (nm)"),
+                 qPrintable(QStringLiteral("spectrum chart x label: actual=[%1]").arg(thickLensChart->xAxisLabel())));
+        QVERIFY2(thickLensChart->series().size() == 1, qPrintable(QStringLiteral("spectrum series count: actual=%1").arg(thickLensChart->series().size())));
+        QVERIFY(thickLensChart->series().first().line && thickLensChart->series().first().points.size() == 61);
         click(modeTab(m_app->thickLens, "Thick lens"));
         click(findControl(m_app->thickLens, "resetParameters"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thickLens) == QString("+10.3448 cm"), 1500);
     }
+
+    void thickLensCanvasZoomsPansAndResets() {
+        goTo(m_app->thickLens);
+        auto* canvas = m_app->thickLens->findChild<ThickLensCanvas*>();
+        QVERIFY(canvas);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisible() && canvas->width() > 220 && canvas->height() > 180, 1500);
+        const QImage original = canvas->grab().toImage();
+        QVERIFY(!original.isNull());
+
+        const QPoint center = canvas->rect().center();
+        QWheelEvent zoomEvent(QPointF(center), QPointF(canvas->mapToGlobal(center)), QPoint(), QPoint(0, 120),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(canvas, &zoomEvent);
+        QVERIFY(zoomEvent.isAccepted());
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != original, 1500);
+        const QImage zoomed = canvas->grab().toImage();
+
+        const QPoint panEnd = center + QPoint(32, 18);
+        QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, center);
+        QTest::mouseMove(canvas, panEnd);
+        QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, panEnd);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() != zoomed, 1500);
+
+        QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, center);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() == original, 1500);
+    }
+
     void filmColoursTabPaintsTheSwatchOfThePhysics() {
         goTo(m_app->thinFilm);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->thinFilm) == QString("1.0000"), 1500);
@@ -2901,22 +7170,42 @@ private slots:
         click(modeTab(m_app->singleSlit, "Intensity"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->singleSlit) == QString("0.2865°"), 1500);
 
-        // polarization: the Brewster tab replaces Malus' law with the Fresnel reflectances
+        // Malus' law and Brewster angle are independent pages backed by the same physics model.
         goTo(m_app->polarization);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("12.5000 W/m²"), 1500);
-        click(modeTab(m_app->polarization, "Brewster"));
-        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("56.3099°"), 1500);
-        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization, 1) == QString("0.1479"), 1500);
-        QVERIFY(allLabelTexts(m_app->polarization).contains("Interface at Brewster / reflected beam s-polarized"));
-        auto fields = m_app->polarization->findChildren<UnitField*>();   // Iᵢₙ, θ, n₁, n₂ then the three σ
-        QCOMPARE(fields.size(), 7);
-        typeInto(fields[3], "1.333");                                                        // water instead of glass
-        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("53.1232°"), 1500);
+        auto* analyzerAngle = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::relativeAngle));
+        auto* middleAngle = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarMiddleAngle));
+        QVERIFY(analyzerAngle && middleAngle);
+        typeInto(analyzerAngle, "60");
+        typeInto(middleAngle, "30");
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("28.1250 W/m²"), 1500);
         click(findControl(m_app->polarization, "resetParameters"));
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->polarization) == QString("12.5000 W/m²"), 1500);
+        const auto malusRegisters = m_app->polarization->findChildren<RegisterView*>();
+        QCOMPARE(malusRegisters.size(), 2);
+        QVERIFY(malusRegisters[0]->isVisibleTo(&win()));
+        QVERIFY(malusRegisters[1]->isHidden());
+        const Snapshot* malusSnapshot = m_app->context().log.snapshot("Malus' law");
+        QVERIFY(malusSnapshot);
+        for (const auto& [name, value] : malusSnapshot->parameters) {
+            Q_UNUSED(value);
+            QVERIFY(name != "n₁" && name != "n₂");
+        }
+
+        goTo(m_app->brewster);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->brewster) == QString("56.3099°"), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->brewster, 1) == QString("0.1479"), 1500);
+        QVERIFY(allLabelTexts(m_app->brewster).contains("Fresnel interface / Brewster reference"));
+        auto* index2 = m_app->brewster->findChild<UnitField*>(QString::fromLatin1(FieldIds::refractiveIndex2));
+        QVERIFY(index2);
+        typeInto(index2, "1.333");                                                        // water instead of glass
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->brewster) == QString("53.1232°"), 1500);
+        click(findControl(m_app->brewster, "resetParameters"));
+        QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->brewster) == QString("56.3099°"), 1500);
     }
     void newScreensHaveTheSaveExportHeader() {
-        for (QWidget* page : QList<QWidget*>{m_app->newton, m_app->michelson, m_app->thinFilm, m_app->grating, m_app->singleSlit, m_app->polarization}) {
+        for (QWidget* page : QList<QWidget*>{m_app->newton, m_app->michelson, m_app->thinFilm, m_app->grating,
+                                                  m_app->singleSlit, m_app->polarization, m_app->brewster}) {
             goTo(page);
             QVERIFY2(findButton(page, "Save"), "missing Save");
             QVERIFY2(!findButton(page, "Save session"), "old header still shown");
@@ -2928,7 +7217,7 @@ private slots:
     }
     void mainPagesShareSaveExportHeaderWithoutUnitsTag() {
         const QList<QWidget*> pages = {m_app->dashboard, m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
-                                       m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
+                                       m_app->polarization, m_app->brewster, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
                                        m_app->newton, m_app->thickLens, m_app->notes, m_app->equationLab, m_app->studyHub,
                                        m_app->solver, m_app->calculator, m_app->exportPage};
         for (QWidget* page : pages) {
@@ -2982,9 +7271,20 @@ private slots:
             return QRect(widget->mapTo(&win(), QPoint(0, 0)), widget->size());
         };
         QApplication::processEvents();
+        QCOMPARE(sidebar->property("separatorEdge").toString(), QStringLiteral("right"));
         const QRect ltrSidebar = boundsInWindow(sidebar);
         const QRect ltrContent = boundsInWindow(content);
         QVERIFY2(ltrSidebar.right() < ltrContent.left(), "English layout should place the sidebar to the left of the page");
+        auto* dashboardActivity = m_app->dashboard->findChild<QWidget*>(QStringLiteral("dashboardActivityColumn"));
+        auto* dashboardTools = m_app->dashboard->findChild<QWidget*>(QStringLiteral("dashboardTools"));
+        QVERIFY(dashboardActivity && dashboardTools);
+        const bool activityWasHidden = dashboardActivity->isHidden();
+        goTo(m_app->dashboard);
+        dashboardActivity->show();  // expose both layout items even in the empty-history state
+        QApplication::processEvents();
+        QVERIFY2(boundsInWindow(dashboardActivity).left() < boundsInWindow(dashboardTools).left(),
+                 "English dashboard should place activity before tools from left to right");
+        if (activityWasHidden) dashboardActivity->hide();
 
         auto panelWithTitle = [](QWidget* root, const QString& title) -> Panel* {
             for (Panel* panel : root->findChildren<Panel*>()) {
@@ -2995,14 +7295,14 @@ private slots:
         };
         goTo(m_app->refraction);
         auto* controls = panelWithTitle(m_app->refraction, QStringLiteral("Experiment controls"));
-        auto* results = panelWithTitle(m_app->refraction, QStringLiteral("Results / Snell's law"));
+        auto* results = panelWithTitle(m_app->refraction, QStringLiteral("Results"));
         QVERIFY(controls && results);
         QVERIFY2(boundsInWindow(controls).right() < boundsInWindow(results).left(),
                  "English experiment columns should place controls before results");
 
         toggleLanguage();
         QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(), Qt::RightToLeft, 1500);
-        QApplication::processEvents();
+        QTRY_COMPARE_WITH_TIMEOUT(sidebar->property("separatorEdge").toString(), QStringLiteral("left"), 1500);
         QCOMPARE(win().layoutDirection(), Qt::RightToLeft);
         const QRect rtlSidebar = boundsInWindow(sidebar);
         const QRect rtlContent = boundsInWindow(content);
@@ -3012,6 +7312,15 @@ private slots:
         auto* dashboardTitle = m_app->dashboard->findChild<QLabel*>("pageTitle");
         QVERIFY(dashboardTitle);
         QCOMPARE(dashboardTitle->text(), QString("لوحة التحكم"));
+        goTo(m_app->dashboard);
+        dashboardActivity->show();
+        QApplication::processEvents();
+        QVERIFY2(boundsInWindow(dashboardTools).right() < boundsInWindow(dashboardActivity).left(),
+                 "Arabic dashboard should mirror activity and tools into right-to-left reading order");
+        if (activityWasHidden) dashboardActivity->hide();
+        chooseLanguage(UiLanguage::English);
+        QTRY_COMPARE_WITH_TIMEOUT(QGuiApplication::layoutDirection(), Qt::LeftToRight, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(sidebar->property("separatorEdge").toString(), QStringLiteral("right"), 1500);
     }
 
     /// Section 6 asks for the layout to be checked at the common window sizes in both directions.
@@ -3190,15 +7499,14 @@ private slots:
         QCOMPARE(workspace()->markdown(), notes);                                  // the notes page reloaded the appended text
     }
 
-    void allElevenExperimentsShareLayoutAndSendToNotes() {
+    void allTwelveExperimentsShareLayoutAndSendToNotes() {
         const std::vector<std::pair<QWidget*, QString>> experiments{
             {m_app->refraction, "Refraction & TIR"}, {m_app->lenses, "Lenses & Mirrors"},
             {m_app->prisms, "Prisms"}, {m_app->wave, "Wave Interference"},
-            {m_app->polarization, "Polarization (Malus & Brewster)"},
+            {m_app->polarization, "Malus' law"}, {m_app->brewster, "Brewster angle"},
             {m_app->singleSlit, "Single-Slit Diffraction"}, {m_app->grating, "Diffraction Grating"},
             {m_app->thinFilm, "Thin-Film Interference"}, {m_app->michelson, "Michelson Interferometry"},
-            {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"},
-            {m_app->sphericalRefraction, "Spherical Surface Refraction"}
+            {m_app->newton, "Newton's Rings"}, {m_app->thickLens, "Thick Lens & Aberration"}
         };
         AppContext& context = m_app->context();
         const QString previousNotes = QString::fromStdString(context.log.notes());
@@ -3215,8 +7523,12 @@ private slots:
             QVERIFY2(!canvases.isEmpty(), qPrintable(QStringLiteral("%1 has no optical visualization canvas").arg(name)));
             for (GridCanvas* canvas : canvases)
                 QVERIFY2(canvas->backgroundGrid(), qPrintable(QStringLiteral("%1 diagram is missing its background grid").arg(name)));
+            // A chart is optional per page: Lenses & Mirrors deliberately has none since the
+            // responsive redesign gave mirror mode the whole center workspace (pinned by
+            // prismAndImagingDiagramsUseSmoothGridAndResponsiveSizing). Any chart a page does
+            // carry must keep its background grid.
             auto* chart = page->findChild<LineChart*>();
-            QVERIFY2(chart && chart->backgroundGrid(), qPrintable(QStringLiteral("%1 chart is missing its background grid").arg(name)));
+            QVERIFY2(!chart || chart->backgroundGrid(), qPrintable(QStringLiteral("%1 chart is missing its background grid").arg(name)));
 
             auto* calculate = findControl(page, "calculate");
             auto* send = page->findChild<QPushButton*>("sendToNotes");
@@ -3251,7 +7563,7 @@ private slots:
         auto* restore = findControl(m_app->newton, "restoreInput");
         QVERIFY2(restore, "no Restore button");
         QVERIFY(m_app->newton->isPaused());
-        QVERIFY(!win().findChild<QLabel*>("engineReady"));
+        QVERIFY(!win().findChild<QLabel*>("engineStatusIndicator"));
         auto* pausedStatus = win().statusBar()->findChild<QLabel*>(QStringLiteral("statusText"));
         QVERIFY(pausedStatus);
         QCOMPARE(pausedStatus->text(), QStringLiteral("Paused"));
@@ -3259,7 +7571,7 @@ private slots:
         click(restore);
         QTRY_VERIFY_WITH_TIMEOUT(calculate->isEnabled(), 1500);
         QCOMPARE(fields[2]->text(), QString("4"));
-        QVERIFY(!win().findChild<QLabel*>("engineReady"));
+        QVERIFY(!win().findChild<QLabel*>("engineStatusIndicator"));
 
         goTo(m_app->grating);
         click(findControl(m_app->grating, "resetParameters"));
@@ -3288,19 +7600,182 @@ private slots:
 
     // ------------------------------------------------------------------ scientific keyboard + Equation Lab
     QPushButton* sciKey(ScientificKeyboard* k, const QString& legend) {
-        for (auto* b : k->findChildren<QPushButton*>())
-            if (b->property("legend").toString() == legend && b->isVisibleTo(k->window())) return b;
+        for (auto* b : k->findChildren<QPushButton*>()) {
+            if (b->property("legend").toString() != legend || !b->isVisibleTo(k->window())) continue;
+            for (QWidget* ancestor = b->parentWidget(); ancestor && ancestor != k; ancestor = ancestor->parentWidget()) {
+                if (auto* scroll = qobject_cast<QScrollArea*>(ancestor)) {
+                    scroll->ensureWidgetVisible(b, 0, ThemeManager::scaled(4));
+                    QApplication::processEvents();
+                    break;
+                }
+            }
+            return b;
+        }
         return nullptr;
     }
+    void equationLabEmptyStateAndDiagnosticsAreReadable() {
+        goTo(m_app->equationLab);
+        auto* source = m_app->equationLab->source();
+        auto* position = m_app->equationLab->findChild<QLabel*>(QStringLiteral("equationSourcePosition"));
+        QLabel* diagnostic = nullptr;
+        for (QLabel* label : m_app->equationLab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
+            if (label->property("hasDiagnosticError").isValid()) diagnostic = label;
+        QVERIFY(source && position && diagnostic);
+        QVERIFY(source->isVisibleTo(m_app->equationLab));
+        QVERIFY(source->toPlainText().isEmpty());
+        QCOMPARE(source->placeholderText(), LanguageManager::instance().text(QStringLiteral(
+            "Type a LaTeX equation here. Example: r_m = \\sqrt{\\frac{m\\lambda R}{n}}")));
+        QCOMPARE(position->text(), QStringLiteral("Line 1 · Column 1"));
+
+        source->setPlainText(QStringLiteral("\n  \\frac{1}"));
+        QTextCursor end = source->textCursor();
+        end.movePosition(QTextCursor::End);
+        source->setTextCursor(end);
+        QTRY_COMPARE_WITH_TIMEOUT(diagnostic->property("diagnosticLine").toInt(), 2, 2000);
+        QCOMPARE(diagnostic->property("diagnosticColumn").toInt(), 11);
+        QVERIFY(diagnostic->text().contains(QStringLiteral("line 2, column 11"), Qt::CaseInsensitive));
+        QCOMPARE(position->text(), QStringLiteral("Line 2 · Column 11"));
+        const auto decorations = source->extraSelections();
+        QVERIFY(!decorations.isEmpty());
+        QCOMPARE(decorations.back().format.underlineStyle(), QTextCharFormat::WaveUnderline);
+
+        chooseLanguage(UiLanguage::Arabic);
+        QVERIFY(LanguageManager::instance().isArabic());
+        QVERIFY(source->placeholderText().contains(QStringLiteral("اكتب معادلة")));
+        QVERIFY(position->text().contains(QStringLiteral("السطر 2 · العمود 11")));
+        QVERIFY(diagnostic->text().contains(QStringLiteral("غير صالحة")));
+        chooseLanguage(UiLanguage::English);
+        QCOMPARE(position->text(), QStringLiteral("Line 2 · Column 11"));
+
+        source->setPlainText(QStringLiteral("1 + 1\n2 + 3"));
+        QTextCursor activeLine = source->textCursor();
+        activeLine.movePosition(QTextCursor::End);
+        source->setTextCursor(activeLine);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->equationLab->resultText(), QStringLiteral("5.0000"), 2000);
+        QCOMPARE(position->text(), QStringLiteral("Line 2 · Column 6"));
+    }
+
+    void equationLabKeyboardPreservesSelectionAcrossCategoriesAndVisibility() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* source = lab->source();
+        auto* keyboard = lab->keyboard();
+        auto* toggle = lab->findChild<QToolButton*>(QStringLiteral("fmtAccent"));
+        QVERIFY(source && keyboard && toggle);
+        QCOMPARE(keyboard->currentCategory(), 0);
+        QVERIFY(!keyboard->isVisible());
+        QVERIFY(!toggle->isChecked());
+        QCOMPARE(toggle->text(), LanguageManager::instance().text(QStringLiteral("Keyboard · closed")));
+
+        source->setPlainText(QStringLiteral("abcd"));
+        QTextCursor endCaret(source->document());
+        endCaret.setPosition(3);
+        source->setTextCursor(endCaret);
+        QTextCursor selection = source->textCursor();
+        selection.setPosition(1);
+        selection.setPosition(3, QTextCursor::KeepAnchor); // keep the caret at 3, but select "bc"
+        source->setTextCursor(selection);
+        QCOMPARE(source->textCursor().selectedText(), QStringLiteral("bc"));
+        auto* keyboardCaption = keyboard->findChild<QLabel*>(QStringLiteral("lcdCaption"));
+        QVERIFY(keyboardCaption);
+        QCOMPARE(keyboardCaption->text().trimmed(), QStringLiteral("Line 1 · Column 4"));
+
+        click(toggle);
+        QVERIFY(keyboard->isVisible());
+        QVERIFY(toggle->isChecked());
+        QCOMPARE(toggle->text(), LanguageManager::instance().text(QStringLiteral("Keyboard · open")));
+        click(findButton(keyboard, QStringLiteral("Math operators")));
+        QCOMPARE(keyboard->currentCategory(), 1);
+        QCOMPARE(source->textCursor().selectedText(), QStringLiteral("bc"));
+        click(sciKey(keyboard, QStringLiteral("/")));
+        QCOMPARE(keyboard->pending(), QStringLiteral("\\frac{}{}"));
+        click(findButton(keyboard, QStringLiteral("Functions")));
+        QCOMPARE(keyboard->currentCategory(), 2);
+        QCOMPARE(source->textCursor().selectedText(), QStringLiteral("bc"));
+
+        click(toggle); // closing the dock must not discard the selection, category, or pending key
+        QVERIFY(!keyboard->isVisible());
+        QVERIFY(!toggle->isChecked());
+        QCOMPARE(toggle->text(), LanguageManager::instance().text(QStringLiteral("Keyboard · closed")));
+        QCOMPARE(keyboard->currentCategory(), 2);
+        QCOMPARE(keyboard->pending(), QStringLiteral("\\frac{}{}"));
+        QCOMPARE(source->textCursor().selectedText(), QStringLiteral("bc"));
+
+        click(toggle);
+        QVERIFY(keyboard->isVisible());
+        QCOMPARE(keyboard->currentCategory(), 2);
+        QCOMPARE(keyboard->pending(), QStringLiteral("\\frac{}{}"));
+        QCOMPARE(source->textCursor().selectedText(), QStringLiteral("bc"));
+        click(findButton(keyboard, QStringLiteral("INSERT / ENTER  ↵")));
+        QCOMPARE(source->toPlainText(), QStringLiteral("a\\frac{}{}d"));
+        QCOMPARE(source->textCursor().position(), source->toPlainText().indexOf(QStringLiteral("{}")) + 1);
+        QVERIFY(source->hasFocus());
+        QVERIFY(keyboard->pending().isEmpty());
+        QCOMPARE(keyboard->currentCategory(), 2);
+    }
+
+    void equationLabTemplatesAppendOnTheirOwnLine() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* source = lab->source();
+        auto* templates = lab->findChild<QToolButton*>(QStringLiteral("fmt"));
+        QVERIFY(source && templates && templates->menu());
+        source->setPlainText(QStringLiteral("existing = 1"));
+        source->moveCursor(QTextCursor::Start);
+        QAction* newtonRings = nullptr;
+        for (QAction* action : templates->menu()->actions())
+            if (action->text() == QStringLiteral("Newton's rings")) newtonRings = action;
+        QVERIFY(newtonRings);
+        newtonRings->trigger();
+        QCOMPARE(source->toPlainText(), QStringLiteral("existing = 1\nr_m = \\sqrt{\\frac{m\\lambda R}{n}}"));
+        QCOMPARE(source->textCursor().position(), source->toPlainText().size());
+        QVERIFY(source->hasFocus());
+    }
+
     void equationLabEvaluatesTheDesignExample() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
         lab->source()->setPlainText("r_m = \\sqrt{\\frac{m\\lambda R}{n}}");
         QTRY_COMPARE_WITH_TIMEOUT(lab->resultText(), QString("r_m = 1.5492 mm"), 2000);
         QCOMPARE(lab->variablesTable()->rowCount(), 5);                              // r_m, m, lambda, R, n
-        auto* m = lab->variablesTable()->item(1, 1);
+        auto* variables = lab->variablesTable();
+        auto* outputValue = variables->item(0, 1);
+        auto* knownValue = variables->item(1, 1);
+        auto* renderedSymbol = qobject_cast<LatexWidget*>(variables->cellWidget(0, 0));
+        QVERIFY(outputValue && knownValue && renderedSymbol);
+        QCOMPARE(variables->item(0, 0)->data(Qt::UserRole).toString(), QStringLiteral("r_m"));
+        QCOMPARE(renderedSymbol->latex(), QStringLiteral("r_{m}"));
+        QVERIFY(!(outputValue->flags() & Qt::ItemIsEditable));
+        QCOMPARE(outputValue->text(), QStringLiteral("1.5492"));
+        QVERIFY(variables->item(0, 2)->flags() & Qt::ItemIsEditable); // even outputs accept a display unit
+        QVERIFY(knownValue->flags() & Qt::ItemIsEditable);
+        QVERIFY(variables->item(1, 2)->flags() & Qt::ItemIsEditable);
+        auto* resultUnits = lab->findChild<QLabel*>(QStringLiteral("equationResultUnits"));
+        QVERIFY(resultUnits);
+        QCOMPARE(resultUnits->text(), QStringLiteral("Result unit: mm"));
+        QStringList equationSections;
+        for (QLabel* label : lab->findChildren<QLabel*>())
+            if (label->property("equationSectionLabel").toBool()) equationSections << label->text();
+        QVERIFY(equationSections.contains(QStringLiteral("Rendered equation")));
+        QVERIFY(equationSections.contains(QStringLiteral("Substituted values")));
+        QVERIFY(equationSections.contains(QStringLiteral("Computed result")));
+        auto* substitutionLabel = lab->findChild<QLabel*>(QStringLiteral("equationSubstitutionLabel"));
+        QVERIFY(substitutionLabel && substitutionLabel->isVisibleTo(lab));
         QCOMPARE(lab->variablesTable()->item(1, 0)->text(), QString("m"));
-        m->setText("9");                                                              // edit a known value
+        knownValue->setText(QStringLiteral("not-a-number"));
+        QTRY_VERIFY_WITH_TIMEOUT(!lab->parsed(), 2000);
+        QVERIFY(lab->resultText().isEmpty());
+        QVERIFY(resultUnits->text().isEmpty());
+        QCOMPARE(variables->item(1, 3)->text(), QStringLiteral("Invalid value"));
+        auto* m = variables->item(1, 1); // the table is rebuilt after validation, so reacquire its cell
+        QVERIFY(m);
+        variables->editItem(m); // exercise the real table delegate, not only itemChanged plumbing
+        QTRY_VERIFY_WITH_TIMEOUT(variables->findChild<QLineEdit*>() != nullptr, 1000);
+        auto* valueEditor = variables->findChild<QLineEdit*>();
+        QVERIFY(valueEditor);
+        valueEditor->selectAll();
+        QTest::keyClicks(valueEditor, "9");
+        QTest::keyClick(valueEditor, Qt::Key_Return);
         QTRY_COMPARE_WITH_TIMEOUT(lab->resultText(), QString("r_m = 2.3238 mm"), 2000);
         lab->source()->setPlainText("\\frac{1}{s} + \\frac{1}{s'} = \\frac{1}{f}");
         QTRY_VERIFY_WITH_TIMEOUT(lab->parsed(), 2000);
@@ -3325,6 +7800,12 @@ private slots:
         };
         const auto setUnit = [&](const QString& symbol, const QString& unit) {
             return setColumn(symbol, 2, unit);
+        };
+        const auto statusFor = [&](const QString& symbol) {
+            for (int row = 0; row < units->rowCount(); ++row)
+                if (units->item(row, 0) && units->item(row, 0)->text() == symbol && units->item(row, 3))
+                    return units->item(row, 3)->text();
+            return QString();
         };
 
         // The left-hand side is empty, so `d_i` is the output and the other two are known values: an
@@ -3351,6 +7832,7 @@ private slots:
         QVERIFY(setUnit("s", "furlong"));                              // a length it does not
         lab->evaluate();
         QVERIFY(!lab->parsed());                                       // refused, not converted as 1
+        QCOMPARE(statusFor(QStringLiteral("s")), QStringLiteral("Invalid unit"));
         QVERIFY(lab->resultText().isEmpty());                          // and no number reaches the screen
 
         QVERIFY(setUnit("s", "1/1/cm"));                              // nested reciprocals are not supported
@@ -3383,6 +7865,100 @@ private slots:
         lab->evaluate();
         QVERIFY(!lab->parsed());
         QVERIFY(lab->resultText().isEmpty());
+    }
+    void equationLabConvertsCustomDensityAndMolarityUnits() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* units = lab->variablesTable();
+        const auto setColumn = [&](const QString& symbol, int column, const QString& text) {
+            for (int row = 0; row < units->rowCount(); ++row)
+                if (units->item(row, 0) && units->item(row, 0)->text() == symbol) {
+                    units->item(row, column)->setText(text);
+                    return true;
+                }
+            return false;
+        };
+        const auto setValue = [&](const QString& symbol, const QString& value) {
+            return setColumn(symbol, 1, value);
+        };
+        const auto setUnit = [&](const QString& symbol, const QString& unit) {
+            return setColumn(symbol, 2, unit);
+        };
+
+        lab->source()->setPlainText("d = \\frac{1}{N}");
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 2 && units->item(0, 0)->text() == "d" &&
+                                 units->item(1, 0)->text() == "N", 2000);
+        QVERIFY(setValue("N", "5000"));
+        QVERIFY(setUnit("N", "lines/cm"));
+        QVERIFY(setUnit("d", "mm"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QString("d = 0.0020 mm"));                // 5000 lines/cm = 500000 m⁻¹
+
+        lab->source()->setPlainText("c = q");
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 2 && units->item(0, 0)->text() == "c" &&
+                                 units->item(1, 0)->text() == "q", 2000);
+        QVERIFY(setValue("q", "1"));
+        QVERIFY(setUnit("q", "mol/L"));
+        QVERIFY(setUnit("c", "mol/m³"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(lab->resultText(), QString("c = 1000.0000 mol/m³"));        // 1 mol/L = 1000 mol/m³
+    }
+    /// Equation Lab converts scale factors to SI but does not track physical dimensions. This pins
+    /// the documented contract: recognized, incompatible units are still evaluated numerically, so
+    /// the user remains responsible for ensuring every equation is dimensionally consistent.
+    void equationLabDoesNotValidatePhysicalDimensions() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* units = lab->variablesTable();
+        const auto setColumn = [&](const QString& symbol, int column, const QString& text) {
+            for (int row = 0; row < units->rowCount(); ++row)
+                if (units->item(row, 0) && units->item(row, 0)->text() == symbol) {
+                    units->item(row, column)->setText(text);
+                    return true;
+                }
+            return false;
+        };
+
+        lab->source()->setPlainText("x + y");
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 2 && units->item(0, 0)->text() == "x" &&
+                                 units->item(1, 0)->text() == "y", 2000);
+        QVERIFY(setColumn("x", 1, "2"));
+        QVERIFY(setColumn("x", 2, "cm"));
+        QVERIFY(setColumn("y", 1, "3"));
+        QVERIFY(setColumn("y", 2, "s"));
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QVERIFY2(std::fabs(lab->resultText().trimmed().toDouble() - 3.02) < 1e-6,
+                 qPrintable(lab->resultText()));                           // 0.02 m + 3 s is not physically valid
+    }
+    void equationLabPlotUsesSelectedAngleUnit() {
+        goTo(m_app->equationLab);
+        auto* lab = m_app->equationLab;
+        auto* units = lab->variablesTable();
+        lab->source()->setPlainText("\\sin(\\theta)");   // LaTeX source: bare "sin(theta)" reads as s*i*n*(t*h*e*t*a)
+        QTRY_VERIFY_WITH_TIMEOUT(units->rowCount() == 1 && units->item(0, 0)->text() == "theta", 2000);
+        auto* chart = lab->findChild<LineChart*>();
+        QVERIFY(chart);
+
+        units->item(0, 2)->setText("deg");
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(chart->xAxisMinimum(), 0.0);
+        QCOMPARE(chart->xAxisMaximum(), 360.0);
+        QCOMPARE(chart->xAxisLabel(), QString("theta (°)"));
+        QVERIFY(chart->series().size() == 1 && chart->series().first().points.size() == 401);
+        QVERIFY(std::fabs(chart->series().first().points.at(100).y() - 1.0) < 1e-12); // x = 90° → π/2 rad
+
+        units->item(0, 2)->setText("rad");
+        lab->evaluate();
+        QVERIFY(lab->parsed());
+        QCOMPARE(chart->xAxisMinimum(), 0.0);
+        QVERIFY(std::fabs(chart->xAxisMaximum() - 2.0 * std::numbers::pi) < 1e-12);
+        QCOMPARE(chart->xAxisLabel(), QString("theta (rad)"));
+        QVERIFY(chart->series().size() == 1 && chart->series().first().points.size() == 401);
+        QVERIFY(std::fabs(chart->series().first().points.at(100).y() - 1.0) < 1e-12); // x = π/2 rad
     }
     void equationLabSavesTypedEquationsAfterAPause() {
         goTo(m_app->equationLab);
@@ -3502,95 +8078,195 @@ private slots:
     void scientificKeyboardWorksLikeTheDesign() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
+        // The keyboard test clears the source below; seed the design equation explicitly and
+        // verify its variables before exercising the editing keys.
+        lab->source()->setPlainText("r_m = \\sqrt{\\frac{m\\lambda R}{n}}");
+        QTRY_COMPARE_WITH_TIMEOUT(lab->variablesTable()->rowCount(), 5, 2000);
         auto* kb = lab->keyboard();
         QToolButton* toggle = nullptr;
         for (auto* b : lab->findChildren<QToolButton*>("fmtAccent")) toggle = b;
         QVERIFY(toggle);
         click(toggle);
         QVERIFY(kb->isVisible());
+        auto* shiftButton = findButton(kb, "SHIFT");
+        auto* closeButton = kb->findChild<QToolButton*>(QStringLiteral("keyClose"));
+        QVERIFY(shiftButton && closeButton);
+        QVERIFY(shiftButton->isCheckable());
+        QVERIFY(!shiftButton->isChecked());
+        QAccessibleInterface* closeAccessible = QAccessible::queryAccessibleInterface(closeButton);
+        QVERIFY(closeAccessible);
+        QVERIFY2(closeAccessible->text(QAccessible::Name) == LanguageManager::instance().text(QStringLiteral("Close (Esc)")),
+                 qPrintable(QStringLiteral("close accessible name: actual=[%1]").arg(closeAccessible->text(QAccessible::Name))));
         lab->source()->setPlainText("");
         QApplication::processEvents();
         click(sciKey(kb, "λ"));                                                       // Greek page is first
-        QCOMPARE(kb->pending(), QString("\\lambda"));
-        QCOMPARE(lab->source()->toPlainText(), QString());                            // nothing is inserted until INSERT
+        QVERIFY2(kb->pending() == QString("\\lambda"), qPrintable(QStringLiteral("pending after lambda key: actual=[%1]").arg(kb->pending())));
+        QVERIFY2(lab->source()->toPlainText().isEmpty(), qPrintable(QStringLiteral("source before INSERT: actual=[%1]").arg(lab->source()->toPlainText())));                            // nothing is inserted until INSERT
         click(findButton(kb, "INSERT / ENTER  ↵"));
-        QCOMPARE(lab->source()->toPlainText(), QString("\\lambda"));
+        QVERIFY2(lab->source()->toPlainText() == QString("\\lambda"), qPrintable(QStringLiteral("source after INSERT: actual=[%1]").arg(lab->source()->toPlainText())));
         QVERIFY(kb->pending().isEmpty());
         QVERIFY2(lab->source()->hasFocus(), "focus must stay in the source editor");
 
         click(findButton(kb, "Math operators"));                                      // braces place the caret inside
+        auto* numeralKey = sciKey(kb, "1");
+        auto* fractionKey = sciKey(kb, "/");
+        QVERIFY(numeralKey && fractionKey);
+        QVERIFY2(fractionKey->width() > numeralKey->width() * 2,
+                 "a sparse operator row should use its width for larger, easier-to-hit keys");
+        QVERIFY(fractionKey->minimumHeight() >= ThemeManager::scaled(30));
         click(sciKey(kb, "√"));
         click(findButton(kb, "INSERT / ENTER  ↵"));
-        QCOMPARE(lab->source()->toPlainText(), QString("\\lambda\\sqrt{}"));
-        QCOMPARE(lab->source()->textCursor().position(), lab->source()->toPlainText().size() - 1);
+        QVERIFY2(lab->source()->toPlainText() == QString("\\lambda\\sqrt{}"), qPrintable(QStringLiteral("source after sqrt INSERT: actual=[%1]").arg(lab->source()->toPlainText())));
+        QVERIFY2(lab->source()->textCursor().position() == lab->source()->toPlainText().size() - 1,
+                 qPrintable(QStringLiteral("caret after sqrt INSERT: pos=%1 size=%2").arg(lab->source()->textCursor().position()).arg(lab->source()->toPlainText().size())));
         QTest::keyClick(lab->source(), 'x');
-        QCOMPARE(lab->source()->toPlainText(), QString("\\lambda\\sqrt{x}"));
+        QVERIFY2(lab->source()->toPlainText() == QString("\\lambda\\sqrt{x}"), qPrintable(QStringLiteral("source after typing x: actual=[%1]").arg(lab->source()->toPlainText())));
         click(sciKey(kb, "/"));                                                       // fraction: caret in the numerator
-        QCOMPARE(kb->pending(), QString("\\frac{}{}"));
+        QVERIFY2(kb->pending() == QString("\\frac{}{}"), qPrintable(QStringLiteral("pending after fraction key: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "AC"));
         QVERIFY2(kb->pending().isEmpty() && lab->source()->toPlainText() == "\\lambda\\sqrt{x}", "AC clears the buffer, not the equation");
 
         click(sciKey(kb, "2"));
         click(sciKey(kb, "xʸ"));
-        QCOMPARE(kb->pending(), QString("2^{}"));
+        QVERIFY2(kb->pending() == QString("2^{}"), qPrintable(QStringLiteral("pending after 2 and superscript key: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "⌫"));                                                   // removes the last pending token
-        QCOMPARE(kb->pending(), QString("2"));
+        QVERIFY2(kb->pending() == QString("2"), qPrintable(QStringLiteral("pending after first backspace: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "⌫"));
         QVERIFY(kb->pending().isEmpty());
         const int before = lab->source()->toPlainText().size();
         click(findButton(kb, "⌫"));                                                   // empty buffer: deletes in the source
-        QCOMPARE(lab->source()->toPlainText().size(), before - 1);
+        QVERIFY2(lab->source()->toPlainText().size() == before - 1,
+                 qPrintable(QStringLiteral("source size after backspace with empty pending: actual=%1 before=%2").arg(lab->source()->toPlainText().size()).arg(before)));
 
         const int pos = lab->source()->textCursor().position();
         click(findButton(kb, "←"));
-        QCOMPARE(lab->source()->textCursor().position(), pos - 1);
+        QVERIFY2(lab->source()->textCursor().position() == pos - 1,
+                 qPrintable(QStringLiteral("caret after left arrow: actual=%1 expected=%2").arg(lab->source()->textCursor().position()).arg(pos - 1)));
         click(findButton(kb, "→"));
-        QCOMPARE(lab->source()->textCursor().position(), pos);
+        QVERIFY2(lab->source()->textCursor().position() == pos,
+                 qPrintable(QStringLiteral("caret after right arrow: actual=%1 expected=%2").arg(lab->source()->textCursor().position()).arg(pos)));
 
         click(findButton(kb, "Greek symbols"));                                       // SHIFT latches capital Greek
-        click(findButton(kb, "SHIFT"));
+        click(shiftButton);
         QVERIFY(kb->shiftLatched());
-        QVERIFY2(sciKey(kb, "δ") && sciKey(kb, "δ")->text() == "Δ", "SHIFT shows capital legends");
-        click(sciKey(kb, "δ"));
-        QCOMPARE(kb->pending(), QString::fromUtf8("Δ"));
-        click(findButton(kb, "SHIFT"));
+        QVERIFY(shiftButton->isChecked());
+        QPushButton* deltaKey = sciKey(kb, "δ");
+        QVERIFY2(deltaKey && deltaKey->text() == "Δ", "SHIFT shows capital legends");
+        QVERIFY2(deltaKey->accessibleName() == QString::fromUtf8("Δ"), qPrintable(QStringLiteral("shifted delta accessible name: actual=[%1]").arg(deltaKey->accessibleName())));
+        click(deltaKey);
+        QVERIFY2(kb->pending() == QString::fromUtf8("Δ"), qPrintable(QStringLiteral("pending after shifted delta: actual=[%1]").arg(kb->pending())));
+        click(shiftButton);
+        QVERIFY(!shiftButton->isChecked());
+        QVERIFY2(sciKey(kb, "δ")->accessibleName() == QString::fromUtf8("δ"), qPrintable(QStringLiteral("unshifted delta accessible name: actual=[%1]").arg(sciKey(kb, "δ")->accessibleName())));
         click(findButton(kb, "AC"));
 
         click(findButton(kb, "Functions"));
+        QPushButton* sineKey = sciKey(kb, "sin");
+        QPushButton* hyperbolicSineKey = sciKey(kb, "sinh");
+        QVERIFY(sineKey && hyperbolicSineKey);
+        QVERIFY2(hyperbolicSineKey->width() > sineKey->width() * 2,
+                 "the short final function row should not leave most of the keypad empty");
         click(sciKey(kb, "sin"));
-        QCOMPARE(kb->pending(), QString("\\sin()"));
+        QVERIFY2(kb->pending() == QString("\\sin()"), qPrintable(QStringLiteral("pending after sin key: actual=[%1]").arg(kb->pending())));
         click(findButton(kb, "AC"));
         click(findButton(kb, "Variables"));
-        QVERIFY2(sciKey(kb, "θ₁") && sciKey(kb, "λ₀") && sciKey(kb, "ΔOPD"),
+        auto* variableScroll = kb->findChild<QScrollArea*>(QStringLiteral("scientificKeyboardKeysScroll_variables"));
+        QVERIFY(variableScroll);
+        QVERIFY2(variableScroll->accessibleName() == QStringLiteral("Variables"), qPrintable(QStringLiteral("variables scroll accessible name: actual=[%1]").arg(variableScroll->accessibleName())));
+        QPushButton* thetaOneKey = sciKey(kb, "θ₁");
+        QVERIFY2(thetaOneKey && sciKey(kb, "λ₀") && sciKey(kb, "ΔOPD"),
                  "the curated PHY104 variable keys are missing common optics symbols");
+        QVERIFY2(thetaOneKey->accessibleName() == QString::fromUtf8("θ₁"), qPrintable(QStringLiteral("theta1 accessible name: actual=[%1]").arg(thetaOneKey->accessibleName())));
+        QVERIFY2(thetaOneKey->toolTip() == QString::fromUtf8("θ₁"), qPrintable(QStringLiteral("theta1 tooltip: actual=[%1]").arg(thetaOneKey->toolTip())));
+        QAccessibleInterface* variableKeyAccessible = QAccessible::queryAccessibleInterface(thetaOneKey);
+        QVERIFY(variableKeyAccessible);
+        QVERIFY2(variableKeyAccessible->text(QAccessible::Name) == QString::fromUtf8("θ₁"), qPrintable(QStringLiteral("theta1 accessible interface name: actual=[%1]").arg(variableKeyAccessible->text(QAccessible::Name))));
         bool hasIrrelevantLegacyKey = false;
         for (auto* key : kb->findChildren<QPushButton*>("rkey"))
             hasIrrelevantLegacyKey |= key->property("legend").toString() == "ε₀" ||
                                       key->property("legend").toString() == "E_max";
         QVERIFY2(!hasIrrelevantLegacyKey, "the variable keypad still includes unrelated legacy keys");
-        QCOMPARE(lab->variablesTable()->rowCount(), 5);                              // variables remain dynamically extracted in Equation Lab
+        // The keypad source above ("\lambda\sqrt{}") has no variables to extract, and whether
+        // the debounced evaluate() has cleared the table by now is timing, not behaviour. Assert
+        // extraction using a real equation instead.
+        lab->source()->setPlainText("r_m = \\sqrt{\\frac{m\\lambda R}{n}}");
+        QTRY_COMPARE_WITH_TIMEOUT(lab->variablesTable()->rowCount(), 5, 2000);    // variables remain dynamically extracted in Equation Lab
 
         kb->setFocus();
         QTest::keyClick(kb, Qt::Key_Escape);                                           // Esc closes without inserting
         QVERIFY(!kb->isVisible() && !toggle->isChecked());
+        QVERIFY2(lab->source()->hasFocus(), "Esc returns focus to the active equation editor");
+        chooseLanguage(UiLanguage::Arabic);
+        for (int attempt = 0; attempt < 150 && closeAccessible->text(QAccessible::Name) != QString::fromUtf8("إغلاق (Esc)"); ++attempt) {
+            QApplication::processEvents();
+            QTest::qWait(10);
+        }
+        QVERIFY2(closeAccessible->text(QAccessible::Name) == QString::fromUtf8("إغلاق (Esc)"),
+                 qPrintable(QStringLiteral("close accessible name in Arabic: actual=[%1]").arg(closeAccessible->text(QAccessible::Name))));
+        chooseLanguage(UiLanguage::English);
+        for (int attempt = 0; attempt < 150 && closeAccessible->text(QAccessible::Name) != QStringLiteral("Close (Esc)"); ++attempt) {
+            QApplication::processEvents();
+            QTest::qWait(10);
+        }
+        QVERIFY2(closeAccessible->text(QAccessible::Name) == QStringLiteral("Close (Esc)"),
+                 qPrintable(QStringLiteral("close accessible name back in English: actual=[%1]").arg(closeAccessible->text(QAccessible::Name))));
     }
 
-    void equationLabKeyboardFitsNarrowPage() {
-        win().resize(800, 620);
+    void equationLabKeyboardStaysDockedBesideVariablesAtNarrowWidths() {
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
         auto* keyboard = lab->keyboard();
         auto* toggle = lab->findChild<QToolButton*>("fmtAccent");
-        QVERIFY(keyboard && toggle);
+        auto* source = lab->source();
+        auto* variables = lab->variablesTable();
+        QVERIFY(keyboard && toggle && source && variables);
+
+        QString dockedReport;
+        const auto dockedLayoutIsUsable = [&] {
+            QApplication::processEvents();
+            const QRect keyboardRect(keyboard->mapTo(lab, QPoint(0, 0)), keyboard->size());
+            const QRect sourceRect(source->mapTo(lab, QPoint(0, 0)), source->size());
+            const QRect variablesRect(variables->mapTo(lab, QPoint(0, 0)), variables->size());
+            dockedReport = QStringLiteral("keyboard x=%1 y=%2 %3x%4 visible=%5; source h=%6 visible=%7; variables h=%8 visible=%9; lab=%10x%11")
+                               .arg(keyboardRect.x()).arg(keyboardRect.y())
+                               .arg(keyboardRect.width()).arg(keyboardRect.height())
+                               .arg(keyboard->isVisibleTo(lab))
+                               .arg(sourceRect.height()).arg(source->isVisibleTo(lab))
+                               .arg(variablesRect.height()).arg(variables->isVisibleTo(lab))
+                               .arg(lab->width()).arg(lab->height());
+            return keyboard->isVisibleTo(lab) && source->isVisibleTo(lab) && variables->isVisibleTo(lab) &&
+                   source->height() >= ThemeManager::scaled(100) && variables->height() >= ThemeManager::scaled(100) &&
+                   !keyboardRect.intersects(sourceRect) && !keyboardRect.intersects(variablesRect) &&
+                   keyboardRect.left() >= 0 && keyboardRect.top() >= 0 &&
+                   keyboardRect.right() < lab->width() && keyboardRect.bottom() < lab->height();
+        };
+
+        win().resize(ThemeManager::scaled(1280), ThemeManager::scaled(800));
         click(toggle);
-        QApplication::processEvents();
-        QVERIFY(keyboard->isVisible());
-        QVERIFY(keyboard->width() <= lab->width());
-        QVERIFY(keyboard->height() <= lab->height());
-        QVERIFY(keyboard->geometry().left() >= 0);
-        QVERIFY(keyboard->geometry().top() >= 0);
-        QVERIFY(keyboard->geometry().right() < lab->width());
-        QVERIFY(keyboard->geometry().bottom() < lab->height());
+        QVERIFY2(dockedLayoutIsUsable(), qPrintable(QStringLiteral("the open keyboard obscures Equation Lab's source or variable table at standard size: ") + dockedReport));
+        QVERIFY(keyboard->hasFocus());
+        QTest::keyClick(keyboard, Qt::Key_Escape);
+        QTRY_VERIFY(!keyboard->isVisible());
+        QVERIFY(!toggle->isChecked());
+        QVERIFY(source->hasFocus());
+
+        auto* sidebarToggle = win().findChild<QToolButton*>(QStringLiteral("sidebarToggle"));
+        QVERIFY(sidebarToggle);
+        if (!win().sidebarCollapsed()) click(sidebarToggle);
+        win().resize(win().minimumWidth(), win().minimumHeight());
+        QTRY_COMPARE_WITH_TIMEOUT(win().width(), win().minimumWidth(), 1500);
+        click(toggle);
+        QVERIFY2(dockedLayoutIsUsable(), qPrintable(QStringLiteral("the docked keyboard obscures the active work area at the narrow window minimum: ") + dockedReport));
+        click(findButton(keyboard, QStringLiteral("Math operators")));
+        auto* keyScroll = keyboard->findChild<QScrollArea*>(QStringLiteral("scientificKeyboardKeysScroll_math_operators"));
+        QVERIFY(keyScroll && keyScroll->isVisibleTo(lab));
+        QPushButton* lastOperatorKey = sciKey(keyboard, QStringLiteral("."));
+        QVERIFY(lastOperatorKey);
+        QTRY_VERIFY(keyScroll->verticalScrollBar()->maximum() > 0);
+        QTRY_VERIFY(keyScroll->verticalScrollBar()->value() > 0);
+        const QPoint visibleKeyCenter = lastOperatorKey->mapTo(keyScroll->viewport(), lastOperatorKey->rect().center());
+        QVERIFY2(keyScroll->viewport()->rect().contains(visibleKeyCenter),
+                 "the final operator remains reachable by scrolling the compact key area");
     }
 
     // ------------------------------------------------------------------ the export icon of the header (PDF / Excel / CSV)
@@ -3676,6 +8352,44 @@ private slots:
         QVERIFY(!bareHtml.contains("<h3>") && bareHtml.contains("<tr><th>x</th></tr><tr><td>1</td></tr>"));
     }
     // ------------------------------------------------------------------ Study Hub (JSON array -> page)
+    void studyHubBrewsterConstantsDoNotDoublePaintTheirValues() {
+        goTo(m_app->studyHub);
+        m_app->studyHub->selectSection(0);
+        auto* topics = m_app->studyHub->topicList();
+        QVERIFY(topics);
+        // Topic rows read "<chapter>\n<title>", so match the accessible name, which joins
+        // the two parts with an em dash.
+        QListWidgetItem* polarizationRow = nullptr;
+        for (int i = 0; i < topics->count(); ++i) {
+            auto* item = topics->item(i);
+            if (item->data(Qt::AccessibleTextRole).toString().endsWith(QStringLiteral("— Polarization")))
+                polarizationRow = item;
+        }
+        QVERIFY2(polarizationRow, "the Polarization topic row is missing from its accessible list");
+        topics->setCurrentItem(polarizationRow);
+
+        auto* constants = m_app->studyHub->constantTable();
+        QVERIFY(constants);
+        QApplication::processEvents();
+        QVERIFY2(constants->rowCount() == 2,
+                 qPrintable(QStringLiteral("expected two Brewster-angle constants, found %1").arg(constants->rowCount())));
+        for (int row = 0; row < constants->rowCount(); ++row) {
+            auto* valueItem = constants->item(row, 1);
+            auto* formula = qobject_cast<LatexWidget*>(constants->cellWidget(row, 1));
+            QVERIFY(valueItem);
+            QVERIFY2(formula, "Brewster angles should use the math renderer");
+            const QString valueText = valueItem->text();
+            const QString accessibleValue = formula->accessibleName();
+            QVERIFY2(valueText == accessibleValue,
+                     qPrintable(QStringLiteral("constant value '%1' differs from its spoken math value '%2'")
+                                    .arg(valueText, accessibleValue)));
+            const int textAlpha = valueItem->foreground().color().alpha();
+            QVERIFY2(textAlpha == 0,
+                     qPrintable(QStringLiteral("the overlaid table value must be transparent, alpha=%1")
+                                    .arg(textAlpha)));
+        }
+    }
+
     void studyHubKeepsChapterConstantsAndRemovesGlobalConstantsTab() {
         bool hasHub = false, hasNotes = false, hasConstants = false, hasSetups = false;
         for (auto* b : win().navButtons()) {
@@ -3703,9 +8417,27 @@ private slots:
         QVERIFY2(list->count() >= 8, "the Study Hub chapter list is empty");
         QVERIFY(!m_app->studyHub->summaryLabel()->text().isEmpty());
         QVERIFY2(m_app->studyHub->constantTable()->rowCount() > 0, "no constants for the first chapter");
+        auto* chapterEyebrow = m_app->studyHub->findChild<QLabel*>("studyChapterEyebrow");
+        QVERIFY(chapterEyebrow);
+        // Study Hub applies the shared `panelHeader`/`panelMeta` object names for styling, so do
+        // not couple this data check to the Designer object's original `constantsHeader` name.
+        QLabel* constantsMeta = nullptr;
+        for (QLabel* meta : m_app->studyHub->findChildren<QLabel*>("panelMeta"))
+            if (meta->text() == chapterEyebrow->text()) { constantsMeta = meta; break; }
+        QVERIFY(constantsMeta);
+        QCOMPARE(constantsMeta->text(), chapterEyebrow->text());
+        QVERIFY(constantsMeta->text() != QStringLiteral("this chapter"));
         auto* constants = m_app->studyHub->constantTable();
+        QCOMPARE(constants->horizontalHeaderItem(0)->text(), QStringLiteral("Name"));
+        QCOMPARE(constants->horizontalHeaderItem(1)->text(), QStringLiteral("Value"));
+        QCOMPARE(constants->textElideMode(), Qt::ElideNone);
+        QCOMPARE(constants->verticalHeader()->sectionResizeMode(0), QHeaderView::ResizeToContents);
+        QCOMPARE(constants->item(0, 0)->toolTip(), constants->item(0, 0)->text());
         auto* numericConstant = qobject_cast<LatexWidget*>(constants->cellWidget(1, 1));
         QVERIFY2(numericConstant, "numeric constants should use the formula renderer");
+        QCOMPARE(numericConstant->property("themeSurfaceRole").toString(), QStringLiteral("surface"));
+        QVERIFY(numericConstant->testAttribute(Qt::WA_StyledBackground));
+        QVERIFY(numericConstant->accessibleDescription().contains(constants->item(1, 0)->text()));
         QCOMPARE(numericConstant->accessibleName(), constants->item(1, 1)->text());
         auto* speedOfLight = qobject_cast<LatexWidget*>(constants->cellWidget(0, 1));
         QVERIFY2(speedOfLight, "scientific notation should use the formula renderer");
@@ -3728,17 +8460,17 @@ private slots:
         auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
         QVERIFY(noteViews && materialList);
         if (noteViews->currentIndex() != 0) click(modeTab(m_app->studyHub, "Study material"));
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(materialList->count(), 24);
         QVERIFY2(materialList->isVisibleTo(&win()), "the structured study-material catalog is not visible");
         click(modeTab(m_app->studyHub, "My notes"));
         QVERIFY2(m_app->studyHub->notesEditor() && m_app->studyHub->notesEditor()->isVisibleTo(&win()), "the chapter JSON notes editor is missing");
         m_app->studyHub->selectSection(2);
         auto* diagrams = m_app->diagrams->findChild<QListWidget*>("diagramList");
         QVERIFY2(diagrams, "the Optical Setups gallery is missing from Study Hub");
-        QCOMPARE(diagrams->count(), 11);
+        QCOMPARE(diagrams->count(), 12);
         const QStringList expectedSetups = {
             "Refraction & TIR", "Lenses & Mirrors", "Prisms", "Wave Interference (Double-Slit)",
-            "Polarization (Malus & Brewster)", "Single-Slit Diffraction", "Diffraction Grating",
+            "Malus' law", "Brewster angle", "Single-Slit Diffraction", "Diffraction Grating",
             "Thin-Film Interference", "Michelson Interferometry", "Newton's Rings", "Thick Lens & Aberration"
         };
         for (int i = 0; i < expectedSetups.size(); ++i)
@@ -3754,6 +8486,168 @@ private slots:
         m_app->studyHub->selectSection(0);
     }
 
+    void studyHubRechecksItsChapterLayoutWheneverItBecomesVisible() {
+        const QSize originalSize = win().size();
+        win().resize(QSize(1920, 1000));
+        goTo(m_app->studyHub);
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
+        QVERIFY(chaptersLayout);
+        QTRY_COMPARE_WITH_TIMEOUT(chaptersLayout->direction(), QBoxLayout::LeftToRight, 1500);
+
+        // Simulate a compact direction cached by the hidden-page startup geometry. Returning to
+        // Study Hub at the same window size must refresh the layout without requiring a resize.
+        go(0);
+        chaptersLayout->setDirection(QBoxLayout::TopToBottom);
+        goTo(m_app->studyHub);
+        QTRY_COMPARE_WITH_TIMEOUT(chaptersLayout->direction(), QBoxLayout::LeftToRight, 1500);
+
+        win().resize(originalSize);
+        QApplication::processEvents();
+    }
+
+    void studyHubResponsiveLayoutsKeepTabsAndContentWithinTheViewport() {
+        goTo(m_app->studyHub);
+        const QSize originalSize = win().size();
+        const QList<QSize> windowSizes = {QSize(1440, 900), QSize(1100, 760), QSize(850, 700), QSize(680, 560)};
+        auto* mainTabs = m_app->studyHub->findChild<QWidget*>("studyHubTabs");
+        auto* sectionStack = m_app->studyHub->findChild<QStackedWidget*>("studyHubSections");
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
+        auto* catalogLayout = m_app->studyHub->findChild<QBoxLayout*>("catalogColumns");
+        auto* filterLayout = m_app->studyHub->findChild<QBoxLayout*>("catalogFilterLayout");
+        auto* chapterScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubChaptersScroll");
+        auto* materialScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubMaterialsScroll");
+        auto* setupScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubOpticalSetupsScroll");
+        QVERIFY(mainTabs && sectionStack && chaptersLayout && catalogLayout && filterLayout);
+        QVERIFY(chapterScroll && materialScroll && setupScroll);
+
+        const auto mainButtons = mainTabs->findChildren<QPushButton*>("modeTab");
+        QCOMPARE(mainButtons.size(), 3);
+        bool verifiedGalleryEquations = false;
+        for (const QSize& size : windowSizes) {
+            win().resize(size);
+            QApplication::processEvents();
+            const bool compact = m_app->studyHub->width() < ThemeManager::scaled(980);
+            QCOMPARE(chaptersLayout->direction(), compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+            QCOMPARE(catalogLayout->direction(), m_app->studyHub->width() < ThemeManager::scaled(900)
+                                                      ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+            QCOMPARE(filterLayout->direction(), m_app->studyHub->width() < ThemeManager::scaled(620)
+                                                      ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+            for (int i = 1; i < mainButtons.size(); ++i)
+                QVERIFY2(std::abs(mainButtons[i]->width() - mainButtons[0]->width()) <= 1,
+                         "Study Hub section tabs should have equal widths at every window size");
+            for (int section = 0; section < 3; ++section) {
+                m_app->studyHub->selectSection(section);
+                QCOMPARE(sectionStack->currentIndex(), section);
+                QCOMPARE(mainButtons[section]->isChecked(), true);
+            }
+            QCOMPARE(chapterScroll->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+            QCOMPARE(materialScroll->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+            QCOMPARE(setupScroll->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+            QCOMPARE(m_app->studyHub->topicList()->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+            QCOMPARE(m_app->studyHub->constantTable()->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+
+            m_app->studyHub->selectSection(0);
+            QApplication::processEvents();
+            QVERIFY(chapterScroll->widget()->width() <= chapterScroll->viewport()->width() + 1);
+            for (int row = 0; row < m_app->studyHub->topicList()->count(); ++row) {
+                m_app->studyHub->topicList()->setCurrentRow(row);
+                QApplication::processEvents();
+                QVERIFY(m_app->studyHub->summaryLabel()->wordWrap());
+                QVERIFY(m_app->studyHub->constantTable()->rowCount() == 0 ||
+                        m_app->studyHub->constantTable()->horizontalScrollBarPolicy() == Qt::ScrollBarAlwaysOff);
+            }
+
+            m_app->studyHub->selectSection(1);
+            QApplication::processEvents();
+            QVERIFY(materialScroll->widget()->width() <= materialScroll->viewport()->width() + 1);
+            auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
+            auto* noteEditors = m_app->studyHub->findChild<QSplitter*>("studyHubNoteSplit");
+            auto* noteTabs = m_app->studyHub->findChild<QWidget*>("studyHubNoteTabs");
+            auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
+            auto* detailScroll = m_app->studyHub->findChild<QScrollArea*>("studyMaterialDetailScroll");
+            auto* rulesScroll = m_app->studyHub->findChild<QScrollArea*>("rulesScroll");
+            auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
+            QVERIFY(noteViews && noteEditors && noteTabs && materialList && search && detailScroll && rulesScroll);
+            QCOMPARE(noteEditors->orientation(), m_app->studyHub->width() < ThemeManager::scaled(900)
+                                                     ? Qt::Vertical : Qt::Horizontal);
+            const auto noteButtons = noteTabs->findChildren<QPushButton*>("modeTab");
+            QCOMPARE(noteButtons.size(), 2);
+            QVERIFY(std::abs(noteButtons[0]->width() - noteButtons[1]->width()) <= 1);
+            for (int noteTab = 0; noteTab < noteButtons.size(); ++noteTab) {
+                click(noteButtons[noteTab]);
+                QCOMPARE(noteViews->currentIndex(), noteTab);
+                QVERIFY(noteButtons[noteTab]->isChecked());
+            }
+            click(noteButtons[0]);
+            QCOMPARE(materialList->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+            QCOMPARE(detailScroll->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+            QCOMPARE(rulesScroll->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+            const int filterTop = search->mapTo(m_app->studyHub, QPoint(0, 0)).y();
+            const int listTop = materialList->mapTo(m_app->studyHub, QPoint(0, 0)).y();
+            QVERIFY(filterTop < listTop);
+            QVERIFY(search->isVisibleTo(m_app->studyHub));
+            if (materialList->count() > 0) {
+                materialList->setCurrentRow(materialList->count() - 1);
+                QApplication::processEvents();
+                QVERIFY(materialList->wordWrap());
+                auto* selectedTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
+                auto* selectedMeta = m_app->studyHub->findChild<QLabel*>("studyMaterialMeta");
+                QVERIFY(selectedTitle && selectedMeta);
+                QVERIFY(selectedTitle->wordWrap() && selectedMeta->wordWrap());
+            }
+            m_app->studyHub->selectSection(2);
+            QApplication::processEvents();
+            QVERIFY(setupScroll->widget()->width() <= setupScroll->viewport()->width() + 1);
+            auto* diagramPage = m_app->studyHub->findChild<DiagramsPage*>();
+            QVERIFY(diagramPage);
+            auto* diagramList = diagramPage->findChild<QListWidget*>("diagramList");
+            auto* diagramLayout = diagramPage->findChild<QBoxLayout*>("bodyLayout");
+            auto* exportButton = diagramPage->findChild<QPushButton*>("exportDiagramButton");
+            auto* diagramView = diagramPage->findChild<SvgDiagramView*>();
+            QVERIFY(diagramList && diagramLayout && exportButton && diagramView);
+            QCOMPARE(diagramList->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+            QVERIFY(exportButton->isVisibleTo(diagramPage));
+            const int exportTop = exportButton->mapTo(diagramPage, QPoint(0, 0)).y();
+            const int diagramTop = diagramView->mapTo(diagramPage, QPoint(0, 0)).y();
+            QVERIFY(exportTop < diagramTop);
+            QCOMPARE(diagramLayout->direction(), diagramPage->width() < ThemeManager::scaled(900)
+                                                      ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+            auto* variants = diagramPage->findChild<QComboBox*>("diagramVariantSelector");
+            auto* diagramTitle = diagramPage->findChild<QLabel*>("sectionTitle");
+            auto* caption = diagramPage->findChild<QLabel*>("diagramCaption");
+            QVERIFY(variants && diagramTitle && caption);
+            if (!verifiedGalleryEquations) {
+                for (int setup = 0; setup < diagramList->count(); ++setup) {
+                    diagramList->setCurrentRow(setup);
+                    QApplication::processEvents();
+                    QVERIFY(!diagramTitle->text().isEmpty() && !caption->text().isEmpty());
+                    QVERIFY(variants->count() > 0);
+                    for (int variant = 0; variant < variants->count(); ++variant) {
+                        variants->setCurrentIndex(variant);
+                        QApplication::processEvents();
+                        const auto equations = diagramPage->findChildren<LatexWidget*>("diagramEquation");
+                        QVERIFY(!equations.isEmpty());
+                        for (LatexWidget* equation : equations) {
+                            QVERIFY(equation->sizeHint().width() > 0 && equation->sizeHint().height() > 0);
+                            QVERIFY(LatexRenderer::validate(equation->latex()));
+                            const QPixmap rendered = LatexRenderer::render(equation->latex(), diagramPage->font(),
+                                                                            ThemeManager::instance().theme().text, 1.0);
+                            QVERIFY(!rendered.isNull() && rendered.width() > 10);
+                        }
+                    }
+                }
+                verifiedGalleryEquations = true;
+            } else {
+                diagramList->setCurrentRow(diagramList->count() - 1);
+                QApplication::processEvents();
+                QVERIFY(!diagramTitle->text().isEmpty() && !caption->text().isEmpty());
+            }
+        }
+        win().resize(originalSize);
+        m_app->studyHub->selectSection(0);
+        QApplication::processEvents();
+    }
+
     void studyHubShowsAllStructuredNotesAndRetainsThePersonalEditor() {
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
@@ -3765,26 +8659,32 @@ private slots:
         auto* noteTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
         auto* noteMeta = m_app->studyHub->findChild<QLabel*>("studyMaterialMeta");
         QVERIFY(noteViews && materialList && search && chapterFilter && detailBody && noteTitle && noteMeta);
+        QCOMPARE(search->accessibleName(), QStringLiteral("Search study materials"));
+        QCOMPARE(chapterFilter->accessibleName(), QStringLiteral("Filter study materials by chapter"));
+        QVERIFY(search->isClearButtonEnabled());
         if (noteViews->currentIndex() != 0) click(modeTab(m_app->studyHub, "Study material"));
 
         SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
         QVERIFY(interactionContent.isReady());
         const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
-        QCOMPARE(static_cast<int>(catalog.size()), 20);
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(static_cast<int>(catalog.size()), 24);
+        QCOMPARE(materialList->count(), 24);
         QCOMPARE(chapterFilter->count(), 6);             // all chapters plus the five supplied chapter labels
+        const std::vector<int> expectedNotesPerChapter{5, 4, 6, 5, 4};
         for (int chapterIndex = 1; chapterIndex < chapterFilter->count(); ++chapterIndex) {
             chapterFilter->setCurrentIndex(chapterIndex);
-            QCOMPARE(materialList->count(), 4);          // four notes in each chapter
+            QCOMPARE(materialList->count(), expectedNotesPerChapter[static_cast<std::size_t>(chapterIndex - 1)]);
         }
         chapterFilter->setCurrentIndex(0);
         search->setText("Brewster");
-        QVERIFY(materialList->count() > 0 && materialList->count() < 20); // search includes note body text
+        QVERIFY(materialList->count() > 0 && materialList->count() < 24); // search includes note body text
         search->clear();
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(materialList->count(), 24);
 
         auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
         QVERIFY(bodyLayout);
+        const QSet<QString> addedNoteIds{"ch1_plane_mirrors_ray_limits", "ch3_thin_prisms_lens_dispersion",
+                                         "ch3_lens_systems_instruments", "ch4_double_slit_medium_air_wedge"};
         for (int row = 0; row < static_cast<int>(catalog.size()); ++row) {
             materialList->setCurrentRow(row);
             QApplication::processEvents();
@@ -3796,8 +8696,12 @@ private slots:
 
             QStringList content;
             QStringList equations;
+            QStringList semanticSections;
             for (int i = 0; i < bodyLayout->count(); ++i) {
                 QWidget* item = bodyLayout->itemAt(i)->widget();
+                if (auto* heading = qobject_cast<QLabel*>(item);
+                    heading && heading->objectName() == "studyMaterialSectionHeading")
+                    semanticSections.push_back(heading->property("studyMaterialSection").toString());
                 if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint")
                     content.push_back(point->property("studyNoteContent").toString());
                 if (auto* scroll = qobject_cast<QScrollArea*>(item); scroll && scroll->objectName() == "studyMaterialEquationScroll") {
@@ -3809,9 +8713,20 @@ private slots:
             QStringList expectedContent;
             for (const std::string& line : expected.content) expectedContent.push_back(QString::fromStdString(line));
             QStringList expectedEquations;
-            for (const std::string& equation : expected.equations) expectedEquations.push_back(QString::fromStdString(equation));
+            for (const std::string& equation : expected.equations) {
+                const QString rawEquation = QString::fromStdString(equation);
+                if (addedNoteIds.contains(QString::fromStdString(expected.id))) {
+                    QString renderError;
+                    QVERIFY2(LatexRenderer::validate(rawEquation, &renderError),
+                             qPrintable(QStringLiteral("invalid added Study Hub equation: %1 (%2)")
+                                            .arg(rawEquation, renderError)));
+                }
+                expectedEquations.push_back(rawEquation);
+            }
             QCOMPARE(content, expectedContent);
             QCOMPARE(equations, expectedEquations);
+            QVERIFY(semanticSections.contains(QStringLiteral("keyPoints")));
+            QCOMPARE(semanticSections.contains(QStringLiteral("equations")), !expected.equations.empty());
         }
 
         click(modeTab(m_app->studyHub, "My notes"));
@@ -3846,7 +8761,7 @@ private slots:
         search->setText(QStringLiteral("cite:"));                         // the markers are not in the search index either
         QCOMPARE(materialList->count(), 0);
         search->clear();
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(materialList->count(), 24);
 
         // neither the English catalog nor the Arabic one keeps a marker
         const QHash<QString, QString>& arabicCatalog = translationCatalog().arabic();
@@ -3858,7 +8773,7 @@ private slots:
         SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
         QVERIFY(interactionContent.isReady());
         const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
-        QCOMPARE(static_cast<int>(catalog.size()), 20);
+        QCOMPARE(static_cast<int>(catalog.size()), 24);
         for (const StudyNote& note : catalog)
             for (const std::string& line : note.content)
                 QVERIFY2(line.find("[cite:") == std::string::npos, qPrintable(QString::fromStdString(line)));
@@ -3871,11 +8786,11 @@ private slots:
 
         const QStringList arabicExperimentTitles{
             "الانكسار والانعكاس الكلي الداخلي", "العدسات والمرايا", "المنشورات",
-            "تداخل الموجات (الشق المزدوج)", "الاستقطاب (مالوس وبروستر)", "حيود الشق الواحد",
+            "تداخل الموجات (الشق المزدوج)", "قانون مالوس", "زاوية بروستر", "حيود الشق الواحد",
             "محزوز الحيود", "تداخل الأغشية الرقيقة", "تداخل ميكلسون", "حلقات نيوتن",
             "العدسة السميكة والزيغ"};
         const QList<QWidget*> experimentPages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
-            m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
+            m_app->polarization, m_app->brewster, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
             m_app->newton, m_app->thickLens};
         const auto navigation = win().navButtons();
         QVERIFY(navigation.size() >= arabicExperimentTitles.size() + 1);
@@ -3901,12 +8816,33 @@ private slots:
             return false;
         };
         for (int i = 0; i < actions.size(); ++i) {
-            const QString name = i < arabicExperimentTitles.size() ? arabicExperimentTitles[i] : QStringLiteral("الانكسار عند سطح كروي");
+            const QString name = arabicExperimentTitles[i];
             const QString expected = QString("%1 · %2").arg(i + 1, 2, 10, QChar('0')).arg(name);
             QVERIFY2(actions[i]->text() == expected,
                      qPrintable(QStringLiteral("Arabic menu item %1: %2").arg(i).arg(actions[i]->text())));
             QVERIFY2(hasArabicText(actions[i]->toolTip()), qPrintable("Arabic experiment description missing: " + actions[i]->toolTip()));
+            if (i == 4)
+                QVERIFY(actions[i]->toolTip().contains(QStringLiteral("ثلاثة مستقطِبات")));
+            else if (i == 5)
+                QVERIFY(actions[i]->toolTip().contains(QStringLiteral("انعكاس فرينل")));
         }
+
+        goTo(m_app->polarization);
+        const auto malusNotices = m_app->polarization->findChildren<NoticeCard*>();
+        QCOMPARE(malusNotices.size(), 2);
+        auto* malusInterpretation = malusNotices[0]->findChild<QLabel*>(QStringLiteral("noticeBody"));
+        auto* malusGuard = malusNotices[1]->findChild<QLabel*>(QStringLiteral("noticeBody"));
+        QVERIFY(malusInterpretation && malusGuard);
+        QVERIFY(malusInterpretation->text().contains(QStringLiteral("يمرّر المستقطِب الأوسط")));
+        QVERIFY(!malusInterpretation->text().contains(QStringLiteral("Brewster")));
+        QVERIFY(malusGuard->text().contains(QStringLiteral("المستقطِب الأول المثالي")));
+
+        goTo(m_app->brewster);
+        const auto brewsterNotices = m_app->brewster->findChildren<NoticeCard*>();
+        QCOMPARE(brewsterNotices.size(), 2);
+        auto* brewsterInterpretation = brewsterNotices[0]->findChild<QLabel*>(QStringLiteral("noticeBody"));
+        QVERIFY(brewsterInterpretation);
+        QVERIFY(brewsterInterpretation->text().contains(QStringLiteral("زاوية السقوط المختارة")));
 
         goTo(m_app->notes);
         QCOMPARE(m_app->notes->findChild<QLabel*>("pageTitle")->text(), QString("الملاحظات"));
@@ -3941,9 +8877,7 @@ private slots:
         for (QToolButton* button : localizedWorkspace.findChildren<QToolButton*>())
             if (!button->toolTip().isEmpty())
                 QVERIFY2(hasArabicText(button->toolTip()), qPrintable("untranslated Notes toolbar help: " + button->toolTip()));
-        QToolButton* formulaMenuButton = nullptr;
-        for (auto* button : localizedWorkspace.findChildren<QToolButton*>("fmt"))
-            if (button->menu()) { formulaMenuButton = button; break; }
+        QToolButton* formulaMenuButton = localizedWorkspace.findChild<QToolButton*>(QStringLiteral("markdownFormulaMenu"));
         QVERIFY(formulaMenuButton && formulaMenuButton->menu());
         for (QAction* action : formulaMenuButton->menu()->actions())
             QVERIFY2(hasArabicText(action->text()), qPrintable("untranslated Notes formula label: " + action->text()));
@@ -3958,7 +8892,7 @@ private slots:
         SqliteContentDatabase interactionContent(QStringLiteral(DATA_DIR) + "/content.sqlite3");
         QVERIFY(interactionContent.isReady());
         const auto catalog = SqliteStudyNotesRepository(interactionContent).loadAll();
-        QCOMPARE(static_cast<int>(catalog.size()), 20);
+        QCOMPARE(static_cast<int>(catalog.size()), 24);
 
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
@@ -3968,7 +8902,7 @@ private slots:
         auto* noteTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
         auto* noteMeta = m_app->studyHub->findChild<QLabel*>("studyMaterialMeta");
         QVERIFY(materialList && search && detailBody && noteTitle && noteMeta);
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(materialList->count(), 24);
         auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
         QVERIFY(bodyLayout);
 
@@ -4029,7 +8963,7 @@ private slots:
         search->setText(arabicSearch);
         QCOMPARE(materialList->count(), 1);                         // Arabic text is searchable too
         search->clear();
-        QCOMPARE(materialList->count(), 20);
+        QCOMPARE(materialList->count(), 24);
 
         toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::English);
@@ -4108,7 +9042,7 @@ private slots:
         goTo(m_app->diagrams);
         auto* list = m_app->diagrams->findChild<QListWidget*>(QStringLiteral("diagramList"));
         QVERIFY(list);
-        QCOMPARE(list->count(), 11);
+        QCOMPARE(list->count(), 12);
         if (!LanguageManager::instance().isArabic()) toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
         list->setCurrentRow(0);
@@ -4117,9 +9051,9 @@ private slots:
         auto* caption = m_app->diagrams->findChild<QLabel*>(QStringLiteral("diagramCaption"));
         QVERIFY(title && caption);
         QCOMPARE(title->text(), QStringLiteral("الانكسار"));
-        list->setCurrentRow(6);
+        list->setCurrentRow(7);
         QApplication::processEvents();
-        QCOMPARE(list->currentRow(), 6);                       // the row still means the grating
+        QCOMPARE(list->currentRow(), 7);                       // the row still means the grating
         QCOMPARE(title->text(), QStringLiteral("رتب المحزوز"));
         QVERIFY(!caption->text().isEmpty());
         toggleLanguage();
@@ -4217,10 +9151,11 @@ private slots:
         QVERIFY(input);
         auto* result = m_app->calculator->findChild<QLabel*>("lcdResult");
         QVERIFY(result);
-        const QColor expectedPlaceholder = ThemeManager::instance().theme().dark
-                                               ? QColor("#a89984") : ThemeManager::instance().theme().dim;
+        const QColor expectedPlaceholder = ThemeManager::instance().theme().placeholderText;
         QVERIFY2(input->palette().color(QPalette::PlaceholderText) == expectedPlaceholder,
-                 "calculator placeholder color does not follow the Gruvbox theme");
+                 qPrintable(QStringLiteral("placeholder actual=%1 expected=%2")
+                                .arg(input->palette().color(QPalette::PlaceholderText).name(),
+                                     expectedPlaceholder.name())));
         auto* angle = findButton(m_app->calculator, "DEG");
         QVERIFY(angle);
         click(angle);
@@ -4239,8 +9174,10 @@ private slots:
         auto* keypad = m_app->calculator->findChild<CalculatorKeypad*>("calculatorKeypad");
         auto* splitter = m_app->calculator->findChild<QSplitter*>("calculatorSplitter");
         QVERIFY(keypad && splitter);
-        QCOMPARE(splitter->orientation(), Qt::Vertical);
-        QCOMPARE(splitter->count(), 2);
+        QVERIFY2(splitter->orientation() == Qt::Vertical,
+                 qPrintable(QStringLiteral("calculator splitter orientation: %1").arg(splitter->orientation())));
+        QVERIFY2(splitter->count() == 2,
+                 qPrintable(QStringLiteral("calculator splitter panes: %1").arg(splitter->count())));
         QVERIFY(!splitter->childrenCollapsible());
         auto* divider = splitter->handle(1);
         QVERIFY(divider && divider->isVisibleTo(&win()));
@@ -4254,8 +9191,14 @@ private slots:
         QVERIFY2(gap <= ThemeManager::scaled(16), qPrintable(QStringLiteral("keypad gap above is %1 px").arg(gap)));
         QVERIFY2(keypad->findChildren<QPushButton*>().size() == 52,
                  qPrintable(QStringLiteral("calculator key count: %1").arg(keypad->findChildren<QPushButton*>().size())));
-        for (QPushButton* key : keypad->findChildren<QPushButton*>())
-            QVERIFY2(key->maximumHeight() <= 36, qPrintable("calculator key is still oversized: " + key->text()));
+        const int keypadKeyHeight = std::min(ThemeManager::scaled(36), 45);
+        for (QPushButton* key : keypad->findChildren<QPushButton*>()) {
+            // The rendered height is the contract: minimumHeight() reports the stylesheet's
+            // min-height for QPushButton (34 px), not the fixed height the keypad sets.
+            QVERIFY2(key->height() == keypadKeyHeight && key->maximumHeight() == keypadKeyHeight,
+                     qPrintable(QStringLiteral("key '%1' rendered height %2 (max %3), expected %4")
+                                    .arg(key->text()).arg(key->height()).arg(key->maximumHeight()).arg(keypadKeyHeight)));
+        }
 
         // The inverse-function keys read sin⁻¹ / cos⁻¹, the notation the course uses, while still
         // typing asin( / acos( for the parser. They come from the keypad's own label table: the
@@ -4291,7 +9234,8 @@ private slots:
         QVERIFY2(input->text().indexOf('$') < 0 && !input->text().contains('\\'), "the calculator must insert plain text, not LaTeX");
         input->setText("632");
         click(findButton(m_app->calculator, "nm"));
-        QCOMPARE(input->text(), QString("632*nm"));
+        QVERIFY2(input->text() == QString("632*nm"),
+                 qPrintable(QStringLiteral("nm key appended: ") + input->text()));
 
         input->setText("2+3");
         QTest::keyClick(input, Qt::Key_Return);
@@ -4301,16 +9245,19 @@ private slots:
                  qPrintable(QStringLiteral("history expression: ") + history->item(0)->data(Qt::UserRole).toString()));
         const QRect firstEntry = history->visualItemRect(history->item(0));
         QTest::mouseClick(history->viewport(), Qt::LeftButton, Qt::NoModifier, firstEntry.center());
-        QCOMPARE(input->text(), QString("2+3"));
+        QVERIFY2(input->text() == QString("2+3"),
+                 qPrintable(QStringLiteral("history click restored: ") + input->text()));
 
         auto* clearHistory = m_app->calculator->findChild<QPushButton*>("calcHistoryClear");
         QVERIFY(clearHistory);
         click(clearHistory);
-        QCOMPARE(history->count(), 0);
+        QVERIFY2(history->count() == 0,
+                 qPrintable(QStringLiteral("history count after clear: %1").arg(history->count())));
         QVERIFY(historyEmpty->isVisibleTo(&win()));
         input->setText("Ans+1");
         QTest::keyClick(input, Qt::Key_Return);
-        QCOMPARE(result->text(), QString("6"));                         // clearing history preserves Ans = 5
+        QVERIFY2(result->text() == QString("6"),                         // clearing history preserves Ans = 5
+                 qPrintable(QStringLiteral("Ans+1 result after clear: ") + result->text()));
     }
 
     void notesPageHasTheScientificKeyboard() {
@@ -4320,16 +9267,75 @@ private slots:
         auto* keyboard = m_app->notes->findChild<ScientificKeyboard*>();
         QVERIFY2(keyboard && !keyboard->isVisibleTo(&win()), "the keyboard starts closed");
         auto* workspace = m_app->notes->findChild<MarkdownWorkspace*>();
+        auto* notesPanel = m_app->notes->findChild<Panel*>();
+        QVERIFY(workspace && notesPanel);
+        const QRect panelGeometry = notesPanel->geometry();
+        const int closedWorkspaceHeight = workspace->height();
         workspace->editor()->moveCursor(QTextCursor::End);                 // no selection: the snippet only inserts
         const int before = workspace->markdown().size();
         click(toggle);
         QApplication::processEvents();
         QVERIFY2(keyboard->isVisibleTo(&win()), "the keyboard did not open");
+        // Opening docks the keyboard below the workspace rather than covering it or shifting the panel.
+        const int openWorkspaceHeight = workspace->height();
+        QVERIFY(openWorkspaceHeight < closedWorkspaceHeight);
+        QVERIFY(keyboard->height() >= keyboard->minimumHeight());
+        QCOMPARE(notesPanel->geometry(), panelGeometry);
+        const int workspaceBottom = workspace->mapTo(m_app->notes, QPoint(0, workspace->height())).y();
+        const int keyboardTop = keyboard->mapTo(m_app->notes, QPoint(0, 0)).y();
+        QVERIFY(keyboardTop >= workspaceBottom);
         // opening the keyboard puts the caret inside a formula:  $…$
         QCOMPARE(workspace->markdown().size(), before + 2);
-        click(toggle);
-        QVERIFY2(!keyboard->isVisibleTo(&win()), "the keyboard did not close");
+        QVERIFY(keyboard->hasFocus());
+        QTest::keyClick(keyboard, Qt::Key_Escape);
+        QTRY_VERIFY(!keyboard->isVisibleTo(&win()));
+        QVERIFY(!toggle->isChecked());
+        QCOMPARE(notesPanel->geometry(), panelGeometry);
+        QTRY_VERIFY_WITH_TIMEOUT(workspace->height() > openWorkspaceHeight, 1000);
+        QVERIFY2(workspace->editor()->hasFocus(), "Esc should return focus to the note editor");
     }
+    void notesScientificKeyboardPreservesSelectionInsideFormula() {
+        goTo(m_app->notes);
+        auto* workspace = m_app->notes->findChild<MarkdownWorkspace*>();
+        auto* keyboard = m_app->notes->findChild<ScientificKeyboard*>();
+        auto* toggle = m_app->notes->findChild<QToolButton*>(QStringLiteral("notesKeyboard"));
+        QVERIFY(workspace && keyboard && toggle);
+        auto* editor = workspace->editor();
+        const QString original = QStringLiteral("left selected right");
+        const QString selectedText = QStringLiteral("selected");
+        workspace->setMarkdown(original);
+
+        QTextCursor selection(editor->document());
+        const int selectedStart = original.indexOf(selectedText);
+        selection.setPosition(selectedStart);
+        selection.setPosition(selectedStart + static_cast<int>(selectedText.size()), QTextCursor::KeepAnchor);
+        editor->setTextCursor(selection);
+        QCOMPARE(editor->textCursor().selectedText(), selectedText);
+
+        click(toggle);
+        QVERIFY(keyboard->isVisibleTo(&win()));
+        QVERIFY(keyboard->hasFocus());
+        QCOMPARE(editor->toPlainText(), QStringLiteral("left $selected$ right"));
+        QPushButton* lambdaKey = sciKey(keyboard, QStringLiteral("λ"));
+        QVERIFY(lambdaKey);
+        click(lambdaKey);
+        QCOMPARE(keyboard->pending(), QStringLiteral("\\lambda"));
+        click(findButton(keyboard, QStringLiteral("INSERT / ENTER  ↵")));
+
+        const QString expected = QStringLiteral("left $selected\\lambda$ right");
+        QCOMPARE(editor->toPlainText(), expected);
+        const int closingDelimiter = expected.indexOf(QLatin1Char('$'), expected.indexOf(QLatin1Char('$')) + 1);
+        QCOMPARE(editor->textCursor().position(), closingDelimiter);
+        QVERIFY(editor->hasFocus());
+        QVERIFY(keyboard->pending().isEmpty());
+
+        keyboard->setFocus();
+        QTest::keyClick(keyboard, Qt::Key_Escape);
+        QTRY_VERIFY(!keyboard->isVisibleTo(&win()));
+        QVERIFY(!toggle->isChecked());
+        QVERIFY(editor->hasFocus());
+    }
+
     void scientificKeyboardSharesItsControlsAndTrimsDuplicateKeys() {
         goTo(m_app->notes);
         auto* keyboard = m_app->notes->findChild<ScientificKeyboard*>();
@@ -4355,6 +9361,7 @@ private slots:
     }
 
     void notesPageIsOnlyTheMarkdownWorkspace() {
+        win().resize(ThemeManager::scaled(1280), ThemeManager::scaled(800));
         goTo(m_app->notes);
         auto* workspace = m_app->notes->findChild<MarkdownWorkspace*>();
         QVERIFY(workspace);
@@ -4468,7 +9475,33 @@ private slots:
     }
 
     // ------------------------------------------------------------------ the PDF report pane of the unified Export page
+    void reportIncludesHistoricalCombinedPolarizationSnapshot() {
+        Snapshot legacy;
+        legacy.experiment = "Polarization (Malus & Brewster)";
+        legacy.headline = "Historical combined polarization result";
+        legacy.parameters = {{"n₁", "1.0000"}, {"n₂", "1.5000"}};
+        LcdRegister result;
+        result.title = "LEGACY BREWSTER RESULT";
+        result.resultLabel = "BREWSTER ANGLE";
+        result.resultValue = "56.3099°";
+        legacy.registers = {result};
+        ReportPage* page = m_app->reportPage;
+        page->refreshPreview();
+        const int currentPageSections = page->sectionCount();
+        const bool hadLegacySnapshot = m_app->context().log.snapshot(legacy.experiment) != nullptr;
+        m_app->context().log.setSnapshot(legacy);
+        page->refreshPreview();
+        QCOMPARE(page->sectionCount(), currentPageSections + (hadLegacySnapshot ? 0 : 1));
+        QVERIFY(page->html().contains(QStringLiteral("Historical combined polarization result")));
+        QVERIFY(page->html().contains(QStringLiteral("56.3099°")));
+        QVERIFY(page->html().contains(QStringLiteral("1.0000")));
+    }
+
     void reportPageCapturesEveryScreenAndWritesAPdf() {
+        goTo(m_app->refraction); // give both visualization pages real layout geometry before capture
+        auto* refractionVisualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
+        QVERIFY(refractionVisualization);
+        refractionVisualization->setCurrentIndex(0);
         goTo(m_app->exportPage);
         m_app->exportPage->showPdfReport();
         QApplication::processEvents();
@@ -4477,6 +9510,17 @@ private slots:
         QVERIFY(page->html().contains("PHY104 Laboratory Report"));
         QVERIFY2(page->html().contains("img://diagram-"), "the diagrams were not captured");
         QVERIFY(page->html().contains("img://chart-"));
+        QVERIFY2(page->html().contains(QStringLiteral("img://chart-refraction-tir")),
+                 "the hidden Refraction analysis chart was not captured when Diagram was selected");
+        QCOMPARE(refractionVisualization->currentIndex(), 0);
+        refractionVisualization->setCurrentIndex(1);
+        QApplication::processEvents();
+        page->refreshPreview();
+        QVERIFY2(page->html().contains(QStringLiteral("img://diagram-refraction-tir")),
+                 "the hidden Refraction ray diagram was not captured for the report");
+        QVERIFY2(page->html().contains(QStringLiteral("img://chart-refraction-tir")),
+                 "the hidden Refraction analysis chart was not captured for the report");
+        QCOMPARE(refractionVisualization->currentIndex(), 1); // report generation does not disturb the user's view
         QVERIFY(page->html().contains("Thin-Film Interference"));
 
         // a section that is unticked leaves the document immediately
@@ -4610,16 +9654,34 @@ private slots:
         for (const QString& text : listed) if (!missing.contains(text)) removed << text;
         added.sort();
         removed.sort();
+        for (int first = 0; first < added.size(); first += 16) {
+            QStringList escaped;
+            for (const QString& text : added.mid(first, 16)) {
+                QString oneLine = text;
+                oneLine.replace(QStringLiteral("\\"), QStringLiteral("\\\\"));
+                oneLine.replace(QLatin1Char('\n'), QStringLiteral("\\n"));
+                escaped << oneLine;
+            }
+            qInfo().noquote() << "ARABIC-CATALOG-GAP-GROUP:" << escaped.join(QStringLiteral(" ; "));
+        }
         qInfo() << "Arabic interface:" << walk.usedKeys.size() << "catalog keys used,"
                 << missing.size() << "static labels without a translation,"
                 << added.size() << "new," << removed.size() << "translated since the list was written";
-        // One line per failure, not one line per string: a CI annotation keeps only the first line of a
-        // message, so a list spread over several lines arrives empty - which is how two of these hid.
+        // One short failure per string: build.yml annotates each of these lines separately, so the
+        // whole list reaches the PR page instead of being truncated inside one combined annotation.
+        // QVERIFY2 returns from the enclosing function on failure, so the check runs inside a
+        // lambda: the return leaves the lambda and the loop still reports every label.
+        const auto reportLabel = [](const QString& text) {
+            // Keep the label on one log line: the workflow annotates whole lines only.
+            const QString oneLine = QString(text).replace(QLatin1Char('\n'), QStringLiteral("\\n"))
+                                                 .replace(QLatin1Char('\r'), QStringLiteral("\\r"));
+            QVERIFY2(false, qPrintable(oneLine));
+        };
+        for (const QString& text : added) reportLabel(text);
         QVERIFY2(added.isEmpty(), qPrintable(QStringLiteral(
                      "%1 label(s) shown in English or in mixed Arabic are not in the catalog and not listed in "
-                     "tests/arabic_gaps.txt. Add the translation to the translations table of "
-                     "data/content.sqlite3, or list the string: %2")
-                     .arg(added.size()).arg(added.join(" ; "))));
+                     "tests/arabic_gaps.txt (see the per-label failures above)")
+                     .arg(added.size())));
         QVERIFY2(removed.isEmpty(), qPrintable(QStringLiteral(
                      "%1 string(s) listed in tests/arabic_gaps.txt are translated now or no longer shown; "
                      "delete them from the file: %2")
@@ -4696,8 +9758,12 @@ private slots:
         for (QComboBox* combo : m_app->solver->findChildren<QComboBox*>())
             if (combo->count() > 0 && combo->itemText(0).startsWith(QStringLiteral("All chapters"))) chapter = combo;
         QVERIFY2(chapter, "the chapter filter was not found");
+        QCOMPARE(chapter->accessibleName(), QStringLiteral("Filter formulas by chapter"));
+        QCOMPARE(chapter->toolTip(), QStringLiteral("Filter formulas by chapter"));
         if (!LanguageManager::instance().isArabic()) toggleLanguage();
         QCOMPARE(LanguageManager::instance().language(), UiLanguage::Arabic);
+        QCOMPARE(chapter->accessibleName(), QStringLiteral("تصفية المعادلات حسب الفصل"));
+        QCOMPARE(chapter->toolTip(), QStringLiteral("تصفية المعادلات حسب الفصل"));
         bool arabic = false;
         for (int i = 0; i < chapter->count(); ++i)
             if (chapter->itemText(i).startsWith(QStringLiteral("الحيود"))) arabic = true;   // "Diffraction (n)"
@@ -4735,7 +9801,7 @@ private slots:
         };
         const int yRow = rowOf("y"), xRow = rowOf("x");
         QVERIFY2(yRow >= 0 && xRow >= 0, "the parsed variables are not listed as typed");
-        table->item(yRow, 1)->setText("Notes");                       // a value the student typed
+        table->item(xRow, 1)->setText("Notes");                       // a known value the student typed
         table->item(xRow, 2)->setText("Notes");                       // a unit the student typed
         QTest::qWait(400);                                            // the page re-reads the table
         QApplication::processEvents();
@@ -4744,7 +9810,7 @@ private slots:
         QCOMPARE(language.language(), UiLanguage::Arabic);
         QCOMPARE(table->item(yRow, 0)->text(), QStringLiteral("y"));
         QCOMPARE(table->item(xRow, 0)->text(), QStringLiteral("x"));
-        QCOMPARE(table->item(yRow, 1)->text(), QStringLiteral("Notes"));
+        QCOMPARE(table->item(xRow, 1)->text(), QStringLiteral("Notes"));
         QCOMPARE(table->item(xRow, 2)->text(), QStringLiteral("Notes"));
         QVERIFY2(table->item(yRow, 3)->text() != QStringLiteral("Computed"), "the status column is no longer translated");
         QVERIFY2(table->item(xRow, 3)->text() != QStringLiteral("Known"), "the status column is no longer translated");
@@ -4754,7 +9820,7 @@ private slots:
         QTest::qWait(400);
         QApplication::processEvents();
         QString parseError;
-        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("hint")))
+        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
             if (label->text().contains("Notes")) parseError = label->text();
         QVERIFY2(parseError.contains("\\Notes"), qPrintable("the error lost the typed command: " + parseError));
         QVERIFY2(parseError != QStringLiteral(" Unsupported LaTeX command \\Notes"),

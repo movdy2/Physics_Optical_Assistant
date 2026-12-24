@@ -27,6 +27,7 @@ in
     buildInputs = [
       qt6.qtbase
       qt6.qtsvg
+      qt6.qtmultimedia
     ];
 
     installPhase = ''
@@ -36,6 +37,8 @@ in
         $out/bin/PHY104OpticalAssistant
 
       cp -r $src/data $out/bin/
+      install -d $out/bin/assets/sounds
+      cp -r $src/assets/sounds/. $out/bin/assets/sounds/
 
       runHook postInstall
 

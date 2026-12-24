@@ -24,7 +24,6 @@
 #include <QLabel>
 #include <QPageLayout>
 #include <QPageSize>
-#include <QPalette>
 #include <QPainter>
 #include <QPen>
 #include <QPixmap>
@@ -130,19 +129,7 @@ ReportPage::ReportPage(AppContext* ctx, QWidget* parent)
     ui.previewTitle->setObjectName("panelTitle");
     ui.previewMeta->setObjectName("panelMeta");
     m_previewMeta = ui.previewMeta;
-    m_preview = ui.reportPreview;
-    const auto applyPreviewTheme = [this] {
-        const Theme& theme = ThemeManager::instance().theme();
-        m_preview->setStyleSheet(QStringLiteral(
-            "QTextBrowser#reportPreview { background: %1; color: %2; border: 1px solid %3; }")
-            .arg(theme.surface.name(), theme.text.name(), theme.border.name()));
-        QPalette palette = m_preview->palette();
-        palette.setColor(QPalette::Base, theme.surface);
-        palette.setColor(QPalette::Text, theme.text);
-        m_preview->setPalette(palette);
-    };
-    applyPreviewTheme();
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, applyPreviewTheme);
+    m_preview = ui.reportPreview; // The shared QTextBrowser rule supplies the active PHY104 surface.
 
     ui.exportPanel->setObjectName("panel");
     ui.exportHeader->setObjectName("panelHeader");
@@ -263,12 +250,9 @@ ReportContent ReportPage::collect(QMap<QString, QImage>& images) const {
         run.description = localized(run.description);
         run.result = localized(run.result);
     }
-    for (ExperimentPage* page : m_sources) {
-        if (!page) continue;
-        const QString name = page->experimentName();
-        const std::string sourceName = name.toStdString();
+    const auto appendSnapshot = [this, &content, &images](const std::string& sourceName, ExperimentPage* page) {
         const Snapshot* snap = m_ctx->log.snapshot(sourceName);
-        if (!snap) continue;
+        if (!snap) return;
         ReportSection section;
         section.title = localized(sourceName);
         section.headline = localized(snap->headline);
@@ -285,7 +269,9 @@ ReportContent ReportPage::collect(QMap<QString, QImage>& images) const {
             for (std::string& line : reg.lines) line = localized(line);
             for (std::string& line : reg.extraLines) line = localized(line);
         }
-        if (m_chkDiagrams->isChecked()) {
+        // Historical snapshots have no live page to capture from; their saved calculation remains
+        // useful in the report as text, but must not produce blank diagram/chart placeholders.
+        if (page && m_chkDiagrams->isChecked()) {
             const QString key = QString::fromStdString(reportImageKey("diagram", sourceName));
             QImage image = grabWidget(page->diagramCanvas());
             if (!image.isNull()) {
@@ -293,7 +279,7 @@ ReportContent ReportPage::collect(QMap<QString, QImage>& images) const {
                 images.insert(key, image);
             }
         }
-        if (m_chkCharts->isChecked()) {
+        if (page && m_chkCharts->isChecked()) {
             const QString key = QString::fromStdString(reportImageKey("chart", sourceName));
             QImage image = grabWidget(page->chartWidget());
             if (!image.isNull()) {
@@ -302,7 +288,18 @@ ReportContent ReportPage::collect(QMap<QString, QImage>& images) const {
             }
         }
         content.sections.push_back(section);
+    };
+    constexpr char legacyPolarizationName[] = "Polarization (Malus & Brewster)";
+    bool legacyPolarizationPageIncluded = false;
+    for (ExperimentPage* page : m_sources) {
+        if (!page) continue;
+        const std::string sourceName = page->experimentName().toStdString();
+        appendSnapshot(sourceName, page);
+        legacyPolarizationPageIncluded = legacyPolarizationPageIncluded || sourceName == legacyPolarizationName;
     }
+    // Keep a pre-split snapshot in the printable report even though its old experiment page is no
+    // longer part of navigation or the current source list. Workbook exports likewise retain it.
+    if (!legacyPolarizationPageIncluded) appendSnapshot(legacyPolarizationName, nullptr);
     return content;
 }
 

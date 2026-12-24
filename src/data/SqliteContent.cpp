@@ -16,7 +16,7 @@ namespace {
 
 /// The connection must not accept writes, whatever the permissions of the file are.
 constexpr int kContentApplicationId = 0x50485943;   // "PHYC"
-constexpr int kContentUserVersion = 2;
+constexpr int kContentUserVersion = 3;
 const char* const kContentTables[] = {
     "chapters", "variables", "formulas", "formula_unit_overrides", "constants",
     "optics_media", "light_sources", "reference_topics", "reference_equations", "unit_discipline",
@@ -132,7 +132,7 @@ SqliteContentDatabase::~SqliteContentDatabase() {
 std::vector<Formula> SqliteFormulaRepository::loadAll() const {
     QSqlDatabase db = contentHandle(m_database);
     QSqlQuery query(db);
-    if (!query.exec(QStringLiteral("SELECT id, name, equation, latex, chapter, no_solution_hint FROM formulas ORDER BY sort_order")))
+    if (!query.exec(QStringLiteral("SELECT id, name, equation, latex, chapter, description, no_solution_hint FROM formulas ORDER BY sort_order")))
         failQuery("Could not read the formulas", query);
     std::vector<Formula> result;
     std::map<std::string, std::size_t> indexById;
@@ -143,7 +143,8 @@ std::vector<Formula> SqliteFormulaRepository::loadAll() const {
         formula.equation = text(query, 2);
         formula.latex = text(query, 3);
         formula.chapter = text(query, 4);
-        formula.noSolutionHint = text(query, 5);
+        formula.description = text(query, 5);
+        formula.noSolutionHint = text(query, 6);
         indexById.emplace(formula.id, result.size());
         result.push_back(std::move(formula));
     }
