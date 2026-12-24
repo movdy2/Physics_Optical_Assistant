@@ -133,6 +133,7 @@ QLabel#sidebarCount {
     font-weight: 700;
 }
 
+QWidget#appSidebarFooter,
 QWidget#sidebarFooter {
     background: @titleBar@;
     border: none;
@@ -492,7 +493,7 @@ QWidget#studyHubNoteTabs QPushButton#modeTab:checked {
     font-weight: 700;
 }
 
-QLabel#muted { color: @mutedText@; }
+QLabel#muted, QLabel#solverGraphPanelHint { color: @mutedText@; }
 QLabel#caption, QLabel#workspaceStats, QLabel#workspaceSaved {
     font-family: 'JetBrains Mono';
     font-size: 10px;

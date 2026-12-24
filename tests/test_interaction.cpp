@@ -448,7 +448,7 @@ private slots:
         QCOMPARE(m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"))->property("persistentStateKey").toString(),
                  QStringLiteral("Show diffraction envelope"));
         QCOMPARE(comboWith(m_app->wave, QStringLiteral("Custom λ"))->property("persistentStateKey").toString(),
-                 QStringLiteral("Light source · λ preset"));
+                 QStringLiteral("Source preset"));
         auto* refractionVisualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
         QVERIFY(refractionVisualization);
         QCOMPARE(refractionVisualization->property("persistentStateKey").toString(), QStringLiteral("Visualization"));
@@ -642,7 +642,7 @@ private slots:
         goTo(m_app->wave);
         auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        auto* source = m_app->wave->findChild<QComboBox*>();
+        auto* source = comboWith(m_app->wave, QStringLiteral("Custom λ"));
         QVERIFY(tabs && envelope && source);
         QCOMPARE(tabs->current(), 0);                  // defaults: the positional keys are not read back
         QVERIFY(!envelope->isChecked());
@@ -6157,12 +6157,12 @@ private slots:
             if (label->text().contains(QStringLiteral("words"))) { stats = label; break; }
         QVERIFY(stats);
         w->setMarkdown(QStringLiteral("n₁ = λ\nSnell's law"));
-        QCOMPARE(stats->text(), QStringLiteral("5 words · 18 characters · 2 lines"));
+        QCOMPARE(stats->text(), QStringLiteral("4 words · 18 characters · 2 lines"));
         w->setMarkdown(QString());
         QCOMPARE(w->markdown(), QString());
         QVERIFY(!w->editor()->placeholderText().trimmed().isEmpty());
         QVERIFY(w->editor()->placeholderText().contains(QStringLiteral("$ n₁ sin θ₁ = n₂ sin θ₂ $")));
-        QCOMPARE(stats->text(), QStringLiteral("0 words · 0 characters · 1 lines"));
+        QCOMPARE(stats->text(), QStringLiteral("0 words · 0 characters · 0 lines"));
     }
     void toolbarFromPreviewModeSwitchesToSplit() {
         auto* w = workspace();

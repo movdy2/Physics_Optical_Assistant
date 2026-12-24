@@ -58,16 +58,6 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
     applyNoteTitleToPanel(savedTitle);
     form.editorSlotLayout->addWidget(m_notes, 1);
 
-    // Reuse the Equation Lab scientific keyboard in a docked row; it types LaTeX into the note
-    m_keyboard = new ScientificKeyboard(std::move(keyboardPages), this);
-    m_keyboard->setTarget(m_notes->editor());
-    m_keyboard->setMinimumHeight(240);
-    m_keyboard->setMaximumHeight(330);
-    m_keyboard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    m_keyboard->hide();
-    form.keyboardSlotLayout->addWidget(m_keyboard);
-    m_keyboard->parentWidget()->hide(); // Hide the empty Designer slot too, so it cannot reserve keyboard height.
-
     m_notesPanel->body()->setContentsMargins(
         ThemeManager::space(UiSpace::Section), 0,
         ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Comfortable));
