@@ -237,10 +237,10 @@ int main(int argc, char** argv) {
         const QString statusBar = ruleBlock(QStringLiteral("QStatusBar"));
         const QString statusLeft = ruleBlock(QStringLiteral("QStatusBar QLabel#statusText[statusRole=\"left\"]"));
         const QString actionFooter = ruleBlock(QStringLiteral("QFrame#experimentActionFooter"));
-        const QString sidebar = ruleBlock(QStringLiteral("QFrame#sidebar"));
-        const QString sidebarSeparator = ruleBlock(QStringLiteral("QFrame#sidebar[separatorEdge=\"right\"]"));
-        const QString sidebarRtlSeparator = ruleBlock(QStringLiteral("QFrame#sidebar[separatorEdge=\"left\"]"));
-        const QString sidebarCount = ruleBlock(QStringLiteral("QLabel#sidebarCount"));
+        const QString sidebar = ruleBlock(QStringLiteral("QFrame#appSidebar"));
+        const QString sidebarSeparator = ruleBlock(QStringLiteral("QFrame#appSidebar[separatorEdge=\"right\"]"));
+        const QString sidebarRtlSeparator = ruleBlock(QStringLiteral("QFrame#appSidebar[separatorEdge=\"left\"]"));
+        const QString sidebarCount = ruleBlock(QStringLiteral("QLabel#appSessionCount"));
         const QString themeSurface = ruleBlock(QStringLiteral("QWidget[themeSurfaceRole=\"surface\"]"));
         const QString controlsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentControlsPanel=\"true\"]"));
         const QString resultsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentResultsPanel=\"true\"]"));

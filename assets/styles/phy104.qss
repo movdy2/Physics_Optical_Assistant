@@ -46,14 +46,14 @@ QToolTip {
 }
 
 /* ---------- Sidebar ---------- */
-QFrame#sidebar {
+QFrame#appSidebar {
     background: @sidebar@;
     border: none;
 }
 
 /* The separator follows the sidebar's physical trailing edge in both LTR and RTL layouts. */
-QFrame#sidebar[separatorEdge="right"] { border-right: 1px solid @border@; }
-QFrame#sidebar[separatorEdge="left"] { border-left: 1px solid @border@; }
+QFrame#appSidebar[separatorEdge="right"] { border-right: 1px solid @border@; }
+QFrame#appSidebar[separatorEdge="left"] { border-left: 1px solid @border@; }
 
 QToolButton#sidebarToggle {
     background: transparent;
@@ -72,49 +72,50 @@ QToolButton#sidebarToggle:hover, QToolButton#sidebarToggle:focus {
     color: @primaryText@;
 }
 
-QWidget#sidebarBrand,
-QWidget#navigationContents,
-QWidget#navigationItems,
-QWidget#navigationViewport,
-QScrollArea#navigationScroll {
+QWidget#appBrand,
+QWidget#appNavContents,
+QWidget#appNavItems,
+QWidget#appNavViewport,
+QScrollArea#appNavScroll {
     background: @sidebar@;
 }
 
-QWidget#sidebarBrand {
+QWidget#appBrand {
     border-bottom: 1px solid @border@;
 }
 
-QFrame#sidebar QLabel {
+QFrame#appSidebar QLabel {
     background: transparent;
 }
 
-QFrame#sidebar QLabel#brandIconLabel {
+QFrame#appSidebar QLabel#appBrandMark {
     background: @accentPrimaryTint@;
     border: none;
-    border-radius: 8px;
+    border-radius: 9px;
     padding: 6px;
 }
 
-QLabel#brandName {
+QLabel#appWordmark {
     color: @text@;
     font-family: 'Inter';
     font-size: 19px;
-    font-weight: 700;
+    font-weight: 800;
 }
 
-QLabel#brandProduct {
-    color: @text@;
-    font-size: 13px;
-    font-weight: 600;
+QLabel#appProduct {
+    color: @mutedText@;
+    font-size: 12px;
+    font-weight: 500;
 }
 
-QLabel#brandMeta, QLabel#sidebarMeta {
+QLabel#appBrandMeta, QLabel#appSessionCaption {
     color: @dimText@;
     font-family: 'JetBrains Mono';
     font-size: 10px;
+    letter-spacing: 0.8px;
 }
 
-QLabel#sidebarCount {
+QLabel#appSessionCount {
     color: @primaryText@;
     background: @accentPrimaryTint@;
     border: 1px solid @borderCard@;
@@ -126,7 +127,7 @@ QLabel#sidebarCount {
     font-weight: 700;
 }
 
-QWidget#sidebarFooter {
+QWidget#appSidebarFooter {
     background: @sidebar@;
     border: none;
     border-top: 1px solid @border@;
@@ -176,7 +177,7 @@ QPushButton#navItem {
     text-align: left;
     padding: 7px 12px;
     border: none;
-    border-radius: 6px;
+    border-radius: 8px;
     background: transparent;
     color: @mutedText@;
     font-size: 13px;
@@ -213,7 +214,7 @@ QPushButton#navItem:disabled {
 QPushButton#navItem[collapsed="true"] {
     padding: 0;
     min-height: 44px;
-    border-radius: 6px;
+    border-radius: 8px;
     text-align: center;
 }
 
@@ -229,11 +230,38 @@ QToolButton#settingsButton[collapsed="true"] {
     text-align: center;
 }
 
-QLabel#navSection {
+QLabel#appNavCaption {
     font-family: 'JetBrains Mono';
     font-size: 10px;
+    letter-spacing: 0.8px;
     color: @dimText@;
-    padding: 8px 12px 2px 12px;
+    padding: 10px 14px 4px;
+}
+
+/* ---------- Rebuilt dialogs: Help and Keyboard shortcuts ---------- */
+QLabel#helpTitle, QLabel#shortcutsTitle {
+    color: @text@;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+QTextBrowser#helpBody {
+    background: @card@;
+    border: 1px solid @borderCard@;
+    border-radius: 10px;
+    padding: 12px;
+    color: @text@;
+}
+
+QLabel#shortcutKey {
+    font-family: 'JetBrains Mono';
+    font-size: 11px;
+    font-weight: 700;
+    color: @primaryText@;
+    background: @surfaceHover@;
+    border: 1px solid @borderCard@;
+    border-radius: 6px;
+    padding: 3px 8px;
 }
 
 /* ---------- Page Header ---------- */
