@@ -337,7 +337,7 @@ private slots:
         goTo(m_app->wave);
         auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        auto* source = comboWith(m_app->wave, QStringLiteral("Custom"));
+        auto* source = comboWith(m_app->wave, QStringLiteral("Custom λ"));
         auto* labMode = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitLabMode"));
         auto* inferenceTarget = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitInferenceTarget"));
         QVERIFY(tabs && envelope && source && labMode && inferenceTarget && source->count() > 1);
@@ -381,7 +381,7 @@ private slots:
         goTo(m_app->wave);
         tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        source = comboWith(m_app->wave, QStringLiteral("Custom"));
+        source = comboWith(m_app->wave, QStringLiteral("Custom λ"));
         labMode = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitLabMode"));
         inferenceTarget = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitInferenceTarget"));
         QVERIFY(tabs && envelope && source && labMode && inferenceTarget);
@@ -447,7 +447,7 @@ private slots:
                  QStringLiteral("View"));
         QCOMPARE(m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"))->property("persistentStateKey").toString(),
                  QStringLiteral("Show diffraction envelope"));
-        QCOMPARE(comboWith(m_app->wave, QStringLiteral("Custom"))->property("persistentStateKey").toString(),
+        QCOMPARE(comboWith(m_app->wave, QStringLiteral("Custom λ"))->property("persistentStateKey").toString(),
                  QStringLiteral("Light source · λ preset"));
         auto* refractionVisualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
         QVERIFY(refractionVisualization);
@@ -1688,8 +1688,8 @@ private slots:
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
-        QCOMPARE(browse->text(), QStringLiteral("Browse all 11"));
-        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 11 experiment screens"));
+        QCOMPARE(browse->text(), QStringLiteral("Browse all 12"));
+        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 12 experiment screens"));
         const auto actions = browse->menu()->actions();
         QCOMPARE(actions.size(), 12);
         QVERIFY(actions[4]->text().contains("Malus' law"));
@@ -1700,7 +1700,7 @@ private slots:
         QCOMPARE(idx(m_app->singleSlit), 7);
         auto* count = m_app->dashboard->findChild<QLabel*>("experimentCount");
         QVERIFY(count);
-        QCOMPARE(count->text(), QString("11"));
+        QCOMPARE(count->text(), QString("12"));
         QVERIFY(allLabelTexts(m_app->dashboard).contains("EXPERIMENTS"));
         actions[4]->trigger();
         QCOMPARE(win().currentPage(), idx(m_app->polarization));
@@ -8796,7 +8796,7 @@ private slots:
         const QSize originalSize = win().size();
         win().resize(QSize(1920, 1000));
         goTo(m_app->studyHub);
-        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("hubChaptersColumns");
         QVERIFY(chaptersLayout);
         QTRY_COMPARE_WITH_TIMEOUT(chaptersLayout->direction(), QBoxLayout::LeftToRight, 1500);
 
@@ -8815,14 +8815,14 @@ private slots:
         goTo(m_app->studyHub);
         const QSize originalSize = win().size();
         const QList<QSize> windowSizes = {QSize(1440, 900), QSize(1100, 760), QSize(850, 700), QSize(680, 560)};
-        auto* mainTabs = m_app->studyHub->findChild<QWidget*>("studyHubTabs");
-        auto* sectionStack = m_app->studyHub->findChild<QStackedWidget*>("studyHubSections");
-        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
-        auto* catalogLayout = m_app->studyHub->findChild<QBoxLayout*>("catalogColumns");
-        auto* filterLayout = m_app->studyHub->findChild<QBoxLayout*>("catalogFilterLayout");
-        auto* chapterScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubChaptersScroll");
-        auto* materialScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubMaterialsScroll");
-        auto* setupScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubOpticalSetupsScroll");
+        auto* mainTabs = m_app->studyHub->findChild<QWidget*>("hubSectionTabs");
+        auto* sectionStack = m_app->studyHub->findChild<QStackedWidget*>("hubSections");
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("hubChaptersColumns");
+        auto* catalogLayout = m_app->studyHub->findChild<QBoxLayout*>("hubCatalogColumns");
+        auto* filterLayout = m_app->studyHub->findChild<QBoxLayout*>("hubFilterLayout");
+        auto* chapterScroll = m_app->studyHub->findChild<QScrollArea*>("hubChaptersScroll");
+        auto* materialScroll = m_app->studyHub->findChild<QScrollArea*>("hubMaterialsScroll");
+        auto* setupScroll = m_app->studyHub->findChild<QScrollArea*>("hubSetupsScroll");
         QVERIFY(mainTabs && sectionStack && chaptersLayout && catalogLayout && filterLayout);
         QVERIFY(chapterScroll && materialScroll && setupScroll);
 
@@ -8866,13 +8866,13 @@ private slots:
             m_app->studyHub->selectSection(1);
             QApplication::processEvents();
             QVERIFY(materialScroll->widget()->width() <= materialScroll->viewport()->width() + 1);
-            auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
-            auto* noteEditors = m_app->studyHub->findChild<QSplitter*>("studyHubNoteSplit");
-            auto* noteTabs = m_app->studyHub->findChild<QWidget*>("studyHubNoteTabs");
-            auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
-            auto* detailScroll = m_app->studyHub->findChild<QScrollArea*>("studyMaterialDetailScroll");
-            auto* rulesScroll = m_app->studyHub->findChild<QScrollArea*>("rulesScroll");
-            auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
+            auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
+            auto* noteEditors = m_app->studyHub->findChild<QSplitter*>("hubPersonalSplit");
+            auto* noteTabs = m_app->studyHub->findChild<QWidget*>("hubNoteTabs");
+            auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
+            auto* detailScroll = m_app->studyHub->findChild<QScrollArea*>("hubNoteDetailScroll");
+            auto* rulesScroll = m_app->studyHub->findChild<QScrollArea*>("hubRulesScroll");
+            auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
             QVERIFY(noteViews && noteEditors && noteTabs && materialList && search && detailScroll && rulesScroll);
             QCOMPARE(noteEditors->orientation(), m_app->studyHub->width() < ThemeManager::scaled(900)
                                                      ? Qt::Vertical : Qt::Horizontal);
@@ -8896,8 +8896,8 @@ private slots:
                 materialList->setCurrentRow(materialList->count() - 1);
                 QApplication::processEvents();
                 QVERIFY(materialList->wordWrap());
-                auto* selectedTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
-                auto* selectedMeta = m_app->studyHub->findChild<QLabel*>("studyMaterialMeta");
+                auto* selectedTitle = m_app->studyHub->findChild<QLabel*>("hubNoteTitle");
+                auto* selectedMeta = m_app->studyHub->findChild<QLabel*>("hubNoteMeta");
                 QVERIFY(selectedTitle && selectedMeta);
                 QVERIFY(selectedTitle->wordWrap() && selectedMeta->wordWrap());
             }

@@ -139,8 +139,8 @@ int main(int argc, char* argv[]) {
                               "content database holds the 95 shipped variables");
                 QSqlQuery translationCount(check);
                 expectContent(translationCount.exec(QStringLiteral("SELECT COUNT(*) FROM translations")) && translationCount.next() &&
-                                  translationCount.value(0).toInt() == 3055,
-                              "content database holds the 3055 bundled translations");
+                                  translationCount.value(0).toInt() == 3057,
+                              "content database holds the 3057 bundled translations");
             }
             check.close();
             check = QSqlDatabase();
@@ -421,17 +421,9 @@ int main(int argc, char* argv[]) {
                 QStringLiteral("Converging element · NEGLIGIBLE"),       // thick-lens aberration class is appended at run time
                 QStringLiteral("Converging element · OVER-CORRECTED"),
                 QStringLiteral("Converging element · UNDER-CORRECTED"),
-                // ExperimentReports.cpp joins the thick-lens interpretation from the principal-plane
-                // distances, the aperture, the aberration class and the ray-crossing sentence; baking
-                // the class and the crossing side into the pattern keeps them translated too.
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): NEGLIGIBLE — marginal rays cross %4 cm in front of the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): NEGLIGIBLE — marginal rays cross %4 cm behind the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): UNDER-CORRECTED — marginal rays cross %4 cm in front of the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): UNDER-CORRECTED — marginal rays cross %4 cm behind the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): OVER-CORRECTED — marginal rays cross %4 cm in front of the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): OVER-CORRECTED — marginal rays cross %4 cm behind the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): NOT FOCUSED (diverging) — marginal rays cross %4 cm in front of the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): NOT FOCUSED (diverging) — marginal rays cross %4 cm behind the paraxial focus."),
+                // ExperimentReports.cpp assembles the distances, aperture, aberration class and
+                // ray-crossing description at run time. One catalog pattern covers all combinations.
+                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): %4 — %5."),
                 QStringLiteral("Diagram, chart and retained results show the last valid result, not the current inputs."),  // ReportSupport.cpp replaces %RUN% when no run is recorded yet
                 QStringLiteral("Diagram, chart and retained results show %1, not the current inputs."),  // the substituted run label stays a pattern argument
                 QStringLiteral("Diffraction (%1)"),                // SolverPage.cpp chapter filter item: title + formula count
