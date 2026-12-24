@@ -288,9 +288,9 @@ QLabel#sectionTitle {
     padding-top: 10px;
     padding-bottom: 6px;
 }
-QLabel#equationRenderedLabel,
-QLabel#equationSubstitutionLabel,
-QLabel#equationComputedResultLabel {
+QLabel#eqRenderedCaptionLabel,
+QLabel#eqSubstitutionCaptionLabel,
+QLabel#eqComputedCaptionLabel {
     font-size: 12px;
     font-weight: 700;
     color: @mutedText@;
@@ -298,7 +298,7 @@ QLabel#equationComputedResultLabel {
     letter-spacing: 0.35px;
     padding-top: 4px;
 }
-QLabel#equationResultUnits {
+QLabel#eqResultUnits {
     font-size: 12px;
     color: @mutedText@;
     padding-top: 2px;
@@ -497,7 +497,7 @@ QLabel#caption, QLabel#workspaceStats, QLabel#workspaceSaved {
     font-size: 10px;
     color: @dimText@;
 }
-QLabel#equationSourcePosition {
+QLabel#eqSourcePosition {
     font-family: 'JetBrains Mono';
     font-size: 12px;
     color: @dimText@;
@@ -616,12 +616,12 @@ QLabel#hint {
     color: @dimText@;
 }
 
-QLabel#equationParseDiagnostic {
+QLabel#eqParseDiagnostic {
     color: @mutedText@;
     font-size: 10px;
 }
 
-QLabel#equationParseDiagnostic[hasDiagnosticError="true"] {
+QLabel#eqParseDiagnostic[hasDiagnosticError="true"] {
     color: @error@;
 }
 
@@ -1304,7 +1304,7 @@ QLabel#workspaceSaved[hasUnsavedChanges="true"] {
 }
 
 QToolButton#fmt, QToolButton#fmtAccent, QToolButton#markdownFormulaMenu,
-QToolButton#equationFormulasButton,
+QToolButton#eqFormulasButton,
 QToolButton#markdownSymbolsButton, QToolButton#markdownFunctionsButton,
 QToolButton#markdownInlineFormulaButton, QToolButton#markdownHeadingsButton,
 QToolButton#markdownBulletButton, QToolButton#notesKeyboard {
@@ -1319,7 +1319,7 @@ QToolButton#markdownBulletButton, QToolButton#notesKeyboard {
 
 QToolButton#fmt:hover, QToolButton#fmt:focus,
 QToolButton#markdownFormulaMenu:hover, QToolButton#markdownFormulaMenu:focus,
-QToolButton#equationFormulasButton:hover, QToolButton#equationFormulasButton:focus,
+QToolButton#eqFormulasButton:hover, QToolButton#eqFormulasButton:focus,
 QToolButton#markdownSymbolsButton:hover, QToolButton#markdownSymbolsButton:focus,
 QToolButton#markdownFunctionsButton:hover, QToolButton#markdownFunctionsButton:focus,
 QToolButton#markdownInlineFormulaButton:hover, QToolButton#markdownInlineFormulaButton:focus,
