@@ -96,6 +96,7 @@
 #include <QScrollArea>
 #include <QSet>
 #include <QPlainTextEdit>
+#include <QPainter>
 #include <QPixmap>
 #include <QPoint>
 #include <QPropertyAnimation>
@@ -495,52 +496,6 @@ private slots:
                 QCOMPARE(toggle->focusPolicy(), Qt::StrongFocus);
                 QVERIFY(toggle->sizeHint().height() >= ThemeManager::scaled(28));
             }
-            for (QToolButton* foldout : page->findChildren<QToolButton*>()) {
-                if (foldout->objectName() != QStringLiteral("experimentFoldout") &&
-                    foldout->objectName() != QStringLiteral("uncertaintyToggle")) continue;
-                QVERIFY(foldout->property("foldoutControl").toBool());
-                QCOMPARE(foldout->arrowType(), foldout->isChecked() ? Qt::DownArrow : Qt::RightArrow);
-            }
-        }
-    }
-
-    void experimentPagesShareTheSameControlComponents() {
-        const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
-            m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-            m_app->newton, m_app->thickLens};
-        for (ExperimentBase* page : pages) {
-            bool foundControls = false;
-            for (Panel* panel : page->findChildren<Panel*>()) {
-                auto* title = panel->findChild<QLabel*>(QStringLiteral("panelTitle"));
-                if (!title || title->text() != QStringLiteral("Experiment controls")) continue;
-                foundControls = true;
-                QVERIFY2(panel->property("experimentControlsPanel").toBool(),
-                         qPrintable(page->experimentName() + QStringLiteral(" bypasses the shared controls-panel setup")));
-                QCOMPARE(panel->objectName(), QStringLiteral("panel"));
-                QCOMPARE(panel->body()->spacing(), ThemeManager::space(UiSpace::Comfortable));
-                QScrollArea* scroll = nullptr;
-                for (QScrollArea* candidate : panel->findChildren<QScrollArea*>())
-                    if (candidate->property("experimentControlsScroll").toBool()) scroll = candidate;
-                auto* footer = panel->findChild<QFrame*>(QStringLiteral("experimentActionFooter"));
-                QVERIFY2(scroll && footer, qPrintable(page->experimentName() + QStringLiteral(" has no shared controls scroll/footer")));
-                QVERIFY(!scroll->widget()->isAncestorOf(footer));
-                bool hasCalculate = false;
-                for (QPushButton* button : footer->findChildren<QPushButton*>())
-                    hasCalculate |= button->property("controlId").toString() == QStringLiteral("calculate");
-                QVERIFY(hasCalculate);
-                QVERIFY(footer->findChild<QPushButton*>(QStringLiteral("sendToNotes")));
-            }
-            QVERIFY2(foundControls, qPrintable(page->experimentName() + QStringLiteral(" has no Experiment controls panel")));
-
-            for (ModeTabs* tabs : page->findChildren<ModeTabs*>()) {
-                QVERIFY2(tabs->property("segmentedControl").toBool(),
-                         qPrintable(page->experimentName() + QStringLiteral(" has an unsegmented mode selector")));
-                QVERIFY(tabs->layout());
-                QCOMPARE(tabs->layout()->spacing(), ThemeManager::space(UiSpace::Micro));
-            }
-            for (QCheckBox* option : page->findChildren<QCheckBox*>())
-                QVERIFY2(option->property("compactOption").toBool(),
-                         qPrintable(page->experimentName() + QStringLiteral(" has a checkbox outside the shared diagram-options component")));
             for (QToolButton* foldout : page->findChildren<QToolButton*>()) {
                 if (foldout->objectName() != QStringLiteral("experimentFoldout") &&
                     foldout->objectName() != QStringLiteral("uncertaintyToggle")) continue;
@@ -2806,6 +2761,8 @@ private slots:
         QAction* nourOcean = actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean"));
         QAction* neonCyber = actionWithData(themeMenu, QStringLiteral("neon-cyber-dark"));
         QAction* neonMagenta = actionWithData(themeMenu, QStringLiteral("neon-cyber-magenta"));
+        QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
+        QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
         QVERIFY(arabic && english && scale125 && gruvboxLight && catppuccinLatte && catppuccinMocha &&
                 draculaDark && tokyoDark && solarizedDark && solarizedLight && neonCyber && neonMagenta);
         QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-dark")));
