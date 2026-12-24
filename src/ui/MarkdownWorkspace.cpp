@@ -302,11 +302,23 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     m_modeTabs->setCurrent(Split);
     form.modeTabsLayout->addWidget(m_modeTabs);
 
+    m_titleEdit = form.noteTitleEdit;
+    m_titleEdit->setObjectName(QStringLiteral("noteTitleEdit"));
+    m_titleEdit->setAccessibleName(QStringLiteral("Rename note title"));
+    m_titleEdit->setProperty("accessibleNameSourceKey", QStringLiteral("Rename note title"));
+    m_titleEdit->setMinimumWidth(ThemeManager::scaled(140));
+    m_titleEdit->setMaximumWidth(ThemeManager::scaled(280));
+    m_headerExtraLayout = form.headerExtraLayout;
+
     auto* toolbarScroll = form.markdownToolbarScroll;
     toolbarScroll->setFixedHeight(ThemeManager::scaled(48));
     buildToolbar(form);
     const auto refreshScaledGeometry = [this, toolbarScroll] {
         m_modeTabs->setFixedWidth(ThemeManager::scaled(210));
+        if (m_titleEdit) {
+            m_titleEdit->setMinimumWidth(ThemeManager::scaled(140));
+            m_titleEdit->setMaximumWidth(ThemeManager::scaled(280));
+        }
         toolbarScroll->setFixedHeight(ThemeManager::scaled(48));
         if (m_splitter) m_splitter->setHandleWidth(ThemeManager::scaled(6));
         updateResponsiveSplitter();
@@ -576,6 +588,23 @@ void MarkdownWorkspace::setMarkdown(const QString& markdown) {
 }
 
 QString MarkdownWorkspace::markdown() const { return m_editor->toPlainText(); }
+
+void MarkdownWorkspace::addHeaderControl(QWidget* control) {
+    if (!control || !m_headerExtraLayout) return;
+    m_headerExtraLayout->addWidget(control, 0, Qt::AlignVCenter);
+}
+
+void MarkdownWorkspace::setNoteTitle(const QString& title) {
+    if (!m_titleEdit) return;
+    m_loading = true;
+    m_titleEdit->setText(title.trimmed());
+    m_loading = false;
+    m_titlePending = false;
+}
+
+QString MarkdownWorkspace::noteTitle() const {
+    return m_titleEdit ? m_titleEdit->text().trimmed() : QString();
+}
 
 void MarkdownWorkspace::flush() {
     m_saveTimer->stop();
