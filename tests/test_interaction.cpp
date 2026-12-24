@@ -1822,9 +1822,9 @@ private slots:
         // The chapter box and both editors are built and populated in the constructor, so they can be
         // checked without depending on which section happens to be showing.
         goTo(m_app->studyHub);
-        auto* chapter = m_app->studyHub->findChild<QComboBox*>(QStringLiteral("studyHubNoteChapter"));
-        auto* notes = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteEditor"));
-        auto* summary = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("studyHubNoteSummaryEditor"));
+        auto* chapter = m_app->studyHub->findChild<QComboBox*>(QStringLiteral("hubPersonalChapterCombo"));
+        auto* notes = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("hubNoteEditor"));
+        auto* summary = m_app->studyHub->findChild<QPlainTextEdit*>(QStringLiteral("hubSummaryEditor"));
         QVERIFY(chapter && notes && summary);
 
         // The editors above are read by the names set from their captions.
@@ -5960,7 +5960,7 @@ private slots:
         QVERIFY2(!hasConstants && !hasSetups, "Constants and Optical Setups should be accessed through Study Hub");
 
         goTo(m_app->studyHub);
-        auto* sectionTabs = m_app->studyHub->findChild<QWidget*>("studyHubTabs");
+        auto* sectionTabs = m_app->studyHub->findChild<QWidget*>("hubSectionTabs");
         QVERIFY(sectionTabs);
         const auto tabs = sectionTabs->findChildren<QPushButton*>("modeTab");
         QCOMPARE(tabs.size(), 3);
@@ -5976,7 +5976,7 @@ private slots:
         QVERIFY2(m_app->studyHub->constantTable()->rowCount() > 0, "no constants for the first chapter");
         QVERIFY2(m_app->studyHub->constantTable()->alternatingRowColors(),
                  "constants rows are not banded, so name/value pairs are hard to scan");
-        auto* chapterEyebrow = m_app->studyHub->findChild<QLabel*>("studyChapterEyebrow");
+        auto* chapterEyebrow = m_app->studyHub->findChild<QLabel*>("hubChapterEyebrow");
         QVERIFY(chapterEyebrow);
         // Study Hub applies the shared `panelHeader`/`panelMeta` object names for styling, so do
         // not couple this data check to the Designer object's original `constantsHeader` name.
@@ -6003,7 +6003,7 @@ private slots:
         QVERIFY2(speedOfLight, "scientific notation should use the formula renderer");
         QVERIFY(speedOfLight->latex().contains(QStringLiteral("\\times 10^{8}")));
         QCOMPARE(speedOfLight->accessibleName(), constants->item(0, 1)->text());
-        auto* ruleContent = m_app->studyHub->findChild<QWidget*>("rulesContent");
+        auto* ruleContent = m_app->studyHub->findChild<QWidget*>("hubRulesContent");
         QVERIFY2(ruleContent && !ruleContent->findChildren<LatexWidget*>().isEmpty(),
                  "the chapter Rules panel has no formulas");
         bool hasChapterConstants = false;
@@ -6016,8 +6016,8 @@ private slots:
         QVERIFY2(!m_app->studyHub->summaryLabel()->text().isEmpty(), "the second chapter has no summary on screen");
 
         m_app->studyHub->selectSection(1);
-        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
-        auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
+        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
+        auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
         QVERIFY(noteViews && materialList);
         if (noteViews->currentIndex() != 0) click(modeTab(m_app->studyHub, "Study material"));
         QCOMPARE(materialList->count(), 24);
@@ -6106,8 +6106,8 @@ private slots:
 
         m_app->studyHub->selectSection(1);
         QApplication::processEvents();
-        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
-        auto* materials = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
+        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
+        auto* materials = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
         QVERIFY(noteViews && materials);
         if (noteViews->currentIndex() != 0) click(modeTab(m_app->studyHub, "Study material"));
         QApplication::processEvents();
@@ -6129,7 +6129,7 @@ private slots:
         const QSize originalSize = win().size();
         win().resize(QSize(1920, 1000));
         goTo(m_app->studyHub);
-        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("hubChaptersColumns");
         QVERIFY(chaptersLayout);
         QTRY_COMPARE_WITH_TIMEOUT(chaptersLayout->direction(), QBoxLayout::LeftToRight, 1500);
 
@@ -6148,14 +6148,14 @@ private slots:
         goTo(m_app->studyHub);
         const QSize originalSize = win().size();
         const QList<QSize> windowSizes = {QSize(1440, 900), QSize(1100, 760), QSize(850, 700), QSize(680, 560)};
-        auto* mainTabs = m_app->studyHub->findChild<QWidget*>("studyHubTabs");
-        auto* sectionStack = m_app->studyHub->findChild<QStackedWidget*>("studyHubSections");
-        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
-        auto* catalogLayout = m_app->studyHub->findChild<QBoxLayout*>("catalogColumns");
-        auto* filterLayout = m_app->studyHub->findChild<QBoxLayout*>("catalogFilterLayout");
-        auto* chapterScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubChaptersScroll");
-        auto* materialScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubMaterialsScroll");
-        auto* setupScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubOpticalSetupsScroll");
+        auto* mainTabs = m_app->studyHub->findChild<QWidget*>("hubSectionTabs");
+        auto* sectionStack = m_app->studyHub->findChild<QStackedWidget*>("hubSections");
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("hubChaptersColumns");
+        auto* catalogLayout = m_app->studyHub->findChild<QBoxLayout*>("hubCatalogColumns");
+        auto* filterLayout = m_app->studyHub->findChild<QBoxLayout*>("hubFilterLayout");
+        auto* chapterScroll = m_app->studyHub->findChild<QScrollArea*>("hubChaptersScroll");
+        auto* materialScroll = m_app->studyHub->findChild<QScrollArea*>("hubMaterialsScroll");
+        auto* setupScroll = m_app->studyHub->findChild<QScrollArea*>("hubSetupsScroll");
         QVERIFY(mainTabs && sectionStack && chaptersLayout && catalogLayout && filterLayout);
         QVERIFY(chapterScroll && materialScroll && setupScroll);
 
@@ -6199,13 +6199,13 @@ private slots:
             m_app->studyHub->selectSection(1);
             QApplication::processEvents();
             QVERIFY(materialScroll->widget()->width() <= materialScroll->viewport()->width() + 1);
-            auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
-            auto* noteEditors = m_app->studyHub->findChild<QSplitter*>("studyHubNoteSplit");
-            auto* noteTabs = m_app->studyHub->findChild<QWidget*>("studyHubNoteTabs");
-            auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
-            auto* detailScroll = m_app->studyHub->findChild<QScrollArea*>("studyMaterialDetailScroll");
-            auto* rulesScroll = m_app->studyHub->findChild<QScrollArea*>("rulesScroll");
-            auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
+            auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
+            auto* noteEditors = m_app->studyHub->findChild<QSplitter*>("hubPersonalSplit");
+            auto* noteTabs = m_app->studyHub->findChild<QWidget*>("hubNoteTabs");
+            auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
+            auto* detailScroll = m_app->studyHub->findChild<QScrollArea*>("hubNoteDetailScroll");
+            auto* rulesScroll = m_app->studyHub->findChild<QScrollArea*>("hubRulesScroll");
+            auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
             QVERIFY(noteViews && noteEditors && noteTabs && materialList && search && detailScroll && rulesScroll);
             QCOMPARE(noteEditors->orientation(), m_app->studyHub->width() < ThemeManager::scaled(900)
                                                      ? Qt::Vertical : Qt::Horizontal);
@@ -6229,8 +6229,8 @@ private slots:
                 materialList->setCurrentRow(materialList->count() - 1);
                 QApplication::processEvents();
                 QVERIFY(materialList->wordWrap());
-                auto* selectedTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
-                auto* selectedMeta = m_app->studyHub->findChild<QLabel*>("studyMaterialMeta");
+                auto* selectedTitle = m_app->studyHub->findChild<QLabel*>("hubNoteTitle");
+                auto* selectedMeta = m_app->studyHub->findChild<QLabel*>("hubNoteMeta");
                 QVERIFY(selectedTitle && selectedMeta);
                 QVERIFY(selectedTitle->wordWrap() && selectedMeta->wordWrap());
             }
@@ -6290,13 +6290,13 @@ private slots:
     void studyHubShowsAllStructuredNotesAndRetainsThePersonalEditor() {
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
-        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
-        auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
-        auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
-        auto* chapterFilter = m_app->studyHub->findChild<QComboBox*>("studyMaterialChapterFilter");
-        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
-        auto* noteTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
-        auto* noteMeta = m_app->studyHub->findChild<QLabel*>("studyMaterialMeta");
+        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
+        auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
+        auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
+        auto* chapterFilter = m_app->studyHub->findChild<QComboBox*>("hubCatalogChapterFilter");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("hubNoteDetailBody");
+        auto* noteTitle = m_app->studyHub->findChild<QLabel*>("hubNoteTitle");
+        auto* noteMeta = m_app->studyHub->findChild<QLabel*>("hubNoteMeta");
         QVERIFY(noteViews && materialList && search && chapterFilter && detailBody && noteTitle && noteMeta);
         QCOMPARE(search->accessibleName(), QStringLiteral("Search study materials"));
         QCOMPARE(chapterFilter->accessibleName(), QStringLiteral("Filter study materials by chapter"));
@@ -6339,11 +6339,11 @@ private slots:
             for (int i = 0; i < bodyLayout->count(); ++i) {
                 QWidget* item = bodyLayout->itemAt(i)->widget();
                 if (auto* heading = qobject_cast<QLabel*>(item);
-                    heading && heading->objectName() == "studyMaterialSectionHeading")
-                    semanticSections.push_back(heading->property("studyMaterialSection").toString());
-                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint")
+                    heading && heading->objectName() == "hubNoteSectionHeading")
+                    semanticSections.push_back(heading->property("hubNoteSection").toString());
+                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "hubNotePoint")
                     content.push_back(point->property("studyNoteContent").toString());
-                if (auto* scroll = qobject_cast<QScrollArea*>(item); scroll && scroll->objectName() == "studyMaterialEquationScroll") {
+                if (auto* scroll = qobject_cast<QScrollArea*>(item); scroll && scroll->objectName() == "hubNoteEquationScroll") {
                     auto* formula = qobject_cast<LatexWidget*>(scroll->widget());
                     QVERIFY(formula);
                     equations.push_back(formula->property("rawEquation").toString());
@@ -6377,9 +6377,9 @@ private slots:
         // the key points must reach the student without the raw "[cite: n]" markers of the source data
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
-        auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
-        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
-        auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
+        auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("hubNoteDetailBody");
+        auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
         QVERIFY(materialList && detailBody && search && materialList->count() > 0);
         auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
         QVERIFY(bodyLayout);
@@ -6389,7 +6389,7 @@ private slots:
             QApplication::processEvents();
             for (int i = 0; i < bodyLayout->count(); ++i) {
                 QWidget* item = bodyLayout->itemAt(i)->widget();
-                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint") {
+                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "hubNotePoint") {
                     ++points;
                     QVERIFY2(!point->text().contains(QStringLiteral("[cite:")), qPrintable(point->text()));
                     QVERIFY2(!point->property("studyNoteContent").toString().contains(QStringLiteral("[cite:")), qPrintable(point->text()));
@@ -6515,11 +6515,11 @@ private slots:
 
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
-        auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
-        auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
-        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
-        auto* noteTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
-        auto* noteMeta = m_app->studyHub->findChild<QLabel*>("studyMaterialMeta");
+        auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
+        auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("hubNoteDetailBody");
+        auto* noteTitle = m_app->studyHub->findChild<QLabel*>("hubNoteTitle");
+        auto* noteMeta = m_app->studyHub->findChild<QLabel*>("hubNoteMeta");
         QVERIFY(materialList && search && detailBody && noteTitle && noteMeta);
         QCOMPARE(materialList->count(), 24);
         auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
@@ -6562,11 +6562,11 @@ private slots:
             QStringList shownEquations;
             for (int i = 0; i < bodyLayout->count(); ++i) {
                 QWidget* item = bodyLayout->itemAt(i)->widget();
-                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint") {
+                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "hubNotePoint") {
                     shownPoints.push_back(point->text());
                     rawPoints.push_back(point->property("studyNoteContent").toString());
                 }
-                if (auto* scroll = qobject_cast<QScrollArea*>(item); scroll && scroll->objectName() == "studyMaterialEquationScroll") {
+                if (auto* scroll = qobject_cast<QScrollArea*>(item); scroll && scroll->objectName() == "hubNoteEquationScroll") {
                     auto* formula = qobject_cast<LatexWidget*>(scroll->widget());
                     QVERIFY(formula);
                     shownEquations.push_back(formula->property("rawEquation").toString());
@@ -6694,14 +6694,14 @@ private slots:
     void studyHubNotesArePerChapterSqliteAndSeparateFromMarkdownNotes() {
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
-        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
+        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
         QVERIFY(noteViews);
         if (noteViews->currentIndex() != 1) click(modeTab(m_app->studyHub, "My notes"));
         const QString sessionNotes = QString::fromStdString(m_app->context().log.notes());
         auto* hubNotes = m_app->studyHub->notesEditor();
         auto* hubSummary = m_app->studyHub->noteSummaryEditor();
         auto* summarizeButton = m_app->studyHub->summarizeNoteButton();
-        auto* chapter = m_app->studyHub->findChild<QComboBox*>("studyHubNoteChapter");
+        auto* chapter = m_app->studyHub->findChild<QComboBox*>("hubPersonalChapterCombo");
         auto* sidebarNotes = m_app->notes->findChild<MarkdownWorkspace*>();
         QVERIFY(hubNotes && hubSummary && summarizeButton && chapter && sidebarNotes);
         const QString sidebarText = sidebarNotes->markdown();
