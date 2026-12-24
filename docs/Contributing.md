@@ -7,7 +7,7 @@ redesign so its scope and review requirements can be agreed before implementatio
 
 ## Set up and test
 
-Use the build requirements and commands in the [README](README.md#build-from-source), including a
+Use the build requirements and commands in the [README](../README.md#build-from-source), including a
 C++20 compiler, Qt 6, and either the `sqlite3` command-line client or Lua 5.1+ (CMake needs one to
 read the version from the bundled content database). A normal Qt 6 build runs the core, physics, UI,
 interaction, data and repository-guard tests:
@@ -31,14 +31,14 @@ convention, assumptions, units and edge cases, and compare worked values against
 reference; a test passing is not independent scientific review. UI work should be checked in English
 and Arabic, both layout directions, a compact window and at least one light and one dark theme where
 relevant. Keep keyboard access and screen-reader names intact. The actual Windows, Flatpak and Nix
-package checks are described in [`packaging/README.md`](packaging/README.md).
+package checks are described in [`packaging/README.md`](../packaging/README.md).
 
 ## Keep the architecture and data safe
 
 - `src/core/` is plain C++ and has no Qt or I/O dependency. Keep persistence in `src/data/` and
   widgets in `src/ui/`; `layering_tests` checks these boundaries.
 - Add or change bundled translations and learning content through the existing content database
-  workflow. Follow [`docs/ARABIC_GLOSSARY.md`](docs/ARABIC_GLOSSARY.md), preserve standard symbols
+  workflow. Follow [`ARABIC_GLOSSARY.md`](ARABIC_GLOSSARY.md), preserve standard symbols
   and units, and flag text that needs a fluent scientific-Arabic review.
 - Do not include personal notes, experiment inputs, database files, filesystem paths or credentials
   in issues, screenshots or test fixtures. The **Save diagnostics…** report is designed to omit
