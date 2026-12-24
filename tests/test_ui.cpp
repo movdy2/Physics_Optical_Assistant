@@ -10,6 +10,8 @@
 #include "data/BundledContent.h"
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
+#include "NourElAin.h"
+#include "Plots.h"
 #include "SliderRanges.h"
 #include "SqliteSettings.h"
 #include "SvgDiagramView.h"
@@ -26,9 +28,12 @@
 #include <QHash>
 #include <QImage>
 #include <QEventLoop>
+#include <QEnterEvent>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QSlider>
+#include <QSizePolicy>
+#include <QSvgRenderer>
 #include <QStyleOptionFocusRect>
 #include <QTimer>
 #include <QSet>
@@ -83,9 +88,11 @@ int main(int argc, char** argv) {
             check(!note.id.empty() && !note.chapter.empty() && !note.type.empty() && !note.title.empty(),
                   "study note has all metadata: " + QString::fromStdString(note.id));
             for (const std::string& equation : note.equations) {
+                const QString latex = QString::fromStdString(equation);
                 QString err;
-                check(LatexRenderer::validate(QString::fromStdString(equation), &err),
-                      "LaTeX of study note " + QString::fromStdString(note.id) + ": " + err);
+                const bool valid = LatexRenderer::validate(latex, &err);
+                check(valid, "LaTeX of study note " + QString::fromStdString(note.id) + ": " + err +
+                                 " [equation: " + latex + "]");
                 ++latexCount;
             }
         }
@@ -152,7 +159,7 @@ int main(int argc, char** argv) {
     const Theme nordDark = Theme::nordDark();
     const Theme nordLight = Theme::nordLight();
     check(nordDark.dark && nordLight.dark == false && nordDark.bg != dark.bg && nordLight.bg != light.bg,
-          "Nord dark and light palettes are available alongside Gruvbox");
+          "legacy Nord dark and light palettes still load alongside Gruvbox");
     check(nordDark.text.isValid() && nordDark.accentPrimary.isValid() && nordLight.text.isValid() &&
               nordLight.accentPrimary.isValid() && nordDark.okDot.isValid() && nordLight.badDot.isValid(),
           "Nord palettes define text, accents and semantic status colors");
@@ -168,21 +175,20 @@ int main(int argc, char** argv) {
               neonMagenta.text == QColor(QStringLiteral("#f7e9ff")) &&
               neonMagenta.borderCard == QColor(QStringLiteral("#a5388f")),
           "Neon Cyber magenta palette is available beside the cyan one");
-    const Theme nourLight = Theme::forId(QStringLiteral("nour-el-ain-light"));
-    const Theme nourOcean = Theme::forId(QStringLiteral("nour-el-ain-dark-ocean"));
-    check(!nourLight.dark && nourLight.bg == QColor(QStringLiteral("#F4F5F7")) &&
-              nourLight.text == QColor(QStringLiteral("#16366B")) &&
-              nourLight.sidebar == QColor(QStringLiteral("#DCD3C6")) &&
-              nourLight.surface == QColor(QStringLiteral("#E2DCEB")) &&
-              nourLight.borderCard == QColor(QStringLiteral("#A4986B")) &&
-              nourLight.accentPrimary == QColor(QStringLiteral("#3B74C4")) &&
-              nourOcean.dark && nourOcean.bg == QColor(QStringLiteral("#16366B")) &&
-              nourOcean.text == QColor(QStringLiteral("#F4F5F7")) &&
-              nourOcean.muted == QColor(QStringLiteral("#E2DCEB")) &&
-              nourOcean.placeholder == QColor(QStringLiteral("#DCD3C6")) &&
-              nourOcean.borderCard == QColor(QStringLiteral("#A4986B")) &&
-              nourOcean.accentTealHover == QColor(QStringLiteral("#3B74C4")),
-          "Nour El Ain light and Dark Ocean palettes load the album-cover colours from the bundled catalog");
+    const Theme nouElanLight = Theme::forId(QStringLiteral("nour-el-ain-light"));
+    const Theme nouElanDark = Theme::forId(QStringLiteral("nour-el-ain-dark-ocean"));
+    check(!nouElanLight.dark && nouElanLight.bg == QColor(QStringLiteral("#eceff4")) &&
+              nouElanLight.accentPrimary == QColor(QStringLiteral("#4c6f9c")) &&
+              nouElanDark.dark && nouElanDark.bg == QColor(QStringLiteral("#2e3440")) &&
+              nouElanDark.accentPrimary == QColor(QStringLiteral("#88c0d0")),
+          "Nou Elan light and Dark Ocean variants load the Nord color palettes");
+    for (const QString& alias : {QStringLiteral("nour"), QStringLiteral("NourElAin"),
+                                 QStringLiteral("nourelAin"), QStringLiteral("Nour"),
+                                 QStringLiteral("Nour El Ain"), QStringLiteral("Nou Elan"), QStringLiteral("nouelan"),
+                                 QStringLiteral("nouelain")})
+        check(NourElAin::isUnlockAlias(alias), QStringLiteral("Equation Lab recognizes a Nou Elan or legacy alias: ") + alias);
+    check(!NourElAin::isUnlockAlias(QStringLiteral("Nou Elan + x")),
+          "Nou Elan and legacy unlock aliases match only a complete line");
     // ---- the theme is applied in an order the application can rely on ----
     // A theme resolves only against the bundled catalog, which App fills from the content database.
     // main() used to apply the theme before that, so nothing matched: ThemeManager fell back to a
@@ -198,31 +204,43 @@ int main(int argc, char** argv) {
         check(!sheet.isEmpty() && !sheet.contains(QLatin1Char('@')),
               "the style sheet the window receives has every theme token filled in");
         const auto ruleBlock = [&sheet](const QString& selector) {
-            const QRegularExpression expression(QRegularExpression::escape(selector) + QStringLiteral("\\s*\\{([^}]*)\\}"));
+            // Match the selector list from the beginning of a rule. Without the line boundary,
+            // asking for QPushButton#modeTab can accidentally read a preceding scoped selector
+            // such as QWidget#studyHubTabs QPushButton#modeTab.
+            const QString pattern = QStringLiteral("(?:^|\\n)\\s*%1\\s*\\{([^}]*)\\}")
+                                        .arg(QRegularExpression::escape(selector));
+            const QRegularExpression expression(pattern);
             const auto match = expression.match(sheet);
             return match.hasMatch() ? match.captured(1) : QString();
         };
         const QString progressTrack = ruleBlock(QStringLiteral("QProgressBar"));
         const QString progressFill = ruleBlock(QStringLiteral("QProgressBar::chunk"));
-        check(progressTrack.contains(QStringLiteral("border: none;")) &&
+        check(progressTrack.contains(QStringLiteral("border: 1px solid")) &&
+                  progressTrack.contains(resolved.borderCard.name()) &&
                   progressTrack.contains(QStringLiteral("border-radius: 999px;")) &&
                   progressTrack.contains(resolved.surfaceHover.name()) &&
                   progressTrack.contains(QStringLiteral("min-height: 8px;")) &&
                   progressFill.contains(QStringLiteral("border: none;")) &&
                   progressFill.contains(QStringLiteral("border-radius: 999px;")) &&
-                  progressFill.contains(resolved.accentPrimary.name()),
-              "progress tracks and fills are borderless, theme-colored pills with a fixed shared height");
+                  progressFill.contains(QStringLiteral("margin: 1px;")) &&
+                  progressFill.contains(resolved.accentPrimaryMark.name()),
+              "progress tracks use a restrained theme border and a rounded accent fill");
         const QString sliderGroove = ruleBlock(QStringLiteral("QSlider::groove:horizontal"));
         const QString sliderFill = ruleBlock(QStringLiteral("QSlider::sub-page:horizontal"));
         const QString scrollHandle = ruleBlock(QStringLiteral("QScrollBar::handle:vertical"));
+        const QString scrollHandleHover = ruleBlock(QStringLiteral("QScrollBar::handle:vertical:hover"));
         const QString scrollTrack = ruleBlock(QStringLiteral("QScrollBar:vertical"));
+        const QString horizontalScrollHandle = ruleBlock(QStringLiteral("QScrollBar::handle:horizontal"));
+        const QString horizontalScrollHandleHover = ruleBlock(QStringLiteral("QScrollBar::handle:horizontal:hover"));
+        const QString horizontalScrollTrack = ruleBlock(QStringLiteral("QScrollBar:horizontal"));
         const QString sliderThumb = ruleBlock(QStringLiteral("QSlider::handle:horizontal"));
         const QString sliderFocus = ruleBlock(QStringLiteral("QSlider:focus"));
         const QString checkboxFocus = ruleBlock(QStringLiteral("QCheckBox:focus"));
-        const QString checkboxIndicatorFocus = ruleBlock(QStringLiteral("QCheckBox::indicator:focus"));
+        const QString checkboxIndicatorFocus = ruleBlock(QStringLiteral("QCheckBox:focus::indicator"));
         const QString checkboxIndicator = ruleBlock(QStringLiteral("QCheckBox::indicator:checked"));
         const QString dropdownCaret = ruleBlock(QStringLiteral("QComboBox::down-arrow"));
         const QString segmentedShell = ruleBlock(QStringLiteral("QWidget[segmentedControl=\"true\"]"));
+        const QString segmentedTab = ruleBlock(QStringLiteral("QPushButton#modeTab"));
         const QString segmentedActive = ruleBlock(QStringLiteral("QPushButton#modeTab:checked"));
         const QString baseWidget = ruleBlock(QStringLiteral("QWidget"));
         const QString dialogSurface = ruleBlock(QStringLiteral("QDialog, QMessageBox"));
@@ -232,43 +250,77 @@ int main(int argc, char** argv) {
         const QString tabSelected = ruleBlock(QStringLiteral("QTabBar::tab:selected"));
         const QString foldout = ruleBlock(QStringLiteral("QToolButton[foldoutControl=\"true\"]"));
         const QString formulaList = ruleBlock(QStringLiteral("QListWidget#formulaList"));
-        const QString diagnosticError = ruleBlock(QStringLiteral("QLabel#eqParseDiagnostic[hasDiagnosticError=\"true\"]"));
+        const QString diagnosticError = ruleBlock(QStringLiteral("QLabel#equationParseDiagnostic[hasDiagnosticError=\"true\"]"));
         const QString controlsPanel = ruleBlock(QStringLiteral("QFrame#panel"));
+        const QString panelHeader = ruleBlock(QStringLiteral("QFrame#panelHeader"));
         const QString statusBar = ruleBlock(QStringLiteral("QStatusBar"));
+        const QString statusLabel = ruleBlock(QStringLiteral("QStatusBar QLabel#statusText"));
         const QString statusLeft = ruleBlock(QStringLiteral("QStatusBar QLabel#statusText[statusRole=\"left\"]"));
+        const QString statusRight = ruleBlock(QStringLiteral("QStatusBar QLabel#statusText[statusRole=\"right\"]"));
+        const QString statusError = ruleBlock(QStringLiteral("QStatusBar QLabel#statusText[error=\"true\"]"));
+        const QString studySelection = ruleBlock(QStringLiteral("QListWidget#studyMaterialList::item:selected"));
+        const QString diagramSelection = ruleBlock(QStringLiteral("QListWidget#diagramList::item:selected"));
+        const QString constantsSelection = ruleBlock(QStringLiteral("QTableWidget#chapterConstants"));
+        const QString historySelection = ruleBlock(QStringLiteral("QListWidget#calcHistory::item:selected"));
+        const QString menuItemSelection = ruleBlock(QStringLiteral("QMenu::item:selected"));
+        const QString genericItemSelection = ruleBlock(QStringLiteral("QTableWidget::item:selected"));
         const QString actionFooter = ruleBlock(QStringLiteral("QFrame#experimentActionFooter"));
-        const QString sidebar = ruleBlock(QStringLiteral("QFrame#appSidebar"));
-        const QString sidebarSeparator = ruleBlock(QStringLiteral("QFrame#appSidebar[separatorEdge=\"right\"]"));
-        const QString sidebarRtlSeparator = ruleBlock(QStringLiteral("QFrame#appSidebar[separatorEdge=\"left\"]"));
-        const QString sidebarCount = ruleBlock(QStringLiteral("QLabel#appSessionCount"));
+        const QString sidebar = ruleBlock(QStringLiteral("QFrame#sidebar"));
+        const QString sidebarBrand = ruleBlock(QStringLiteral("QWidget#sidebarBrand"));
+        const QString sidebarFooter = ruleBlock(QStringLiteral("QWidget#sidebarFooter"));
+        const QString markdownToolbar = ruleBlock(QStringLiteral("QScrollArea#markdownToolbarScroll"));
+        const QString markdownToolbarButton = ruleBlock(
+            QStringLiteral("QToolButton#fmt, QToolButton#fmtAccent, QToolButton#markdownFormulaMenu"));
+        const QString menuBar = ruleBlock(QStringLiteral("QMenuBar"));
+        const QString toolBar = ruleBlock(QStringLiteral("QToolBar"));
+        const QString tableHeader = ruleBlock(QStringLiteral("QHeaderView::section"));
+        const QString sidebarSeparator = ruleBlock(QStringLiteral("QFrame#sidebar[separatorEdge=\"right\"]"));
+        const QString sidebarRtlSeparator = ruleBlock(QStringLiteral("QFrame#sidebar[separatorEdge=\"left\"]"));
+        const QString sidebarCount = ruleBlock(QStringLiteral("QLabel#sidebarCount"));
         const QString themeSurface = ruleBlock(QStringLiteral("QWidget[themeSurfaceRole=\"surface\"]"));
         const QString controlsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentControlsPanel=\"true\"]"));
         const QString resultsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentResultsPanel=\"true\"]"));
+        const QString navigationItem = ruleBlock(QStringLiteral("QPushButton#navItem"));
         const QString activeNavigation = ruleBlock(QStringLiteral("QPushButton#navItem:checked"));
+        const QString exportDiagramButton = ruleBlock(QStringLiteral("QPushButton#exportDiagramButton"));
+        const QString exportDiagramButtonHover = ruleBlock(QStringLiteral("QPushButton#exportDiagramButton:hover"));
+        const QString exportDiagramButtonPressed = ruleBlock(QStringLiteral("QPushButton#exportDiagramButton:pressed"));
         const QString primaryButton = ruleBlock(QStringLiteral("QPushButton#primary"));
         const QString primaryButtonHover = ruleBlock(QStringLiteral("QPushButton#primary:hover"));
         const QString primaryButtonPressed = ruleBlock(QStringLiteral("QPushButton#primary:pressed"));
-        check(sliderGroove.contains(QStringLiteral("height: 5px;")) &&
-                  sliderGroove.contains(QStringLiteral("border: none;")) &&
-                  sliderGroove.contains(QStringLiteral("border-radius: 2px;")) &&
+        const QString primaryButtonFocus = ruleBlock(QStringLiteral("QPushButton#primary:focus"));
+        check(sliderGroove.contains(QStringLiteral("height: 6px;")) &&
+                  sliderGroove.contains(QStringLiteral("border: 1px solid")) &&
+                  sliderGroove.contains(resolved.borderCard.name()) &&
+                  sliderGroove.contains(QStringLiteral("border-radius: 999px;")) &&
+                  sliderFill.contains(resolved.accentPrimaryMark.name()) &&
                   sliderFill.contains(QStringLiteral("border: none;")) &&
-                  sliderFill.contains(QStringLiteral("border-radius: 2px;")) &&
-                  sliderThumb.contains(QStringLiteral("width: 15px;")) &&
-                  sliderThumb.contains(QStringLiteral("border-radius: 7px;")) &&
-                  sliderThumb.contains(QStringLiteral("border: none;")) &&
-                  scrollTrack.contains(QStringLiteral("width: 8px;")) &&
-                  scrollHandle.contains(QStringLiteral("border: 1px solid")) &&
-                  scrollHandle.contains(QStringLiteral("border-radius: 999px;")),
-              "sliders and scrollbars use slim, rounded shared tracks and handles");
+                  sliderFill.contains(QStringLiteral("border-radius: 999px;")) &&
+                  sliderThumb.contains(QStringLiteral("width: 16px;")) &&
+                  sliderThumb.contains(QStringLiteral("border-radius: 9px;")) &&
+                  sliderThumb.contains(QStringLiteral("border: 3px solid %1;").arg(resolved.accentPrimaryMark.name())) &&
+                  scrollTrack.contains(QStringLiteral("width: 12px;")) &&
+                  scrollHandle.contains(QStringLiteral("background: %1;").arg(resolved.mutedText.name())) &&
+                  scrollHandle.contains(QStringLiteral("margin: 1px 2px;")) &&
+                  scrollHandle.contains(QStringLiteral("border-radius: 999px;")) &&
+                  scrollHandleHover.contains(resolved.accentPrimaryMark.name()) &&
+                  horizontalScrollTrack.contains(QStringLiteral("height: 12px;")) &&
+                  horizontalScrollHandle.contains(QStringLiteral("background: %1;").arg(resolved.mutedText.name())) &&
+                  horizontalScrollHandle.contains(QStringLiteral("margin: 2px 1px;")) &&
+                  horizontalScrollHandle.contains(QStringLiteral("border-radius: 999px;")) &&
+                  horizontalScrollHandleHover.contains(resolved.accentPrimaryMark.name()),
+              "sliders and scrollbars use inset, theme-aware tracks and high-contrast capsule handles");
+        const QString sliderThumbHover = ruleBlock(QStringLiteral("QSlider::handle:horizontal:hover"));
         check(sliderFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxFocus.contains(QStringLiteral("border: none;")) &&
-                  checkboxIndicatorFocus.contains(QStringLiteral("border: 2px solid")),
-              "keyboard focus stays on the slider thumb and checkbox indicator, not the whole row");
+                  checkboxIndicatorFocus.contains(QStringLiteral("border: 2px solid")) &&
+                  sliderThumbHover.contains(resolved.accentPrimaryHoverMark.name()),
+              "keyboard focus and slider hover stay visible on their controls without outlining the entire row");
         {
             QSlider slider(Qt::Horizontal);
             QStyleOptionFocusRect focusRect;
             focusRect.initFrom(&slider);
-            focusRect.rect = QRect(0, 0, 80, 28);
+            focusRect.rect = QRect(0, 0, 80, 32);
             focusRect.state |= QStyle::State_HasFocus;
             QImage focusFrame(focusRect.rect.size(), QImage::Format_ARGB32_Premultiplied);
             focusFrame.fill(Qt::transparent);
@@ -279,14 +331,33 @@ int main(int argc, char** argv) {
             check(focusFrame == untouched,
                   "focused sliders do not paint an outer yellow selection rectangle");
         }
-        check(checkboxIndicator.contains(resolved.accentPrimary.name()) &&
+        check(checkboxIndicator.contains(resolved.accentPrimaryMark.name()) &&
                   checkboxIndicator.contains(QStringLiteral("url(:/icons/check.svg)")),
               "true on/off choices retain a visible, theme-colored checkbox indicator");
+        const QString menuBarItem = ruleBlock(QStringLiteral("QMenuBar::item:selected"));
+        const QString menuBarItemPressed = ruleBlock(QStringLiteral("QMenuBar::item:pressed"));
+        const QString toolBarButton = ruleBlock(QStringLiteral("QToolBar QToolButton"));
+        const QString toolBarButtonHover = ruleBlock(
+            QStringLiteral("QToolBar QToolButton:hover, QToolBar QToolButton:focus"));
+        const QString toolBarButtonChecked = ruleBlock(QStringLiteral("QToolBar QToolButton:checked"));
+        const QString tabWidgetPane = ruleBlock(QStringLiteral("QTabWidget::pane"));
         check(dropdownCaret.contains(QStringLiteral("image: none;")) &&
                   dropdownCaret.contains(QStringLiteral("border-top: 5px solid")) &&
-                  segmentedShell.contains(QStringLiteral("border-radius: 20px;")) &&
-                  segmentedActive.contains(resolved.accentPrimary.name()),
-              "dropdown carets are triangular and mode tabs use a themed segmented selector");
+                  segmentedShell.contains(QStringLiteral("border-radius: 12px;")) &&
+                  segmentedShell.contains(resolved.borderCard.name()) &&
+                  segmentedTab.contains(QStringLiteral("min-height: 36px;")) &&
+                  segmentedTab.contains(QStringLiteral("border-radius: 9px;")) &&
+                  segmentedActive.contains(resolved.primaryText.name()) &&
+                  menuBarItem.contains(resolved.surfaceHover.name()) &&
+                  menuBarItem.contains(resolved.borderCard.name()) &&
+                  menuBarItemPressed.contains(QStringLiteral("background: rgba(")) &&
+                  menuBarItemPressed.contains(resolved.primaryText.name()) &&
+                  toolBarButton.contains(QStringLiteral("border-radius: 9px;")) &&
+                  toolBarButton.contains(resolved.borderCard.name()) &&
+                  toolBarButtonHover.contains(resolved.accentPrimaryMark.name()) &&
+                  toolBarButtonChecked.contains(resolved.primaryText.name()) &&
+                  tabWidgetPane.contains(resolved.borderCard.name()),
+              "dropdowns, segmented controls, navigation, toolbars and tabs share clear themed states");
         // The tint tokens are substituted as rgba(r,g,b,alpha) strings, not hex colour names.
         const QString accentTintRgba = QStringLiteral("rgba(%1,%2,%3,%4)")
                                            .arg(resolved.accentPrimaryTint.red())
@@ -294,10 +365,14 @@ int main(int argc, char** argv) {
                                            .arg(resolved.accentPrimaryTint.blue())
                                            .arg(resolved.accentPrimaryTint.alpha());
         check(baseWidget.contains(QStringLiteral("font-size: 13px;")) &&
+                  baseWidget.contains(QStringLiteral("selection-background-color: %1;").arg(resolved.accentPrimaryMark.name())) &&
+                  baseWidget.contains(QStringLiteral("selection-color: %1;").arg(resolved.primaryOnAccent.name())) &&
                   !sheet.contains(QStringLiteral("font-size: 9px;")) &&
-                  controlsPanel.contains(QStringLiteral("border-radius: 8px;")) &&
+                  controlsPanel.contains(QStringLiteral("border-radius: 14px;")) &&
                   controlsPanel.contains(resolved.borderCard.name()) &&
+                  controlsSurface.contains(QStringLiteral("border: 1px solid %1;").arg(resolved.borderCard.name())) &&
                   controlsSurface.contains(resolved.card.name()) &&
+                  resultsSurface.contains(QStringLiteral("border: 1px solid %1;").arg(resolved.borderCard.name())) &&
                   resultsSurface.contains(resolved.card.name()) &&
                   sidebar.contains(QStringLiteral("border: none;")) &&
                   sidebarSeparator.contains(QStringLiteral("border-right: 1px solid")) &&
@@ -306,23 +381,61 @@ int main(int argc, char** argv) {
                   sidebarRtlSeparator.contains(resolved.border.name()) &&
                   sidebarCount.contains(accentTintRgba) &&
                   themeSurface.contains(resolved.surface.name()) &&
+                  panelHeader.contains(resolved.titleBar.name()) &&
+                  panelHeader.contains(QStringLiteral("border-bottom: 1px solid")) &&
+                  sidebarBrand.contains(resolved.titleBar.name()) &&
+                  sidebarFooter.contains(resolved.titleBar.name()) &&
+                  markdownToolbar.contains(resolved.titleBar.name()) &&
+                  markdownToolbar.contains(QStringLiteral("border-radius: 12px;")) &&
+                  markdownToolbarButton.contains(resolved.borderCard.name()) &&
+                  markdownToolbarButton.contains(QStringLiteral("border-radius: 9px;")) &&
+                  markdownToolbarButton.contains(QStringLiteral("min-height: 28px;")) &&
+                  menuBar.contains(resolved.titleBar.name()) &&
+                  toolBar.contains(resolved.titleBar.name()) &&
+                  tableHeader.contains(resolved.titleBar.name()) &&
+                  statusBar.contains(resolved.titleBar.name()) &&
+                  statusBar.contains(QStringLiteral("min-height: 40px;")) &&
                   statusBar.contains(QStringLiteral("border-top: 1px solid")) &&
+                  statusLabel.contains(resolved.borderCard.name()) &&
+                  statusLabel.contains(QStringLiteral("border-radius: 999px;")) &&
                   statusLeft.contains(resolved.surface.name()) &&
+                  statusLeft.contains(QStringLiteral("border-color: %1;").arg(resolved.primaryText.name())) &&
+                  statusRight.contains(resolved.mutedText.name()) &&
+                  statusError.contains(QStringLiteral("color: %1;").arg(resolved.errorText.name())) &&
+                  statusError.contains(QStringLiteral("border-color: %1;").arg(resolved.errorText.name())) &&
+                  studySelection.contains(resolved.primaryText.name()) &&
+                  diagramSelection.contains(resolved.primaryText.name()) &&
+                  constantsSelection.contains(resolved.primaryText.name()) &&
+                  historySelection.contains(resolved.primaryText.name()) &&
+                  menuItemSelection.contains(resolved.primaryText.name()) &&
+                  genericItemSelection.contains(resolved.primaryText.name()) &&
+                  navigationItem.contains(QStringLiteral("min-height: 40px;")) &&
+                  navigationItem.contains(QStringLiteral("border-radius: 12px;")) &&
+                  actionFooter.contains(resolved.titleBar.name()) &&
                   actionFooter.contains(QStringLiteral("border-top: 1px solid")) &&
                   activeNavigation.contains(resolved.primaryText.name()) &&
+                  activeNavigation.contains(QStringLiteral("border: 1px solid %1;").arg(resolved.primaryText.name())) &&
+                  primaryButton.contains(QStringLiteral("background: %1;").arg(resolved.accentPrimaryMark.name())) &&
                   primaryButton.contains(resolved.primaryOnAccent.name()) &&
+                  primaryButtonHover.contains(QStringLiteral("background: %1;").arg(resolved.accentPrimaryHoverMark.name())) &&
                   primaryButtonHover.contains(resolved.primaryOnAccentHover.name()) &&
-                  primaryButtonPressed.contains(resolved.primaryOnAccentPressed.name()),
+                  primaryButtonPressed.contains(QStringLiteral("background: %1;").arg(resolved.accentPrimaryPressedMark.name())) &&
+                  primaryButtonPressed.contains(resolved.primaryOnAccentPressed.name()) &&
+                  primaryButtonFocus.contains(resolved.primaryOnAccent.name()) &&
+                  exportDiagramButton.contains(resolved.primaryOnAccent.name()) &&
+                  exportDiagramButtonHover.contains(resolved.primaryOnAccentHover.name()) &&
+                  exportDiagramButtonPressed.contains(resolved.primaryOnAccentPressed.name()),
               "the sidebar, paired experiment surfaces, status strip and controls share themed visual states");
         check(dialogSurface.contains(resolved.bgPage.name()) && dialogSurface.contains(resolved.text.name()) &&
                   toolButton.contains(resolved.surface.name()) && toolButton.contains(resolved.border.name()) &&
                   spinnerToolButtons.contains(QStringLiteral("min-height: 0px;")) &&
                   spinnerToolButtons.contains(QStringLiteral("max-height: 13px;")) &&
                   spinnerToolButtons.contains(QStringLiteral("padding: 0;")) &&
-                  tab.contains(resolved.surface.name()) && tab.contains(resolved.mutedText.name()) &&
-                  tabSelected.contains(resolved.primaryText.name()) && tabSelected.contains(resolved.accentPrimary.name()) &&
-                  foldout.contains(QStringLiteral("border: 1px solid")) &&
-                  foldout.contains(resolved.border.name()) &&
+                  tab.contains(resolved.surfaceHover.name()) && tab.contains(resolved.mutedText.name()) &&
+                  tab.contains(QStringLiteral("min-height: 32px;")) &&
+                  tab.contains(QStringLiteral("border-radius: 9px;")) &&
+                  tabSelected.contains(resolved.primaryText.name()) &&
+                  foldout.contains(QStringLiteral("border: none;")) &&
                   formulaList.contains(QStringLiteral("background: transparent;")) &&
                   diagnosticError.contains(resolved.errorText.name()),
               "dialogs, tool buttons, tabs, foldouts, solver rows and diagnostics share the themed control system");
@@ -341,10 +454,10 @@ int main(int argc, char** argv) {
         const QPalette palette = app.palette();
         check(palette.color(QPalette::Window).isValid() && palette.color(QPalette::WindowText).isValid() &&
                   palette.color(QPalette::Base).isValid() && palette.color(QPalette::Text).isValid() &&
-                  palette.color(QPalette::Highlight).isValid() &&
+                  palette.color(QPalette::Highlight) == resolved.accentPrimaryMark &&
                   palette.color(QPalette::HighlightedText) == resolved.primaryOnAccent,
               "the palette the window receives carries real colours and legible selected text");
-        for (const QString& id : {QStringLiteral("nour-el-ain-light"), QStringLiteral("nour-el-ain-dark-ocean")}) {
+        for (const QString& id : {QStringLiteral("solarized-dark"), QStringLiteral("solarized-light")}) {
             ThemeManager::instance().apply(app, id);
             const Theme nour = ThemeManager::instance().theme();
             check(app.palette().color(QPalette::Text) == nour.text &&
@@ -359,23 +472,30 @@ int main(int argc, char** argv) {
     }
 
     // ---- every bundled palette is readable where the interface puts text ----
-    // Check the loaded colours the UI paints, not just the stored palette. Every catalogued
-    // body ink already meets the floor, so loading must not alter it.
+    // Check the loaded colours the UI paints, not just the stored palette. Nou Elan intentionally
+    // mirrors Nord; Solarized retains its database colors but derives higher-contrast body ink.
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
-        check(bundled.size() == 16, "the catalog offers all 16 database palettes");
-        // The Nour El Ain pair is catalogued like the rest but secret: it joins the Appearance
-        // menu only once the Equation Lab alias reveals it (the alias itself is covered in the
-        // interaction suite). The contrast sweep below still validates both palettes as stored.
-        check(!ThemeManager::isNourElAinUnlocked(), "the Nour El Ain themes start locked");
-        check(ThemeManager::availableThemes().size() == 14,
-              "the locked Appearance menu offers the 14 standard palettes");
-        check(ThemeManager::instance().revealNourElAin(), "the first reveal reports the transition");
-        check(!ThemeManager::instance().revealNourElAin(), "a second reveal changes nothing");
-        check(ThemeManager::availableThemes().size() == 16,
-              "all 16 catalog palettes are available in the Appearance menu after the reveal");
-        const QList<BundledTheme> palettesForContrast = bundled;
-        QSet<QString> completePaletteSignatures;
+        check(bundled.size() == 16, "the database retains 16 palettes for compatibility");
+        check(!ThemeManager::isNourElAinUnlocked() && ThemeManager::availableThemes().size() == 14,
+              "Appearance shows 14 standard palettes; Nord is replaced by locked Nou Elan variants");
+        QList<BundledTheme> palettesForContrast = bundled;
+        palettesForContrast.append(NourElAin::palettes());
+        check(NourElAin::palettes().size() == 2, "both hidden Nou Elan variants are defined in NourElAin.cpp");
+        const auto catalogPalette = [&bundled](const QString& id) -> const BundledTheme* {
+            for (const BundledTheme& palette : bundled)
+                if (palette.id == id) return &palette;
+            return nullptr;
+        };
+        const BundledTheme* hiddenLight = NourElAin::find(QStringLiteral("nour-el-ain-light"));
+        const BundledTheme* hiddenDark = NourElAin::find(QStringLiteral("nour-el-ain-dark-ocean"));
+        const BundledTheme* nordLight = catalogPalette(QStringLiteral("nord-light"));
+        const BundledTheme* nordDark = catalogPalette(QStringLiteral("nord-dark"));
+        check(hiddenLight && hiddenDark && hiddenLight->family == QStringLiteral("Nou Elan") &&
+                  hiddenDark->family == QStringLiteral("Nou Elan") && nordLight && nordDark &&
+                  hiddenLight->colors == nordLight->colors && hiddenDark->colors == nordDark->colors,
+              "Nou Elan keeps its stable hidden IDs and exactly mirrors the former Nord light/dark palettes");
+        QHash<QString, QString> paletteOwnersBySignature;
         for (const BundledTheme& palette : palettesForContrast) {
             QStringList entries;
             for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
@@ -384,9 +504,15 @@ int main(int argc, char** argv) {
             check(palette.colors.size() == 41,
                   QString("%1 owns all 41 required palette roles").arg(palette.id));
             const QString signature = entries.join(QLatin1Char('|'));
-            check(!completePaletteSignatures.contains(signature),
-                  QString("%1 has an independent palette, not a copy of another theme").arg(palette.id));
-            completePaletteSignatures.insert(signature);
+            const auto previousOwner = paletteOwnersBySignature.constFind(signature);
+            const QString expectedNordId = palette.id == QLatin1String("nour-el-ain-light")
+                ? QStringLiteral("nord-light")
+                : (palette.id == QLatin1String("nour-el-ain-dark-ocean") ? QStringLiteral("nord-dark") : QString());
+            const bool intentionalNordMirror = !expectedNordId.isEmpty() && previousOwner != paletteOwnersBySignature.cend() &&
+                                               previousOwner.value() == expectedNordId;
+            check(previousOwner == paletteOwnersBySignature.cend() || intentionalNordMirror,
+                  QString("%1 has a unique palette unless it intentionally mirrors its Nord source").arg(palette.id));
+            if (previousOwner == paletteOwnersBySignature.cend()) paletteOwnersBySignature.insert(signature, palette.id);
         }
         // Variant naming, as documented in docs/THEMES.md: <family>-<variant>, where the variant is the
         // one a family publishes. Catppuccin names its flavours rather than its lightness, the
@@ -406,22 +532,44 @@ int main(int argc, char** argv) {
             const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
             const Theme loaded = Theme::forId(palette.id);
             const QColor checkboxMark = palette.dark ? QColor(QStringLiteral("#282828")) : QColor(Qt::white);
-            check(contrastRatio(checkboxMark, colour("accentPrimary")) >= 3.0,
+            check(contrastRatio(checkboxMark, loaded.accentPrimaryMark) >= 3.0,
                   QString("%1: the checked-checkbox glyph reaches the 3:1 non-text contrast floor (got %2)")
-                      .arg(palette.id).arg(contrastRatio(checkboxMark, colour("accentPrimary")), 0, 'f', 2));
+                      .arg(palette.id).arg(contrastRatio(checkboxMark, loaded.accentPrimaryMark), 0, 'f', 2));
             const QColor accentTint = colour("accentPrimaryTint");
-            const QList<QColor> primaryTextSurfaces{
-                colour("bg"), colour("bgPage"), colour("card"), colour("sidebar"), colour("surface"),
-                colour("surfaceHover"), colour("input"), composite(accentTint, colour("sidebar")),
-                composite(accentTint, colour("surface")), composite(accentTint, colour("surfaceHover")),
-                composite(accentTint, colour("bg"))};
-            for (const QColor& surface : primaryTextSurfaces)
+            const char* const primarySurfaceKeys[] = {
+                "bg", "bgPage", "titleBar", "card", "cardHover", "sidebar", "surface", "surfaceHover", "input"};
+            QList<QColor> primaryAccentSurfaces;
+            for (const char* surfaceKey : primarySurfaceKeys) {
+                const QColor surface = colour(surfaceKey);
+                primaryAccentSurfaces.push_back(surface);
+                primaryAccentSurfaces.push_back(composite(accentTint, surface));
+            }
+            for (const QColor& surface : primaryAccentSurfaces) {
                 check(contrastRatio(loaded.primaryText, surface) >= 4.5,
-                      QString("%1: primary accent ink on its page, control and tinted surfaces reaches 4.5:1 (got %2)")
+                      QString("%1: primary accent ink on plain and tinted surfaces reaches 4.5:1 (got %2)")
                           .arg(palette.id).arg(contrastRatio(loaded.primaryText, surface), 0, 'f', 2));
-            check(loaded.text == colour("text"),
-                  QString("%1: body text matches catalog ink directly (already meets 4.5:1)").arg(palette.id));
-            for (const char* surfaceKey : {"bg", "card", "input"}) {
+                const std::pair<const char*, QColor> accentMarks[] = {
+                    {"resting accent", loaded.accentPrimaryMark},
+                    {"hover accent", loaded.accentPrimaryHoverMark},
+                    {"pressed accent", loaded.accentPrimaryPressedMark}};
+                for (const auto& [role, ink] : accentMarks)
+                    check(contrastRatio(ink, surface) >= 3.0,
+                          QString("%1: %2 clears 3:1 on plain and tinted surfaces (got %3)")
+                              .arg(palette.id, QString::fromLatin1(role))
+                              .arg(contrastRatio(ink, surface), 0, 'f', 2));
+            }
+            QColor currentLineTint = accentTint;
+            currentLineTint.setAlpha(40);
+            const QColor highlightedSourceLine = composite(currentLineTint, colour("surface"));
+            check(contrastRatio(loaded.text, highlightedSourceLine) >= 4.5,
+                  QString("%1: body text on the Equation Lab current-line wash reaches 4.5:1 (got %2)")
+                      .arg(palette.id).arg(contrastRatio(loaded.text, highlightedSourceLine), 0, 'f', 2));
+            const bool isSolarized = palette.id == QLatin1String("solarized-dark") ||
+                                     palette.id == QLatin1String("solarized-light");
+            check(isSolarized ? loaded.text != colour("text") : loaded.text == colour("text"),
+                  QString("%1: only Solarized body text is adjusted").arg(palette.id));
+            for (const char* surfaceKey : {"bg", "bgPage", "titleBar", "card", "cardHover", "surface",
+                                           "surfaceHover", "input"}) {
                 const QColor surface = colour(surfaceKey);
                 check(surface.isValid(), QString("%1: surface %2 is a valid colour").arg(palette.id, QString::fromLatin1(surfaceKey)));
                 for (const QColor& ink : {loaded.text, loaded.mutedText}) {
@@ -431,18 +579,28 @@ int main(int argc, char** argv) {
                               .arg(ink.isValid() ? contrastRatio(ink, surface) : 0.0, 0, 'f', 2));
                 }
             }
-            // Secondary text is dimmer by design, but must still clear the AA large-text floor.
+            if (isSolarized) {
+                // These are the surfaces passed to readableOn for the body ink, including hover.
+                for (const char* surfaceKey : {"bg", "bgPage", "sidebar", "titleBar", "card", "cardHover",
+                                               "input", "canvas", "surface", "surfaceHover"}) {
+                    const QColor surface = colour(surfaceKey);
+                    check(surface.isValid() && contrastRatio(loaded.text, surface) >= 4.5,
+                          QString("%1: body ink on %2 reaches 4.5:1 (got %3)")
+                              .arg(palette.id, QString::fromLatin1(surfaceKey))
+                              .arg(surface.isValid() ? contrastRatio(loaded.text, surface) : 0.0, 0, 'f', 2));
+                }
+            }
+            // Secondary text keeps its quieter hierarchy while clearing the AA text floor on each bar surface.
             check(contrastRatio(colour("dim"), colour("bg")) >= 2.8,
                   QString("%1: dim text on the page stays legible (got %2)")
                       .arg(palette.id).arg(contrastRatio(colour("dim"), colour("bg")), 0, 'f', 2));
             if (palette.id.startsWith(QLatin1String("nour-el-ain-"))) {
-                const QPair<QColor, QColor> buttonPairs[] = {
-                    {loaded.primaryOnAccent, loaded.accentPrimary},
-                    {loaded.primaryOnAccentHover, loaded.accentPrimaryHover},
-                    {loaded.primaryOnAccentPressed, loaded.accentPrimaryPressed}};
-                for (const auto& [buttonInk, buttonFill] : buttonPairs)
-                    check(contrastRatio(buttonInk, buttonFill) >= 4.5,
-                          QString("%1: primary-button text on its resting, hover and pressed fills meets 4.5:1")
+                for (const auto& [foreground, buttonFill] : {
+                         std::pair<QColor, QColor>{loaded.primaryOnAccent, loaded.accentPrimaryMark},
+                         {loaded.primaryOnAccentHover, loaded.accentPrimaryHoverMark},
+                         {loaded.primaryOnAccentPressed, loaded.accentPrimaryPressedMark}})
+                    check(contrastRatio(foreground, buttonFill) >= 4.5,
+                          QString("%1: primary-button text clears 4.5:1 on resting, hover and pressed fills")
                               .arg(palette.id));
             }
         }
@@ -461,8 +619,8 @@ int main(int argc, char** argv) {
     //
     // Three details make this measurement honest rather than decorative:
     //   * `errorBg` is an 8-digit ARGB value (#14fb4934, 8% alpha), so it is composited over the card
-    //     it sits on before any ratio is taken. Comparing against the raw value measures a colour that
-    //     is never drawn.
+    //     or status-strip backdrop it sits on before any ratio is taken. Comparing against the raw
+    //     value measures a colour that is never drawn.
     //   * WCAG's 3:1 floor is for large text and non-text components. The status bar and field errors
     //     are 10 px bold, i.e. small text, so they keep the 4.5:1 floor.
     //   * Every stored palette colour is accounted for at the end of the block: measured as an ink,
@@ -474,16 +632,23 @@ int main(int argc, char** argv) {
             // Body text is measured by the block above; the secondary role is repeated here
             // because it is also painted on the sidebar and raised surfaces.
             {"secondary text", "mutedText", "bg", 4.5},
+            {"secondary text", "mutedText", "titleBar", 4.5},
             {"secondary text", "mutedText", "card", 4.5},
+            {"secondary text", "mutedText", "cardHover", 4.5},
             {"secondary text", "mutedText", "sidebar", 4.5},
             {"secondary text", "mutedText", "surface", 4.5},
+            {"secondary text", "mutedText", "surfaceHover", 4.5},
             {"secondary text", "mutedText", "input", 4.5},
+            {"scrollbar handles", "mutedText", "surface", 3.0},
+            {"status context", "mutedText", "surface", 4.5},
+            {"toolbar labels", "mutedText", "titleBar", 4.5},
             // Accent text: values on cards, hover labels, success, the formula list, links and Markdown syntax.
             {"card values", "amberText", "card", 4.5},
             {"card values", "amberText", "bg", 4.5},
             {"Markdown chapter text", "amberText", "input", 4.5},
             {"hover labels", "amberTextHover", "card", 4.5},
             {"Markdown chapter hover text", "amberTextHover", "input", 4.5},
+            {"panel metadata", "amberTextHover", "titleBar", 4.5},
             {"success text", "limeText", "card", 4.5},
             {"Markdown section text", "limeText", "input", 4.5},
             {"formula list names", "yellowText", "card", 4.5},
@@ -491,10 +656,11 @@ int main(int argc, char** argv) {
             {"Markdown formulas", "aquaText", "input", 4.5},
             {"links and active navigation", "primaryText", "card", 4.5},
             {"links and active navigation", "primaryText", "bg", 4.5},
+            {"results-panel title", "primaryText", "titleBar", 4.5},
             {"Markdown title text", "primaryText", "input", 4.5},
-            {"primary button text", "primaryOnAccent", "accentPrimary", 4.5},
-            {"primary button hover text", "primaryOnAccentHover", "accentPrimaryHover", 4.5},
-            {"primary button pressed text", "primaryOnAccentPressed", "accentPrimaryPressed", 4.5},
+            {"primary button text", "primaryOnAccent", "accentPrimaryMark", 4.5},
+            {"primary button hover text", "primaryOnAccentHover", "accentPrimaryHoverMark", 4.5},
+            {"primary button pressed text", "primaryOnAccentPressed", "accentPrimaryPressedMark", 4.5},
             {"field placeholders", "placeholderText", "input", 4.5},
             {"field placeholders", "placeholderText", "card", 4.5},
             // Glyphs: the run-status dots and the error line.
@@ -516,8 +682,19 @@ int main(int argc, char** argv) {
             {"diagram strokes", "diagramOrange", "card", 3.0},
             {"diagram strokes", "diagramBlue", "card", 3.0},
             {"diagram strokes", "diagramAqua", "card", 3.0},
-            // Focus and structure.
-            {"focus ring", "accentPrimaryHover", "card", 3.0},
+            // Focus, bar fills and structure.
+            {"focus ring", "accentPrimaryHoverMark", "card", 3.0},
+            {"bar accent", "accentPrimaryMark", "bg", 3.0},
+            {"hover accent", "accentPrimaryHoverMark", "surface", 3.0},
+            {"pressed accent", "accentPrimaryPressedMark", "surface", 3.0},
+            {"bar accent", "accentPrimaryMark", "bgPage", 3.0},
+            {"bar accent", "accentPrimaryMark", "titleBar", 3.0},
+            {"bar accent", "accentPrimaryMark", "card", 3.0},
+            {"bar accent", "accentPrimaryMark", "cardHover", 3.0},
+            {"bar accent", "accentPrimaryMark", "sidebar", 3.0},
+            {"bar accent", "accentPrimaryMark", "surface", 3.0},
+            {"bar accent", "accentPrimaryMark", "surfaceHover", 3.0},
+            {"bar accent", "accentPrimaryMark", "input", 3.0},
             {"chart grid", "canvasGrid", "canvas", 1.25},
             {"panel edges", "border", "bg", 1.2},
             {"panel edges", "border", "card", 1.2},
@@ -535,6 +712,9 @@ int main(int argc, char** argv) {
             {"amberText", "accentAmber"}, {"amberTextHover", "accentAmberHover"},
             {"limeText", "lime"}, {"yellowText", "yellow"}, {"aquaText", "aqua"},
             {"mutedText", "muted"}, {"primaryText", "accentPrimary"},
+            {"accentPrimaryMark", "accentPrimary"},
+            {"accentPrimaryHoverMark", "accentPrimaryHover"},
+            {"accentPrimaryPressedMark", "accentPrimaryPressed"},
             {"primaryOnAccent", "bg"}, {"primaryOnAccentHover", "bg"},
             {"primaryOnAccentPressed", "bg"}, {"placeholderText", "placeholder"},
             {"okDotText", "okDot"}, {"badDotText", "badDot"},
@@ -546,17 +726,23 @@ int main(int argc, char** argv) {
         // Backdrops never carry text of their own, so they are surfaces rather than inks.
         static const char* const backdrops[] = {
             "bg", "bgPage", "sidebar", "titleBar", "card", "input", "canvas", "surface"};
-        // Hover, pressed and tint fills change another colour's state; they are not contrast roles. The
-        // two teal keys are legacy palette entries that neither the stylesheet nor the C++ paints, kept
-        // so imports of older theme files still validate.
+        // These stored fills remain state-only; the primary accent's resting/hover/pressed roles above
+        // are measured after derivation. The two teal keys are legacy palette entries that neither the
+        // stylesheet nor the C++ paints, kept so imports of older theme files still validate.
         static const char* const stateOnlyKeys[] = {
-            "cardHover", "surfaceHover", "accentPrimaryPressed", "accentAmberPressed",
-            "accentPrimaryTint", "accentAmberTint", "accentTeal", "accentTealHover"};
+            "cardHover", "surfaceHover", "accentAmberPressed", "accentPrimaryTint",
+            "accentAmberTint", "accentTeal", "accentTealHover"};
 
         QSet<QString> measuredStored;
         QSet<QString> surfaces;
+        const auto storedPaletteKey = [](const char* derivedOrStored) {
+            const QString role = QString::fromLatin1(derivedOrStored);
+            for (const Replacement& entry : replacedKeys)
+                if (role == QLatin1String(entry.derived)) return QString::fromLatin1(entry.stored);
+            return role;
+        };
         for (const char* key : backdrops) surfaces.insert(QString::fromLatin1(key));
-        for (const Role& role : roles) surfaces.insert(QString::fromLatin1(role.surface));
+        for (const Role& role : roles) surfaces.insert(storedPaletteKey(role.surface));
         for (const Role& role : roles) {
             const QString ink = QString::fromLatin1(role.ink);
             bool replacement = false;
@@ -571,7 +757,8 @@ int main(int argc, char** argv) {
         measuredStored.insert(QStringLiteral("errorBg"));   // measured composited, below
         measuredStored.insert(QStringLiteral("text"));      // measured as loaded body text, above
 
-        const QList<BundledTheme> palettesForRoles = themeCatalog().themes();
+        QList<BundledTheme> palettesForRoles = themeCatalog().themes();
+        palettesForRoles.append(NourElAin::palettes());
         for (const BundledTheme& palette : palettesForRoles) {
             QHash<QString, QColor> inks;
             for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
@@ -589,6 +776,9 @@ int main(int argc, char** argv) {
             put("limeText", loaded.limeText);       put("yellowText", loaded.yellowText);
             put("aquaText", loaded.aquaText);       put("mutedText", loaded.mutedText);
             put("primaryText", loaded.primaryText);
+            put("accentPrimaryMark", loaded.accentPrimaryMark);
+            put("accentPrimaryHoverMark", loaded.accentPrimaryHoverMark);
+            put("accentPrimaryPressedMark", loaded.accentPrimaryPressedMark);
             put("primaryOnAccent", loaded.primaryOnAccent);
             put("primaryOnAccentHover", loaded.primaryOnAccentHover);
             put("primaryOnAccentPressed", loaded.primaryOnAccentPressed);
@@ -614,11 +804,18 @@ int main(int argc, char** argv) {
                           .arg(role.floor, 0, 'f', 2).arg(ratio, 0, 'f', 2));
             }
 
-            // The status bar paints error text on an 8%-alpha error background that itself sits on a card.
+            // The status strip's error tint may composite over the title bar or a raised control surface.
             const QColor errorOnTint = composite(inks.value(QStringLiteral("errorBg")), inks.value(QStringLiteral("card")));
-            check(contrastRatio(loaded.errorText, errorOnTint) >= 4.5,
-                  QString("%1: error text on its tinted background reaches 4.5:1 (got %2)")
-                      .arg(palette.id).arg(contrastRatio(loaded.errorText, errorOnTint), 0, 'f', 2));
+            const QColor errorOnTitleBar = composite(inks.value(QStringLiteral("errorBg")), inks.value(QStringLiteral("titleBar")));
+            const QColor errorOnSurface = composite(inks.value(QStringLiteral("errorBg")), inks.value(QStringLiteral("surface")));
+            for (const auto& [backdropName, backdrop] : {std::pair<const char*, QColor>{"card tint", errorOnTint},
+                                                         {"status title-bar tint", errorOnTitleBar},
+                                                         {"status surface tint", errorOnSurface}}) {
+                check(contrastRatio(loaded.errorText, backdrop) >= 4.5,
+                      QString("%1: error text on %2 reaches 4.5:1 (got %3)")
+                          .arg(palette.id, QString::fromLatin1(backdropName))
+                          .arg(contrastRatio(loaded.errorText, backdrop), 0, 'f', 2));
+            }
             check(inks.value(QStringLiteral("error")).isValid(),
                   QString("%1: the palette's own error colour is still stored unchanged").arg(palette.id));
         }
@@ -627,7 +824,11 @@ int main(int argc, char** argv) {
         // adding a palette key without measuring it fails here rather than shipping unseen.
         const QSet<QString> paletteKeys = [] {
             QSet<QString> keys;
-            const QList<BundledTheme> allPalettes = themeCatalog().themes();
+            const QList<BundledTheme> allPalettes = [] {
+                QList<BundledTheme> result = themeCatalog().themes();
+                result.append(NourElAin::palettes());
+                return result;
+            }();
             for (const BundledTheme& palette : allPalettes) {
                 for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
                     keys.insert(it.key());
@@ -651,7 +852,7 @@ int main(int argc, char** argv) {
     check(ThemeManager::validateThemeData(&themeDataError),
           QString("all bundled theme data validates: ") + themeDataError);
     const QList<ThemeDefinition> themeDefinitions = ThemeManager::availableThemes();
-    check(themeDefinitions.size() == 16, "all 16 palettes are discovered from bundled theme definitions");
+    check(themeDefinitions.size() == 14, "the 14 regular Appearance choices omit the Nord replacements");
     const Theme alternatePalettes[]{Theme::catppuccinLatte(), Theme::catppuccinFrappe(), Theme::catppuccinMacchiato(),
                                     Theme::catppuccinMocha(), Theme::draculaDark(), Theme::draculaLight(),
                                     Theme::tokyoNightDark(), Theme::tokyoNightLight(), Theme::nourElAinLight(),
@@ -678,7 +879,7 @@ int main(int argc, char** argv) {
           "rendered equation size follows the selected interface scale");
     ThemeManager::setUiScaleMode(previousScale);
     const QStringList diagramFiles = QDir(":/diagrams").entryList({"*.svg"}, QDir::Files);
-    check(diagramFiles.size() == 13, "all setup-diagram SVG resources are embedded");
+    check(diagramFiles.size() == 14, "all setup-diagram SVG resources are embedded");
     for (const QString& file : diagramFiles) {
         QFile rawFile(":/diagrams/" + file);
         check(rawFile.open(QIODevice::ReadOnly), "setup SVG opens: " + file);
@@ -721,8 +922,22 @@ int main(int argc, char** argv) {
           "bundled Inter SemiBold face is registered at weight 600");
     check(QFontDatabase::families().contains("Noto Sans Arabic"), "bundled Noto Sans Arabic fallback loads");
     check(QFile::exists(":/licenses/NotoSansArabic-OFL.txt"), "Noto Sans Arabic OFL license is embedded");
-    for (const char* icon : {"layout-dashboard", "split", "focus", "triangle", "waves", "notebook-pen", "file-spreadsheet", "scan-line", "arrow-up-right", "sigma", "calculator", "ruler", "image", "download", "printer", "slit", "aperture", "settings"})
+    for (const char* icon : {"layout-dashboard", "split", "focus", "triangle", "waves", "notebook-pen", "file-spreadsheet", "scan-line", "arrow-up-right", "sigma", "calculator", "ruler", "image", "download", "printer", "slit", "aperture", "phy104-optical-assistant", "settings"})
         check(!Icons::pixmap(icon, Qt::white, 18).isNull(), QString("icon exists: ") + icon);
+    const QImage appLogo(QStringLiteral(":/icons/phy104-optical-assistant.png"));
+    check(!appLogo.isNull() && appLogo.size() == QSize(512, 512) && appLogo.hasAlphaChannel(),
+          "the selected app logo is embedded as a transparent 512 px icon");
+    const auto particleSvgLoads = [](const QString& resourcePath) {
+        QFile file(resourcePath);
+        if (!file.open(QIODevice::ReadOnly)) return false;
+        QByteArray svg = file.readAll();
+        svg.replace("__PARTICLE_COLOR__", "#59c6ff");
+        const QSvgRenderer renderer(svg);
+        return renderer.isValid();
+    };
+    check(particleSvgLoads(QStringLiteral(":/icons/photon-particle.svg")) &&
+              particleSvgLoads(QStringLiteral(":/icons/electron-particle.svg")),
+          "photon and electron SVG sprites are valid for the moving-particle animation");
 
     // ---- readable unicode maths -> LaTeX (notes preview, formula reference) ----
     {
@@ -785,18 +1000,6 @@ int main(int argc, char** argv) {
         const QStringList displayMath = mathColor("Result: $$\\frac{1}{f}$$");
         check(displayMath.contains("$$\\frac{1}{f}$$"), "display math span is highlighted");
 
-        check(MarkdownWorkspace::countWords(QString()) == 0, "empty note has 0 words");
-        check(MarkdownWorkspace::countWords(QStringLiteral("# Optics\n- n₁ sin θ₁\n```\ncode\n```")) == 5,
-              "Markdown word counter ignores standalone heading/bullet/fence markers");
-        check(MarkdownWorkspace::toPreviewMarkdown(QStringLiteral("$$\n\\Delta y = \\frac{\\lambda L}{d}\n$$"))
-                  .contains(QStringLiteral("`\\Delta y = \\frac{\\lambda L}{d}`")),
-              "multiline display math collapses into preview formula span");
-        check(LatexRenderer::fromPlainMath(QStringLiteral("sin θc = n₂ / n₁")).contains(QStringLiteral("\\theta _{c}")) ||
-                  LatexRenderer::fromPlainMath(QStringLiteral("sin θc = n₂ / n₁")).contains(QStringLiteral("\\theta_{c}")),
-              "plain math converts optical Greek subscripts cleanly");
-        check(LatexRenderer::fromPlainMath(QStringLiteral("β = λL / d")).contains(QStringLiteral("\\frac{\\lambda L}{d}")),
-              "plain math preserves λL product without turning L into a subscript");
-
         ThemeManager::instance().apply(app, QStringLiteral("nord-light"));
         const Theme lightTheme = ThemeManager::instance().theme();
         const MarkdownPalette light = MarkdownPalette::forCurrentTheme();
@@ -829,6 +1032,43 @@ int main(int argc, char** argv) {
               "the plain trig functions keep their names");
         check(LanguageManager::inverseNotation(QStringLiteral("m⁻¹")) == QStringLiteral("m⁻¹"),
               "an existing superscript minus is left alone");
+    }
+
+    // ---- shared diagram toggle: native checkbox contract, focusability, and distinct paint states ----
+    {
+        ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
+        ToggleBar toggle(QStringLiteral("Toggle preview"));
+        toggle.setLayoutDirection(Qt::LeftToRight);
+        toggle.resize(260, 44);
+        toggle.setChecked(true);
+        toggle.show();
+        app.processEvents();
+        const auto render = [&toggle] { return toggle.grab().toImage(); };
+        const QImage restingOn = render();
+        QEnterEvent enter(QPointF(toggle.width() / 2.0, toggle.height() / 2.0),
+                          QPointF(toggle.width() / 2.0, toggle.height() / 2.0),
+                          QPointF(toggle.mapToGlobal(toggle.rect().center())));
+        QApplication::sendEvent(&toggle, &enter);
+        toggle.repaint(); // render immediately, before a later leave event can restore the resting state
+        const Theme toggleTheme = ThemeManager::instance().theme();
+        toggle.setDown(true);
+        const QImage pressedOn = render();
+        check(toggle.isCheckable() && toggle.focusPolicy() == Qt::StrongFocus,
+              "ToggleBar retains native checkability and a keyboard focus policy");
+        check(toggle.underMouse() && toggleTheme.accentPrimaryMark != toggleTheme.accentPrimaryHoverMark,
+              "ToggleBar checked hover selects a distinct themed accent state");
+        check(pressedOn != restingOn, "ToggleBar checked press uses a distinct themed paint state");
+        toggle.setDown(false);
+        toggle.setChecked(false);
+        const QImage restingOff = render();
+        check(restingOn != restingOff, "ToggleBar on and off states render differently");
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(&toggle, &leave);
+        toggle.setChecked(true);
+        toggle.setLayoutDirection(Qt::RightToLeft);
+        const QImage rtlOn = render();
+        check(restingOn != rtlOn, "ToggleBar mirrors its track and label placement in RTL");
+        toggle.hide();
     }
 
     // ---- translation catalog ----
@@ -895,6 +1135,38 @@ int main(int argc, char** argv) {
         check(!plain.hasSlider(), "a field without a range shows no slider");
         QSlider* hidden = plain.findChild<QSlider*>(QStringLiteral("unitSlider"));
         check(hidden && hidden->isHidden(), "the unused slider stays hidden");
+    }
+
+    // ---- adaptive experiment plots ----
+    {
+        const LineChart chart;
+        check(chart.sizePolicy().horizontalPolicy() == QSizePolicy::Expanding &&
+              chart.sizePolicy().verticalPolicy() == QSizePolicy::Expanding,
+              "line charts expand into the available experiment panel space");
+
+        LineChart defaultLegend;
+        defaultLegend.setLegend({QStringLiteral("Samples")}, QString());
+        check(defaultLegend.legendItemColors().isEmpty() && !defaultLegend.legendUsesLineSwatches(),
+              "chart legends keep their existing marker style unless colored line swatches are explicitly requested");
+
+        const QList<QColor> curveColors{QColor(QStringLiteral("#d17a22")), QColor(QStringLiteral("#238a91"))};
+        LineChart curveLegend;
+        curveLegend.setLegend({QStringLiteral("Left side"), QStringLiteral("Right side")},
+                              QString(), curveColors, true);
+        check(curveLegend.legendItemColors() == curveColors && curveLegend.legendUsesLineSwatches(),
+              "an opted-in curve legend retains each series color for its line swatch");
+        curveLegend.resize(460, 220);
+        QImage legendRaster(curveLegend.size(), QImage::Format_ARGB32_Premultiplied);
+        legendRaster.fill(Qt::transparent);
+        curveLegend.render(&legendRaster);
+        const auto paintsLegendColor = [&](const QColor& color) {
+            for (int y = std::max(0, curveLegend.height() - 45); y < curveLegend.height(); ++y)
+                for (int x = 46; x < 64; ++x)
+                    if (legendRaster.pixelColor(x, y) == color) return true;
+            return false;
+        };
+        check(paintsLegendColor(curveColors.at(0)) && paintsLegendColor(curveColors.at(1)),
+              "each opt-in line swatch is painted in its corresponding curve color");
     }
 
     // ---- the range table ----

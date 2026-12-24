@@ -7,7 +7,6 @@
 #include "LanguageManager.h"
 #include "LatexRenderer.h"
 #include "NourElAin.h"
-#include "NumberFormat.h"
 #include "Plots.h"
 #include "ScientificKeyboard.h"
 #include "SolverEngine.h"
@@ -39,14 +38,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <limits>
 #include <numbers>
 #include <stdexcept>
 
 namespace phy104 {
 namespace {
-
-constexpr int kComputedPreviewRole = Qt::UserRole + 1;
 
 /// Sensible starting values for common optics symbols (the design example: m = 4, λ = 600 nm, R = 1 m, n = 1).
 std::pair<QString, QString> defaultsFor(const std::string& id) {
@@ -82,30 +78,9 @@ QString compactEquation(QString equation) {
     return equation;
 }
 
-QString normalizeNumericSource(const QString& raw, const QString& unit) {
-    QString out;
-    out.reserve(raw.size());
-    const QString trimmedUnit = unit.trimmed();
-    const bool degreeField = trimmedUnit == QStringLiteral("deg") || trimmedUnit == QStringLiteral("°");
-    for (const QChar ch : raw.trimmed()) {
-        const ushort u = ch.unicode();
-        if (u >= 0x0660 && u <= 0x0669) {
-            out.append(QLatin1Char(static_cast<char>('0' + (u - 0x0660))));
-        } else if (u >= 0x06F0 && u <= 0x06F9) {
-            out.append(QLatin1Char(static_cast<char>('0' + (u - 0x06F0))));
-        } else if (u == 0x066B || ch == QLatin1Char(',')) {
-            out.append(QLatin1Char('.'));
-        } else if (u == 0x00B0) {
-            if (!degreeField) out.append(QStringLiteral("*(pi/180)"));
-        } else {
-            out.append(ch);
-        }
-    }
-    return out.trimmed();
-}
-
-bool numericValue(const QString& text, double* value, QString* reason = nullptr, const QString& unit = {}) {
-    const QString source = normalizeNumericSource(text, unit);
+bool numericValue(const QString& text, double* value, QString* reason = nullptr) {
+    QString source = text.trimmed();
+    source.replace(QLatin1Char(','), QLatin1Char('.'));
     if (source.isEmpty()) {
         if (reason) *reason = QStringLiteral("Enter a numeric value.");
         return false;
@@ -124,107 +99,6 @@ bool numericValue(const QString& text, double* value, QString* reason = nullptr,
     }
 }
 
-SolveResult solveEquationWithAngleDomains(Formula formula,
-                                          const std::map<std::string, std::string>& inputs,
-                                          const std::string& output,
-                                          bool isAngleOutput,
-                                          const std::map<std::string, double>& knownValuesSI) {
-    SolverEngine engine;
-    const std::size_t eq = formula.equation.find('=');
-    if (!isAngleOutput || eq == std::string::npos) return engine.solve(formula, inputs);
-
-    const std::string lhs = formula.equation.substr(0, eq);
-    const std::string rhs = formula.equation.substr(eq + 1);
-    const auto lhsIds = ExpressionEvaluator::identifiers(lhs);
-    const auto rhsIds = ExpressionEvaluator::identifiers(rhs);
-    const bool isolatedLhs = lhs == output && std::find(rhsIds.begin(), rhsIds.end(), output) == rhsIds.end();
-    const bool isolatedRhs = rhs == output && std::find(lhsIds.begin(), lhsIds.end(), output) == lhsIds.end();
-    if (isolatedLhs || isolatedRhs) return engine.solve(formula, inputs);
-
-    auto setUnknownUnit = [&](const std::string& u) {
-        for (auto& v : formula.variables) {
-            if (v.id == output) v.unit = u;
-        }
-    };
-
-    std::vector<double> candidates;
-    SolveResult baseResult;
-
-    // 1. Acute/supplementary physical angle sweep [0, pi] (0.05 deg uniform grid).
-    setUnknownUnit("deg");
-    SolveResult acute = engine.solve(formula, inputs);
-    if (acute.ok) {
-        if (acute.value >= -1e-6 && acute.value <= 90.0 + 1e-6) {
-            acute.value *= std::numbers::pi / 180.0;
-            return acute;
-        }
-        baseResult = acute;
-        candidates.push_back(acute.value * std::numbers::pi / 180.0);
-        for (double other : acute.otherSolutions) {
-            candidates.push_back(other * std::numbers::pi / 180.0);
-        }
-    }
-
-    auto residualAt = [&](double x) -> double {
-        VariableMap vars;
-        for (const auto& [k, v] : knownValuesSI) vars[k] = v;
-        vars[output] = x;
-        try {
-            const double l = ExpressionEvaluator::evaluate(lhs, vars);
-            const double r = ExpressionEvaluator::evaluate(rhs, vars);
-            if (!std::isfinite(l) || !std::isfinite(r)) return std::numeric_limits<double>::infinity();
-            const double scale = std::max({1.0, std::fabs(l), std::fabs(r)});
-            return std::fabs(l - r) / scale;
-        } catch (const std::exception&) {
-            return std::numeric_limits<double>::infinity();
-        }
-    };
-
-    // 2. Uniform phase sweep [0, 4*pi] + wrapped negative branch [-2*pi, 0] for negative orders/grazing.
-    setUnknownUnit("rad");
-    SolveResult phase = engine.solve(formula, inputs);
-    if (phase.ok) {
-        if (!baseResult.ok) baseResult = phase;
-        std::vector<double> raw = {phase.value};
-        raw.insert(raw.end(), phase.otherSolutions.begin(), phase.otherSolutions.end());
-        for (double r : raw) {
-            candidates.push_back(r);
-            for (double shift : {std::numbers::pi, 2.0 * std::numbers::pi}) {
-                const double wrapped = r - shift;
-                if (residualAt(wrapped) <= 1e-8) candidates.push_back(wrapped);
-            }
-        }
-    }
-
-    // 3. General real-line sweep for non-periodic angle expressions.
-    setUnknownUnit("");
-    SolveResult general = engine.solve(formula, inputs);
-    if (general.ok) {
-        if (!baseResult.ok) baseResult = general;
-        candidates.push_back(general.value);
-        candidates.insert(candidates.end(), general.otherSolutions.begin(), general.otherSolutions.end());
-    }
-
-    if (candidates.empty()) return general;
-
-    auto rankOf = [](double x) -> std::pair<int, double> {
-        constexpr double pi = std::numbers::pi;
-        constexpr double eps = 1e-7;
-        if (x >= -pi / 2.0 - eps && x <= pi / 2.0 + eps) return {0, std::fabs(x)};
-        if (x >= -eps && x <= pi + eps) return {1, std::fabs(x)};
-        if (x >= -pi - eps && x <= pi + eps) return {2, std::fabs(x)};
-        return {3, std::fabs(x)};
-    };
-
-    double best = candidates.front();
-    for (double c : candidates) {
-        if (rankOf(c) < rankOf(best)) best = c;
-    }
-    baseResult.ok = true;
-    baseResult.value = best;
-    return baseResult;
-}
-
 void setTranslatedPanelMeta(Panel* panel, const QString& source) {
     if (!panel) return;
     panel->setMeta(source);
@@ -241,81 +115,50 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     auto* equationLabFormHost = new QWidget(this);
     Ui::EquationLabPage form;
     form.setupUi(equationLabFormHost);
-    form.eqColumns->setStretch(0, 6); // give the source and docked keyboard a little more working width
-    form.eqColumns->setStretch(1, 5);
-    form.eqColumns->setSpacing(ThemeManager::space(UiSpace::Section));
+    form.equationLabColumns->setStretch(0, 6); // give the source and docked keyboard a little more working width
+    form.equationLabColumns->setStretch(1, 5);
+    form.equationLabColumns->setSpacing(ThemeManager::space(UiSpace::Section));
     content()->addWidget(equationLabFormHost, 1);
 
     // The Designer form owns the two-column page structure; C++ supplies the live editor panels.
     m_sourcePanel = new Panel("LaTeX source");
+    form.sourcePanelLayout->addWidget(m_sourcePanel, 1);
     auto* sourcePanelContent = new QWidget;
     Ui::EquationSourcePanel sourceForm;
     sourceForm.setupUi(sourcePanelContent);
     m_sourcePanel->body()->addWidget(sourcePanelContent, 1);
-    form.eqSourceHostLayout->addWidget(m_sourcePanel, 1);   // without this the panel (and its editor) never reaches the page tree
+    form.sourcePanelLayout->addWidget(m_sourcePanel, 1);   // without this the panel (and its editor) never reaches the page tree
 
-    // The same Formulas button and the same formula data as the Notes toolbar,
-    // replacing the old Insert template menu: quick optics formulas first, then
-    // every shipped course formula grouped by chapter from the content database.
-    // Unlike Notes, Equation Lab source lines are bare LaTeX, so formulas are
-    // inserted without the surrounding $...$ math markers.
-    auto* formulasButton = sourceForm.eqFormulasButton;
-    formulasButton->setText(QStringLiteral("Formulas"));
-    formulasButton->setToolTip(QStringLiteral("Insert a standard optics formula"));
-    formulasButton->setAccessibleName(QStringLiteral("Formulas"));
-    formulasButton->setProperty("accessibleNameSourceKey", QStringLiteral("Formulas"));
-    formulasButton->setFocusPolicy(Qt::StrongFocus);
-    formulasButton->setCursor(Qt::PointingHandCursor);
-    formulasButton->setMinimumWidth(30);
-    formulasButton->setMinimumHeight(ThemeManager::scaled(30));
-    formulasButton->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
-    formulasButton->setPopupMode(QToolButton::InstantPopup);
-    auto* menu = new QMenu(formulasButton);
-    struct F { const char* name; const char* latex; };
-    const F quickFormulas[] = {
-        {"Snell's law", "n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2"},
-        {"Critical angle", "\\sin\\theta_c = \\frac{n_2}{n_1}"},
-        {"Thin lens", "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"},
-        {"Lens / mirror equation", "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"},
-        {"Magnification", "m = -\\frac{d_i}{d_o}"},
-        {"Prism deviation", "\\delta = i_1 + i_2 - A"},
-        {"Double slit", "\\Delta y = \\frac{\\lambda L}{d}"},
-        {"Single slit", "a \\sin\\theta = m\\lambda"},
-        {"Grating", "d \\sin\\theta_m = m\\lambda"},
-        {"Newton's rings", "r_m = \\sqrt{\\frac{m\\lambda R}{n}}"},
-        {"Malus' law", "I = I_0 \\cos^2\\theta"},
-        {"Brewster's angle", "\\tan\\theta_p = \\frac{n_2}{n_1}"}};
-    for (const F& formula : quickFormulas) {
-        QAction* action = menu->addAction(formula.name);
-        connect(action, &QAction::triggered, this, [this, latex = QString(formula.latex)] {
-            insertFormulaLine(latex);
+    auto* templates = sourceForm.insertTemplateButton;
+    templates->setObjectName("fmt");
+    auto* menu = new QMenu(templates);
+    struct T { const char* name; const char* latex; };
+    for (const T& t : {T{"Snell's law", "n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2"}, T{"Critical angle", "\\sin\\theta_c = \\frac{n_2}{n_1}"},
+                       T{"Thin lens", "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"}, T{"Newton's rings", "r_m = \\sqrt{\\frac{m\\lambda R}{n}}"},
+                       T{"Double slit", "\\Delta y = \\frac{\\lambda L}{d}"}, T{"Single slit", "a \\sin\\theta = m\\lambda"},
+                       T{"Grating", "d \\sin\\theta_m = m\\lambda"}, T{"Malus' law", "I = I_0 \\cos^2\\theta"}}) {
+        QAction* a = menu->addAction(t.name);
+        connect(a, &QAction::triggered, this, [this, latex = QString(t.latex)] {
+            QTextCursor cursor = m_source->textCursor();
+            if (!m_source->toPlainText().trimmed().isEmpty()) {
+                cursor.movePosition(QTextCursor::End);
+                cursor.insertBlock();
+            }
+            cursor.insertText(latex);
+            m_source->setTextCursor(cursor);
+            m_source->setFocus(Qt::OtherFocusReason);
         });
     }
-    for (const Chapter& chapter : chapters) {
-        std::vector<const Formula*> matching;
-        for (const Formula& formula : formulas) {
-            if (formula.chapter == chapter.id && !formula.latex.empty()) matching.push_back(&formula);
-        }
-        if (matching.empty()) continue;
-        auto* chapterMenu = new QMenu(QString::fromStdString(chapter.title), menu);
-        for (const Formula* formula : matching) {
-            QAction* action = chapterMenu->addAction(QString::fromStdString(formula->name));
-            connect(action, &QAction::triggered, this, [this, latex = QString::fromStdString(formula->latex)] {
-                insertFormulaLine(latex);
-            });
-        }
-        menu->addMenu(chapterMenu);
-    }
-    formulasButton->setMenu(menu);
-    m_keyboardToggle = sourceForm.eqKeyboardToggle;
+    templates->setMenu(menu);
+    m_keyboardToggle = sourceForm.equationKeyboardToggle;
     m_keyboardToggle->setObjectName("fmtAccent");
     m_keyboardToggle->setCheckable(true);
     m_keyboardToggle->setText("Keyboard · closed");
-    sourceForm.eqSourceModeLabel->setObjectName("hint");
-    sourceForm.eqSourceModeLabel->setText("One equation per line · the caret selects the active line");
-    sourceForm.eqSourceModeLabel->setToolTip("Each source line is parsed independently; move the caret to switch equations.");
+    sourceForm.sourceModeLabel->setObjectName("hint");
+    sourceForm.sourceModeLabel->setText("One equation per line · the caret selects the active line");
+    sourceForm.sourceModeLabel->setToolTip("Each source line is parsed independently; move the caret to switch equations.");
 
-    m_source = sourceForm.eqSourceEditor;
+    m_source = sourceForm.sourceEditor;
     m_source->setObjectName("mdEditor");
     m_source->setAccessibleName("LaTeX equation source");
     m_source->setPlaceholderText(LanguageManager::instance().text(
@@ -335,11 +178,11 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
         for (const auto& e : ctx->log.equations()) initial += (initial.empty() ? "" : "\n") + e;
     }
     m_source->setPlainText(QString::fromStdString(initial));
-    m_position = sourceForm.eqSourcePosition;
-    m_position->setObjectName("eqSourcePosition");
+    m_position = sourceForm.sourcePosition;
+    m_position->setObjectName("equationSourcePosition");
     m_position->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_parse = sourceForm.eqSourceParse;
-    m_parse->setObjectName("eqParseDiagnostic");
+    m_parse = sourceForm.sourceParse;
+    m_parse->setObjectName("equationParseDiagnostic");
 
     // ---------------------------------------------------------------- right: source equation, substitutions and computed result stay visually distinct
     m_renderPanel = new Panel("Equation preview and result", "");
@@ -347,44 +190,44 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     Ui::EquationRenderPanel renderForm;
     renderForm.setupUi(renderPanelContent);
     m_renderPanel->body()->addWidget(renderPanelContent, 1);
-    renderForm.eqRenderedCaption->setObjectName("eqRenderedCaptionLabel");
-    renderForm.eqRenderedCaption->setProperty("eqSectionLabel", true);
-    renderForm.eqSubstitutionCaption->setObjectName("eqSubstitutionCaptionLabel");
-    renderForm.eqSubstitutionCaption->setProperty("eqSectionLabel", true);
-    renderForm.eqComputedCaption->setObjectName("eqComputedCaptionLabel");
-    renderForm.eqComputedCaption->setProperty("eqSectionLabel", true);
-    m_substitutionLabel = renderForm.eqSubstitutionCaption;
-    m_substitutionHost = renderForm.eqSubstitutionHost;
-    m_resultUnits = renderForm.eqResultUnits;
-    m_resultUnits->setObjectName("eqResultUnits");
+    renderForm.renderedEquationLabel->setObjectName("equationRenderedLabel");
+    renderForm.renderedEquationLabel->setProperty("equationSectionLabel", true);
+    renderForm.substitutionLabel->setObjectName("equationSubstitutionLabel");
+    renderForm.substitutionLabel->setProperty("equationSectionLabel", true);
+    renderForm.computedResultLabel->setObjectName("equationComputedResultLabel");
+    renderForm.computedResultLabel->setProperty("equationSectionLabel", true);
+    m_substitutionLabel = renderForm.substitutionLabel;
+    m_substitutionHost = renderForm.substitutionHost;
+    m_resultUnits = renderForm.equationResultUnits;
+    m_resultUnits->setObjectName("equationResultUnits");
 
     m_rendered = new LatexWidget;
-    m_rendered->setObjectName("eqRenderedSource");
+    m_rendered->setObjectName("equationRenderedSource");
     m_rendered->setAccessibleName("Rendered source equation");
     m_rendered->setPointSize(30);
-    renderForm.eqRenderedLayout->addWidget(m_rendered);
+    renderForm.renderedEquationLayout->addWidget(m_rendered);
     m_substitution = new LatexWidget;
     m_substitution->setObjectName("eqSubstitution");
     m_substitution->setPointSize(16);
-    renderForm.eqSubstitutionLayout->addWidget(m_substitution);
+    renderForm.substitutionLayout->addWidget(m_substitution);
     m_result = new LatexWidget;
-    m_result->setObjectName("eqComputedResult");
+    m_result->setObjectName("equationComputedResult");
     m_result->setAccessibleName("Computed equation result");
     m_result->setCardStyle(true);
     m_result->setPointSize(28);
-    renderForm.eqResultLayout->addWidget(m_result, 1);
+    renderForm.equationResultLayout->addWidget(m_result, 1);
 
     // Optional graph: plotted when the active line is a bare expression in one variable.
     m_plot = new LineChart;
     m_plot->setMinimumHeight(150);
     m_plot->setAntialiased(true);
     m_plot->hide();
-    renderForm.eqPlotLayout->addWidget(m_plot);
-    form.eqRenderHostLayout->addWidget(m_renderPanel);
+    renderForm.equationPlotLayout->addWidget(m_plot);
+    form.renderPanelLayout->addWidget(m_renderPanel);
 
     m_varsPanel = new Panel("Extracted variables", "");
     m_vars = new QTableWidget(0, 4);
-    m_vars->setObjectName("eqVariablesTable");
+    m_vars->setObjectName("equationVariablesTable");
     m_vars->setHorizontalHeaderLabels({"SYMBOL", "VALUE", "UNIT", "STATUS"});
     m_vars->verticalHeader()->hide();
     m_vars->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
@@ -401,7 +244,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
         ThemeManager::space(UiSpace::Section), 0,
         ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Standard));
     m_varsPanel->body()->addWidget(m_vars);
-    form.eqVariablesHostLayout->addWidget(m_varsPanel, 1);
+    form.variablesPanelLayout->addWidget(m_varsPanel, 1);
 
     // ---------------------------------------------------------------- keyboard popup (docked bottom-left)
     m_keyboard = new ScientificKeyboard(std::move(keyboardPages), this);
@@ -409,7 +252,7 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     m_keyboard->setMinimumSize(0, ThemeManager::scaled(205));
     m_keyboard->setMaximumHeight(std::clamp(ThemeManager::scaled(260), 220, 315));
     m_keyboard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    sourceForm.eqKeyboardHostLayout->addWidget(m_keyboard); // dock inside the source column; never cover the variables table
+    sourceForm.keyboardHostLayout->addWidget(m_keyboard); // dock inside the source column; never cover the variables table
     m_keyboard->hide();
 
     m_timer = new QTimer(this);
@@ -443,11 +286,10 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
         m_source->setFocus(Qt::OtherFocusReason);
     });
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-        m_source->setMinimumHeight(ThemeManager::scaled(120));
+        m_source->setMinimumHeight(ThemeManager::scaled(150));
         m_keyboard->setMinimumHeight(ThemeManager::scaled(205));
         m_keyboard->setMaximumHeight(std::clamp(ThemeManager::scaled(260), 220, 315));
         refreshSourceDecorations();
-        evaluate();
     });
     connect(m_source, &QPlainTextEdit::textChanged, this, [this] { saveEquations(); });
     const QTextCursor initialCursor = m_source->textCursor();
@@ -521,7 +363,7 @@ void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const st
         LanguageManager::setUserContent(symbol);
 
         auto* symbolView = new LatexWidget;
-        symbolView->setObjectName(QStringLiteral("eqVariableSymbol"));
+        symbolView->setObjectName(QStringLiteral("equationVariableSymbol"));
         symbolView->setLatex(latex);
         symbolView->setPointSize(14);
         symbolView->setAccessibleName(idText);
@@ -546,7 +388,7 @@ void EquationLabPage::rebuildTable(const std::vector<std::string>& ids, const st
         const std::string unitName = state.unit.trimmed().isEmpty() ? std::string() : state.unit.trimmed().toStdString();
         const bool validUnit = Units::toSI(unitName).has_value();
         double parsedValue = 0.0;
-        const bool validValue = isOutput || numericValue(state.value, &parsedValue, nullptr, state.unit);
+        const bool validValue = isOutput || numericValue(state.value, &parsedValue);
         QString status;
         if (isOutput) {
             status = QStringLiteral("Output");
@@ -596,7 +438,8 @@ void EquationLabPage::refreshSourceDecorations() {
         currentLine.cursor.clearSelection();
         currentLine.cursor.select(QTextCursor::LineUnderCursor);
         QColor lineColor = theme.accentPrimaryTint;
-        lineColor.setAlpha(60);
+        // Keep the current-line wash subtle enough that body text stays at 4.5:1 in every palette.
+        lineColor.setAlpha(40);
         currentLine.format.setBackground(lineColor);
         currentLine.format.setProperty(QTextFormat::FullWidthSelection, true);
         selections.append(currentLine);
@@ -658,11 +501,8 @@ void EquationLabPage::evaluate() {
         VarState& state = m_values[idText.toStdString()];
         // The output row's value cell is read-only in the UI, but whatever text stands there is the
         // student's and must survive a rebuild like every other cell (the language walk relies on
-        // the same rule): ignore only the solver preview string this page wrote itself.
-        const QString previewText = value->data(kComputedPreviewRole).toString();
-        if (previewText.isEmpty() || value->text() != previewText) {
-            state.value = value->text();
-        }
+        // the same rule): only the computed result is kept out of the known values below.
+        state.value = value->text();
         state.unit = unit->text();
     }
 
@@ -698,7 +538,7 @@ void EquationLabPage::evaluate() {
         if (unlocked) {
             m_rendered->setLatex(QString());
             setTranslatedPanelMeta(m_renderPanel, QString());
-            setParseDiagnostic(QStringLiteral("Nour El Ain themes are now available in Appearance."), false);
+            setParseDiagnostic(QStringLiteral("Nou Elan themes are now available in Appearance."), false);
             rebuildTable({}, "");
             return;
         }
@@ -714,26 +554,13 @@ void EquationLabPage::evaluate() {
         const int columnNumber = columnOffset + 1;
         m_errorBlockNumber = block.isValid() ? block.blockNumber() : m_source->textCursor().blockNumber();
         m_errorOffsetInBlock = columnOffset;
-        int spanChars = 0;
-        if (boundedOffset < static_cast<std::size_t>(sourceBytes.size())) {
-            spanChars = 1;
-            if (sourceBytes[byteCount] == '\\') {
-                std::size_t endByte = boundedOffset + 1;
-                while (endByte < static_cast<std::size_t>(sourceBytes.size()) &&
-                       std::isalpha(static_cast<unsigned char>(sourceBytes[static_cast<qsizetype>(endByte)])) != 0) {
-                    ++endByte;
-                }
-                if (endByte == boundedOffset + 1 && endByte < static_cast<std::size_t>(sourceBytes.size())) ++endByte;
-                spanChars = static_cast<int>(endByte - boundedOffset);
-            }
-        }
-        m_errorSpan = spanChars;
+        m_errorSpan = boundedOffset < static_cast<std::size_t>(sourceBytes.size()) ? 1 : 0;
         m_parse->setProperty("diagnosticLine", lineNumber);
         m_parse->setProperty("diagnosticColumn", columnNumber);
         m_parse->setProperty("diagnosticOffset", columnOffset);
         const QString diagnosticPattern = QStringLiteral("Invalid LaTeX at line %1, column %2: %3");
         const QString sourceMessage = diagnosticPattern.arg(lineNumber).arg(columnNumber).arg(message);
-        const QString displayMessage = language.text(diagnosticPattern).arg(lineNumber).arg(columnNumber).arg(language.text(message));
+        const QString displayMessage = diagnosticPattern.arg(lineNumber).arg(columnNumber).arg(language.text(message));
         setParseDiagnostic(sourceMessage, displayMessage, true);
         setTranslatedPanelMeta(m_renderPanel, QStringLiteral("INVALID"));
         m_parsedOk = false;
@@ -763,19 +590,15 @@ void EquationLabPage::evaluate() {
     const std::size_t equalsPosition = expr.find('=');
     const std::string lhs = equalsPosition == std::string::npos ? expr : expr.substr(0, equalsPosition);
     const std::vector<std::string> lhsIds = ExpressionEvaluator::identifiers(lhs);
+    std::string output;
+    if (equalsPosition != std::string::npos && lhsIds.size() == 1 && lhs == lhsIds.front())
+        output = lhsIds.front();
 
     for (const std::string& id : ids)
         if (!m_values.count(id)) { const auto d = defaultsFor(id); m_values[id] = {d.first, d.second}; }
-    std::vector<std::string> emptyIds;
-    for (const std::string& id : ids)
-        if (m_values[id].value.trimmed().isEmpty()) emptyIds.push_back(id);
-    std::string output;
-    if (equalsPosition != std::string::npos) {
-        if (emptyIds.size() == 1) {
-            output = emptyIds.front();
-        } else if (emptyIds.empty() && lhsIds.size() == 1 && lhs == lhsIds.front()) {
-            output = lhsIds.front();
-        }
+    if (equalsPosition != std::string::npos && output.empty()) {
+        for (const std::string& id : ids)
+            if (m_values[id].value.trimmed().isEmpty()) { output = id; break; }
     }
     rebuildTable(ids, output);
     const QString parsedMessage = QStringLiteral("● Parsed · %1 variable%2 detected")
@@ -811,7 +634,7 @@ void EquationLabPage::evaluate() {
         const VarState& state = m_values[id];
         double rawValue = 0.0;
         QString reason;
-        if (!numericValue(state.value, &rawValue, &reason, state.unit)) {
+        if (!numericValue(state.value, &rawValue, &reason)) {
             const QString explanationPattern = QStringLiteral("Invalid value for %1: %2");
             const QString symbol = QString::fromStdString(id);
             const QString explanationSource = explanationPattern.arg(symbol, reason);
@@ -831,8 +654,8 @@ void EquationLabPage::evaluate() {
             VariableMap vars;
             for (const auto& [id, value] : knownValuesSI) vars[id] = value;
             const double result = ExpressionEvaluator::evaluate(expr, vars);
-            m_result->setLatex(QStringLiteral("=") + shownLatexNumber(result));
-            m_resultText = shownPlainNumber(result);
+            m_result->setLatex(QStringLiteral("=") + shownNumber(result));
+            m_resultText = shownNumber(result);
             LanguageManager::instance().setTranslatedText(m_resultUnits, QStringLiteral(
                 "Numeric result · input units converted to SI; no output unit inferred"));
             m_resultUnits->show();
@@ -853,53 +676,22 @@ void EquationLabPage::evaluate() {
                 curve.points.reserve(samples + 1);
                 const double xMin = 0.0;
                 const double xMax = angleInDegrees ? 360.0 : angleInRadians ? 2.0 * std::numbers::pi : 10.0;
-                std::vector<double> sampledY;
-                sampledY.reserve(static_cast<std::size_t>(samples + 1));
                 for (int sample = 0; sample <= samples; ++sample) {
                     const double x = xMin + (xMax - xMin) * sample / samples;
                     VariableMap plotted = vars;
                     plotted[varName] = isAngle ? x * angleToSI : x;
                     try {
                         const double y = ExpressionEvaluator::evaluate(expr, plotted);
-                        if (std::isfinite(y)) {
-                            curve.points.append({x, y});
-                            sampledY.push_back(y);
-                        }
+                        if (std::isfinite(y)) curve.points.append({x, y});
                     } catch (const std::runtime_error&) {
                         // A sample outside the function domain is a gap, not a parse failure.
-                    }
-                }
-                double yMin = -1.0;
-                double yMax = 1.0;
-                if (!sampledY.empty()) {
-                    std::sort(sampledY.begin(), sampledY.end());
-                    double lo = sampledY.front();
-                    double hi = sampledY.back();
-                    if (sampledY.size() >= 20) {
-                        const double p05 = sampledY[sampledY.size() * 5 / 100];
-                        const double p95 = sampledY[sampledY.size() * 95 / 100];
-                        if ((hi - lo) > 25.0 * std::max(1e-6, p95 - p05)) {
-                            lo = p05;
-                            hi = p95;
-                        }
-                    }
-                    const double span = hi - lo;
-                    if (span < 1e-6) {
-                        const double mid = 0.5 * (lo + hi);
-                        const double half = std::max(0.5, 0.1 * std::fabs(mid));
-                        yMin = mid - half;
-                        yMax = mid + half;
-                    } else {
-                        const double pad = 0.1 * span;
-                        yMin = lo - pad;
-                        yMax = hi + pad;
                     }
                 }
                 series.append(curve);
                 m_plot->setSeries(series);
                 const QString axisLabel = QString::fromStdString(varName) +
                     (angleInDegrees ? QStringLiteral(" (°)") : angleInRadians ? QStringLiteral(" (rad)") : QString());
-                m_plot->setAxes(xMin, xMax, 6, angleInDegrees ? 0 : 2, axisLabel, yMin, yMax, 4, 2, QStringLiteral("y"));
+                m_plot->setAxes(xMin, xMax, 6, angleInDegrees ? 0 : 2, axisLabel, -10, 10, 4, 2, QStringLiteral("y"));
                 m_plot->show();
             }
             return;
@@ -929,13 +721,7 @@ void EquationLabPage::evaluate() {
             }
             inputs[id] = numberText(knownValuesSI.at(id));
         }
-        const VarState& outputState = m_values[output];
-        const QString unit = outputState.unit.trimmed();
-        const bool isAngleOutput = unit == QStringLiteral("deg") ||
-                                   unit == QStringLiteral("°") ||
-                                   unit == QStringLiteral("rad");
-        const SolveResult solved = solveEquationWithAngleDomains(
-            formula, inputs, output, isAngleOutput, knownValuesSI);
+        const SolveResult solved = SolverEngine().solve(formula, inputs);
         if (!solved.ok) {
             const QString noResultPattern = QStringLiteral("No result · %1");
             const QString errorSource = QString::fromStdString(solved.error);
@@ -960,6 +746,8 @@ void EquationLabPage::evaluate() {
             }
         }
 
+        const VarState& outputState = m_values[output];
+        const QString unit = outputState.unit.trimmed();
         const double shown = solved.value / unitFactors.at(output);
         QString symbol;
         try {
@@ -969,13 +757,10 @@ void EquationLabPage::evaluate() {
         }
         const QString resultUnit = unit.isEmpty()
             ? QString()
-            : (unit == QStringLiteral("°")
-                   ? QStringLiteral("^{\\circ}")
-                   : QStringLiteral("\\,\\mathrm{") + unit + QStringLiteral("}"));
-        m_result->setLatex(symbol + QStringLiteral("=") + shownLatexNumber(shown) + resultUnit);
-        const QString plainShown = shownPlainNumber(shown);
+            : QStringLiteral("\\,\\mathrm{") + unit + QStringLiteral("}");
+        m_result->setLatex(symbol + QStringLiteral("=") + shownNumber(shown) + resultUnit);
         m_resultText = QStringLiteral("%1 = %2%3")
-                           .arg(QString::fromStdString(output), plainShown,
+                           .arg(QString::fromStdString(output), shownNumber(shown),
                                 unit.isEmpty() ? QString() : QStringLiteral(" ") + unit);
         m_updatingTable = true; // the read-only output preview is a calculation result, not a new input edit
         for (int row = 0; row < m_vars->rowCount(); ++row) {
@@ -983,8 +768,7 @@ void EquationLabPage::evaluate() {
             QTableWidgetItem* outputValue = m_vars->item(row, 1);
             if (!symbolItem || !outputValue || symbolItem->data(Qt::UserRole).toString() != QString::fromStdString(output))
                 continue;
-            outputValue->setText(plainShown);
-            outputValue->setData(kComputedPreviewRole, plainShown);
+            outputValue->setText(shownNumber(shown));
             outputValue->setForeground(ThemeManager::instance().theme().limeText);
             break;
         }

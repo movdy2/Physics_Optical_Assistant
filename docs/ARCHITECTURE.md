@@ -8,6 +8,46 @@ The layer counts below were re-measured from tracked C++ sources in this checkou
 working-tree contents (including local edits); the page-family constructor counts were also
 recomputed from the current page implementations. These are source-map snapshots, not full-application or release verification. The current GUI-disabled core build passed, and all four locally configured CTest checks passed. Qt 6 development components are unavailable here, so data/UI/interaction targets remain unbuilt locally. The last Qt run, workflow run 50865799112 on `d131e4a`, failed UI/interaction checks and screenshot comparison; it predates the current worktree and does not validate it. Run Qt CI on the exact updated PR revision. Re-run the commands in [Appendix: measuring the claims](#appendix-measuring-the-claims) before relying on a number — they drift.
 
+## Project map and repository tree
+
+The diagram gives the runtime/build picture first: the desktop entry point starts the application composition root, the Qt UI calls the plain C++ physics layer and the SQLite adapters, and the data layer implements interfaces declared by core. The bundled course database and per-user database are separate on purpose. `src/App.cpp` is compiled into `phy104_ui`; it wires the services and pages rather than being a fourth library.
+
+![System architecture and repository map for PHY104 Optical Assistant](architecture-project-map.svg)
+
+### Repository tree
+
+```text
+Physics_Optical_Assistant/
+├── .github/                  CI workflows and repository automation
+├── assets/                   icons, fonts, experiment diagrams, styles, Qt resources
+├── data/
+│   └── content.sqlite3       bundled, validated course content (read-only at runtime)
+├── docs/
+│   ├── ar/                   Arabic student experiment guides
+│   ├── en/                   English student experiment guides
+│   ├── developer-guide/      source, algorithms, validation and tests
+│   ├── physics-guide/        theory companion, one article per experiment
+│   ├── site/                 static documentation-site styles and scripts
+│   ├── releases/             release notes
+│   ├── Contributing.md       contributor and review expectations
+│   └── ARCHITECTURE.md       project map and architecture findings
+├── packaging/                Arch, Debian, Flatpak, Nix, Linux and Windows recipes
+├── src/
+│   ├── core/                 Qt-free physics, solvers, reports and value models
+│   ├── data/                 SQLite repositories, settings and user stores
+│   ├── ui/                   Qt pages, widgets, plots, canvases and presentation
+│   ├── App.cpp / App.h       composition root; wires services and pages
+│   ├── main.cpp              Qt application entry point
+│   └── CMakeLists.txt        library and executable targets
+├── tests/                    core, physics, data, UI, interaction and guard tests
+├── tools/                    documentation, database and architecture utilities
+├── CMakeLists.txt            top-level project configuration
+├── LICENSE                   project license
+└── README.md                 project overview and build instructions
+```
+
+`user_data.sqlite3` is **not** part of this tree: the application creates it in the operating-system user-data location. The diagram and tree describe different concerns: the diagram shows how the app runs and depends on libraries; the tree shows where contributors find each implementation and its tests.
+
 ## 1. Product shape
 
 **Target users.** Second-year physics undergraduates in a lab course (the `PHY104` prefix
@@ -29,9 +69,8 @@ have the apparatus in front of them: the app predicts what they should see, and 
    when the user supplied uncertainties. A bare number would be untrustworthy in a lab
    report.
 4. **The visual language is a fixed palette, shipped.** Sixteen standard themes live in
-   the bundled catalog, with two code-defined Nour El Ain variants hidden until an Equation Lab
-   alias reveals them. The app adapts each palette for contrast rather than inventing colours — see
-   `Theme::errorText` / `canvasText` / `canvasTick` / `pageDim` in `ThemeManager.h`.
+   the bundled catalog. The app adapts each palette for contrast rather than inventing colours —
+   see `Theme::errorText` / `canvasText` / `canvasTick` / `pageDim` in `ThemeManager.h`.
 5. **Arabic and English are both first-class.** Not a translation layer bolted on: the
    layout mirrors, formulas stay LTR, and the translation table is content, not code.
 
@@ -69,6 +108,7 @@ release-current screen inventory. Screenshot refresh and visual review remain op
                     │                                  + 36 .ui   │
                     │  widgets, canvases, charts, pages, App.cpp  │
                     │  Qt6 Widgets · Svg · PrintSupport           │
+                    │  Qt6::Multimedia (SoundManager)             │
                     └───────────────┬─────────────────────────────┘
                                     │ includes interface headers only
                     ┌───────────────▼─────────────────────────────┐
@@ -120,7 +160,7 @@ rather than a broken reference, and that exemption is judged on the prose alone 
 itself is removed before the history words are looked for, so a file named `Gone.cpp` cannot
 excuse its own absence. An ordered enumeration is checked one symbol per line in reading order:
 for example, the guard checks `GratingInput`, `SingleSlitInput` and `PolarizationInput`
-(`src/core/WaveExperiments.h:123, 131, 155`) against their three respective declarations. Commas,
+(`src/core/WaveExperiments.h:126, 135, 156`) against their three respective declarations. Commas,
 `and`, `or` and `&` join a group; several symbols may share one cited line, while one symbol may
 cite extra context lines whose ranges are checked without inventing extra symbol claims. Any
 other symbol/line count mismatch or malformed list is an error, not a partial check. Qualified
@@ -178,7 +218,7 @@ There are two base classes that do the same job:
 
 | | `ExperimentPage` (family A) | `ModelPage` (family B) |
 |---|---|---|
-| Pages | Refraction, Lenses, Prisms, Wave, Thick Lens (`ThickLensPage.cpp`) | Newton, Michelson, Thin-Film, Grating, Single-Slit, Polarization |
+| Pages | Refraction, Lenses, Prisms, Wave, Thick Lens (`ThickLensPage.cpp`) | Newton, Michelson, Thin-Film, Grating, Single-Slit, Malus, Brewster |
 | Column layout | each page repeats the setup | `build()` does it once |
 | Controls placement | each page repeats it | `addField()`/`addCombo()` do it |
 | Sticky action footer | one page (Wave) hand-rolls it | `build()` always provides it |
@@ -190,17 +230,17 @@ Both derive from `ExperimentBase`, which is where the genuinely shared logic liv
 
 Measured by constructor length — each page's own constructor from its opening brace to the
 matching close, counting non-blank, non-comment lines. `ThickLensPage` is the fifth family-A
-page but lives in its own source file; all six family-B constructors are in
+page but lives in its own source file; all seven family-B constructors are in
 `ModelExperimentPages.cpp`. `tools/architecture_metrics.lua` lists each constructor count and the family totals.
 
 | | Pages | Total | Per page |
 |---|---|---|---|
-| Family A (`ExperimentPages.cpp` + `ThickLensPage.cpp`) | 5 | 662 | **132.4** |
-| Family B (`ModelExperimentPages.cpp`) | 6 | 665 | **110.8** |
+| Family A (`ExperimentPages.cpp` + `ThickLensPage.cpp`) | 5 | 905 | **181.0** |
+| Family B (`ModelExperimentPages.cpp`) | 7 | 725 | **103.6** |
 
 These are constructor-body source lines: blank and comment-only lines are excluded, and each
 count runs from the opening brace through its matching close. On this measure, a family-B page
-averages **0.84×** the family-A constructor length. The measurement excludes the shared base classes and
+averages **0.57×** the family-A constructor length. The measurement excludes the shared base classes and
 is not a measure of total page complexity. `presetButton()` and `helpButton()` have been factored
 out of both families; the two families still integrate shared behaviors separately, including
 the uncertainty foldout, while only family B gets `build()`'s sticky footer for free (Wave
@@ -213,7 +253,7 @@ the problem is still instructive.
 
 | Pattern | Was | Now |
 |---|---|---|
-| Help `?` button (`setText`/`setMinimumSize`/`setToolTip`/`setCursor`/`connect`) | 11 copies × 5 lines, byte-identical except the title | **one** `helpButton()` in `Components.cpp`; the only remaining literal `setMinimumSize(24, 24)` is inside it |
+| Help `?` button (`setText`/`setMinimumSize`/`setToolTip`/`setCursor`/`connect`) | 12 copies × 5 lines, byte-identical except the title | **one** `helpButton()` in `Components.cpp`; the only remaining literal `setMinimumSize(24, 24)` is inside it |
 | Preset button chrome (`setObjectName`/tooltip/cursor/minimum size/size policy) | folded into each of 11 `makePreset` lambdas | **one** `presetButton()`, called 12 times (4 in `ExperimentPages.cpp`, 7 in `ModelExperimentPages.cpp`, 1 in `ThickLensPage.cpp`) |
 | `makePanelBodyScrollable` | 2 files, byte-identical 12-line body | **one** `makePanelScrollable(panel, objectName)`; the old name no longer exists anywhere |
 | Diagram-options group | shared (`diagramOptions`) | unchanged |

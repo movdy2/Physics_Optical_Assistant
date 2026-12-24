@@ -49,19 +49,20 @@ const CardInfo kCards[4] = {
     {PreviewIcon::Waves, "Wave Interference", 4}};
 
 struct ExperimentLink { const char* title; const char* description; const char* icon; int page; };
-constexpr int kExperimentCount = 11;
+constexpr int kExperimentCount = 12;
 const ExperimentLink kAllExperiments[kExperimentCount] = {
     {"Refraction & TIR", "Snell's law, critical angle and total internal reflection.", "split", 1},
     {"Lenses & Mirrors", "Thin lenses, mirrors and principal-ray imaging.", "focus", 2},
     {"Prisms", "Minimum deviation, index and dispersion.", "triangle", 3},
     {"Wave Interference (Double-Slit)", "Young's double slit, fringe spacing and intensity.", "waves", 4},
-    {"Polarization (Malus & Brewster)", "Malus' law, Fresnel reflection and Brewster angle.", "contrast", 5},
-    {"Single-Slit Diffraction", "First minimum, screen geometry and two-slit envelope.", "slit", 6},
-    {"Diffraction Grating", "Orders, resolving power and free spectral range.", "align-justify", 7},
-    {"Thin-Film Interference", "Reflection, transmission and visible film colours.", "layers", 8},
-    {"Michelson Interferometry", "Fringes, mirror motion and wavelength.", "git-merge", 9},
-    {"Newton's Rings", "Ring radii, contact and wavelength.", "circle-dot", 10},
-    {"Thick Lens & Aberration", "Principal planes, focal lengths and spherical aberration.", "aperture", 11}};
+    {"Malus' law", "Three polarizers: vary the middle axis θ₂ and analyzer axis θ to explore Malus' law.", "contrast", 5},
+    {"Brewster angle", "Explore s- and p-polarized Fresnel reflection; vary incidence around the Brewster reference θB.", "contrast", 6},
+    {"Single-Slit Diffraction", "First minimum, screen geometry and two-slit envelope.", "slit", 7},
+    {"Diffraction Grating", "Orders, resolving power and free spectral range.", "align-justify", 8},
+    {"Thin-Film Interference", "Reflection, transmission and visible film colours.", "layers", 9},
+    {"Michelson Interferometry", "Fringes, mirror motion and wavelength.", "git-merge", 10},
+    {"Newton's Rings", "Ring radii, contact and wavelength.", "circle-dot", 11},
+    {"Thick Lens & Aberration", "Principal planes, focal lengths and spherical aberration.", "aperture", 12}};
 
 /// One row of the activity history: run number, experiment, result and validity status.
 class LogRow : public QFrame {
@@ -622,9 +623,11 @@ bool DashboardPage::eventFilter(QObject* obj, QEvent* event) {
 int DashboardPage::pageForExperiment(const std::string& name) const {
     static const struct { const char* name; int page; } map[] = {
         {"Refraction & TIR", 1}, {"Lenses & Mirrors", 2}, {"Prisms", 3},
-        {"Wave Interference", 4}, {"Polarization", 5}, {"Single-Slit Diffraction", 6},
-        {"Diffraction Grating", 7}, {"Thin-Film Interference", 8}, {"Michelson Interferometry", 9},
-        {"Newton's Rings", 10}, {"Thick Lens & Aberration", 11}};
+        {"Wave Interference", 4}, {"Malus' law", 5}, {"Brewster angle", 6},
+        {"Polarization", 5}, {"Polarization (Malus & Brewster)", 5},
+        {"Single-Slit Diffraction", 7}, {"Diffraction Grating", 8},
+        {"Thin-Film Interference", 9}, {"Michelson Interferometry", 10},
+        {"Newton's Rings", 11}, {"Thick Lens & Aberration", 12}};
     for (const auto& m : map)
         if (m.name == name) return m.page;
     return -1;

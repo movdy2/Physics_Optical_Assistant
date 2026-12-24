@@ -72,6 +72,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(PHY104_BUILD_GUI   "Build the Qt6 desktop application" ON)
 option(PHY104_BUILD_TESTS "Build unit tests"                  ON)
+if(WIN32 AND PHY104_BUILD_GUI)
+    enable_language(RC)
+endif()
 
 # Lua runs the tools in tools/ (architecture metrics, diagram generation, screenshot comparison,
 # warning annotation and documentation checks); the application itself does not embed or depend on

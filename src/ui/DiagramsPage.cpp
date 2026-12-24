@@ -64,10 +64,15 @@ const QList<DiagramInfo>& diagrams() {
              "Light from the two slits overlaps on the screen. Bright fringes occur when the path difference is an integer number of wavelengths.",
              {"d\\sin\\theta=m\\lambda", "\\Delta y=\\frac{\\lambda L}{d}"}}
         }},
-        {"Polarization (Malus & Brewster)", {
-            {"Polarizers & Brewster Angle", ":/diagrams/polarization.svg",
-             "Malus’s law gives transmission through two polarizers. At Brewster’s angle, the reflected and refracted rays are perpendicular.",
-             {"I=I_0\\cos^2\\theta", "\\tan\\theta_B=\\frac{n_2}{n_1}", "\\theta_B+\\theta_t=90^\\circ"}}
+        {"Malus' law", {
+            {"Three polarizers", ":/diagrams/polarization.svg",
+             "For unpolarized input, the first ideal polarizer leaves I₀ = Iᵢₙ/2. A middle polarizer at θ₂ and an analyzer at θ transmit successive cos² projections; both axes are measured from P₁.",
+             {"I_0=I_{\\mathrm{in}}/2", "I_1=I_0\\cos^2\\theta_2", "I_{\\mathrm{out}}=I_1\\cos^2(\\theta-\\theta_2)"}}
+        }},
+        {"Brewster angle", {
+            {"Fresnel interface", ":/diagrams/brewster.svg",
+             "At Brewster's angle the reflected p-polarized component vanishes. For unpolarized incident light, any remaining reflected component is s-polarized; the reflected and refracted rays are perpendicular.",
+             {"\\tan\\theta_B=\\frac{n_2}{n_1}", "R_p(\\theta_B)=0", "\\theta_B+\\theta_t=90^\\circ"}}
         }},
         {"Single-Slit Diffraction", {
             {"Single-Slit Pattern", ":/diagrams/single_slit.svg",
@@ -114,12 +119,6 @@ DiagramsPage::DiagramsPage(QWidget* parent) : QWidget(parent) {
     m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_viewSelector = form.diagramVariantSelector;
     m_viewSelector->setAccessibleName(QStringLiteral("Diagram view"));
-    m_viewSelector->setFixedHeight(ThemeManager::scaled(40));
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            [selector = m_viewSelector] { selector->setFixedHeight(ThemeManager::scaled(40)); });
-    form.exportDiagramButton->setProperty("buttonRole", QStringLiteral("secondary"));
-    form.exportDiagramButton->setCursor(Qt::PointingHandCursor);
-    form.exportDiagramButton->setMinimumHeight(ThemeManager::scaled(36));
     m_title = form.sectionTitle;
     m_title->setObjectName("sectionTitle");
     m_title->setProperty("diagramTitle", true);
@@ -213,7 +212,7 @@ void DiagramsPage::showDiagramView(int index) {
         equationScroll->setObjectName("diagramEquationScroll");
         equationScroll->setAccessibleName(QStringLiteral("Reference equation"));
         equationScroll->setFrameShape(QFrame::NoFrame);
-        equationScroll->setWidgetResizable(true);
+        equationScroll->setWidgetResizable(false);
         equationScroll->setMinimumWidth(0);
         equationScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
         equationScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -222,9 +221,7 @@ void DiagramsPage::showDiagramView(int index) {
         equation->setAccessibleName(tex);
         equation->setPointSize(15);
         equation->setCardStyle(true);
-        equation->setAlignLeft(true);
         equation->setLatex(tex);
-        equation->setMinimumWidth(equation->sizeHint().width());
         equationScroll->setWidget(equation);
         equationScroll->setFixedHeight(qMax(58, equation->sizeHint().height() + 12));
         layout->addWidget(equationScroll);

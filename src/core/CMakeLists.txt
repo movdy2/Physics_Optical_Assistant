@@ -4,6 +4,7 @@ add_library(phy104_core STATIC
     SolverEngine.cpp
     FormulaEngine.cpp
     PhysicsCalculator.cpp
+    RefractionExperiment.cpp
     WaveExperiments.cpp
     ThickLens.cpp
     Spectrum.cpp

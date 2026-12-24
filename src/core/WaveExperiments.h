@@ -31,6 +31,8 @@ struct ModelReport {
 /// `transmitted` picks the second mode tab: reflected (false) or transmitted (true) light.
 struct NewtonInput    {
     double lambdaNm = 600, radiusM = 1.0, order = 4, n = 1.0;
+    /// Minimum film thickness at the optical axis, in nm. Zero is lens–plate contact.
+    double centralGapNm = 0.0;
     double sigmaLambdaNm = 0.0, sigmaRadiusM = 0.0, sigmaN = 0.0;   // independent 1σ uncertainties
     bool transmitted = false;
 };

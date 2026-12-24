@@ -2,34 +2,79 @@
 <ui version="4.0">
  <class>UncertaintyInputs</class>
  <widget class="QWidget" name="UncertaintyInputs">
+  <property name="sizePolicy">
+   <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+    <horstretch>0</horstretch>
+    <verstretch>0</verstretch>
+   </sizepolicy>
+  </property>
   <layout class="QVBoxLayout" name="uncertaintyRootLayout">
-   <property name="spacing"><number>0</number></property>
-   <property name="leftMargin"><number>0</number></property>
-   <property name="topMargin"><number>0</number></property>
-   <property name="rightMargin"><number>0</number></property>
-   <property name="bottomMargin"><number>0</number></property>
+   <property name="spacing">
+    <number>0</number>
+   </property>
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>0</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
    <item>
     <widget class="QToolButton" name="uncertaintyToggle">
-     <property name="text"><string>Measurement uncertainties · 1σ</string></property>
-     <property name="toolButtonStyle"><enum>Qt::ToolButtonTextBesideIcon</enum></property>
-     <property name="arrowType"><enum>Qt::RightArrow</enum></property>
-     <property name="checkable"><bool>true</bool></property>
-     <property name="focusPolicy"><enum>Qt::StrongFocus</enum></property>
+     <property name="text">
+      <string>Measurement uncertainties · 1σ</string>
+     </property>
+     <property name="toolButtonStyle">
+      <enum>Qt::ToolButtonTextBesideIcon</enum>
+     </property>
+     <property name="arrowType">
+      <enum>Qt::RightArrow</enum>
+     </property>
+     <property name="checkable">
+      <bool>true</bool>
+     </property>
+     <property name="focusPolicy">
+      <enum>Qt::StrongFocus</enum>
+     </property>
     </widget>
    </item>
    <item>
     <widget class="QWidget" name="uncertaintyInputs">
-     <property name="visible"><bool>false</bool></property>
+     <property name="visible">
+      <bool>false</bool>
+     </property>
      <layout class="QVBoxLayout" name="uncertaintyFieldsLayout">
-      <property name="spacing"><number>6</number></property>
-      <property name="leftMargin"><number>10</number></property>
-      <property name="topMargin"><number>8</number></property>
-      <property name="rightMargin"><number>10</number></property>
-      <property name="bottomMargin"><number>8</number></property>
+      <property name="spacing">
+       <number>6</number>
+      </property>
+      <property name="leftMargin">
+       <number>10</number>
+      </property>
+      <property name="topMargin">
+       <number>8</number>
+      </property>
+      <property name="rightMargin">
+       <number>10</number>
+      </property>
+      <property name="bottomMargin">
+       <number>8</number>
+      </property>
       <item>
        <widget class="QLabel" name="uncertaintyHint">
-        <property name="text"><string>Independent standard uncertainties; enter 0 when a value is treated as exact.</string></property>
-        <property name="wordWrap"><bool>true</bool></property>
+        <property name="text">
+         <string>Independent standard uncertainties; enter 0 when a value is treated as exact.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="focusPolicy">
+         <enum>Qt::NoFocus</enum>
+        </property>
        </widget>
       </item>
      </layout>
@@ -37,6 +82,6 @@
    </item>
   </layout>
  </widget>
- <resources/>
- <connections/>
+ <resources />
+ <connections />
 </ui>

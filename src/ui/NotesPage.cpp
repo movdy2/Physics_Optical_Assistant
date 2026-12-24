@@ -5,7 +5,6 @@
 #include "MarkdownWorkspace.h"
 #include "ScientificKeyboard.h"
 #include "ThemeManager.h"
-#include "data/Preferences.h"
 #include "ui_NotesPage.h"
 
 #include <QLabel>
@@ -58,9 +57,19 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
     applyNoteTitleToPanel(savedTitle);
     form.editorSlotLayout->addWidget(m_notes, 1);
 
+    // Reuse the Equation Lab scientific keyboard in a docked row; it types LaTeX into the note
+    m_keyboard = new ScientificKeyboard(std::move(keyboardPages), this);
+    m_keyboard->setTarget(m_notes->editor());
+    m_keyboard->setMinimumHeight(240);
+    m_keyboard->setMaximumHeight(330);
+    m_keyboard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_keyboard->hide();
+    form.keyboardSlotLayout->addWidget(m_keyboard);
+    m_keyboard->parentWidget()->hide(); // Hide the empty Designer slot too, so it cannot reserve keyboard height.
+
     m_notesPanel->body()->setContentsMargins(
-        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Compact),
-        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Standard));
+        ThemeManager::space(UiSpace::Section), 0,
+        ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Comfortable));
     m_notesPanel->body()->addWidget(notesContent, 1);
     content()->addWidget(m_notesPanel, 1);
     refreshSaveStatus();
@@ -84,14 +93,6 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
         m_keyboardToggle->setChecked(false);
         m_notes->editor()->setFocus(Qt::OtherFocusReason);
     });
-
-    if (QPushButton* save = saveButton()) {
-        connect(save, &QPushButton::clicked, this, [this] {
-            m_notes->flush();
-            if (m_ctx) m_ctx->saveSession();
-            refreshSaveStatus();
-        });
-    }
 
     // autosave: the workspace reports its content ~0.7 s after the last keystroke; the context stores it in the
     // session log (and into every snapshot's notesContent) and commits to SQLite
@@ -147,7 +148,7 @@ void NotesPage::refreshSaveStatus() {
 }
 
 void NotesPage::toggleKeyboard(bool on) {
-    m_keyboardSlot->setVisible(on);
+    if (m_keyboard->parentWidget()) m_keyboard->parentWidget()->setVisible(on);
     m_keyboard->setVisible(on);
     m_keyboardToggle->setText(LanguageManager::instance().text(
         on ? QStringLiteral("⌨ Keyboard · open") : QStringLiteral("⌨ Keyboard")));

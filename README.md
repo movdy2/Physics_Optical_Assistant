@@ -1,158 +1,137 @@
 # PHY104 Optical Assistant
 
-**A free, open-source, offline optics lab and study companion for PHY104.** Built with C++20 and Qt 6 for Windows and Linux, with a full Arabic interface.
+**A free, open-source, offline optics lab and study companion for PHY104.** Built with C++20 and Qt 6 for Windows and Linux, with a complete Arabic interface.
 
+[![Build](https://github.com/movdy2/Physics_Optical_Assistant/actions/workflows/build.yml/badge.svg)](https://github.com/movdy2/Physics_Optical_Assistant/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/movdy2/Physics_Optical_Assistant?display_name=tag)](https://github.com/movdy2/Physics_Optical_Assistant/releases/latest)
+
+**Quick links:** [Downloads](#download-v500) · [Features](#what-you-can-do) · [Guides](#documentation) · [Build from source](#build-from-source) · [Contributing](#contributing-and-feedback)
+
+<p align="center">
+  <a href="docs/screenshots/dashboard.png">
+    <img src="docs/screenshots/dashboard.png" alt="PHY104 Optical Assistant dashboard with experiment cards, saved-session summaries, and study tools" width="100%">
+  </a>
+  <br>
+  <em>The dashboard brings experiments, saved work, and study tools together. Select the image to view it full size.</em>
+</p>
+
+## Overview
+
+PHY104 Optical Assistant helps students explore optics models, compare predictions with measurements, and organize lab work. It includes **12 interactive experiment pages**, a **62-formula solver**, a chapter-based Study Hub, Equation Lab, Markdown notes with live LaTeX preview, and a scientific calculator.
 
 <a id="بالعربية"></a>
 ## عن المشروع
 
 <div dir="rtl" align="right">
-#  المشروع كان اهداء الى 🦤🧢 ولكنه انقرض في ظروف غامضه ونتمنى له كل خير
+<p><strong>مساعد تعليمي في البصريات</strong> لمقرر فيزياء 104 بجامعة زويل للعلوم والتكنولوجيا. أعدّه <strong>Movdy2</strong> بمساهمة <strong>أحمد سمير</strong>، وبإشراف علمي ومراجعة من الدكتور أشرف، مدرّس المقرر.</p>
 
-
-
-
-
-
-
-  
-<p><strong>محاكاة لمادة فيزياء 104</strong> أعدّها <strong>Movdy2</strong> بمساهمة <strong>أحمد سمير</strong> لمقرر فيزياء 104 في جامعة زويل للعلوم والتكنولوجيا، بإشراف علمي ومراجعة من الدكتور أشرف، مدرّس المقرر.</p>
-
-<p>يساعد البرنامج الطلاب والمدرّسين وأعضاء هيئة التدريس على تطبيق قوانين المقرر واستكشاف تجاربه. وهو بيئة تعليمية متكاملة لا مجرّد أداة واحدة، ويضم:</p>
-
+<p>يساعد البرنامج الطلاب والمدرّسين على تطبيق قوانين المقرر واستكشاف تجاربه، ويضم:</p>
 <ul>
-<li><strong>محلّل القوانين:</strong> يجمع قوانين المقرر (62 قانونًا) ويحلّ المسائل بعد إدخال المعطيات والتعويض بها، مع اختيار الوحدات وتحويلها تلقائيًا.</li>
-<li><strong>11 تجربة فيزيائية تفاعلية</strong> تتضمن رسوماً توضيحية ونتائج مسجّلة وتقارير قابلة للتصدير.</li>
-<li>أدوات لتدوين الملاحظات بمعاينة LaTeX حيّة، ولوحة مفاتيح علمية، ومختبر المعادلات، ومكتبة دراسية مُرتَّبة بحسب الفصول، وآلة حاسبة علمية.</li>
-<li>واجهة عربية كاملة بتخطيط من اليمين إلى اليسار، مع بقاء المعادلات والرموز والمدخلات الرقمية من اليسار إلى اليمين.</li>
+<li><strong>محلّل القوانين:</strong> 62 قانونًا مع إدخال القيم واختيار الوحدات وتحويلها تلقائيًا.</li>
+<li><strong>12 صفحة لتجارب تفاعلية</strong> برسوم توضيحية ونتائج قابلة للحفظ والتصدير.</li>
+<li>مكتبة دراسية بحسب الفصول، ومختبر معادلات، وملاحظات بمعاينة LaTeX، ولوحة مفاتيح علمية وآلة حاسبة.</li>
+<li>واجهة عربية كاملة من اليمين إلى اليسار، مع إبقاء المعادلات والرموز والمدخلات الرقمية من اليسار إلى اليمين.</li>
 </ul>
-
-<h3>كيف استفاد من برنامج الفزياء</h3>
-
-<ol>
-<li><strong>ابدأ من مركز الدراسة (Study Hub):</strong> اختر الفصل المرتبط بالدرس، واقرأ ملخص المفاهيم والقوانين الأساسية ومعاني الرموز والوحدات الدولية (SI) والثوابت الفيزيائية قبل تشغيل المحاكاة.</li>
-<li><strong>راجع المخططات البصرية (Optical Setups):</strong> افتح تبويب الإعدادات البصرية لمعاينة مسار الأشعة وهندسة التجربة والمعادلات الحاكمة لكل جهاز بصري بصورة متجهية واضحة.</li>
-<li><strong>افتح التجربة التفاعلية وسجّل حالة الأساس:</strong> انتقل إلى التجربة المقابلة من الشريط الجانبي، ولاحظ القيم الافتراضية والنتيجة المسجّلة في لوحة النتائج (مثل مقارنة زاوية السقوط بزاوية الانكسار المقاستين من العمود المقام).</li>
-<li><strong>توقّع أولًا ثم غيّر متغيرًا واحدًا في كل مرة:</strong> ضع فرضيتك الفيزيائية قبل تحريك المنزلق أو تعديل الحقل الرقمي — كزيادة زاوية السقوط تدريجيًا لملاحظة الزاوية الحرجة والانعكاس الكلي الداخلي عند الانتقال من وسط أعلى معامل انكسار إلى وسط أقل.</li>
-<li><strong>استكشف مصادر الضوء والطيف المرئي:</strong> جرّب مبدّل «مصدر الضوء» للمقارنة بين المصادر أحادية اللون (الأحمر 650 nm، الأخضر 532 nm، البنفسجي 405 nm) والضوء الأبيض متعدد الأطوال الموجية لمشاهدة التشتت اللوني في المنشور وأهداب التداخل الملونة في حلقات نيوتن ومحزوز الحيود والأغشية الرقيقة.</li>
-<li><strong>اختبر أثر اللايقين التجريبي (1σ):</strong> افتح قسم «اللايقين في القياس» وأدخل خطأ أداة القياس لترى كيف ينتشر الخطأ حسابيًا وبيانيًا عبر أشرطة الخطأ في المنحنى والنتيجة النهائية.</li>
-<li><strong>حلّ المسائل وتحقّق من الوحدات:</strong> استخدم «محلّل القوانين» (62 قانونًا) و«مختبر المعادلات» للتعويض بالقيم وتحويل الوحدات تلقائيًا ومطابقة حلك اليدوي مع نتيجة المحاكاة.</li>
-<li><strong>دوّن استنتاجاتك وصدّر تقريرك:</strong> أرسل القياسات المهمة مباشرة إلى «الملاحظات» المدعومة بمعاينة LaTeX، ثم احفظ الجلسة أو صدّر البيانات والتقرير بصيغة PDF أو Excel أو CSV لمراجعتها ومناقشتها مع مدرّس المقرر.</li>
-</ol>
-
 </div>
 
-[![Build](https://github.com/movdy2/Physics_Optical_Assistant/actions/workflows/build.yml/badge.svg)](https://github.com/movdy2/Physics_Optical_Assistant/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/movdy2/Physics_Optical_Assistant?display_name=tag)](https://github.com/movdy2/Physics_Optical_Assistant/releases/latest)
+## Download v5.0.0
 
-![PHY104 Optical Assistant dashboard — a project by Movdy](docs/screenshots/dashboard.png)
-
-## Version 6.0.0
-
-Version 6 expands the interactive optics experiments, upgrades the Markdown Notes workspace and Equation Lab, adds 16 accessible dark and light themes , completes Arabic RTL localization across 2,882 strings, and ships prebuilt packages for Windows, AppImage, Ubuntu/Debian, Arch Linux, and Flatpak. Prior v5 and v4 releases remain available on the [Releases page](https://github.com/movdy2/Physics_Optical_Assistant/releases).
-
-| Version 6 target | Download or recipe |
+| Platform | Download or build recipe |
 |---|---|
-| Windows x64 installer | [Setup `.exe`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Windows-x64-Setup.exe) |
-| Windows x64 portable | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Windows-x64-portable.zip) |
-| Linux x86_64 AppImage | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage) |
-| Ubuntu 24.04 x86_64 | [Debian `.deb`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/phy104-optical-assistant_6.0.0-1_amd64.deb) |
-| Arch Linux x86_64 | [Arch `.pkg.tar.zst`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/phy104-optical-assistant-6.0.0-1-x86_64.pkg.tar.zst) · [PKGBUILD recipe](packaging/aur/PKGBUILD) |
-| Linux x86_64 Flatpak | [Flatpak `.flatpak` bundle](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/PHY104OpticalAssistant-6.0.0-Linux-x86_64.flatpak) · [Manifest](packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml) |
-| Nix (`x86_64` & `aarch64` Linux) | [Nix flake (`./packaging/nix`)](packaging/nix/flake.nix) |
+| Windows x64 installer | [Setup `.exe`](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Windows-x64-Setup.exe) |
+| Windows x64 portable | [Portable ZIP](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Windows-x64-portable.zip) |
+| Linux x86_64 | [AppImage](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/PHY104OpticalAssistant-5.0.0-Linux-x86_64.AppImage) |
+| Ubuntu 24.04 x86_64 | [Debian package](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/phy104-optical-assistant_5.0.0-1_amd64.deb) |
+| Arch Linux | [PKGBUILD recipe](packaging/aur/PKGBUILD) |
+| Flatpak | [Manifest and build instructions](packaging/README.md#flatpak) |
+| Nix | [Package definition](packaging/nix/package.nix) |
 
-Verify downloads against the matching filename in the release's [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v6.0.0/SHA256SUMS.txt). For example, on Linux run `sha256sum PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage`; in PowerShell run `Get-FileHash .\PHY104OpticalAssistant-6.0.0-Windows-x64-Setup.exe -Algorithm SHA256`. Compare the output with the matching manifest entry before installing. See the [v6 release](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v6.0.0) for notes and [packaging/README.md](packaging/README.md) for package build details and platform limitations. The experiment guides are educational drafts awaiting independent scientific and Arabic-language review; passing CI does not replace real desktop-integration checks.
-.
+Verify a download against the matching entry in [SHA256SUMS.txt](https://github.com/movdy2/Physics_Optical_Assistant/releases/download/v5.0.0/SHA256SUMS.txt). For example, use `sha256sum <filename>` on Linux or `Get-FileHash <filename> -Algorithm SHA256` in PowerShell, then compare the result with the release manifest. See the [v5.0.0 release notes](docs/releases/5.0.0.md) for changes and [packaging/README.md](packaging/README.md) for package-specific details.
+
+The downloads are the published v5.0.0 build, which has 12 experiment pages and 47 solver formulas. The current source tree has 12 experiment pages and 62 solver formulas; the release notes explain the difference between the tagged binaries and later source-only changes.
 
 ### Installation
 
-- **Windows installer:** download and run the Setup `.exe`. The installer is not code-signed, so Microsoft Defender SmartScreen may show an “unknown publisher” or “Windows protected your PC” warning. This is expected; verify the download using the SHA-256 checksum and only proceed if it came from this official release.
-- **Windows portable:** extract the ZIP, then run `PHY104OpticalAssistant.exe` from the extracted folder. The ZIP includes the Qt runtime and application data; the executable should not be separated from those files.
-- **Linux:** download the AppImage, make it executable, and run it:
+- **Windows:** run the Setup `.exe`, or extract the portable ZIP and run `PHY104OpticalAssistant.exe` from the extracted folder. Keep the portable executable with the Qt runtime and data files in that folder. The installer is unsigned; verify its checksum before choosing to proceed past a SmartScreen warning.
+- **Linux AppImage:** make the downloaded file executable and launch it:
 
   ```sh
   chmod +x PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage
   ./PHY104OpticalAssistant-6.0.0-Linux-x86_64.AppImage
   ```
 
-  The AppImage is smoke-tested on Arch Linux. For normal AppImage mounting on Arch, install FUSE 2 and the runtime libraries if needed:
-
-  ```sh
-  sudo pacman -S --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon
-  ```
-
-- **Linux (Ubuntu 24.04, `.deb`):** the Debian package (x86_64) installs the application into `/usr/bin` and fetches its Qt 6 dependencies from Ubuntu's archive:
+  On Arch Linux, AppImage mounting may require FUSE 2 and runtime libraries: `sudo pacman -S --needed fuse2 gcc-libs harfbuzz libglvnd fontconfig freetype2 libxkbcommon`.
+- **Ubuntu 24.04 `.deb`:** install the package and launch the application:
 
   ```sh
   sudo apt-get install ./phy104-optical-assistant_6.0.0-1_amd64.deb
   PHY104OpticalAssistant
   ```
 
-- **Arch Linux:** install the prebuilt release archive with `sudo pacman -U ./phy104-optical-assistant-6.0.0-1-x86_64.pkg.tar.zst`, or from a checkout of the desired tagged version run `cd packaging/aur && makepkg -si`.
-- **Flatpak:** install the KDE 6.8 runtime from Flathub (`flatpak install flathub org.kde.Platform//6.8`) and install the release bundle with `flatpak install --user ./PHY104OpticalAssistant-6.0.0-Linux-x86_64.flatpak`, or follow the [local build instructions](packaging/README.md#flatpak). A successful offscreen launch does not verify portals, file dialogs, or the graphical launcher on a real desktop; see the packaging guide for the remaining platform checks.
-- **Nix:** build or run from the repository root using the flake in `packaging/nix/`:
+- **Arch, Flatpak, or Nix:** follow the build notes in [packaging/README.md](packaging/README.md). The Arch recipe uses the matching release tag; it is not a published AUR listing.
 
-  ```sh
-  nix build ./packaging/nix
-  ./result/bin/PHY104OpticalAssistant
-  # Or build and run in one step:
-  nix run ./packaging/nix
-  ```
+Older downloads are on the [v4.0.0 release page](https://github.com/movdy2/Physics_Optical_Assistant/releases/tag/v4.0.0). Updates are manual: the app does not check for or download updates in the background.
 
-## Features
+## What you can do
 
-- **11 interactive optics experiments:** refraction and total internal reflection, lenses and mirrors, prisms, double-slit interference, polarization, single-slit diffraction, diffraction gratings, thin films, Michelson interferometry, Newton's rings, and thick lenses with aberration.
-- **Study tools:** Markdown notes with live LaTeX preview and a scientific keyboard; Equation Lab; a chapter-based Study Hub; a 62-formula solver with selectable units; and a scientific calculator.
-- **Save and export:** calculations and notes save locally. Export measurements to CSV or Excel-compatible `.xls`, or create and print a PDF lab report. A privacy-conscious diagnostic report can be saved for bug reports without including notes, inputs, or file paths.
-- **English and العربية:** switch languages from Settings, with a right-to-left Arabic layout and a bundled Arabic font. Equations, symbols and numeric entry stay left-to-right.
-- **Dark and light themes:** explore interactive ray diagrams, plots, and resizable experiment pages in either theme.
+- **Explore 12 experiment pages:** refraction and total internal reflection; lenses and mirrors; prisms; double-slit interference; Malus' law; Brewster angle; single-slit diffraction; diffraction gratings; thin films; Michelson interferometry; Newton's rings; and thick lenses with aberration.
+- **Solve and study:** browse the 62-formula solver with selectable units, review chapter-based Study Hub material, test expressions in Equation Lab, and use the scientific calculator.
+- **Record and export:** save calculations and notes locally; export measurements to CSV or Excel-compatible `.xls`; and create or print PDF lab reports.
+- **Use English or Arabic:** switch languages in Settings. Arabic uses a right-to-left layout; equations, symbols, and numeric entry remain left-to-right.
+- **Choose a theme:** use dark or light appearance, and resize experiment pages to suit the workspace.
 
-## Feedback
+## A simple workflow
 
-Feedback from PHY104 students, instructors, and physics educators is welcome. Please [report a reproducible bug](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=bug_report.yml), [suggest a learning need or feature](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=feature_request.yml), or [ask a usage question](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=question.yml). Search existing issues first; include the app version and platform, and use non-personal example values. Do not attach `user_data.sqlite3`, personal notes, or unreviewed diagnostics. Recurring needs are easier to address when described as a specific, testable issue.
+1. Choose an experiment and read the relevant guide or Study Hub topic.
+2. Enter measurements or start from a preset; keep track of the units shown beside each field.
+3. Change one input at a time and compare the updated diagram, plot, and calculated result.
+4. Add uncertainty values when available, save a run, then send results to Notes or export them for a lab report.
 
-Draft experiment guides are available in [English](docs/en/index.md) and [العربية](docs/ar/index.md); they await independent scientific and Arabic-language review. Website publishing instructions are in [docs/PUBLISHING.md](docs/PUBLISHING.md).
+The app supports laboratory learning; it does not replace the lab manual, the physical apparatus, or instructor guidance.
+
+## Documentation
+
+- **Student experiment guides:** [English](docs/en/index.md) · [العربية](docs/ar/index.md). The 11 guide articles cover the 12 pages; the polarization article covers both Malus and Brewster. These web guides are drafts awaiting independent scientific and Arabic-language review.
+- **Physics theory companion:** [11 technical articles](docs/physics-guide/README.md) for the 12 pages, with models, symbols, equations, assumptions, and worked checks.
+- **Developer guide:** [architecture and data flow](docs/developer-guide/architecture.md), [graphics and interaction](docs/developer-guide/graphics-and-interaction.md), [algorithms](docs/developer-guide/algorithms.md), [physics models](docs/developer-guide/physics-models.md), and [testing](docs/developer-guide/validation-testing.md).
+- **Project references:** [bundled content](docs/CONTENT.md), [user data and backups](docs/USER_DATA.md), [architecture notes](docs/ARCHITECTURE.md), [themes](docs/THEMES.md), and [publishing the guides](docs/PUBLISHING.md).
+
+## Data and privacy
+
+The bundled course database is read-only. Saved runs, notes, and preferences live locally in `user_data.sqlite3` in the operating system's application-data folder. Use **Settings → Back up user data…** to create a backup; see [docs/USER_DATA.md](docs/USER_DATA.md) for database locations, migration, and restore instructions. Do not attach your user database or personal notes to an issue. The optional diagnostic report is designed to omit notes, input values, and file paths; review any report before sharing it.
 
 ## Known limitations
 
-- The Windows installer is unsigned; Microsoft Defender SmartScreen may show a warning. Check its published SHA-256 before running it.
-- Prebuilt downloads currently target x86_64 Windows and Linux only.
-- On some Linux distributions, the AppImage may need FUSE 2 or host runtime libraries; see the installation notes above.
-- The Debian package is built against Ubuntu 24.04's Qt 6 and names that release's library packages; other Debian or Ubuntu releases should use the AppImage or build from source.
-- Equation Lab converts recognized unit scales to SI and follows the selected `deg` or `rad` unit in angle plots, but it does not perform dimensional analysis. Users must ensure custom equations are dimensionally consistent.
+- Prebuilt downloads currently target x86_64 Windows and Linux. The Debian package is built for Ubuntu 24.04 and depends on that release's Qt 6 packages.
+- On some Linux distributions, the AppImage needs FUSE 2 or host runtime libraries.
+- The Windows installer is unsigned; verify its published SHA-256 before running it.
+- Equation Lab converts recognized unit scales and uses the selected `deg` or `rad` angle unit in plots, but it does not perform dimensional analysis. Check that custom equations are dimensionally consistent.
+- The experiment guides are drafts. Passing automated checks does not replace desktop testing or independent scientific and Arabic-language review.
 
 ## Screenshots
-
-| Study Hub · Arabic RTL | Refraction and total internal reflection |
-|---|---|
-| ![Arabic Study Hub in a right-to-left layout](docs/screenshots/study_hub_arabic.png) | ![Refraction and total internal reflection experiment](docs/screenshots/refraction_tir.png) |
 
 | Notes workspace | Scientific calculator |
 |---|---|
 | ![Markdown notes workspace with live preview](docs/screenshots/notes_workspace.png) | ![Scientific calculator keypad](docs/screenshots/calculator_keypad.png) |
 
-More captures are in [`docs/screenshots/`](docs/screenshots/)
+More captures are in [`docs/screenshots/`](docs/screenshots/).
 
 ## Build from source
 
-The release metadata lives in `data/content.sqlite3` (its `meta` table); CMake reads the version from it and refuses to configure when `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO`, `packaging/nix/version.nix` or `docs/releases/<version>.md` declare a different one, so bump them together.
-
 ### Requirements
 
-- CMake 3.21 or newer
-- A C++20 compiler
-- Qt 6 with **Widgets**, **Svg**, **PrintSupport**, and **Sql** (the SQLite driver is needed for the bundled content database and the local session database)
-- The `sqlite3` command-line client **or** Lua 5.1 or newer; CMake reads release metadata from the bundled SQLite database at configure time
-- Ninja (recommended)
-- Lua 5.4 for regenerating the checked-in SVG diagrams (otherwise unnecessary when `sqlite3` is available)
+- CMake 3.21 or newer and a C++20 compiler
+- Qt 6 modules: Widgets, Svg, PrintSupport, Sql, and Multimedia
+- `sqlite3` command-line client or Lua 5.1+ (CMake reads release metadata from `data/content.sqlite3`)
+- Ninja is recommended; Lua 5.4 is needed only to regenerate the checked-in SVG diagrams
 
-On Arch Linux, install the build dependencies with:
+On Arch Linux, install the common dependencies with:
 
 ```sh
-sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-svg mesa libegl
+sudo pacman -S --needed base-devel cmake ninja sqlite qt6-base qt6-svg qt6-multimedia mesa libegl
 ```
 
-### Build and test
+### Configure, build, and test
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -161,83 +140,28 @@ ctest --test-dir build --output-on-failure
 ./build/src/PHY104OpticalAssistant
 ```
 
-For a Windows build, configure CMake with a Qt 6 MSVC installation, for example `-DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64`. To build and test only the Qt-free core, configure with `-DPHY104_BUILD_GUI=OFF`.
+For Windows, point CMake at your Qt 6 MSVC installation, for example `-DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/msvc2022_64`. To build only the Qt-free core and its tests, add `-DPHY104_BUILD_GUI=OFF`. See the [developer guide](docs/developer-guide/README.md) for architecture, focused test commands, and contributor workflows; see [packaging/README.md](packaging/README.md) for package builds.
 
-On Linux the same build directory can produce the Debian/Ubuntu package with CPack, which needs `dpkg-dev` and `file` beside the Qt packages (on Ubuntu: `sudo apt-get install dpkg-dev file`):
+## Contributing and feedback
 
-```sh
-cpack --config build/CPackConfig.cmake -G DEB -B build/cpack
-```
+Contributions from PHY104 students, instructors, and physics educators are welcome. Before opening an issue, search existing reports and include the app version, platform, and a small non-personal example. Use the templates to [report a reproducible bug](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=bug_report.yml), [suggest a feature or learning need](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=feature_request.yml), or [ask a usage question](https://github.com/movdy2/Physics_Optical_Assistant/issues/new?template=question.yml). Never attach `user_data.sqlite3`, personal notes, or an unreviewed diagnostic report.
 
-See [`packaging/README.md`](packaging/README.md) for what the package installs and how it is versioned.
-
-## Contributing
-
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for setup, focused tests, scientific/Arabic review expectations, privacy guidance and pull-request notes. The learning guides and translations are drafts awaiting independent specialist review.
-
-To capture screenshots after building, run:
-
-```sh
-./build/src/PHY104OpticalAssistant --screenshots build/screenshots
-```
-
-## Editing the interface in Qt Creator
-
-Open the repository's top-level `CMakeLists.txt` as a CMake project. The app's 36 Qt Designer forms live in `src/ui/*.ui`, covering the main window, page shells, shared controls, study/notes workspaces, dialogs, and experiment interfaces. CMake AUTOUIC generates their C++ wrappers during the build; edit the `.ui` files rather than generated `ui_*.h` files. C++ owns behavior and data-driven content such as experiment parameters, formula rows, dashboard activity, charts, physics, session logic, and custom-painted diagrams.
-
-Linux and Windows Qt builds and the core-only tests run in GitHub Actions. The standalone Lua generator does not add a Lua runtime dependency to the application; when Lua 5.4 is installed, regenerate the diagrams with:
-
-```sh
-cmake --build build --target generate_diagrams
-# or write to another directory directly:
-mkdir -p /tmp/diagrams
-lua5.4 tools/make_diagrams.lua /tmp/diagrams
-lua5.4 tools/check_diagrams.lua /tmp/diagrams   # the files must be the ones in assets/diagrams
-```
-
-The Arabic catalog ships in the same database: the `translations` table of `data/content.sqlite3`. Edit the rows with `sqlite3` (the `owner` column says which domain each entry came from: `ui`, `content`, `lessons` or `core`); `data_tests` checks that every entry is English-keyed, Arabic-valued, placeholder-preserving, marker-free and in the glossary of `docs/ARABIC_GLOSSARY.md`.
-
-```sh
-sqlite3 -readonly data/content.sqlite3 ".tables"
-sqlite3 -readonly data/content.sqlite3 "SELECT count(*) FROM translations;"
-sqlite3 -readonly data/content.sqlite3 "SELECT key, translation FROM translations WHERE owner = 'ui' LIMIT 5;"
-```
-
-The repository helper programs in `tools/` are implemented in Lua. `tools/read_sqlite_meta.lua <database> <key>` reads the release metadata straight out of `data/content.sqlite3` when the `sqlite3` CLI is not installed, which is how CMake configures on a machine with no SQLite client; `sqlite_meta_reader_tests` checks it against the real table. `tools/annotate_warnings.lua <build.log>` turns compiler warnings into a CI annotation, `tools/compare_screenshots.lua --check <dir>` compares captures with the committed baselines, `tools/verify_doc_citations.lua --name` fails when a `path:line` in the docs points past the end of a file or at a line that does not name the cited symbol, while `--commits` resolves backticked commit IDs against full reachable history (enforced by the full-history Linux CI job), `tools/architecture_metrics.lua` recomputes the tracked-source and experiment-constructor counts in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and the two diagram tools regenerate and verify `assets/diagrams/`. The metrics and history checks use Git to enumerate tracked files or commits; other tools use the Lua standard library alone. Python remains only as the host of `aqtinstall`, which installs Qt on the Windows CI runners; the one shell script, `packaging/aur/build.sh`, is part of the Arch packaging rather than of `tools/`.
-
-### Python-to-Lua tooling map
-
-| Python module | Lua module | Ported responsibility |
-|---|---|---|
-| `tools.architecture_metrics` | [`tools/architecture_metrics.lua`](tools/architecture_metrics.lua) | Tracked C++ source totals and experiment-page constructor-body line counts |
+See [docs/Contributing.md](docs/Contributing.md) for setup, tests, scientific and Arabic-language review, and pull-request expectations. To capture screenshots from a built app, run `./build/src/PHY104OpticalAssistant --screenshots build/screenshots`.
 
 ## Project layout
 
-- `src/ui/` — Qt application, pages, diagrams, plots, themes, and language handling
-- `src/core/` — physics, calculations, reports, and export logic
-- `src/data/` — the SQLite stores for the bundled course content and the user data, and the read-only importers of the legacy JSON files
-- `data/` — `content.sqlite3`: the built-in study and experiment course content, the bundled themes, the Arabic catalog and the release metadata (read-only)
-- `assets/` — diagrams, bundled fonts, and icons
-- `packaging/` — Windows installer, Nix, Arch PKGBUILD and build script, Flatpak definitions, and the CPack settings for the Debian/Ubuntu package
-- `tools/` — Lua repository tools: architecture metrics, diagram generation and verification, screenshot comparison, documentation checks, and CI warning annotation
-- `tests/` — core, data, UI, and interaction tests, plus `test_layering` which enforces the boundaries above
-- `docs/` — architecture, content, user-data and packaging-reference notes, the palette rules
-  ([`docs/THEMES.md`](docs/THEMES.md)), the interface audit ([`docs/UI_AUDIT.md`](docs/UI_AUDIT.md)),
-  the project to-do list ([`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md)), and the record of fixed
-  defects and what each taught ([`docs/LESSONS.md`](docs/LESSONS.md))
+- `src/core/` — physics, calculations, reports, and export data
+- `src/data/` — SQLite repositories and one-time legacy-data imports
+- `src/ui/` — Qt pages, controls, diagrams, plots, and localization
+- `data/content.sqlite3` — bundled course content, themes, Arabic translations, and release metadata
+- `packaging/` — platform build and installer recipes
+- `docs/` — student guides, theory articles, developer references, and release notes
+- `tests/` and `tools/` — automated tests and repository utilities
 
-How the layers depend on each other, which of those boundaries the build actually checks, and the findings behind the incremental plan are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/ARCHITECTURE_PLAN.md`](docs/ARCHITECTURE_PLAN.md).
+## Credits
 
-The built-in formulas, constants, chapters, keyboard definitions, optics presets, reference topics, Study Hub content and study notes are in `data/content.sqlite3` (see [`docs/CONTENT.md`](docs/CONTENT.md)) and are read-only; the application never writes it and course maintainers edit it with the `sqlite3` tool. Session state is stored in `user_data.sqlite3` in the app's per-user data directory. On first launch after upgrading, existing `optics_lab.phy` and `study_hub_notes.json` data are imported only after validation; the legacy sources are retained unchanged and are not silently rewritten. Preferences are imported from QSettings, whose original backend is also left untouched. If legacy data cannot be validated, startup fails rather than replacing it with an empty database. These retained sources are point-in-time migration inputs, not ongoing backups. Settings ▸ **Back up user data…** writes a consistent, validated snapshot of the whole database and never overwrites an existing file; restoring is a manual copy, described in [`docs/USER_DATA.md`](docs/USER_DATA.md) together with the location of the database and the meaning of its `-wal`/`-shm` sidecars. The database uses normalized session tables with a compatibility JSON shadow. See [`docs/SQLITE_MIGRATION_PLAN.md`](docs/SQLITE_MIGRATION_PLAN.md) for schema and migration details. Font and icon notices are in [`assets/fonts/LICENSES.txt`](assets/fonts/LICENSES.txt) and alongside the bundled Noto Sans Arabic font.
-
-## Project credits
-
-Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See [AUTHORS.md](AUTHORS.md) for the human contributors recorded in the project history and the current project checklist in [`docs/PROJECT_TODO.md`](docs/PROJECT_TODO.md).
+Created for the PHY104 course at Zewail University of Science and Technology by [**Movdy2**](https://github.com/movdy2), with a contribution from **Ahmed Samir**. Scientific supervision and review were provided by **Dr. Ashraf**, the course instructor. Nix packaging is contributed by **Ag1O1**. See the [GitHub contributor history](https://github.com/movdy2/Physics_Optical_Assistant/graphs/contributors) for contributors recorded in the project history.
 
 ## License
 
-Copyright (c) 2026 Movdy2.
-
-This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License version 3 as published by the Free Software Foundation.
-
-This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [GNU General Public License](LICENSE) for the full text. SPDX-License-Identifier: `GPL-3.0-only`.
+Copyright (c) 2026 Movdy2. This program is distributed under the GNU General Public License, version 3. See [LICENSE](LICENSE) for the full terms. SPDX identifier: `GPL-3.0-only`.

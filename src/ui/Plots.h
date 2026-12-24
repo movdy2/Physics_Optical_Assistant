@@ -2,7 +2,11 @@
 #include <QColor>
 #include <QList>
 #include <QPointF>
+#include <QStringList>
 #include <QWidget>
+
+class QEvent;
+class QMouseEvent;
 
 namespace phy104 {
 
@@ -26,17 +30,27 @@ public:
     /// Enable/disable high-quality vector line and text rendering.
     void setAntialiased(bool on) { m_antialiased = on; update(); }
     bool antialiased() const { return m_antialiased; }
-    /// Animation phase in cycles (0 = static). ExperimentBase advances this while a
-    /// simulation is running; paint helpers read canvasAnimationPhase() during paint.
-    void setAnimationPhase(double phase) { m_animationPhase = phase; update(); }
-    double animationPhase() const { return m_animationPhase; }
+    /// Emit one UI feedback event after a real drag on a diagram's movable optical item/marker.
+    void setInteractiveItemMoveFeedbackEnabled(bool enabled) {
+        m_itemMoveFeedbackEnabled = enabled;
+        if (!enabled) {
+            m_trackingItemDrag = false;
+            m_itemDragMoved = false;
+        }
+    }
+signals:
+    void interactiveItemMoved();
 protected:
+    bool event(QEvent* event) override;
     void paintEvent(QPaintEvent*) override;
     virtual void paintDiagram(class QPainter& painter, const QRectF& area) = 0;
 private:
     bool m_backgroundGrid = true;
     bool m_antialiased = true;
-    double m_animationPhase = 0.0;
+    bool m_itemMoveFeedbackEnabled = false;
+    bool m_trackingItemDrag = false;
+    bool m_itemDragMoved = false;
+    QPointF m_itemDragStart;
 };
 
 struct ChartSeries {
@@ -68,9 +82,14 @@ public:
 
     void setAxes(double xMin, double xMax, int xTicks, int xDecimals, const QString& xLabel,
                  double yMin, double yMax, int yTicks, int yDecimals, const QString& yLabel);
-    void setSeries(const QList<ChartSeries>& series) { m_series = series; update(); }
-    /// legend items: marker text; `caption` is drawn after them ("Fit: slope 1.5000  R² = 1.0000")
-    void setLegend(const QStringList& items, const QString& caption);
+    void setSeries(const QList<ChartSeries>& series) { m_series = series; m_hoverValid = false; update(); }
+    /// Enable cursor readouts and click-to-sample on the plotted line.
+    void setReadoutEnabled(bool on) { m_readoutEnabled = on; m_hoverValid = false; setMouseTracking(on); update(); }
+    bool readoutEnabled() const { return m_readoutEnabled; }
+    /// Legend items use marker swatches by default; `caption` is drawn after them.
+    /// Pass one color per item and `lineSwatches=true` to identify plotted curves with line samples.
+    void setLegend(const QStringList& items, const QString& caption,
+                   const QList<QColor>& itemColors = {}, bool lineSwatches = false);
     void setMarkerX(double x, bool enabled);     // optional vertical dotted marker (e.g. minimum deviation)
     void setAnnotations(const QList<ChartVLine>& vlines, const QList<ChartHLine>& hlines,
                         const QList<ChartRegion>& regions, const QList<ChartPoint>& points);
@@ -84,19 +103,36 @@ public:
     double xAxisMinimum() const { return m_xMin; }
     double xAxisMaximum() const { return m_xMax; }
     QString xAxisLabel() const { return m_xLabel; }
+    QString yAxisLabel() const { return m_yLabel; }
+    QStringList legendItems() const { return m_legend; }
+    QList<QColor> legendItemColors() const { return m_legendColors; }
+    bool legendUsesLineSwatches() const { return m_legendLineSwatches; }
     const QList<ChartSeries>& series() const { return m_series; }
+    const QList<ChartPoint>& annotationPoints() const { return m_points; }
+    const QList<ChartVLine>& verticalAnnotations() const { return m_vlines; }
     double yAxisMinimum() const { return m_yMin; }
     double yAxisMaximum() const { return m_yMax; }
 
+signals:
+    void readoutChanged(double x, double y, bool valid);
+    void pointClicked(double x, double y);
+
 protected:
     void paintEvent(QPaintEvent*) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     QSize sizeHint() const override { return QSize(460, 190); }
 
 private:
+    QRectF plotRect() const;
+    bool sampleAt(double x, double* y) const;
     double m_xMin = 0, m_xMax = 1, m_yMin = 0, m_yMax = 1;
     int m_xTicks = 4, m_yTicks = 2, m_xDec = 2, m_yDec = 1;
     QString m_xLabel, m_yLabel, m_caption;
     QStringList m_legend;
+    QList<QColor> m_legendColors;
+    bool m_legendLineSwatches = false;
     QList<ChartSeries> m_series;
     bool m_hasMarker = false;
     double m_markerX = 0;
@@ -106,6 +142,9 @@ private:
     QList<ChartPoint> m_points;
     bool m_backgroundGrid = true;
     bool m_antialiased = true;
+    bool m_readoutEnabled = false;
+    bool m_hoverValid = false;
+    double m_hoverX = 0.0, m_hoverY = 0.0;
 };
 
 } // namespace phy104

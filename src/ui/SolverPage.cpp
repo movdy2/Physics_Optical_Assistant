@@ -4,6 +4,7 @@
 #include "FormulaListDelegate.h"
 #include "LatexRenderer.h"
 #include "LanguageManager.h"
+#include "Plots.h"
 #include "Units.h"
 
 #include "ThemeManager.h"
@@ -22,18 +23,26 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QPlainTextEdit>
+#include <QSizePolicy>
 #include <QStringList>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
+#include <vector>
 
 namespace phy104 {
 namespace {
+constexpr int kSolverValueFieldMinimumWidth = 220;
+constexpr int kSolverUnitSelectorWidth = 112;
+
 QString formulaLabelWithTheme(QString html, const Theme& theme) {
     html.replace("@primary@", theme.text.name());
     html.replace("@metadata@", theme.muted.name());
@@ -239,6 +248,7 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     form.formulaPageSizeLabel->setObjectName("muted");
     form.formulaPageLabel->setObjectName("muted");
     form.solveButton->setObjectName("primary");
+    form.clearButton->setObjectName("secondary");
 
     m_search = form.formulaSearch;
     m_chapter = form.chapterFilter;
@@ -249,8 +259,24 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_pageLabel = form.formulaPageLabel;
     m_emptyState = form.formulaEmptyState;
     m_splitter = form.formulaSplitter;
+    m_solverControls = form.formulaSolverControls;
+    const int controlsIndex = m_splitter->indexOf(m_solverControls);
+    if (controlsIndex >= 0) {
+        auto* controlsScroll = new QScrollArea;
+        controlsScroll->setObjectName(QStringLiteral("solverControlsScroll"));
+        controlsScroll->setFrameShape(QFrame::NoFrame);
+        controlsScroll->setWidgetResizable(true);
+        controlsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        controlsScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        controlsScroll->setFocusPolicy(Qt::StrongFocus);
+        m_splitter->replaceWidget(controlsIndex, controlsScroll);
+        m_solverControls->setMinimumWidth(0);
+        m_solverControls->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        controlsScroll->setWidget(m_solverControls);
+    }
     m_formulaName = form.formulaName;
     m_formulaChapter = form.formulaChapter;
+    m_formulaDescription = form.formulaDescription;
     m_form = form.solverFields;
     m_status = form.solverStatus;
     m_solveButton = form.solveButton;
@@ -276,6 +302,9 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_formulaName->setProperty("solverRole", QStringLiteral("formulaName"));
     m_formulaChapter->setObjectName("muted");
     m_formulaChapter->setProperty("solverRole", QStringLiteral("formulaCategory"));
+    m_formulaDescription->setObjectName("muted");
+    m_formulaDescription->setProperty("solverRole", QStringLiteral("formulaDescription"));
+    m_formulaDescription->setWordWrap(true);
     form.solverHint->setObjectName("muted");
     form.solverHint->setProperty("solverRole", QStringLiteral("solverHint"));
 
@@ -302,37 +331,7 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_answer->hide();
     form.solverAnswerLayout->addWidget(m_answer);
 
-    // Chart of the solved equation against the unknown, shown under the answer after a
-    // successful solve: both sides by default, or their residual via the mode toggle.
-    m_graphHost = new QWidget(this);
-    auto* graphLayout = new QVBoxLayout(m_graphHost);
-    graphLayout->setContentsMargins(0, 0, 0, 0);
-    graphLayout->setSpacing(ThemeManager::space(UiSpace::Tight));
-    auto* graphRow = new QHBoxLayout;
-    graphRow->setContentsMargins(0, 0, 0, 0);
-    m_graphMode = new QComboBox(m_graphHost);
-    m_graphMode->setObjectName(QStringLiteral("solverGraphMode"));
-    m_graphMode->addItem(LanguageManager::instance().text(QStringLiteral("Left and right sides")), 0);
-    m_graphMode->addItem(LanguageManager::instance().text(QStringLiteral("Residual")), 1);
-    m_graph = new SolverGraphCanvas(m_graphHost);
-    graphRow->addWidget(m_graphMode);
-    graphRow->addStretch(1);
-    graphLayout->addLayout(graphRow);
-    graphLayout->addWidget(m_graph);
-    m_graphHost->hide();
-    form.solverAnswerLayout->addWidget(m_graphHost);
-    connect(m_graphMode, &QComboBox::currentIndexChanged, this, [this](int index) {
-        m_graph->setResidualMode(m_graphMode->itemData(index).toInt() == 1);
-    });
-    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
-        const auto& language = LanguageManager::instance();
-        m_graphMode->setItemText(0, language.text(QStringLiteral("Left and right sides")));
-        m_graphMode->setItemText(1, language.text(QStringLiteral("Residual")));
-        m_graph->setAccessibleName(language.text(QStringLiteral("Equation graph")));
-        if (m_graphActive) updateGraph();   // refresh the painted legend and axis labels
-    });
-
-    auto* stepsBody = foldout(form.solverAnswerLayout, LanguageManager::instance().text("Steps"), nullptr,
+    auto* stepsBody = foldout(form.solverStepsLayout, LanguageManager::instance().text("Steps"), nullptr,
                               QStringLiteral("solverStepsFoldout"));
     m_stepsFoldout = stepsBody->parentWidget();
     m_stepsToggle = m_stepsFoldout->findChild<QToolButton*>(QStringLiteral("solverStepsFoldout"));
@@ -346,11 +345,38 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     m_steps->setAccessibleName(LanguageManager::instance().text("Steps"));
     if (auto* bodyLayout = qobject_cast<QVBoxLayout*>(stepsBody->layout())) bodyLayout->addWidget(m_steps);
     m_stepsFoldout->hide();
+    connect(m_stepsToggle, &QToolButton::toggled, this, [this] {
+        QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
+    });
+
+    form.solverGraphTitle->setObjectName("sectionTitle");
+    LanguageManager::instance().setTranslatedText(form.solverGraphTitle, QStringLiteral("Equation graph"));
+    m_graphHint = form.solverGraphHint;
+    m_graphHint->setObjectName("muted");
+    m_graphHint->setWordWrap(true);
+    LanguageManager::instance().setTranslatedText(
+        m_graphHint, QStringLiteral("Enter valid values in all but one field to graph the equation."));
+    m_graph = new LineChart(form.solverGraphHost);
+    m_graph->setObjectName(QStringLiteral("solverEquationChart"));
+    m_graph->setMinimumHeight(220);
+    m_graph->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    m_graph->setAccessibleName(LanguageManager::instance().text(QStringLiteral("Equation graph")));
+    form.solverGraphLayout->addWidget(m_graph);
+
+    m_graphUpdateTimer = new QTimer(this);
+    m_graphUpdateTimer->setSingleShot(true);
+    m_graphUpdateTimer->setInterval(100);
+    connect(m_graphUpdateTimer, &QTimer::timeout, this, [this] { updateEquationGraph(); });
+
     connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
         const QString label = LanguageManager::instance().text("Steps");
         m_stepsToggle->setText(label);
         m_stepsToggle->setAccessibleName(label);
         m_steps->setAccessibleName(label);
+        for (const auto& entry : m_fieldErrors)
+            LanguageManager::instance().setTranslatedText(entry.second, QStringLiteral("Enter a valid value."));
+        updateSolveEnabled();
+        QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
     });
 
     // Give the solver side more initial space.
@@ -375,6 +401,8 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
             if (label)
                 label->setText(formulaLabelWithTheme(label->property("formulaLabelTemplate").toString(), theme));
         }
+        updateEquationGraph();
+        QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
     });
 
     refreshChapterCombo();
@@ -430,7 +458,9 @@ void SolverPage::refreshList(bool resetPage) {
                       f->chapter != lastChapter ? QString::fromStdString(m_manager->chapterTitle(f->chapter)) : QString());
         item->setData(FormulaListDelegate::LatexRole,
                       QString::fromStdString(f->latex.empty() ? f->equation : f->latex));
-        item->setToolTip(QString::fromStdString(f->noSolutionHint.empty() ? f->name : f->noSolutionHint));
+        const std::string& tooltipSource = !f->noSolutionHint.empty() ? f->noSolutionHint
+                                              : (f->description.empty() ? f->name : f->description);
+        item->setToolTip(QString::fromStdString(tooltipSource));
         lastChapter = f->chapter;
         m_list->addItem(item);
         if (QString::fromStdString(f->id) == keepId) reselect = m_list->count() - 1;
@@ -484,36 +514,291 @@ void SolverPage::selectFormula(const QString& id) {
 void SolverPage::updateSolveEnabled() {
     int emptyFields = 0;
     bool knownValuesValid = true;
+    bool contentHeightChanged = false;
     for (const auto& [id, edit] : m_edits) {
         const QString text = edit->text().trimmed();
-        if (text.isEmpty()) {
-            ++emptyFields;
-            continue;
-        }
+        bool valueValid = true;
         std::string unit;
         const auto unitIt = m_units.find(id);
         if (unitIt != m_units.end()) unit = unitIt->second->currentData().toString().toStdString();
-        if (!m_solver->isValidInputValue(text.toStdString(), unit)) knownValuesValid = false;
+        if (text.isEmpty()) {
+            ++emptyFields;
+        } else {
+            valueValid = m_solver->isValidInputValue(text.toStdString(), unit);
+            if (!valueValid) knownValuesValid = false;
+        }
+
+        // Let students finish typing an expression before surfacing its validation error.
+        const bool invalid = !text.isEmpty() && !valueValid && edit->property("solverValidationTouched").toBool();
+        const auto errorIt = m_fieldErrors.find(id);
+        if (errorIt != m_fieldErrors.end()) {
+            QLabel* error = errorIt->second;
+            if (error->isHidden() == invalid) {
+                error->setVisible(invalid);
+                contentHeightChanged = true;
+            }
+            const QString accessibleDescription = invalid ? error->text() : QString();
+            if (edit->accessibleDescription() != accessibleDescription)
+                edit->setAccessibleDescription(accessibleDescription);
+        }
+        if (edit->property("error").toBool() != invalid) {
+            edit->setProperty("error", invalid);
+            edit->style()->unpolish(edit);
+            edit->style()->polish(edit);
+            edit->update();
+        }
     }
     m_solveButton->setEnabled(m_current && !m_edits.empty() && emptyFields == 1 && knownValuesValid);
+    if (contentHeightChanged)
+        QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
+    if (m_graphUpdateTimer) {
+        if (m_solveButton->isEnabled()) {
+            m_graphUpdateTimer->start();
+        } else {
+            m_graphUpdateTimer->stop();
+            updateEquationGraph();
+        }
+    }
+}
+
+void SolverPage::updateEquationGraph(const SolveResult* solved) {
+    if (!m_graph || !m_graphHint) return;
+    const auto setHint = [this](const QString& source) {
+        LanguageManager::instance().setTranslatedText(m_graphHint, source);
+    };
+    const auto clearGraph = [this, &setHint](const QString& hint) {
+        m_graph->setSeries({});
+        m_graph->setLegend(QStringList{}, QString());
+        m_graph->clearAnnotations();
+        m_graph->setAxes(0.0, 1.0, 4, 1, QString(), 0.0, 1.0, 4, 1, QString());
+        setHint(hint);
+    };
+    const QString inputHint = QStringLiteral("Enter valid values in all but one field to graph the equation.");
+    if (!m_current || !m_solveButton || !m_solveButton->isEnabled()) {
+        clearGraph(inputHint);
+        return;
+    }
+
+    std::map<std::string, std::string> inputs;
+    for (const auto& [id, edit] : m_edits) inputs[id] = edit->text().toStdString();
+    std::map<std::string, std::string> selectedUnits;
+    for (const auto& [id, selector] : m_units)
+        selectedUnits[id] = selector->currentData().toString().toStdString();
+
+    const Variable* unknown = nullptr;
+    for (const Variable& variable : m_current->variables) {
+        const auto input = inputs.find(variable.id);
+        if (input == inputs.end() || input->second.find_first_not_of(" \t") == std::string::npos) {
+            if (unknown) {
+                clearGraph(inputHint);
+                return;
+            }
+            unknown = &variable;
+        }
+    }
+    if (!unknown) {
+        clearGraph(inputHint);
+        return;
+    }
+
+    SolveResult calculated;
+    if (!solved) {
+        calculated = m_solver->solve(*m_current, inputs, selectedUnits);
+        solved = &calculated;
+    }
+    if (!solved->ok && !solved->physical) {
+        clearGraph(solved->error.empty() ? inputHint : QString::fromStdString(solved->error));
+        return;
+    }
+
+    const auto selected = selectedUnits.find(unknown->id);
+    const auto override = m_current->unitOverrides.find(unknown->id);
+    const std::string& declaredUnit = override != m_current->unitOverrides.end() ? override->second : unknown->unit;
+    const std::string& xUnit = selected != selectedUnits.end() ? selected->second : declaredUnit;
+    std::optional<double> xScale = Units::toSI(xUnit);
+    if (xUnit == "D" && declaredUnit == "D") xScale = 1.0;
+    if (!xScale || !std::isfinite(*xScale) || *xScale <= 0.0) {
+        clearGraph(QStringLiteral("Unknown unit; use a supported SI unit or leave it empty."));
+        return;
+    }
+
+    double xMin = -1.0;
+    double xMax = 1.0;
+    if (declaredUnit == "deg" || declaredUnit == "°") {
+        xMin = 0.0;
+        xMax = (std::numbers::pi / 2.0) / *xScale;
+    } else if (declaredUnit == "rad") {
+        xMin = 0.0;
+        xMax = (4.0 * std::numbers::pi) / *xScale;
+    } else if (solved->ok && std::isfinite(solved->value)) {
+        const double center = solved->value;
+        double span = 1.0;
+        if (center != 0.0) {
+            const double decade = std::pow(10.0, std::floor(std::log10(std::abs(center))));
+            span = std::max(decade * 0.75, std::abs(center) * 0.2);
+        }
+        xMin = center - span;
+        xMax = center + span;
+    }
+    if (!std::isfinite(xMin) || !std::isfinite(xMax) || !(xMax > xMin)) {
+        xMin = -1.0;
+        xMax = 1.0;
+    }
+
+    std::vector<double> xValues;
+    xValues.reserve(130);
+    constexpr int sampleCount = 121;
+    for (int i = 0; i < sampleCount; ++i)
+        xValues.push_back(xMin + (xMax - xMin) * i / (sampleCount - 1));
+    std::vector<double> solutionXs;
+    if (solved->ok) {
+        if (solved->value >= xMin && solved->value <= xMax) solutionXs.push_back(solved->value);
+        for (double value : solved->otherSolutions)
+            if (std::isfinite(value) && value >= xMin && value <= xMax) solutionXs.push_back(value);
+    }
+    xValues.insert(xValues.end(), solutionXs.cbegin(), solutionXs.cend());
+    std::sort(xValues.begin(), xValues.end());
+    const double xTolerance = 8.0 * std::numeric_limits<double>::epsilon() *
+                              std::max({std::abs(xMin), std::abs(xMax), std::abs(xMax - xMin),
+                                        std::numeric_limits<double>::min()});
+    xValues.erase(std::unique(xValues.begin(), xValues.end(), [xTolerance](double a, double b) {
+        return std::abs(a - b) <= xTolerance;
+    }), xValues.end());
+
+    const EquationPlotData data = m_solver->sampleEquation(*m_current, inputs, selectedUnits, xValues);
+    if (!data.ok) {
+        clearGraph(data.error.empty() ? inputHint : QString::fromStdString(data.error));
+        return;
+    }
+
+    const Theme& theme = ThemeManager::instance().theme();
+    QList<ChartSeries> series;
+    std::vector<double> yValues;
+    bool leftHasCurve = false;
+    bool rightHasCurve = false;
+    bool hasUndefinedValues = false;
+    const auto appendSide = [&](bool leftSide, const QColor& color) {
+        bool& hasCurve = leftSide ? leftHasCurve : rightHasCurve;
+        ChartSeries segment;
+        segment.line = true;
+        segment.color = color;
+        const auto flush = [&] {
+            if (segment.points.size() >= 2) {
+                series.push_back(segment);
+                hasCurve = true;
+            }
+            segment.points.clear();
+        };
+        for (const EquationPlotSample& sample : data.samples) {
+            const double y = leftSide ? sample.left : sample.right;
+            if (std::isfinite(y)) {
+                segment.points.push_back(QPointF(sample.x, y));
+                yValues.push_back(y);
+            } else {
+                hasUndefinedValues = true;
+                flush();
+            }
+        }
+        flush();
+    };
+    appendSide(true, theme.amber);
+    appendSide(false, theme.accentTeal);
+    if (!leftHasCurve || !rightHasCurve) {
+        const std::string& message = solved->physical && !solved->hint.empty() ? solved->hint : solved->error;
+        const QString hint = message.empty()
+            ? QStringLiteral("The graph needs drawable values on both sides of the equation.")
+            : QString::fromStdString(message);
+        clearGraph(hint);
+        return;
+    }
+
+    QList<ChartPoint> intersections;
+    for (double root : solutionXs) {
+        const auto sample = std::min_element(data.samples.cbegin(), data.samples.cend(), [root](
+            const EquationPlotSample& a, const EquationPlotSample& b) {
+            return std::abs(a.x - root) < std::abs(b.x - root);
+        });
+        if (sample == data.samples.cend()) continue;
+        const double tolerance = 16.0 * std::numeric_limits<double>::epsilon() *
+                                 std::max({std::abs(root), std::abs(xMax - xMin), std::numeric_limits<double>::min()});
+        if (std::abs(sample->x - root) > tolerance || !std::isfinite(sample->left) || !std::isfinite(sample->right)) continue;
+        const double y = sample->left / 2.0 + sample->right / 2.0;
+        yValues.push_back(y);
+        ChartPoint point;
+        point.x = root;
+        point.y = y;
+        point.label = QStringLiteral("Solution");
+        point.color = theme.lime;
+        point.crosshair = true;
+        intersections.push_back(point);
+    }
+
+    std::sort(yValues.begin(), yValues.end());
+    const std::size_t last = yValues.size() - 1;
+    double yMin = yValues[static_cast<std::size_t>(std::floor(0.02 * last))];
+    double yMax = yValues[static_cast<std::size_t>(std::ceil(0.98 * last))];
+    for (const ChartPoint& point : intersections) {
+        yMin = std::min(yMin, point.y);
+        yMax = std::max(yMax, point.y);
+    }
+    if (!(yMax > yMin)) {
+        double padding = std::abs(yMin) * 0.05;
+        if (!(padding > 0.0) || !std::isfinite(padding)) padding = 1.0;
+        yMin -= padding;
+        yMax += padding;
+    } else {
+        const double padding = (yMax - yMin) * 0.08;
+        yMin -= padding;
+        yMax += padding;
+    }
+
+    const auto decimalsForStep = [](double span, int ticks) {
+        const double step = span / std::max(1, ticks);
+        if (!(step > 0.0) || !std::isfinite(step)) return 2;
+        const int decimals = static_cast<int>(std::ceil(-std::log10(step))) + 1;
+        return std::clamp(decimals, 0, 14);
+    };
+    QString xLabel = QString::fromStdString(unknown->display);
+    if (!xUnit.empty()) xLabel += QStringLiteral(" (%1)").arg(QString::fromStdString(xUnit));
+    m_graph->setLegend({QStringLiteral("Left side"), QStringLiteral("Right side")}, QString(),
+                       {theme.amber, theme.accentTeal}, true);
+    m_graph->setAxes(xMin, xMax, 6, decimalsForStep(xMax - xMin, 6), xLabel,
+                     yMin, yMax, 4, decimalsForStep(yMax - yMin, 4), QStringLiteral("Equation value (SI)"));
+    m_graph->setSeries(series);
+    m_graph->setAnnotations({}, {}, {}, intersections);
+    if (solved->ok && hasUndefinedValues) {
+        setHint(QStringLiteral("Gaps in the curves mark values where an equation side is undefined."));
+    } else if (solved->ok) {
+        setHint(QString());
+    } else {
+        const std::string& message = solved->physical && !solved->hint.empty() ? solved->hint : solved->error;
+        setHint(QString::fromStdString(message));
+    }
 }
 
 void SolverPage::showFormula(const Formula& formula) {
     m_current = &formula;
+    if (m_graphUpdateTimer) m_graphUpdateTimer->stop();
+    if (m_graph) {
+        m_graph->setSeries({});
+        m_graph->clearAnnotations();
+    }
     m_steps->clear();
     m_stepsFoldout->hide();
 
     m_formulaName->setText(QString::fromStdString(formula.name));
     m_formulaChapter->setText(QString::fromStdString(m_manager->chapterTitle(formula.chapter)));
+    LanguageManager::instance().setTranslatedText(m_formulaDescription, QString::fromStdString(formula.description));
+    m_formulaDescription->setVisible(!formula.description.empty());
     m_formulaLatex->setLatex(QString::fromStdString(formula.latex.empty() ? formula.equation : formula.latex));
 
     while (m_form->rowCount() > 0) m_form->removeRow(0);          // deletes the old widgets
     m_edits.clear();
     m_units.clear();
+    m_fieldErrors.clear();
     const auto invalidateResult = [this] {
         setStatus("", "");
         m_answer->hide();
-        hideGraph();
         m_stepsFoldout->hide();
         updateSolveEnabled();
     };
@@ -527,9 +812,9 @@ void SolverPage::showFormula(const Formula& formula) {
         const std::string unit = ov != formula.unitOverrides.end() ? ov->second : var.unit;
         const auto unitChoices = Units::choicesFor(unit);
         const bool selectableUnit = unitChoices.size() > 1;
-        edit->setPlaceholderText(selectableUnit || unit.empty() ? "number" : QString::fromStdString(unit));
+        edit->setPlaceholderText(QStringLiteral("number"));
         edit->setToolTip(variableToolTip(var));
-        edit->setMinimumWidth(220);
+        edit->setMinimumWidth(kSolverValueFieldMinimumWidth);
         const QString nameKey = QString::fromStdString(var.name);
         const auto spokenUnit = [](const QString& symbol) { return symbol == "deg" ? QStringLiteral("°") : symbol; };
         const QString initialUnit = spokenUnit(QString::fromStdString(unit));
@@ -537,25 +822,34 @@ void SolverPage::showFormula(const Formula& formula) {
         edit->setProperty("accessibleUnitText", initialUnit);
         edit->setAccessibleName(LanguageManager::instance().text(nameKey) +
                                 (initialUnit.isEmpty() ? QString() : QStringLiteral(" · ") + initialUnit));
+        edit->setProperty("solverValidationTouched", false);
         connect(edit, &QLineEdit::returnPressed, this, &SolverPage::onSolve);
         connect(edit, &QLineEdit::textChanged, edit, invalidateResult);
+        connect(edit, &QLineEdit::editingFinished, this, [this, edit] {
+            if (!edit->text().trimmed().isEmpty())
+                edit->setProperty("solverValidationTouched", true);
+            updateSolveEnabled();
+        });
         m_edits[var.id] = edit;
 
-        QWidget* field = edit;
-        if (selectableUnit) {
-            auto* container = new QWidget;
-            auto* row = new QHBoxLayout(container);
-            row->setContentsMargins(
-                0, 0,
-                0, 0);
-            row->setSpacing(ThemeManager::space(UiSpace::Standard));
-            row->addWidget(edit, 1);
+        auto* field = new QWidget;
+        field->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        auto* fieldLayout = new QVBoxLayout(field);
+        fieldLayout->setContentsMargins(0, 0, 0, 0);
+        fieldLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
+        auto* valueRow = new QWidget(field);
+        valueRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        auto* row = new QHBoxLayout(valueRow);
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(ThemeManager::space(UiSpace::Standard));
+        row->addWidget(edit, 1);
 
-            auto* selector = new QComboBox(container);
+        if (selectableUnit) {
+            auto* selector = new QComboBox(valueRow);
             selector->setObjectName("solverUnitSelector");
             selector->setProperty("variableId", QString::fromStdString(var.id));
             selector->setLayoutDirection(Qt::LeftToRight);         // unit symbols stay LTR in the Arabic interface
-            selector->setMinimumWidth(88);
+            selector->setFixedWidth(kSolverUnitSelectorWidth);
             const QString unitCaption = QStringLiteral("Unit for %1").arg(QString::fromStdString(var.name));
             selector->setToolTip(unitCaption);
             selector->setProperty("accessibleNameSourceKey", unitCaption);
@@ -563,7 +857,7 @@ void SolverPage::showFormula(const Formula& formula) {
             // Qt reports a combo box's own Name differently on Linux and Windows. A real buddy
             // relation gives assistive technology the field caption on both; the label itself need
             // not be painted beside the unit symbol the student already sees.
-            auto* unitLabel = new QLabel(unitCaption, container);
+            auto* unitLabel = new QLabel(unitCaption, valueRow);
             unitLabel->setObjectName("solverUnitLabel");
             unitLabel->setBuddy(selector);
             unitLabel->hide();
@@ -588,8 +882,17 @@ void SolverPage::showFormula(const Formula& formula) {
                     });
             m_units[var.id] = selector;
             row->addWidget(selector);
-            field = container;
         }
+
+        fieldLayout->addWidget(valueRow);
+        auto* error = new QLabel(field);
+        error->setObjectName("fieldError");
+        error->setProperty("variableId", QString::fromStdString(var.id));
+        error->setWordWrap(true);
+        LanguageManager::instance().setTranslatedText(error, QStringLiteral("Enter a valid value."));
+        error->hide();
+        fieldLayout->addWidget(error);
+        m_fieldErrors[var.id] = error;
 
         // Keep the source markup tokenized so inline semantic colors can follow theme changes
         // without rebuilding the form or discarding the user's inputs/result.
@@ -620,21 +923,35 @@ void SolverPage::showFormula(const Formula& formula) {
     }
     setStatus("", "");
     m_answer->hide();
-    hideGraph();
     updateSolveEnabled();
+    QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
+}
+
+void SolverPage::updateSolverContentMinimumHeight() {
+    if (!m_solverControls || !m_solverControls->layout()) return;
+    m_solverControls->layout()->activate();
+    const int contentHeight = m_solverControls->minimumSizeHint().height();
+    if (contentHeight > 0 && m_solverControls->minimumHeight() != contentHeight)
+        m_solverControls->setMinimumHeight(contentHeight);
 }
 
 void SolverPage::setStatus(const QString& kind, const QString& text) {
-    if (kind.isEmpty()) { m_status->hide(); return; }
+    if (kind.isEmpty()) {
+        m_status->hide();
+        QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
+        return;
+    }
     m_status->setObjectName(QString("s") + kind);
     m_status->setText(text);
     m_status->style()->unpolish(m_status);                        // re-apply the style sheet for the new objectName
     m_status->style()->polish(m_status);
     m_status->show();
+    QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
 }
 
 void SolverPage::onSolve() {
     if (!m_current) return;
+    if (m_graphUpdateTimer) m_graphUpdateTimer->stop();
     // Enter can reach this slot even when Solve is disabled; explain the required unknown count.
     int blanks = 0;
     for (const auto& entry : m_edits)
@@ -657,8 +974,8 @@ void SolverPage::onSolve() {
     for (const auto& [id, selector] : m_units) units[id] = selector->currentData().toString().toStdString();
 
     const SolveResult r = m_solver->solve(*m_current, inputs, units);
+    updateEquationGraph(&r);
     m_answer->hide();
-    hideGraph();
     m_stepsFoldout->hide();
     if (!r.ok) {
         // Both are catalog keys: the solver's own sentence and the formula's hint ("the hole is
@@ -679,19 +996,12 @@ void SolverPage::onSolve() {
     m_answer->setLatex(QString::fromStdString(r.answerLatex));
     m_answer->setInkColor(ThemeManager::instance().theme().lime);
     m_answer->show();
-    for (const auto& [id, edit] : m_edits) {
-        if (edit->text().trimmed().isEmpty()) {
-            m_graphUnknownId = QString::fromStdString(id);
-            break;
-        }
-    }
-    m_graphValue = r.value;                     // already in the unknown's display unit
-    updateGraph();
     QStringList stepLines;
     stepLines.reserve(static_cast<qsizetype>(r.steps.size()));
     for (const std::string& step : r.steps) stepLines.push_back(QString::fromStdString(step));
     m_steps->setPlainText(stepLines.join(QLatin1Char('\n')));
     m_stepsFoldout->show();
+    QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
 
 }
 

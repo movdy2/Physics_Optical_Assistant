@@ -257,6 +257,19 @@ local function shell_quote(value)
     return "'" .. value:gsub("'", "'\\''") .. "'"
 end
 
+local function path_exists(path)
+    local file = io.open(path, "rb")
+    if file then file:close(); return true end
+    -- `git ls-files` also returns a path intentionally deleted in the unstaged worktree. Keep the
+    -- measurement aligned with the source tree that will exist after commit, without treating an
+    -- unreadable-but-present file as a deletion.
+    local command = is_windows
+        and ("if exist " .. shell_quote(path) .. " (exit 0) else (exit 1)")
+        or ("test -e " .. shell_quote(path))
+    local ok = os.execute(command)
+    return ok == true or ok == 0
+end
+
 local function git_ls_files(root, directory)
     local marker = "__PHY104_ARCHITECTURE_METRICS_OK_7A21__"
     local command
@@ -326,6 +339,7 @@ local FAMILY_B = {
     { "src/ui/ModelExperimentPages.cpp", "GratingPage" },
     { "src/ui/ModelExperimentPages.cpp", "SingleSlitPage" },
     { "src/ui/ModelExperimentPages.cpp", "PolarizationPage" },
+    { "src/ui/ModelExperimentPages.cpp", "BrewsterPage" },
 }
 
 local function family_metrics(root, label, definitions)
@@ -346,11 +360,13 @@ function M.measure(root, git_runner)
         local sources, forms, lines = 0, 0, 0
         for _, path in ipairs(M.tracked_sources(root, directory, git_runner)) do
             local extension = path:match("%.([^./\\]+)$")
-            if extension == "cpp" or extension == "h" or extension == "hpp" then
-                sources = sources + 1
-                lines = lines + M.line_count(read_text(root, path))
-            elseif extension == "ui" then
-                forms = forms + 1
+            if path_exists(join(root, path)) then
+                if extension == "cpp" or extension == "h" or extension == "hpp" then
+                    sources = sources + 1
+                    lines = lines + M.line_count(read_text(root, path))
+                elseif extension == "ui" then
+                    forms = forms + 1
+                end
             end
         end
         report.directories[#report.directories + 1] = {

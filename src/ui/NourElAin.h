@@ -1,13 +1,15 @@
 #pragma once
 
-#include <QString>
+#include "data/BundledContent.h"
 
 namespace phy104::NourElAin {
 
+/// Code-defined palettes for the hidden "Nou Elan" family (stable Nour El Ain IDs/namespaces).
+/// They use the same 41 semantic keys as SQLite so ThemeManager can share its contrast derivations.
+const QList<BundledTheme>& palettes();
+const BundledTheme* find(const QString& id);
+
 /// The Equation Lab easter-egg commands are matched as a complete, trimmed line, case-insensitively.
-/// Typing one as a whole line in the Equation Lab reveals the hidden Nour El Ain theme family:
-/// its two palettes are ordinary catalog rows (orders 12 and 13 in data/content.sqlite3) that
-/// ThemeManager::availableThemes() keeps out of the Appearance menu until the reveal persists.
 bool isUnlockAlias(const QString& text);
 
 } // namespace phy104::NourElAin

@@ -7,16 +7,19 @@
 #include <QStringList>
 #include <vector>
 
+class QAbstractButton;
 class QButtonGroup;
 class QCloseEvent;
+class QEvent;
 class QGraphicsOpacityEffect;
-class QPropertyAnimation;
-class QResizeEvent;
 class QLabel;
 class QListWidget;
+class QPropertyAnimation;
 class QPushButton;
+class QShowEvent;
 class QStackedWidget;
 class QTimer;
+class QVariantAnimation;
 class QToolButton;
 class QVBoxLayout;
 
@@ -25,6 +28,9 @@ namespace phy104 {
 class AppContext;
 class ExperimentBase;
 class IPreferences;
+class SoundManager;
+class StartupAnimationOverlay;
+class ThemeTransitionOverlay;
 
 /// Figma shell: single-page navigation sidebar | active page | status bar.
 class MainWindow : public QMainWindow {
@@ -51,6 +57,7 @@ public:
     QList<QPushButton*> navButtons() const;
     QPushButton* diagnosticsButton() const { return m_diagnosticsButton; }
     QToolButton* settingsButton() const { return m_settingsButton; }
+    SoundManager* soundManager() const { return m_soundManager; }
     bool sidebarCollapsed() const { return m_sidebarCollapsed; }
     QListWidget* activityLog() const { return m_activityLog; }
     QString statusLeftText() const;
@@ -71,6 +78,9 @@ public:
     void showKeyboardShortcuts();
 
 public slots:
+    /// Navigate in response to a user action, playing the page cue if the destination changes.
+    void navigateToPage(int index);
+    /// Set the visible page without interaction feedback (startup restore, tests, and other programmatic changes).
     void setCurrentPage(int index);
     /// Restore the last-used page index from the preferences. Call once, after all pages
     /// have been added to the stack (from App.cpp).
@@ -96,8 +106,15 @@ private:
     void setSidebarCollapsed(bool collapsed, bool persist);
     void installShortcuts();
     void refreshIcons();
+    bool animationsEnabled() const;
+    void startThemeTransition();
+    void showEvent(QShowEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void refreshStatus();
+    void refreshSoundStatus();
+    void toggleSoundEffectsMute();
+    void queueButtonClickSound(QAbstractButton* button);
     void saveDiagnosticReport();
     /// The window geometry stored when the window last closed. A file that predates the key, or one
     /// written for another display, leaves the window as the platform opened it.
@@ -127,14 +144,22 @@ private:
 
     AppContext* m_ctx;
     QStackedWidget* m_stack;
+    QGraphicsOpacityEffect* m_pageOpacityEffect = nullptr;
+    QPropertyAnimation* m_pageTransitionAnimation = nullptr;
+    StartupAnimationOverlay* m_startupOverlay = nullptr;
+    ThemeTransitionOverlay* m_themeOverlay = nullptr;
+    QVariantAnimation* m_startupAnimation = nullptr;
+    QVariantAnimation* m_themeTransitionAnimation = nullptr;
+    QString m_lastThemeId;
+    bool m_startupAnimationStarted = false;
     QVBoxLayout* m_pages;
     QLabel* m_savedRunCountLabel;
     QButtonGroup* m_navGroup;
     struct NavEntry { QPushButton* button; QString icon; int page; };
     std::vector<NavEntry> m_nav;
     QLabel *m_statusLeft = nullptr, *m_statusMid = nullptr, *m_statusRight = nullptr;
-    /// The full (unelided) status segment texts; applyStatusElision fits them to the labels.
-    QString m_statusLeftFull, m_statusMidFull, m_statusRightFull;
+    QLabel* m_soundMuteStatus = nullptr;
+    SoundManager* m_soundManager = nullptr;
     QString m_transient;
     bool m_transientIsUserText = false;
     QTimer* m_messageTimer = nullptr;
@@ -147,10 +172,6 @@ private:
     QToolButton* m_sidebarToggle = nullptr;
     bool m_sidebarCollapsed = false;
     int m_expandedMinimumWidth = 0;
-    /// The full-window transition cover and its fade; null when no transition is running.
-    QWidget* m_transitionOverlay = nullptr;
-    QGraphicsOpacityEffect* m_transitionEffect = nullptr;
-    QPropertyAnimation* m_transitionFade = nullptr;
     QStringList m_shortcutKeys;
     /// What each shortcut does, in the order installShortcuts() registered it. Shown beside the key
     /// in the reference dialog and translated when the dialog opens, never stored translated.

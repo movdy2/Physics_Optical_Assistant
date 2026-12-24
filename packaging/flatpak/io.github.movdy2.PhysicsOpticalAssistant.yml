@@ -6,6 +6,7 @@ command: PHY104OpticalAssistant
 finish-args:
   - --socket=wayland
   - --socket=fallback-x11
+  - --socket=pulseaudio
   - --device=dri
   - --share=ipc
   - --talk-name=org.freedesktop.portal.Desktop

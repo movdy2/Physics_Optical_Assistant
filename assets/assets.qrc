@@ -9,6 +9,7 @@
         <file alias="double_slit.svg">diagrams/double_slit.svg</file>
         <file alias="prism.svg">diagrams/prism.svg</file>
         <file alias="polarization.svg">diagrams/polarization.svg</file>
+        <file alias="brewster.svg">diagrams/brewster.svg</file>
         <file alias="single_slit.svg">diagrams/single_slit.svg</file>
         <file alias="grating.svg">diagrams/grating.svg</file>
         <file alias="thin_film.svg">diagrams/thin_film.svg</file>
@@ -63,6 +64,10 @@
         <file alias="waves.svg">icons/waves.svg</file>
         <file alias="align-justify.svg">icons/align-justify.svg</file>
         <file alias="aperture.svg">icons/aperture.svg</file>
+        <file alias="phy104-optical-assistant.svg">icons/phy104-optical-assistant.svg</file>
+        <file alias="phy104-optical-assistant.png">icons/phy104-optical-assistant.png</file>
+        <file alias="photon-particle.svg">icons/photon-particle.svg</file>
+        <file alias="electron-particle.svg">icons/electron-particle.svg</file>
         <file alias="circle-dot.svg">icons/circle-dot.svg</file>
         <file alias="contrast.svg">icons/contrast.svg</file>
         <file alias="git-merge.svg">icons/git-merge.svg</file>

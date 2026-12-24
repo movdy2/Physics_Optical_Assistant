@@ -8,7 +8,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
+#include <optional>
 #include <sstream>
 
 namespace phy104 {
@@ -21,8 +23,30 @@ std::string trim(const std::string& s) {
     if (b == std::string::npos) return "";
     return s.substr(b, s.find_last_not_of(" \t") - b + 1);
 }
-bool isBlank(const std::string& s) { return s.find_first_not_of(" \t") == std::string::npos; }
+bool isBlank(const std::string& s) { return s.find_first_not_of(" \\t") == std::string::npos; }
 bool isDegreeUnit(const std::string& unit) { return unit == "deg" || unit == "°"; }
+
+const std::string& declaredUnitOf(const Formula& formula, const Variable& variable) {
+    const auto override = formula.unitOverrides.find(variable.id);
+    return override != formula.unitOverrides.end() ? override->second : variable.unit;
+}
+
+const std::string& unitOf(const Formula& formula, const Variable& variable,
+                          const std::map<std::string, std::string>& selectedUnits) {
+    const auto selected = selectedUnits.find(variable.id);
+    return selected != selectedUnits.end() ? selected->second : declaredUnitOf(formula, variable);
+}
+
+std::optional<double> factorForUnit(const std::string& unit, const std::string& declared) {
+    if (unit != declared) {
+        const auto choices = Units::choicesFor(declared);
+        if (std::find(choices.begin(), choices.end(), unit) == choices.end()) return std::nullopt;
+    }
+    // In this formula model, D is optical power; the unit catalog leaves it unresolved because
+    // free-text tools also use D for the debye.
+    if (unit == "D" && declared == "D") return 1.0;
+    return Units::toSI(unit);
+}
 
 bool contains(const std::vector<std::string>& v, const std::string& x) {
     return std::find(v.begin(), v.end(), x) != v.end();
@@ -354,6 +378,106 @@ bool SolverEngine::evaluateSides(const Formula& formula,
         return false;
     }
     return std::isfinite(lhs) && std::isfinite(rhs);
+}
+
+EquationPlotData SolverEngine::sampleEquation(const Formula& formula,
+                                               const std::map<std::string, std::string>& inputs,
+                                               const std::map<std::string, std::string>& selectedUnits,
+                                               const std::vector<double>& xValues) const {
+    EquationPlotData result;
+    if (xValues.empty()) {
+        result.error = "The equation graph needs at least one sample.";
+        return result;
+    }
+    for (double x : xValues) {
+        if (!std::isfinite(x)) {
+            result.error = "The equation graph needs finite x values.";
+            return result;
+        }
+    }
+
+    const auto eq = formula.equation.find('=');
+    if (eq == std::string::npos || formula.equation.find('=', eq + 1) != std::string::npos) {
+        result.error = std::string("Formula '") + formula.id + "' must contain exactly one '='.";
+        return result;
+    }
+    const std::string lhs = trim(formula.equation.substr(0, eq));
+    const std::string rhs = trim(formula.equation.substr(eq + 1));
+
+    std::vector<const Variable*> unknowns;
+    for (const Variable& variable : formula.variables) {
+        const auto input = inputs.find(variable.id);
+        if (input == inputs.end() || isBlank(input->second)) unknowns.push_back(&variable);
+    }
+    if (unknowns.size() != 1) {
+        result.error = unknowns.empty()
+            ? "Leave exactly one field empty - that is the variable to calculate."
+            : "Too many empty fields. Fill all variables except the one you want to find.";
+        return result;
+    }
+    const Variable& unknown = *unknowns.front();
+    const std::string& unknownDeclaredUnit = declaredUnitOf(formula, unknown);
+    const std::string& unknownUnit = unitOf(formula, unknown, selectedUnits);
+    result.unknownId = unknown.id;
+    result.unit = unknownUnit;
+    const auto unknownScale = factorForUnit(unknownUnit, unknownDeclaredUnit);
+    if (!unknownScale) {
+        result.error = std::string("Invalid unit '") + unknownUnit + "' for " + unknown.display;
+        return result;
+    }
+
+    VariableMap internal = m_constants;
+    for (const Variable& variable : formula.variables) {
+        if (&variable == &unknown) continue;
+        const std::string& declaredUnit = declaredUnitOf(formula, variable);
+        const std::string& unit = unitOf(formula, variable, selectedUnits);
+        const auto scale = factorForUnit(unit, declaredUnit);
+        if (!scale) {
+            result.error = std::string("Invalid unit '") + unit + "' for " + variable.display;
+            return result;
+        }
+        const auto input = inputs.find(variable.id);
+        if (input == inputs.end() || isBlank(input->second)) {
+            result.error = std::string("Missing value for ") + variable.display;
+            return result;
+        }
+        try {
+            const double value = ExpressionEvaluator::evaluate(prepareInput(input->second, unit), m_constants);
+            if (!std::isfinite(value)) {
+                result.error = std::string("Invalid value for ") + variable.display;
+                return result;
+            }
+            internal[variable.id] = value * *scale;
+        } catch (const std::exception& e) {
+            result.error = std::string("Invalid value for ") + variable.display + std::string(" · ") + e.what();
+            return result;
+        }
+    }
+
+    const double undefined = std::numeric_limits<double>::quiet_NaN();
+    result.samples.reserve(xValues.size());
+    for (double x : xValues) {
+        internal[unknown.id] = x * *unknownScale;
+        EquationPlotSample sample;
+        sample.x = x;
+        sample.left = undefined;
+        sample.right = undefined;
+        try {
+            const double value = ExpressionEvaluator::evaluate(lhs, internal);
+            if (std::isfinite(value)) sample.left = value;
+        } catch (const std::exception&) {
+            // An undefined point is a gap in the plotted curve, not a failure of the whole graph.
+        }
+        try {
+            const double value = ExpressionEvaluator::evaluate(rhs, internal);
+            if (std::isfinite(value)) sample.right = value;
+        } catch (const std::exception&) {
+            // The other side may still be defined and useful to plot.
+        }
+        result.samples.push_back(sample);
+    }
+    result.ok = true;
+    return result;
 }
 
 } // namespace phy104

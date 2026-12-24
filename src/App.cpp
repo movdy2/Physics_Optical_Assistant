@@ -104,20 +104,22 @@ App::App(const Paths& paths) {
     wave = new WavePage(m_context.get());
     m_window->addPage("Wave Interference (Double-Slit)", "waves", wave);                    // 4
     polarization = new PolarizationPage(m_context.get());
-    m_window->addPage("Polarization (Malus & Brewster)", "contrast", polarization);         // 5
+    m_window->addPage("Malus' law", "contrast", polarization);                              // 5
+    brewster = new BrewsterPage(m_context.get());
+    m_window->addPage("Brewster angle", "contrast", brewster);                               // 6
     singleSlit = new SingleSlitPage(m_context.get());
-    m_window->addPage("Single-Slit Diffraction", "slit", singleSlit);                      // 6
+    m_window->addPage("Single-Slit Diffraction", "slit", singleSlit);                      // 7
     grating = new GratingPage(m_context.get());
-    m_window->addPage("Diffraction Grating", "align-justify", grating);                     // 7
+    m_window->addPage("Diffraction Grating", "align-justify", grating);                     // 8
     thinFilm = new ThinFilmPage(m_context.get());
-    m_window->addPage("Thin-Film Interference", "layers", thinFilm);                        // 8
+    m_window->addPage("Thin-Film Interference", "layers", thinFilm);                        // 9
     michelson = new MichelsonPage(m_context.get());
-    m_window->addPage("Michelson Interferometry", "git-merge", michelson);                  // 9
+    m_window->addPage("Michelson Interferometry", "git-merge", michelson);                  // 10
     newton = new NewtonRingsPage(m_context.get());
-    m_window->addPage("Newton's Rings", "circle-dot", newton);                              // 10
+    m_window->addPage("Newton's Rings", "circle-dot", newton);                              // 11
     thickLens = new ThickLensPage(m_context.get());
-    m_window->addPage("Thick Lens & Aberration", "aperture", thickLens);                    // 11
-    notes = new NotesPage(m_context.get(), keyboardRepo.scientific(), chapterRepo.loadAll(), m_engine->formulas());
+    m_window->addPage("Thick Lens & Aberration", "aperture", thickLens);                    // 12
+    notes = new NotesPage(m_context.get(), keyboardRepo.scientific());
     const int notesIndex = m_window->addPage("Notes", "notebook-pen", notes);             // standalone Notes shortcut
     equationLab = new EquationLabPage(m_context.get(), keyboardRepo.scientific(), chapterRepo.loadAll(), m_engine->formulas());
     m_window->addPage("Equation Lab", "square-function", equationLab);
@@ -134,7 +136,7 @@ App::App(const Paths& paths) {
     m_window->hideNavEntry("Export");  // export remains available from Dashboard and page actions, not as a sidebar shortcut
     reportPage = new ReportPage(m_context.get(), exportPage);
     exportPage->setReportPage(reportPage);
-    reportPage->setSources({refraction, lenses, prisms, wave, polarization, singleSlit, grating, thinFilm, michelson, newton, thickLens});
+    reportPage->setSources({refraction, lenses, prisms, wave, polarization, brewster, singleSlit, grating, thinFilm, michelson, newton, thickLens});
     dashboard->setNotesPage(notesIndex);
     dashboard->setExportPage(exportIndex);
 
@@ -145,13 +147,13 @@ App::App(const Paths& paths) {
         QObject::connect(page, &BasePage::exportFormatRequested, m_window.get(), [this, exportIndex](int format) {
             if (format == 0) exportPage->showPdfReport();
             else exportPage->setFormat(format == 1);        // 1 = Excel (.xls), 2 = CSV (.csv)
-            m_window->setCurrentPage(exportIndex);
+            m_window->navigateToPage(exportIndex);
         });
     }
 
     QObject::connect(dashboard, &BasePage::openPageRequested, m_window.get(), [this, exportIndex](int index) {
         if (index == exportIndex) exportPage->showDataExport();
-        m_window->setCurrentPage(index);
+        m_window->navigateToPage(index);
     });
 
     // Restore the last-used experiment module after every page has been added to the stack.

@@ -96,57 +96,85 @@ ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx) {
     if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
     if (!std::isfinite(in.radiusM) || in.radiusM <= 0) issues.push_back({FieldIds::radiusOfCurvature, "Enter R > 0 m.", "R"});
     if (!std::isfinite(in.n) || in.n <= 0) issues.push_back({FieldIds::refractiveIndex, "Enter n > 0.", "n"});
+    if (!std::isfinite(in.centralGapNm) || in.centralGapNm < 0)
+        issues.push_back({FieldIds::newtonCentralGap, "Enter t₀ ≥ 0 nm.", "t₀"});
     // The upper bound keeps the cast to int below defined (lround of 1e300 is not).
     if (in.order < 0 || in.order > 1.0e9 || !isInteger(in.order)) issues.push_back({FieldIds::order, "Enter an integer m ≥ 0.", "m"});
     validateSigma(issues, FieldIds::sigmaNewtonLambda, in.sigmaLambdaNm, "σ(λ)");
     validateSigma(issues, FieldIds::sigmaNewtonRadius, in.sigmaRadiusM, "σ(R)");
     validateSigma(issues, FieldIds::sigmaNewtonIndex, in.sigmaN, "σ(n)");
-    const std::string guardText = "Require λ, R, n > 0 and integer m ≥ 0. This relation assumes normal incidence, contact at the center and r ≪ R.";
+    const std::string guardText = "Require λ, R, n > 0, t₀ ≥ 0 and integer m ≥ 0. Assume normal incidence. At radius r the film thickness is t₀ + r²/(2R); a selected dark ring exists only when t₀ ≤ m′λ/(2n), and the approximation requires r ≪ R.";
     if (!issues.empty())
         return paused(issues.front().label + " out of range", issues,
-                      {std::string("λ = ") + describe(in.lambdaNm) + std::string(" nm   R = ") + describe(in.radiusM) + " m", std::string("n = ") + describe(in.n) + std::string("   m = ") + describe(in.order), std::string("ACTION: ") + issues.front().message},
+                      {std::string("λ = ") + describe(in.lambdaNm) + std::string(" nm   R = ") + describe(in.radiusM) + " m",
+                       std::string("n = ") + describe(in.n) + "   m = " + describe(in.order),
+                       std::string("t₀ = ") + describe(in.centralGapNm) + " nm",
+                       std::string("ACTION: ") + issues.front().message},
                       guardText + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
 
     const int m = static_cast<int>(std::lround(in.order));
     const double lam = in.lambdaNm * 1e-9;
-    // Transmitted light: both surfaces reverse the phase, the contact point is bright and the dark
-    // rings sit at half orders, so the same r² relation is evaluated at m + ½.
+    const double t0 = in.centralGapNm * 1e-9;
+    // Transmission dark rings are half orders; the central gap shifts either mode by the same 2Rt₀ term.
     const double order = in.transmitted ? m + 0.5 : double(m);
-    const double r2 = order * lam * in.radiusM / in.n;              // r_m² = m'λR/n
+    const double ringThickness = order * lam / (2 * in.n);
+    const double remainingThickness = ringThickness - t0;
+    const double thicknessTolerance = 16.0 * std::numeric_limits<double>::epsilon() *
+                                     std::max(std::fabs(ringThickness), std::fabs(t0));
+    if (remainingThickness < -thicknessTolerance) {
+        issues.push_back({FieldIds::newtonCentralGap,
+                          "The selected dark ring lies inside the central gap; reduce t₀ or choose a higher order.", "t₀"});
+        return paused("Selected dark ring does not exist at this central gap", issues,
+                      {std::string("m = ") + std::to_string(m) + (in.transmitted ? " + ½ (transmitted)" : " (reflected)"),
+                       std::string("t₀ = ") + num(in.centralGapNm) + " nm",
+                       std::string("Required ring thickness = ") + num(ringThickness * 1e9) + " nm",
+                       std::string("ACTION: ") + issues.front().message},
+                      guardText + "\n\nThe lens diagram still follows the current central gap; choose an order with a real ring radius to update the calculation.", ctx);
+    }
+
+    const double r2 = 2.0 * in.radiusM * std::max(0.0, remainingThickness); // r² = R[m′λ/n − 2t₀]
     const double r = std::sqrt(r2);
 
     // --- Geometry constraint: r must be ≪ R (thin-film / small-angle approximation) ---
     const bool rExceedsR = r > in.radiusM;
     if (rExceedsR) {
         issues.push_back({FieldIds::radiusOfCurvature, "Ring radius r exceeds R: small-angle approximation breaks down.", "R"});
-        const std::string guardText2 = std::string("The computed ring radius r = ") + fx(r * 1e3) + std::string(" mm exceeds R = ") + num(in.radiusM) + " m. The relation t ≈ r²/(2R) is only valid for r ≪ R. Reduce m, λ, or increase R.";
+        const std::string guardText2 = std::string("The computed ring radius r = ") + fx(r * 1e3) + std::string(" mm exceeds R = ") + num(in.radiusM) + " m. The relation t(r) = t₀ + r²/(2R) is only valid for r ≪ R. Reduce m, λ, or increase R.";
         return paused("Ring radius exceeds lens curvature", issues,
-                      {std::string("λ = ") + num(in.lambdaNm) + std::string(" nm   R = ") + num(in.radiusM) + " m", std::string("n = ") + num(in.n) + std::string("   m = ") + num(in.order), std::string("r = ") + fx(r * 1e3) + std::string(" mm > R = ") + num(in.radiusM) + " m", "ACTION: Reduce m, increase R, or choose a smaller λ."},
+                      {std::string("λ = ") + num(in.lambdaNm) + std::string(" nm   R = ") + num(in.radiusM) + " m",
+                       std::string("n = ") + num(in.n) + "   m = " + num(in.order),
+                       std::string("t₀ = ") + num(in.centralGapNm) + " nm",
+                       std::string("r = ") + fx(r * 1e3) + std::string(" mm > R = ") + num(in.radiusM) + " m",
+                       "ACTION: Reduce m, increase R, or choose a smaller λ."},
                       guardText2 + "\n\nDiagram, chart and retained results show the last valid run.", ctx);
     }
 
-    const double t = order * lam / (2 * in.n);                      // film thickness at ring m
+    const double t = ringThickness;                                  // total film thickness at the selected ring
     const std::string ms = sub(m);
     const std::string orderExpr = in.transmitted ? std::string("(") + std::to_string(m) + " + ½)" : std::to_string(m);
 
-    // --- Uncertainty propagation: σ(r)/r = ½(σ(λ)/λ + σ(R)/R + σ(n)/n) ---
+    // Propagate λ, R and n through r = sqrt(R[m′λ/n − 2t₀]); the user-set central gap is treated as exact.
     const bool uncertain = anyUncertainty({in.sigmaLambdaNm, in.sigmaRadiusM, in.sigmaN});
     double sigmaR = 0.0;
     if (uncertain && r > 0.0) {
-        const double relErr = 0.5 * std::sqrt(
-            std::pow(in.sigmaLambdaNm / in.lambdaNm, 2) +
-            std::pow(in.sigmaRadiusM / in.radiusM, 2) +
-            std::pow(in.sigmaN / in.n, 2));
-        sigmaR = r * relErr;
+        const double bracket = order * lam / in.n - 2.0 * t0;
+        const double sigmaLambdaM = in.sigmaLambdaNm * 1e-9;
+        const double termRadius = bracket * in.sigmaRadiusM;
+        const double termLambda = in.radiusM * order * sigmaLambdaM / in.n;
+        const double termIndex = in.radiusM * order * lam * in.sigmaN / (in.n * in.n);
+        sigmaR = std::sqrt(termRadius * termRadius + termLambda * termLambda + termIndex * termIndex) / (2.0 * r);
     }
 
     ModelReport out;
     Report& rep = out.report;
     LcdRegister a;
     a.title = in.transmitted ? "TRANSMITTED DARK RING" : "REFLECTED DARK RING";
-    a.lines = {std::string("rₘ² = ") + (in.transmitted ? "(m + ½)λR / n" : "mλR / n"),
+    a.lines = {std::string("rₘ² = R[") + (in.transmitted ? "(m + ½)" : "m") + "λ/n − 2t₀]",
                std::string(" = ") + orderExpr + std::string(" × ") + num(in.lambdaNm) + std::string("×10⁻⁹ × ") + num(in.radiusM) + std::string(" / ") + num(in.n),
-               std::string(" = ") + NF::scientific(r2, 4) + " m²", std::string("r") + ms + std::string(" = √(") + NF::general(r2 * 1e6, 5) + "×10⁻⁶) m"};
+               std::string(" − 2 × ") + num(in.radiusM) + std::string(" × ") + NF::general(in.centralGapNm, 6) + "×10⁻⁹",
+               std::string(" = ") + NF::scientific(r2, 4) + " m²",
+               std::string("r") + ms + std::string(" = √(") + NF::general(r2 * 1e6, 5) + "×10⁻⁶) m",
+               std::string("t₀ = ") + NF::general(in.centralGapNm, 6) + " nm"};
     a.resultLabel = std::string("RADIUS · r") + ms;
     a.resultValue = fx(r * 1e3) + " mm";
     if (uncertain && sigmaR > 0.0) {
@@ -155,21 +183,27 @@ ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx) {
     }
     LcdRegister b;
     b.title = "DIAMETER / FILM THICKNESS";
+    const std::string centerLine = in.centralGapNm == 0.0
+        ? (in.transmitted ? "m = 0 → bright center, first dark at ½ order" : "m = 0 → r₀ = 0 (dark)")
+        : std::string("At r = 0: t = t₀ = ") + NF::general(in.centralGapNm, 6) + " nm";
     b.lines = {std::string("D") + ms + std::string(" = 2r") + ms,
-               std::string("t") + ms + std::string(" = ") + (in.transmitted ? std::string("(m+½)λ/(2n)") : std::string("mλ/(2n)")) + std::string(" = ") + NF::general(t * 1e9, 6) + " nm",
-               in.transmitted ? "m = 0 → bright center, first dark at ½ order" : "m = 0 → r₀ = 0 (dark)"};
+               std::string("t") + ms + std::string(" = t₀ + rₘ²/(2R) = ") + (in.transmitted ? std::string("(m+½)λ/(2n)") : std::string("mλ/(2n)")) + std::string(" = ") + NF::general(t * 1e9, 6) + " nm",
+               centerLine};
     b.resultLabel = std::string("DIAMETER · D") + ms;
     b.resultValue = fx(2 * r * 1e3) + " mm";
     rep.registers = {a, b};
     rep.notices = {interpretation(in.transmitted
-                       ? "On transmission both surfaces reverse the phase, so the contact point is bright and the dark rings sit at half orders: squared radii still grow linearly, but with an offset of ½λR/n."
-                       : "One reflection phase reversal makes the contact point dark. Squared radius, not radius, grows linearly with dark-ring order."),
+                       ? "With t₀ = 0, the transmitted center is bright and dark rings lie at half orders. A nonzero central gap shifts the pattern."
+                       : "One reflection phase reversal gives a dark center only at t₀ = 0. A nonzero central gap shifts the dark rings and the r²-versus-order line."),
                    guard(guardText)};
     rep.headline = std::string("r") + ms + std::string(" = ") + fx(r * 1e3) + " mm";
     if (uncertain && sigmaR > 0.0) rep.headline += std::string(" ± ") + fx(sigmaR * 1e3) + " mm";
-    rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · R = ") + NF::fixed(in.radiusM, 4) + " m", std::string("n = ") + NF::fixed(in.n, 4) + std::string(" · m = ") + std::to_string(m)}, std::string("RETAINED RADIUS · r") + ms, a.resultValue);
+    rep.retained = retained({std::string("λ = ") + NF::fixed(in.lambdaNm, 1) + std::string(" nm · R = ") + NF::fixed(in.radiusM, 4) + " m",
+                             std::string("n = ") + NF::fixed(in.n, 4) + std::string(" · m = ") + std::to_string(m),
+                             std::string("t₀ = ") + NF::general(in.centralGapNm, 6) + " nm"},
+                            std::string("RETAINED RADIUS · r") + ms, a.resultValue);
     rep.parameters = {{"λ", num(in.lambdaNm) + " nm"}, {"R", num(in.radiusM) + " m"}, {"m", std::to_string(m)}, {"n", num(in.n)},
-                      {"mode", in.transmitted ? "transmitted" : "reflected"}};
+                      {"t₀", num(in.centralGapNm) + " nm"}, {"mode", in.transmitted ? "transmitted" : "reflected"}};
     if (uncertain) {
         rep.parameters.emplace_back("σ(λ)", num(in.sigmaLambdaNm) + " nm");
         rep.parameters.emplace_back("σ(R)", num(in.sigmaRadiusM) + " m");
@@ -177,14 +211,24 @@ ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx) {
     }
 
     const double slope = lam * in.radiusM / in.n * 1e6;             // mm² per order
+    const double gapOffset = 2.0 * in.radiusM * t0 * 1e6;            // mm²; negative y-intercept
+    const double orderOffset = in.transmitted ? 0.5 : 0.0;
     ChartData& c = out.chart;
     c.xLabel = "m (order)"; c.yLabel = "rₘ² (mm²)";
-    c.xMin = 0; c.xMax = std::max(6.0, std::ceil(in.order * 1.0));
-    c.yMin = 0; c.yMax = slope * c.xMax;
+    c.xMin = 0; c.xMax = std::max(6.0, std::ceil(in.order));
     c.xTicks = static_cast<int>(c.xMax); c.yTicks = 2; c.xDecimals = 0; c.yDecimals = 1;
-    c.curve = {{0, 0}, {c.xMax, slope * c.xMax}};
-    c.marker = {{double(m), slope * order}};                            // transmitted: half-order ring
-    c.legend = std::string("Slope = λR/n = ") + fx(slope) + std::string(" mm²/order   ● m = ") + std::to_string(m);
+    const double zeroRadiusOrder = 2.0 * in.n * t0 / lam - orderOffset;
+    const double curveStartOrder = std::max(0.0, zeroRadiusOrder);
+    const auto radiusSquaredMm2 = [slope, gapOffset, orderOffset](double orderValue) {
+        return std::max(0.0, slope * (orderValue + orderOffset) - gapOffset);
+    };
+    c.curve = {{curveStartOrder, radiusSquaredMm2(curveStartOrder)},
+               {c.xMax, radiusSquaredMm2(c.xMax)}};
+    c.marker = {{double(m), r2 * 1e6}};                             // selected reflected integer / transmitted half order
+    c.yMin = 0;
+    c.yMax = std::max({slope, c.curve.back().second, r2 * 1e6});
+    c.legend = std::string("Slope = λR/n = ") + fx(slope) + std::string(" mm²/order   ● m = ") + std::to_string(m) +
+               std::string("   · t₀ = ") + NF::general(in.centralGapNm, 6) + " nm";
     return out;
 }
 
@@ -1044,7 +1088,7 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     if (!std::isfinite(in.sigmaLinesPerCm) || in.sigmaLinesPerCm < 0.0) issues.push_back({FieldIds::sigmaGratingDensity, "Enter σ(N) ≥ 0 lines/cm.", "σ(N)"});
     if (!std::isfinite(in.sigmaLambdaNm) || in.sigmaLambdaNm < 0.0) issues.push_back({FieldIds::sigmaGratingWavelength, "Enter σ(λ) ≥ 0 nm.", "σ(λ)"});
     if (!std::isfinite(in.sigmaIncidenceDeg) || in.sigmaIncidenceDeg < 0.0) issues.push_back({FieldIds::sigmaGratingIncidence, "Enter σ(θᵢ) ≥ 0°.", "σ(θᵢ)"});
-    const std::string guardText = "Require N, λ > 0 and integer M ≥ 2. Reject selected m if |mλ/d| > 1; never evaluate asin outside its domain.";
+    const std::string guardText = "Require N, λ > 0 and integer M ≥ 2. Reject selected m if |mλ/d − sin θᵢ| > 1; never evaluate asin outside its domain. If λ₂ is enabled, keep d/λ₂ ≤ 1000 so its order enumeration remains bounded.";
     if (issues.empty()) {
         const double d = 0.01 / in.linesPerCm, lam = in.lambdaNm * 1e-9;
         const double ratio = d / lam;
@@ -1054,11 +1098,21 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
             issues.push_back({FieldIds::gratingDensity, "d/λ = " + num(ratio) + " is out of range: the model needs 0 < d/λ ≤ " + num(kMaxGratingRatio) + ". Raise N or lower λ.", "N"});
         } else {
             const double s = in.order * lam / d - std::sin(in.incidenceDeg * kDeg);
-            if (std::fabs(s) > 1.0) issues.push_back({FieldIds::order, "No real angle: |mλ/d| > 1.", "m"});
-            if (in.lambda2Nm > 0.0) {
-                const double lam2 = in.lambda2Nm * 1e-9;
-                const double s2 = in.order * lam2 / d - std::sin(in.incidenceDeg * kDeg);
-                if (std::fabs(s2) > 1.0) issues.push_back({FieldIds::wavelength, "No real angle for λ₂: |mλ₂/d| > 1.", "λ₂"});
+            if (std::fabs(s) > 1.0) {
+                issues.push_back({FieldIds::order, "No real angle: |mλ/d − sin θᵢ| > 1.", "m"});
+            } else if (in.lambda2Nm > 0.0) {
+                const double lambda2 = in.lambda2Nm * 1e-9;
+                const double ratio2 = d / lambda2;
+                // allowedGratingOrders deliberately caps each wavelength at 2001 orders. Do not
+                // keep λ₁'s report while silently dropping a numerically unenumerable λ₂ fan.
+                if (!(ratio2 > 0.0 && ratio2 <= kMaxGratingRatio)) {
+                    const std::string adjustment = ratio2 > kMaxGratingRatio
+                        ? "Increase λ₂ or line density N to lower d/λ₂."
+                        : "Decrease λ₂ or line density N to raise d/λ₂.";
+                    issues.push_back({FieldIds::gratingLambda2,
+                                      "d/λ₂ = " + describe(ratio2) + " is out of range: the model needs 0 < d/λ₂ ≤ " + num(kMaxGratingRatio) + ". " + adjustment,
+                                      "λ₂"});
+                }
             }
         }
     }
@@ -1140,6 +1194,7 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
                                  std::string("M = ") + num(in.slits) + std::string(" · θᵢ = ") + num(in.incidenceDeg) + "°"}, "RETAINED ORDER COUNT", a.resultValue);
         rep.parameters = {{"N", num(in.linesPerCm) + " lines/cm"}, {"λ", num(in.lambdaNm) + " nm"}, {"m", std::to_string(m)},
                           {"M", num(in.slits)}, {"θᵢ", num(in.incidenceDeg) + " °"}, {"mode", "orders"}};
+        if (in.lambda2Nm > 0.0) rep.parameters.push_back({"λ₂", num(in.lambda2Nm) + " nm"});
 
         ChartData& c = out.chart;
         c.xLabel = "θ (degrees)"; c.yLabel = "I / Imax";
@@ -1196,11 +1251,19 @@ ModelReport grating(const GratingInput& in, const ReportContext& ctx) {
     std::string angles;
     for (std::size_t i = 0; i < orderTexts.size(); ++i) angles += (i ? ", " : "") + orderTexts[i];
     const std::string limits = orders.empty() ? std::string() : std::string("; no real angle for m < ") + signedOrder(orders.front()) + " or m > " + signedOrder(orders.back());
-    rep.notices = {interpretation(std::string("The zero order is undeviated. Order angles: ") + angles + limits + "."), guard(guardText)};
+    std::string orderExplanation = std::string("The zero order is undeviated. Order angles: ") + angles + limits + ".";
+    if (in.lambda2Nm > 0.0) {
+        const double sinTheta2 = m * in.lambda2Nm * 1e-9 / d - sinIncidence;
+        if (std::fabs(sinTheta2) > 1.0)
+            orderExplanation += std::string(" Selected order m = ") + signedOrder(m) +
+                " does not propagate for λ₂; the colored comparison still shows the other allowed λ₂ orders.";
+    }
+    rep.notices = {interpretation(orderExplanation), guard(guardText)};
     rep.headline = orderSymbol(m) + " = " + a.resultValue;
     rep.retained = retained({std::string("N = ") + num(in.linesPerCm) + std::string(" lines/cm · λ = ") + NF::fixed(in.lambdaNm, 1) + " nm", std::string("m = ") + std::to_string(m) + std::string(" · M = ") + num(in.slits)}, "RETAINED ORDER ANGLE", a.resultValue);
     rep.parameters = {{"N", num(in.linesPerCm) + " lines/cm"}, {"λ", num(in.lambdaNm) + " nm"}, {"m", std::to_string(m)}, {"M", num(in.slits)},
                       {"θᵢ", num(in.incidenceDeg) + " °"}, {"mode", "transmission"}};
+    if (in.lambda2Nm > 0.0) rep.parameters.push_back({"λ₂", num(in.lambda2Nm) + " nm"});
 
     ChartData& c = out.chart;
     c.xLabel = "θ (degrees)"; c.yLabel = "I / Imax";

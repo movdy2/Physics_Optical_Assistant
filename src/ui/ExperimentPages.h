@@ -4,7 +4,10 @@
 class QComboBox;
 class QLabel;
 class QPushButton;
+class QSlider;
 class QStackedWidget;
+class QTabWidget;
+class QTableWidget;
 
 namespace phy104 {
 
@@ -22,6 +25,7 @@ class TirCanvas;
 class ToggleBar;
 class UnitField;
 class WaveCanvas;
+enum class WaveParticleMode;
 
 /// Thin forwarding layer kept for ReportPage compatibility (QList<ExperimentPage*>).
 /// All shared experiment logic lives in ExperimentBase; ExperimentPage adds nothing
@@ -42,6 +46,9 @@ public:
 protected:
     void apply(bool record) override;
     void reset() override;
+    bool hasExperimentMotion() const override { return true; }
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
 private:
     void onMediumChosen(QComboBox* combo, UnitField* field);
     void onIndexEdited(QComboBox* combo, UnitField* field);
@@ -54,6 +61,7 @@ private:
     UnitField *m_n1, *m_n2, *m_theta;
     UnitField *m_sigmaN1, *m_sigmaN2, *m_sigmaTheta;
     QStackedWidget* m_canvasStack;
+    QTabWidget* m_visualizationTabs = nullptr;
     RefractionCanvas* m_canvas;
     TirCanvas* m_tirCanvas;
     LineChart* m_chart;
@@ -71,6 +79,9 @@ public:
 protected:
     void apply(bool record) override;
     void reset() override;
+    bool hasExperimentMotion() const override { return true; }
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
 private:
     void updateModeTexts();
     void onTypeChosen();
@@ -107,6 +118,9 @@ public:
 protected:
     void apply(bool record) override;
     void reset() override;
+    bool hasExperimentMotion() const override { return true; }
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
 private:
     double indexOf(QComboBox* combo, double wavelengthNm) const;
     void setMinimumDeviation();
@@ -138,19 +152,44 @@ public:
 protected:
     void apply(bool record) override;
     void reset() override;
+    bool hasExperimentMotion() const override { return true; }
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
 private:
     void onPresetChosen();
     void onWavelengthEdited();
+    void onParticleModeChanged();
+    void setParticleMode(WaveParticleMode mode, bool updateCombo = true);
+    void updateMeasurementControls();
+    void updateMicroscopeDisplay();
+    void recordMicroscopeReading();
+    void clearMicroscopeReadings();
 
-    QComboBox* m_source;
+    QComboBox *m_source, *m_labMode, *m_inferenceTarget, *m_particleMode;
+    WaveParticleMode m_activeParticleMode;
+    double m_lastLightWavelengthNm = 532.0;
+    double m_lastLightSigmaLambdaNm = 0.0;
     UnitField *m_lambda, *m_d, *m_L, *m_order;
     UnitField *m_sigmaLambda, *m_sigmaD, *m_sigmaL;
-    UnitField *m_slitWidth, *m_intensityRatio;
+    UnitField *m_slitWidth, *m_intensityRatio, *m_measuredPosition, *m_sigmaMeasuredPosition;
+    QWidget* m_measurementFields = nullptr;
+    QWidget* m_particleRunControls = nullptr;
+    QSlider* m_particleRate = nullptr;
+    QLabel *m_particleRateCaption = nullptr, *m_particleRateValue = nullptr, *m_detectionCountLabel = nullptr;
+    QPushButton* m_clearDetectionsButton = nullptr;
+    QLabel *m_microscopeReadout = nullptr, *m_microscopeFit = nullptr;
+    QTableWidget* m_microscopeTable = nullptr;
+    QPushButton *m_recordMicroscopeReading = nullptr, *m_clearMicroscopeReadings = nullptr;
+    std::vector<SlitFringeReading> m_microscopeReadings;
+    bool m_preservingSavedMicroscopeReadings = false;
+    double m_modelFringeSpacingMm = 0.0;
     ToggleBar* m_chkExact;
     ToggleBar* m_chkEnvelope;
     ModeTabs* m_view;
     WaveCanvas* m_canvas;
     LineChart* m_chart;
+    QLabel* m_chartReadout = nullptr;
+    QLabel* m_physicsGuide = nullptr;
     Panel *m_diagram, *m_chartPanel, *m_results;
     RegisterView *m_reg1, *m_reg2;
     NoticeCard* m_notice;
