@@ -1,6 +1,7 @@
 #include "NotesPage.h"
 #include "AppContext.h"
 #include "Components.h"
+#include "data/Preferences.h"
 #include "LanguageManager.h"
 #include "MarkdownWorkspace.h"
 #include "ScientificKeyboard.h"

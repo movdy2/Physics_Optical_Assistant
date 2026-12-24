@@ -105,6 +105,7 @@ private:
     void updateResponsiveSplitter();
     void insertTemplate();
     void snippet(const QString& text);
+    void captureScrollRatio(Mode sourceMode);
     void renderPreview();
     void updateStats();
     void restylePreview();
@@ -124,6 +125,8 @@ private:
     bool m_loading = false;
     bool m_pending = false;
     bool m_titlePending = false;
+    bool m_syncingScroll = false;
+    bool m_restoringScroll = false;
     double m_scrollRatio = 0.0;
 };
 
