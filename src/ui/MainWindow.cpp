@@ -240,21 +240,21 @@ protected:
         QPainter painter(this);
         painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform | QPainter::TextAntialiasing);
         QColor backdrop = theme.bgPage;
-        backdrop.setAlphaF(0.93 * opacity);
+        backdrop.setAlphaF(static_cast<float>(0.93 * opacity));
         painter.fillRect(rect(), backdrop);
 
         const qreal scale = ThemeManager::uiScaleFactor();
         const QPointF center(width() * 0.5, height() * 0.5 - ThemeManager::scaled(10));
         const qreal ringBase = ThemeManager::scaled(66);
         QColor ring = theme.accentPrimary;
-        ring.setAlphaF(0.20 * opacity);
+        ring.setAlphaF(static_cast<float>(0.20 * opacity));
         painter.setBrush(Qt::NoBrush);
         painter.setPen(QPen(ring, std::max<qreal>(1.0, 1.4 * scale)));
         const qreal pulse = smooth(m_progress / 0.42);
         painter.drawEllipse(center, ringBase + ThemeManager::scaled(17) * pulse,
                             ringBase + ThemeManager::scaled(17) * pulse);
         QColor innerRing = theme.accentAmber;
-        innerRing.setAlphaF(0.12 * opacity);
+        innerRing.setAlphaF(static_cast<float>(0.12 * opacity));
         painter.setPen(QPen(innerRing, std::max<qreal>(1.0, scale)));
         painter.drawEllipse(center, ringBase - ThemeManager::scaled(7), ringBase - ThemeManager::scaled(7));
 
@@ -265,7 +265,7 @@ protected:
         painter.drawPixmap(logoRect, m_logo, QRectF(m_logo.rect()));
         painter.setOpacity(1.0);
         QColor titleInk = theme.text;
-        titleInk.setAlphaF(opacity);
+        titleInk.setAlphaF(static_cast<float>(opacity));
         painter.setPen(titleInk);
         QFont titleFont(ThemeManager::uiFont());
         titleFont.setPixelSize(ThemeManager::scaled(12));

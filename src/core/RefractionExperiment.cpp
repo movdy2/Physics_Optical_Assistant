@@ -352,8 +352,8 @@ Report buildTirReport(const RefractionInput& input) {
         const UncertainEstimate margin = propagateUncertainty(values, sigmas, [sign](const std::vector<double>& v) {
             const double ratio = v[1] / v[0];
             if (ratio < 0.0 || ratio >= 1.0) return std::numeric_limits<double>::quiet_NaN();
-            const double critical = std::asin(ratio) / kDegreesToRadians;
-            return sign * (v[2] - critical);
+            const double criticalAngleDeg = std::asin(ratio) / kDegreesToRadians;
+            return sign * (v[2] - criticalAngleDeg);
         });
         if (margin.valid)
             reflection.resultValue += std::string(" ± ") + num(margin.standardUncertainty) + "°";
