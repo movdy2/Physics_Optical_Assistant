@@ -280,8 +280,8 @@ int main(int argc, char** argv) {
         const QString themeSurface = ruleBlock(QStringLiteral("QWidget[themeSurfaceRole=\"surface\"]"));
         const QString controlsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentControlsPanel=\"true\"]"));
         const QString resultsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentResultsPanel=\"true\"]"));
-        const QString navigationItem = ruleBlock(QStringLiteral("QPushButton#navItem"));
-        const QString activeNavigation = ruleBlock(QStringLiteral("QPushButton#navItem:checked"));
+        const QString navigationItem = ruleBlock(QStringLiteral("QPushButton#appNavItem"));
+        const QString activeNavigation = ruleBlock(QStringLiteral("QPushButton#appNavItem:checked"));
         const QString exportDiagramButton = ruleBlock(QStringLiteral("QPushButton#exportDiagramButton"));
         const QString exportDiagramButtonHover = ruleBlock(QStringLiteral("QPushButton#exportDiagramButton:hover"));
         const QString exportDiagramButtonPressed = ruleBlock(QStringLiteral("QPushButton#exportDiagramButton:pressed"));
