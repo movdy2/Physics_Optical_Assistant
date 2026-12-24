@@ -1,9 +1,10 @@
-# Proposal B: why the port is not mechanical
+# Proposal B: why the original port was not mechanical
 
-Investigation written before writing any code, because proposal B in
-`ARCHITECTURE_PLAN.md` rests on a premise that does not hold. Nothing has been
-changed; this records what was measured so the decision is made with the real
-numbers.
+**Historical investigation.** This memo was written before implementation to
+challenge the premise in `ARCHITECTURE_PLAN.md`. Its page counts, constructor
+sizes, and source references describe that proposal-time snapshot, not the
+current tree; use [`ARCHITECTURE.md`](ARCHITECTURE.md) for current structure
+and measurements. The findings below explain the original scope decision.
 
 ## The premise
 
@@ -51,9 +52,9 @@ neither — they call `showRegisters()`, `applyIssues()` and set the canvas
 directly. Porting means rewriting `apply()` into `compute()`, which is exactly
 the part the plan says does not change.
 
-## What it costs
+## What it cost in that snapshot
 
-Constructor sizes today:
+Constructor sizes at proposal time:
 
 | page | lines | | page | lines |
 |---|---|---|---|---|
@@ -98,17 +99,16 @@ no `objectName` and no title, so every criterion holds:
 
 That is proposal C's `makePanelScrollable`, and it is 18 duplicated lines.
 
-## Recommendation
+## Recommendation and outcome
 
-1. **Do the `makePanelScrollable` half now.** Zero risk, and it removes one
-   duplication the tracker already counted.
-2. **Restate B before implementing it.** The objective is worth having — 400+
-   lines and one builder instead of two — but it is a design change to four
-   screens. It should be accepted as such, with a deliberate baseline update,
-   rather than attempted under criteria that forbid the change it requires.
-3. If B is accepted, port **Wave first** as the plan says, but expect to update
-   `03_light.png` / `03_dark.png` and the Wave interaction tests in the same PR,
-   and say so in the PR body.
+The original recommendation was to extract the byte-identical `makePanelBodyScrollable`
+helper independently, then restate the larger page port as a UI design change. The
+safe extraction was completed in commit `93c3c08` as `makePanelScrollable`; it removes
+the duplicate setup without changing the widgets. The broader move of Wave, Refraction,
+Prisms, and Lenses onto `ModelPage::build()` was not part of that extraction. It still
+requires an explicit design decision, interaction-test updates, and reviewed screenshot
+diffs before implementation; see the current [architecture plan](ARCHITECTURE_PLAN.md)
+and [architecture inventory](ARCHITECTURE.md).
 
 ## Measurement notes
 
