@@ -350,13 +350,13 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     // The screenshot runner is deterministic and headless; it needs neither audio initialization nor
     // missing-file warnings. Normal interactive launches preload the optional clips here.
     if (animationsEnabled()) m_soundManager->loadAll();
-    form.brandMeta->setText(QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)));
-    form.navigationScroll->viewport()->setObjectName("navigationViewport");
-    form.brandIconLabel->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
-    form.brandIconLabel->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
-    form.brandIconLabel->setAccessibleName(QStringLiteral("PHY104 Optical Assistant"));
+    form.appBrandMeta->setText(QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)));
+    form.appNavScroll->viewport()->setObjectName("navigationViewport");
+    form.appBrandMark->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
+    form.appBrandMark->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
+    form.appBrandMark->setAccessibleName(QStringLiteral("PHY104 Optical Assistant"));
     m_sidebarCollapsed = preferences().value(QStringLiteral("ui/sidebarCollapsed"), false).toBool();
-    m_sidebarToggle = new QToolButton(form.sidebarBrand);
+    m_sidebarToggle = new QToolButton(form.appBrand);
     m_sidebarToggle->setObjectName(QStringLiteral("sidebarToggle"));
     m_sidebarToggle->setAutoRaise(true);
     m_sidebarToggle->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -364,12 +364,12 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_sidebarToggle->setFocusPolicy(Qt::StrongFocus);
     m_sidebarToggle->setFixedSize(ThemeManager::scaled(30), ThemeManager::scaled(30));
     m_sidebarToggle->setAccessibleName(LanguageManager::instance().text("Collapse navigation"));
-    form.brandRowLayout->addWidget(m_sidebarToggle);
+    form.appBrandRowLayout->addWidget(m_sidebarToggle);
     connect(m_sidebarToggle, &QToolButton::clicked, this, [this] {
         setSidebarCollapsed(!m_sidebarCollapsed, true);
     });
-    m_pages = form.navigationItemsLayout;
-    m_stack = form.pageStack;
+    m_pages = form.appNavItemsLayout;
+    m_stack = form.appPageStack;
 
     m_pageOpacityEffect = new QGraphicsOpacityEffect(m_stack);
     m_pageOpacityEffect->setObjectName(QStringLiteral("pageTransitionOpacityEffect"));
@@ -419,7 +419,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     qApp->installEventFilter(this);
     m_lastThemeId = ThemeManager::themeId();
 
-    m_savedRunCountLabel = form.sidebarCount;
+    m_savedRunCountLabel = form.appSessionCount;
     m_savedRunCountLabel->setAlignment(Qt::AlignCenter);
     m_savedRunCountLabel->setMinimumWidth(ThemeManager::scaled(32));
     m_savedRunCountLabel->setText(QStringLiteral("%1").arg(ctx->log.savedCalculations(), 2, 10, QChar('0')));
@@ -488,7 +488,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_settingsButton->setFocusPolicy(Qt::StrongFocus);
     m_settingsButton->setAccessibleName(LanguageManager::instance().text("Settings"));
     m_settingsButton->setToolTip(LanguageManager::instance().text("Open language, display, appearance, and sound settings."));
-    form.footerLayout->addWidget(m_settingsButton);
+    form.appFooterLayout->addWidget(m_settingsButton);
     statusBar()->addPermanentWidget(m_diagnosticsButton);
 
     auto* settingsMenu = new QMenu(m_settingsButton);
@@ -680,7 +680,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     m_settingsButton->setMenu(settingsMenu);
     const auto refreshSettingsMenu = [this, languageMenu, englishAction, arabicAction, scaleMenu, scaleActions,
                                       scaleOptions, themeMenu, soundVolumeMenu, soundVolumeSlider, soundMuteAction,
-                                      shortcutsAction, backupAction] {
+                                      guideAction, shortcutsAction, backupAction] {
         const bool arabic = LanguageManager::instance().isArabic();
         languageMenu->setTitle(LanguageManager::instance().text("Interface language"));
         englishAction->setText(LanguageManager::instance().text("English"));
@@ -787,7 +787,7 @@ void MainWindow::setSidebarCollapsed(bool collapsed, bool persist) {
                             ? m_expandedMinimumWidth - ThemeManager::scaled(224) + ThemeManager::scaled(72)
                             : m_expandedMinimumWidth);
     }
-    if (auto* sidebar = findChild<QFrame*>(QStringLiteral("sidebar"))) {
+    if (auto* sidebar = findChild<QFrame*>(QStringLiteral("appSidebar"))) {
         sidebar->setFixedWidth(ThemeManager::scaled(collapsed ? 72 : 224));
         sidebar->setProperty("collapsed", collapsed);
         sidebar->setProperty("separatorEdge", layoutDirection() == Qt::RightToLeft
@@ -796,24 +796,24 @@ void MainWindow::setSidebarCollapsed(bool collapsed, bool persist) {
         sidebar->style()->polish(sidebar);
     }
 
-    if (auto* brand = findChild<QVBoxLayout*>(QStringLiteral("brandLayout"))) {
+    if (auto* brand = findChild<QVBoxLayout*>(QStringLiteral("appBrandLayout"))) {
         const int horizontal = ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::SidebarBrandInset);
         brand->setContentsMargins(
             horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::CardGap),
             ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::PanelInset), ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::Section));
     }
-    if (auto* row = findChild<QHBoxLayout*>(QStringLiteral("brandRowLayout")))
+    if (auto* row = findChild<QHBoxLayout*>(QStringLiteral("appBrandRowLayout")))
         row->setSpacing(ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::Standard));
-    if (auto* footer = findChild<QVBoxLayout*>(QStringLiteral("footerLayout"))) {
+    if (auto* footer = findChild<QVBoxLayout*>(QStringLiteral("appFooterLayout"))) {
         const int horizontal = ThemeManager::space(collapsed ? UiSpace::Tight : UiSpace::CardGap);
         footer->setContentsMargins(
             horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::SidebarInset),
             horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::Section));
     }
 
-    for (const QString& name : {QStringLiteral("brandName"), QStringLiteral("brandProduct"),
-                                QStringLiteral("brandMeta"), QStringLiteral("navSection"),
-                                QStringLiteral("sidebarMeta"), QStringLiteral("sidebarCount")}) {
+    for (const QString& name : {QStringLiteral("appWordmark"), QStringLiteral("appProduct"),
+                                QStringLiteral("appBrandMeta"), QStringLiteral("appNavCaption"),
+                                QStringLiteral("appSessionCaption"), QStringLiteral("appSessionCount")}) {
         if (QWidget* label = findChild<QWidget*>(name)) label->setVisible(!collapsed);
     }
 
@@ -922,7 +922,7 @@ void MainWindow::showKeyboardShortcuts() {
     form.setupUi(&dialog);
     dialog.setWindowTitle(language.text("Keyboard shortcuts"));
     dialog.setObjectName("keyboardShortcutsDialog");
-    auto* grid = form.shortcutGridLayout;
+    auto* grid = form.shortcutsGrid;
     grid->setColumnMinimumWidth(0, ThemeManager::scaled(150));
     grid->setColumnStretch(1, 1);
     for (int row = 0; row < actions.size(); ++row) {
@@ -935,8 +935,8 @@ void MainWindow::showKeyboardShortcuts() {
         grid->addWidget(actionLabel, row, 1);
     }
 
-    form.shortcutDialogButtons->button(QDialogButtonBox::Close)->setText(language.text("Close"));
-    connect(form.shortcutDialogButtons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form.shortcutsButtons->button(QDialogButtonBox::Close)->setText(language.text("Close"));
+    connect(form.shortcutsButtons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     dialog.setMinimumWidth(ThemeManager::scaled(460));
     dialog.exec();
 }
@@ -1445,7 +1445,7 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
 
 void MainWindow::refreshIcons() {
     for (const NavEntry& e : m_nav) e.button->update();
-    if (auto* brandIcon = findChild<QLabel*>(QStringLiteral("brandIconLabel"))) {
+    if (auto* brandIcon = findChild<QLabel*>(QStringLiteral("appBrandMark"))) {
         brandIcon->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
         brandIcon->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
     }
