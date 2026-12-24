@@ -364,8 +364,16 @@ int main(int argc, char** argv) {
     {
         const QList<BundledTheme>& bundled = themeCatalog().themes();
         check(bundled.size() == 16, "the catalog offers all 16 database palettes");
+        // The Nour El Ain pair is catalogued like the rest but secret: it joins the Appearance
+        // menu only once the Equation Lab alias reveals it (the alias itself is covered in the
+        // interaction suite). The contrast sweep below still validates both palettes as stored.
+        check(!ThemeManager::isNourElAinUnlocked(), "the Nour El Ain themes start locked");
+        check(ThemeManager::availableThemes().size() == 14,
+              "the locked Appearance menu offers the 14 standard palettes");
+        check(ThemeManager::instance().revealNourElAin(), "the first reveal reports the transition");
+        check(!ThemeManager::instance().revealNourElAin(), "a second reveal changes nothing");
         check(ThemeManager::availableThemes().size() == 16,
-              "all 16 catalog palettes are available in the Appearance menu");
+              "all 16 catalog palettes are available in the Appearance menu after the reveal");
         const QList<BundledTheme> palettesForContrast = bundled;
         QSet<QString> completePaletteSignatures;
         for (const BundledTheme& palette : palettesForContrast) {
