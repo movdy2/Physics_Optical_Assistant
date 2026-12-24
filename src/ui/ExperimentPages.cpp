@@ -1014,8 +1014,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     cols.left->addWidget(controls, 1);
 
     m_source = new QComboBox;
-    for (const auto& s : ctx->presets.sources) m_source->addItem(q(s.name), s.wavelengthNm);
-    m_source->addItem("Custom", -1.0);
+    populateLightSourceCombo(m_source);
+    m_source->setProperty("persistentStateKey", QStringLiteral("Light source · λ preset"));
     m_particleMode = new QComboBox;
     m_particleMode->setObjectName("doubleSlitParticleMode");
     m_particleMode->setProperty("persistentStateKey", QStringLiteral("Particle mode"));
@@ -1711,8 +1711,9 @@ void WavePage::apply(bool record) {
     m_haveLast = true;
     captureValid();
     m_canvas->setParticleMode(m_activeParticleMode);
+    const bool whiteLight = m_source && m_source->currentData().toDouble() == 0.0;
     m_canvas->setInput(modelInput, m_view->current() == 1, in.measurementMode,
-                       in.measuredPositionMm, in.sigmaMeasuredPositionMm);
+                       in.measuredPositionMm, in.sigmaMeasuredPositionMm, whiteLight);
 
     ChartSeries curve;
     const double lam = modelInput.wavelengthNm * 1e-9, d = modelInput.separationMm * 1e-3;

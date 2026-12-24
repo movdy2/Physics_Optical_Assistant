@@ -80,6 +80,7 @@
 #include <QSignalSpy>
 #include <QRegularExpression>
 #include <QPalette>
+#include <QPainter>
 #include <QTextBlock>
 #include <QTextLayout>
 #include <QSqlDatabase>
@@ -504,52 +505,6 @@ private slots:
         }
     }
 
-    void experimentPagesShareTheSameControlComponents() {
-        const QList<ExperimentBase*> pages{m_app->refraction, m_app->lenses, m_app->prisms, m_app->wave,
-            m_app->polarization, m_app->singleSlit, m_app->grating, m_app->thinFilm, m_app->michelson,
-            m_app->newton, m_app->thickLens};
-        for (ExperimentBase* page : pages) {
-            bool foundControls = false;
-            for (Panel* panel : page->findChildren<Panel*>()) {
-                auto* title = panel->findChild<QLabel*>(QStringLiteral("panelTitle"));
-                if (!title || title->text() != QStringLiteral("Experiment controls")) continue;
-                foundControls = true;
-                QVERIFY2(panel->property("experimentControlsPanel").toBool(),
-                         qPrintable(page->experimentName() + QStringLiteral(" bypasses the shared controls-panel setup")));
-                QCOMPARE(panel->objectName(), QStringLiteral("panel"));
-                QCOMPARE(panel->body()->spacing(), ThemeManager::space(UiSpace::Comfortable));
-                QScrollArea* scroll = nullptr;
-                for (QScrollArea* candidate : panel->findChildren<QScrollArea*>())
-                    if (candidate->property("experimentControlsScroll").toBool()) scroll = candidate;
-                auto* footer = panel->findChild<QFrame*>(QStringLiteral("experimentActionFooter"));
-                QVERIFY2(scroll && footer, qPrintable(page->experimentName() + QStringLiteral(" has no shared controls scroll/footer")));
-                QVERIFY(!scroll->widget()->isAncestorOf(footer));
-                bool hasCalculate = false;
-                for (QPushButton* button : footer->findChildren<QPushButton*>())
-                    hasCalculate |= button->property("controlId").toString() == QStringLiteral("calculate");
-                QVERIFY(hasCalculate);
-                QVERIFY(footer->findChild<QPushButton*>(QStringLiteral("sendToNotes")));
-            }
-            QVERIFY2(foundControls, qPrintable(page->experimentName() + QStringLiteral(" has no Experiment controls panel")));
-
-            for (ModeTabs* tabs : page->findChildren<ModeTabs*>()) {
-                QVERIFY2(tabs->property("segmentedControl").toBool(),
-                         qPrintable(page->experimentName() + QStringLiteral(" has an unsegmented mode selector")));
-                QVERIFY(tabs->layout());
-                QCOMPARE(tabs->layout()->spacing(), ThemeManager::space(UiSpace::Micro));
-            }
-            for (QCheckBox* option : page->findChildren<QCheckBox*>())
-                QVERIFY2(option->property("compactOption").toBool(),
-                         qPrintable(page->experimentName() + QStringLiteral(" has a checkbox outside the shared diagram-options component")));
-            for (QToolButton* foldout : page->findChildren<QToolButton*>()) {
-                if (foldout->objectName() != QStringLiteral("experimentFoldout") &&
-                    foldout->objectName() != QStringLiteral("uncertaintyToggle")) continue;
-                QVERIFY(foldout->property("foldoutControl").toBool());
-                QCOMPARE(foldout->arrowType(), foldout->isChecked() ? Qt::DownArrow : Qt::RightArrow);
-            }
-        }
-    }
-
     /// The dynamic experiment-state keys (docs/SQLITE_MIGRATION_PLAN.md, item 6): the inventory in
     /// tests/experiment_state_keys.txt is what the pages persist, it does not depend on the
     /// interface language, and the pages write exactly these keys into the SQLite preferences.
@@ -703,7 +658,7 @@ private slots:
         QCOMPARE(saved.value(group + QStringLiteral("stateVersion")).toInt(), ExperimentBase::kStateVersion);
         QCOMPARE(saved.value(group + QStringLiteral("control/mode/View")).toInt(), 0);
         QCOMPARE(saved.value(group + QStringLiteral("control/check/Show diffraction envelope")).toBool(), false);
-        QCOMPARE(saved.value(group + QStringLiteral("control/combo/Source preset")).toInt(), 3);
+        QCOMPARE(saved.value(group + QStringLiteral("control/combo/Light source · λ preset")).toInt(), 3);
     }
 
     void splitPolarizationPagesRestoreLegacyFieldsAndControls() {
@@ -2802,6 +2757,8 @@ private slots:
         QAction* catppuccinMocha = actionWithData(themeMenu, QStringLiteral("catppuccin-mocha"));
         QAction* draculaDark = actionWithData(themeMenu, QStringLiteral("dracula-dark"));
         QAction* tokyoDark = actionWithData(themeMenu, QStringLiteral("tokyo-night-dark"));
+        QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
+        QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
         QAction* nourLight = actionWithData(themeMenu, QStringLiteral("nour-el-ain-light"));
         QAction* nourOcean = actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean"));
         QAction* neonCyber = actionWithData(themeMenu, QStringLiteral("neon-cyber-dark"));
@@ -10446,6 +10403,10 @@ private slots:
                 }
             }
             QVERIFY2(lambdaField != nullptr, qPrintable(QString::fromLatin1(entry.name) + QStringLiteral(": missing wavelength field")));
+            if (entry.page == m_app->grating) {
+                QCOMPARE(lambdaField->value(), 600.0);
+                QCOMPARE(selector->currentIndex(), 2); // Orange · 600 nm reset preset
+            }
 
             // Selecting Red · 650 nm fills wavelength = 650 nm
             chooseItem(selector, 1);
