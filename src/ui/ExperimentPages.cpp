@@ -1711,7 +1711,7 @@ void WavePage::apply(bool record) {
     m_haveLast = true;
     captureValid();
     m_canvas->setParticleMode(m_activeParticleMode);
-    const bool whiteLight = m_lightSource && m_lightSource->currentData().toDouble() == 0.0;
+    const bool whiteLight = m_source && m_source->currentData().toDouble() == 0.0;
     m_canvas->setInput(modelInput, m_view->current() == 1, in.measurementMode,
                        in.measuredPositionMm, in.sigmaMeasuredPositionMm, whiteLight);
 
