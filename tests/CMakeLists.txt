@@ -198,7 +198,7 @@ if(TARGET phy104_ui)
 
     add_test(NAME post_v6_ui_optics_regression_tests COMMAND test_interaction
         modeTabsMaintainUniformFortyPixelHeight
-        experimentDiagramsAndChartsMaintainAspectRatioLock
+        experimentDiagramsAndChartsFillTheirPanels
         experimentUiCarriesNoScaleOrSchematicDisclaimers
         newtonRingsVectorRenderStaysSmoothAtOneXAndTwoXDpr
         lightSourceSelectorSyncsWavelengthAndRendersWhiteLight)
