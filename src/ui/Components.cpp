@@ -712,10 +712,15 @@ ModeTabs::ModeTabs(const QStringList& labels, QWidget* parent) : QWidget(parent)
     Ui::ModeTabs form;
     form.setupUi(this);
     auto* l = form.tabsLayout;
-    l->setContentsMargins(
-        ThemeManager::space(UiSpace::Micro), ThemeManager::space(UiSpace::Micro),
-        ThemeManager::space(UiSpace::Micro), ThemeManager::space(UiSpace::Micro));
-    l->setSpacing(ThemeManager::space(UiSpace::Micro));
+    const auto applyTabMetrics = [this, l] {
+        const int inset = ThemeManager::scaled(4);
+        l->setContentsMargins(inset, inset, inset, inset);
+        l->setSpacing(ThemeManager::space(UiSpace::Micro));
+        setFixedHeight(ThemeManager::scaled(40));
+        const int btnH = std::max(24, ThemeManager::scaled(40) - 2 * inset);
+        for (QAbstractButton* btn : m_group->buttons())
+            btn->setFixedHeight(btnH);
+    };
     int id = 0;
     for (const QString& label : labels) {
         auto* b = new QPushButton(QString(label).replace("&", "&&"), this);

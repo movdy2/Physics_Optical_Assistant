@@ -2,7 +2,7 @@
 
 This document maps the application as it exists, describes its architectural seams, and distinguishes build-enforced boundaries from conventions.
 
-The source and page-constructor counts below were re-measured from tracked files using their current working-tree contents. They are structural snapshots, not full-application or release verification. In this audit worktree based on merge revision `792edba`, standalone `g++` core and physics tests, the layering test, the site contract, and `git diff --check` passed. Release metadata was aligned to `6.0.0`; SQLite `quick_check` and a static check of the CMake-enforced Nix/Arch/release-note versions pass. CMake and Qt development components are unavailable here, so configure, CTest, and GUI/data/interaction targets were not built locally. The recorded GitHub Actions run [51636155134](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/51636155134) failed during configuration, before those tests ran. Re-run the commands in [Appendix: measuring the claims](#appendix-measuring-the-claims) before relying on a count — they drift.
+The source and page-constructor counts below were re-measured from tracked files using their current working-tree contents after merging `master` at `9ca8d15`. They are structural snapshots, not full-application or release verification. `tests/test_architecture_metrics.lua` and the documentation citation audit pass for this snapshot; the site contract and whitespace checks are also run locally. CMake and Qt development components are unavailable here, so configure, CTest, and GUI/data/interaction targets were not built locally. The earlier GitHub Actions run [51636155134](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/51636155134) failed during configuration on older merge revision `792edba`, before later master fixes; it does not verify the current PR snapshot. Re-run the commands in [Appendix: measuring the claims](#appendix-measuring-the-claims) before relying on a count — they drift.
 
 ## Project map and repository tree
 
@@ -111,7 +111,7 @@ release-current screen inventory. Screenshot refresh and visual review remain op
 
 ```
                     ┌─────────────────────────────────────────────┐
-                    │  src/ui          26,101 lines   73 sources │
+                    │  src/ui          25,946 lines   73 sources │
                     │                                  + 35 .ui   │
                     │  widgets, canvases, charts, pages, App.cpp  │
                     │  Qt6 Widgets · Svg · PrintSupport           │
@@ -292,10 +292,10 @@ helper comment records the same reason.
 
 | File | Lines |
 |---|---|
-| `OpticsCanvases.cpp` | 4,616 |
+| `OpticsCanvases.cpp` | 4,433 |
 | `ExperimentPages.cpp` | 1,825 |
 | `ModelExperimentPages.cpp` | 1,667 |
-| `Components.cpp` | 1,206 |
+| `Components.cpp` | 1,211 |
 
 (`ExperimentPages.cpp` and `ModelExperimentPages.cpp` shrank when `presetButton()` and
 `helpButton()` were factored out; `Components.cpp` grew by the same helpers.)
@@ -341,13 +341,13 @@ no longer matches the prose, update the prose from the measured result.
 # ---- tracked C++ source counts and page-constructor lengths ----
 # Counts use Git-tracked file names with current working-tree contents; this helper needs Lua 5.1+ and Git.
 lua tools/architecture_metrics.lua
-# expect core 10643 / 51, data 2279 / 13, ui 26102 / 73 + 35 .ui
+# expect core 10643 / 51, data 2279 / 13, ui 25946 / 73 + 35 .ui
 # expect family A 5 / 995 / 199.0 average; family B 7 / 738 / 105.4 average
 
 # ---- large UI translation units ----
 wc -l src/ui/OpticsCanvases.cpp src/ui/ExperimentPages.cpp \
   src/ui/ModelExperimentPages.cpp src/ui/Components.cpp
-# expect 4616, 1825, 1667, 1206 respectively
+# expect 4433, 1825, 1667, 1211 respectively
 
 # ---- boundaries ----
 grep -rn "#include <Q" src/core/ | wc -l                        # expect 0

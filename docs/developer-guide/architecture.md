@@ -59,7 +59,7 @@ The distinction between `valid` and `paused` is intentional: a paused result mea
 
 ## Experiment-page lifecycle
 
-`ExperimentBase` (`src/ui/ExperimentBase.h:36`) owns the common field bindings, validation UI, per-page preference state, shared results actions, last-valid values, and “Send to Notes” behavior. `ExperimentPage` (`src/ui/ExperimentPages.h:33`) is a thin forwarding layer over that base; the traditional pages implement their experiment-specific `apply()` and `reset()` directly. `ModelPage` (`src/ui/ModelExperimentPages.h:19`) derives from `ExperimentPage` and standardizes model-backed pages around `compute()`, `updateCanvas()`, `resetFields()`, and a common controls/diagram/chart/results builder. The difference is a page-construction style within one inheritance chain, not two unrelated base hierarchies.
+`ExperimentBase` (`src/ui/ExperimentBase.h:36`) owns the common field bindings, validation UI, per-page preference state, shared results actions, last-valid values, and “Send to Notes” behavior. The earlier `ExperimentPage` family implements experiment-specific `apply()` and `reset()` directly. `ModelPage` (`src/ui/ModelExperimentPages.h:19`) standardizes the second family around `compute()`, `updateCanvas()`, `resetFields()`, and a common controls/diagram/chart/results layout.
 
 For a model page, the normal path is:
 
