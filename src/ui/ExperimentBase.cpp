@@ -561,8 +561,10 @@ void ExperimentBase::stopSimulation() {
     m_motionRunning = false;
     if (m_simTimer) m_simTimer->stop();
     m_simPhase = 0.0;
-    if (auto* canvas = qobject_cast<GridCanvas*>(diagramCanvas()))
-        canvas->setAnimationPhase(0.0);   // back to the static diagram
+    // Each motion page owns its canvas animation (freeze-on-stop pulses included);
+    // resetting the shared phase here would clobber that frozen frame when the page
+    // is merely hidden, so stop through the same hook the Stop button uses.
+    stopExperimentMotion();
     if (m_stop) m_stop->setEnabled(false);
 }
 

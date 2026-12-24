@@ -233,7 +233,21 @@ SolveResult SolverEngine::solve(const Formula& formula,
         try {
             internalValue = ExpressionEvaluator::evaluate(expr, internal);
         } catch (const std::exception& e) {
-            result.error = std::string("Calculation error · ") + e.what();
+            // Domain guards (sqrt of a negative, asin/acos outside [-1, 1], log of a
+            // non-positive, division by zero) mean the inputs describe something physics
+            // forbids; syntax/unknown-name errors are bad input instead.
+            const std::string what = e.what();
+            const auto mentions = [&what](const char* needle) { return what.find(needle) != std::string::npos; };
+            const bool domainError = mentions("requires") || mentions("Division by zero") ||
+                                     mentions("undefined (division by zero)");
+            if (domainError) {
+                result.error = "The result is undefined for these inputs "
+                               "(for example sin(angle) > 1 means total internal reflection).";
+                result.physical = true;
+                result.hint = formula.noSolutionHint;
+            } else {
+                result.error = std::string("Calculation error · ") + what;
+            }
             return false;
         }
         if (!std::isfinite(internalValue)) {

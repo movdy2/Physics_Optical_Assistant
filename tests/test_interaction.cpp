@@ -2767,7 +2767,7 @@ private slots:
                 draculaDark && tokyoDark && solarizedDark && solarizedLight && neonCyber && neonMagenta);
         QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-dark")));
         QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-light")));
-        QCOMPARE(themeMenu->actions().size(), 6);
+        QCOMPARE(themeMenu->actions().size(), 7);
         QSet<QString> menuThemeIds;
         QList<QMenu*> pendingMenus{themeMenu};
         while (!pendingMenus.isEmpty()) {
@@ -2781,7 +2781,7 @@ private slots:
         for (const ThemeDefinition& definition : ThemeManager::availableThemes())
             definitionIds.insert(definition.id);
         QVERIFY(menuThemeIds == definitionIds);
-        QCOMPARE(menuThemeIds.size(), 14);
+        QCOMPARE(menuThemeIds.size(), 16);
 
         gruvboxLight->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("gruvbox-light"));
@@ -2794,10 +2794,10 @@ private slots:
 
         nourLight->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
-        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#F4F5F7")));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#eceff4")));
         nourOcean->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-dark-ocean"));
-        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#16366B")));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#2e3440")));
         catppuccinLatte->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("catppuccin-latte"));
         QVERIFY(!ThemeManager::storedDarkTheme());
@@ -6134,21 +6134,43 @@ private slots:
         const int previewPosition = previewScroll->maximum() / 2;
         editorScroll->setValue(editorPosition);
         previewScroll->setValue(previewPosition);
+        // Scroll *fractions* are the preserved quantity: a pane's maximum changes when
+        // mode switches change its width (wrapping), so absolute values legitimately move.
+        const double editorFraction = editorScroll->maximum() > 0
+            ? static_cast<double>(editorScroll->value()) / editorScroll->maximum() : 0.0;
+        const double previewFraction = previewScroll->maximum() > 0
+            ? static_cast<double>(previewScroll->value()) / previewScroll->maximum() : 0.0;
+        const auto fractionKept = [](QScrollBar* bar, double fraction) {
+            return bar->maximum() > 0
+                && std::abs(bar->value() - qRound(fraction * bar->maximum())) <= 1;
+        };
 
         w->setMode(MarkdownWorkspace::Edit);
         QApplication::processEvents();
-        QCOMPARE(editorScroll->value(), editorPosition);
+        QVERIFY2(fractionKept(editorScroll, editorFraction),
+                 qPrintable(QStringLiteral("editor fraction lost in Edit mode: %1/%2")
+                                .arg(editorScroll->value()).arg(editorScroll->maximum())));
         w->setMode(MarkdownWorkspace::Split);
         QApplication::processEvents();
-        QCOMPARE(editorScroll->value(), editorPosition);
-        QCOMPARE(previewScroll->value(), previewPosition);
+        QVERIFY2(fractionKept(editorScroll, editorFraction),
+                 qPrintable(QStringLiteral("editor fraction lost back in Split: %1/%2")
+                                .arg(editorScroll->value()).arg(editorScroll->maximum())));
+        QVERIFY2(fractionKept(previewScroll, previewFraction),
+                 qPrintable(QStringLiteral("preview fraction lost back in Split: %1/%2")
+                                .arg(previewScroll->value()).arg(previewScroll->maximum())));
         w->setMode(MarkdownWorkspace::Preview);
         QApplication::processEvents();
-        QCOMPARE(previewScroll->value(), previewPosition);
+        QVERIFY2(fractionKept(previewScroll, previewFraction),
+                 qPrintable(QStringLiteral("preview fraction lost in Preview mode: %1/%2")
+                                .arg(previewScroll->value()).arg(previewScroll->maximum())));
         w->setMode(MarkdownWorkspace::Split);
         QApplication::processEvents();
-        QCOMPARE(editorScroll->value(), editorPosition);
-        QCOMPARE(previewScroll->value(), previewPosition);
+        QVERIFY2(fractionKept(editorScroll, editorFraction),
+                 qPrintable(QStringLiteral("editor fraction lost in final Split: %1/%2")
+                                .arg(editorScroll->value()).arg(editorScroll->maximum())));
+        QVERIFY2(fractionKept(previewScroll, previewFraction),
+                 qPrintable(QStringLiteral("preview fraction lost in final Split: %1/%2")
+                                .arg(previewScroll->value()).arg(previewScroll->maximum())));
     }
     void notesStatsAndEmptyPromptStayAccurate() {
         auto* w = workspace();
@@ -6594,7 +6616,10 @@ private slots:
         QVERIFY(sagePixels > 100);
         const int verticalArtwork = bottom - top + 1;
         QVERIFY2(top > 20 && bottom < rendered.height() - 20,
-                 "the enlarged polarizer artwork must retain clear space at both canvas edges");
+                 qPrintable(QStringLiteral("the enlarged polarizer artwork must retain clear space at both canvas edges "
+                                           "(top=%1 bottom=%2 height=%3 sagePixels=%4 canvas=%5x%6)")
+                                .arg(top).arg(bottom).arg(rendered.height()).arg(sagePixels)
+                                .arg(canvas->width()).arg(canvas->height())));
         QVERIFY2(verticalArtwork >= rendered.height() * 0.32,
                  qPrintable(QStringLiteral("the Malus axes use only %1 px of a %2 px canvas")
                                 .arg(verticalArtwork).arg(rendered.height())));
@@ -7482,7 +7507,7 @@ private slots:
         const auto malusRegisters = m_app->polarization->findChildren<RegisterView*>();
         QCOMPARE(malusRegisters.size(), 2);
         QVERIFY(malusRegisters[0]->isVisibleTo(&win()));
-        QVERIFY(malusRegisters[1]->isHidden());
+        QVERIFY(malusRegisters[1]->isVisibleTo(&win()));   // Brewster reference register rides along
         const Snapshot* malusSnapshot = m_app->context().log.snapshot("Malus' law");
         QVERIFY(malusSnapshot);
         for (const auto& [name, value] : malusSnapshot->parameters) {

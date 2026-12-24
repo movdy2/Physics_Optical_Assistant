@@ -785,6 +785,11 @@ QComboBox:focus {
 
 /* Solver unit selectors have one shared width; reclaim horizontal padding so compound SI units fit. */
 QComboBox#solverFieldUnitSelector, QComboBox#solverFieldUnitSelector:focus {
+    /* SolverPage fixes these at 112px in code, but the stylesheet polish rewrites the
+       minimum from this rule (content + padding 32 + border 2), so spell the content
+       width that lands on 112px in total: 78 + 32 + 2. */
+    min-width: 78px;
+    max-width: 78px;
     padding: 6px 24px 6px 8px;
 }
 QComboBox#solverFieldUnitSelector::drop-down {

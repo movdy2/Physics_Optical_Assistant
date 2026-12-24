@@ -2350,7 +2350,10 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.drawEllipse(glintCenter, glowRadius, glowRadius);
         p.restore();
     }
-    p.setPen(QPen(t.amber, 1.2)); p.setBrush(Qt::NoBrush);
+    // Tinted from the beam hue toward neutral text so the marker never invents a hue
+    // the selected wavelength does not have (an amber ring read red at 550 nm).
+    const QColor markerPen = m_whiteLight ? t.text : mix(spectralInk(lambdaNm), t.text, 0.45);
+    p.setPen(QPen(markerPen, 1.5, Qt::DashLine)); p.setBrush(Qt::NoBrush);
     if (selectedRingExists) p.drawEllipse(c, rs * std::sqrt(std::max(0.0, order - centerOrder)),
                                          rs * std::sqrt(std::max(0.0, order - centerOrder)));
     text(p, QPointF(14, a.top() + a.height() * 0.62), transmitted ? "TRANSMITTED FIELD" : "REFLECTED FIELD", t.amber, 10);

@@ -381,8 +381,6 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
         m_preview->verticalScrollBar()->setValue(qRound(m_scrollRatio * maxVal));
         m_syncingScroll = false;
     });
-    m_stats->setObjectName("caption");
-    m_saved->setObjectName("caption");
 
     // timers: autosave 0.7 s after the last keystroke; the preview and statistics refresh sooner
     m_saveTimer = new QTimer(this);
