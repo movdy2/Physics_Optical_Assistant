@@ -29,9 +29,10 @@ set(CPACK_DEBIAN_FILE_NAME "DEB-DEFAULT")
 # version - the `version` row of data/content.sqlite3, which CMakeLists.txt already checks against
 # the other packaging metadata - and the revision counts packaging-only changes. A build that is not
 # a release (CI passes -DPHY104_DEB_VERSION_STAMP="~dev.<sha7>") appends the stamp to the upstream
-# part: 5.0.0~dev.<sha7>-1. The ~ sorts before the release it precedes, so a test build never
-# outranks 5.0.0-1; the dev-<sha7> string the AppImage and Windows file names carry cannot be the
-# upstream part itself, because a Debian upstream version must start with a digit.
+# part, for example 6.0.0~dev.<sha7>-1. Debian's `~` sorts before the matching release (for
+# example, 6.0.0~dev.<sha7>-1 before 6.0.0-1); the dev-<sha7> string the AppImage and Windows file
+# names carry cannot be the upstream part itself, because a Debian upstream version must start
+# with a digit.
 set(PHY104_DEB_VERSION_STAMP "" CACHE STRING
     "Prerelease stamp appended to the Debian upstream version, e.g. ~dev.abc1234 (empty for a release)")
 string(REGEX REPLACE "[^A-Za-z0-9.+~-]" "" PHY104_DEB_VERSION_STAMP "${PHY104_DEB_VERSION_STAMP}")
