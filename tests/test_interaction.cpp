@@ -999,7 +999,7 @@ private slots:
     void sidebarButtonsOpenTheirPages() {
         const auto buttons = win().navButtons();
         QVERIFY(buttons.size() >= 10);
-        auto* navigation = win().findChild<QScrollArea*>("navigationScroll");
+        auto* navigation = win().findChild<QScrollArea*>("appNavScroll");
         QVERIFY(navigation);
         for (QPushButton* b : buttons) {
             if (b->isHidden()) continue; // Export is intentionally not a sidebar shortcut.
@@ -1020,9 +1020,9 @@ private slots:
     }
 
     void sidebarCollapsesIntoAnAccessiblePersistentIconRail() {
-        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("sidebar"));
+        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("appSidebar"));
         auto* toggle = win().findChild<QToolButton*>(QStringLiteral("sidebarToggle"));
-        auto* brandName = win().findChild<QLabel*>(QStringLiteral("brandName"));
+        auto* brandName = win().findChild<QLabel*>(QStringLiteral("appWordmark"));
         QVERIFY(sidebar && toggle && brandName);
         QVERIFY(!win().sidebarCollapsed());
         const int expandedMinimumWidth = win().minimumWidth();
@@ -1075,12 +1075,12 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
         QVERIFY(win().sidebarCollapsed());
         QCOMPARE(win().minimumWidth(), collapsedMinimumWidth);
-        QCOMPARE(win().findChild<QFrame*>(QStringLiteral("sidebar"))->width(), ThemeManager::scaled(72));
+        QCOMPARE(win().findChild<QFrame*>(QStringLiteral("appSidebar"))->width(), ThemeManager::scaled(72));
     }
 
     void shellUsesSingleV23SidebarAndKeepsActivityData() {
         QVERIFY(win().windowTitle().isEmpty());
-        auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("brandIconLabel"));
+        auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("appBrandMark"));
         QVERIFY(brandIcon);
         QCOMPARE(brandIcon->accessibleName(), QStringLiteral("PHY104 Optical Assistant"));
         QVERIFY(!win().windowIcon().isNull());
@@ -1105,7 +1105,7 @@ private slots:
         QVERIFY(!nav.isEmpty());
         QCOMPARE(nav.size(), win().pageCount());
         for (QPushButton* button : nav) QCOMPARE(button->objectName(), QString("navItem"));
-        auto* savedRunCount = win().findChild<QLabel*>("sidebarCount");
+        auto* savedRunCount = win().findChild<QLabel*>("appSessionCount");
         QVERIFY(savedRunCount);
         const int countBefore = savedRunCount->text().toInt();
         auto* activity = win().activityLog();
@@ -2010,7 +2010,7 @@ private slots:
         auto* settings = win().settingsButton();
         QVERIFY(settings && settings->isVisibleTo(&win()));
         QVERIFY(settings->accessibleName().contains(QStringLiteral("Settings")));
-        auto* footer = win().findChild<QWidget*>(QStringLiteral("sidebarFooter"));
+        auto* footer = win().findChild<QWidget*>(QStringLiteral("appSidebarFooter"));
         QVERIFY(footer && footer->isAncestorOf(settings));
         auto* menu = settings->menu();
         QVERIFY(menu);
@@ -4296,8 +4296,8 @@ private slots:
         QVERIFY(arabicFont.supportsCharacter(0x0627)); // alef
         QVERIFY(arabicFont.supportsCharacter(0x064A)); // yeh
 
-        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("sidebar"));
-        auto* content = win().findChild<QStackedWidget*>(QStringLiteral("pageStack"));
+        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("appSidebar"));
+        auto* content = win().findChild<QStackedWidget*>(QStringLiteral("appPageStack"));
         QVERIFY(sidebar && content);
         auto boundsInWindow = [this](QWidget* widget) {
             return QRect(widget->mapTo(&win(), QPoint(0, 0)), widget->size());
@@ -4359,8 +4359,8 @@ private slots:
     /// The mirror is a property of the layout rather than of one size, so it is checked at every
     /// size the application is expected to be usable at, in each language.
     void layoutMirrorsAtEveryCommonWindowSize() {
-        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("sidebar"));
-        auto* content = win().findChild<QStackedWidget*>(QStringLiteral("pageStack"));
+        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("appSidebar"));
+        auto* content = win().findChild<QStackedWidget*>(QStringLiteral("appPageStack"));
         QVERIFY(sidebar && content);
         const auto boundsInWindow = [this](QWidget* widget) {
             return QRect(widget->mapTo(&win(), QPoint(0, 0)), widget->size());
