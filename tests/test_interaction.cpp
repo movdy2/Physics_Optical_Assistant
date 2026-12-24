@@ -4656,9 +4656,9 @@ private slots:
     void equationLabEmptyStateAndDiagnosticsAreReadable() {
         goTo(m_app->equationLab);
         auto* source = m_app->equationLab->source();
-        auto* position = m_app->equationLab->findChild<QLabel*>(QStringLiteral("equationSourcePosition"));
+        auto* position = m_app->equationLab->findChild<QLabel*>(QStringLiteral("eqSourcePosition"));
         QLabel* diagnostic = nullptr;
-        for (QLabel* label : m_app->equationLab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
+        for (QLabel* label : m_app->equationLab->findChildren<QLabel*>(QStringLiteral("eqParseDiagnostic")))
             if (label->property("hasDiagnosticError").isValid()) diagnostic = label;
         QVERIFY(source && position && diagnostic);
         QVERIFY(source->isVisibleTo(m_app->equationLab));
@@ -4758,7 +4758,7 @@ private slots:
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
         auto* source = lab->source();
-        auto* formulas = lab->findChild<QToolButton*>(QStringLiteral("equationFormulasButton"));
+        auto* formulas = lab->findChild<QToolButton*>(QStringLiteral("eqFormulasButton"));
         QVERIFY(source && formulas && formulas->menu());
         QCOMPARE(formulas->text(), QStringLiteral("Formulas"));
         source->setPlainText(QStringLiteral("existing = 1"));
@@ -4803,16 +4803,16 @@ private slots:
         QVERIFY(variables->item(0, 2)->flags() & Qt::ItemIsEditable); // even outputs accept a display unit
         QVERIFY(knownValue->flags() & Qt::ItemIsEditable);
         QVERIFY(variables->item(1, 2)->flags() & Qt::ItemIsEditable);
-        auto* resultUnits = lab->findChild<QLabel*>(QStringLiteral("equationResultUnits"));
+        auto* resultUnits = lab->findChild<QLabel*>(QStringLiteral("eqResultUnits"));
         QVERIFY(resultUnits);
         QCOMPARE(resultUnits->text(), QStringLiteral("Result unit: mm"));
         QStringList equationSections;
         for (QLabel* label : lab->findChildren<QLabel*>())
-            if (label->property("equationSectionLabel").toBool()) equationSections << label->text();
+            if (label->property("eqSectionLabel").toBool()) equationSections << label->text();
         QVERIFY(equationSections.contains(QStringLiteral("Rendered equation")));
         QVERIFY(equationSections.contains(QStringLiteral("Substituted values")));
         QVERIFY(equationSections.contains(QStringLiteral("Computed result")));
-        auto* substitutionLabel = lab->findChild<QLabel*>(QStringLiteral("equationSubstitutionLabel"));
+        auto* substitutionLabel = lab->findChild<QLabel*>(QStringLiteral("eqSubstitutionCaptionLabel"));
         QVERIFY(substitutionLabel && substitutionLabel->isVisibleTo(lab));
         QCOMPARE(lab->variablesTable()->item(1, 0)->text(), QString("m"));
         knownValue->setText(QStringLiteral("not-a-number"));
@@ -5329,7 +5329,7 @@ private slots:
         auto* table = lab->variablesTable();
         auto* kb = lab->keyboard();
         auto* toggle = lab->findChild<QToolButton*>(QStringLiteral("fmtAccent"));
-        auto* formulasBtn = lab->findChild<QToolButton*>(QStringLiteral("equationFormulasButton"));
+        auto* formulasBtn = lab->findChild<QToolButton*>(QStringLiteral("eqFormulasButton"));
         QVERIFY(source && table && kb && toggle && formulasBtn && formulasBtn->menu());
         QCOMPARE(formulasBtn->text(), QStringLiteral("Formulas"));
 
@@ -5363,7 +5363,7 @@ private slots:
 
         source->clear();
         QLabel* templateDiag = nullptr;
-        for (QLabel* label : lab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
+        for (QLabel* label : lab->findChildren<QLabel*>(QStringLiteral("eqParseDiagnostic")))
             if (label->property("hasDiagnosticError").isValid()) templateDiag = label;
         QVERIFY(templateDiag);
         for (QAction* action : quickActions) {
@@ -5504,9 +5504,9 @@ private slots:
         auto* lab = m_app->equationLab;
         auto* source = lab->source();
         auto* table = lab->variablesTable();
-        auto* position = lab->findChild<QLabel*>(QStringLiteral("equationSourcePosition"));
+        auto* position = lab->findChild<QLabel*>(QStringLiteral("eqSourcePosition"));
         QLabel* diagnostic = nullptr;
-        for (QLabel* label : lab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
+        for (QLabel* label : lab->findChildren<QLabel*>(QStringLiteral("eqParseDiagnostic")))
             if (label->property("hasDiagnosticError").isValid()) diagnostic = label;
         QVERIFY(source && table && position && diagnostic);
 
@@ -5645,7 +5645,7 @@ private slots:
         auto* table = lab->variablesTable();
         auto* chart = lab->findChild<LineChart*>();
         auto* renderPane = lab->findChild<QWidget*>(QStringLiteral("EquationRenderPanel"));
-        auto* subHost = lab->findChild<QWidget*>(QStringLiteral("substitutionHost"));
+        auto* subHost = lab->findChild<QWidget*>(QStringLiteral("eqSubstitutionHost"));
         QVERIFY(source && table && chart && renderPane && subHost);
 
         const QString savedThemeId = ThemeManager::themeId();
@@ -7396,7 +7396,7 @@ private slots:
         QTest::qWait(400);
         QApplication::processEvents();
         QString parseError;
-        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
+        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("eqParseDiagnostic")))
             if (label->text().contains("Notes")) parseError = label->text();
         QVERIFY2(parseError.contains("\\Notes"), qPrintable("the error lost the typed command: " + parseError));
         QVERIFY2(parseError != QStringLiteral(" Unsupported LaTeX command \\Notes"),
