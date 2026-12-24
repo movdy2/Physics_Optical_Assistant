@@ -460,8 +460,9 @@ class GratingCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit GratingCanvas(QWidget* p = nullptr);
-    void setInput(const GratingInput& in) { m_in = in; update(); }
+    void setInput(const GratingInput& in, bool whiteLight = false) { m_in = in; m_whiteLight = whiteLight; update(); }
     const GratingInput& input() const { return m_in; }
+    bool isWhiteLight() const { return m_whiteLight; }
     /// Start/stop the visual light pulse; calculation and report values remain instantaneous.
     void startSimulation();
     void stopSimulation();
@@ -489,6 +490,7 @@ private:
     bool m_simulationRunning = false;
     bool m_hasStarted = false;
     bool m_draggingDensity = false;
+    bool m_whiteLight = false;
 };
 class SingleSlitCanvas : public GridCanvas {
     Q_OBJECT
