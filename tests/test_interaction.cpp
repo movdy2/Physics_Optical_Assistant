@@ -642,7 +642,10 @@ private slots:
         goTo(m_app->wave);
         auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        auto* source = m_app->wave->findChild<QComboBox*>();
+        QComboBox* source = nullptr;
+        for (QComboBox* combo : m_app->wave->findChildren<QComboBox*>())
+            if (combo->property("persistentStateKey").toString() == QStringLiteral("Light source · λ preset"))
+                source = combo;
         QVERIFY(tabs && envelope && source);
         QCOMPARE(tabs->current(), 0);                  // defaults: the positional keys are not read back
         QVERIFY(!envelope->isChecked());
@@ -1312,8 +1315,10 @@ private slots:
         };
         goTo(m_app->refraction);
         QTRY_VERIFY_WITH_TIMEOUT(overlay() == nullptr, 2000);
-        win().setCurrentPage(idx(m_app->lenses));
-        QVERIFY(overlay() != nullptr);
+        const int lensIndex = idx(m_app->lenses);
+        QVERIFY(lensIndex >= 0 && lensIndex != win().currentPage());
+        win().setCurrentPage(lensIndex);
+        QTRY_VERIFY_WITH_TIMEOUT(overlay() != nullptr, 500);
         QCOMPARE(overlay()->geometry(), QRect(QPoint(0, 0), win().size()));
         QVERIFY(overlay()->testAttribute(Qt::WA_TransparentForMouseEvents));
         QTRY_VERIFY_WITH_TIMEOUT(overlay() == nullptr, 2000);
@@ -1401,10 +1406,11 @@ private slots:
     }
 
     void sidebarCollapsesIntoAnAccessiblePersistentIconRail() {
-        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("sidebar"));
+        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("appSidebar"));
         auto* toggle = win().findChild<QToolButton*>(QStringLiteral("sidebarToggle"));
-        auto* brandName = win().findChild<QLabel*>(QStringLiteral("brandName"));
-        QVERIFY(sidebar && toggle && brandName);
+        auto* brandWordmark = win().findChild<QLabel*>(QStringLiteral("appWordmark"));
+        auto* brandProduct = win().findChild<QLabel*>(QStringLiteral("appProduct"));
+        QVERIFY(sidebar && toggle && brandWordmark && brandProduct);
         QVERIFY(!win().sidebarCollapsed());
         const int expandedMinimumWidth = win().minimumWidth();
         const int collapsedMinimumWidth = expandedMinimumWidth - ThemeManager::scaled(224) + ThemeManager::scaled(72);
@@ -1428,7 +1434,8 @@ private slots:
         QCOMPARE(preferences().value(QStringLiteral("ui/sidebarCollapsed")).toBool(), true);
         QCOMPARE(toggle->text(), QStringLiteral("›"));
         QCOMPARE(toggle->accessibleName(), QStringLiteral("Expand navigation"));
-        QVERIFY(brandName->isHidden());
+        QVERIFY(brandWordmark->isHidden());
+        QVERIFY(brandProduct->isHidden());
         QVERIFY(navigation.front()->property("collapsed").toBool());
         QVERIFY(navigation.front()->height() >= ThemeManager::scaled(44));
         QCOMPARE(navigation.front()->accessibleName(), firstName);
@@ -1456,12 +1463,12 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
         QVERIFY(win().sidebarCollapsed());
         QCOMPARE(win().minimumWidth(), collapsedMinimumWidth);
-        QCOMPARE(win().findChild<QFrame*>(QStringLiteral("sidebar"))->width(), ThemeManager::scaled(72));
+        QCOMPARE(win().findChild<QFrame*>(QStringLiteral("appSidebar"))->width(), ThemeManager::scaled(72));
     }
 
     void shellUsesSingleV23SidebarAndKeepsActivityData() {
         QVERIFY(win().windowTitle().isEmpty());
-        auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("brandIconLabel"));
+        auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("appBrandMark"));
         QVERIFY(brandIcon);
         QCOMPARE(brandIcon->accessibleName(), QStringLiteral("PHY104 Optical Assistant"));
         QVERIFY(!win().windowIcon().isNull());
@@ -2767,7 +2774,7 @@ private slots:
                 draculaDark && tokyoDark && solarizedDark && solarizedLight && neonCyber && neonMagenta);
         QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-dark")));
         QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-light")));
-        QCOMPARE(themeMenu->actions().size(), 6);
+        QCOMPARE(themeMenu->actions().size(), 7);
         QSet<QString> menuThemeIds;
         QList<QMenu*> pendingMenus{themeMenu};
         while (!pendingMenus.isEmpty()) {
@@ -2781,7 +2788,7 @@ private slots:
         for (const ThemeDefinition& definition : ThemeManager::availableThemes())
             definitionIds.insert(definition.id);
         QVERIFY(menuThemeIds == definitionIds);
-        QCOMPARE(menuThemeIds.size(), 14);
+        QCOMPARE(menuThemeIds.size(), 16);
 
         gruvboxLight->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("gruvbox-light"));

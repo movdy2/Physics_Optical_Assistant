@@ -262,7 +262,6 @@ bool ThemeManager::revealNourElAin() {
 
 QList<ThemeDefinition> ThemeManager::availableThemes() {
     QList<ThemeDefinition> definitions;
-    const bool nourUnlocked = isNourElAinUnlocked();
     for (const BundledTheme& theme : themeCatalog().themes()) {
         // Keep the Nord rows available to load old saved selections, but remove their regular
         // Appearance choices; those colors are now represented by the hidden Nou Elan variants.
