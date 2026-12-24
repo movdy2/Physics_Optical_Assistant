@@ -30,6 +30,10 @@ public:
     /// Enable/disable high-quality vector line and text rendering.
     void setAntialiased(bool on) { m_antialiased = on; update(); }
     bool antialiased() const { return m_antialiased; }
+    /// Animation phase in cycles (0 = static). Canvas animations advance this while a
+    /// simulation is running; paint helpers read canvasAnimationPhase() during paint.
+    void setAnimationPhase(double phase) { m_animationPhase = phase; update(); }
+    double animationPhase() const { return m_animationPhase; }
     /// Emit one UI feedback event after a real drag on a diagram's movable optical item/marker.
     void setInteractiveItemMoveFeedbackEnabled(bool enabled) {
         m_itemMoveFeedbackEnabled = enabled;
@@ -44,6 +48,9 @@ protected:
     bool event(QEvent* event) override;
     void paintEvent(QPaintEvent*) override;
     virtual void paintDiagram(class QPainter& painter, const QRectF& area) = 0;
+    /// Driven directly by each canvas's QVariantAnimation; published to
+    /// canvasAnimationPhase() by paintEvent for the shared paint helpers.
+    double m_animationPhase = 0.0;
 private:
     bool m_backgroundGrid = true;
     bool m_antialiased = true;
