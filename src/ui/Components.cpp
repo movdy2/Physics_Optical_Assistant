@@ -1199,12 +1199,15 @@ void showHelpDialog(QWidget* parent, const QString& title, const QString& html) 
     Ui::HelpDialog form;
     form.setupUi(dlg);
     dlg->setWindowTitle(language.text(title));
-    form.helpContent->setOpenExternalLinks(false);
-    form.helpContent->setHtml(translatedHtml(html));
-    form.helpAcceptButton->setObjectName("primary");
-    form.helpAcceptButton->setText(language.text("Got it"));
-    form.helpAcceptButton->setDefault(true);
-    QObject::connect(form.helpAcceptButton, &QPushButton::clicked, dlg, &QDialog::accept);
+    form.helpBody->setOpenExternalLinks(false);
+    QTextOption textOpt = form.helpBody->document()->defaultTextOption();
+    textOpt.setTextDirection(Qt::LayoutDirectionAuto);
+    form.helpBody->document()->setDefaultTextOption(textOpt);
+    form.helpBody->setHtml(translatedHtml(html));
+    form.helpCloseButton->setObjectName("primary");
+    form.helpCloseButton->setText(language.text("Got it"));
+    form.helpCloseButton->setDefault(true);
+    QObject::connect(form.helpCloseButton, &QPushButton::clicked, dlg, &QDialog::accept);
     dlg->exec();
     dlg->deleteLater();
 }
