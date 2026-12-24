@@ -1,57 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
  <class>HelpDialog</class>
- <widget class="QDialog" name="HelpDialog">
-  <property name="windowTitle">
-   <string>Help</string>
-  </property>
-  <property name="minimumSize">
-   <size>
-    <width>520</width>
-    <height>400</height>
-   </size>
-  </property>
-  <property name="sizePolicy">
-   <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
-    <horstretch>0</horstretch>
-    <verstretch>0</verstretch>
-   </sizepolicy>
-  </property>
-  <layout class="QVBoxLayout" name="helpDialogLayout" stretch="1,0">
-   <property name="spacing">
-    <number>12</number>
-   </property>
-   <property name="leftMargin">
-    <number>16</number>
-   </property>
-   <property name="topMargin">
-    <number>16</number>
-   </property>
-   <property name="rightMargin">
-    <number>16</number>
-   </property>
-   <property name="bottomMargin">
-    <number>16</number>
-   </property>
+ <widget class="QDialog" name="helpDialog">
+  <property name="windowTitle"><string>Help</string></property>
+  <property name="minimumSize"><size><width>520</width><height>400</height></size></property>
+  <layout class="QVBoxLayout" name="helpLayout" stretch="0,1,0">
+   <property name="spacing"><number>12</number></property>
+   <property name="leftMargin"><number>16</number></property>
+   <property name="topMargin"><number>16</number></property>
+   <property name="rightMargin"><number>16</number></property>
+   <property name="bottomMargin"><number>16</number></property>
    <item>
-    <widget class="QTextBrowser" name="helpContent">
-     <property name="openExternalLinks">
-      <bool>false</bool>
-     </property>
+    <widget class="QLabel" name="helpTitle">
+     <property name="text"><string>Help</string></property>
     </widget>
    </item>
-   <item alignment="Qt::AlignRight">
-    <widget class="QPushButton" name="helpAcceptButton">
-     <property name="text">
-      <string>Got it</string>
-     </property>
-     <property name="default">
-      <bool>true</bool>
-     </property>
+   <item>
+    <widget class="QTextBrowser" name="helpBody">
+     <property name="openExternalLinks"><bool>false</bool></property>
     </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="helpFooterLayout">
+     <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+     <item><spacer name="helpFooterSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
+     <item>
+      <widget class="QPushButton" name="helpCloseButton">
+       <property name="text"><string>Got it</string></property>
+       <property name="default"><bool>true</bool></property>
+      </widget>
+     </item>
+    </layout>
    </item>
   </layout>
  </widget>
- <resources />
- <connections />
+ <resources/>
+ <connections/>
 </ui>
