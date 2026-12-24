@@ -1569,7 +1569,7 @@ void WaveCanvas::stopSimulation() {
 }
 
 void WaveCanvas::setInput(const SlitInput& in, bool wavefronts, bool showMeasuredPosition,
-                          double measuredPositionMm, double sigmaMeasuredPositionMm) {
+                          double measuredPositionMm, double sigmaMeasuredPositionMm, bool whiteLight) {
     const bool experimentChanged = !m_hasInput ||
         std::fabs(m_in.wavelengthNm - in.wavelengthNm) > 1e-12 ||
         std::fabs(m_in.separationMm - in.separationMm) > 1e-12 ||
@@ -1581,6 +1581,7 @@ void WaveCanvas::setInput(const SlitInput& in, bool wavefronts, bool showMeasure
     m_in = in;
     m_hasInput = true;
     m_wavefronts = wavefronts;
+    m_whiteLight = whiteLight;
     m_showMeasuredPosition = showMeasuredPosition;
     if (!m_showMeasuredPosition && m_draggingProbe) {
         m_draggingProbe = false;
