@@ -561,7 +561,7 @@ void LineChart::paintEvent(QPaintEvent*) {
                 if (item.lineSwatch) {
                     const QColor color = item.color.isValid() ? item.color : t.sage;
                     p.setBrush(Qt::NoBrush);
-                    p.setPen(QPen(color, 1.8, Qt::SolidLine, Qt::RoundCap));
+                    p.setPen(QPen(color, 3.0, Qt::SolidLine, Qt::RoundCap));
                     p.drawLine(QPointF(legendLeft + 1.0, legendY - 3.0),
                                QPointF(legendLeft + 13.0, legendY - 3.0));
                 } else {
