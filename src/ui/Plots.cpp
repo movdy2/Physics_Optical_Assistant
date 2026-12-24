@@ -214,11 +214,16 @@ QRectF LineChart::plotRect() const {
     int legendLineCount = 0;
     auto countLines = [&](const QString& source) {
         if (source.isEmpty()) return;
-        legendLineCount += wrapText(fm, displayText(source), std::max(1, static_cast<int>(std::floor(legendWidth - 24.0)))).size();
+        const QStringList wrappedLines = wrapText(
+            fm, displayText(source), std::max(1, static_cast<int>(std::floor(legendWidth - 24.0))));
+        legendLineCount += static_cast<int>(wrappedLines.size());
     };
     for (const QString& item : m_legend) countLines(item);
-    if (!m_caption.isEmpty())
-        legendLineCount += wrapText(fm, displayText(m_caption), std::max(1, static_cast<int>(std::floor(legendWidth)))).size();
+    if (!m_caption.isEmpty()) {
+        const QStringList wrappedLines = wrapText(
+            fm, displayText(m_caption), std::max(1, static_cast<int>(std::floor(legendWidth))));
+        legendLineCount += static_cast<int>(wrappedLines.size());
+    }
     const QStringList yLabelLines = wrapText(fm, displayText(m_yLabel), std::max(1, width() - 16));
     const QStringList xLabelLines = wrapText(fm, displayText(m_xLabel), static_cast<int>(std::floor(plotWidth)));
     const int lineHeight = std::max(12, static_cast<int>(std::ceil(fm.height())) + 2);
@@ -534,7 +539,7 @@ void LineChart::paintEvent(QPaintEvent*) {
             QString label = displayText(pt.label);
             const double availableWidth = std::max(0.0, plot.width() - 12.0);
             if (fm.horizontalAdvance(label) > availableWidth && availableWidth > 0.0) {
-                int characters = label.size();
+                qsizetype characters = label.size();
                 while (characters > 0 &&
                        fm.horizontalAdvance(label.left(characters) + QStringLiteral("…")) > availableWidth)
                     --characters;

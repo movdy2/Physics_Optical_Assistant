@@ -1382,11 +1382,11 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     connect(m_chkEnvelope, &QCheckBox::toggled, this, [this] { apply(false); });
     if (const Snapshot* saved = ctx->log.snapshot("Wave Interference");
         saved && saved->series.id == "double_slit_microscope") {
-        for (const auto& row : saved->series.rows) {
-            if (row.size() < 5 || !std::isfinite(row[1]) || !std::isfinite(row[3]) || !std::isfinite(row[4])) continue;
-            const int order = static_cast<int>(std::lround(row[1]));
-            if (order <= 0 || std::fabs(row[1] - order) > 1e-9 || row[3] <= 0.0 || row[4] < 0.0) continue;
-            m_microscopeReadings.push_back({order, row[3], row[4]});
+        for (const auto& savedRow : saved->series.rows) {
+            if (savedRow.size() < 5 || !std::isfinite(savedRow[1]) || !std::isfinite(savedRow[3]) || !std::isfinite(savedRow[4])) continue;
+            const int order = static_cast<int>(std::lround(savedRow[1]));
+            if (order <= 0 || std::fabs(savedRow[1] - order) > 1e-9 || savedRow[3] <= 0.0 || savedRow[4] < 0.0) continue;
+            m_microscopeReadings.push_back({order, savedRow[3], savedRow[4]});
         }
     }
     m_preservingSavedMicroscopeReadings = true;

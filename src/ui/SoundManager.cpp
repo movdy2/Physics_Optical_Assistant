@@ -62,7 +62,7 @@ void SoundManager::loadAll() {
 
         auto* effect = new QSoundEffect(this);
         effect->setLoopCount(1);
-        effect->setVolume(static_cast<qreal>(m_volume));
+        effect->setVolume(m_volume);
         effect->setMuted(m_muted);
         m_sounds[indexOf(spec.id)].effect = effect;
 
@@ -112,7 +112,7 @@ void SoundManager::setVolume(float volume) {
     if (m_volume == safeVolume) return;
     m_volume = safeVolume;
     for (const SoundEntry& entry : m_sounds)
-        if (entry.effect) entry.effect->setVolume(static_cast<qreal>(m_volume));
+        if (entry.effect) entry.effect->setVolume(m_volume);
     emit volumeChanged(m_volume);
 }
 
