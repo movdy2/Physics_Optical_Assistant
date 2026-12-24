@@ -166,10 +166,9 @@ QWidget* foldout(QVBoxLayout* parent, const QString& title, QLayout* contents, c
 QToolButton* helpButton(QWidget* owner, const QString& title, const QString& html) {
     auto* button = new QToolButton;
     button->setText("?");
-    // Literal 24, matching the twelve call sites this replaced. Sizing it with
-    // ThemeManager::scaled(24) would be the modern convention (44 other uses), but that is a
-    // visible change at 125 %/150 % and belongs in its own commit, not inside a de-duplication
-    // that is meant to be provably behaviour-preserving.
+    // Keep the literal 24 from the original call sites so this extraction preserves their size.
+    // Switching to ThemeManager::scaled(24) changes the button at 125%/150%; review that visual
+    // adjustment separately rather than hiding it inside a behavior-preserving helper.
     button->setMinimumSize(24, 24);
     button->setToolTip(title);
     button->setCursor(Qt::PointingHandCursor);

@@ -16,7 +16,7 @@ Contrast ratios were verified against **WCAG 2.1 AA** (`≥ 4.5:1` for normal te
 | Long writes | every path that blocks the GUI thread: export, diagram render, diagnostic report, user-data backup | `tests/test_interaction.cpp` |
 | Result reading, notes, export preview | read end to end at 1280×720 in both directions, with and without a mouse | `tests/test_interaction.cpp` |
 
-On base commit `824654b`, build run [50495048210](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50495048210) passed the Linux Qt 6 tests, Linux ASan + UBSan, Windows MSVC + CTest, and core g++ tests. Its Linux screenshot comparison failed: 41 of 59 captures differ from the tracked baseline. For this working tree, the Qt-enabled build succeeds and the full CTest suite passes **23/23**; the Arabic catalog walk, targeted tooltip/accessibility tests, SQLite `quick_check`, UI XML audit, and `git diff --check` also pass. A fresh local offscreen capture produced 60 images, while the tracked baseline contains 57; the comparator reports differences on every tracked image and identifies `18_dark`, `18_light`, and `new_brewster` as missing baselines. Local capture pixels are not suitable for refreshing these runner-specific baselines. Regenerate and visually review them on the Ubuntu 24.04 screenshot runner before sign-off; screen-reader review also remains open.
+**Verification is revision-specific.** On base commit `824654b`, build run [50495048210](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50495048210) passed the Linux Qt 6 tests, Linux ASan + UBSan, Windows MSVC + CTest, and core g++ tests; its Linux screenshot comparison failed because 41 of 59 captures differed from the tracked baseline. A separate Qt-enabled worktree used for this audit recorded a successful full CTest run (**23/23**) plus the Arabic catalog walk, targeted tooltip/accessibility tests, SQLite `quick_check`, and UI XML audit, but the exact source SHA for that worktree was not recorded. Treat those results as historical, not verification of the current merge revision `792edba`. In the current audit environment, CMake and Qt are unavailable; standalone `g++` core/physics tests, the layering test, the site contract, and `git diff --check` pass, while the known GitHub Actions run [51636155134](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/51636155134) failed during configuration. The earlier local offscreen comparison produced 60 images against a 57-image tracked baseline, differing on every tracked image and missing `18_dark`, `18_light`, and `new_brewster`. Local pixels are not suitable for refreshing these runner-specific baselines. Regenerate and visually review them on the Ubuntu 24.04 screenshot runner before sign-off; screen-reader review also remains open.
 
 ### 1. Bars, Buttons, FocusSelectors & Border Radii
 
@@ -37,11 +37,11 @@ button reached it as "button".
 
 | ID | Severity | Screen / File | Issue | Concrete Fix |
 |---|---|---|---|---|
-| **B-01** | **High** | Polarization (`05_dark.png`), Export (`17_dark.png`), `src/ui/Components.cpp:645` | `ModeTabs` lacks `Qt::WA_StyledBackground` and has no fixed height, allowing 2-tab controls (`Malus's law` / `Brewster's angle`) to stretch vertically into tall blocks and `ModeTabs` buttons to vary in height from page to page. | Set `Qt::WA_StyledBackground` and lock `ModeTabs` container height to **`40px`** (`ThemeManager::scaled(40)`) across every page. |
+| **B-01** | **High** | Polarization (`05_dark.png`), Export (`17_dark.png`), `src/ui/Components.cpp:699` | `ModeTabs` lacks `Qt::WA_StyledBackground` and has no fixed height, allowing 2-tab controls (`Malus's law` / `Brewster's angle`) to stretch vertically into tall blocks and `ModeTabs` buttons to vary in height from page to page. | Set `Qt::WA_StyledBackground` and lock `ModeTabs` container height to **`40px`** (`ThemeManager::scaled(40)`) across every page. |
 | **B-02** | **High** | All 11 experiment pages (`ExperimentPages.cpp`, `ModelExperimentPages.cpp`, `ThickLensPage.cpp`) | Diagram and chart panels stretch to arbitrary aspect ratios (`stretch 3` vs `stretch 2`) as window dimensions change, distorting circular rings, rays, and angular plots. Input shells and label gaps also drift slightly. | Lock every experiment diagram canvas to **`16:9`** and every experiment chart to **`3:1`** via a letterboxing `AspectRatioBox` centered on `@canvas@`. Standardize `UnitField` height to **`40px`**, label-to-field gap to **`8px`**, and 3-column widths (`330px` controls, `290px` results) with aligned panel tops and baselines. |
 | **B-03** | **High** | Export (`17_dark.png`, `src/ui/ExportPage.{ui,cpp}`) | Right-hand `Export settings` column (`268px`, non-scrollable) crushes `File name`, `Destination folder`, checkboxes, and action buttons vertically at `1080p`. | Widen `settingsColumn` to `300px` and host `settingsBody` inside a frameless vertical `QScrollArea` so controls keep full `40px`/`36px` heights without clipping. |
 | **B-04** | **High** | Single-Slit (`06_dark.png`, `src/ui/OpticsCanvases.cpp:1806`) | `SingleSlitCanvas` clamps angular display span with `std::max(0.2, 4.2 * theta)` (`0.2 rad ≈ 11.5°`), squashing a `0.29°` diffraction pattern 40× into a 2-pixel vertical spike and colliding `−1st min` / `+1st min` labels. | Change floor to `std::max(0.004, 3.2 * theta)` so the central maximum and secondary `sinc²` lobes fill the observation plane cleanly. |
-| **B-05** | **Medium** | Refraction (`01`), Lenses (`02`), Double-Slit (`04`) (`src/ui/Components.cpp:951`) | Secondary `RegisterView` cards (`TIR COMPARISON`, `IMAGE PROPERTIES`, `SECOND BRIGHT FRINGE`) have empty `resultValue` and keep `m_details` collapsed behind `Details`, leaving blank card gaps. | Auto-expand `m_details` and hide `m_detailsToggle` whenever `resultValue` is empty so comparison lines are immediately readable. |
+| **B-05** | **Medium** | Refraction (`01`), Lenses (`02`), Double-Slit (`04`) (`src/ui/Components.cpp:977`) | Secondary `RegisterView` cards (`TIR COMPARISON`, `IMAGE PROPERTIES`, `SECOND BRIGHT FRINGE`) have empty `resultValue` and keep `m_details` collapsed behind `Details`, leaving blank card gaps. | Auto-expand `m_details` and hide `m_detailsToggle` whenever `resultValue` is empty so comparison lines are immediately readable. |
 | **B-06** | **Medium** | Polarization (`05_dark.png`), Thin-Film, Michelson, Grating, Thick Lens (`ModelExperimentPages.cpp:153`, `Plots.cpp:200`, `OpticsCanvases.cpp`) | Brewster chart draws both `Rₚ` and `Rₛ` in amber (`curve2.color` unset); `LineChart` `yLabel` collides with top `ChartVLine` callout; `PolarizationCanvas` overlaps `I₁` and `I₂`; `GratingCanvas` rays cross into the screen strip; `ThinFilmCanvas` detaches `R₁`/`R₂` labels from rays; `Prisms` footnote displays garbled `n = sin[(A) = 1.5000°)`. | Assign `t.diagramAqua` to `curve2` and draw per-series legend swatches; add `lineHeight` headroom above `LineChart` when `m_vlines` carries top labels; separate `PolarizationCanvas`, `GratingCanvas`, `ThinFilmCanvas`, `MichelsonCanvas`, and `ThickLensCanvas` callouts; restore `n = sin[(A + δm)/2] / sin(A/2) = …` in `ExperimentReports.cpp:715`. |
 
 ---
@@ -161,9 +161,10 @@ same title, `RegisterView` answer hierarchy, body spacing and full-height surfac
 captions stay inside. Calculations and register contents are unchanged.
 **Pinned by** `experimentPagesShareTheSameControlComponents`,
 `experimentResultsPanelsUseTheFullHeightSharedTemplate`, and the common action-row checks in
-`allTwelveExperimentsShareLayoutAndSendToNotes`. The Qt interaction tests run locally and the full
-suite passes 23/23. The fresh screenshot comparison still fails against the tracked set; regenerate
-and review the missing/changed baselines on the Ubuntu 24.04 runner before sign-off.
+`allTwelveExperimentsShareLayoutAndSendToNotes`. In the prior Qt-enabled audit worktree, the
+interaction suite ran and all 23 CTest checks passed. That result is not current-revision verification;
+the fresh screenshot comparison still fails against the tracked set. Regenerate and review the
+missing/changed baselines on the Ubuntu 24.04 runner before sign-off.
 
 ### 9. Cohesive visual system and experiment controls
 
@@ -191,9 +192,9 @@ of the shared sticky action footer.
 
 `tests/test_ui.cpp` pins the resolved theme tokens and geometry for sliders, progress, both scrollbar
 directions, navigation, segmented modes, toolbars, tabs, panel headers, sticky footers and status
-messages. `tests/test_interaction.cpp` checks that the themed application mark is present. The Qt
-build and runtime tests pass locally; the exact working-tree revision still needs CI validation and
-visual review in English/Arabic and light/dark palettes.
+messages. `tests/test_interaction.cpp` checks that the themed application mark is present. The prior
+Qt-enabled audit worktree reported passing build/runtime tests; the exact merged revision still needs
+Qt-enabled CI validation and visual review in English/Arabic and light/dark palettes.
 
 ### 10. Tooltip inventory: a missing direct tooltip is only a candidate
 
@@ -223,7 +224,7 @@ new guidance strings are present in the Arabic catalog.
   automatic check proves that a name exists and mentions the right words; it cannot prove the
   sentence is pleasant. This needs a human with a screen reader.
 - **The Arabic catalogue needs a fluent reader.** The new content and tooltip/accessibility strings
-  in this working tree follow the existing glossary (`docs/ARABIC_GLOSSARY.md`) and use formal MSA,
+  in the audit worktree follow the existing glossary (`docs/ARABIC_GLOSSARY.md`) and use formal MSA,
   but have not been reviewed by a native speaker.
 - **Spacing tokens cover layout rhythm; stylesheet geometry remains explicit.** Shared C++ shell,
   component and experiment layout gaps/insets now use `UiSpace` through `ThemeManager::space()`;
