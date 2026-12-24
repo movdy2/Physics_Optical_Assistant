@@ -68,8 +68,8 @@ Wave Interference	control/check/Show diffraction envelope	bool
 Wave Interference	control/check/Use exact geometry	bool
 Wave Interference	control/combo/Inference target	int
 Wave Interference	control/combo/Lab mode	int
-Wave Interference	control/combo/Source preset	int
 Wave Interference	control/combo/Particle mode	int
+Wave Interference	control/combo/Source preset	int
 Wave Interference	control/mode/View	int
 Wave Interference	control/slider/Particle rate	int
 Wave Interference	d	double
