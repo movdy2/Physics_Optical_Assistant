@@ -297,7 +297,7 @@ int main(int argc, char** argv) {
                   !sheet.contains(QStringLiteral("font-size: 9px;")) &&
                   controlsPanel.contains(QStringLiteral("border-radius: 8px;")) &&
                   controlsPanel.contains(resolved.borderCard.name()) &&
-                  controlsSurface.contains(resolved.surface.name()) &&
+                  controlsSurface.contains(resolved.card.name()) &&
                   resultsSurface.contains(resolved.card.name()) &&
                   sidebar.contains(QStringLiteral("border: none;")) &&
                   sidebarSeparator.contains(QStringLiteral("border-right: 1px solid")) &&

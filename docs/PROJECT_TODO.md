@@ -98,22 +98,11 @@ add the rest parmter on every exp
 ### Formula Solver
 - [ ] Standardize value/unit fields, placeholders, and inline validation; verify unit conversions.
 - [ ] Improve helper-text contrast, selected-formula state, and primary/secondary action hierarchy.
-- [ ] make a grpah that show the visuatlan data about the formal
-- [ ]   
+- [ ] Formula Solver graph: also sweep a known variable live (the equation-vs-unknown chart already shipped).
 
 ### Themes
 - [ ] Ensure switching themes updates the entire app; test all themes and semantic states.
-- [ ]  make font color not be yellow and make it match the whloe theme
-- [ ]   dont make a at all color flilter it  make it clear and change the object color like the lies on exp fonts else ...
-- [ ] on sloraized theme
-- [ ] make font color not be yellow and make it match the whloe theme 
-- dont make a at all color flilter it  make it clear and change the object color like the lies on exp fonts else ...
-- after doing this delte sloraized theme and take its plaet and replaced with nour elan
-- make the nosloraizedrd theme copy it and make it for nour eland and after it delte the nord
-- get anmtion for static lines on movable place on exp
-- remove the thikns  line on the  expment controls 
-make it show like the result screen small line around the   expment controls  andd all with same color 
-make the  expment controls  show same as result panel  remove this dark thiknes line around the panel
+- [ ] Decide whether the Nord themes stay now that Nour El Ain sits in its own (secret) catalog slots (Solarized was retired instead of recolored).
 
 
 z<img width="1920" height="1080" alt="Screenshot_20261223_151549" src="https://github.com/user-attachments/assets/1b5fb7c8-014e-46e4-9954-c7ebda4bf401" />
@@ -186,12 +175,10 @@ z<img width="1920" height="1080" alt="Screenshot_20261223_151549" src="https://g
 
 ## 12. Repository review findings
 
-- [ ] Run remaining unit and Equation Lab regressions in an equipped Qt build environment. The current GUI-disabled core build and four CTest checks pass locally; `interaction_tests`, `data_tests`, and `ui_tests` remain unavailable without Qt 6 development components. The last Qt run, workflow run 50865799112 on `d131e4a`, failed UI/interaction checks and screenshot comparison; it predates the current worktree and does not validate it. Re-run Qt CI on the exact updated PR revision.
 - [ ] Verify Windows release artifacts and startup on a clean Windows machine.
 - [ ] Verify Nix CI and desktop integration on a real system.
 - [ ] Verify Flatpak desktop integration using `packaging/flatpak/io.github.movdy2.PhysicsOpticalAssistant.yml`; record results in packaging docs.
 - [ ] Verify GitHub Pages settings and published site in a real browser. CI passed, but available GitHub integration returned 404 for the Pages API.
-- [ ] Re-run Qt-backed data/UI/interaction tests and screenshot baseline review on the exact release candidate; historical test results do not certify later changes.
 
 ## Definition of done for a release
 
