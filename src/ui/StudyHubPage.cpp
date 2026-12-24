@@ -260,14 +260,14 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.studyMaterialDetailContents->setObjectName("studyMaterialDetailBody");
     m_studyMaterialBody = ui.studyMaterialDetailLayout;
 
-    ui.personalNotesPanel->setObjectName("panel");
-    ui.personalNotesHeader->setObjectName("panelHeader");
-    ui.personalNotesBody->setObjectName("panelBody");
-    ui.personalNotesTitle->setObjectName("panelTitle");
-    ui.personalNotesMeta->setObjectName("panelMeta");
-    ui.noteChapterLabel->setObjectName("fieldLabel");
-    ui.notesEditorLabel->setObjectName("fieldLabel");
-    ui.noteSummaryLabel->setObjectName("fieldLabel");
+    ui.hubPersonalPanel->setObjectName("panel");
+    ui.hubPersonalHeader->setObjectName("panelHeader");
+    ui.hubPersonalBody->setObjectName("panelBody");
+    ui.hubPersonalTitle->setObjectName("panelTitle");
+    ui.hubPersonalMeta->setObjectName("panelMeta");
+    ui.hubPersonalChapterLabel->setObjectName("fieldLabel");
+    ui.hubEditorLabel->setObjectName("fieldLabel");
+    ui.hubSummaryEditorLabel->setObjectName("fieldLabel");
     // The caption is drawn above each control, so without a buddy the association is only visual:
     // a screen reader reaches the chapter box and the two editors and announces "combo box" and
     // "text" with no indication of which note field it is.
@@ -277,28 +277,28 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     // it is the current item (the topic title), on Windows the name set on the widget. Neither
     // replaces a caption, so the label is bound to the box directly rather than relying on the name.
     // The two editors are plain text controls, where the name set below is read as given.
-    ui.noteChapterLabel->setBuddy(ui.studyHubNoteChapter);
-    ui.notesEditorLabel->setBuddy(ui.studyHubNoteEditor);
-    ui.noteSummaryLabel->setBuddy(ui.studyHubNoteSummaryEditor);
-    ui.studyHubNoteChapter->setAccessibleName(ui.noteChapterLabel->text());
-    ui.studyHubNoteEditor->setAccessibleName(ui.notesEditorLabel->text());
-    ui.studyHubNoteSummaryEditor->setAccessibleName(ui.noteSummaryLabel->text());
-    m_noteChapter = ui.studyHubNoteChapter;
-    m_noteChapter->setObjectName("studyHubNoteChapter");
+    ui.hubPersonalChapterLabel->setBuddy(ui.hubPersonalChapterCombo);
+    ui.hubEditorLabel->setBuddy(ui.hubNoteEditor);
+    ui.hubSummaryEditorLabel->setBuddy(ui.hubSummaryEditor);
+    ui.hubPersonalChapterCombo->setAccessibleName(ui.hubPersonalChapterLabel->text());
+    ui.hubNoteEditor->setAccessibleName(ui.hubEditorLabel->text());
+    ui.hubSummaryEditor->setAccessibleName(ui.hubSummaryEditorLabel->text());
+    m_noteChapter = ui.hubPersonalChapterCombo;
+    m_noteChapter->setObjectName("hubPersonalChapterCombo");
     for (const StudyTopic& topic : m_topics)
         m_noteChapter->addItem(QString::fromStdString(topic.title), noteKey(topic));
-    m_notesEditor = ui.studyHubNoteEditor;
-    m_notesEditor->setObjectName("studyHubNoteEditor");
-    m_noteSummaryEditor = ui.studyHubNoteSummaryEditor;
-    m_noteSummaryEditor->setObjectName("studyHubNoteSummaryEditor");
-    m_summarizeNoteButton = ui.studyHubSummarizeNote;
-    m_summarizeNoteButton->setObjectName("studyHubSummarizeNote");
+    m_notesEditor = ui.hubNoteEditor;
+    m_notesEditor->setObjectName("hubNoteEditor");
+    m_noteSummaryEditor = ui.hubSummaryEditor;
+    m_noteSummaryEditor->setObjectName("hubSummaryEditor");
+    m_summarizeNoteButton = ui.hubSummarizeButton;
+    m_summarizeNoteButton->setObjectName("hubSummarizeButton");
     m_summarizeNoteButton->setEnabled(false);
     m_noteEditors = ui.studyHubNoteSplit;
     m_noteEditors->setObjectName("studyHubNoteSplit");
     m_noteEditors->setStretchFactor(0, 2);
     m_noteEditors->setStretchFactor(1, 1);
-    m_noteStatus = ui.studyHubNoteStatus;
+    m_noteStatus = ui.hubPersonalStatus;
     m_noteStatus->setObjectName("caption");
 
     std::string notesError;

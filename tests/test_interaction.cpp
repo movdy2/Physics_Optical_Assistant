@@ -1401,7 +1401,7 @@ private slots:
     }
 
     void sidebarCollapsesIntoAnAccessiblePersistentIconRail() {
-        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("sidebar"));
+        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("appSidebar"));
         auto* toggle = win().findChild<QToolButton*>(QStringLiteral("sidebarToggle"));
         auto* brandName = win().findChild<QLabel*>(QStringLiteral("brandName"));
         QVERIFY(sidebar && toggle && brandName);
@@ -1456,7 +1456,7 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
         QVERIFY(win().sidebarCollapsed());
         QCOMPARE(win().minimumWidth(), collapsedMinimumWidth);
-        QCOMPARE(win().findChild<QFrame*>(QStringLiteral("sidebar"))->width(), ThemeManager::scaled(72));
+        QCOMPARE(win().findChild<QFrame*>(QStringLiteral("appSidebar"))->width(), ThemeManager::scaled(72));
     }
 
     void shellUsesSingleV23SidebarAndKeepsActivityData() {
@@ -1688,8 +1688,8 @@ private slots:
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
-        QCOMPARE(browse->text(), QStringLiteral("Browse all 11"));
-        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 11 experiment screens"));
+        QCOMPARE(browse->text(), QStringLiteral("Browse all 12"));
+        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 12 experiment screens"));
         const auto actions = browse->menu()->actions();
         QCOMPARE(actions.size(), 12);
         QVERIFY(actions[4]->text().contains("Malus' law"));

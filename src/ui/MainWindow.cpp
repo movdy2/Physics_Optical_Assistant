@@ -356,6 +356,8 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     form.appBrandMark->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
     form.appBrandMark->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
     form.appBrandMark->setAccessibleName(QStringLiteral("PHY104 Optical Assistant"));
+    form.appBrandMark->setObjectName(QStringLiteral("brandIconLabel"));
+    form.appWordmark->setObjectName(QStringLiteral("brandName"));
     m_sidebarCollapsed = preferences().value(QStringLiteral("ui/sidebarCollapsed"), false).toBool();
     m_sidebarToggle = new QToolButton(form.appBrand);
     m_sidebarToggle->setObjectName(QStringLiteral("sidebarToggle"));
@@ -773,6 +775,7 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         const Theme& theme = ThemeManager::instance().theme();
         m_settingsButton->setIcon(Icons::get("settings", theme.mutedText, theme.primaryText, 18));
         refreshStatus();
+        animateScreenTransition();
         if (paletteChanged) startThemeTransition();
     });
     installShortcuts();
@@ -812,7 +815,7 @@ void MainWindow::setSidebarCollapsed(bool collapsed, bool persist) {
             horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::Section));
     }
 
-    for (const QString& name : {QStringLiteral("appWordmark"), QStringLiteral("appProduct"),
+    for (const QString& name : {QStringLiteral("brandName"), QStringLiteral("appProduct"),
                                 QStringLiteral("appBrandMeta"), QStringLiteral("appNavCaption"),
                                 QStringLiteral("appSessionCaption"), QStringLiteral("appSessionCount")}) {
         if (QWidget* label = findChild<QWidget*>(name)) label->setVisible(!collapsed);
@@ -1299,7 +1302,7 @@ void MainWindow::hideNavEntry(const QString& title) {
 
 void MainWindow::addNavButton(const QString& title, const QString& icon, int pageIndex) {
     auto* b = new NavButton(title, icon);
-    b->setObjectName("appNavItem");
+    b->setObjectName("navItem");
     b->setCompact(m_sidebarCollapsed);
     m_navGroup->addButton(b);
     m_pages->addWidget(b);
@@ -1458,7 +1461,7 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
 
 void MainWindow::refreshIcons() {
     for (const NavEntry& e : m_nav) e.button->update();
-    if (auto* brandIcon = findChild<QLabel*>(QStringLiteral("appBrandMark"))) {
+    if (auto* brandIcon = findChild<QLabel*>(QStringLiteral("brandIconLabel"))) {
         brandIcon->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
         brandIcon->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
     }
