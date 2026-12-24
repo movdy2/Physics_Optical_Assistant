@@ -10,13 +10,13 @@ namespace {
 } // namespace
 
 std::string elementName(double r1, double r2, double power) {
-    const bool flat1 = std::fabs(r1) > 1e5, flat2 = std::fabs(r2) > 1e5;
+    const bool flat1 = std::fabs(r1) > kFlatRadiusThresholdCm, flat2 = std::fabs(r2) > kFlatRadiusThresholdCm;
     const std::string kind = power >= 0 ? "converging" : "diverging";
     if (flat1 && flat2) return "Plano-plano (window)";
     if (flat1) return std::string("Plano-") + std::string(r2 < 0 ? "convex" : "concave") + std::string(" (") + kind + ")";
     if (flat2) return std::string("Plano-") + std::string(r1 > 0 ? "convex" : "concave") + std::string(" (") + kind + ")";
-    if (r1 > 0 && r2 < 0) return std::string(power >= 0 ? "Biconvex" : "Biconvex (negative power)") + std::string(" (") + kind + ")";
-    if (r1 < 0 && r2 > 0) return std::string(power < 0 ? "Biconcave" : "Biconcave (positive power)") + std::string(" (") + kind + ")";
+    if (r1 > 0 && r2 < 0) return std::string("Biconvex (") + kind + ")";
+    if (r1 < 0 && r2 > 0) return std::string("Biconcave (") + kind + ")";
     return std::string("Meniscus (") + kind + ")";
 }
 
@@ -34,18 +34,23 @@ Result analyse(const ThickLensInput& in) {
     if (in.thickness < 0) return fail("The centre thickness t cannot be negative.");
     if (in.diameter <= 0) return fail("The aperture D must be positive.");
     if (in.objectDistance <= 0) return fail("The object distance dₒ must be positive.");
-    if (std::fabs(in.r1) < 1e-9 || std::fabs(in.r2) < 1e-9) return fail("A radius of curvature cannot be zero.");
+    if (std::fabs(in.r1) < kMinimumRadiusCm || std::fabs(in.r2) < kMinimumRadiusCm)
+        return fail("Each radius magnitude must be at least 1e−9 cm.");
 
     const double nn = in.n / in.nMedium;                           // working index (relative)
     const double t = in.thickness;
     const double r1 = in.r1, r2 = in.r2;
+    if (!std::isfinite(nn) || nn <= 0.0)
+        return fail("The relative refractive index n/n₀ must be finite and positive.");
 
     // ---- paraxial power (vergence form) and focal length
     const double p1 = (nn - 1.0) / r1;
     const double p2 = (1.0 - nn) / r2;
     out.power = p1 + p2 - t * p1 * p2 / nn;
+    if (!std::isfinite(out.power)) return fail("The thick-lens power is outside the finite calculation range.");
     if (std::fabs(out.power) < 1e-12) return fail("This element has no power (P = 0): both surfaces cancel.");
     out.focalLength = 1.0 / out.power;
+    if (!std::isfinite(out.focalLength)) return fail("The focal length is outside the finite calculation range.");
     out.converging = out.focalLength > 0;
     out.element = elementName(r1, r2, out.power);
 
@@ -54,22 +59,33 @@ Result analyse(const ThickLensInput& in) {
     out.h1 = -out.focalLength * (nn - 1.0) * t / (nn * r2);
     out.backFocal = out.h2 + out.focalLength;
     out.frontFocal = out.h1 - out.focalLength;
+    if (!std::isfinite(out.h1) || !std::isfinite(out.h2) ||
+        !std::isfinite(out.backFocal) || !std::isfinite(out.frontFocal))
+        return fail("The principal-plane positions are outside the finite calculation range.");
     out.f2 = out.backFocal;
     out.f1 = out.frontFocal;
 
     // ---- imaging in the principal planes
     out.objectFromH1 = in.objectDistance + out.h1;                 // dₒ from H1
+    if (!std::isfinite(out.objectFromH1)) return fail("The object distance from H₁ is outside the finite calculation range.");
     if (std::fabs(out.objectFromH1) < 1e-12) {
-        out.atInfinity = true;
-        out.real = true;
+        // At the front principal plane the conjugate tends to H₂ (dᵢ → 0, m → +1),
+        // not to infinity. Infinity occurs when the two vergences cancel below.
+        out.imageFromH2 = 0.0;
+        out.magnification = 1.0;
+        out.real = false;
+        out.upright = true;
     } else {
         const double inv = 1.0 / out.focalLength - 1.0 / out.objectFromH1;
+        if (!std::isfinite(inv)) return fail("The image vergence is outside the finite calculation range.");
         if (std::fabs(inv) < 1e-12) {
             out.atInfinity = true;
             out.real = true;
         } else {
             out.imageFromH2 = 1.0 / inv;
             out.magnification = -out.imageFromH2 / out.objectFromH1;
+            if (!std::isfinite(out.imageFromH2) || !std::isfinite(out.magnification))
+                return fail("The image position is outside the finite calculation range.");
             out.real = out.imageFromH2 > 0;
             out.upright = out.magnification > 0;
         }
@@ -82,9 +98,13 @@ Result analyse(const ThickLensInput& in) {
     const double d2 = h * h * (nn - 1.0) / (2.0 * r2);            // surface 2, light n_lens -> n_medium
     out.marginalFocus = out.backFocal + d1 + d2;
     out.longitudinalSa = d1 + d2;
+    if (!std::isfinite(out.marginalFocus) || !std::isfinite(out.longitudinalSa))
+        return fail("The aperture is too large for the finite third-order aberration calculation.");
     const double na = out.converging ? std::fabs(out.backFocal) / in.diameter : 0.0;
     out.fNumber = na;
     out.transverseSa = na > 0 ? out.longitudinalSa / (2.0 * na) : std::fabs(out.longitudinalSa);
+    if (!std::isfinite(out.fNumber) || !std::isfinite(out.transverseSa))
+        return fail("The aperture is too large for the finite third-order aberration calculation.");
     // Δ < 0: the marginal rays cross the axis in front of the paraxial focus - the usual, under-corrected case
     // of a simple positive lens. A "NEGLIGIBLE" tag is only given when Δ stays inside 1 % of the focal length.
     const double tolerance = 0.01 * std::fabs(out.backFocal) + 1e-9;
@@ -109,6 +129,13 @@ double thinLensImage(double objectDistance, double focalLength) {
     const double inv = 1.0 / focalLength - 1.0 / objectDistance;
     if (std::fabs(inv) < 1e-12) return 0.0;
     return 1.0 / inv;
+}
+
+GlassCurve glassFor(double n) {
+    if (n < 1.45) return {"acrylic", 1.4750, 0.0140};
+    if (n < 1.62) return {"crown glass", 1.5046, 0.0042};
+    if (n < 1.75) return {"flint glass", 1.6030, 0.0100};
+    return {"heavy flint", 1.7150, 0.0150};
 }
 
 std::vector<std::pair<double, double>> imageCurve(const ThickLensInput& in, int samples) {

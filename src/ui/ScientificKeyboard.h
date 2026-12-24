@@ -3,6 +3,7 @@
 
 #include <QFrame>
 #include <QPointer>
+#include <QTextCursor>
 #include <vector>
 
 class QLabel;
@@ -27,6 +28,7 @@ public:
     void setTarget(QPlainTextEdit* target);
     QString pending() const { return m_pending; }
     bool shiftLatched() const { return m_shift; }
+    int currentCategory() const;
     /// Index inside `latex` where the caret goes after inserting: inside the first {} or (), between \left| and \right|, else the end.
     static qsizetype caretOffset(const QString& latex);
 
@@ -39,6 +41,8 @@ protected:
 
 private:
     void insertPending();
+    void rememberSourceCursor();
+    QTextCursor sourceCursor() const;
     void refreshDisplay();
     void handleControl(const QString& control, QPushButton* button = nullptr);
     void applyShift();
@@ -54,6 +58,8 @@ private:
     QString m_pending;
     qsizetype m_caret = -1;
     QList<qsizetype> m_tokenLengths;
+    QTextCursor m_savedCursor;
+    bool m_hasSavedCursor = false;
     bool m_shift = false;
 };
 

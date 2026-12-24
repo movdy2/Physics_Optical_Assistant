@@ -22,7 +22,7 @@ class UnitField;
 /// ExperimentBase is a QWidget subclass (via BasePage) and owns everything that is
 /// identical across the experiment screens:
 ///   * the page title / "Calculate & Simulate" / "Save & Export" header (BasePage)
-///   * the Calculate & Simulate, Send to Notes, Reset and Restore buttons
+///   * the Calculate, Stop, Send to Notes, Reset and Restore actions
 ///   * bound input fields with the paused / last-valid pattern
 ///   * the right-side Results Panel and its two formatted result cards
 ///   * shared logic: send-to-notes, result-card updates, apply-issues
@@ -67,26 +67,34 @@ public:
 
 protected:
     struct Binding { QString id; UnitField* field; double lastValid = 0; bool hasValid = false; };
-    void bind(const QString& id, UnitField* field);
+    void setLegacyStateExperiment(const QString& experiment) { m_legacyStateExperiment = experiment; }
+    void bind(const QString& id, UnitField* field, bool attachGenericSlider = true);
     bool readFields();                          // parses all bound fields; marks bad ones; false on failure
     void captureValid();                        // remembers the current field values as "last valid"
     void applyIssues(const Report& report);     // inline errors, buttons, status bar, engine light
     void showRegisters(RegisterView* first, RegisterView* second, const Report& report);
     ReportContext reportContext() const;
     QString lastRunLabel() const;               // "RUN 021" for this experiment, or ""
+    /// Add the shared Results surface and distribute spare vertical room between visible result sections.
+    void addResultsPanel(QVBoxLayout* column, Panel* results);
     void setPanels(Panel* diagram, Panel* chart, Panel* results,
                    const QString& diagramMeta, const QString& chartMeta);
     void refreshMetas(bool paused);
     void buildButtons(QVBoxLayout* fields, const QString& hint, QVBoxLayout* footer = nullptr);  // sticky actions when footer is supplied
     void sendToNotes();                         // appends the last valid result to session notes
     void setNormalHint(const QString& text);
+    /// Motion-capable pages opt in so Calculate starts their visuals and Stop pauses them.
+    virtual bool hasExperimentMotion() const { return false; }
+    virtual void startExperimentMotion() {}
+    virtual void stopExperimentMotion() {}
 
     QString m_experiment;
+    QString m_legacyStateExperiment;
     std::vector<Binding> m_bindings;
     Report m_last;
     bool m_haveLast = false;
     bool m_stateRestored = false;   // restoreState() applied once per instance
-    QPushButton *m_calc = nullptr, *m_reset = nullptr, *m_restore = nullptr;
+    QPushButton *m_calc = nullptr, *m_stop = nullptr, *m_reset = nullptr, *m_restore = nullptr;
     QLabel* m_hint = nullptr;
 
     virtual void apply(bool record) = 0;

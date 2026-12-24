@@ -5,7 +5,6 @@
 #include "BasePage.h"
 #include <map>
 #include <memory>
-#include <QStringList>
 
 class QComboBox;
 class QFormLayout;
@@ -14,14 +13,18 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QSplitter;
+class QPlainTextEdit;
+class QTimer;
+class QToolButton;
 
 namespace phy104 {
 
 class LatexWidget;
+class LineChart;
 
 /// Formula Solver page.
-///  left : search box, chapter filter, recent formulas, paged list of formula cards
-///  right: LaTeX formula, input fields, status line, big answer, copy-to-clipboard action.
+///  left : search box, chapter filter, paged list of formula cards
+///  right: LaTeX formula, input fields, equation graph, status, answer and solution steps.
 class SolverPage : public BasePage {
     Q_OBJECT
 public:
@@ -41,15 +44,18 @@ private slots:
     void nextPage();
     void onSolve();
     void onClear();
-    void onRecentFormula(const QString& id);
 
 private:
     void refreshList(bool resetPage);
     void refreshChapterCombo();
-    void refreshRecent();
     void showFormula(const Formula& formula);
+    /// Keep Solve disabled unless exactly one field is blank and all known inputs are valid.
+    void updateSolveEnabled();
+    /// Reflow the scrollable solver form after results, steps or localized labels change its minimum height.
+    void updateSolverContentMinimumHeight();
+    /// Plot both equation sides against the blank variable, using the current known values.
+    void updateEquationGraph(const SolveResult* solved = nullptr);
     void setStatus(const QString& kind, const QString& text);   // kind: Ok | Warn | Error | "" (hide)
-    void addToRecent(const std::string& id);
 
     std::shared_ptr<FormulaEngine> m_engine;
     std::shared_ptr<FormulaManager> m_manager;
@@ -61,25 +67,33 @@ private:
     QComboBox* m_chapter;
     QComboBox* m_pageSize;
     QListWidget* m_list;
-    QListWidget* m_recentList;                                   // recently opened formulas
     QPushButton* m_prev;
     QPushButton* m_next;
     QLabel* m_pageLabel;
     QLabel* m_emptyState;                                        // shown when no formulas match
     std::vector<const Formula*> m_results;
     int m_pageIndex = 0;
-    QStringList m_recent;                                        // recently opened formula ids
 
     // solver (right)
     QSplitter* m_splitter;
+    QWidget* m_solverControls = nullptr;
     QLabel* m_formulaName;
     QLabel* m_formulaChapter;
+    QLabel* m_formulaDescription;
     LatexWidget* m_formulaLatex;
     QFormLayout* m_form;
     std::map<std::string, QLineEdit*> m_edits;
     std::map<std::string, QComboBox*> m_units;
+    std::map<std::string, QLabel*> m_fieldErrors;
     QLabel* m_status;
+    QPushButton* m_solveButton = nullptr;
     LatexWidget* m_answer;
+    QWidget* m_stepsFoldout = nullptr;
+    QToolButton* m_stepsToggle = nullptr;
+    QPlainTextEdit* m_steps = nullptr;
+    QLabel* m_graphHint = nullptr;
+    LineChart* m_graph = nullptr;
+    QTimer* m_graphUpdateTimer = nullptr;
 };
 
 } // namespace phy104

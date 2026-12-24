@@ -15,6 +15,7 @@
 #include <QFileDialog>
 #include <QHeaderView>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPrintDialog>
 #include <QPrinter>
@@ -98,6 +99,13 @@ ExportPage::ExportPage(AppContext* ctx, QWidget* parent)
     ui.folderLabel->setObjectName("fieldLabel");
     ui.includeLabel->setObjectName("caption");
     m_fileName = new UnitField(".xls");
+    m_fileName->setObjectName(QStringLiteral("exportFileName"));
+    m_fileName->setLabel(QStringLiteral("File name"));
+    m_fileName->edit()->setProperty("accessibleNameSourceKey", QStringLiteral("File name"));
+    m_fileName->edit()->setToolTip(QStringLiteral("Enter a file name; the selected format supplies its extension."));
+    m_fileName->setToolTip(QStringLiteral("Enter a file name; the selected format supplies its extension."));
+    ui.fileNameLabel->setBuddy(m_fileName->edit());
+    LanguageManager::instance().apply(m_fileName);
     ui.fileNameLayout->addWidget(m_fileName);
     m_folder = ui.folderCombo;
     m_folder->addItem("Documents / PHY104", QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/PHY104");

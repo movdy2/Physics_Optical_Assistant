@@ -8,6 +8,7 @@ pkgbase = phy104-optical-assistant
 	depends = gcc-libs
 	depends = qt6-base
 	depends = qt6-svg
+	depends = qt6-multimedia
 	depends = mesa
 	depends = fontconfig
 	depends = freetype2

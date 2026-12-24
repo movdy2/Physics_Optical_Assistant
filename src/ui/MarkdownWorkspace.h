@@ -4,13 +4,16 @@
 #include <QWidget>
 
 class QLabel;
+class QResizeEvent;
 class QSplitter;
 class QTextBrowser;
 class QTimer;
 
+namespace Ui { class MarkdownWorkspace; }
+
 namespace phy104 {
 
-class GruvboxMarkdownHighlighter;
+class MarkdownHighlighter;
 class ModeTabs;
 
 /// Plain-text editor for Markdown notes: list continuation on Enter, Tab inserts spaces,
@@ -31,7 +34,7 @@ protected:
 
 /// Study workspace (Notes & Formula Jotter): Markdown editor + live preview + physics snippet toolbar.
 ///  * modes: Edit | Split | Preview
-///  * Gruvbox colour-coded syntax highlighting (H1 yellow, H2 orange, H3 green, H4 red, formulas aqua, bullets light grey)
+///  * Theme-aware syntax highlighting uses the active palette's primary, amber, success, error and aqua text roles.
 ///  * autosave: `contentChanged()` is emitted ~0.7 s after the last keystroke (and on quit), the page stores it in the session
 class MarkdownWorkspace : public QWidget {
     Q_OBJECT
@@ -63,8 +66,12 @@ public:
 signals:
     void contentChanged(const QString& markdown);
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
 private:
-    QWidget* buildToolbar();
+    void buildToolbar(Ui::MarkdownWorkspace& form);
+    void updateResponsiveSplitter();
     void insertTemplate();
     void snippet(const QString& text);
     void renderPreview();
@@ -74,10 +81,10 @@ private:
     void applyTheme();
 
     Mode m_mode = Split;
-    MarkdownEditor* m_editor;
-    QTextBrowser* m_preview;
-    QSplitter* m_splitter;
-    GruvboxMarkdownHighlighter* m_highlighter;
+    MarkdownEditor* m_editor = nullptr;
+    QTextBrowser* m_preview = nullptr;
+    QSplitter* m_splitter = nullptr;
+    MarkdownHighlighter* m_highlighter;
     ModeTabs* m_modeTabs;
     QLabel *m_stats, *m_saved;
     QTimer *m_saveTimer, *m_previewTimer, *m_statsTimer;

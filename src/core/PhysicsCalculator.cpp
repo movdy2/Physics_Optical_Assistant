@@ -179,20 +179,50 @@ double fringePosition(int m, double lambda, double R, double d) {
     return m * lambda * R / d;
 }
 
+double doubleSlitPathDifference(double y, double R, double d) {
+    if (!allFinite({y, R, d}) || R <= 0.0 || d < 0.0) return notDefined();
+    const double halfSeparation = 0.5 * d;
+    const double r1 = std::hypot(R, y - halfSeparation);
+    const double r2 = std::hypot(R, y + halfSeparation);
+    if (!std::isfinite(r1) || !std::isfinite(r2)) return notDefined();
+    // Algebraically (r₂²-r₁²)/(r₁+r₂) = 2dy/(r₁+r₂). This equivalent form
+    // avoids subtracting nearly equal path lengths near the central maximum.
+    const double meanPath = 0.5 * r1 + 0.5 * r2;
+    if (!(meanPath > 0.0) || !std::isfinite(meanPath)) return notDefined();
+    const double difference = d * (y / meanPath);
+    return std::isfinite(difference) ? difference : notDefined();
+}
+
+double screenPositionForPathDifference(double pathDifference, double R, double d) {
+    if (!allFinite({pathDifference, R, d}) || R <= 0.0 || d <= 0.0) return notDefined();
+    const double ratio = pathDifference / d;
+    if (std::fabs(ratio) >= 1.0) return notDefined(); // |r₂-r₁| approaches d only at infinite screen height
+    if (pathDifference == 0.0) return 0.0;
+
+    // Invert Δr = r₂-r₁ for the finite screen plane. With h² = d²-Δr²,
+    // y = Δr·hypot(L, h/2)/h. The factored form retains precision near grazing incidence.
+    const double h = d * std::sqrt((1.0 - std::fabs(ratio)) * (1.0 + std::fabs(ratio)));
+    if (!(h > 0.0) || !std::isfinite(h)) return notDefined();
+    const double y = pathDifference * (std::hypot(R, 0.5 * h) / h);
+    return std::isfinite(y) ? y : notDefined();
+}
+
 double relativeIntensity(double y, double lambda, double R, double d) {
     if (!allFinite({y, lambda, R, d})) return notDefined();
-    if (lambda * R == 0.0) return 0.0;
-    const double sinTheta = y / std::hypot(y, R);
-    const double phase = std::numbers::pi * d * sinTheta / lambda;
-    const double c = std::cos(phase);
-    return c * c;                                      // I = I₀ cos²(π d sinθ / λ)
+    if (lambda == 0.0 || R == 0.0) return 0.0;
+    if (lambda < 0.0 || R < 0.0 || d < 0.0) return notDefined();
+    const double deltaR = doubleSlitPathDifference(y, R, d);
+    if (!std::isfinite(deltaR)) return notDefined();
+    const double halfPhase = std::numbers::pi * deltaR / lambda;
+    const double c = std::cos(halfPhase);
+    return c * c;                                      // I/Imax = cos²(π(r₂-r₁)/λ)
 }
 
 double fringePositionExact(int m, double lambda, double R, double d) {
-    if (!allFinite({lambda, R, d}) || d == 0.0) return notDefined();
-    const double sinTheta = m * lambda / d;
-    if (std::fabs(sinTheta) >= 1.0) return notDefined();   // no finite screen position at or beyond grazing incidence
-    return R * std::tan(std::asin(sinTheta));
+    if (!allFinite({lambda, R, d}) || lambda <= 0.0 || R <= 0.0 || d <= 0.0) return notDefined();
+    const double targetPathDifference = static_cast<double>(m) * lambda;
+    if (!std::isfinite(targetPathDifference)) return notDefined();
+    return screenPositionForPathDifference(targetPathDifference, R, d);
 }
 
 double singleSlitEnvelope(double y, double lambda, double R, double slitWidth) {
@@ -213,13 +243,14 @@ double relativeIntensityUnequal(double y, double lambda, double R, double d, dou
     if (lambda == 0.0 || R == 0.0) return 0.0;
     if (!allFinite({y, lambda, R, d, ratio}) || lambda < 0.0 || R < 0.0 || d < 0.0 || ratio < 0.0)
         return notDefined();
-    // Exact planar-screen geometry: sin(theta) = y / sqrt(y² + R²). The
-    // usual phase 2πdy/(λR) follows in the far-field small-angle limit.
-    const double sinTheta = y / std::hypot(y, R);
-    const double phase = 2.0 * std::numbers::pi * d * sinTheta / lambda;
+    const double deltaR = doubleSlitPathDifference(y, R, d);
+    if (!std::isfinite(deltaR)) return notDefined();
+    const double phase = 2.0 * std::numbers::pi * deltaR / lambda;
     const double c = std::cos(phase);
     if (!std::isfinite(c)) return notDefined();
     const double amplitudeRatio = std::sqrt(ratio);
+    // Normalize by the on-axis constructive maximum (√I₁+√I₂)². This stable form
+    // is algebraically identical to [I₁+I₂+2√(I₁I₂)cos(δ)]/Imax.
     const double visibility = 2.0 * (amplitudeRatio / (1.0 + amplitudeRatio)) / (1.0 + amplitudeRatio);
     return std::clamp(1.0 - visibility * (1.0 - c), 0.0, 1.0);
 }

@@ -1,15 +1,17 @@
 #pragma once
 #include <QWidget>
 
+class QBoxLayout;
 class QComboBox;
 class QLabel;
 class QListWidget;
+class QResizeEvent;
 
 namespace phy104 {
 
 class SvgDiagramView;
 
-/// Gallery of reference setups for all eleven interactive experiment modules.
+/// Gallery of reference setups for all twelve interactive experiment pages.
 class DiagramsPage : public QWidget {
     Q_OBJECT
 public:
@@ -20,7 +22,14 @@ private slots:
     void showDiagramView(int index);
     void exportPng();
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
 private:
+    void updateResponsiveLayout();
+
+    QBoxLayout* m_bodyLayout = nullptr;
+    QWidget* m_content = nullptr;
     SvgDiagramView* m_view = nullptr;
     QListWidget* m_list = nullptr;
     QComboBox* m_viewSelector = nullptr;

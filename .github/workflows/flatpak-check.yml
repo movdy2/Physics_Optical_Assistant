@@ -28,4 +28,4 @@ jobs:
         run: |
           flatpak install --user --noninteractive --bundle PHY104OpticalAssistant-flatpak-test.flatpak
           timeout 180 flatpak run --command=sh io.github.movdy2.PhysicsOpticalAssistant -c \
-            'mkdir -p /tmp/phy104-smoke && QT_QPA_PLATFORM=offscreen QT_FATAL_WARNINGS=1 /app/bin/PHY104OpticalAssistant --screenshots /tmp/phy104-smoke && test -s /tmp/phy104-smoke/dashboard_arabic.png'
+            'for sound in collision.wav bounce.wav launch.wav gravity_on.wav gravity_off.wav reset.wav button_click.wav page_navigate.wav item_move.wav; do test -s "/app/bin/assets/sounds/$sound" || exit 1; done; mkdir -p /tmp/phy104-smoke && QT_QPA_PLATFORM=offscreen QT_FATAL_WARNINGS=1 /app/bin/PHY104OpticalAssistant --screenshots /tmp/phy104-smoke && test -s /tmp/phy104-smoke/dashboard_arabic.png'

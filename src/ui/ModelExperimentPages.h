@@ -2,14 +2,19 @@
 #include "ExperimentPages.h"
 #include "WaveExperiments.h"
 
+class QCheckBox;
+class QLabel;
 class QSlider;
 class QTimer;
+class QVBoxLayout;
+class QWidget;
 
 namespace phy104 {
-class ResultCard;
 
-/// Shared body of the seven model screens (header with Save / Export, tabs + fields on the
-/// left, diagram + chart in the middle, result cards + Interpretation / Input guard on the right).
+class ToggleBar;
+
+/// Shared body of the model experiment screens: controls on the left, diagram + chart in the
+/// middle, and a common Results panel on the right.
 /// A subclass builds its fields in the constructor and implements compute() / updateCanvas() / resetFields().
 class ModelPage : public ExperimentPage {
     Q_OBJECT
@@ -22,14 +27,14 @@ protected:
     /// Dropdown whose items carry a number (item data).
     QComboBox* addCombo(const QString& label, const QStringList& items, const QList<double>& values);
     ModeTabs* addTabs(const QStringList& tabs);
-    /// Builds the three columns; call once, after the fields were added.
+    /// Builds the three columns; call once, after the fields were added. `chartContent` can replace
+    /// the default line chart when an experiment needs a different visual display. The optional
+    /// center-column stretch weights let that custom view receive enough height when needed.
     void build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
-               int leftColumnWidth = 330, int rightColumnWidth = 290);
+               int controlColumnWidth = 330, int resultsColumnWidth = 290, QWidget* chartContent = nullptr,
+               int diagramStretch = 3, int chartStretch = 2);
     /// Re-captions the diagram and chart panels (the second tabs show a different picture).
     void retitle(const QString& diagramTitle, const QString& chartTitle);
-    /// Use native-theme result cards instead of legacy calculation-register styling.
-    void useNativeResultCards();
-
     virtual ModelReport compute(const ReportContext& ctx) = 0;
     virtual void updateCanvas() = 0;
     virtual void resetFields() = 0;
@@ -37,27 +42,29 @@ protected:
     /// Override when an experiment needs export data beyond the first displayed curve.
     virtual DataSeries exportSeries(const ModelReport& model) const;
 
-    /// Calculate and repaint, with optional slider debounce (default: immediate).
+    /// Calculate and repaint immediately; canvas drags use scheduleApply() to coalesce by frame.
     void apply(bool record) override;
     void reset() override;
-    /// Debounced apply: coalesces rapid slider valueChanged calls into a single apply after 16 ms.
+    /// Queue one apply per 16 ms frame while a canvas drag is producing pointer-move events.
+    void scheduleApply();
+    /// Apply queued canvas changes when the 16 ms frame timer expires.
     Q_SLOT void debounceApply();
 
     QVBoxLayout* m_fieldLayout = nullptr;
+    QVBoxLayout* m_actionFooterLayout = nullptr;
     ModeTabs* m_tabs = nullptr;
 
 protected:
     Panel* m_diagram;                          // diagram panel (subclasses may add help button)
+    bool m_reportPaused = false;               // last compute() paused; updateCanvas() reads it
 private:
     void showChart(const ChartData& c);
     Panel *m_controls, *m_chartPanel, *m_results;
     LineChart* m_chart;
     RegisterView *m_reg1, *m_reg2;
-    ResultCard *m_resultCard1, *m_resultCard2;
     NoticeCard *m_interpretation, *m_guard;
-    bool m_useNativeResultCards = false;
     QList<QWidget*> m_pending;                 // controls added before build()
-    QTimer* m_debounceTimer = nullptr;         // 16 ms slider debounce
+    QTimer* m_debounceTimer = nullptr;         // one queued canvas-drag apply per 16 ms frame
 };
 
 class NewtonRingsPage : public ModelPage {
@@ -70,7 +77,7 @@ protected:
     void resetFields() override;
     QString runDescription() const override;
 private:
-    UnitField *m_lambda, *m_radius, *m_order;
+    UnitField *m_lambda, *m_radius, *m_order, *m_centralGap;
     UnitField *m_sigmaLambda, *m_sigmaRadius, *m_sigmaN;
     QComboBox *m_medium, *m_viewing;
     QPushButton *m_presetAir, *m_presetWater, *m_presetOil, *m_presetTransmitted;
@@ -89,19 +96,36 @@ protected:
     QString runDescription() const override;
 private:
     void setMirrorDisplacement(double displacementUm);
+    void setMirrorComponents(int coarseNanometres, int fineTenthsNanometre);
+    void syncMirrorSliders(double displacementUm);
+    void recordMirrorTravel(double displacementUm);
+    void resetFringeCounter(double referencePositionUm);
+    void updateCounterReadout();
+    void syncWavelengthSlider(double wavelengthNm);
+    void updateSplitterReadout();
+    void setScenarioPreset(double wavelengthNm, int coarseNanometres, int fineTenthsNanometre,
+                           double coherenceLengthUm, int modeIndex, int solveFor);
     MichelsonInput currentInput() const;
 
     UnitField *m_lambda, *m_dx, *m_coherenceLength, *m_plateThickness, *m_plateIndex;
     UnitField *m_fringeCount, *m_viewAngle;
     UnitField *m_sigmaLambda = nullptr, *m_sigmaDx = nullptr, *m_sigmaN = nullptr, *m_sigmaFringeCount = nullptr;
     QComboBox* m_solveFor;
-    QSlider* m_dxSlider;
-    QSlider* m_nSlider;
-    QSlider* m_tiltSlider;
-    QComboBox *m_source, *m_medium, *m_reference, *m_balance;
-    QPushButton *m_presetAir, *m_presetCrown, *m_presetFlint, *m_presetFringes;
+    QSlider *m_lambdaSlider, *m_dxSlider, *m_dxFineSlider, *m_nSlider, *m_tiltSlider, *m_balanceSlider;
+    QComboBox *m_medium, *m_reference;
+    ToggleBar* m_fringeZoom = nullptr;
+    QLabel *m_balanceReadout = nullptr, *m_counterReadout = nullptr;
+    QPushButton *m_measureLambda = nullptr;
+    QPushButton *m_presetHeNe = nullptr, *m_presetSodium = nullptr, *m_presetWhite = nullptr;
+    QPushButton *m_presetMeasureLambda = nullptr, *m_presetMeasureTravel = nullptr, *m_presetLigo = nullptr;
+    double m_measurementStartUm = 0.0;
+    double m_accumulatedTravelUm = 0.0;
+    double m_lastMirrorPositionUm = 0.0;
+    int m_lastTravelDirection = 0;
+    bool m_measurementReversed = false;
     bool m_syncing = false;
     class MichelsonCanvas* m_canvas;
+    class MichelsonFringePatternWidget* m_fringePattern;
 };
 
 class ThinFilmPage : public ModelPage {
@@ -118,7 +142,7 @@ protected:
 private:
     UnitField *m_lambda, *m_n, *m_n2, *m_t, *m_theta;
     UnitField *m_sigmaLambda, *m_sigmaN, *m_sigmaN2, *m_sigmaT, *m_sigmaTheta;
-    QPushButton *m_presetSoap, *m_presetOil, *m_presetTransmission;
+    QPushButton *m_presetSoap, *m_presetOil, *m_presetTransmission, *m_presetSoapColours, *m_presetOilColours;
     bool m_syncing = false;
     QLabel* m_swatch = nullptr;
     class ThinFilmCanvas* m_canvas;
@@ -130,11 +154,17 @@ public:
     explicit GratingPage(AppContext* ctx, QWidget* parent = nullptr);
 protected:
     ModelReport compute(const ReportContext& ctx) override;
+    bool hasExperimentMotion() const override { return true; }
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     void updateCanvas() override;
     void resetFields() override;
     QString runDescription() const override;
 private:
     UnitField *m_density, *m_lambda, *m_lambda2, *m_order, *m_slits;
+    ToggleBar* m_lambda2On = nullptr;                               // master switch for the λ₂ field (off forces λ₂ = 0)
+    QWidget* m_uncertaintyPanel = nullptr;                          // Transmission/Orders σ foldout
+    QWidget* m_resolutionUncertaintyPanel = nullptr;                // Resolution σ foldout (shown only on that tab)
     UnitField *m_sigmaDensity, *m_sigmaLambda, *m_sigmaIncidence;   // 1σ on N, λ and θᵢ
     UnitField *m_sigmaResDensity, *m_sigmaResLambda;                // 1σ on the Resolution tab's N and λ
     QComboBox* m_incidence;
@@ -152,11 +182,16 @@ protected:
     void updateCanvas() override;
     void resetFields() override;
     QString runDescription() const override;
+    bool hasExperimentMotion() const override { return true; }
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
 private:
     UnitField *m_width, *m_lambda, *m_screen, *m_separation;
     UnitField *m_sigmaWidth = nullptr, *m_sigmaLambda = nullptr;
     QComboBox *m_wave, *m_scale, *m_exactGeom;
-    QCheckBox *m_showEnvelopeOnly;
+    ToggleBar* m_showEnvelopeOnly;
+    ToggleBar* m_centralZoom;
+    ToggleBar* m_animateLight = nullptr;
     QWidget* m_envelopeDiagramOptions = nullptr;
     QPushButton *m_presetStandard, *m_presetGeometry, *m_presetEnvelope;
     bool m_syncing = false;
@@ -173,11 +208,23 @@ protected:
     void resetFields() override;
     QString runDescription() const override;
 private:
-    UnitField *m_intensity, *m_angle, *m_n1, *m_n2;
-    UnitField *m_sigmaAngle, *m_sigmaN1, *m_sigmaN2;
+    UnitField *m_intensity, *m_angle, *m_middleAngle, *m_sigmaAngle;
     QComboBox* m_beam;
-    QPushButton *m_presetMalus, *m_presetBrewster;
-    bool m_syncing = false;
+    class PolarizationCanvas* m_canvas;
+};
+
+class BrewsterPage : public ModelPage {
+    Q_OBJECT
+public:
+    explicit BrewsterPage(AppContext* ctx, QWidget* parent = nullptr);
+protected:
+    ModelReport compute(const ReportContext& ctx) override;
+    void updateCanvas() override;
+    void resetFields() override;
+    QString runDescription() const override;
+private:
+    UnitField *m_n1, *m_n2, *m_incidence;
+    UnitField *m_sigmaN1, *m_sigmaN2;
     class PolarizationCanvas* m_canvas;
 };
 
