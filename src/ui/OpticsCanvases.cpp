@@ -3061,6 +3061,9 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         const double sine = order * wavelength * 1e-9 / d - sinIncidence;
         return std::asin(std::clamp(sine, -1.0, 1.0));
     };
+    const auto orderRayEnd = [&g, len](double th2) {
+        return QPointF(g.x() + len * std::cos(th2) * 0.92, g.y() - len * std::sin(th2) * 0.92);
+    };
     for (int m : orders) {
         const double th2 = angleForOrder(m, lambdaNm);
         const QPointF end(g.x() + len * std::cos(th2) * 0.92, g.y() - len * std::sin(th2) * 0.92);
@@ -3117,6 +3120,7 @@ void GratingCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     } else {
         text(p, QPointF(g.x() + 40, g.y() - 40), "θₘ: no real angle", t.muted, 9);
     }
+    const double by = a.bottom() - 62.0, bw = a.width() - 120.0, bx = a.left() + 60.0;
     // angular screen: sharp allowed orders (polychromatic spectral bands in white-light mode)
     text(p, QPointF(14, by - 22),
          m_whiteLight ? "WHITE LIGHT · SPECTRUM" : "ANGULAR SCREEN · SHARP ALLOWED ORDERS", t.amber, 10);
@@ -3586,14 +3590,6 @@ void SingleSlitCanvas::updateDragCursor(const QPointF& point) {
         if (separationHandle.contains(point)) {
             setCursor(Qt::SizeVerCursor);
             return;
-        }
-        {   // central-maximum width bracket between the first minima on the screen
-            const double bx = sx - 16;
-            p.setPen(QPen(t.sage, 1.4));
-            p.drawLine(QPointF(bx, g.y() - yEdge), QPointF(bx, g.y() + yEdge));
-            p.drawLine(QPointF(bx, g.y() - yEdge), QPointF(sx, g.y() - yEdge));
-            p.drawLine(QPointF(bx, g.y() + yEdge), QPointF(sx, g.y() + yEdge));
-            text(p, QPointF(bx - 4, g.y() - 6), "w", t.sage, 10, Qt::AlignRight);
         }
     }
     const auto faceHit = [&](const QRectF& aperture) {
