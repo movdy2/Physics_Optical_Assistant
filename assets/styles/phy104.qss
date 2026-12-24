@@ -1552,13 +1552,7 @@ QSlider::groove:horizontal {
 QSlider::sub-page:horizontal {
     background: @accentPrimaryMark@;
     border: none;
-    border-radius: 2px;
-}
-
-QSlider::add-page:horizontal {
-    background: @border@;
-    border: none;
-    border-radius: 2px;
+    border-radius: 999px;
 }
 
 QSlider::add-page:horizontal {

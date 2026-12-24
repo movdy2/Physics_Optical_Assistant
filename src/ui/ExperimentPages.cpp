@@ -1014,8 +1014,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     cols.left->addWidget(controls, 1);
 
     m_source = new QComboBox;
-    for (const auto& s : ctx->presets.sources) m_source->addItem(q(s.name), s.wavelengthNm);
-    m_source->addItem("Custom", -1.0);
+    populateLightSourceCombo(m_source);
+    m_source->setProperty("persistentStateKey", QStringLiteral("Light source · λ preset"));
     m_particleMode = new QComboBox;
     m_particleMode->setObjectName("doubleSlitParticleMode");
     m_particleMode->setProperty("persistentStateKey", QStringLiteral("Particle mode"));
