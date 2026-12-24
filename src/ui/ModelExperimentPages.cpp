@@ -1213,7 +1213,7 @@ void GratingPage::updateCanvas() {
                        m_incidence->currentData().toDouble(),
                        m_sigmaDensity->value(), m_sigmaLambda->value(), m_sigmaIncidence->value(), orders};
     input.resolutionMode = tab == 2;
-    m_canvas->setInput(input);
+    m_canvas->setInput(input, whiteLight);
     retitle(tab == 2 ? "Grating / two lines one Rayleigh step apart" : orders ? "Grating / every propagating order" : "Grating / angular observation screen",
             tab == 2 ? "Single line and a just-resolved pair" : orders ? "Order angles and where every peak sits" : "Diffracted intensity vs angle");
 }

@@ -3,27 +3,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="840" height="500" viewBox="0 0 840 500" preserveAspectRatio="xMidYMid meet" shape-rendering="geometricPrecision" text-rendering="geometricPrecision" role="img" aria-labelledby="diagram-title diagram-description">
 <title id="diagram-title">Fresnel reflection at Brewster's angle</title>
 <desc id="diagram-description">An incident ray reflects and refracts at a dielectric interface; at Brewster's angle the reflected p-polarized component vanishes.</desc>
-<text x="24.00" y="35.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="17" fill="@yellow@" text-anchor="start" font-weight="bold">FRESNEL INTERFACE · BREWSTER ANGLE</text>
+<text x="24.00" y="35.00" font-family="Inter, sans-serif" font-size="17" fill="@yellow@" text-anchor="start" font-weight="bold">FRESNEL INTERFACE · BREWSTER ANGLE</text>
 <rect x="422" y="62" width="398" height="388" fill="@blue@" fill-opacity="0.08"/>
 <line x1="420.00" y1="58.00" x2="420.00" y2="452.00" stroke="@blue@" stroke-width="4.00" stroke-linecap="round"/>
 <line x1="120.00" y1="255.00" x2="800.00" y2="255.00" stroke="@muted@" stroke-width="1.60" stroke-linecap="round" stroke-dasharray="8 6"/>
-<text x="728.00" y="240.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="15" fill="@muted@" text-anchor="start">Normal</text>
-<text x="240.00" y="232.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="17" fill="@blue@" text-anchor="middle">n₁ = 1.00</text>
-<text x="620.00" y="232.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="17" fill="@blue@" text-anchor="middle">n₂ = 1.50</text>
-<text x="420.00" y="72.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="15" fill="@muted@" text-anchor="middle">Dielectric interface</text>
+<text x="728.00" y="240.00" font-family="Inter, sans-serif" font-size="15" fill="@muted@" text-anchor="start">Normal</text>
+<text x="240.00" y="232.00" font-family="Inter, sans-serif" font-size="17" fill="@blue@" text-anchor="middle">n₁ = 1.00</text>
+<text x="620.00" y="232.00" font-family="Inter, sans-serif" font-size="17" fill="@blue@" text-anchor="middle">n₂ = 1.50</text>
+<text x="420.00" y="72.00" font-family="Inter, sans-serif" font-size="15" fill="@muted@" text-anchor="middle">Dielectric interface</text>
 <line x1="278.55" y1="42.83" x2="420.00" y2="255.00" stroke="@red@" stroke-width="3.00" stroke-linecap="round"/><polygon points="360.23,165.35 348.04,156.65 356.89,150.75" fill="@red@"/>
 <line x1="420.00" y1="255.00" x2="278.55" y2="467.17" stroke="@orange@" stroke-width="3.00" stroke-linecap="round"/><polygon points="338.32,377.52 341.66,362.92 350.51,368.82" fill="@orange@"/>
 <line x1="420.00" y1="255.00" x2="769.46" y2="487.97" stroke="@green@" stroke-width="3.00" stroke-linecap="round"/><polygon points="618.03,387.02 603.43,383.68 609.33,374.83" fill="@green@"/>
 <path d="M 358.00 255.00 A 62.00 62.00 0 0 1 385.61 203.41" fill="none" stroke="@yellow@" stroke-width="2.50" stroke-linecap="round"/>
-<text x="350.00" y="205.00" font-family="DejaVu Serif, Times New Roman, serif" font-size="20" fill="@yellow@" text-anchor="start" font-style="italic">θ<tspan dy="5.6" font-size="13.6">B</tspan></text>
+<text x="350.00" y="205.00" font-family="JetBrains Mono, monospace" font-size="20" fill="@yellow@" text-anchor="start" font-style="italic">θ<tspan dy="5.6" font-size="13.6">B</tspan></text>
 <path d="M 358.00 255.00 A 62.00 62.00 0 0 0 385.61 306.59" fill="none" stroke="@orange@" stroke-width="2.50" stroke-linecap="round"/>
-<text x="180.00" y="410.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="15" fill="@orange@" text-anchor="middle">Reflected · s remains</text>
+<text x="180.00" y="410.00" font-family="Inter, sans-serif" font-size="15" fill="@orange@" text-anchor="middle">Reflected · s remains</text>
 <path d="M 482.00 255.00 A 62.00 62.00 0 0 1 471.59 289.39" fill="none" stroke="@green@" stroke-width="2.50" stroke-linecap="round"/>
-<text x="485.00" y="302.00" font-family="DejaVu Serif, Times New Roman, serif" font-size="20" fill="@green@" text-anchor="start" font-style="italic">θ<tspan dy="5.6" font-size="13.6">t</tspan></text>
-<text x="310.00" y="80.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="15" fill="@red@" text-anchor="middle">Incident</text>
-<text x="650.00" y="455.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="15" fill="@green@" text-anchor="middle">Refracted</text>
-<text x="810.00" y="105.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="21" fill="@yellow@" text-anchor="end" font-weight="bold">tan θB = n₂ / n₁</text>
-<text x="810.00" y="137.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="18" fill="@muted@" text-anchor="end">θB + θt = 90°</text>
-<text x="810.00" y="170.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="19" fill="@yellow@" text-anchor="end" font-weight="bold">Rₚ(θB) = 0</text>
-<text x="810.00" y="193.00" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="14" fill="@muted@" text-anchor="end">p-polarized reflection vanishes</text>
+<text x="485.00" y="302.00" font-family="JetBrains Mono, monospace" font-size="20" fill="@green@" text-anchor="start" font-style="italic">θ<tspan dy="5.6" font-size="13.6">t</tspan></text>
+<text x="310.00" y="80.00" font-family="Inter, sans-serif" font-size="15" fill="@red@" text-anchor="middle">Incident</text>
+<text x="650.00" y="455.00" font-family="Inter, sans-serif" font-size="15" fill="@green@" text-anchor="middle">Refracted</text>
+<text x="810.00" y="105.00" font-family="Inter, sans-serif" font-size="21" fill="@yellow@" text-anchor="end" font-weight="bold">tan θB = n₂ / n₁</text>
+<text x="810.00" y="137.00" font-family="Inter, sans-serif" font-size="18" fill="@muted@" text-anchor="end">θB + θt = 90°</text>
+<text x="810.00" y="170.00" font-family="Inter, sans-serif" font-size="19" fill="@yellow@" text-anchor="end" font-weight="bold">Rₚ(θB) = 0</text>
+<text x="810.00" y="193.00" font-family="Inter, sans-serif" font-size="14" fill="@muted@" text-anchor="end">p-polarized reflection vanishes</text>
 </svg>
