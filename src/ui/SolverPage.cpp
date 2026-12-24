@@ -665,9 +665,9 @@ void SolverPage::updateEquationGraph(const SolveResult* solved) {
         return std::abs(a - b) <= xTolerance;
     }), xValues.end());
 
-    const EquationPlotData data = m_solver->sampleEquation(*m_current, inputs, selectedUnits, xValues);
-    if (!data.ok) {
-        clearGraph(data.error.empty() ? inputHint : QString::fromStdString(data.error));
+    const EquationPlotData plotData = m_solver->sampleEquation(*m_current, inputs, selectedUnits, xValues);
+    if (!plotData.ok) {
+        clearGraph(plotData.error.empty() ? inputHint : QString::fromStdString(plotData.error));
         return;
     }
 
@@ -689,7 +689,7 @@ void SolverPage::updateEquationGraph(const SolveResult* solved) {
             }
             segment.points.clear();
         };
-        for (const EquationPlotSample& sample : data.samples) {
+        for (const EquationPlotSample& sample : plotData.samples) {
             const double y = leftSide ? sample.left : sample.right;
             if (std::isfinite(y)) {
                 segment.points.push_back(QPointF(sample.x, y));
@@ -714,11 +714,11 @@ void SolverPage::updateEquationGraph(const SolveResult* solved) {
 
     QList<ChartPoint> intersections;
     for (double root : solutionXs) {
-        const auto sample = std::min_element(data.samples.cbegin(), data.samples.cend(), [root](
+        const auto sample = std::min_element(plotData.samples.cbegin(), plotData.samples.cend(), [root](
             const EquationPlotSample& a, const EquationPlotSample& b) {
             return std::abs(a.x - root) < std::abs(b.x - root);
         });
-        if (sample == data.samples.cend()) continue;
+        if (sample == plotData.samples.cend()) continue;
         const double tolerance = 16.0 * std::numeric_limits<double>::epsilon() *
                                  std::max({std::abs(root), std::abs(xMax - xMin), std::numeric_limits<double>::min()});
         if (std::abs(sample->x - root) > tolerance || !std::isfinite(sample->left) || !std::isfinite(sample->right)) continue;
@@ -735,8 +735,8 @@ void SolverPage::updateEquationGraph(const SolveResult* solved) {
 
     std::sort(yValues.begin(), yValues.end());
     const std::size_t last = yValues.size() - 1;
-    double yMin = yValues[static_cast<std::size_t>(std::floor(0.02 * last))];
-    double yMax = yValues[static_cast<std::size_t>(std::ceil(0.98 * last))];
+    double yMin = yValues[static_cast<std::size_t>(std::floor(0.02 * static_cast<double>(last)))];
+    double yMax = yValues[static_cast<std::size_t>(std::ceil(0.98 * static_cast<double>(last)))];
     for (const ChartPoint& point : intersections) {
         yMin = std::min(yMin, point.y);
         yMax = std::max(yMax, point.y);

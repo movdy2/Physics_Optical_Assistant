@@ -3560,12 +3560,12 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
                 const double glowStrength = invalidSlitSpacing ? 0.0 : arrivalStrength * (0.25 + 0.75 * intensity);
                 QColor glowCenter = wavelengthColor;
                 glowCenter.setAlpha(static_cast<int>(std::lround(125.0 * glowStrength)));
-                QColor glowEdge = wavelengthColor;
-                glowEdge.setAlpha(0);
+                QColor arrivalGlowEdge = wavelengthColor;
+                arrivalGlowEdge.setAlpha(0);
                 const QPointF spot(screenArrivalX, y);
                 QRadialGradient arrivalGlow(spot, 7.0);
                 arrivalGlow.setColorAt(0.0, glowCenter);
-                arrivalGlow.setColorAt(1.0, glowEdge);
+                arrivalGlow.setColorAt(1.0, arrivalGlowEdge);
                 p.setBrush(arrivalGlow);
                 p.drawEllipse(spot, 7.0, 7.0);
             }

@@ -121,7 +121,7 @@ private:
 
         // Insert one equal stretch between each pair of visible sections. There is deliberately
         // no trailing stretch: the final visible result reaches the bottom of the panel body.
-        for (int index = visibleWidgets.size() - 2; index >= 0; --index) {
+        for (qsizetype index = visibleWidgets.size() - 2; index >= 0; --index) {
             const int layoutIndex = m_layout->indexOf(visibleWidgets[index]);
             if (layoutIndex < 0) continue;
             m_layout->insertStretch(layoutIndex + 1, 1);
