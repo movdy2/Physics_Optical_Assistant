@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "Components.h"
 #include "LanguageManager.h"
+#include "Plots.h"
 #include "ThemeManager.h"
 #include "data/Preferences.h"
 #include "ui_ExperimentActions.h"
