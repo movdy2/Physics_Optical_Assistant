@@ -1822,13 +1822,13 @@ int main() {
         // aligned middle polarizer blocks it.
         PolarizationInput qwp; qwp.wavePlate = 1; qwp.plateAxisDeg = 45;
         CHECK(WE::polarization(qwp).report.registers[0].resultValue == "6.2500 W/m²");
-        CHECK(has(WE::polarization(qwp).report.registers[0], "after plate: circular polarization"));
+        CHECK(has(WE::polarization(qwp).report.registers[0], "after plate: circular polarization \u00b7 I = 50 W/m\u00b2 (lossless)"));
         CHECK(std::any_of(WE::polarization(qwp).report.parameters.begin(), WE::polarization(qwp).report.parameters.end(), [](const auto& parameter) {
             return parameter.first == "Plate" && parameter.second == "Quarter-wave";
         }));
         PolarizationInput hwp; hwp.wavePlate = 2; hwp.plateAxisDeg = 30; hwp.middleAngleDeg = 60; hwp.angleDeg = 60;
         CHECK(WE::polarization(hwp).report.registers[0].resultValue == "50.0000 W/m²");
-        CHECK(has(WE::polarization(hwp).report.registers[0], "after plate: linear polarization at 60"));
+        CHECK(has(WE::polarization(hwp).report.registers[0], "after plate: linear polarization at 60.0000\u00b0 \u00b7 I = 50 W/m\u00b2 (lossless)"));
         PolarizationInput hwpBlock; hwpBlock.wavePlate = 2; hwpBlock.plateAxisDeg = 45;
         CHECK(WE::polarization(hwpBlock).report.registers[0].resultValue == "0.0000 W/m²");
         PolarizationInput badPlate; badPlate.wavePlate = 3;

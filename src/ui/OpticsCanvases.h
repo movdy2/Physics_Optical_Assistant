@@ -12,6 +12,7 @@
 #include <QRectF>
 #include <QString>
 #include <QSvgRenderer>
+#include <QVariantAnimation>
 #include <QVector>
 
 #include <cstdint>
@@ -559,6 +560,17 @@ public:
         setMinimumSize(220, 230);
         setAccessibleDescription("Drag the analyzer or middle polarizer axis to rotate that polarizer.");
         setToolTip("Drag a transmission axis to rotate that polarizer (θ₂ middle, θ analyzer).");
+        m_animation = new QVariantAnimation(this);
+        m_animation->setStartValue(0.0);
+        m_animation->setEndValue(1.0);
+        m_animation->setDuration(1400);
+        m_animation->setLoopCount(-1);
+        m_animation->setEasingCurve(QEasingCurve::Linear);
+        connect(m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+            const double phase = value.toDouble();
+            m_animationPhase = phase < 0.0 ? 0.0 : (phase > 1.0 ? 1.0 : phase);
+            update();
+        });
     }
     void setInput(const PolarizationInput& in) {
         m_in = in;
@@ -574,6 +586,8 @@ public:
         }
         update();
     }
+    void startSimulation();
+    void stopSimulation();
 signals:
     /// A transmission axis was dragged; the page re-enters these as θ / θ₂.
     void analyzerAngleChanged(double angleDegrees);
@@ -582,6 +596,8 @@ signals:
     void brewsterIncidenceAngleChanged(double angleDegrees);
 protected:
     void paintDiagram(QPainter& p, const QRectF& area) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -597,6 +613,8 @@ private:
     void updateCursor(const QPointF& point);
     PolarizationInput m_in;
     int m_dragKind = 0;                               // 0 none, 1 middle (θ₂), 2 analyzer (θ), 3 Brewster ray
+    QVariantAnimation* m_animation = nullptr;
+    bool m_simulationRunning = false;
 };
 
 /// Thick lens: the real glass shape with both vertices, the principal planes H1/H2, the focal points and
