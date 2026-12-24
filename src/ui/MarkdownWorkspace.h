@@ -93,6 +93,9 @@ public:
     static QString problemTemplate();
     /// $x$, $$x$$ and \(x\) become inline code so the preview can show them as formulas.
     static QString toPreviewMarkdown(const QString& markdown);
+    /// Inserts a named formula at the cursor: a heading plus bulleted `$...$` line on an empty
+    /// block, an inline `$...$` snippet otherwise; `forceSnippet` always uses the snippet form.
+    void insertFormula(const QString& name, const QString& expression, bool forceSnippet = false);
 
 signals:
     void contentChanged(const QString& markdown);
@@ -107,7 +110,6 @@ private:
     void buildToolbar(Ui::MarkdownWorkspace& form);
     void updateResponsiveSplitter();
     void insertTemplate();
-    void insertFormula(const QString& name, const QString& expression, bool forceSnippet = false);
     void snippet(const QString& text);
     void captureScrollRatio(Mode sourceMode);
     void renderPreview();
