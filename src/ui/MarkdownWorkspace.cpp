@@ -518,13 +518,13 @@ void MarkdownWorkspace::buildToolbar(Ui::MarkdownWorkspace& form) {
     m_formulaMenu = new QMenu(formulas);
     struct F { const char* name; const char* formula; };
     const F formulaList[] = {
-        {"Snell's law", "n₁ sin θ₁ = n₂ sin θ₂"}, {"Critical angle", "sin θc = n₂ / n₁"},
+        {"Snell's law", "n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2"}, {"Critical angle", "\\sin\\theta_c = \\frac{n_2}{n_1}"},
         {"Thin lens", "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"},
-        {"Lens / mirror equation", "1/f = 1/dₒ + 1/dᵢ"}, {"Magnification", "m = -dᵢ/dₒ = hᵢ/hₒ"},
+        {"Lens / mirror equation", "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"}, {"Magnification", "m = -\\frac{d_i}{d_o}"},
         {"Prism deviation", "δ = i₁ + i₂ - A"}, {"Double slit", "\\Delta y = \\frac{\\lambda L}{d}"},
         {"Single slit", "a \\sin\\theta = m\\lambda"}, {"Grating", "d \\sin\\theta_m = m\\lambda"},
         {"Newton's rings", "r_m = \\sqrt{\\frac{m\\lambda R}{n}}"},
-        {"Malus' law", "I = I₀ cos²θ"}, {"Brewster's angle", "tan θp = n₂ / n₁"}};
+        {"Malus' law", "I = I_0 \\cos^2\\theta"}, {"Brewster's angle", "\\tan\\theta_p = \\frac{n_2}{n_1}"}};
     for (const F& formula : formulaList) {
         QAction* action = m_formulaMenu->addAction(formula.name);
         connect(action, &QAction::triggered, this,
@@ -615,7 +615,7 @@ QString MarkdownWorkspace::noteTitle() const {
     return m_titleEdit ? m_titleEdit->text().trimmed() : QString();
 }
 
-void MarkdownWorkspace::insertFormula(const QString& name, const QString& expression) {
+void MarkdownWorkspace::insertFormula(const QString& name, const QString& expression, bool forceSnippet) {
     if (!m_editor) return;
     if (m_mode == Preview) setMode(Split);
     const QTextCursor cursor = m_editor->textCursor();
@@ -623,7 +623,7 @@ void MarkdownWorkspace::insertFormula(const QString& name, const QString& expres
         m_editor->insertSnippet(expression);
         return;
     }
-    if (cursor.hasSelection() || !cursor.block().text().trimmed().isEmpty()) {
+    if (forceSnippet || cursor.hasSelection() || !cursor.block().text().trimmed().isEmpty()) {
         m_editor->insertSnippet(QStringLiteral("$") + expression + QStringLiteral("$"));
         return;
     }

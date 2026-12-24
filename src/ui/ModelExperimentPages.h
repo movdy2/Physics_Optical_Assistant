@@ -205,13 +205,16 @@ class PolarizationPage : public ModelPage {
 public:
     explicit PolarizationPage(AppContext* ctx, QWidget* parent = nullptr);
 protected:
+    bool hasExperimentMotion() const override { return true; }
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;
     QString runDescription() const override;
 private:
-    UnitField *m_intensity, *m_angle, *m_middleAngle, *m_sigmaAngle;
-    QComboBox* m_beam;
+    UnitField *m_intensity, *m_angle, *m_middleAngle, *m_plateAxis, *m_sigmaAngle;
+    QComboBox *m_beam, *m_wavePlate;
     class PolarizationCanvas* m_canvas;
 };
 

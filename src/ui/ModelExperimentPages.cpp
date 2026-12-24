@@ -1533,6 +1533,9 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     m_angle->setToolTip("Analyzer axis angle θ relative to the first polarizer in °. Through the middle polarizer: I = I₁·cos²(θ − θ₂).");
     m_middleAngle = addField(QString::fromLatin1(FieldIds::polarMiddleAngle), "Middle polarizer · θ₂", "°", 0.0, 2, false, true, 1);
     m_middleAngle->setToolTip("Middle polarizer axis angle θ₂ relative to the first polarizer, in °. Three polarizers: I₁ = I₀·cos²θ₂, then I = I₁·cos²(θ − θ₂). At 45° between crossed polarizers the middle one lets light through.");
+    m_wavePlate = addCombo("Wave plate", {"No wave plate", "Quarter-wave plate", "Half-wave plate"}, {0, 1, 2});
+    m_plateAxis = addField(QString::fromLatin1(FieldIds::polarPlateAxis), "Plate axis · θp", "°", 45, 2, false, true, 1);
+    m_plateAxis->setToolTip("Wave plate fast axis θp in degrees, measured from the first polarizer axis. A quarter-wave plate at 45° turns linear polarization into circular polarization.");
     m_sigmaAngle = new UnitField("°");
     m_sigmaAngle->setObjectName(FieldIds::sigmaPolarAngle);
     bind(QString::fromLatin1(FieldIds::sigmaPolarAngle), m_sigmaAngle);
@@ -1590,6 +1593,8 @@ ModelReport PolarizationPage::compute(const ReportContext& ctx) {
     in.middleAngleDeg = m_middleAngle->value();
     in.sigmaAngleDeg = m_sigmaAngle->value();
     in.unpolarized = m_beam->currentData().toDouble() > 0.5;
+    in.wavePlate = static_cast<int>(m_wavePlate->currentData().toDouble());
+    in.plateAxisDeg = m_plateAxis->value();
     return WE::polarization(in, ctx);
 }
 
@@ -1600,8 +1605,19 @@ void PolarizationPage::updateCanvas() {
     in.middleAngleDeg = m_middleAngle->value();
     in.sigmaAngleDeg = m_sigmaAngle->value();
     in.unpolarized = m_beam->currentData().toDouble() > 0.5;
+    in.wavePlate = static_cast<int>(m_wavePlate->currentData().toDouble());
+    in.plateAxisDeg = m_plateAxis->value();
     m_canvas->setInput(in);
     retitle("A / MALUS · AXIS ROTATION", "Intensity vs relative angle");
+}
+
+void PolarizationPage::startExperimentMotion() {
+    if (m_canvas) m_canvas->startSimulation();
+}
+
+void PolarizationPage::stopExperimentMotion() {
+    if (m_canvas) m_canvas->stopSimulation();
+    if (m_stop) m_stop->setEnabled(false);
 }
 
 void PolarizationPage::resetFields() {
@@ -1609,6 +1625,8 @@ void PolarizationPage::resetFields() {
     m_intensity->setValue(100, 2);
     m_angle->setValue(60, 2);
     m_middleAngle->setValue(0.0, 2);
+    m_wavePlate->setCurrentIndex(0);
+    m_plateAxis->setValue(45, 2);
     m_sigmaAngle->setValue(0.0, 4);
 }
 

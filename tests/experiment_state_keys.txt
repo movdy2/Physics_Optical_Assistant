@@ -85,10 +85,12 @@ Wave Interference	stateVersion	int
 # owned by PolarizationPage
 Malus' law	I	double
 Malus' law	control/combo/Incident beam	int
+Malus' law	control/combo/Wave plate	int
 Malus' law	sigmaPolTheta	double
 Malus' law	stateVersion	int
 Malus' law	theta	double
 Malus' law	theta2Pol	double
+Malus' law	thetaPPol	double
 # owned by BrewsterPage
 Brewster angle	n1	double
 Brewster angle	n2	double
