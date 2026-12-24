@@ -5,6 +5,7 @@
 
 #include <QColor>
 #include <QCursor>
+#include <QImage>
 #include <QList>
 #include <QPair>
 #include <QPoint>
@@ -260,7 +261,8 @@ class WaveCanvas : public GridCanvas {
 public:
     explicit WaveCanvas(QWidget* parent = nullptr);
     void setInput(const SlitInput& in, bool wavefronts, bool showMeasuredPosition = false,
-                  double measuredPositionMm = 0.0, double sigmaMeasuredPositionMm = 0.0);
+                  double measuredPositionMm = 0.0, double sigmaMeasuredPositionMm = 0.0,
+                  bool whiteLight = false);
     void setParticleMode(WaveParticleMode mode);
     void setParticleRate(int particlesPerSecond);
     int particleRate() const { return m_particleRate; }
@@ -270,6 +272,7 @@ public:
     void stopSimulation();
     bool simulationRunning() const { return m_simulationRunning; }
     const SlitInput& input() const { return m_in; }
+    bool isWhiteLight() const { return m_whiteLight; }
     WaveParticleMode particleMode() const { return m_particleMode; }
     int detectionCount() const { return static_cast<int>(m_detections.size()); }
     int movingParticleCount() const { return static_cast<int>(m_particles.size()); }
@@ -303,12 +306,14 @@ private:
     double randomUnit();
     double screenHalfRange() const;
     double relativeIntensity(double yMetres) const;
+    double relativeIntensityForWavelength(double yMetres, double wavelengthNm) const;
     bool isNearScreenDistanceHandle(const QPointF& point) const;
     void refreshParticleSvg();
 
     SlitInput m_in;
     WaveParticleMode m_particleMode = WaveParticleMode::CoherentLight;
     bool m_wavefronts = false;
+    bool m_whiteLight = false;
     bool m_showMeasuredPosition = false;
     bool m_draggingProbe = false;
     bool m_draggingScreenDistance = false;
@@ -343,8 +348,9 @@ class NewtonCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit NewtonCanvas(QWidget* p = nullptr);
-    void setInput(const NewtonInput& in) { m_in = in; update(); }
+    void setInput(const NewtonInput& in, bool whiteLight = false);
     const NewtonInput& input() const { return m_in; }
+    bool isWhiteLight() const { return m_whiteLight; }
     /// Center vertex of the lens underside, also used by the painter to position the lens.
     QPointF lensApexPosition() const;
     /// Schematic sagitta of the lower glass surface, derived from the current curvature radius.
@@ -367,6 +373,8 @@ protected:
 private:
     bool isNearGapHandle(const QPointF& point) const;
     NewtonInput m_in;
+    bool m_whiteLight = false;
+    QImage m_whiteLightFringeCache;
     QVariantAnimation* m_glintAnimation = nullptr;
     double m_glintPhase = 0.0;
     bool m_glintAnimationEnabled = true;

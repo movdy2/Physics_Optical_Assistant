@@ -1,6 +1,7 @@
 #pragma once
 #include "Models.h"
 
+#include <QList>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QWidget>
@@ -8,6 +9,7 @@
 
 class QHBoxLayout;
 class QLabel;
+class QMenu;
 class QLineEdit;
 class QResizeEvent;
 class QSplitter;
@@ -102,6 +104,7 @@ protected:
 
 private:
     void buildToolbar(Ui::MarkdownWorkspace& form);
+    void insertFormula(const QString& name, const QString& expression);
     void updateResponsiveSplitter();
     void insertTemplate();
     void snippet(const QString& text);
@@ -115,6 +118,8 @@ private:
     Mode m_mode = Split;
     QLineEdit* m_titleEdit = nullptr;
     QHBoxLayout* m_headerExtraLayout = nullptr;
+    QMenu* m_formulaMenu = nullptr;
+    QList<QMenu*> m_chapterMenus;
     MarkdownEditor* m_editor = nullptr;
     QTextBrowser* m_preview = nullptr;
     QSplitter* m_splitter = nullptr;

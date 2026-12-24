@@ -22,6 +22,7 @@
 #include <QVariantAnimation>
 #include <QWheelEvent>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <QtMath>
 #include <algorithm>
@@ -37,6 +38,10 @@ namespace PC = PhysicsCalculator;
 namespace WE = WaveExperiments;
 namespace TL = ThickLens;
 namespace {
+
+QColor mix(const QColor& a, const QColor& b, double t);
+constexpr double kNewtonWhiteReferenceNm = 550.0;
+constexpr double kWaveWhiteBandsNm[] = {420.0, 470.0, 520.0, 565.0, 610.0, 655.0};
 
 constexpr double kDeg = std::numbers::pi / 180.0;
 constexpr double kMichelsonPixelsPerUm = 10.0;
@@ -1519,6 +1524,10 @@ WaveCanvas::WaveCanvas(QWidget* parent) : GridCanvas(parent) {
     QFile electronFile(QStringLiteral(":/icons/electron-particle.svg"));
     if (electronFile.open(QIODevice::ReadOnly)) m_electronRenderer.load(electronFile.readAll());
     refreshParticleSvg();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
+        refreshParticleSvg();
+        update();
+    });
 
     m_animation = new QVariantAnimation(this);
     m_animation->setStartValue(0.0);
@@ -1569,18 +1578,20 @@ void WaveCanvas::stopSimulation() {
 }
 
 void WaveCanvas::setInput(const SlitInput& in, bool wavefronts, bool showMeasuredPosition,
-                          double measuredPositionMm, double sigmaMeasuredPositionMm) {
+                          double measuredPositionMm, double sigmaMeasuredPositionMm, bool whiteLight) {
+    const bool whiteLightChanged = m_whiteLight != whiteLight;
     const bool experimentChanged = !m_hasInput ||
         std::fabs(m_in.wavelengthNm - in.wavelengthNm) > 1e-12 ||
         std::fabs(m_in.separationMm - in.separationMm) > 1e-12 ||
         std::fabs(m_in.screenM - in.screenM) > 1e-12 ||
         std::fabs(m_in.slitWidthMm - in.slitWidthMm) > 1e-12 ||
         std::fabs(m_in.intensityRatio - in.intensityRatio) > 1e-12 ||
-        m_in.showEnvelope != in.showEnvelope;
+        m_in.showEnvelope != in.showEnvelope || whiteLightChanged;
     const bool wavelengthChanged = !m_hasInput || std::fabs(m_in.wavelengthNm - in.wavelengthNm) > 1e-12;
     m_in = in;
     m_hasInput = true;
     m_wavefronts = wavefronts;
+    m_whiteLight = whiteLight;
     m_showMeasuredPosition = showMeasuredPosition;
     if (!m_showMeasuredPosition && m_draggingProbe) {
         m_draggingProbe = false;
@@ -1594,7 +1605,7 @@ void WaveCanvas::setInput(const SlitInput& in, bool wavefronts, bool showMeasure
         m_spawnAccumulatorMs = 0.0;
         emit detectionCountChanged(0);
     }
-    if (wavelengthChanged) refreshParticleSvg();
+    if (wavelengthChanged || whiteLightChanged) refreshParticleSvg();
     update();
 }
 
@@ -1610,19 +1621,28 @@ double WaveCanvas::screenHalfRange() const {
     return std::max(halfRange, 1e-9);
 }
 
-double WaveCanvas::relativeIntensity(double yMetres) const {
-    const double lambda = m_in.wavelengthNm * 1e-9;
+double WaveCanvas::relativeIntensityForWavelength(double yMetres, double wavelengthNm) const {
+    const double lambda = wavelengthNm * 1e-9;
     const double separation = m_in.separationMm * 1e-3;
-    if (!(lambda > 0.0) || !(separation > 0.0) || !(m_in.screenM > 0.0)) return 0.0;
-    double value = PC::relativeIntensityUnequal(yMetres, lambda, m_in.screenM, separation, m_in.intensityRatio);
     const double slitWidth = m_in.slitWidthMm * 1e-3;
+    if (!(lambda > 0.0) || !(separation > 0.0) || !(m_in.screenM > 0.0) ||
+        !std::isfinite(lambda) || !std::isfinite(separation) || !std::isfinite(m_in.screenM)) return 0.0;
+    double value = PC::relativeIntensityUnequal(yMetres, lambda, m_in.screenM, separation, m_in.intensityRatio);
     if (m_in.showEnvelope && slitWidth > 0.0)
         value *= PC::singleSlitEnvelope(yMetres, lambda, m_in.screenM, slitWidth);
-    return std::clamp(value, 0.0, 1.0);
+    return std::isfinite(value) ? std::clamp(value, 0.0, 1.0) : 0.0;
+}
+
+double WaveCanvas::relativeIntensity(double yMetres) const {
+    if (!m_whiteLight) return relativeIntensityForWavelength(yMetres, m_in.wavelengthNm);
+    double totalIntensity = 0.0;
+    for (double bandNm : kWaveWhiteBandsNm)
+        totalIntensity += relativeIntensityForWavelength(yMetres, bandNm);
+    return totalIntensity / static_cast<double>(std::size(kWaveWhiteBandsNm));
 }
 
 void WaveCanvas::refreshParticleSvg() {
-    const QColor wavelengthColor = spectralInk(m_in.wavelengthNm);
+    const QColor wavelengthColor = m_whiteLight ? th().text : spectralInk(m_in.wavelengthNm);
     if (!m_particleColor.isValid() || wavelengthColor != m_particleColor) {
         m_particleColor = wavelengthColor;
         QFile photonFile(QStringLiteral(":/icons/photon-particle.svg"));
@@ -1794,7 +1814,8 @@ bool WaveCanvas::event(QEvent* event) {
 void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
     const QColor wavelengthColor = spectralInk(m_in.wavelengthNm);
-    const QColor particleInk = m_particleMode == WaveParticleMode::Electron ? t.canvasBlue : wavelengthColor;
+    const QColor particleInk = m_whiteLight ? t.text
+        : (m_particleMode == WaveParticleMode::Electron ? t.canvasBlue : wavelengthColor);
     const double screenTop = a.top() + 38.0;
     const double screenBottom = a.bottom() - 47.0;
     const double cy = (screenTop + screenBottom) * 0.5;
@@ -1822,8 +1843,9 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     m_slitGapPx = slitGap;
     m_apparatusScreenRect = screenRect;
 
-    QString modeLabel = QStringLiteral("COHERENT LIGHT");
-    if (m_particleMode == WaveParticleMode::SinglePhoton) modeLabel = QStringLiteral("SINGLE PHOTONS");
+    QString modeLabel = m_whiteLight ? QStringLiteral("WHITE LIGHT · SPECTRUM") : QStringLiteral("COHERENT LIGHT");
+    if (m_particleMode == WaveParticleMode::SinglePhoton)
+        modeLabel = m_whiteLight ? QStringLiteral("SINGLE PHOTONS · WHITE SPECTRUM") : QStringLiteral("SINGLE PHOTONS");
     else if (m_particleMode == WaveParticleMode::Electron) modeLabel = QStringLiteral("ELECTRONS · λdB = %1 nm")
         .arg(QString::number(m_in.wavelengthNm, 'g', 4));
     text(p, QPointF(a.left() + 12.0, a.top() + 16.0), "YOUNG'S DOUBLE SLIT · LIVE", t.canvasAmber, 9, Qt::AlignLeft, true);
@@ -1851,7 +1873,8 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setBrush(particleInk);
     p.drawEllipse(QPointF(laser.right() - 2.0, cy), 3.1, 3.1);
     const QString sourceLabel = m_particleMode == WaveParticleMode::Electron ? QStringLiteral("E-GUN")
-        : (m_particleMode == WaveParticleMode::SinglePhoton ? QStringLiteral("1 PHOTON") : QStringLiteral("LASER"));
+        : (m_particleMode == WaveParticleMode::SinglePhoton ? QStringLiteral("1 PHOTON")
+           : (m_whiteLight ? QStringLiteral("WHITE LIGHT") : QStringLiteral("LASER")));
     text(p, laser.center() + QPointF(0.0, 1.0), sourceLabel, t.text, 7, Qt::AlignHCenter, true);
 
     const QPointF beamStart(laser.right() + 5.0, cy);
@@ -1884,6 +1907,9 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double lambda = m_in.wavelengthNm * 1e-9;
     const double separation = m_in.separationMm * 1e-3;
     const auto intensityAt = [&](double y) { return relativeIntensity(y); };
+    const auto intensityAtWavelength = [this](double y, double wavelengthNm) {
+        return relativeIntensityForWavelength(y, wavelengthNm);
+    };
 
     QPainterPath illumination;
     illumination.moveTo(S1);
@@ -1933,12 +1959,36 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // Every screen row uses the same path-difference physics as the chart; the physical y scale is fixed.
     p.fillRect(screenRect, t.card);
     const int screenRows = std::max(1, static_cast<int>(std::ceil(screenRect.height())));
+    QColor whiteInks[std::size(kWaveWhiteBandsNm)];
+    if (m_whiteLight) {
+        for (std::size_t band = 0; band < std::size(kWaveWhiteBandsNm); ++band)
+            whiteInks[band] = spectralInk(kWaveWhiteBandsNm[band]);
+    }
     for (int row = 0; row < screenRows; ++row) {
         const double pixelY = screenTop + row + 0.5;
         const double physicalY = (cy - pixelY) / displayHalfHeight * physicalHalfRange;
-        QColor band = particleInk;
-        band.setAlpha(24 + static_cast<int>(std::lround(220.0 * intensityAt(physicalY))));
-        p.fillRect(QRectF(screenRect.left() + 2.0, pixelY, std::max(1.0, screenRect.width() - 4.0), 1.2), band);
+        QColor screenInk;
+        if (m_whiteLight) {
+            double red = 0.0, green = 0.0, blue = 0.0, totalIntensity = 0.0;
+            for (std::size_t band = 0; band < std::size(kWaveWhiteBandsNm); ++band) {
+                const double intensity = intensityAtWavelength(physicalY, kWaveWhiteBandsNm[band]);
+                red += intensity * whiteInks[band].redF();
+                green += intensity * whiteInks[band].greenF();
+                blue += intensity * whiteInks[band].blueF();
+                totalIntensity += intensity;
+            }
+            const double meanIntensity = std::clamp(totalIntensity / std::size(kWaveWhiteBandsNm), 0.0, 1.0);
+            const QColor spectrum = totalIntensity > 1e-9
+                ? QColor::fromRgbF(static_cast<float>(std::clamp(red / totalIntensity, 0.0, 1.0)),
+                                   static_cast<float>(std::clamp(green / totalIntensity, 0.0, 1.0)),
+                                   static_cast<float>(std::clamp(blue / totalIntensity, 0.0, 1.0)))
+                : t.card;
+            screenInk = mix(t.card, spectrum, meanIntensity);
+        } else {
+            screenInk = particleInk;
+            screenInk.setAlpha(24 + static_cast<int>(std::lround(220.0 * intensityAt(physicalY))));
+        }
+        p.fillRect(QRectF(screenRect.left() + 2.0, pixelY, std::max(1.0, screenRect.width() - 4.0), 1.2), screenInk);
     }
     p.setBrush(Qt::NoBrush);
     p.setPen(QPen(t.border, 1.0));
@@ -1954,23 +2004,25 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setClipRect(screenRect.adjusted(-2.0, 0.0, 2.0, 0.0));
     p.setPen(Qt::NoPen);
     constexpr int visibleOrder = 12;
-    for (int order = -visibleOrder; order <= visibleOrder; ++order) {
-        const double position = PC::screenPositionForPathDifference(order * lambda, m_in.screenM, separation);
-        if (!std::isfinite(position) || std::fabs(position) > physicalHalfRange) continue;
-        const double value = intensityAt(position);
-        if (value < 0.015) continue;
-        QColor mark = particleInk;
-        mark.setAlpha(45 + static_cast<int>(std::lround(180.0 * value)));
-        p.setBrush(mark);
-        p.drawRoundedRect(QRectF(screenRect.left() + 1.0, screenY(position) - 2.4,
-                                  screenRect.width() - 2.0, 4.8), 2.0, 2.0);
-    }
-    for (int order = -visibleOrder; order < visibleOrder; ++order) {
-        const double position = PC::screenPositionForPathDifference((order + 0.5) * lambda, m_in.screenM, separation);
-        if (!std::isfinite(position) || std::fabs(position) > physicalHalfRange) continue;
-        p.setBrush(t.canvasTick);
-        p.drawRoundedRect(QRectF(screenRect.left() + 3.0, screenY(position) - 0.8,
-                                  screenRect.width() - 6.0, 1.6), 0.8, 0.8);
+    if (!m_whiteLight) {
+        for (int order = -visibleOrder; order <= visibleOrder; ++order) {
+            const double position = PC::screenPositionForPathDifference(order * lambda, m_in.screenM, separation);
+            if (!std::isfinite(position) || std::fabs(position) > physicalHalfRange) continue;
+            const double value = intensityAt(position);
+            if (value < 0.015) continue;
+            QColor mark = particleInk;
+            mark.setAlpha(45 + static_cast<int>(std::lround(180.0 * value)));
+            p.setBrush(mark);
+            p.drawRoundedRect(QRectF(screenRect.left() + 1.0, screenY(position) - 2.4,
+                                      screenRect.width() - 2.0, 4.8), 2.0, 2.0);
+        }
+        for (int order = -visibleOrder; order < visibleOrder; ++order) {
+            const double position = PC::screenPositionForPathDifference((order + 0.5) * lambda, m_in.screenM, separation);
+            if (!std::isfinite(position) || std::fabs(position) > physicalHalfRange) continue;
+            p.setBrush(t.canvasTick);
+            p.drawRoundedRect(QRectF(screenRect.left() + 3.0, screenY(position) - 0.8,
+                                      screenRect.width() - 6.0, 1.6), 0.8, 0.8);
+        }
     }
     p.restore();
 
@@ -2168,6 +2220,17 @@ NewtonCanvas::NewtonCanvas(QWidget* parent) : GridCanvas(parent) {
         m_glintPhase = std::clamp(value.toDouble(), 0.0, 1.0);
         update();
     });
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
+        m_whiteLightFringeCache = QImage();
+        update();
+    });
+}
+
+void NewtonCanvas::setInput(const NewtonInput& in, bool whiteLight) {
+    m_in = in;
+    m_whiteLight = whiteLight;
+    m_whiteLightFringeCache = QImage();
+    update();
 }
 
 bool NewtonCanvas::glintAnimationRunning() const {
@@ -2313,11 +2376,49 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const qreal dpr = std::clamp(devicePixelRatioF(), 1.0, 3.0);
     const int physicalSize = std::max(1, qRound(size * dpr));
     const double physicalRs = rs * (double(physicalSize) / size);
-    QImage img = fringeImage(physicalSize, spectralInk(lambdaNm), [physicalRs, transmitted, centerOrder](double dx, double dy) {
-        const double localOrder = centerOrder + (dx * dx + dy * dy) / (physicalRs * physicalRs);
-        return transmitted ? std::pow(std::cos(std::numbers::pi * localOrder), 2)
-                            : std::pow(std::sin(std::numbers::pi * localOrder), 2);
-    });
+    QImage img;
+    if (m_whiteLight) {
+        static constexpr double whiteBands[] = {415.0, 455.0, 500.0, 545.0, 585.0, 625.0, 665.0};
+        if (m_whiteLightFringeCache.size() != QSize(physicalSize, physicalSize)) {
+            m_whiteLightFringeCache = QImage(physicalSize, physicalSize, QImage::Format_ARGB32_Premultiplied);
+            m_whiteLightFringeCache.fill(Qt::transparent);
+            QColor bandInks[std::size(whiteBands)];
+            for (std::size_t band = 0; band < std::size(whiteBands); ++band)
+                bandInks[band] = spectralInk(whiteBands[band]);
+            const double imageCenter = (physicalSize - 1) / 2.0;
+            const double whiteCenterOrder = 2.0 * index * t0 / (kNewtonWhiteReferenceNm * 1e-9);
+            for (int y = 0; y < physicalSize; ++y) {
+                for (int x = 0; x < physicalSize; ++x) {
+                    const double dx = x - imageCenter, dy = y - imageCenter;
+                    const double referenceOrder = whiteCenterOrder + (dx * dx + dy * dy) / (physicalRs * physicalRs);
+                    double red = 0.0, green = 0.0, blue = 0.0, totalIntensity = 0.0;
+                    for (std::size_t band = 0; band < std::size(whiteBands); ++band) {
+                        const double bandOrder = referenceOrder * kNewtonWhiteReferenceNm / whiteBands[band];
+                        const double phase = std::numbers::pi * bandOrder;
+                        const double intensity = transmitted ? std::pow(std::cos(phase), 2) : std::pow(std::sin(phase), 2);
+                        red += intensity * bandInks[band].redF();
+                        green += intensity * bandInks[band].greenF();
+                        blue += intensity * bandInks[band].blueF();
+                        totalIntensity += intensity;
+                    }
+                    if (totalIntensity <= 1e-9) continue;
+                    const double meanIntensity = totalIntensity / std::size(whiteBands);
+                    QColor pixel = QColor::fromRgbF(static_cast<float>(std::clamp(red / totalIntensity, 0.0, 1.0)),
+                                                    static_cast<float>(std::clamp(green / totalIntensity, 0.0, 1.0)),
+                                                    static_cast<float>(std::clamp(blue / totalIntensity, 0.0, 1.0)));
+                    pixel.setAlpha(qRound(255.0 * std::clamp(meanIntensity, 0.0, 1.0)));
+                    m_whiteLightFringeCache.setPixelColor(x, y, pixel);
+                }
+            }
+        }
+        img = m_whiteLightFringeCache;
+    } else {
+        img = fringeImage(physicalSize, spectralInk(lambdaNm), [physicalRs, transmitted, centerOrder](double dx, double dy) {
+            const double localOrder = centerOrder + (dx * dx + dy * dy) / (physicalRs * physicalRs);
+            return transmitted ? std::pow(std::cos(std::numbers::pi * localOrder), 2)
+                                : std::pow(std::sin(std::numbers::pi * localOrder), 2);
+        });
+    }
     img.setDevicePixelRatio(double(physicalSize) / size);
     const QPointF c(a.right() - size / 2.0 - 40, a.bottom() - size / 2.0 - 28);
     const QRectF fringeBounds(c.x() - size / 2.0, c.y() - size / 2.0, size, size);
@@ -2349,7 +2450,8 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setPen(QPen(t.amber, 1.2)); p.setBrush(Qt::NoBrush);
     if (selectedRingExists) p.drawEllipse(c, rs * std::sqrt(std::max(0.0, order - centerOrder)),
                                          rs * std::sqrt(std::max(0.0, order - centerOrder)));
-    text(p, QPointF(14, a.top() + a.height() * 0.62), transmitted ? "TRANSMITTED FIELD" : "REFLECTED FIELD", t.amber, 10);
+    text(p, QPointF(14, a.top() + a.height() * 0.62),
+         m_whiteLight ? "WHITE LIGHT · SPECTRUM" : (transmitted ? "TRANSMITTED FIELD" : "REFLECTED FIELD"), t.amber, 10);
     const QString sub = m < 10 ? QString(QChar(0x2080 + m)) : QString("(m)");
     if (gapNm == 0.0)
         text(p, QPointF(14, a.top() + a.height() * 0.62 + 20), transmitted ? "Bright center · first dark at m = ½" : "Dark center: m = 0", t.muted, 10);
