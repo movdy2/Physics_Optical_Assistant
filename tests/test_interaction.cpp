@@ -80,6 +80,7 @@
 #include <QSignalSpy>
 #include <QRegularExpression>
 #include <QPalette>
+#include <QPainter>
 #include <QTextBlock>
 #include <QTextLayout>
 #include <QSqlDatabase>
@@ -337,7 +338,7 @@ private slots:
         goTo(m_app->wave);
         auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        auto* source = comboWith(m_app->wave, QStringLiteral("Custom"));
+        auto* source = comboWith(m_app->wave, QStringLiteral("Custom λ"));
         auto* labMode = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitLabMode"));
         auto* inferenceTarget = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitInferenceTarget"));
         QVERIFY(tabs && envelope && source && labMode && inferenceTarget && source->count() > 1);
@@ -381,7 +382,7 @@ private slots:
         goTo(m_app->wave);
         tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        source = comboWith(m_app->wave, QStringLiteral("Custom"));
+        source = comboWith(m_app->wave, QStringLiteral("Custom λ"));
         labMode = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitLabMode"));
         inferenceTarget = m_app->wave->findChild<QComboBox*>(QStringLiteral("doubleSlitInferenceTarget"));
         QVERIFY(tabs && envelope && source && labMode && inferenceTarget);
@@ -447,7 +448,7 @@ private slots:
                  QStringLiteral("View"));
         QCOMPARE(m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"))->property("persistentStateKey").toString(),
                  QStringLiteral("Show diffraction envelope"));
-        QCOMPARE(comboWith(m_app->wave, QStringLiteral("Custom"))->property("persistentStateKey").toString(),
+        QCOMPARE(comboWith(m_app->wave, QStringLiteral("Custom λ"))->property("persistentStateKey").toString(),
                  QStringLiteral("Light source · λ preset"));
         auto* refractionVisualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
         QVERIFY(refractionVisualization);
@@ -642,7 +643,10 @@ private slots:
         goTo(m_app->wave);
         auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        auto* source = m_app->wave->findChild<QComboBox*>();
+        QComboBox* source = nullptr;
+        for (QComboBox* combo : m_app->wave->findChildren<QComboBox*>())
+            if (combo->property("persistentStateKey").toString() == QStringLiteral("Light source · λ preset"))
+                source = combo;
         QVERIFY(tabs && envelope && source);
         QCOMPARE(tabs->current(), 0);                  // defaults: the positional keys are not read back
         QVERIFY(!envelope->isChecked());
@@ -658,7 +662,7 @@ private slots:
         QCOMPARE(saved.value(group + QStringLiteral("stateVersion")).toInt(), ExperimentBase::kStateVersion);
         QCOMPARE(saved.value(group + QStringLiteral("control/mode/View")).toInt(), 0);
         QCOMPARE(saved.value(group + QStringLiteral("control/check/Show diffraction envelope")).toBool(), false);
-        QCOMPARE(saved.value(group + QStringLiteral("control/combo/Source preset")).toInt(), 3);
+        QCOMPARE(saved.value(group + QStringLiteral("control/combo/Light source · λ preset")).toInt(), 3);
     }
 
     void splitPolarizationPagesRestoreLegacyFieldsAndControls() {
@@ -1312,8 +1316,10 @@ private slots:
         };
         goTo(m_app->refraction);
         QTRY_VERIFY_WITH_TIMEOUT(overlay() == nullptr, 2000);
-        win().setCurrentPage(idx(m_app->lenses));
-        QVERIFY(overlay() != nullptr);
+        const int lensIndex = idx(m_app->lenses);
+        QVERIFY(lensIndex >= 0 && lensIndex != win().currentPage());
+        win().setCurrentPage(lensIndex);
+        QTRY_VERIFY_WITH_TIMEOUT(overlay() != nullptr, 500);
         QCOMPARE(overlay()->geometry(), QRect(QPoint(0, 0), win().size()));
         QVERIFY(overlay()->testAttribute(Qt::WA_TransparentForMouseEvents));
         QTRY_VERIFY_WITH_TIMEOUT(overlay() == nullptr, 2000);
@@ -1401,10 +1407,11 @@ private slots:
     }
 
     void sidebarCollapsesIntoAnAccessiblePersistentIconRail() {
-        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("sidebar"));
+        auto* sidebar = win().findChild<QFrame*>(QStringLiteral("appSidebar"));
         auto* toggle = win().findChild<QToolButton*>(QStringLiteral("sidebarToggle"));
-        auto* brandName = win().findChild<QLabel*>(QStringLiteral("brandName"));
-        QVERIFY(sidebar && toggle && brandName);
+        auto* brandWordmark = win().findChild<QLabel*>(QStringLiteral("appWordmark"));
+        auto* brandProduct = win().findChild<QLabel*>(QStringLiteral("appProduct"));
+        QVERIFY(sidebar && toggle && brandWordmark && brandProduct);
         QVERIFY(!win().sidebarCollapsed());
         const int expandedMinimumWidth = win().minimumWidth();
         const int collapsedMinimumWidth = expandedMinimumWidth - ThemeManager::scaled(224) + ThemeManager::scaled(72);
@@ -1428,7 +1435,8 @@ private slots:
         QCOMPARE(preferences().value(QStringLiteral("ui/sidebarCollapsed")).toBool(), true);
         QCOMPARE(toggle->text(), QStringLiteral("›"));
         QCOMPARE(toggle->accessibleName(), QStringLiteral("Expand navigation"));
-        QVERIFY(brandName->isHidden());
+        QVERIFY(brandWordmark->isHidden());
+        QVERIFY(brandProduct->isHidden());
         QVERIFY(navigation.front()->property("collapsed").toBool());
         QVERIFY(navigation.front()->height() >= ThemeManager::scaled(44));
         QCOMPARE(navigation.front()->accessibleName(), firstName);
@@ -1456,12 +1464,12 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&win()));
         QVERIFY(win().sidebarCollapsed());
         QCOMPARE(win().minimumWidth(), collapsedMinimumWidth);
-        QCOMPARE(win().findChild<QFrame*>(QStringLiteral("sidebar"))->width(), ThemeManager::scaled(72));
+        QCOMPARE(win().findChild<QFrame*>(QStringLiteral("appSidebar"))->width(), ThemeManager::scaled(72));
     }
 
     void shellUsesSingleV23SidebarAndKeepsActivityData() {
         QVERIFY(win().windowTitle().isEmpty());
-        auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("brandIconLabel"));
+        auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("appBrandMark"));
         QVERIFY(brandIcon);
         QCOMPARE(brandIcon->accessibleName(), QStringLiteral("PHY104 Optical Assistant"));
         QVERIFY(!win().windowIcon().isNull());
@@ -1688,8 +1696,8 @@ private slots:
         go(0);
         auto* browse = m_app->dashboard->findChild<QToolButton*>("browseExperiments");
         QVERIFY2(browse && browse->menu(), "the dashboard has no Browse all menu");
-        QCOMPARE(browse->text(), QStringLiteral("Browse all 11"));
-        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 11 experiment screens"));
+        QCOMPARE(browse->text(), QStringLiteral("Browse all 12"));
+        QCOMPARE(browse->toolTip(), QStringLiteral("Open any of the 12 experiment screens"));
         const auto actions = browse->menu()->actions();
         QCOMPARE(actions.size(), 12);
         QVERIFY(actions[4]->text().contains("Malus' law"));
@@ -1700,7 +1708,7 @@ private slots:
         QCOMPARE(idx(m_app->singleSlit), 7);
         auto* count = m_app->dashboard->findChild<QLabel*>("experimentCount");
         QVERIFY(count);
-        QCOMPARE(count->text(), QString("11"));
+        QCOMPARE(count->text(), QString("12"));
         QVERIFY(allLabelTexts(m_app->dashboard).contains("EXPERIMENTS"));
         actions[4]->trigger();
         QCOMPARE(win().currentPage(), idx(m_app->polarization));
@@ -2757,17 +2765,17 @@ private slots:
         QAction* catppuccinMocha = actionWithData(themeMenu, QStringLiteral("catppuccin-mocha"));
         QAction* draculaDark = actionWithData(themeMenu, QStringLiteral("dracula-dark"));
         QAction* tokyoDark = actionWithData(themeMenu, QStringLiteral("tokyo-night-dark"));
+        QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
+        QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
         QAction* nourLight = actionWithData(themeMenu, QStringLiteral("nour-el-ain-light"));
         QAction* nourOcean = actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean"));
         QAction* neonCyber = actionWithData(themeMenu, QStringLiteral("neon-cyber-dark"));
         QAction* neonMagenta = actionWithData(themeMenu, QStringLiteral("neon-cyber-magenta"));
-        QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
-        QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
         QVERIFY(arabic && english && scale125 && gruvboxLight && catppuccinLatte && catppuccinMocha &&
                 draculaDark && tokyoDark && solarizedDark && solarizedLight && neonCyber && neonMagenta);
         QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-dark")));
         QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-light")));
-        QCOMPARE(themeMenu->actions().size(), 6);
+        QCOMPARE(themeMenu->actions().size(), 7);
         QSet<QString> menuThemeIds;
         QList<QMenu*> pendingMenus{themeMenu};
         while (!pendingMenus.isEmpty()) {
@@ -2781,7 +2789,7 @@ private slots:
         for (const ThemeDefinition& definition : ThemeManager::availableThemes())
             definitionIds.insert(definition.id);
         QVERIFY(menuThemeIds == definitionIds);
-        QCOMPARE(menuThemeIds.size(), 14);
+        QCOMPARE(menuThemeIds.size(), 16);
 
         gruvboxLight->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("gruvbox-light"));
@@ -8796,7 +8804,7 @@ private slots:
         const QSize originalSize = win().size();
         win().resize(QSize(1920, 1000));
         goTo(m_app->studyHub);
-        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("hubChaptersColumns");
         QVERIFY(chaptersLayout);
         QTRY_COMPARE_WITH_TIMEOUT(chaptersLayout->direction(), QBoxLayout::LeftToRight, 1500);
 
@@ -8815,14 +8823,14 @@ private slots:
         goTo(m_app->studyHub);
         const QSize originalSize = win().size();
         const QList<QSize> windowSizes = {QSize(1440, 900), QSize(1100, 760), QSize(850, 700), QSize(680, 560)};
-        auto* mainTabs = m_app->studyHub->findChild<QWidget*>("studyHubTabs");
-        auto* sectionStack = m_app->studyHub->findChild<QStackedWidget*>("studyHubSections");
-        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
-        auto* catalogLayout = m_app->studyHub->findChild<QBoxLayout*>("catalogColumns");
-        auto* filterLayout = m_app->studyHub->findChild<QBoxLayout*>("catalogFilterLayout");
-        auto* chapterScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubChaptersScroll");
-        auto* materialScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubMaterialsScroll");
-        auto* setupScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubOpticalSetupsScroll");
+        auto* mainTabs = m_app->studyHub->findChild<QWidget*>("hubSectionTabs");
+        auto* sectionStack = m_app->studyHub->findChild<QStackedWidget*>("hubSections");
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("hubChaptersColumns");
+        auto* catalogLayout = m_app->studyHub->findChild<QBoxLayout*>("hubCatalogColumns");
+        auto* filterLayout = m_app->studyHub->findChild<QBoxLayout*>("hubFilterLayout");
+        auto* chapterScroll = m_app->studyHub->findChild<QScrollArea*>("hubChaptersScroll");
+        auto* materialScroll = m_app->studyHub->findChild<QScrollArea*>("hubMaterialsScroll");
+        auto* setupScroll = m_app->studyHub->findChild<QScrollArea*>("hubSetupsScroll");
         QVERIFY(mainTabs && sectionStack && chaptersLayout && catalogLayout && filterLayout);
         QVERIFY(chapterScroll && materialScroll && setupScroll);
 
@@ -8866,13 +8874,13 @@ private slots:
             m_app->studyHub->selectSection(1);
             QApplication::processEvents();
             QVERIFY(materialScroll->widget()->width() <= materialScroll->viewport()->width() + 1);
-            auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
-            auto* noteEditors = m_app->studyHub->findChild<QSplitter*>("studyHubNoteSplit");
-            auto* noteTabs = m_app->studyHub->findChild<QWidget*>("studyHubNoteTabs");
-            auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
-            auto* detailScroll = m_app->studyHub->findChild<QScrollArea*>("studyMaterialDetailScroll");
-            auto* rulesScroll = m_app->studyHub->findChild<QScrollArea*>("rulesScroll");
-            auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
+            auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
+            auto* noteEditors = m_app->studyHub->findChild<QSplitter*>("hubPersonalSplit");
+            auto* noteTabs = m_app->studyHub->findChild<QWidget*>("hubNoteTabs");
+            auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
+            auto* detailScroll = m_app->studyHub->findChild<QScrollArea*>("hubNoteDetailScroll");
+            auto* rulesScroll = m_app->studyHub->findChild<QScrollArea*>("hubRulesScroll");
+            auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
             QVERIFY(noteViews && noteEditors && noteTabs && materialList && search && detailScroll && rulesScroll);
             QCOMPARE(noteEditors->orientation(), m_app->studyHub->width() < ThemeManager::scaled(900)
                                                      ? Qt::Vertical : Qt::Horizontal);
@@ -8896,8 +8904,8 @@ private slots:
                 materialList->setCurrentRow(materialList->count() - 1);
                 QApplication::processEvents();
                 QVERIFY(materialList->wordWrap());
-                auto* selectedTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
-                auto* selectedMeta = m_app->studyHub->findChild<QLabel*>("studyMaterialMeta");
+                auto* selectedTitle = m_app->studyHub->findChild<QLabel*>("hubNoteTitle");
+                auto* selectedMeta = m_app->studyHub->findChild<QLabel*>("hubNoteMeta");
                 QVERIFY(selectedTitle && selectedMeta);
                 QVERIFY(selectedTitle->wordWrap() && selectedMeta->wordWrap());
             }
@@ -10403,6 +10411,10 @@ private slots:
                 }
             }
             QVERIFY2(lambdaField != nullptr, qPrintable(QString::fromLatin1(entry.name) + QStringLiteral(": missing wavelength field")));
+            if (entry.page == m_app->grating) {
+                QCOMPARE(lambdaField->value(), 600.0);
+                QCOMPARE(selector->currentIndex(), 2); // Orange · 600 nm reset preset
+            }
 
             // Selecting Red · 650 nm fills wavelength = 650 nm
             chooseItem(selector, 1);

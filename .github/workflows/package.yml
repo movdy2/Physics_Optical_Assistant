@@ -323,17 +323,12 @@ jobs:
             echo "::error title=deb metadata::The package has no Maintainer"
             exit 1
           fi
-          # The QSQLITE driver is loaded at run time, so dpkg-shlibdeps cannot see it: the one
-          # dependency declared by hand in packaging/debian/CPack.cmake. Its absence is the
-          # failure this assertion exists for.
+          # The QSQLITE driver is loaded at run time, so dpkg-shlibdeps cannot see it: this is the
+          # one dependency declared by hand in packaging/debian/CPack.cmake.
           depends="$(field Depends)"
           echo "Depends: $depends"
           if [[ ", $depends," != *", libqt6sql6-sqlite,"* ]]; then
             echo "::error title=deb depends::The package does not depend on libqt6sql6-sqlite"
-            exit 1
-          fi
-          if [[ ", $depends," != *", libqt6multimedia6-plugins,"* ]]; then
-            echo "::error title=deb depends::The package does not depend on the Qt Multimedia plugin package"
             exit 1
           fi
           # dpkg-shlibdeps resolved the executable's own ELF dependencies against this Ubuntu
@@ -341,7 +336,7 @@ jobs:
           # module the executable links must be there: a silent --ignore-missing-info would leave
           # one out and the package would install without it.
           for library in libqt6core6t64 libqt6gui6t64 libqt6widgets6t64 libqt6svg6 \
-            libqt6printsupport6t64 libqt6sql6t64; do
+            libqt6printsupport6t64 libqt6sql6t64 libqt6multimedia6; do
             if [[ ", $depends," != *", $library ("* && ", $depends," != *", $library,"* ]]; then
               echo "::error title=deb depends::dpkg-shlibdeps did not add $library to Depends"
               exit 1
