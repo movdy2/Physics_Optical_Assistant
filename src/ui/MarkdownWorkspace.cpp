@@ -32,6 +32,7 @@
 #include <QToolButton>
 #include <algorithm>
 #include <functional>
+#include <utility>
 
 namespace phy104 {
 namespace {
@@ -406,6 +407,12 @@ void MarkdownWorkspace::resizeEvent(QResizeEvent* event) {
     updateResponsiveSplitter();
 }
 
+void MarkdownWorkspace::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    updateResponsiveSplitter();
+    restoreScrollRatio();
+}
+
 void MarkdownWorkspace::updateResponsiveSplitter() {
     if (!m_splitter) return;
     const Qt::Orientation desired = width() < ThemeManager::scaled(900)
@@ -508,22 +515,24 @@ void MarkdownWorkspace::buildToolbar(Ui::MarkdownWorkspace& form) {
     formulas->setMinimumHeight(ThemeManager::scaled(30));
     formulas->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
     formulas->setPopupMode(QToolButton::InstantPopup);
-    auto* formulaMenu = new QMenu(formulas);
+    m_formulaMenu = new QMenu(formulas);
     struct F { const char* name; const char* formula; };
-    const F formulaList[] = {{"Snell's law", "n₁ sin θ₁ = n₂ sin θ₂"}, {"Critical angle", "sin θc = n₂ / n₁"},
-                             {"Lens / mirror equation", "1/f = 1/dₒ + 1/dᵢ"}, {"Magnification", "m = -dᵢ/dₒ = hᵢ/hₒ"},
-                             {"Prism deviation", "δ = i₁ + i₂ - A"}, {"Double slit", "β = λL / d"},
-                             {"Malus' law", "I = I₀ cos²θ"}, {"Brewster's angle", "tan θp = n₂ / n₁"}};
+    const F formulaList[] = {
+        {"Snell's law", "n₁ sin θ₁ = n₂ sin θ₂"}, {"Critical angle", "sin θc = n₂ / n₁"},
+        {"Thin lens", "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"},
+        {"Lens / mirror equation", "1/f = 1/dₒ + 1/dᵢ"}, {"Magnification", "m = -dᵢ/dₒ = hᵢ/hₒ"},
+        {"Prism deviation", "δ = i₁ + i₂ - A"}, {"Double slit", "\\Delta y = \\frac{\\lambda L}{d}"},
+        {"Single slit", "a \\sin\\theta = m\\lambda"}, {"Grating", "d \\sin\\theta_m = m\\lambda"},
+        {"Newton's rings", "r_m = \\sqrt{\\frac{m\\lambda R}{n}}"},
+        {"Malus' law", "I = I₀ cos²θ"}, {"Brewster's angle", "tan θp = n₂ / n₁"}};
     for (const F& formula : formulaList) {
-        QAction* action = formulaMenu->addAction(formula.name);
+        QAction* action = m_formulaMenu->addAction(formula.name);
         connect(action, &QAction::triggered, this,
                 [this, name = QString(formula.name), expression = QString(formula.formula)] {
-            if (m_mode == Preview) setMode(Split);
-            snippet(QStringLiteral("### ") + LanguageManager::instance().text(name) +
-                    QStringLiteral("\n- $") + expression + QStringLiteral("$\n"));
+            insertFormula(name, expression);
         });
     }
-    formulas->setMenu(formulaMenu);
+    formulas->setMenu(m_formulaMenu);
 
     auto* headingsButton = popupButton(form.markdownHeadingsButton, QStringLiteral("H1–4"),
                                        QStringLiteral("Heading levels"), QStringLiteral("markdownHeadingsButton"));
@@ -604,6 +613,57 @@ void MarkdownWorkspace::setNoteTitle(const QString& title) {
 
 QString MarkdownWorkspace::noteTitle() const {
     return m_titleEdit ? m_titleEdit->text().trimmed() : QString();
+}
+
+void MarkdownWorkspace::insertFormula(const QString& name, const QString& expression) {
+    if (!m_editor) return;
+    if (m_mode == Preview) setMode(Split);
+    const QTextCursor cursor = m_editor->textCursor();
+    if (m_editor->isCursorInsideInlineMath()) {
+        m_editor->insertSnippet(expression);
+        return;
+    }
+    if (cursor.hasSelection() || !cursor.block().text().trimmed().isEmpty()) {
+        m_editor->insertSnippet(QStringLiteral("$") + expression + QStringLiteral("$"));
+        return;
+    }
+    m_editor->insertSnippet(QStringLiteral("### ") + LanguageManager::instance().text(name) +
+                            QStringLiteral("\n- $") + expression + QStringLiteral("$\n"));
+}
+
+void MarkdownWorkspace::setCourseFormulas(const std::vector<Chapter>& chapters,
+                                          const std::vector<Formula>& formulas) {
+    if (!m_formulaMenu) return;
+    for (QMenu* oldMenu : std::as_const(m_chapterMenus)) {
+        if (!oldMenu) continue;
+        m_formulaMenu->removeAction(oldMenu->menuAction());
+        oldMenu->deleteLater();
+    }
+    m_chapterMenus.clear();
+    if (formulas.empty()) return;
+
+    for (const Chapter& chapter : chapters) {
+        std::vector<const Formula*> matching;
+        for (const Formula& formula : formulas) {
+            if (formula.chapter == chapter.id && !formula.latex.empty()) matching.push_back(&formula);
+        }
+        if (matching.empty()) continue;
+
+        auto* chapterMenu = new QMenu(QString::fromStdString(chapter.title), m_formulaMenu);
+        chapterMenu->setObjectName(QStringLiteral("markdownFormulaChapterMenu"));
+        for (const Formula* formula : matching) {
+            const QString formulaName = QString::fromStdString(formula->name);
+            const QString expression = QString::fromStdString(formula->latex);
+            QAction* action = chapterMenu->addAction(formulaName);
+            connect(action, &QAction::triggered, this, [this, formulaName, expression] {
+                insertFormula(formulaName, expression);
+            });
+        }
+        m_formulaMenu->addMenu(chapterMenu);
+        m_chapterMenus.append(chapterMenu);
+    }
+    if (LanguageManager::instance().isArabic())
+        LanguageManager::instance().apply(m_formulaMenu);
 }
 
 void MarkdownWorkspace::flush() {
