@@ -193,6 +193,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_constants->setAccessibleDescription(QStringLiteral("A two-column reference table pairing each constant name with its value."));
     m_constants->setHorizontalHeaderLabels({"Name", "Value"});
     m_constants->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_constants->setAlternatingRowColors(true);   // QSS bands odd rows with @card@
     m_constants->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_constants->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_constants->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
@@ -702,13 +703,9 @@ void StudyHubPage::selectTopic(int row) {
             math->setAccessibleName(value);
             math->setAccessibleDescription(QStringLiteral("%1: %2").arg(name, value));
             math->setToolTip(QStringLiteral("%1: %2").arg(name, value));
-            math->setProperty("themeSurfaceRole", QStringLiteral("surface"));
-            math->setAttribute(Qt::WA_StyledBackground);
+            // No styled background: LatexWidget paints only the glyphs, so the row's banded
+            // or selected background shows through instead of an opaque patch.
             math->setAttribute(Qt::WA_TransparentForMouseEvents);
-            if (math->style()) {
-                math->style()->unpolish(math);
-                math->style()->polish(math);
-            }
             math->setLatex(latex);
             valueItem->setSizeHint(QSize(math->sizeHint().width() + ThemeManager::scaled(18),
                                          std::max(ThemeManager::scaled(36), math->sizeHint().height())));
