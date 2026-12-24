@@ -402,15 +402,15 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     updateStats();
 }
 
-void MarkdownWorkspace::resizeEvent(QResizeEvent* event) {
-    QWidget::resizeEvent(event);
-    updateResponsiveSplitter();
-}
-
 void MarkdownWorkspace::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
     updateResponsiveSplitter();
     restoreScrollRatio();
+}
+
+void MarkdownWorkspace::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    updateResponsiveSplitter();
 }
 
 void MarkdownWorkspace::updateResponsiveSplitter() {

@@ -97,6 +97,7 @@
 #include <QScrollArea>
 #include <QSet>
 #include <QPlainTextEdit>
+#include <QPainter>
 #include <QPixmap>
 #include <QPoint>
 #include <QPropertyAnimation>
