@@ -26,6 +26,33 @@ A practical roadmap of **open work only**. Remove items when completed; Git hist
 - [ ] Keep experiment controls, plots, diagrams, reports, and terminology consistent across the app.
 
 ### Experiment-specific follow-up from screenshot reviews
+ 
+---
+
+3. **Wave plates and polarization** — Add quarter-wave and half-wave plates to show how linear, circular, and elliptical polarization change. This would extend Malus and Brewster into a small polarization lab.
+----
+
+
+rbuild the formla solver ui  from scratch 
+make sure no confelct 
+make the grpah btter and show 
+make explain  the sptes show on latex 
+
+make the svg higer quitly 
+
+make newotn rings have small black outline  
+
+add shine glory anmtion on newtin rings  when  run the exp 
+
+
+make the expmrent  panel show same like result panle clear and no confelct on the buttons 
+
+rebuild any page form scrtach if need it 
+
+ rechk for the phyiscs sinftc things 
+ and impove the expmrent exprens
+ fix the movable mouse on pirsm 
+add the rest parmter on every exp 
 
 #### Thin-Film Interference
 - [ ] Improve ray, layer, thickness, refractive-index, boundary, and phase-reversal labels.
