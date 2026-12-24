@@ -1045,7 +1045,7 @@
             <number>0</number>
            </property>
            <item>
-            <widget class="QFrame" name="personalNotesPanel">
+            <widget class="QFrame" name="hubPersonalPanel">
              <property name="frameShape">
               <enum>QFrame::NoFrame</enum>
              </property>
@@ -1066,7 +1066,7 @@
                <number>0</number>
               </property>
               <item>
-               <widget class="QFrame" name="personalNotesHeader">
+               <widget class="QFrame" name="hubPersonalHeader">
                 <property name="minimumSize">
                  <size>
                   <width>0</width>
@@ -1093,7 +1093,7 @@
                   <number>4</number>
                  </property>
                  <item>
-                  <widget class="QLabel" name="personalNotesTitle">
+                  <widget class="QLabel" name="hubPersonalTitle">
                    <property name="text">
                     <string>Chapter notes</string>
                    </property>
@@ -1106,7 +1106,7 @@
                   </widget>
                  </item>
                  <item>
-                  <widget class="QLabel" name="personalNotesMeta">
+                  <widget class="QLabel" name="hubPersonalMeta">
                    <property name="text">
                     <string>JSON · NOTES + SUMMARIES · AUTOSAVED</string>
                    </property>
@@ -1125,7 +1125,7 @@
                </widget>
               </item>
               <item>
-               <widget class="QWidget" name="personalNotesBody">
+               <widget class="QWidget" name="hubPersonalBody">
                 <layout class="QVBoxLayout" name="personalNotesBodyLayout" stretch="0,0,1,0">
                  <property name="spacing">
                   <number>12</number>
@@ -1143,7 +1143,7 @@
                   <number>5</number>
                  </property>
                  <item>
-                  <widget class="QLabel" name="noteChapterLabel">
+                  <widget class="QLabel" name="hubPersonalChapterLabel">
                    <property name="text">
                     <string>Chapter</string>
                    </property>
@@ -1156,7 +1156,7 @@
                   </widget>
                  </item>
                  <item>
-                  <widget class="QComboBox" name="studyHubNoteChapter" />
+                  <widget class="QComboBox" name="hubPersonalChapterCombo" />
                  </item>
                  <item>
                   <widget class="QSplitter" name="studyHubNoteSplit">
@@ -1181,7 +1181,7 @@
                       <number>0</number>
                      </property>
                      <item>
-                      <widget class="QLabel" name="notesEditorLabel">
+                      <widget class="QLabel" name="hubEditorLabel">
                        <property name="text">
                         <string>Notes</string>
                        </property>
@@ -1194,7 +1194,7 @@
                       </widget>
                      </item>
                      <item>
-                      <widget class="QPlainTextEdit" name="studyHubNoteEditor">
+                      <widget class="QPlainTextEdit" name="hubNoteEditor">
                        <property name="lineWrapMode">
                         <enum>QPlainTextEdit::WidgetWidth</enum>
                        </property>
@@ -1223,7 +1223,7 @@
                       <number>0</number>
                      </property>
                      <item>
-                      <widget class="QLabel" name="noteSummaryLabel">
+                      <widget class="QLabel" name="hubSummaryEditorLabel">
                        <property name="text">
                         <string>Summary</string>
                        </property>
@@ -1236,7 +1236,7 @@
                       </widget>
                      </item>
                      <item>
-                      <widget class="QPlainTextEdit" name="studyHubNoteSummaryEditor">
+                      <widget class="QPlainTextEdit" name="hubSummaryEditor">
                        <property name="lineWrapMode">
                         <enum>QPlainTextEdit::WidgetWidth</enum>
                        </property>
@@ -1246,7 +1246,7 @@
                       </widget>
                      </item>
                      <item alignment="Qt::AlignRight">
-                      <widget class="QPushButton" name="studyHubSummarizeNote">
+                      <widget class="QPushButton" name="hubSummarizeButton">
                        <property name="text">
                         <string>Generate summary</string>
                        </property>
@@ -1263,7 +1263,7 @@
                   </widget>
                  </item>
                  <item>
-                  <widget class="QLabel" name="studyHubNoteStatus">
+                  <widget class="QLabel" name="hubPersonalStatus">
                    <property name="text">
                     <string />
                    </property>

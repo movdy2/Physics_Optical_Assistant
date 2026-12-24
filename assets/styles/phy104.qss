@@ -179,7 +179,7 @@ QLabel#logStatus[valid="false"] {
     color: @badDotText@;
 }
 
-QPushButton#appNavItem {
+QPushButton#navItem {
     text-align: left;
     padding: 8px 12px;
     border: 1px solid transparent;
@@ -191,42 +191,42 @@ QPushButton#appNavItem {
     min-height: 40px;
 }
 
-QPushButton#appNavItem:hover {
+QPushButton#navItem:hover {
     background: @surfaceHover@;
     color: @text@;
     border-color: @borderCard@;
 }
 
-QPushButton#appNavItem:checked {
+QPushButton#navItem:checked {
     background: @accentPrimaryTint@;
     color: @primaryText@;
     border: 1px solid @primaryText@;
     font-weight: 700;
 }
 
-QPushButton#appNavItem:checked:hover {
+QPushButton#navItem:checked:hover {
     background: @surfaceHover@;
     border-color: @accentPrimaryHover@;
 }
 
-QPushButton#appNavItem:pressed {
+QPushButton#navItem:pressed {
     background: @accentPrimaryTint@;
     color: @primaryText@;
     border-color: @accentPrimaryPressed@;
 }
 
-QPushButton#appNavItem:disabled {
+QPushButton#navItem:disabled {
     color: @dimText@;
 }
 
-QPushButton#appNavItem[collapsed="true"] {
+QPushButton#navItem[collapsed="true"] {
     padding: 0;
     min-height: 44px;
     border-radius: 12px;
     text-align: center;
 }
 
-QPushButton#appNavItem[collapsed="true"]:checked {
+QPushButton#navItem[collapsed="true"]:checked {
     background: @accentPrimaryTint@;
     border: 1px solid @primaryText@;
 }
@@ -2035,7 +2035,7 @@ QLabel#cardResult {
 QPushButton:focus, QToolButton:focus {
     border: 2px solid @accentPrimaryHover@;
 }
-QPushButton#appNavItem:focus, QToolButton#sidebarToggle:focus, QToolButton#settingsButton:focus {
+QPushButton#navItem:focus, QToolButton#sidebarToggle:focus, QToolButton#settingsButton:focus {
     border: 2px solid @accentPrimaryHover@;
 }
 QPushButton#primary:focus, QPushButton#secondary:focus, QPushButton#outlineAmber:focus,

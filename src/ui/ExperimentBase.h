@@ -105,6 +105,7 @@ protected:
     QPushButton *m_calc = nullptr, *m_stop = nullptr, *m_reset = nullptr, *m_restore = nullptr;
     QLabel* m_hint = nullptr;
     QTimer* m_simTimer = nullptr;
+    bool m_motionRunning = false;
     double m_simPhase = 0.0;   // animation phase in cycles while the diagram is moving
 
     virtual void apply(bool record) = 0;

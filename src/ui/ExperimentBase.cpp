@@ -522,6 +522,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
         if (hasExperimentMotion() && m_calc->isEnabled()) {
             const bool motionWasRunning = m_stop->isEnabled();
             startExperimentMotion();
+            m_motionRunning = true;
             m_stop->setEnabled(true);
             // Publish a launch only on the stopped-to-running edge, through the shared Qt signal
             // boundary; audio and the page remain independent of one another.
@@ -530,6 +531,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     });
     connect(m_stop, &QPushButton::clicked, this, [this] {
         stopExperimentMotion();
+        m_motionRunning = false;
         m_stop->setEnabled(false);
     });
     connect(m_reset, &QPushButton::clicked, this, [this] {
@@ -556,6 +558,7 @@ void ExperimentBase::startSimulation() {
 }
 
 void ExperimentBase::stopSimulation() {
+    m_motionRunning = false;
     if (m_simTimer) m_simTimer->stop();
     m_simPhase = 0.0;
     if (auto* canvas = qobject_cast<GridCanvas*>(diagramCanvas()))
@@ -564,7 +567,7 @@ void ExperimentBase::stopSimulation() {
 }
 
 bool ExperimentBase::simulationRunning() const {
-    return m_simTimer && m_simTimer->isActive();
+    return m_motionRunning || (m_simTimer && m_simTimer->isActive());
 }
 
 void ExperimentBase::hideEvent(QHideEvent* event) {

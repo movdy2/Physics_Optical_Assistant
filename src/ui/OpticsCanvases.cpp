@@ -1565,6 +1565,7 @@ void WaveCanvas::stopSimulation() {
     m_simulationRunning = false;
     if (m_animation) m_animation->stop();
     m_haveAnimationPhase = false;
+    setAnimationPhase(0.0);
     update();
 }
 
@@ -1652,6 +1653,7 @@ void WaveCanvas::advanceAnimation(const QVariant& value) {
         m_lastPhase = phase;
         m_haveAnimationPhase = true;
         m_phase = phase;
+        setAnimationPhase(m_phase);
         update();
         return;
     }
@@ -1661,6 +1663,7 @@ void WaveCanvas::advanceAnimation(const QVariant& value) {
     else if (phaseDelta < 0.0) phaseDelta = 0.0;
     m_lastPhase = phase;
     m_phase = phase;
+    setAnimationPhase(m_phase);
 
     constexpr double particleTravelMs = 820.0;
     const double elapsedMs = phaseDelta * 900.0;
