@@ -1361,8 +1361,9 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
         }
         return false;
     });
-    if (m_nav.size() > 1)
-        QWidget::setTabOrder(m_nav[m_nav.size() - 2].button, b); // keep keyboard traversal within the visible sidebar sequence
+    // No explicit tab order: the navigator above owns the sidebar sequence, and Qt's own
+    // chain (hierarchy order) must keep the first button reachable - linking the buttons
+    // with setTabOrder dropped it from the chain head, so the Tab wrap-around skipped it.
     connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
     if (m_nav.size() == 1) b->setChecked(true);
 }

@@ -5698,7 +5698,9 @@ private slots:
         };
         const auto pointJustInsidePrism = [&](double angleDegrees) {
             const double rayAngle = halfApexRad - angleDegrees * std::numbers::pi / 180.0;
-            return (entry + QPointF(std::cos(rayAngle), std::sin(rayAngle)) * 24.0).toPoint();
+            // Deep enough inside the face that the integer mouse coordinates cannot skew the
+            // recovered angle (at 24 px out, half a pixel of rounding is already ~1 degree).
+            return (entry + QPointF(std::cos(rayAngle), std::sin(rayAngle)) * 90.0).toPoint();
         };
         const QPoint start = pointOnIncidentRay(canvas->input().incidence);
         const QPoint target = pointOnIncidentRay(34.0);
