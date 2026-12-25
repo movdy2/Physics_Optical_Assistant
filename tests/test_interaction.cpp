@@ -2798,7 +2798,8 @@ private slots:
     // (every control is individually reachable), so walk the real chain with
     // Tab key presses, which is the path the override intercepts.
     void keyboardTraversalLeavesSidebarAndReachesPageControls() {
-        const auto walkChain = [this](Qt::Key key, int bound) {
+        QWidget* stoppedAt = nullptr;
+        const auto walkChain = [this, &stoppedAt](Qt::Key key, int bound) {
             QList<QWidget*> visited;
             for (int step = 0; step < bound; ++step) {
                 QWidget* focused = win().focusWidget();
@@ -2806,7 +2807,7 @@ private slots:
                 QTest::keyClick(focused, key);
                 QApplication::processEvents();
                 QWidget* next = win().focusWidget();
-                if (!next || visited.contains(next)) break;   // completed the cycle
+                if (!next || visited.contains(next)) { stoppedAt = next; break; }   // completed the cycle
                 visited << next;
             }
             return visited;
@@ -2820,18 +2821,19 @@ private slots:
         QApplication::processEvents();
         const QList<QWidget*> forward = walkChain(Qt::Key_Tab, 2000);
         QVERIFY2(!forward.isEmpty(), "Tab traversal never moved focus");
-        // On failure, name where the walk actually ended: the tail of the chain is what tells a
-        // broken wrap-around from a widget that swallows Tab without moving focus.
-        QStringList tail;
-        for (int k = qMax(0, forward.size() - 6); k < forward.size(); ++k) {
-            QWidget* w = forward.at(k);
-            tail << QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
-                                                 w->objectName().isEmpty() ? QStringLiteral("-") : w->objectName());
-        }
+        // On failure, name where the walk actually ended: the full chain plus the widget that
+        // closed the cycle is what tells a broken wrap-around from a widget that swallows Tab.
+        const auto describe = [](QWidget* w) {
+            return w ? QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
+                                                    w->objectName().isEmpty() ? QStringLiteral("-") : w->objectName())
+                     : QStringLiteral("null");
+        };
+        QStringList chain;
+        for (QWidget* w : forward) chain << describe(w);
         for (int i = 0; i < nav.size(); ++i)
             QVERIFY2(forward.contains(nav.at(i)),
-                     qPrintable(QStringLiteral("Tab never reached nav button %1 (visited %2 widgets, last: %3)")
-                                    .arg(i).arg(forward.size()).arg(tail.join(QStringLiteral(", ")))));
+                     qPrintable(QStringLiteral("Tab never reached nav button %1 (visited %2, stopped at %3, chain: %4)")
+                                    .arg(i).arg(forward.size()).arg(describe(stoppedAt), chain.join(QStringLiteral(">")))));
         const auto exportButtons = win().findChildren<QToolButton*>(QStringLiteral("exportMenu"));
         bool reachedExport = false;
         for (QToolButton* button : exportButtons) reachedExport |= forward.contains(button);
@@ -4387,8 +4389,8 @@ private slots:
 
         typeInto(index, QStringLiteral("0"));
         QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().n) < 1e-12, 1500);
-        QTest::qWait(150);
-        QCOMPARE(bigValue(m_app->newton), QStringLiteral("1.3418 mm"));   // retained last-valid result
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("E_INPUT_RANGE"), 1500); // paused card leads
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton, 1), QStringLiteral("1.3418 mm"), 1500);  // retained last-valid card
     }
 
     void newtonCurvatureRadiusChangesGlassShapeAndRingRadius() {
