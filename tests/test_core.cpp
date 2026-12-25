@@ -1823,7 +1823,8 @@ int main() {
         PolarizationInput qwp; qwp.wavePlate = 1; qwp.plateAxisDeg = 45;
         CHECK(WE::polarization(qwp).report.registers[0].resultValue == "6.2500 W/m²");
         CHECK(has(WE::polarization(qwp).report.registers[0], "after plate: circular polarization \u00b7 I = 50 W/m\u00b2 (lossless)"));
-        CHECK(std::any_of(WE::polarization(qwp).report.parameters.begin(), WE::polarization(qwp).report.parameters.end(), [](const auto& parameter) {
+        const auto qwpReport = WE::polarization(qwp);
+        CHECK(std::any_of(qwpReport.report.parameters.begin(), qwpReport.report.parameters.end(), [](const auto& parameter) {
             return parameter.first == "Plate" && parameter.second == "Quarter-wave";
         }));
         PolarizationInput hwp; hwp.wavePlate = 2; hwp.plateAxisDeg = 30; hwp.middleAngleDeg = 60; hwp.angleDeg = 60;

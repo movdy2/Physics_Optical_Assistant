@@ -119,11 +119,11 @@ if(TARGET phy104_ui)
     # killed the suite before QtTest could say whether one function had stalled or the full suite
     # simply needed more time. Give the normal suite 30 minutes while capping any one function at
     # 10 minutes. Sanitizer instrumentation needs a larger budget, with a 30-minute function cap
-    # and a 60-minute suite cap; a CI sanitizer run exceeded the previous 40-minute limit.
+    # and a 2-hour suite cap; CI sanitizer runs have exceeded every previous limit (40, 60, 90).
     set(interaction_suite_timeout 1800)
     set(interaction_function_timeout 600)
     if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
-        set(interaction_suite_timeout 3600)
+        set(interaction_suite_timeout 7200)
         set(interaction_function_timeout 1800)
     endif()
     set_tests_properties(interaction_tests PROPERTIES
