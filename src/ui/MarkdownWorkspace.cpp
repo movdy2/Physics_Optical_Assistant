@@ -357,8 +357,13 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     connect(m_saveTimer, &QTimer::timeout, this, &MarkdownWorkspace::flush);
     connect(m_previewTimer, &QTimer::timeout, this, &MarkdownWorkspace::renderPreview);
     connect(m_statsTimer, &QTimer::timeout, this, &MarkdownWorkspace::updateStats);
+    // While a mode switch restores scroll positions (m_restoringScroll), layout-driven
+    // value changes (a bar maximum shifting under the new pane width clamps the value)
+    // must not record a clamped ratio into the per-pane slots or cancel the deferred
+    // restores; a user scroll inside that two-turn window is still picked up from the
+    // bars by captureScrollRatio at the next switch.
     connect(m_editor->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        if (m_loading || m_syncingScroll) return;
+        if (m_loading || m_syncingScroll || m_restoringScroll) return;
         if (QScrollBar* bar = m_editor->verticalScrollBar(); bar && bar->maximum() > 0) {
             m_editorScrollRatio = std::clamp(static_cast<double>(value) / bar->maximum(), 0.0, 1.0);
             m_scrollRatio = m_editorScrollRatio;
@@ -366,7 +371,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
         }
     });
     connect(m_preview->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        if (m_loading || m_syncingScroll) return;
+        if (m_loading || m_syncingScroll || m_restoringScroll) return;
         if (QScrollBar* bar = m_preview->verticalScrollBar(); bar && bar->maximum() > 0) {
             m_previewScrollRatio = std::clamp(static_cast<double>(value) / bar->maximum(), 0.0, 1.0);
             m_scrollRatio = m_previewScrollRatio;
@@ -775,8 +780,9 @@ void MarkdownWorkspace::setMode(Mode mode) {
     m_scrollRatio = savedRatio;
     restoreScrollRatio();
     QTimer::singleShot(0, this, [this, savedRatio, generation] {
-        // A user scroll during the restore window wins over the deferred restores:
-        // replaying the stale saved ratio would reset both bars and the shared ratio.
+        // The scroll trackers ignore value changes while m_restoringScroll is set, so
+        // layout clamps during the switch cannot cancel these restores; the generation
+        // check additionally guards against a scroll recorded right after the window.
         if (m_scrollGeneration == generation) {
             m_scrollRatio = savedRatio;
             restoreScrollRatio();

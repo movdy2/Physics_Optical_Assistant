@@ -71,7 +71,10 @@ class NewtonRingsPage : public ModelPage {
     Q_OBJECT
 public:
     explicit NewtonRingsPage(AppContext* ctx, QWidget* parent = nullptr);
+    bool hasExperimentMotion() const override { return true; }
 protected:
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;
@@ -89,6 +92,9 @@ class MichelsonPage : public ModelPage {
     Q_OBJECT
 public:
     explicit MichelsonPage(AppContext* ctx, QWidget* parent = nullptr);
+    // The Michelson canvas is static, but the shared footer shows Stop on every
+    // experiment page; the base start/stop hooks are no-ops for this page.
+    bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
@@ -132,9 +138,12 @@ class ThinFilmPage : public ModelPage {
     Q_OBJECT
 public:
     explicit ThinFilmPage(AppContext* ctx, QWidget* parent = nullptr);
+    bool hasExperimentMotion() const override { return true; }
     /// The swatch of the "Colours" tab ("#rrggbb"), empty on the other tabs.
     QString colourSwatch();
 protected:
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;

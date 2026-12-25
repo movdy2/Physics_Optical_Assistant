@@ -364,6 +364,15 @@ void NewtonRingsPage::updateCanvas() {
     retitle(input.transmitted ? "Lens on plate / transmitted rings" : "Lens on plate / reflected rings",
             input.transmitted ? "Transmitted dark-ring radius squared vs half order" : "Dark-ring radius squared vs order");
 }
+void NewtonRingsPage::startExperimentMotion() {
+    if (m_canvas) m_canvas->setGlintAnimationEnabled(true);
+}
+
+void NewtonRingsPage::stopExperimentMotion() {
+    if (m_canvas) m_canvas->setGlintAnimationEnabled(false);
+    if (m_stop) m_stop->setEnabled(false);
+}
+
 void NewtonRingsPage::resetFields() {
     m_lambda->setValue(600, 2);
     selectLightSourceForWavelength(m_lightSource, 600.0, false);
@@ -1091,6 +1100,15 @@ void ThinFilmPage::updateCanvas() {
         }
     }
 }
+void ThinFilmPage::startExperimentMotion() {
+    if (m_canvas) m_canvas->startSimulation();
+}
+
+void ThinFilmPage::stopExperimentMotion() {
+    if (m_canvas) m_canvas->stopSimulation();
+    if (m_stop) m_stop->setEnabled(false);
+}
+
 void ThinFilmPage::resetFields() { m_lambda->setValue(600, 2); selectLightSourceForWavelength(m_lightSource, 600.0, false); m_n->setValue(1.5, 4); m_n2->setValue(1.5, 4); m_t->setValue(100, 2); m_theta->setValue(0.0, 2);
     m_sigmaLambda->setValue(0.0, 4); m_sigmaN->setValue(0.0, 4); m_sigmaN2->setValue(0.0, 4); m_sigmaT->setValue(0.0, 4); m_sigmaTheta->setValue(0.0, 4);
     m_tabs->setCurrent(0); }
@@ -1750,6 +1768,10 @@ QString BrewsterPage::runDescription() const {
     return LanguageManager::instance().text(
         QStringLiteral("θᵢ %1° · n₁ %2 · n₂ %3 · Brewster")
             .arg(m_incidence->text(), m_n1->text(), m_n2->text()));
+}
+
+} // namespace phy104
+ext()));
 }
 
 } // namespace phy104
