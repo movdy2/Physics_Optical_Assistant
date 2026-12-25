@@ -2342,8 +2342,13 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     p.setPen(QPen(t.sage, 1.5)); p.setBrush(glass); p.drawPath(lens);
     // The amber contact point is both the physical t₀ reference and the direct-manipulation handle.
     p.setPen(QPen(t.canvas, 1.0)); p.setBrush(t.canvasAmber); p.drawEllipse(apex, 4.0, 4.0);
-    p.setBrush(Qt::NoBrush); p.drawRect(plate);
+    // The flat glass plate under the lens, drawn as a filled slab: the air film between the
+    // curved face and this plate is the t0/t(r) gap drawn below, so the plate itself must
+    // read as the solid underneath it (it was previously stroked in the canvas colour).
+    QColor plateGlass = t.blue; plateGlass.setAlpha(85);
+    p.setPen(QPen(t.sage, 1.5)); p.setBrush(plateGlass); p.drawRect(plate);
     text(p, QPointF(cx - hw + 18, y0 + 22), "Glass lens", t.muted, 10);
+    text(p, QPointF(plate.left() + 10, plate.center().y()), "Flat glass plate", t.muted, 10);
     text(p, QPointF(cx - hw + 18, plate.top() - 6), QString(" ") + num(index, 4), t.muted, 10);
     p.setPen(QPen(t.amber, 1.2, Qt::DashLine));
     p.drawLine(QPointF(cx, apex.y()), QPointF(cx, plate.top()));

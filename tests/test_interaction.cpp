@@ -4213,6 +4213,62 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->newton) == QStringLiteral("1.0954 mm"), 1500);
     }
 
+    // The flat glass plate under the lens is a filled slab on the canvas: sampling its
+    // interior must find the plate fill (theme blue at 85 alpha over the canvas), at
+    // contact and with the lens lifted, never bare canvas. The grid is off so gridlines
+    // cannot stand in for the fill.
+    void newtonGlassPlateIsDrawnBeneathTheLens() {
+        NewtonCanvas canvas;
+        canvas.setBackgroundGrid(false);
+        canvas.resize(560, 420);
+        canvas.setGlintAnimationEnabled(false);
+        canvas.show();
+        QApplication::processEvents();
+
+        const Theme& theme = ThemeManager::instance().theme();
+        const int plateY = qRound(canvas.height() * 0.40) + 7;
+        const auto blendOverCanvas = [&theme](const QColor& fill) {
+            const int alpha = fill.alpha();
+            const auto mix = [alpha](int over, int under) { return (over * alpha + under * (255 - alpha)) / 255; };
+            return QColor(mix(fill.red(), theme.canvas.red()),
+                          mix(fill.green(), theme.canvas.green()),
+                          mix(fill.blue(), theme.canvas.blue()));
+        };
+        QColor plateFill = theme.blue;
+        plateFill.setAlpha(85);
+        const QColor expected = blendOverCanvas(plateFill);
+        const auto nearExpected = [&expected](const QColor& pixel) {
+            return std::abs(pixel.red() - expected.red()) <= 3
+                && std::abs(pixel.green() - expected.green()) <= 3
+                && std::abs(pixel.blue() - expected.blue()) <= 3;
+        };
+        const auto plateFillFraction = [&canvas, &nearExpected, plateY] {
+            QImage image(canvas.size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas.render(&image);
+            int filled = 0, sampled = 0;
+            for (int x = 180; x <= 330; x += 3) {
+                ++sampled;
+                if (nearExpected(image.pixelColor(x, plateY))) ++filled;
+            }
+            return qMakePair(filled, sampled);
+        };
+
+        const auto atContact = plateFillFraction();
+        QVERIFY2(atContact.first * 2 > atContact.second,
+                 qPrintable(QStringLiteral("glass plate interior is bare canvas at contact (%1 of %2 samples filled)")
+                                .arg(atContact.first).arg(atContact.second)));
+
+        NewtonInput lifted = canvas.input();
+        lifted.centralGapNm = 600.0;
+        canvas.setInput(lifted);
+        QApplication::processEvents();
+        const auto liftedPlate = plateFillFraction();
+        QVERIFY2(liftedPlate.first * 2 > liftedPlate.second,
+                 qPrintable(QStringLiteral("glass plate interior vanished when the lens lifted (%1 of %2 samples filled)")
+                                .arg(liftedPlate.first).arg(liftedPlate.second)));
+    }
+
     void newtonCurvatureRadiusChangesGlassShapeAndRingRadius() {
         goTo(m_app->newton);
         click(findControl(m_app->newton, QStringLiteral("resetParameters")));
