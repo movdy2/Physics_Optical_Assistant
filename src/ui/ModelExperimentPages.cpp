@@ -1100,15 +1100,6 @@ void ThinFilmPage::updateCanvas() {
         }
     }
 }
-void ThinFilmPage::startExperimentMotion() {
-    if (m_canvas) m_canvas->startSimulation();
-}
-
-void ThinFilmPage::stopExperimentMotion() {
-    if (m_canvas) m_canvas->stopSimulation();
-    if (m_stop) m_stop->setEnabled(false);
-}
-
 void ThinFilmPage::resetFields() { m_lambda->setValue(600, 2); selectLightSourceForWavelength(m_lightSource, 600.0, false); m_n->setValue(1.5, 4); m_n2->setValue(1.5, 4); m_t->setValue(100, 2); m_theta->setValue(0.0, 2);
     m_sigmaLambda->setValue(0.0, 4); m_sigmaN->setValue(0.0, 4); m_sigmaN2->setValue(0.0, 4); m_sigmaT->setValue(0.0, 4); m_sigmaTheta->setValue(0.0, 4);
     m_tabs->setCurrent(0); }

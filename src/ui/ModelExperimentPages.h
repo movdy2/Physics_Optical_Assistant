@@ -142,8 +142,6 @@ public:
     /// The swatch of the "Colours" tab ("#rrggbb"), empty on the other tabs.
     QString colourSwatch();
 protected:
-    void startExperimentMotion() override;
-    void stopExperimentMotion() override;
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;
