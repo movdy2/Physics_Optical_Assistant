@@ -39,7 +39,7 @@ broken it, not because the build prevents it. Two public headers also hand out t
    rots. `docs/ARCHITECTURE.md` already states the accurate version.
 
 3. **Hide `QSqlDatabase` from the public headers.** `handle()` has a single caller
-   (`App.cpp:46`, feeding `registerBundledContent`), so this is smaller than it looks:
+   (`App.cpp:47`, feeding `registerBundledContent`), so this is smaller than it looks:
    replace it with a method that takes the callback, or have `SqliteContentDatabase`
    perform the registration itself. `SqliteUserStore.h`'s member is already private; only
    the header's `<QSqlDatabase>` include needs to go. Land it separately because it
