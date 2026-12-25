@@ -1762,7 +1762,3 @@ QString BrewsterPage::runDescription() const {
 }
 
 } // namespace phy104
-ext()));
-}
-
-} // namespace phy104
