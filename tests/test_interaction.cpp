@@ -2808,9 +2808,18 @@ private slots:
         QApplication::processEvents();
         const QList<QWidget*> forward = walkChain(Qt::Key_Tab, 2000);
         QVERIFY2(!forward.isEmpty(), "Tab traversal never moved focus");
+        // On failure, name where the walk actually ended: the tail of the chain is what tells a
+        // broken wrap-around from a widget that swallows Tab without moving focus.
+        QStringList tail;
+        for (int k = qMax(0, forward.size() - 6); k < forward.size(); ++k) {
+            QWidget* w = forward.at(k);
+            tail << QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
+                                                 w->objectName().isEmpty() ? QStringLiteral("-") : w->objectName());
+        }
         for (int i = 0; i < nav.size(); ++i)
             QVERIFY2(forward.contains(nav.at(i)),
-                     qPrintable(QStringLiteral("Tab never reached nav button %1").arg(i)));
+                     qPrintable(QStringLiteral("Tab never reached nav button %1 (visited %2 widgets, last: %3)")
+                                    .arg(i).arg(forward.size()).arg(tail.join(QStringLiteral(", ")))));
         const auto exportButtons = win().findChildren<QToolButton*>(QStringLiteral("exportMenu"));
         bool reachedExport = false;
         for (QToolButton* button : exportButtons) reachedExport |= forward.contains(button);

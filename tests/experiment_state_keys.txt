@@ -169,12 +169,12 @@ Michelson Interferometry	sigmaMichelsonNfringe	double
 Michelson Interferometry	stateVersion	int
 # owned by NewtonRingsPage
 Newton's Rings	R	double
-Newton's Rings	control/combo/Film medium	int
 Newton's Rings	control/combo/Light source	int
 Newton's Rings	control/combo/Viewing mode	int
 Newton's Rings	control/mode/Mode	int
 Newton's Rings	lambda	double
 Newton's Rings	m	double
+Newton's Rings	n	double
 Newton's Rings	newtonCentralGap	double
 Newton's Rings	sigmaNewtonIndex	double
 Newton's Rings	sigmaNewtonLambda	double
