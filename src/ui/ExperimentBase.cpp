@@ -214,7 +214,6 @@ ExperimentBase::ExperimentBase(const QString& title, const QString& subtitle, co
 
 // bind: بتربط حقل إدخال باسم (id)، ولو مطلوب تضيفله slider
 void ExperimentBase::bind(const QString& id, UnitField* field, bool attachGenericSlider) {
-    field->setPasteButtonVisible(false);
     // The physics field id is also its stable QObject name. Tests, accessibility tooling, and
     // host-page integration can then find bound inputs without depending on construction order.
     if (field->objectName().isEmpty() || field->objectName() == QStringLiteral("field"))
@@ -562,9 +561,6 @@ QWidget* ExperimentBase::chartWidget() const {
 // ---------------------------- الأزرار ----------------------------
 // footer لو موجود الأزرار تتحط فيه، وإلا تحت الحقول
 void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBoxLayout* footer) {
-    // Clipboard paste adds visual clutter to dense experiment controls; keep it for non-experiment UnitFields.
-    for (UnitField* field : findChildren<UnitField*>()) field->setPasteButtonVisible(false);
-
     // نعمل widget فاضي، و setupUi تبني جواه اللي في ملف الـ .ui
     auto* actionsWidget = new QWidget;
     Ui::ExperimentActions form;

@@ -49,7 +49,6 @@
 #include <QWheelEvent>
 #include <QDebug>
 #include <QApplication>
-#include <QClipboard>
 #include <QComboBox>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -233,7 +232,6 @@ QWidget* labeled(QLabel* cap, QWidget* field) {
     if (!cap || !field) return nullptr;
     const QString label = cap->text();
     auto* unitField = qobject_cast<UnitField*>(field);
-    if (unitField) unitField->setPasteButtonVisible(false);
 
     // Preserve an explicit state/accessibility key supplied by a page (for example, the mode-aware
     // lens-type selector); ordinary controls inherit the visible caption as their stable key.
@@ -435,7 +433,6 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     LanguageManager::setVerbatim(m_unit);   // a unit is a symbol (nm, lines/cm, integer), never a sentence
     m_unit->setVisible(!unit.isEmpty());
     m_arrows = form.spinnerControls;
-    m_pasteBtn = form.pasteButton;
     m_unit->setText(unit);
     // The unit is drawn beside the box but was never spoken: the accessible name is the caption alone,
     // so a screen reader read "σ(λ)" for a field measured in nm and the same words for one in µm. A
@@ -452,8 +449,6 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     // uic does not reliably apply a "visible" property to a child, so hide it here; setSlider()
     // shows it for the fields that have a range.
     if (QSlider* track = findChild<QSlider*>(QStringLiteral("unitSlider"))) track->hide();
-    m_pasteBtn->setCursor(Qt::PointingHandCursor);
-    m_pasteBtn->setEnabled(false);
 
     const auto connectArrow = [this](QToolButton* button, const char* icon, int direction) {
         button->setCursor(Qt::PointingHandCursor);
@@ -462,18 +457,6 @@ UnitField::UnitField(const QString& unit, QWidget* parent) : QFrame(parent) {
     };
     connectArrow(form.spinUp, "chevron-up", +1);
     connectArrow(form.spinDown, "chevron-down", -1);
-
-    // Paste button remains available to other UnitField users; dense screens can hide it.
-    connect(m_pasteBtn, &QPushButton::clicked, this, [this] {
-        QClipboard* cb = QApplication::clipboard();
-        m_edit->insert(cb->text());
-        m_edit->setFocus();
-        emit edited();
-    });
-    connect(QApplication::clipboard(), &QClipboard::changed, this, [this] {
-        m_pasteBtn->setEnabled(!QApplication::clipboard()->text().isEmpty());
-    });
-    m_pasteBtn->setEnabled(!QApplication::clipboard()->text().isEmpty());
 
     m_liveTimer = new QTimer(this);                  // live update while typing, after a short pause
     m_liveTimer->setSingleShot(true);
@@ -543,10 +526,6 @@ void UnitField::setSpinner(bool on, double stepSize) {
     m_spinnerOn = on;
     m_step = stepSize;
     m_arrows->setVisible(on);
-}
-
-void UnitField::setPasteButtonVisible(bool visible) {
-    m_pasteBtn->setVisible(visible);
 }
 
 void UnitField::setSlider(double minimum, double maximum, double stepSize, int decimals) {
