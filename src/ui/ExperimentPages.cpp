@@ -195,21 +195,15 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
 
     // إنشاء الرسم البياني لتحليل الانحدار (Regression) أو مسح الزاوية الحرجة
     m_chart = new LineChart;
-    m_chartPanel = new Panel("Regression analysis", "");
+    m_chartPanel = new Panel("Regression analysis", "", this); // not laid out any more: the chart lives in Graphing Tools
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
     m_chartPanel->body()->addWidget(m_chart);
 
-    // تبويبات للتبديل بين الرسم التخطيطي (Diagram) والتحليل البياني (Analysis)
-    m_visualizationTabs = new QTabWidget;
-    m_visualizationTabs->setObjectName(QStringLiteral("refractionVisualizationTabs"));
-    m_visualizationTabs->setProperty("persistentStateKey", QStringLiteral("Visualization"));
-    m_visualizationTabs->setDocumentMode(true);
-    m_visualizationTabs->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    m_visualizationTabs->addTab(m_diagram, QStringLiteral("Diagram"));
-    m_visualizationTabs->addTab(m_chartPanel, QStringLiteral("Analysis"));
-    cols.center->addWidget(m_visualizationTabs, 1);
+    // الرسم البياني (تحليل الانحدار / مسح الزاوية الحرجة) مكانه Graphing Tools دلوقتي
+    // (زر "Send to graph")، فالمخطط هنا بياخد العمود الأوسط كله لوحده.
+    cols.center->addWidget(m_diagram, 1);
 
     // العمود الأيمن: عرض النتائج الرقمية والملاحظات الفيزيائية
     m_results = new Panel("Results", ctx->nextRunLabel());

@@ -374,10 +374,7 @@ private slots:
         QVERIFY(fringeZoom->isChecked());
 
         goTo(m_app->refraction); // leaving saves the current experiment state
-        auto* visualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
-        QVERIFY(visualization);
-        visualization->setCurrentIndex(1);
-        goTo(m_app->wave); // save the selected Refraction visualization before recreating the app
+        goTo(m_app->wave);
         m_app.reset();
         m_app = std::make_unique<App>(App::Paths{QStringLiteral(DATA_DIR) + "/content.sqlite3", sessionFile()});
         win().resize(1280, 800);
@@ -402,9 +399,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(fringeZoom->isChecked(), 1000);
 
         goTo(m_app->refraction);
-        visualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
-        QVERIFY(visualization);
-        QCOMPARE(visualization->currentIndex(), 1);
+        // The Refraction visualization tabs are gone (the chart lives in Graphing Tools):
+        // no diagram/chart selection is persisted any more.
+        QVERIFY(!m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs")));
     }
 
     void experimentControlsCarryUniquePersistentStateKeys() {
@@ -454,9 +451,6 @@ private slots:
                  QStringLiteral("Show diffraction envelope"));
         QCOMPARE(comboWith(m_app->wave, QStringLiteral("Custom λ"))->property("persistentStateKey").toString(),
                  QStringLiteral("Light source · λ preset"));
-        auto* refractionVisualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
-        QVERIFY(refractionVisualization);
-        QCOMPARE(refractionVisualization->property("persistentStateKey").toString(), QStringLiteral("Visualization"));
     }
 
     void experimentPagesShareTheSameControlComponents() {
@@ -809,11 +803,9 @@ private slots:
         for (UnitField* field : page->findChildren<UnitField*>())
             if (field->property("accessibleNameSourceKey").toString() == QStringLiteral("Refractive index · n₁")) n1 = field;
         ModeTabs* mode = page->findChild<ModeTabs*>();
-        QTabWidget* visualization = page->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
-        QVERIFY(n1 && mode && visualization);
+        QVERIFY(n1 && mode);
         n1->setValue(1.7, n1->decimals());
         mode->setCurrent(1);
-        visualization->setCurrentIndex(1);
 
         MemoryPreferences memory;
         QVERIFY(page->saveState(memory));                    // the scope committed
@@ -831,20 +823,16 @@ private slots:
         QCOMPARE(storedMode.toInt(), 1);
         const QVariant storedCombo = memory.value(group + QStringLiteral("control/combo/Incident medium"));
         QVERIFY(storedCombo.isValid() && storedCombo.metaType().id() == QMetaType::Int);
-        const QVariant storedVisualization = memory.value(group + QStringLiteral("control/tab/Visualization"));
-        QVERIFY(storedVisualization.isValid() && storedVisualization.metaType().id() == QMetaType::Int);
-        QCOMPARE(storedVisualization.toInt(), 1);
+        QVERIFY(!memory.contains(group + QStringLiteral("control/tab/Visualization"))); // the tab is gone for good
         SqliteSettings applicationStore;
         QVERIFY(!applicationStore.value(group + QStringLiteral("stateVersion")).isValid());   // nothing went to the application
 
         n1->setValue(1.1, n1->decimals());
         mode->setCurrent(0);
-        visualization->setCurrentIndex(0);
         page->restoreState(memory);
         QVERIFY(page->stateRestored());
         QCOMPARE(n1->value(), 1.7);
         QCOMPARE(mode->current(), 1);
-        QCOMPARE(visualization->currentIndex(), 1);
         QVERIFY(!applicationStore.value(group + QStringLiteral("stateVersion")).isValid());
     }
 
@@ -2798,19 +2786,28 @@ private slots:
     // (every control is individually reachable), so walk the real chain with
     // Tab key presses, which is the path the override intercepts.
     void keyboardTraversalLeavesSidebarAndReachesPageControls() {
-        QWidget* stoppedAt = nullptr;
-        const auto walkChain = [this, &stoppedAt](Qt::Key key, int bound) {
+        // The widget the walk stopped at (the repeat that closed the cycle, or null when focus was lost).
+        QWidget* walkBreaker = nullptr;
+        const auto walkChain = [this, &walkBreaker](Qt::Key key, int bound) {
             QList<QWidget*> visited;
+            walkBreaker = nullptr;
             for (int step = 0; step < bound; ++step) {
                 QWidget* focused = win().focusWidget();
                 if (!focused) break;
                 QTest::keyClick(focused, key);
                 QApplication::processEvents();
                 QWidget* next = win().focusWidget();
-                if (!next || visited.contains(next)) { stoppedAt = next; break; }   // completed the cycle
+                if (!next || visited.contains(next)) { walkBreaker = next; break; }   // completed the cycle
                 visited << next;
             }
             return visited;
+        };
+        const auto describe = [](QWidget* w) {
+            if (!w) return QStringLiteral("null");
+            QString name = w->accessibleName().isEmpty() ? w->objectName() : w->accessibleName();
+            name.replace(QLatin1Char('\n'), QLatin1Char(' '));
+            return QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
+                                                name.isEmpty() ? QStringLiteral("-") : name);
         };
 
         const QList<QPushButton*> nav = win().navButtons();
@@ -2821,21 +2818,16 @@ private slots:
         QApplication::processEvents();
         const QList<QWidget*> forward = walkChain(Qt::Key_Tab, 2000);
         QVERIFY2(!forward.isEmpty(), "Tab traversal never moved focus");
-        // On failure, name where the walk actually ended: the full chain plus the widget that
-        // closed the cycle is what tells a broken wrap-around from a widget that swallows Tab.
-        const auto describe = [](QWidget* w) {
-            if (!w) return QStringLiteral("null");
-            QString name = w->accessibleName().isEmpty() ? w->objectName() : w->accessibleName();
-            name.replace(QLatin1Char('\n'), QLatin1Char(' '));
-            return QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
-                                                name.isEmpty() ? QStringLiteral("-") : name);
-        };
+        // On failure, dump the whole walk and where it stopped: the chain order is what tells a
+        // broken wrap-around from a widget that swallows Tab without moving focus.
         QStringList chain;
         for (QWidget* w : forward) chain << describe(w);
+        const QString breaker = describe(walkBreaker)
+            + (walkBreaker ? QStringLiteral(" (visited index %1)").arg(forward.indexOf(walkBreaker)) : QString());
         for (int i = 0; i < nav.size(); ++i)
             QVERIFY2(forward.contains(nav.at(i)),
-                     qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (visited %3, stopped at %4, chain: %5)")
-                                    .arg(i).arg(nav.size()).arg(forward.size()).arg(describe(stoppedAt), chain.join(QStringLiteral(">")))));
+                     qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (visited %3 widgets: %4; next: %5)")
+                                    .arg(i).arg(nav.size()).arg(forward.size()).arg(chain.join(QStringLiteral(", ")), breaker)));
         const auto exportButtons = win().findChildren<QToolButton*>(QStringLiteral("exportMenu"));
         bool reachedExport = false;
         for (QToolButton* button : exportButtons) reachedExport |= forward.contains(button);
@@ -3463,7 +3455,7 @@ private slots:
         QVERIFY(snapshot);
         QVERIFY(QString::fromStdString(snapshot->series.description).contains(QStringLiteral("Water → Air")));
     }
-    void refractionOutOfRangeAngleRetainsLastValidDiagramAndAnalysis() {
+    void refractionOutOfRangeAngleRetainsLastValidDiagramAndChart() {
         goTo(m_app->refraction);
         click(findControl(m_app->refraction, QStringLiteral("resetParameters")));
         auto* canvas = m_app->refraction->findChild<RefractionCanvas*>();
@@ -3512,56 +3504,57 @@ private slots:
         QCOMPARE(fields[2]->text(), QString("30.00"));
         QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->refraction), QString("48.5904°"), 1500);
     }
-    void refractionDiagramAndGraphUseSeparateReachableTabs() {
+    void refractionDiagramFillsCenterAndSendsChartToGraphing() {
         const QSize originalSize = win().size();
         win().resize(1536, 864);
         go(1);
         auto* responsiveTabs = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("responsiveExperimentTabs"));
-        auto* tabs = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
         auto* canvas = m_app->refraction->findChild<RefractionCanvas*>();
         auto* chart = m_app->refraction->findChild<LineChart*>();
         auto* angle = m_app->refraction->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidentAngle));
-        QVERIFY(responsiveTabs && tabs && canvas && chart && angle);
-        QCOMPARE(tabs->count(), 2);
-        QCOMPARE(tabs->tabText(0), QStringLiteral("Diagram"));
-        QCOMPARE(tabs->tabText(1), QStringLiteral("Analysis"));
-        QCOMPARE(tabs->widget(0)->findChild<RefractionCanvas*>(), canvas);
-        QCOMPARE(tabs->widget(1)->findChild<LineChart*>(), chart);
-        QVERIFY(!responsiveTabs->isVisibleTo(&win()));
+        QVERIFY(responsiveTabs && canvas && chart && angle);
+        // The Analysis tab is gone: the chart now lives in Graphing Tools ("Send to graph"),
+        // so the diagram owns the center column and the chart panel stays hidden.
+        QVERIFY(!m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs")));
         QVERIFY(canvas->isVisibleTo(&win()));
         QVERIFY(!chart->isVisibleTo(&win()));
-        auto* chartTitle = tabs->widget(1)->findChild<QLabel*>(QStringLiteral("panelTitle"));
+        QVERIFY(!responsiveTabs->isVisibleTo(&win()));
+
+        // The hidden chart panel still tracks the mode through its title.
+        Panel* chartPanel = nullptr;
+        for (Panel* panel : m_app->refraction->findChildren<Panel*>())
+            if (panel->findChild<LineChart*>()) chartPanel = panel;
+        QVERIFY(chartPanel);
+        auto* chartTitle = chartPanel->findChild<QLabel*>(QStringLiteral("panelTitle"));
         QVERIFY(chartTitle);
         QCOMPARE(chartTitle->text(), QStringLiteral("Regression analysis"));
-
-        tabs->setCurrentIndex(1);
-        QTRY_VERIFY_WITH_TIMEOUT(chart->isVisibleTo(&win()), 1000);
         click(findButton(m_app->refraction, QStringLiteral("TIR")));
-        QCOMPARE(tabs->currentIndex(), 1);
         QCOMPARE(chartTitle->text(), QStringLiteral("Critical-angle sweep"));
-        QVERIFY(chart->isVisibleTo(&win()));
         click(findButton(m_app->refraction, QStringLiteral("Refraction")));
         QCOMPARE(chartTitle->text(), QStringLiteral("Regression analysis"));
-        tabs->setCurrentIndex(0);
-        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()), 1000);
+
         QCOMPARE(angle->toolTip(), QStringLiteral("Angle of incidence measured from the surface normal, in degrees (0° ≤ θ₁ < 90°)."));
         chooseLanguage(UiLanguage::Arabic);
-        QCOMPARE(tabs->tabText(0), QStringLiteral("المخطط"));
-        QCOMPARE(tabs->tabText(1), QStringLiteral("التحليل"));
         QCOMPARE(angle->toolTip(), QStringLiteral("زاوية السقوط مقيسة من العمود المقام، بالدرجات (0° ≤ θ₁ < 90°)."));
         chooseLanguage(UiLanguage::English);
-        QCOMPARE(tabs->tabText(0), QStringLiteral("Diagram"));
-        QCOMPARE(tabs->tabText(1), QStringLiteral("Analysis"));
         QCOMPARE(angle->toolTip(), QStringLiteral("Angle of incidence measured from the surface normal, in degrees (0° ≤ θ₁ < 90°)."));
 
+        // "Send to graph" publishes the on-page chart and opens Graphing Tools with it plotted.
+        auto* sendGraph = m_app->refraction->findChild<QPushButton*>(QStringLiteral("sendToGraph"));
+        QVERIFY(sendGraph);
+        click(sendGraph);
+        QCOMPARE(win().currentPage(), idx(m_app->graphing));
+        QVERIFY(m_app->graphing->plottedSeriesCount() >= 1);
+        const Snapshot* snapshot = m_app->context().log.snapshot("Refraction & TIR");
+        QVERIFY(snapshot);
+        QVERIFY(!snapshot->chart.curve.empty());
+
+        go(1);
         win().resize(1080, 720);
         QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()) && responsiveTabs->count() == 3, 1500);
         responsiveTabs->setCurrentIndex(1); // Reveal the central visualization workspace.
         QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()), 1000);
-        tabs->setCurrentIndex(1);
-        QTRY_VERIFY_WITH_TIMEOUT(chart->isVisibleTo(&win()), 1000);
-        tabs->setCurrentIndex(0);
-        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()), 1000);
+        QVERIFY(!chart->isVisibleTo(&win()));
         win().resize(originalSize);
     }
     void unitSuffixAndSpinnersShareTheInputShell() {
@@ -3836,15 +3829,15 @@ private slots:
         QVERIFY(separationSnapshot);
         QVERIFY(std::fabs(separationSnapshot->series.rows[0][3] - 0.25) < 1e-8);
 
-        QSignalSpy readoutSpy(chart, &LineChart::readoutChanged);
-        QTest::mouseMove(chart, QPoint(chart->width() / 2, chart->height() / 2));
-        QTRY_VERIFY(readoutSpy.count() > 0);
+        // The on-page chart is hidden now (it lives in Graphing Tools), so drive its
+        // readout signal directly: the page-side wiring is what is under test here.
+        emit chart->readoutChanged(1.25, 0.5, true);
+        QTRY_VERIFY_WITH_TIMEOUT(readout->text().contains(QStringLiteral("1.250")), 1500);
         QVERIFY(!readout->text().contains(QStringLiteral("Hover")));
 
         const double beforeClick = measuredY->value();
-        QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier,
-                          QPoint(static_cast<int>(chart->width() * 0.75), chart->height() / 2));
-        QTRY_VERIFY(std::fabs(measuredY->value() - beforeClick) > 0.01);
+        emit chart->pointClicked(beforeClick + 1.25, 0.0);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(measuredY->value() - (beforeClick + 1.25)) < 1e-6, 1500);
         const Snapshot* clickedSnapshot = m_app->context().log.snapshot("Wave Interference");
         QVERIFY(clickedSnapshot);
         QVERIFY(std::fabs(clickedSnapshot->series.rows[0][1] - measuredY->value()) < 1e-4);
@@ -3900,8 +3893,7 @@ private slots:
         controlsScroll->ensureWidgetVisible(orderField);
         QApplication::processEvents();
         typeInto(orderField, "3");
-        QTest::mouseClick(chart, Qt::LeftButton, Qt::NoModifier,
-                          QPoint(static_cast<int>(chart->width() * 0.82), chart->height() / 2));
+        emit chart->pointClicked(std::fabs(measuredY->value()) + 1.0, 0.0);
         controlsScroll->ensureWidgetVisible(recordReading);
         QApplication::processEvents();
         click(recordReading);
@@ -7181,11 +7173,12 @@ private slots:
             if (panel->findChild<LineChart*>()) chartPanel = panel;
         }
         QVERIFY(centerColumn && diagramPanel && chartPanel);
+        // The chart strip moved to Graphing Tools ("Send to graph"): hidden here so the
+        // diagram owns the whole compact center column instead of sharing it.
+        QVERIFY(!chartPanel->isVisibleTo(&win()));
         const QRect diagramBounds(diagramPanel->mapTo(centerColumn, QPoint(0, 0)), diagramPanel->size());
-        const QRect chartBounds(chartPanel->mapTo(centerColumn, QPoint(0, 0)), chartPanel->size());
         QVERIFY(centerColumn->rect().contains(diagramBounds));
-        QVERIFY(centerColumn->rect().contains(chartBounds));
-        QVERIFY(!diagramBounds.intersects(chartBounds));
+        QVERIFY(diagramPanel->width() > 300 && diagramPanel->height() > 300);
 
         QImage rendered(canvas->size(), QImage::Format_ARGB32_Premultiplied);
         rendered.fill(Qt::transparent);
@@ -7321,7 +7314,15 @@ private slots:
         QVERIFY2(bigValue(m_app->thinFilm) == QString("0.0000"),
                  qPrintable(QStringLiteral("thin-film transmission result: ") + bigValue(m_app->thinFilm)));
         QVERIFY2(allLabelTexts(m_app->thinFilm).contains("Film layers / transmitted beam"), "diagram title did not follow the tab");
-        QVERIFY(allLabelTexts(m_app->thinFilm).contains("Transmitted intensity vs thickness"));
+        // The chart panel is hidden now (its chart lives in Graphing Tools), so its title is
+        // read straight from the panel instead of the visible-labels sweep.
+        Panel* thinFilmChartPanel = nullptr;
+        for (Panel* panel : m_app->thinFilm->findChildren<Panel*>())
+            if (panel->findChild<LineChart*>()) thinFilmChartPanel = panel;
+        QVERIFY(thinFilmChartPanel);
+        auto* thinFilmChartTitle = thinFilmChartPanel->findChild<QLabel*>(QStringLiteral("panelTitle"));
+        QVERIFY(thinFilmChartTitle);
+        QCOMPARE(thinFilmChartTitle->text(), QStringLiteral("Transmitted intensity vs thickness"));
         click(modeTab(m_app->thinFilm, "Reflection"));
         QVERIFY2(bigValue(m_app->thinFilm) == QString("1.0000"),
                  qPrintable(QStringLiteral("thin-film reflection after switching back: ") + bigValue(m_app->thinFilm)));
@@ -7671,7 +7672,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(centerLayout->direction(), QBoxLayout::TopToBottom, 1500);
     }
 
-    void youngDoubleSlitChartReadoutStaysInsideTheCompactPanel() {
+    void youngDoubleSlitDiagramFillsCompactCenter() {
         win().resize(1080, 720);
         goTo(m_app->wave);
 
@@ -7679,8 +7680,7 @@ private slots:
         auto* centerLayout = m_app->wave->findChild<QVBoxLayout*>(QStringLiteral("centerColumnLayout"));
         auto* canvas = m_app->wave->findChild<WaveCanvas*>(QStringLiteral("doubleSlit2dCanvas"));
         auto* chart = m_app->wave->findChild<LineChart*>();
-        auto* readout = m_app->wave->findChild<QLabel*>(QStringLiteral("doubleSlitChartReadout"));
-        QVERIFY(responsiveTabs && centerLayout && canvas && chart && readout);
+        QVERIFY(responsiveTabs && centerLayout && canvas && chart);
 
         Panel* diagramPanel = nullptr;
         Panel* chartPanel = nullptr;
@@ -7692,27 +7692,42 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(responsiveTabs->isVisibleTo(&win()), 1500);
         QCOMPARE(centerLayout->direction(), QBoxLayout::LeftToRight);
         responsiveTabs->setCurrentIndex(1);
-        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()) && chart->isVisibleTo(&win()) &&
-                                 readout->isVisibleTo(&win()), 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(&win()), 1500);
+        // The chart strip moved to Graphing Tools ("Send to graph"): it stays hidden here
+        // and the diagram owns the whole compact center column.
+        QVERIFY(!chartPanel->isVisibleTo(&win()));
+        QVERIFY(!chart->isVisibleTo(&win()));
 
         QWidget* centerColumn = responsiveTabs->widget(1);
+        QVERIFY(centerColumn);
         const QRect diagramBounds(diagramPanel->mapTo(centerColumn, QPoint(0, 0)), diagramPanel->size());
-        const QRect chartBounds(chartPanel->mapTo(centerColumn, QPoint(0, 0)), chartPanel->size());
         QVERIFY(centerColumn->rect().contains(diagramBounds));
-        QVERIFY(centerColumn->rect().contains(chartBounds));
-        QVERIFY(!diagramBounds.intersects(chartBounds));
-
-        QWidget* chartBody = chartPanel->body()->parentWidget();
-        QVERIFY(chartBody);
-        const QRect chartWidgetBounds(chart->mapTo(chartBody, QPoint(0, 0)), chart->size());
-        const QRect readoutBounds(readout->mapTo(chartBody, QPoint(0, 0)), readout->size());
-        QVERIFY(chartBody->rect().contains(chartWidgetBounds));
-        QVERIFY(chartBody->rect().contains(readoutBounds));
-        QCOMPARE(readout->contentsMargins().bottom(), ThemeManager::space(UiSpace::Compact));
+        QVERIFY(diagramPanel->width() > 300 && diagramPanel->height() > 300);
 
         win().resize(1280, 800);
         QTRY_VERIFY_WITH_TIMEOUT(!responsiveTabs->isVisibleTo(&win()), 1500);
         QTRY_COMPARE_WITH_TIMEOUT(centerLayout->direction(), QBoxLayout::TopToBottom, 1500);
+    }
+    void sendToGraphOpensTheExperimentChartInGraphingTools() {
+        goTo(m_app->prisms);
+        // The bottom chart strip is gone from the experiment page...
+        auto* chart = m_app->prisms->findChild<LineChart*>();
+        QVERIFY(chart);
+        QVERIFY(!chart->isVisibleTo(&win()));
+        // ...and "Send to graph" publishes the on-page chart and opens Graphing Tools with it plotted.
+        auto* sendGraph = m_app->prisms->findChild<QPushButton*>(QStringLiteral("sendToGraph"));
+        QVERIFY(sendGraph);
+        QCOMPARE(sendGraph->text(), QStringLiteral("Send to graph"));
+        click(sendGraph);
+        QCOMPARE(win().currentPage(), idx(m_app->graphing));
+        QVERIFY(m_app->graphing->plottedSeriesCount() >= 1);
+        const Snapshot* snapshot = m_app->context().log.snapshot("Prisms");
+        QVERIFY(snapshot);
+        QVERIFY(!snapshot->chart.curve.empty());
+        QVERIFY(snapshot->chart.xMax > snapshot->chart.xMin);
+        // Returning to the experiment page keeps the strip hidden.
+        goTo(m_app->prisms);
+        QVERIFY(!chart->isVisibleTo(&win()));
     }
 
     void michelsonFringePatternReplacesTheVisibleSweepPlot() {
@@ -10517,10 +10532,8 @@ private slots:
     }
 
     void reportPageCapturesEveryScreenAndWritesAPdf() {
-        goTo(m_app->refraction); // give both visualization pages real layout geometry before capture
-        auto* refractionVisualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
-        QVERIFY(refractionVisualization);
-        refractionVisualization->setCurrentIndex(0);
+        goTo(m_app->refraction); // give the experiment pages real layout geometry before capture
+        QVERIFY(!m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs")));
         goTo(m_app->exportPage);
         m_app->exportPage->showPdfReport();
         QApplication::processEvents();
@@ -10529,17 +10542,12 @@ private slots:
         QVERIFY(page->html().contains("PHY104 Laboratory Report"));
         QVERIFY2(page->html().contains("img://diagram-"), "the diagrams were not captured");
         QVERIFY(page->html().contains("img://chart-"));
-        QVERIFY2(page->html().contains(QStringLiteral("img://chart-refraction-tir")),
-                 "the hidden Refraction analysis chart was not captured when Diagram was selected");
-        QCOMPARE(refractionVisualization->currentIndex(), 0);
-        refractionVisualization->setCurrentIndex(1);
-        QApplication::processEvents();
-        page->refreshPreview();
+        // The Refraction analysis chart panel is hidden on the page now (the chart lives in
+        // Graphing Tools), but the report still captures both the diagram and the chart.
         QVERIFY2(page->html().contains(QStringLiteral("img://diagram-refraction-tir")),
-                 "the hidden Refraction ray diagram was not captured for the report");
+                 "the Refraction ray diagram was not captured for the report");
         QVERIFY2(page->html().contains(QStringLiteral("img://chart-refraction-tir")),
                  "the hidden Refraction analysis chart was not captured for the report");
-        QCOMPARE(refractionVisualization->currentIndex(), 1); // report generation does not disturb the user's view
         QVERIFY(page->html().contains("Thin-Film Interference"));
 
         // a section that is unticked leaves the document immediately
