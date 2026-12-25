@@ -713,14 +713,34 @@ void MarkdownWorkspace::captureScrollRatio(Mode sourceMode) {
         if (!bar || bar->maximum() <= 0) return -1.0;
         return std::clamp(static_cast<double>(bar->value()) / static_cast<double>(bar->maximum()), 0.0, 1.0);
     };
-    double captured = -1.0;
-    if (sourceMode == Edit && m_editor) captured = ratioFrom(m_editor->verticalScrollBar());
-    else if (sourceMode == Preview && m_preview) captured = ratioFrom(m_preview->verticalScrollBar());
-    else {
-        if (m_editor) captured = ratioFrom(m_editor->verticalScrollBar());
-        if (captured < 0.0 && m_preview) captured = ratioFrom(m_preview->verticalScrollBar());
+    // Record the leaving pane's own ratio. In Split both panes are live, so refresh
+    // BOTH per-pane slots from the bars: the slots are otherwise only updated by user
+    // scrolls (the trackers in the constructor), and they go stale whenever a layout
+    // change shifts a bar's maximum — a mode switch would then restore the preview
+    // from the stale slot instead of the position it actually had.
+    if (sourceMode == Edit) {
+        if (m_editor) {
+            const double captured = ratioFrom(m_editor->verticalScrollBar());
+            if (captured >= 0.0) { m_editorScrollRatio = captured; m_scrollRatio = captured; }
+        }
+    } else if (sourceMode == Preview) {
+        if (m_preview) {
+            const double captured = ratioFrom(m_preview->verticalScrollBar());
+            if (captured >= 0.0) { m_previewScrollRatio = captured; m_scrollRatio = captured; }
+        }
+    } else {
+        double editorRatio = -1.0;
+        if (m_editor) {
+            editorRatio = ratioFrom(m_editor->verticalScrollBar());
+            if (editorRatio >= 0.0) m_editorScrollRatio = editorRatio;
+        }
+        if (m_preview) {
+            const double previewRatio = ratioFrom(m_preview->verticalScrollBar());
+            if (previewRatio >= 0.0) m_previewScrollRatio = previewRatio;
+        }
+        if (editorRatio >= 0.0) m_scrollRatio = editorRatio;
+        else if (m_previewScrollRatio >= 0.0) m_scrollRatio = m_previewScrollRatio;
     }
-    if (captured >= 0.0) m_scrollRatio = captured;
 }
 
 void MarkdownWorkspace::restoreScrollRatio() {

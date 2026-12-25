@@ -222,7 +222,10 @@ class BrewsterPage : public ModelPage {
     Q_OBJECT
 public:
     explicit BrewsterPage(AppContext* ctx, QWidget* parent = nullptr);
+    bool hasExperimentMotion() const override { return true; }
 protected:
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;

@@ -267,7 +267,7 @@ QLabel#sectionTitle {
     padding-bottom: 6px;
 }
 QLabel#eqRenderedCaptionLabel,
-QLabel#eqSubstitutionCaptionLabel,
+QLabel#eqSubstitution,
 QLabel#eqComputedCaptionLabel {
     font-size: 12px;
     font-weight: 700;
