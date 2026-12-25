@@ -178,8 +178,6 @@ The final result should read as ordinary human/computer work with no reference t
 
 ### Help and Student Guide
 
-- [ ] [CODE] Render equations in Help pop-ups with LaTeX and retain an accessible text equivalent.
-- [CODE] Provide an English Student Guide alongside the other language version and make the correct version available through language selection.
 - [ ] [HUMAN] Proofread the English Student Guide for clarity and scientific accuracy.
 
 ### Audio feedback
