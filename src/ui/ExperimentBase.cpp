@@ -467,6 +467,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     form.setupUi(actionsWidget);
     form.experimentActionsLayout->setSpacing(ThemeManager::space(UiSpace::Tight));
     form.primaryActionRowLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
+    form.secondaryActionRowLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
     m_calc = form.calculateButton;
     m_calc->setObjectName("primary");
     m_calc->setAccessibleName("Calculate and simulate experiment");

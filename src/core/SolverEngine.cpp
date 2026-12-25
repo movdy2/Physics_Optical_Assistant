@@ -233,7 +233,12 @@ SolveResult SolverEngine::solve(const Formula& formula,
         try {
             internalValue = ExpressionEvaluator::evaluate(expr, internal);
         } catch (const std::exception& e) {
+            // A domain refusal (sqrt of a negative, asin outside [-1, 1], a pole) means these
+            // inputs have no real solution - the same physical outcome the numeric path and the
+            // non-finite branch below report - not a malformed input, so it carries the hint.
             result.error = std::string("Calculation error · ") + e.what();
+            result.physical = true;
+            result.hint = formula.noSolutionHint;
             return false;
         }
         if (!std::isfinite(internalValue)) {

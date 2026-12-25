@@ -179,9 +179,11 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.rulesTitle->setObjectName("panelTitle");
     ui.rulesMeta->setObjectName("panelMeta");
     m_rulesPanelTitle = ui.rulesTitle;
+    ui.rulesScroll->setObjectName("hubRulesScroll");
     ui.rulesScroll->viewport()->setAutoFillBackground(false);
     ui.rulesScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_rules = ui.rulesContentLayout;
+    ui.rulesContent->setObjectName("hubRulesContent");
 
     ui.constantsPanel->setObjectName("panel");
     ui.constantsHeader->setObjectName("panelHeader");
@@ -208,9 +210,10 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_constants->verticalHeader()->hide();
 
     m_noteViews = new ModeTabs({"Study material", "My notes"});
-    m_noteViews->setObjectName("studyHubNoteTabs");
+    m_noteViews->setObjectName("hubNoteTabs");
     ui.studyHubNoteTabsLayout->addWidget(m_noteViews);
     m_noteStack = ui.studyHubNoteViews;
+    m_noteStack->setObjectName("hubNoteViews");
     makeScrollablePage(m_noteStack, ui.studyMaterialCatalogPage, QStringLiteral("hubMaterialsScroll"));
     makeScrollablePage(m_noteStack, ui.personalNotesPage, QStringLiteral("studyHubPersonalNotesScroll"));
     m_noteStack->setCurrentIndex(m_noteViews->current());
@@ -228,12 +231,12 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_studyMaterialListMeta = ui.studyMaterialsMeta;
     m_studyMaterialListMeta->setText(QString::number(m_studyMaterials.size()));
     m_studyMaterialSearch = ui.studyMaterialSearch;
-    m_studyMaterialSearch->setObjectName("studyMaterialSearch");
+    m_studyMaterialSearch->setObjectName("hubCatalogSearch");
     m_studyMaterialSearch->setAccessibleName(QStringLiteral("Search study materials"));
     m_studyMaterialSearch->setToolTip(QStringLiteral("Search note titles, chapters, key points and equations."));
     m_studyMaterialSearch->setMinimumWidth(0);
     m_studyMaterialChapterFilter = ui.studyMaterialChapterFilter;
-    m_studyMaterialChapterFilter->setObjectName("studyMaterialChapterFilter");
+    m_studyMaterialChapterFilter->setObjectName("hubCatalogChapterFilter");
     m_studyMaterialChapterFilter->setAccessibleName(QStringLiteral("Filter study materials by chapter"));
     m_studyMaterialChapterFilter->setToolTip(QStringLiteral("Show study materials from a selected chapter."));
     m_studyMaterialChapterFilter->setMinimumWidth(0);
@@ -247,7 +250,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
         m_studyMaterialChapterFilter->addItem(chapterName, chapterName);
     }
     m_studyMaterialList = ui.studyMaterialList;
-    m_studyMaterialList->setObjectName("studyMaterialList");
+    m_studyMaterialList->setObjectName("hubCatalogList");
     m_studyMaterialList->setWordWrap(true);
     m_studyMaterialList->setTextElideMode(Qt::ElideNone);
     m_studyMaterialList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -258,10 +261,13 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.studyMaterialDetailPanelBody->setObjectName("panelBody");
     ui.studyMaterialDetailPanelTitle->setObjectName("panelTitle");
     m_studyMaterialMeta = ui.studyMaterialMeta;
+    m_studyMaterialMeta->setObjectName("hubNoteMeta");
     m_studyMaterialTitle = ui.studyMaterialTitle;
+    m_studyMaterialTitle->setObjectName("hubNoteTitle");
+    ui.studyMaterialDetailScroll->setObjectName("hubNoteDetailScroll");
     ui.studyMaterialDetailScroll->viewport()->setAutoFillBackground(false);
     ui.studyMaterialDetailScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    ui.studyMaterialDetailContents->setObjectName("studyMaterialDetailBody");
+    ui.studyMaterialDetailContents->setObjectName("hubNoteDetailBody");
     m_studyMaterialBody = ui.studyMaterialDetailLayout;
 
     ui.personalNotesPanel->setObjectName("panel");
@@ -299,7 +305,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_summarizeNoteButton->setObjectName("studyHubSummarizeNote");
     m_summarizeNoteButton->setEnabled(false);
     m_noteEditors = ui.studyHubNoteSplit;
-    m_noteEditors->setObjectName("studyHubNoteSplit");
+    m_noteEditors->setObjectName("hubPersonalSplit");
     m_noteEditors->setStretchFactor(0, 2);
     m_noteEditors->setStretchFactor(1, 1);
     m_noteStatus = ui.studyHubNoteStatus;

@@ -342,8 +342,6 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
 
     m_stats = form.workspaceStats;
     m_saved = form.workspaceSaved;
-    m_stats->setObjectName("caption");
-    m_saved->setObjectName("caption");
 
     // timers: autosave 0.7 s after the last keystroke; the preview and statistics refresh sooner
     m_saveTimer = new QTimer(this);
@@ -748,14 +746,21 @@ void MarkdownWorkspace::setMode(Mode mode) {
     // editing behavior. Hide those slots too, otherwise the empty half would still reserve space.
     if (m_editor->parentWidget()) m_editor->parentWidget()->setVisible(mode != Preview);
     if (m_preview->parentWidget()) m_preview->parentWidget()->setVisible(mode != Edit);
-    if (mode != Edit) renderPreview();
     if (layout()) layout()->activate();
+    if (mode != Edit) renderPreview();
     m_scrollRatio = savedRatio;
     restoreScrollRatio();
     QTimer::singleShot(0, this, [this, savedRatio] {
         m_scrollRatio = savedRatio;
         restoreScrollRatio();
-        m_restoringScroll = false;
+        // A second turn lets the splitter polish and the preview reflow at its final width
+        // land before the last restore; restoring against the stale pre-layout maximum
+        // would park the preview near the bottom after an Edit -> Split switch.
+        QTimer::singleShot(0, this, [this, savedRatio] {
+            m_scrollRatio = savedRatio;
+            restoreScrollRatio();
+            m_restoringScroll = false;
+        });
     });
 }
 
