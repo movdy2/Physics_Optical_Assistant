@@ -569,7 +569,7 @@ QLabel#uiScaleLabel {
     padding-right: 4px;
 }
 
-QToolButton#panelHeaderAction {
+QToolButton#panelHeaderAction, QToolButton#graphRemoveSeries {
     color: @text@;
     background: transparent;
     border: 1px solid transparent;
@@ -579,7 +579,7 @@ QToolButton#panelHeaderAction {
     padding: 0;
 }
 
-QToolButton#panelHeaderAction:hover {
+QToolButton#panelHeaderAction:hover, QToolButton#graphRemoveSeries:hover {
     color: @primaryText@;
     border-color: transparent;
     background: @surfaceHover@;
