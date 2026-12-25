@@ -69,6 +69,15 @@ CI remains the regression gate for rendered output.
   stay on the axes/readouts and in the Thick Lens `AXIAL DISTANCES IN cm`
   line. Screen-reader descriptions that mention the schematic bench are
   kept — they are information, not paint.
+- **Post-audit capture sweep fixes.** The `19_*` Graphing captures showed the
+  shared chart clipped by its panel (420px minimum wider than the centre
+  column above the compact breakpoint); the minimum is now 260px and a layout
+  regression pins containment at standard sizes (`src/ui/GraphingPage.cpp`).
+  The `state_mirror*` captures showed a principal ray striking through the
+  mirror canvas's plated header labels; the header now paints after the rays
+  (`src/ui/OpticsCanvases.cpp`). The `15_*` Study Hub captures showed long
+  chapter titles elided inside fixed-height rows; rows now grow by a wrapped
+  line (`src/ui/StudyHubPage.cpp`).
 - **Solarized body ink.** The stored Solarized palettes are below AA on a
   card, but the loader derives higher-contrast body ink at load
   (`readableOn` over every body surface in `src/ui/ThemeManager.cpp`), and
