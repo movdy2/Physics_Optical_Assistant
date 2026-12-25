@@ -1361,15 +1361,9 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
         }
         return false;
     });
-    // Keep the sibling tab order in sidebar order. The navigator above roves within the
-    // sequence and hands back to the default chain at both ends, which requires the
-    // buttons to also form one plain sequence in the tab chain: the chain wraps back to
-    // the first button, so the head of the sequence must be the first nav button.
-    // Linking only at creation time is not enough - later insertions land ahead of the
-    // linked sequence and wrap-around re-enters the sidebar at the last button instead -
-    // so re-stamp the whole sequence on every add.
-    for (std::size_t i = 1; i < m_nav.size(); ++i)
-        QWidget::setTabOrder(m_nav[i - 1].button, m_nav[i].button);
+    // No explicit tab order: the navigator above owns the sidebar sequence, and Qt's own
+    // chain (hierarchy order) must keep the first button reachable - linking the buttons
+    // with setTabOrder dropped it from the chain head, so the Tab wrap-around skipped it.
     connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
     if (m_nav.size() == 1) b->setChecked(true);
 }
