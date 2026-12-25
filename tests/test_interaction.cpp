@@ -4655,6 +4655,16 @@ private slots:
         typeInto(distance, QStringLiteral("10.00"));
         QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().screenM - 10.0) < 1e-9 &&
                                  !canvas->apparatusScreenRect().isEmpty(), 1500);
+        // apparatusScreenRect is captured at paint time. Under slow builds the resize
+        // polish from goTo/reset can land after the typed edit, leaving the rect
+        // describing the previous canvas width; wait for a paint at the settled width
+        // (the gutter range only holds then) before measuring.
+        const auto settledGutter = [&] {
+            canvas->grab();
+            const QRectF rect = canvas->apparatusScreenRect();
+            return rect.isEmpty() ? -1.0 : canvas->width() - rect.right();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(settledGutter() >= 20.0 && settledGutter() <= 36.0, 5000);
         const QRectF screen = canvas->apparatusScreenRect();
         const double rightGutter = canvas->width() - screen.right();
         QVERIFY2(rightGutter >= 20.0 && rightGutter <= 36.0,
