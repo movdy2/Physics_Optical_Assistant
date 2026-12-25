@@ -30,7 +30,7 @@ A code suffix is a unit clue, not a substitute for checking the declaration. In 
 
 $$\delta_{\min}=2\sin^{-1}\!\left(\frac{n_{\rm prism}}{n_{\rm medium}}\sin\frac{A}{2}\right)-A.$$
 
-The prism page evaluates Cauchy-capable material presets at the selected wavelength with $n(\lambda)=A+B/\lambda^2$, using `cauchyIndex` (`src/core/PhysicsCalculator.h:50`); the helper accepts wavelength in nm. `PrismInput` receives the current indices plus `dnPrismDlambda` and `dnMediumDlambda` slopes (per nm) for uncertainty propagation. Dispersion view samples seven wavelengths from 400 to 700 nm for the white-light fan, while the report ray-traces the currently selected wavelength (`PrismsPage::apply` (`src/ui/ExperimentPages.cpp:1023`)).
+The prism page evaluates Cauchy-capable material presets at the selected wavelength with $n(\lambda)=A+B/\lambda^2$, using `cauchyIndex` (`src/core/PhysicsCalculator.h:50`); the helper accepts wavelength in nm. `PrismInput` receives the current indices plus `dnPrismDlambda` and `dnMediumDlambda` slopes (per nm) for uncertainty propagation. Dispersion view samples seven wavelengths from 400 to 700 nm for the white-light fan, while the report ray-traces the currently selected wavelength (`PrismsPage::apply` (`src/ui/ExperimentPages.cpp:1017`)).
 
 ### 4. Young's double slit
 

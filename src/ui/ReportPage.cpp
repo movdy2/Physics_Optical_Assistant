@@ -59,14 +59,24 @@ std::string localized(const std::string& source) {
 
 /// Renders a widget (even a hidden one inside the page stack) into a 2x image for print quality.
 QImage grabWidget(QWidget* widget) {
-    if (!widget || widget->width() < 60 || widget->height() < 60) return {};
-    constexpr qreal scale = 2.0;
-    QImage image(widget->size() * scale, QImage::Format_ARGB32_Premultiplied);
-    image.fill(Qt::white);
-    QPainter painter(&image);
-    painter.scale(scale, scale);
-    widget->render(&painter);
-    painter.end();
+    if (!widget) return {};
+    // The experiment chart panels are hidden now (their charts live in Graphing Tools), so a
+    // chart widget has no layout size. Give an undersized widget its natural size for the
+    // render, then put its size back.
+    const QSize originalSize = widget->size();
+    const bool undersized = originalSize.width() < 60 || originalSize.height() < 60;
+    if (undersized) widget->resize(widget->sizeHint());
+    QImage image;
+    if (widget->width() >= 60 && widget->height() >= 60) {
+        constexpr qreal scale = 2.0;
+        image = QImage(widget->size() * scale, QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        painter.scale(scale, scale);
+        widget->render(&painter);
+        painter.end();
+    }
+    if (undersized) widget->resize(originalSize);
     return image;
 }
 

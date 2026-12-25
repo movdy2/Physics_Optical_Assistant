@@ -501,6 +501,14 @@ void ExperimentBase::addResultsPanel(QVBoxLayout* column, Panel* results) {
 // d = لوحة الرسمة، c = لوحة الـ chart، r = النتائج، dm و cm = النص الصغير فوق اللوحة
 void ExperimentBase::setPanels(Panel* d, Panel* c, Panel* r, const QString& dm, const QString& cm) {
     m_diagramPanel = d; m_chartPanel = c; m_resultsPanel = r; m_diagramMeta = dm; m_chartMeta = cm;
+    // الرسم البياني مكانُه دلوقتي Graphing Tools (زر "Send to graph")، فبنخبي لوحة
+    // الـ chart اللي تحت الرسمة عشان الرسمة الرئيسية تاخد مساحتها. الاستثناء الوحيد:
+    // صفحة خبّت الـ LineChart بتاعها وحطت محتوى مخصص مكانه (مجال أهداب مايكلسون) —
+    // اللوحة ساعتها هي بيت المحتوى المخصص وبتفضل ظاهرة.
+    if (c) {
+        LineChart* chart = c->findChild<LineChart*>();
+        if (!chart || !chart->isHidden()) c->setVisible(false);
+    }
 }
 
 // بتحدّث النصوص الصغيرة فوق اللوحات. paused = النتيجة المعروضة قديمة
@@ -604,6 +612,13 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     send->setMinimumHeight(34);
     send->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     send->setToolTip("Append the latest valid result to session Notes.");
+    auto* sendGraph = form.sendToGraphButton;
+    sendGraph->setObjectName("sendToGraph");
+    sendGraph->setAccessibleName("Send to graph");
+    sendGraph->setCursor(Qt::PointingHandCursor);
+    sendGraph->setMinimumHeight(34);
+    sendGraph->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    sendGraph->setToolTip("Show this experiment's graph in Graphing Tools.");
     m_calc->setText("Calculate");
     m_calc->setToolTip("Calculate the current inputs and simulate the experiment.");
     m_calc->setMinimumHeight(34);
@@ -622,6 +637,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     if (!footer) fields->addStretch();
     // ---- ربط كل زر بالكود بتاعه ----
     connect(send, &QPushButton::clicked, this, [this] { sendToNotes(); });
+    connect(sendGraph, &QPushButton::clicked, this, [this] { sendToGraph(); });
     // Calculate: احسب وسجل run، ولو الحساب نجح شغّل الحركة
     connect(m_calc, &QPushButton::clicked, this, [this] {
         apply(true);
@@ -773,6 +789,50 @@ void ExperimentBase::sendToNotes() {
         md += "\n";
     }
     m_ctx->appendNotes(md);
+}
+
+// ---------------------------- إرسال للرسم البياني ----------------------------
+// بننشر رسم الصفحة الحالي (لو فيه LineChart) جوه snapshot التجربة، فـ Graphing Tools
+// يقدر يرسمه كـ Chart layer بنفس المحاور والمنحنيات. الصفحات من غير chart panel
+// (زي العدسات) بتنشر جدولها المعتاد بس، وGraphing Tools بيرسمه كـ Dataset layer.
+void ExperimentBase::sendToGraph() {
+    if (auto* chart = qobject_cast<LineChart*>(chartWidget())) {
+        ChartData data;
+        data.xLabel = chart->xAxisLabel().toStdString();
+        data.yLabel = chart->yAxisLabel().toStdString();
+        data.xMin = chart->xAxisMinimum();
+        data.xMax = chart->xAxisMaximum();
+        data.yMin = chart->yAxisMinimum();
+        data.yMax = chart->yAxisMaximum();
+        bool haveCurve = false;
+        for (const ChartSeries& series : chart->series()) {
+            if (series.points.isEmpty()) continue;
+            std::vector<std::pair<double, double>>* target = nullptr;
+            if (series.line) {
+                target = haveCurve ? &data.curve2 : &data.curve;
+                haveCurve = true;
+            } else {
+                target = &data.marker;
+            }
+            for (const QPointF& point : series.points)
+                target->emplace_back(point.x(), point.y());
+        }
+        for (const ChartPoint& point : chart->annotationPoints())
+            data.marker.emplace_back(point.x, point.y);
+        const QStringList legends = chart->legendItems();
+        if (!legends.isEmpty()) data.legend = legends.at(0).toStdString();
+        if (legends.size() > 1) data.legend2 = legends.at(1).toStdString();
+        if (!data.curve.empty() || !data.curve2.empty() || !data.marker.empty()) {
+            Snapshot snapshot;
+            if (const Snapshot* current = m_ctx->log.snapshot(m_experiment.toStdString()))
+                snapshot = *current;
+            else
+                snapshot.experiment = m_experiment.toStdString();
+            snapshot.chart = std::move(data);
+            m_ctx->publish(snapshot);
+        }
+    }
+    emit m_ctx->graphRequested(m_experiment);
 }
 
 // بتعرض أول نتيجتين في a و b ، ولو مفيش تانية تخفي b

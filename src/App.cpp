@@ -141,7 +141,13 @@ App::App(const Paths& paths) {
     dashboard->setNotesPage(notesIndex);
     dashboard->setExportPage(exportIndex);
     graphing = new GraphingPage(m_context.get());
-    m_window->addPage("Graphing Tools", "chart-line", graphing);   // standalone workspace, after every experiment page
+    const int graphingIndex = m_window->addPage("Graphing Tools", "chart-line", graphing);   // standalone workspace, after every experiment page
+
+    // "Send to graph" on an experiment page: plot that experiment's chart in Graphing Tools and go there.
+    QObject::connect(m_context.get(), &AppContext::graphRequested, this, [this, graphingIndex](const QString& experimentKey) {
+        graphing->addExperimentLayer(experimentKey);
+        m_window->navigateToPage(graphingIndex);
+    });
 
     // Route each shared page-header Export action into the matching mode of the unified Export destination.
     for (int i = 0; i < m_window->pageCount(); ++i) {
