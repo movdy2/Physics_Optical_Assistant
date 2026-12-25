@@ -1,3 +1,13 @@
+// ============================================================================
+// ملف التنفيذ الخاص باللوحات والمخططات البيانية (Plots.cpp)
+// يوفّر هذا الملف الكلاسين الأساسيين للرسم في المشروع:
+//   1. GridCanvas : اللوحة الأساسية للرسوم التخطيطية الفيزيائية (مع دعم الشبكة،
+//                   والسحب التفاعلي، وحركة النبضات عبر canvasAnimationPhase).
+//   2. LineChart  : المخطط البياني الخطي العام (يدعم المحاور، الأشرطة الخطأ،
+//                   وسيلة الإيضاح الملتفة، القراءة التفاعلية عند التمرير،
+//                   وعزل النصوص اللاتينية/الرياضية داخل النصوص العربية).
+// ============================================================================
+
 #include "Plots.h"
 #include "LanguageManager.h"
 #include "ThemeManager.h"
@@ -13,10 +23,12 @@
 
 namespace phy104 {
 namespace {
+// جلب النص المترجم حسب اللغة الحالية
 QString displayText(const QString& source) {
     return LanguageManager::instance().text(source);
 }
 
+// التفاف النص (Word Wrap) ليلائم العرض الأقصى المتاح (maxWidth)
 QStringList wrapText(const QFontMetricsF& metrics, const QString& source, int maxWidth) {
     const QString normalized = source.simplified();
     if (normalized.isEmpty()) return {};
@@ -38,6 +50,7 @@ QStringList wrapText(const QFontMetricsF& metrics, const QString& source, int ma
             current = word;
             continue;
         }
+        // إذا كانت الكلمة الواحدة أطول من السطر، يتم تقسيمها على مستوى الحروف
         QString chunk;
         for (const QChar ch : word) {
             if (!chunk.isEmpty() && metrics.horizontalAdvance(chunk + ch) > width) {
@@ -52,6 +65,8 @@ QStringList wrapText(const QFontMetricsF& metrics, const QString& source, int ma
     return lines;
 }
 
+// رسم النص مع عزل المقاطع اللاتينية والرياضية (LRI ... PDI) عند وجود حروف عربية
+// لضمان عدم اختلال ترتيب الرموز والأرقام في واجهة RTL
 void drawIsolatedText(QPainter& painter, const QPointF& baseline, const QString& value) {
     bool containsArabic = false;
     for (const QChar ch : value) {
@@ -68,10 +83,10 @@ void drawIsolatedText(QPainter& painter, const QPointF& baseline, const QString&
             const ushort code = ch.unicode();
             const bool isArabic = (code >= 0x0600 && code <= 0x08FF) || (code >= 0xFB50 && code <= 0xFEFF);
             if (!isArabic && !inLtrRun) {
-                isolated.append(QChar(ushort(0x2066))); // LRI: keep Latin/math runs ordered inside RTL labels
+                isolated.append(QChar(ushort(0x2066))); // LRI: بدء عزل مقطع من اليسار لليمين
                 inLtrRun = true;
             } else if (isArabic && inLtrRun) {
-                isolated.append(QChar(ushort(0x2069))); // PDI
+                isolated.append(QChar(ushort(0x2069))); // PDI: إنهاء العزل
                 inLtrRun = false;
             }
             isolated.append(ch);
@@ -80,18 +95,23 @@ void drawIsolatedText(QPainter& painter, const QPointF& baseline, const QString&
         painter.drawText(baseline, isolated);
         return;
     }
+    // إذا كان النص لا يحتوي على عربية، يُرسم قسراً باتجاه LTR
     const QFontMetricsF fm(painter.font());
     const QRectF bounds(baseline.x(), baseline.y() - fm.ascent(), fm.horizontalAdvance(value) + 2.0, fm.height() + 1.0);
     painter.drawText(bounds, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine | Qt::TextForceLeftToRight, value);
 }
 } // namespace
 
+// ============================================================================
+// GridCanvas : اللوحة الأساسية للرسوم التخطيطية
+// ============================================================================
 GridCanvas::GridCanvas(QWidget* parent) : QWidget(parent) {
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setAttribute(Qt::WA_OpaquePaintEvent);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
 }
 
+// تتبع أحداث الماوس لإطلاق الإشارة interactiveItemMoved() فقط عند انتهاء سحب فعلي لعنصر تفاعلي
 bool GridCanvas::event(QEvent* event) {
     if (!m_itemMoveFeedbackEnabled) return QWidget::event(event);
 
@@ -105,8 +125,7 @@ bool GridCanvas::event(QEvent* event) {
         mouse->button() == Qt::LeftButton && m_trackingItemDrag &&
         (m_itemDragMoved || (mouse->position() - m_itemDragStart).manhattanLength() >= 4.0);
 
-    // Let the derived canvas accept/reject the event first. Only its real drag handles report a
-    // press as accepted, so dragging empty canvas space does not make a sound.
+    // يُسمح للكلاس الفرعي بمعالجة الحدث أولاً؛ فقط مقابض السحب الحقيقية تقبل حدث الضغط
     const bool handled = QWidget::event(event);
 
     if (type == QEvent::MouseButtonPress && mouse && mouse->button() == Qt::LeftButton && event->isAccepted()) {
@@ -117,8 +136,6 @@ bool GridCanvas::event(QEvent* event) {
                (mouse->position() - m_itemDragStart).manhattanLength() >= 4.0) {
         m_itemDragMoved = true;
     } else if (type == QEvent::MouseButtonRelease && mouse && mouse->button() == Qt::LeftButton) {
-        // Some canvases release the mouse from their release handler, which delivers a nested
-        // UngrabMouse before this event returns. Snapshot the completed drag before dispatch.
         m_trackingItemDrag = false;
         m_itemDragMoved = false;
         if (completedItemDrag && event->isAccepted()) emit interactiveItemMoved();
@@ -136,6 +153,7 @@ void GridCanvas::paintEvent(QPaintEvent*) {
         p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing | QPainter::SmoothPixmapTransform);
     p.fillRect(rect(), t.canvas);
 
+    // رسم شبكة الخلفية (خطوط فرعية كل 24px، وخطوط رئيسية كل 120px) عند تفعيلها
     if (m_backgroundGrid) {
         constexpr int minorSpacing = 24;
         constexpr int majorSpacing = minorSpacing * 5;
@@ -164,15 +182,16 @@ void GridCanvas::paintEvent(QPaintEvent*) {
     const QRectF area(rect());
     p.save();
     p.setClipRect(area, Qt::IntersectClip);
-    canvasAnimationPhase() = m_animationPhase;   // shared paint helpers read the moving phase from here
+    canvasAnimationPhase() = m_animationPhase;   // نشر طور الحركة لتقرأه دوال الرسم المشتركة
     paintDiagram(p, area);
     canvasAnimationPhase() = 0.0;
     p.restore();
 }
 
-// ---------------------------------------------------------------------------------- LineChart
+// ============================================================================
+// LineChart : المخطط البياني الخطي
+// ============================================================================
 LineChart::LineChart(QWidget* parent) : QWidget(parent) {
-    // Let page layouts allocate remaining space to the plot; the minimum is only a compact fallback.
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setMinimumHeight(132);
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { update(); });
@@ -205,6 +224,7 @@ void LineChart::setAnnotations(const QList<ChartVLine>& v, const QList<ChartHLin
     update();
 }
 
+// حساب مستطيل منطقة الرسم الفعلي بعد استقطاع مساحات العناوين ووسيلة الإيضاح الملتفة
 QRectF LineChart::plotRect() const {
     QFont mono(ThemeManager::monoFont());
     mono.setPixelSize(ThemeManager::scaled(9));
@@ -237,6 +257,7 @@ QRectF LineChart::plotRect() const {
                   std::max(1.0, static_cast<double>(height() - plotTop - lowerReserve)));
 }
 
+// استيفاء خطي (Linear Interpolation) للحصول على قيمة y عند موضع x على أول سلسلة خطية
 bool LineChart::sampleAt(double x, double* y) const {
     if (!y || !std::isfinite(x) || m_xMax <= m_xMin) return false;
     for (const ChartSeries& series : m_series) {
@@ -356,9 +377,11 @@ void LineChart::paintEvent(QPaintEvent*) {
     const QRectF plot(46, plotTop,
                       std::max(1.0, static_cast<double>(width() - 64)),
                       std::max(1.0, static_cast<double>(height() - plotTop - lowerReserve)));
+    // دوال التحويل من إحداثيات البيانات إلى إحداثيات البكسل
     auto X = [&](double x) { return plot.left() + (x - m_xMin) / (m_xMax - m_xMin) * plot.width(); };
     auto Y = [&](double y) { return plot.bottom() - (y - m_yMin) / (m_yMax - m_yMin) * plot.height(); };
 
+    // رسم عناوين المحورين Y و X
     p.setPen(t.muted);
     for (int i = 0; i < yLabelLines.size(); ++i)
         drawIsolatedText(p, QPointF(8, 14 + i * lineHeight), yLabelLines[i]);
@@ -367,7 +390,8 @@ void LineChart::paintEvent(QPaintEvent*) {
         drawIsolatedText(p, QPointF(plot.right() - fm.horizontalAdvance(line), plot.bottom() + 30 + i * lineHeight), line);
     }
 
-    for (const ChartRegion& r : m_regions) {                              // shaded regions behind the data
+    // رسم المناطق المظللة (خلف البيانات)
+    for (const ChartRegion& r : m_regions) {
         QColor fill = r.color.isValid() ? r.color : t.amber;
         fill.setAlpha(34);
         p.fillRect(QRectF(X(r.x0), plot.top(), X(r.x1) - X(r.x0), plot.height()), fill);
@@ -376,6 +400,8 @@ void LineChart::paintEvent(QPaintEvent*) {
             drawIsolatedText(p, QPointF(X(r.x0) + 8, plot.top() + 28), displayText(r.label));
         }
     }
+
+    // رسم تدريجات المحورين مع تقليص العدد تلقائياً (stride) لمنع تداخل الأرقام
     p.setPen(QPen(t.border, 1));
     const int xDivisions = std::max(1, m_xTicks);
     double widestXTick = 1.0;
@@ -385,23 +411,25 @@ void LineChart::paintEvent(QPaintEvent*) {
     }
     const int xLabelSlots = std::max(1, static_cast<int>(plot.width() / (widestXTick + 8.0)));
     const int xStride = std::max(1, static_cast<int>(std::ceil(double(xDivisions) / xLabelSlots)));
-    for (int i = 0; i <= xDivisions; ++i) {                               // thin tick labels to prevent overlap
+    for (int i = 0; i <= xDivisions; ++i) {
         if (i % xStride != 0 && i != xDivisions) continue;
         const double value = m_xMin + (m_xMax - m_xMin) * i / xDivisions;
-        p.setPen(t.canvasTick);                                          // dim, adjusted for canvas contrast
+        p.setPen(t.canvasTick);
         const QString label = QString::number(value, 'f', m_xDec);
         drawIsolatedText(p, QPointF(X(value) - fm.horizontalAdvance(label) / 2.0, plot.bottom() + 14), label);
     }
     const int yDivisions = std::max(1, m_yTicks);
     const int yLabelSlots = std::max(1, static_cast<int>(plot.height() / (fm.height() + 4.0)));
     const int yStride = std::max(1, static_cast<int>(std::ceil(double(yDivisions) / yLabelSlots)));
-    for (int i = 0; i <= yDivisions; ++i) {                               // thin tick labels to prevent overlap
+    for (int i = 0; i <= yDivisions; ++i) {
         if (i % yStride != 0 && i != yDivisions) continue;
         const double value = m_yMin + (m_yMax - m_yMin) * i / yDivisions;
         p.setPen(t.canvasTick);
         const QString label = QString::number(value, 'f', m_yDec);
         drawIsolatedText(p, QPointF(plot.left() - 6 - fm.horizontalAdvance(label), Y(value) + 3), label);
     }
+
+    // شبكة المخطط البياني الخلفية (5 تقسيمات فرعية لكل تدريج رئيسي)
     if (m_backgroundGrid) {
         constexpr int subdivisionsPerTick = 5;
         const int xSubdivisions = xDivisions * subdivisionsPerTick;
@@ -432,6 +460,7 @@ void LineChart::paintEvent(QPaintEvent*) {
     p.setBrush(Qt::NoBrush);
     p.drawRect(plot);
 
+    // رسم المحتوى داخل حدود المخطط (مقصوص بـ setClipRect)
     p.save();
     p.setClipRect(plot.adjusted(-2, -2, 2, 2));
     if (m_hasMarker) {
@@ -449,6 +478,7 @@ void LineChart::paintEvent(QPaintEvent*) {
         p.setPen(QPen(v.color.isValid() ? v.color : t.text, 1.4, Qt::DashLine));
         p.drawLine(QPointF(X(v.x), plot.top()), QPointF(X(v.x), plot.bottom()));
     }
+    // رسم سلاسل البيانات (المنحنيات، أشرطة عدم اليقين ±1σ، والنقاط)
     for (const ChartSeries& s : m_series) {
         if (s.points.isEmpty()) continue;
         if (s.line) {
@@ -488,6 +518,7 @@ void LineChart::paintEvent(QPaintEvent*) {
     }
     p.restore();
 
+    // مؤشر التقاطع التفاعلي (Crosshair) عند تمرير الفأرة فوق المنحنى
     if (m_readoutEnabled && m_hoverValid) {
         p.save();
         p.setClipRect(plot.adjusted(-2, -2, 2, 2));
@@ -499,13 +530,16 @@ void LineChart::paintEvent(QPaintEvent*) {
         p.restore();
     }
 
-    for (const ChartVLine& v : m_vlines) {                                 // labels are drawn outside the clip
+    // رسم عناوين الخطوط الرأسية خارج حدود القص (clip) حتى لا تُقطع
+    for (const ChartVLine& v : m_vlines) {
         if (v.label.isEmpty()) continue;
         p.setPen(v.color.isValid() ? v.color : t.text);
         const QString label = displayText(v.label);
         const double lw = fm.horizontalAdvance(label);
         drawIsolatedText(p, QPointF(std::min(plot.right() - lw, std::max(plot.left(), X(v.x) - lw / 2)), v.labelAtTop ? plot.top() - 6 : plot.bottom() - 18), label);
     }
+
+    // رسم النقاط المميزة مع أشرطة الخطأ وخطوط التقاطع الخاصة بها
     for (const ChartPoint& pt : m_points) {
         const QColor col = pt.color.isValid() ? pt.color : t.sage;
         if (pt.xUncertainty > 0.0 || pt.yUncertainty > 0.0) {
@@ -558,7 +592,7 @@ void LineChart::paintEvent(QPaintEvent*) {
         }
     }
 
-    // Legend items occupy their own wrapped rows below the x-axis title; every label stays visible.
+    // رسم عناصر وسيلة الإيضاح (Legend) في صفوف ملتفة أسفل عنوان محور X
     double legendY = plot.bottom() + 30 + (xLineCount - 1) * lineHeight + 24;
     for (const LegendDrawItem& item : legendItems) {
         for (int line = 0; line < item.lines.size(); ++line) {
