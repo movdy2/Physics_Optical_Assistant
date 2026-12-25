@@ -205,16 +205,16 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i)
         if (QString::fromLatin1(argv[i]) == QStringLiteral("--screenshots"))
             qputenv("PHY104_NO_ANIMATIONS", "1");
-    // The window deliberately carries no title of its own: MainWindow.ui declares an empty one, so
-    // the session file path never reaches the title bar and the window manager shows Qt's display
-    // name instead. Unset, that fell back to the executable's file name -- "PHY104OpticalAssistant".
+    // The window title is the application display name, declared once in MainWindow.ui; nothing
+    // ever writes a session file path into it. Unset, Qt would fall back to the executable's file
+    // name -- "PHY104OpticalAssistant" -- which is why the display name is pinned here.
     QGuiApplication::setApplicationDisplayName(QStringLiteral("PhysicsOpticalAssistant"));
     QCoreApplication::setApplicationVersion(QStringLiteral(PHY104_VERSION_STRING));
     const QString userDatabasePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/user_data.sqlite3";
     phy104::SqliteSettings::setDatabasePath(userDatabasePath);
     QString settingsError;
     if (!phy104::SqliteSettings::initialize(&settingsError)) {
-        QMessageBox box(QMessageBox::Critical, "PHY104 Optical Assistant",
+        QMessageBox box(QMessageBox::Critical, "PhysicsOpticalAssistant",
                         "Could not load preferences: " + settingsError + recoveryAdvice());
         showVerbatim(box);                                      // the text names files and data keys
         box.exec();
@@ -235,7 +235,7 @@ int main(int argc, char* argv[]) {
         // met a modal box on every launch, with nothing saying which of the two kinds of problem it
         // was. The shipped database has neither.
         if (application.dataErrors) {
-            QMessageBox box(QMessageBox::Warning, "PHY104 Optical Assistant",
+            QMessageBox box(QMessageBox::Warning, "PhysicsOpticalAssistant",
                             "Problems found in the course content:\n- " + application.dataWarnings.join("\n-"));
             showVerbatim(box);                                  // file paths and parser text: no word replacement
             box.exec();
@@ -267,7 +267,7 @@ int main(int argc, char* argv[]) {
         application.context().saveSession();                    // autosave on exit
         return code;
     } catch (const std::exception& e) {
-        QMessageBox box(QMessageBox::Critical, "PHY104 Optical Assistant",
+        QMessageBox box(QMessageBox::Critical, "PhysicsOpticalAssistant",
                         QString::fromUtf8(e.what()) + recoveryAdvice());
         showVerbatim(box);                                      // the text names files and data keys
         box.exec();

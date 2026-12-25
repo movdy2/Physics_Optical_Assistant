@@ -30,7 +30,7 @@ package() {
   cat > "${pkgdir}/usr/share/applications/phy104-optical-assistant.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=PHY104 Optical Assistant
+Name=PhysicsOpticalAssistant
 Comment=Offline optics lab notebook and simulator
 Exec=PHY104OpticalAssistant
 Icon=phy104-optical-assistant

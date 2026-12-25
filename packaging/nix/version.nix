@@ -4,6 +4,6 @@
 #   sqlite3 -readonly data/content.sqlite3 "SELECT key, value FROM meta"
 {
   version = "6.0.0";
-  name = "PHY104 Optical Assistant";
+  name = "PhysicsOpticalAssistant";
   description = "Offline optics lab and study companion for PHY104";
 }

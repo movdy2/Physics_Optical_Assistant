@@ -345,7 +345,8 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     activityForm.panelTitle->setObjectName(QStringLiteral("panelTitle"));
     activityForm.activitySessionMeta->setObjectName(QStringLiteral("panelMeta"));
     activityForm.activityHint->setObjectName(QStringLiteral("caption"));
-    activityForm.activitySessionMeta->setText(
+    m_sessionMeta = activityForm.activitySessionMeta;
+    m_sessionMeta->setText(
         QStringLiteral(" ") + QString::number(ctx->log.sessionNumber()).rightJustified(2, QLatin1Char('0')));
     m_logLayout = activityForm.activityLogLayout;
     m_logLayout->addStretch();
@@ -353,6 +354,8 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     m_deleteRun->setObjectName(QStringLiteral("secondary"));
     m_clearLog = activityForm.clearLogButton;
     m_clearLog->setObjectName(QStringLiteral("flat"));
+    m_newSession = activityForm.newSessionButton;
+    m_newSession->setObjectName(QStringLiteral("flat"));
     m_activityColumn = activityColumn;
     activityColumnLayout->addWidget(logPanel, 1);
 
@@ -473,6 +476,9 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
 
     connect(m_deleteRun, &QPushButton::clicked, this, &DashboardPage::deleteSelectedRun);
     connect(m_clearLog, &QPushButton::clicked, this, &DashboardPage::clearAllRuns);
+    // "New session" ends the whole session; the window flushes pending work first (it owns the
+    // editors), then calls askNewSession(), so the confirmation really is the last step.
+    connect(m_newSession, &QPushButton::clicked, this, [this] { emit newSessionRequested(); });
     connect(ctx, &AppContext::snapshotChanged, this, &DashboardPage::refresh);
     connect(ctx, &AppContext::snapshotChanged, this, &DashboardPage::refreshComparison);
     connect(ctx, &AppContext::runsChanged, this, &DashboardPage::refresh);
@@ -529,7 +535,11 @@ void DashboardPage::refreshLog() {
 
     const auto recent = m_ctx->log.recent(10);
     m_selectedRunId = -1;
-    if (m_activityColumn) m_activityColumn->setVisible(!recent.empty());
+    // The panel is the session's home, so it stays reachable while the session holds anything
+    // worth ending — saved runs, notes, or Equation Lab equations — not only after a calculation.
+    const bool hasSessionContent =
+        !recent.empty() || !m_ctx->log.notes().empty() || !m_ctx->log.equations().empty();
+    if (m_activityColumn) m_activityColumn->setVisible(hasSessionContent);
 
     if (recent.empty()) {
         m_deleteRun->setEnabled(false);
@@ -638,6 +648,8 @@ void DashboardPage::refresh() {
     // The question is about the data as it was when it was asked. If the log changed under it, drop it.
     hideConfirm();
     m_savedValue->setText(QString::number(m_ctx->log.savedCalculations()).rightJustified(2, '0'));
+    if (m_sessionMeta)
+        m_sessionMeta->setText(QStringLiteral(" ") + QString::number(m_ctx->log.sessionNumber()).rightJustified(2, QLatin1Char('0')));
 
     int series = 0;
     for (int i = 0; i < 4; ++i) {
@@ -687,6 +699,11 @@ void DashboardPage::clearAllRuns() {
         m_selectedRunId = -1;
         refresh();
     });
+}
+
+void DashboardPage::askNewSession() {
+    askToDelete("Start a new session? Saved calculations, notes and equations in this session will be permanently deleted.",
+                "Start new session", [this] { emit newSessionConfirmed(); });
 }
 
 void DashboardPage::askToDelete(const QString& question, const QString& actionLabel, std::function<void()> action) {

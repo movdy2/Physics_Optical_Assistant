@@ -1030,6 +1030,25 @@ int main() {
         for (int i = 0; i < 200; ++i) log.addRun("Prisms", "more", "n = 1.5", true);
         CHECK(&log.runs()[2] == &kept && kept.id == 4 && log.runs().size() == 203);
     }
+    // --- a new session starts from an empty log, with the next number
+    {
+        SessionLog log;
+        log.setSessionNumber(7);
+        log.addRun("Prisms", "Single ray", "δmin = 37.1808°", true);
+        log.setSnapshot({"Prisms", {}, {}, "δ", {}, ""});
+        log.setNotes("# Optics");
+        log.setEquations({"n = \\sin\\theta_c"});
+        log.setLastExport({"C:/data/prisms.csv", "CSV (.csv)", "prisms", "13 Nov 2026 · 01:42", 10, 3});
+        CHECK(log.savedCalculations() == 1 && log.snapshot("Prisms") != nullptr && log.hasExport());
+        log.startNewSession();
+        CHECK(log.sessionNumber() == 8);
+        CHECK(log.savedCalculations() == 0 && log.runs().empty() && log.recent(3).empty());
+        CHECK(log.snapshot("Prisms") == nullptr && log.snapshots().empty());
+        CHECK(log.notes().empty() && log.equations().empty() && !log.hasExport());
+        CHECK(log.addRun("Prisms", "Fresh start", "δmin = 37.1808°", true).id == 1);   // ids restart with the session
+        log.startNewSession();
+        CHECK(log.sessionNumber() == 9 && log.savedCalculations() == 0);
+    }
     // --- notes travel with the snapshots
     {
         SessionLog log;

@@ -118,7 +118,7 @@ string(TIMESTAMP PHY104_BUILD_DATE "%Y-%m-%d %H:%M:%S UTC")
 configure_file(${CMAKE_SOURCE_DIR}/src/core/version.h.in
                ${CMAKE_BINARY_DIR}/src/core/version.h
                @ONLY)
-message(STATUS "PHY104 Optical Assistant ${PROJECT_VERSION} (commit ${PHY104_GIT_COMMIT})")
+message(STATUS "PhysicsOpticalAssistant ${PROJECT_VERSION} (commit ${PHY104_GIT_COMMIT})")
 
 # ------------------------------------------------------------------
 # Version consistency: the packaging recipe and the release notes repeat the version, so refuse to

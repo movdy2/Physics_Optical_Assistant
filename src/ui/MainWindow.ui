@@ -8,7 +8,7 @@
   <property name="minimumSize">
    <size><width>1080</width><height>700</height></size>
   </property>
-  <property name="windowTitle"><string/></property>
+  <property name="windowTitle"><string>PhysicsOpticalAssistant</string></property>
   <widget class="QWidget" name="appCentral">
    <layout class="QHBoxLayout" name="appRootLayout" stretch="0,1">
     <property name="spacing"><number>0</number></property>

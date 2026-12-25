@@ -24,6 +24,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStyle>
 #include <QTableWidget>
@@ -450,6 +451,13 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
         evaluate();
     });
     connect(m_source, &QPlainTextEdit::textChanged, this, [this] { saveEquations(); });
+    connect(ctx, &AppContext::sessionReset, this, [this] {
+        // A new session cleared the equations: reload from the (now empty) log without
+        // writing the cleared editor straight back as a fresh edit.
+        const QSignalBlocker blocker(m_source);
+        m_source->clear();
+        evaluate();
+    });
     const QTextCursor initialCursor = m_source->textCursor();
     LanguageManager::instance().setTranslatedText(m_position,
         QStringLiteral("Line %1 · Column %2").arg(initialCursor.blockNumber() + 1).arg(initialCursor.positionInBlock() + 1));

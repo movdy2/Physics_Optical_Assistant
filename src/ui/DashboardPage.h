@@ -33,6 +33,16 @@ public:
     void setNotesPage(int index) { m_notesPage = index; }
     void setExportPage(int index) { m_exportPage = index; }
 
+    /// Ask before starting a new session (the inline confirmation bar). Called by the window
+    /// after it has flushed pending editor work, so saying no loses nothing.
+    void askNewSession();
+
+signals:
+    /// The "New session" button: the window flushes pending work, then calls askNewSession().
+    void newSessionRequested();
+    /// The confirmation was accepted: the window ends the session and resets the workspace.
+    void newSessionConfirmed();
+
 protected:
     bool eventFilter(QObject* obj, QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
@@ -67,13 +77,15 @@ private:
     QList<QFrame*> m_featuredCards;
     QLabel* m_lastSaved;
 
-    // Activity history is shown only when there are saved calculations; an empty panel would
-    // otherwise spend dashboard space before the student has used the lab.
+    // The activity/session panel is shown only while the session holds anything (saved runs,
+    // notes, or equations); an empty panel would spend dashboard space before the lab is used.
     QWidget* m_activityColumn = nullptr;
     QVBoxLayout* m_logLayout = nullptr;
     QPushButton* m_clearLog = nullptr;
     QPushButton* m_deleteRun = nullptr;
-    // Inline confirmation bar for the two destructive actions in the activity log.
+    QPushButton* m_newSession = nullptr;
+    QLabel* m_sessionMeta = nullptr;                 // " 07" next to the activity panel title
+    // Inline confirmation bar for the destructive actions in the activity log.
     QFrame* m_confirm = nullptr;
     QLabel* m_confirmText = nullptr;
     QPushButton* m_confirmYes = nullptr;

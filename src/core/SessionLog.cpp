@@ -58,6 +58,15 @@ const Snapshot* SessionLog::snapshot(const std::string& experiment) const {
     return it == m_snapshots.end() ? nullptr : &it->second;
 }
 
+void SessionLog::startNewSession() {
+    m_runs.clear();
+    m_snapshots.clear();
+    m_notes.clear();
+    m_equations.clear();
+    m_lastExport = ExportRecord{};
+    ++m_sessionNumber;
+}
+
 std::string SessionLog::runLabel(int id) {
     char buffer[16];
     std::snprintf(buffer, sizeof buffer, "#%03d", id);

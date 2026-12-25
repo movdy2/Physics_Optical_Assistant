@@ -10,6 +10,7 @@
 #include "ui/DashboardPage.h"
 #include "ui/DiagramsPage.h"
 #include "ui/ExperimentPages.h"
+#include "ui/GraphingPage.h"
 #include "ui/MainWindow.h"
 #include "ui/SoundManager.h"
 #include "ui/EquationLabPage.h"
@@ -1402,6 +1403,40 @@ private slots:
         QVERIFY(checked >= 20);
     }
 
+    void sidebarLabelsHaveNoPagePrefix() {
+        // The sidebar labels are the bare page names in both languages: no "Page " prefix is
+        // painted, spoken by screen readers (accessible name), or shown as a tooltip.
+        const auto checkLabels = [this](bool arabic) {
+            const auto buttons = win().navButtons();
+            QVERIFY(buttons.size() >= 10);
+            for (QPushButton* b : buttons) {
+                QVERIFY2(!b->accessibleName().startsWith(QStringLiteral("Page ")),
+                         qPrintable("sidebar label gained a \"Page \" prefix: " + b->accessibleName()));
+                QVERIFY2(!b->toolTip().startsWith(QStringLiteral("Page ")),
+                         qPrintable("sidebar tooltip gained a \"Page \" prefix: " + b->toolTip()));
+                if (arabic)
+                    QVERIFY2(!b->accessibleName().startsWith(QStringLiteral("الصفحة ")),
+                             qPrintable("sidebar label gained an Arabic page prefix: " + b->accessibleName()));
+            }
+        };
+        checkLabels(false);
+        chooseLanguage(UiLanguage::Arabic);
+        checkLabels(true);
+        chooseLanguage(UiLanguage::English);   // leave the window as the fixture found it
+    }
+
+    void mainScreenBranding() {
+        // The main screen calls the app by its display name everywhere it speaks for itself:
+        // the window title, the sidebar wordmark and the brand mark's accessible name.
+        QCOMPARE(win().windowTitle(), QStringLiteral("PhysicsOpticalAssistant"));
+        auto* wordmark = win().findChild<QLabel*>(QStringLiteral("appWordmark"));
+        QVERIFY(wordmark);
+        QCOMPARE(wordmark->text(), QStringLiteral("PhysicsOpticalAssistant"));
+        auto* brandMark = win().findChild<QLabel*>(QStringLiteral("appBrandMark"));
+        QVERIFY(brandMark);
+        QCOMPARE(brandMark->accessibleName(), QStringLiteral("PhysicsOpticalAssistant"));
+    }
+
     void sidebarButtonsOpenTheirPages() {
         const auto buttons = win().navButtons();
         QVERIFY(buttons.size() >= 10);
@@ -1515,7 +1550,7 @@ private slots:
     }
 
     void shellUsesSingleV23SidebarAndKeepsActivityData() {
-        QVERIFY(win().windowTitle().isEmpty());
+        QCOMPARE(win().windowTitle(), QStringLiteral("PhysicsOpticalAssistant"));
         auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("appBrandMark"));
         QVERIFY(brandIcon);
         QCOMPARE(brandIcon->accessibleName(), QStringLiteral("PhysicsOpticalAssistant"));
@@ -2039,6 +2074,82 @@ private slots:
         QApplication::processEvents();
         QVERIFY(!confirmBar->isVisible());
     }
+    void newSessionClearsEverythingAndResetsExperiments() {
+        AppContext& ctx = m_app->context();
+        const int sessionBefore = ctx.log.sessionNumber();
+
+        // Seed a session worth discarding: two saved runs, session notes, and Equation Lab
+        // equations whose debounced write is still pending when the button is pressed.
+        ctx.recordRun("Refraction & TIR", "Glass → air / 30°", "θ₂ = 48.5904°", true);
+        ctx.recordRun("Prisms", "Single ray", "δmin = 37.1808°", true);
+        ctx.setNotes("# Session notes\n- n = 1.5");
+        ctx.setEquations({std::string("x = 1")});
+        QCOMPARE(ctx.log.savedCalculations(), 2);
+        QVERIFY(ctx.equationsSavePending());   // the Equation Lab write waits out its typing pause
+
+        // Move an experiment field away from its default so the reset has something to undo.
+        goTo(m_app->polarization);
+        auto* intensity = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::incidentIntensity));
+        QVERIFY(intensity);
+        const double defaultIntensity = intensity->value();
+        intensity->setValue(defaultIntensity + 777.0, intensity->decimals());
+        QApplication::processEvents();
+        QCOMPARE(intensity->value(), defaultIntensity + 777.0);
+
+        go(0);
+        auto* dashboardScroll = m_app->dashboard->findChild<QScrollArea*>(QStringLiteral("dashboardScrollArea"));
+        QVERIFY(dashboardScroll);
+        const auto scrollToDashboardBottom = [&] {
+            dashboardScroll->verticalScrollBar()->setValue(dashboardScroll->verticalScrollBar()->maximum());
+            QApplication::processEvents();
+        };
+        auto* confirmBar = m_app->dashboard->findChild<QFrame*>(QStringLiteral("confirmBar"));
+        auto* confirmYes = m_app->dashboard->findChild<QPushButton*>(QStringLiteral("confirmDelete"));
+        auto* confirmCancel = m_app->dashboard->findChild<QPushButton*>(QStringLiteral("confirmCancel"));
+        QVERIFY(confirmBar && confirmYes && confirmCancel);
+        auto* newSession = findButton(m_app->dashboard, "New session");
+        QVERIFY(newSession);
+
+        scrollToDashboardBottom();
+        click(newSession);
+        QApplication::processEvents();
+        scrollToDashboardBottom();
+        // Pending work is flushed before the question is asked; nothing is discarded yet.
+        QVERIFY(!ctx.equationsSavePending());
+        QVERIFY(confirmBar->isVisible());
+        QCOMPARE(confirmYes->text(), LanguageManager::instance().text("Start new session"));
+        QVERIFY(confirmBar->findChild<QLabel*>(QStringLiteral("caption"))->text().contains("permanently deleted"));
+        QCOMPARE(ctx.log.savedCalculations(), 2);
+
+        click(confirmCancel);   // protection: saying no keeps the whole session
+        QApplication::processEvents();
+        QCOMPARE(ctx.log.savedCalculations(), 2);
+        QCOMPARE(ctx.log.sessionNumber(), sessionBefore);
+        QVERIFY(!ctx.log.notes().empty() && !ctx.log.equations().empty());
+
+        scrollToDashboardBottom();
+        click(newSession);
+        QApplication::processEvents();
+        scrollToDashboardBottom();
+        click(confirmYes);
+        QApplication::processEvents();
+
+        QCOMPARE(ctx.log.savedCalculations(), 0);                    // the runs are gone
+        QVERIFY(ctx.log.notes().empty() && ctx.log.equations().empty());
+        QCOMPARE(ctx.log.sessionNumber(), sessionBefore + 1);        // ...under the next session number
+        QCOMPARE(win().currentPage(), 0);                            // still on the dashboard
+        auto* sessionMeta = m_app->dashboard->findChild<QLabel*>(QStringLiteral("panelMeta"));
+        QVERIFY(sessionMeta);
+        QCOMPARE(sessionMeta->text().trimmed(),
+                 QString::number(sessionBefore + 1).rightJustified(2, QLatin1Char('0')));
+        goTo(m_app->notes);
+        auto* workspace = m_app->notes->findChild<MarkdownWorkspace*>();
+        QVERIFY(workspace);
+        QVERIFY(workspace->markdown().trimmed().isEmpty());          // the editor was reloaded empty
+        goTo(m_app->polarization);
+        QCOMPARE(intensity->value(), defaultIntensity);              // the experiment is back to its default
+    }
+
     void pagesFillTheWindowInsteadOfACentredColumn() {
         win().resize(1920, 1000);                                          // wider than the old 1500 px cap
         QApplication::processEvents();
@@ -7925,7 +8036,8 @@ private slots:
         auto* exportButton = m_app->dashboard->findChild<QToolButton*>("exportMenu");
         QVERIFY(exportButton);
         QCOMPARE(exportButton->text(), QString("تصدير"));
-        QVERIFY2(win().windowTitle().isEmpty(), "the native window title should be removed");
+        QVERIFY2(win().windowTitle() == QStringLiteral("PhysicsOpticalAssistant"),
+                 "the window title stays the untranslated brand name in Arabic");
 
         // First return to English, then select TIR and switch languages while that screen is open.
         go(0);
@@ -7982,7 +8094,8 @@ private slots:
         QVERIFY(win().activityLog()->item(0)->text().contains("Opened"));
         QCOMPARE(m_app->dashboard->findChild<QLabel*>("pageTitle")->text(), QString("Dashboard"));
         QVERIFY(findButton(m_app->dashboard, "Save"));
-        QVERIFY2(win().windowTitle().isEmpty(), "the native window title should remain empty");
+        QVERIFY2(win().windowTitle() == QStringLiteral("PhysicsOpticalAssistant"),
+                 "the window title stays the brand name back in English");
     }
     void calculatorExportMenuRoutesAllFormats() {
         goTo(m_app->calculator);

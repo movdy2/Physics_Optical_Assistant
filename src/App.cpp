@@ -159,6 +159,16 @@ App::App(const Paths& paths) {
         m_window->navigateToPage(index);
     });
 
+    // "New session": the window owns every editor, so it flushes pending work first and only
+    // then lets the dashboard ask; the confirmation hands the reset back to the window.
+    QObject::connect(dashboard, &DashboardPage::newSessionRequested, m_window.get(), [this] {
+        m_window->flushPendingWork();
+        dashboard->askNewSession();   // the dashboard member (captured through this)
+    });
+    QObject::connect(dashboard, &DashboardPage::newSessionConfirmed, m_window.get(), [this] {
+        m_window->startNewSession();
+    });
+
     // Restore the last-used experiment module after every page has been added to the stack.
     m_window->restoreLastPage();
     LanguageManager::instance().apply(m_window.get());

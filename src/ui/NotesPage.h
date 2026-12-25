@@ -22,6 +22,10 @@ public:
               std::vector<Chapter> chapters = {}, std::vector<Formula> formulas = {},
               QWidget* parent = nullptr);
 
+    /// Write any not-yet-saved editor text to the session now (the workspace's debounce may
+    /// still be pending). Used before the session is backed up or replaced by a new one.
+    void flushNotes();
+
 private:
     void toggleKeyboard(bool on);
     void applyNoteTitleToPanel(const QString& customTitle);

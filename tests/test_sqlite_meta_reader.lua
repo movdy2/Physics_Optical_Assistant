@@ -98,7 +98,7 @@ check(counted == #keys, "the reader returns exactly " .. #keys .. " keys, got " 
 -- one value a silent misread would carry into a release.
 check(values.version ~= nil and values.version:match("^%d+%.%d+%.%d+$") ~= nil,
       "version reads as MAJOR.MINOR.PATCH, got " .. string.format("%q", tostring(values.version)))
-check(values.name == "PHY104 Optical Assistant",
+check(values.name == "PhysicsOpticalAssistant",
       "name reads back exactly, got " .. string.format("%q", tostring(values.name)))
 check(values["build.cxx_standard"] == "20",
       "build.cxx_standard reads back as 20, got " .. string.format("%q", tostring(values["build.cxx_standard"])))
