@@ -136,7 +136,6 @@ The final result should read as ordinary human/computer work with no reference t
 
 ### Main screen, navigation, and Dashboard
 
-- [ ] [CODE] Remove the visible “Page ” prefix from left-sidebar labels while preserving clear accessible names and translations.
 - [CODE] Change main-screen branding from “PHY 104” to “PhysicsOpticalAssistant” consistently in visible brand text, the window title, and accessible metadata.
 - [ ] [PLANNING] Define what starting a new session means and what happens to active or unsaved work.
 - [ ] [CODE] Add a Dashboard “New Session” action that follows the agreed behavior and warns before discarding unsaved work.
@@ -180,8 +179,6 @@ The final result should read as ordinary human/computer work with no reference t
 
 ### Audio feedback
 
-- [ ] [CODE] Replace/refine the item-move sound effect with the approved movement cue while respecting the existing mute and volume settings.
-- [ ] [TEST] Verify the movement cue is triggered by actual item movement and not by unrelated actions.
 
 ### Themes
 
