@@ -952,7 +952,12 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_lambda->setToolTip("Vacuum wavelength in nm. Bright reflection at 2nt·cosθₜ = (q + ½)λ with one net phase reversal, qλ with two; transmission is the complement.");
     connect(m_lightSource, &QComboBox::activated, this, [this] {
         const double w = m_lightSource->currentData().toDouble();
-        if (w > 0.0) m_lambda->setValue(w, 2);
+        if (w == 0.0) {
+            m_tabs->setCurrent(2);   // white light belongs to the Colours spectrum tab
+        } else {
+            if (w > 0.0) m_lambda->setValue(w, 2);
+            if (m_tabs->current() == 2) m_tabs->setCurrent(0);
+        }
         apply(false);
     });
     connect(m_lambda, &UnitField::edited, this, [this] {

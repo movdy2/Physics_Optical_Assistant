@@ -9181,7 +9181,7 @@ private slots:
         QVERIFY(malusInterpretation && malusGuard);
         QVERIFY(malusInterpretation->text().contains(QStringLiteral("يمرّر المستقطِب الأوسط")));
         QVERIFY(!malusInterpretation->text().contains(QStringLiteral("Brewster")));
-        QVERIFY(malusGuard->text().contains(QStringLiteral("المستقطِب الأول المثالي")));
+        QVERIFY(malusGuard->text().contains(QStringLiteral("غير مغناطيسيين")));
 
         goTo(m_app->brewster);
         const auto brewsterNotices = m_app->brewster->findChildren<NoticeCard*>();
@@ -10320,22 +10320,28 @@ private slots:
         const auto fillsPanelBody = [](QWidget* widget) {
             QWidget* host = widget ? widget->parentWidget() : nullptr;
             if (!host || !host->layout()) return false;
-            const QMargins m = host->layout()->contentsMargins();
-            // Some bodies legitimately stack a caption strip under the canvas/chart
-            // (Wave's physics guide and chart readout); the widget fills what remains.
             const QLayout* lay = host->layout();
-            int siblings = 0;
-            int siblingHeight = 0;
+            const QMargins m = lay->contentsMargins();
+            const int index = lay->indexOf(widget);
+            if (index < 0) return false;
+            // Some bodies legitimately stack rows above/below the canvas or chart
+            // (Thick Lens help bar, Wave's physics guide and chart readout); the
+            // widget fills the content rect minus those siblings and their spacing.
+            int otherHeight = 0;
+            int beforeHeight = 0;
+            int visibleItems = 0;
             for (int i = 0; i < lay->count(); ++i) {
-                if (QWidget* sibling = lay->itemAt(i)->widget(); sibling && sibling != widget) {
-                    ++siblings;
-                    siblingHeight += sibling->height();
-                }
+                const int h = lay->itemAt(i)->geometry().height();
+                if (i == index || h > 0) ++visibleItems;
+                if (i == index) continue;
+                otherHeight += h;
+                if (i < index) beforeHeight += h;
             }
-            if (siblings > 0) siblingHeight += lay->spacing() * siblings;
-            return widget->x() == m.left() && widget->y() == m.top() &&
-                   widget->width() == host->width() - m.left() - m.right() &&
-                   widget->height() == host->height() - m.top() - m.bottom() - siblingHeight;
+            if (visibleItems > 1) otherHeight += lay->spacing() * (visibleItems - 1);
+            if (index > 0) beforeHeight += lay->spacing() * index;
+            return widget->x() == m.left() && widget->width() == host->width() - m.left() - m.right() &&
+                   widget->y() == m.top() + beforeHeight &&
+                   widget->height() == host->height() - m.top() - m.bottom() - otherHeight;
         };
         for (const QSize& targetSize : {QSize(1920, 1080), QSize(1440, 900)}) {
             win().resize(targetSize);
