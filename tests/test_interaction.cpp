@@ -2715,6 +2715,56 @@ private slots:
         QCOMPARE(settings->accessibleName(), chosen);
     }
 
+    // Tab must not trap keyboard focus inside the sidebar: the nav buttons hand
+    // focus to the next nav button until the end of the sequence, then the
+    // normal tab chain takes over. The policy sweep above cannot see a trap
+    // (every control is individually reachable), so walk the real chain with
+    // Tab key presses, which is the path the override intercepts.
+    void keyboardTraversalLeavesSidebarAndReachesPageControls() {
+        const auto walkChain = [this](Qt::Key key, int bound) {
+            QList<QWidget*> visited;
+            for (int step = 0; step < bound; ++step) {
+                QWidget* focused = win().focusWidget();
+                if (!focused) break;
+                QTest::keyClick(focused, key);
+                QApplication::processEvents();
+                QWidget* next = win().focusWidget();
+                if (!next || visited.contains(next)) break;   // completed the cycle
+                visited << next;
+            }
+            return visited;
+        };
+
+        const QList<QPushButton*> nav = win().navButtons();
+        QVERIFY(nav.size() >= 2);
+
+        go(0);
+        nav.front()->setFocus(Qt::TabFocusReason);
+        QApplication::processEvents();
+        const QList<QWidget*> forward = walkChain(Qt::Key_Tab, 2000);
+        QVERIFY2(!forward.isEmpty(), "Tab traversal never moved focus");
+        for (int i = 0; i < nav.size(); ++i)
+            QVERIFY2(forward.contains(nav.at(i)),
+                     qPrintable(QStringLiteral("Tab never reached nav button %1").arg(i)));
+        const auto exportButtons = win().findChildren<QToolButton*>(QStringLiteral("exportMenu"));
+        bool reachedExport = false;
+        for (QToolButton* button : exportButtons) reachedExport |= forward.contains(button);
+        QVERIFY2(reachedExport, "Tab never left the sidebar for the header Export button");
+        int outsideSidebar = 0;
+        for (QWidget* widget : forward)
+            if (!nav.contains(widget)) ++outsideSidebar;
+        QVERIFY2(outsideSidebar >= 5,
+                 qPrintable(QStringLiteral("Tab reached only %1 widgets outside the sidebar").arg(outsideSidebar)));
+
+        // Backward from the first nav button must leave the sidebar too.
+        nav.front()->setFocus(Qt::TabFocusReason);
+        QApplication::processEvents();
+        const QList<QWidget*> backward = walkChain(Qt::Key_Backtab, 64);
+        bool escaped = false;
+        for (QWidget* widget : backward) escaped |= !nav.contains(widget);
+        QVERIFY2(escaped, "Shift+Tab never left the sidebar");
+    }
+
     void scaledCompactSidebarsRemainScrollableAndAccessibleInArabic() {
         goTo(m_app->wave);
         auto* scroll = m_app->wave->findChild<QScrollArea*>(QStringLiteral("controlsScroll"));

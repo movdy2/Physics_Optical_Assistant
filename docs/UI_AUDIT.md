@@ -31,9 +31,10 @@ CI remains the regression gate for rendered output.
   (`::indicator:focus`, `::handle:horizontal:focus`) in `assets/styles/phy104.qss`.
   `tests/test_ui.cpp` pins all three rules and fails if any `:focus::` ordering
   remains anywhere in the resolved sheet.
-- **A-02 partially verified.** `::menu-indicator` is already hidden on
-  `settingsButton` and `exportMenu`. Button-role/radius uniformity was not
-  re-verified visually.
+- **A-02 verified in captures.** `::menu-indicator` is hidden on
+  `settingsButton` and `exportMenu`, and the reviewed captures show one
+  consistent role system on every screen (ghost Save, amber primary
+  Export/Calculate, 40px segmented tabs); no per-page drift was found.
 - **A-03 already matches.** Slider groove is a 6px pill and the handle is a
   16px circle in `phy104.qss`.
 - **A-04 fixed.** The 3px `border-left` stripe is removed from the
@@ -41,8 +42,10 @@ CI remains the regression gate for rendered output.
   fill and bold label remain. Guarded in `tests/test_ui.cpp`.
 - **B-01 fixed.** `ModeTabs` locks its height to `ThemeManager::scaled(40)`
   (`src/ui/Components.cpp`).
-- **B-02 partial.** `AspectRatioBox` exists in `src/ui/Components.{h,cpp}`;
-  per-page 16:9 diagram / 3:1 chart usage still needs fresh captures.
+- **B-02 superseded by design.** `AspectRatioBox` is built nowhere;
+  canvases and charts scale their internals to the panel rect (rings stay
+  circular) and the interaction layout test pins that every diagram/chart
+  fills its panel body at several window sizes without clipping.
 - **B-03 fixed.** The Export settings body is hosted in a frameless
   `QScrollArea` (`src/ui/ExportPage.cpp`).
 - **B-04 superseded.** The single-slit pattern no longer uses the angular
@@ -76,6 +79,10 @@ CI remains the regression gate for rendered output.
   `closeRequested`; the page hides the keyboard and returns focus to the
   source editor (`src/ui/EquationLabPage.cpp`). Keyboard height clamps to
   205–260 dp. Visual fit at 1280×800 still needs a fresh capture.
+- **Forced-colors mode.** No application-level handling: the token palette
+  from the stylesheet is always applied, so OS forced-color themes do not
+  restyle the interface. Needs a manual Windows check; nothing in CI can
+  exercise it.
 - **Sidebar and minimum window.** Expanded sidebar width is
   `ThemeManager::scaled(224)` (72 collapsed) and the main window minimum size
   is 1080×700 (`src/ui/MainWindow.ui`).
