@@ -1,3 +1,16 @@
+// ============================================================================
+// ملف الترويسة الخاص بصفحات التجارب القائمة على النماذج (ModelExperimentPages.h)
+// يعرّف هذا الملف الكلاس الأساسي المجرد المشترك (ModelPage) وسبع صفحات تجارب
+// في البصريات الموجية:
+//   1. NewtonRingsPage  : حلقات نيوتن
+//   2. MichelsonPage    : مقياس تداخل مايكلسون
+//   3. ThinFilmPage     : تداخل الأغشية الرقيقة
+//   4. GratingPage      : محزوز الحيود
+//   5. SingleSlitPage   : حيود الشق المفرد
+//   6. PolarizationPage : قانون مالوس للاستقطاب
+//   7. BrewsterPage     : زاوية بروستر
+// ============================================================================
+
 #pragma once
 #include "ExperimentPages.h"
 #include "WaveExperiments.h"
@@ -13,66 +26,76 @@ namespace phy104 {
 
 class ToggleBar;
 
-/// Shared body of the model experiment screens: controls on the left, diagram + chart in the
-/// middle, and a common Results panel on the right.
-/// A subclass builds its fields in the constructor and implements compute() / updateCanvas() / resetFields().
+/// ============================================================================
+/// الكلاس الأساسي المشترك لشاشات التجارب القائمة على النماذج (ModelPage)
+/// يوفر التخطيط الموحد: عناصر التحكم على اليسار، الرسم التخطيطي والمخطط البياني في الوسط،
+/// ولوحة النتائج المشتركة على اليمين.
+/// يقوم كل كلاس فرعي ببناء حقوله في المُنشئ وتنفيذ الدوال الافتراضية:
+/// compute() و updateCanvas() و resetFields().
+/// ============================================================================
 class ModelPage : public ExperimentPage {
     Q_OBJECT
 protected:
     ModelPage(const QString& title, const QString& subtitle, const QString& experiment, AppContext* context, QWidget* parent);
 
+    // إنشاء حقل إدخال رقمي (UnitField) مع عنوانه وإضافته مباشرة إلى تخطيط الحقول
     UnitField* addField(const QString& id, const QString& label, const QString& unit, double value, int decimals, bool signedValue = false, bool spinner = false, double step = 1);
-    /// Creates and binds a field but does not place it, for pages that put it inside a foldout.
+    /// إنشاء حقل وربطه بالمعرّف دون وضعه في التخطيط (مفيد للحقول التي توضع داخل القوائم المطوية Foldouts).
     UnitField* makeField(const QString& id, const QString& unit, double value, int decimals, bool signedValue = false);
-    /// Dropdown whose items carry a number (item data).
+    /// إنشاء قائمة منسدلة يحمل كل عنصر فيها قيمة رقمية (itemData).
     QComboBox* addCombo(const QString& label, const QStringList& items, const QList<double>& values);
+    // إنشاء شريط تبويبات الأوضاع (ModeTabs) في أعلى لوحة التحكم
     ModeTabs* addTabs(const QStringList& tabs);
-    /// Builds the three columns; call once, after the fields were added. `chartContent` can replace
-    /// the default line chart when an experiment needs a different visual display. The optional
-    /// center-column stretch weights let that custom view receive enough height when needed.
+    /// بناء التخطيط ثلاثي الأعمدة (يُستدعى مرة واحدة بعد إضافة الحقول).
+    /// يمكن تمرير `chartContent` لاستبدال الرسم البياني الخطي الافتراضي بعرض مرئي مخصص
+    /// (مثل نمط أهداب مايكلسون)، مع إمكانية ضبط أوزان التمدد (stretch) في العمود الأوسط.
     void build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
                int controlColumnWidth = 330, int resultsColumnWidth = 290, QWidget* chartContent = nullptr,
                int diagramStretch = 3, int chartStretch = 2);
-    /// Re-captions the diagram and chart panels (the second tabs show a different picture).
+    /// تحديث عنواني لوحة الرسم التخطيطي ولوحة المخطط البياني (عند التبديل بين تبويبات التجربة).
     void retitle(const QString& diagramTitle, const QString& chartTitle);
-    virtual ModelReport compute(const ReportContext& ctx) = 0;
-    virtual void updateCanvas() = 0;
-    virtual void resetFields() = 0;
-    virtual QString runDescription() const = 0;
-    /// Override when an experiment needs export data beyond the first displayed curve.
+
+    // دوال افتراضية نقية يجب على كل تجربة فرعية تنفيذها
+    virtual ModelReport compute(const ReportContext& ctx) = 0; // تنفيذ الحسابات الفيزيائية وإرجاع التقرير
+    virtual void updateCanvas() = 0;                           // تحديث لوحة الرسم التفاعلية
+    virtual void resetFields() = 0;                            // إعادة ضبط القيم الافتراضية للحقول
+    virtual QString runDescription() const = 0;                // صياغة وصف مختصر للتجربة عند تسجيلها في السجل
+    /// يمكن إعادة تعريفها عندما تحتاج التجربة لتصدير بيانات إضافية تتجاوز المنحنى الأول المعروض.
     virtual DataSeries exportSeries(const ModelReport& model) const;
 
-    /// Calculate and repaint immediately; canvas drags use scheduleApply() to coalesce by frame.
+    /// تنفيذ الحساب وإعادة الرسم فوراً؛ بينما يستخدم السحب بالماوس scheduleApply() لدمج الأحداث في كل إطار.
     void apply(bool record) override;
     void reset() override;
-    /// Queue one apply per 16 ms frame while a canvas drag is producing pointer-move events.
+    /// جدولة استدعاء واحد لدالة apply() كل 16 مللي ثانية أثناء السحب المستمر على اللوحة.
     void scheduleApply();
-    /// Apply queued canvas changes when the 16 ms frame timer expires.
+    /// تنفيذ التحديث المؤجل عند انتهاء مؤقت الإطار (16 ms).
     Q_SLOT void debounceApply();
 
-    QVBoxLayout* m_fieldLayout = nullptr;
-    QVBoxLayout* m_actionFooterLayout = nullptr;
-    ModeTabs* m_tabs = nullptr;
+    QVBoxLayout* m_fieldLayout = nullptr;        // التخطيط العمودي لحقول الإدخال
+    QVBoxLayout* m_actionFooterLayout = nullptr; // التخطيط المخصص لأزرار الإجراءات السفلية
+    ModeTabs* m_tabs = nullptr;                  // تبويبات أوضاع التجربة
 
 protected:
-    Panel* m_diagram;                          // diagram panel (subclasses may add help button)
-    bool m_reportPaused = false;               // last compute() paused; updateCanvas() reads it
+    Panel* m_diagram;                          // لوحة الرسم التخطيطي (يمكن للصفحات الفرعية إضافة زر مساعدة إليها)
+    bool m_reportPaused = false;               // راية تشير إلى أن آخر عملية compute() توقفت بسبب خطأ/شرط فيزيائي
 private:
-    void showChart(const ChartData& c);
+    void showChart(const ChartData& c);        // تحديث المخطط البياني الخطي
     Panel *m_controls, *m_chartPanel, *m_results;
     LineChart* m_chart;
     RegisterView *m_reg1, *m_reg2;
-    NoticeCard *m_interpretation, *m_guard;
-    QList<QWidget*> m_pending;                 // controls added before build()
-    QTimer* m_debounceTimer = nullptr;         // one queued canvas-drag apply per 16 ms frame
+    NoticeCard *m_interpretation, *m_guard;    // بطاقتا التفسير الفيزيائي والتحذير/الإيقاف
+    QList<QWidget*> m_pending;                 // عناصر تحكم مضافة قبل استدعاء build()
+    QTimer* m_debounceTimer = nullptr;         // مؤقت دمج أحداث السحب (16 ms)
 };
 
+// ============================================================================
+// 1. صفحة تجربة حلقات نيوتن (NewtonRingsPage)
+// ============================================================================
 class NewtonRingsPage : public ModelPage {
     Q_OBJECT
 public:
     explicit NewtonRingsPage(AppContext* ctx, QWidget* parent = nullptr);
-    // The glint animation is owned by the canvas's own show/hide lifecycle, so this
-    // page needs no start/stop hooks beyond declaring motion for the shared footer.
+    // حركة اللمعان الضوئي مملوكة لدورة حياة إظهار/إخفاء اللوحة نفسها، لذا لا حاجة لدوال start/stop.
     bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
@@ -80,20 +103,22 @@ protected:
     void resetFields() override;
     QString runDescription() const override;
 private:
-    UnitField *m_lambda, *m_radius, *m_order, *m_centralGap;
-    UnitField *m_sigmaLambda, *m_sigmaRadius, *m_sigmaN;
-    QComboBox *m_lightSource = nullptr, *m_medium, *m_viewing;
-    QPushButton *m_presetAir, *m_presetWater, *m_presetOil, *m_presetTransmitted;
-    bool m_syncing = false;
+    UnitField *m_lambda, *m_radius, *m_order, *m_centralGap;      // λ، نصف قطر التكور R، الرتبة m، الفجوة المركزية t₀
+    UnitField *m_sigmaLambda, *m_sigmaRadius, *m_sigmaN;          // حقول عدم اليقين القياسي (1σ)
+    QComboBox *m_lightSource = nullptr, *m_medium, *m_viewing;    // مصدر الضوء، وسط الغشاء، وضع المشاهدة (منعكس/نافذ)
+    QPushButton *m_presetAir, *m_presetWater, *m_presetOil, *m_presetTransmitted; // أزرار السيناريوهات الجاهزة
+    bool m_syncing = false;                                       // لمنع التحديث المتداخل أثناء تطبيق السيناريوهات
     class NewtonCanvas* m_canvas;
 };
 
+// ============================================================================
+// 2. صفحة تجربة مقياس تداخل مايكلسون (MichelsonPage)
+// ============================================================================
 class MichelsonPage : public ModelPage {
     Q_OBJECT
 public:
     explicit MichelsonPage(AppContext* ctx, QWidget* parent = nullptr);
-    // The Michelson canvas is static, but the shared footer shows Stop on every
-    // experiment page; the base start/stop hooks are no-ops for this page.
+    // اللوحة ساكنة، لكن الشريط السفلي المشترك يعرض زر Stop؛ دوال البدء والإيقاف تبقى فارغة.
     bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
@@ -101,6 +126,7 @@ protected:
     void resetFields() override;
     QString runDescription() const override;
 private:
+    // دوال مساعدة لإدارة حركة المرآة الخشنة والدقيقة وعداد الأهداب والمزامنة
     void setMirrorDisplacement(double displacementUm);
     void setMirrorComponents(int coarseNanometres, int fineTenthsNanometre);
     void syncMirrorSliders(double displacementUm);
@@ -124,6 +150,7 @@ private:
     QPushButton *m_measureLambda = nullptr;
     QPushButton *m_presetHeNe = nullptr, *m_presetSodium = nullptr, *m_presetWhite = nullptr;
     QPushButton *m_presetMeasureLambda = nullptr, *m_presetMeasureTravel = nullptr, *m_presetLigo = nullptr;
+    // متغيرات تتبع المسافة المقطوعة واكتشاف عكس اتجاه حركة المرآة
     double m_measurementStartUm = 0.0;
     double m_accumulatedTravelUm = 0.0;
     double m_lastMirrorPositionUm = 0.0;
@@ -134,12 +161,15 @@ private:
     class MichelsonFringePatternWidget* m_fringePattern;
 };
 
+// ============================================================================
+// 3. صفحة تجربة تداخل الأغشية الرقيقة (ThinFilmPage)
+// ============================================================================
 class ThinFilmPage : public ModelPage {
     Q_OBJECT
 public:
     explicit ThinFilmPage(AppContext* ctx, QWidget* parent = nullptr);
     bool hasExperimentMotion() const override { return true; }
-    /// The swatch of the "Colours" tab ("#rrggbb"), empty on the other tabs.
+    /// يُرجع قيمة اللون السداسية ("#rrggbb") في تبويب "Colours"، ويكون فارغاً في التبويبات الأخرى.
     QString colourSwatch();
 protected:
     ModelReport compute(const ReportContext& ctx) override;
@@ -152,10 +182,13 @@ private:
     UnitField *m_sigmaLambda, *m_sigmaN, *m_sigmaN2, *m_sigmaT, *m_sigmaTheta;
     QPushButton *m_presetSoap, *m_presetOil, *m_presetTransmission, *m_presetSoapColours, *m_presetOilColours;
     bool m_syncing = false;
-    QLabel* m_swatch = nullptr;
+    QLabel* m_swatch = nullptr;                // عينة عرض اللون الناتج عن تداخل الطيف
     class ThinFilmCanvas* m_canvas;
 };
 
+// ============================================================================
+// 4. صفحة تجربة محزوز الحيود (GratingPage)
+// ============================================================================
 class GratingPage : public ModelPage {
     Q_OBJECT
 public:
@@ -171,17 +204,20 @@ protected:
 private:
     QComboBox* m_lightSource = nullptr;
     UnitField *m_density, *m_lambda, *m_lambda2, *m_order, *m_slits;
-    ToggleBar* m_lambda2On = nullptr;                               // master switch for the λ₂ field (off forces λ₂ = 0)
-    QWidget* m_uncertaintyPanel = nullptr;                          // Transmission/Orders σ foldout
-    QWidget* m_resolutionUncertaintyPanel = nullptr;                // Resolution σ foldout (shown only on that tab)
-    UnitField *m_sigmaDensity, *m_sigmaLambda, *m_sigmaIncidence;   // 1σ on N, λ and θᵢ
-    UnitField *m_sigmaResDensity, *m_sigmaResLambda;                // 1σ on the Resolution tab's N and λ
+    ToggleBar* m_lambda2On = nullptr;                               // المفتاح الرئيسي لتفعيل الطول الموجي الثاني λ₂ (الإيقاف يجعله 0)
+    QWidget* m_uncertaintyPanel = nullptr;                          // لوحة عدم اليقين لتبويبي Transmission/Orders
+    QWidget* m_resolutionUncertaintyPanel = nullptr;                // لوحة عدم اليقين لتبويب Resolution فقط
+    UnitField *m_sigmaDensity, *m_sigmaLambda, *m_sigmaIncidence;   // 1σ على N و λ و θᵢ
+    UnitField *m_sigmaResDensity, *m_sigmaResLambda;                // 1σ على N و λ في تبويب Resolution
     QComboBox* m_incidence;
     QPushButton *m_presetStandard, *m_presetHighDensity, *m_presetResolution;
     bool m_syncing = false;
     class GratingCanvas* m_canvas;
 };
 
+// ============================================================================
+// 5. صفحة تجربة حيود الشق المفرد (SingleSlitPage)
+// ============================================================================
 class SingleSlitPage : public ModelPage {
     Q_OBJECT
 public:
@@ -195,18 +231,21 @@ protected:
     void startExperimentMotion() override;
     void stopExperimentMotion() override;
 private:
-    UnitField *m_width, *m_lambda, *m_screen, *m_separation;
+    UnitField *m_width, *m_lambda, *m_screen, *m_separation;        // عرض الشق a، λ، بُعد الشاشة L، المسافة d
     UnitField *m_sigmaWidth = nullptr, *m_sigmaLambda = nullptr;
     QComboBox *m_wave, *m_scale, *m_exactGeom;
-    ToggleBar* m_showEnvelopeOnly;
-    ToggleBar* m_centralZoom;
-    ToggleBar* m_animateLight = nullptr;
+    ToggleBar* m_showEnvelopeOnly;                                  // إظهار غلاف sinc² فقط دون أهداب الشق المزدوج
+    ToggleBar* m_centralZoom;                                       // تكبير الهدبة المركزية
+    ToggleBar* m_animateLight = nullptr;                            // تشغيل/إيقاف حركة الضوء
     QWidget* m_envelopeDiagramOptions = nullptr;
     QPushButton *m_presetStandard, *m_presetGeometry, *m_presetEnvelope;
     bool m_syncing = false;
     class SingleSlitCanvas* m_canvas;
 };
 
+// ============================================================================
+// 6. صفحة تجربة قانون مالوس للاستقطاب (PolarizationPage)
+// ============================================================================
 class PolarizationPage : public ModelPage {
     Q_OBJECT
 public:
@@ -225,6 +264,9 @@ private:
     class PolarizationCanvas* m_canvas;
 };
 
+// ============================================================================
+// 7. صفحة تجربة زاوية بروستر (BrewsterPage)
+// ============================================================================
 class BrewsterPage : public ModelPage {
     Q_OBJECT
 public:
