@@ -14,6 +14,8 @@
 #include <QColor>
 #include <QComboBox>
 #include <QFileInfo>
+#include <QFont>
+#include <QFontMetrics>
 #include <QFrame>
 #include <QHash>
 #include <QHeaderView>
@@ -98,6 +100,20 @@ QString extractNoteSummary(const QString& source) {
     for (qsizetype i = 0; i < sentenceCount; ++i)
         if (selected.contains(i)) summary.push_back(sentences.at(i).trimmed());
     return summary.join(" ");
+}
+
+/// Row height for a study-material title: the fixed design height, grown when the
+/// (possibly longer) localized title wraps at the list's current width.
+int studyMaterialRowHeight(const QListWidget* list, const QString& text) {
+    const int minimum = ThemeManager::scaled(68);
+    const int viewportWidth = list && list->viewport() ? list->viewport()->width() : 0;
+    if (viewportWidth <= ThemeManager::scaled(32) || text.isEmpty()) return minimum;
+    QFont itemFont = list->font();
+    itemFont.setBold(true);   // selected rows draw bold; use its wider metrics
+    const int textWidth = viewportWidth - ThemeManager::scaled(32);
+    const int wrapped = QFontMetrics(itemFont).boundingRect(
+                            QRect(0, 0, textWidth, 1 << 20), Qt::TextWordWrap, text).height();
+    return std::max(minimum, wrapped + ThemeManager::scaled(16));   // item top+bottom padding
 }
 
 } // namespace
@@ -341,6 +357,8 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     connect(m_studyMaterialChapterFilter, qOverload<int>(&QComboBox::currentIndexChanged),
             this, [this](int) { filterStudyMaterials(); });
     connect(m_studyMaterialList, &QListWidget::currentRowChanged, this, &StudyHubPage::showStudyMaterial);
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this,
+            [this] { filterStudyMaterials(); });
     filterStudyMaterials();
 
     // ---------------------------------------------------------------- full optical setup gallery
@@ -421,6 +439,12 @@ void StudyHubPage::updateResponsiveLayout() {
     if (m_noteEditors) {
         m_noteEditors->setOrientation(compactCatalog ? Qt::Vertical : Qt::Horizontal);
     }
+    if (m_studyMaterialList) {
+        for (int row = 0; row < m_studyMaterialList->count(); ++row) {
+            QListWidgetItem* item = m_studyMaterialList->item(row);
+            item->setSizeHint(QSize(0, studyMaterialRowHeight(m_studyMaterialList, item->text())));
+        }
+    }
 }
 
 QString StudyHubPage::noteKey(const StudyTopic& topic) const {
@@ -463,7 +487,8 @@ void StudyHubPage::filterStudyMaterials() {
         item->setData(Qt::UserRole, static_cast<int>(i));
         item->setData(Qt::AccessibleTextRole, title + QStringLiteral(" — ") + chapter);
         item->setToolTip(chapter + QStringLiteral(" · ") + QString::fromStdString(note.type));
-        item->setSizeHint(QSize(0, ThemeManager::scaled(68)));
+        item->setSizeHint(QSize(0, studyMaterialRowHeight(m_studyMaterialList,
+                                                           LanguageManager::instance().text(title))));
         const int row = m_studyMaterialList->count();
         m_studyMaterialList->addItem(item);
         if (static_cast<int>(i) == previousIndex) selectedRow = row;
