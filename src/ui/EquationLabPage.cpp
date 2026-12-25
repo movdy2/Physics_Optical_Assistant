@@ -714,7 +714,7 @@ void EquationLabPage::evaluate() {
                 const QString id = ThemeManager::instance().isDark()
                     ? QStringLiteral("nour-el-ain-dark-ocean")
                     : QStringLiteral("nour-el-ain-light");
-                if (QApplication* app = QApplication::instance()) ThemeManager::instance().apply(*app, id);
+                if (qApp) ThemeManager::instance().apply(*qApp, id);
                 setParseDiagnostic(QStringLiteral("Nour El Ain applied."), false);
             } else {
                 setParseDiagnostic(QStringLiteral("Nour El Ain themes are now available in Appearance."), false);
