@@ -115,9 +115,10 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     content()->addWidget(studyHubFormHost, 1);
 
     m_sections = new ModeTabs({"Chapters", "Notes", "Optical Setups"});
-    m_sections->setObjectName("studyHubTabs");
+    m_sections->setObjectName("hubSectionTabs");
     ui.studyHubTabsLayout->addWidget(m_sections);
     m_sectionStack = ui.studyHubSections;
+    m_sectionStack->setObjectName("hubSections");
     const auto makeScrollablePage = [](QStackedWidget* stack, QWidget* page, const QString& name) {
         const int index = stack->indexOf(page);
         stack->removeWidget(page);
@@ -130,10 +131,11 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
         stack->insertWidget(index, scroll);
         return scroll;
     };
-    makeScrollablePage(m_sectionStack, ui.chaptersPage, QStringLiteral("studyHubChaptersScroll"));
-    makeScrollablePage(m_sectionStack, ui.opticalSetupsPage, QStringLiteral("studyHubOpticalSetupsScroll"));
+    makeScrollablePage(m_sectionStack, ui.chaptersPage, QStringLiteral("hubChaptersScroll"));
+    makeScrollablePage(m_sectionStack, ui.opticalSetupsPage, QStringLiteral("hubSetupsScroll"));
     m_sectionStack->setCurrentIndex(m_sections->current());
     m_chaptersLayout = qobject_cast<QBoxLayout*>(ui.chaptersColumns);
+    ui.chaptersColumns->setObjectName("hubChaptersColumns");
     m_chapterListColumn = ui.chapterListColumn;
     m_summaryColumn = ui.chapterMiddleColumn;
     m_constantsColumn = ui.constantsColumn;
@@ -209,11 +211,13 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_noteViews->setObjectName("studyHubNoteTabs");
     ui.studyHubNoteTabsLayout->addWidget(m_noteViews);
     m_noteStack = ui.studyHubNoteViews;
-    makeScrollablePage(m_noteStack, ui.studyMaterialCatalogPage, QStringLiteral("studyHubMaterialsScroll"));
+    makeScrollablePage(m_noteStack, ui.studyMaterialCatalogPage, QStringLiteral("hubMaterialsScroll"));
     makeScrollablePage(m_noteStack, ui.personalNotesPage, QStringLiteral("studyHubPersonalNotesScroll"));
     m_noteStack->setCurrentIndex(m_noteViews->current());
     m_catalogColumnsLayout = qobject_cast<QBoxLayout*>(ui.catalogColumns);
+    ui.catalogColumns->setObjectName("hubCatalogColumns");
     m_catalogFilterLayout = qobject_cast<QBoxLayout*>(ui.catalogFilterLayout);
+    ui.catalogFilterLayout->setObjectName("hubFilterLayout");
 
     ui.studyMaterialsPanel->setObjectName("panel");
     m_studyMaterialsPanel = ui.studyMaterialsPanel;
@@ -284,13 +288,13 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.studyHubNoteEditor->setAccessibleName(ui.notesEditorLabel->text());
     ui.studyHubNoteSummaryEditor->setAccessibleName(ui.noteSummaryLabel->text());
     m_noteChapter = ui.studyHubNoteChapter;
-    m_noteChapter->setObjectName("studyHubNoteChapter");
+    m_noteChapter->setObjectName("hubPersonalChapterCombo");
     for (const StudyTopic& topic : m_topics)
         m_noteChapter->addItem(QString::fromStdString(topic.title), noteKey(topic));
     m_notesEditor = ui.studyHubNoteEditor;
-    m_notesEditor->setObjectName("studyHubNoteEditor");
+    m_notesEditor->setObjectName("hubNoteEditor");
     m_noteSummaryEditor = ui.studyHubNoteSummaryEditor;
-    m_noteSummaryEditor->setObjectName("studyHubNoteSummaryEditor");
+    m_noteSummaryEditor->setObjectName("hubSummaryEditor");
     m_summarizeNoteButton = ui.studyHubSummarizeNote;
     m_summarizeNoteButton->setObjectName("studyHubSummarizeNote");
     m_summarizeNoteButton->setEnabled(false);

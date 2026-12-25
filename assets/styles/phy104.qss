@@ -395,10 +395,10 @@ QFrame#studyMaterialEquationDivider {
     max-height: 1px;
 }
 
-QScrollArea#studyHubChaptersScroll,
-QScrollArea#studyHubMaterialsScroll,
+QScrollArea#hubChaptersScroll,
+QScrollArea#hubMaterialsScroll,
 QScrollArea#studyHubPersonalNotesScroll,
-QScrollArea#studyHubOpticalSetupsScroll {
+QScrollArea#hubSetupsScroll {
     background: transparent;
     border: none;
 }
@@ -473,7 +473,7 @@ QPushButton#exportDiagramButton:pressed {
     color: @primaryOnAccentPressed@;
 }
 
-QWidget#studyHubTabs QPushButton#modeTab,
+QWidget#hubSectionTabs QPushButton#modeTab,
 QWidget#studyHubNoteTabs QPushButton#modeTab {
     min-width: 0;
     min-height: 38px;
@@ -483,13 +483,13 @@ QWidget#studyHubNoteTabs QPushButton#modeTab {
     font-size: 12px;
 }
 
-QWidget#studyHubTabs QPushButton#modeTab:checked,
+QWidget#hubSectionTabs QPushButton#modeTab:checked,
 QWidget#studyHubNoteTabs QPushButton#modeTab:checked {
     border: 1px solid @primaryText@;
     font-weight: 700;
 }
 
-QLabel#muted { color: @mutedText@; }
+QLabel#muted, QLabel#solverGraphPanelHint { color: @mutedText@; }
 QLabel#caption, QLabel#workspaceStats, QLabel#workspaceSaved {
     font-family: 'JetBrains Mono';
     font-size: 10px;
@@ -782,6 +782,8 @@ QComboBox:focus {
 /* Solver unit selectors have one shared width; reclaim horizontal padding so compound SI units fit. */
 QComboBox#solverFieldUnitSelector, QComboBox#solverFieldUnitSelector:focus {
     padding: 6px 24px 6px 8px;
+    min-width: 112px;
+    max-width: 112px;
 }
 QComboBox#solverFieldUnitSelector::drop-down {
     width: 20px;
