@@ -6,7 +6,7 @@
      Qt بيحوّله لملف كود C++ اسمه ui_ExperimentActions.h فيه كلاس Ui::ExperimentActions
      ودالة setupUi(QWidget*) اللي بتبني الواجهة.
 
-     ---- قاموس سريع لرموز XML/Qt اللي هتقابلك ----
+     - قاموس سريع لرموز XML/Qt اللي هتقابلك -
        <?xml ...?>            سطر تعريف XML (الإصدار والترميز)
        <ui version="4.0">     الجذر: إصدار صيغة ملفات Qt Designer
        <class>X</class>       اسم الكلاس اللي هيتولّد (Ui::X)
@@ -61,7 +61,7 @@
    </property>
 
    <!-- ================= الصف الأول: أزرار أساسية ================= -->
-   <!-- <item> = عنصر جوه الـ layout الأب. هنا العنصر نفسه layout تاني (متdاخل) -->
+   <!-- <item> = عنصر جوه الـ layout الأب. هنا العنصر نفسه layout تاني (متداخل) -->
    <item>
     <!-- QHBoxLayout: layout أفقي (بيرصّ العناصر جنب بعض).
          اسمه primaryActionRowLayout — الكود بيعدّل مسافته -->
@@ -85,7 +85,7 @@
       <number>0</number>
      </property>
 
-     <!-- ---- زر Calculate ---- -->
+     <!-- - زر Calculate - -->
      <!-- alignment="Qt::AlignTop" = العنصر يتحاذي مع أعلى الصف -->
      <item alignment="Qt::AlignTop">
       <!-- QPushButton = زر ضغط. name="calculateButton" = الاسم اللي الكود بيستخدمه (form.calculateButton) -->
@@ -109,7 +109,7 @@
       </widget>
      </item>
 
-     <!-- ---- زر Stop ---- -->
+     <!-- - زر Stop - -->
      <item alignment="Qt::AlignTop">
       <!-- نفس خصائص Calculate -->
       <widget class="QPushButton" name="stopButton">
@@ -155,7 +155,7 @@
       <number>0</number>
      </property>
 
-     <!-- ---- زر Reset parameters ---- -->
+     <!-- - زر Reset parameters - -->
      <item alignment="Qt::AlignTop">
       <!-- زر إعادة القيم الافتراضية -->
       <widget class="QPushButton" name="resetButton">
@@ -174,7 +174,7 @@
       </widget>
      </item>
 
-     <!-- ---- زر Send to Notes ---- -->
+     <!-- - زر Send to Notes - -->
      <item alignment="Qt::AlignTop">
       <!-- زر إرسال النتيجة للملاحظات -->
       <widget class="QPushButton" name="sendToNotesButton">

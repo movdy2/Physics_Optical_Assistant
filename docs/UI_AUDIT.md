@@ -18,6 +18,61 @@ Contrast ratios were verified against **WCAG 2.1 AA** (`≥ 4.5:1` for normal te
 
 **Verification is revision-specific.** On base commit `824654b`, build run [50495048210](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/50495048210) passed the Linux Qt 6 tests, Linux ASan + UBSan, Windows MSVC + CTest, and core g++ tests; its Linux screenshot comparison failed because 41 of 59 captures differed from the tracked baseline. A separate Qt-enabled worktree used for this audit recorded a successful full CTest run (**23/23**) plus the Arabic catalog walk, targeted tooltip/accessibility tests, SQLite `quick_check`, and UI XML audit, but the exact source SHA for that worktree was not recorded. Treat those results as historical, not verification of the current merge revision `792edba`. In the current audit environment, CMake and Qt are unavailable; standalone `g++` core/physics tests, the layering test, the site contract, and `git diff --check` pass, while the known GitHub Actions run [51636155134](https://github.com/movdy2/Physics_Optical_Assistant/actions/runs/51636155134) failed during configuration. The earlier local offscreen comparison produced 60 images against a 57-image tracked baseline, differing on every tracked image and missing `18_dark`, `18_light`, and `new_brewster`. Local pixels are not suitable for refreshing these runner-specific baselines. Regenerate and visually review them on the Ubuntu 24.04 screenshot runner before sign-off; screen-reader review also remains open.
 
+## Re-verification against the current tree (2026-12-25)
+
+Each item below was re-checked in code on the current tree. This is code-level
+evidence only: layout, overlap, RTL and touch-target items stay open until
+fresh runner captures are reviewed, and the screenshot baseline comparison in
+CI remains the regression gate for rendered output.
+
+- **A-01 fixed.** The three selectors written with the pseudo-state before the
+  subcontrol (`QRadioButton:focus::indicator`, `QCheckBox:focus::indicator`,
+  `QSlider:focus::handle:horizontal`) are reordered to the valid Qt order
+  (`::indicator:focus`, `::handle:horizontal:focus`) in `assets/styles/phy104.qss`.
+  `tests/test_ui.cpp` pins all three rules and fails if any `:focus::` ordering
+  remains anywhere in the resolved sheet.
+- **A-02 partially verified.** `::menu-indicator` is already hidden on
+  `settingsButton` and `exportMenu`. Button-role/radius uniformity was not
+  re-verified visually.
+- **A-03 already matches.** Slider groove is a 6px pill and the handle is a
+  16px circle in `phy104.qss`.
+- **A-04 fixed.** The 3px `border-left` stripe is removed from the
+  `studyTopics`/`hubCatalogList` and `diagramList` selected rules; the tint
+  fill and bold label remain. Guarded in `tests/test_ui.cpp`.
+- **B-01 fixed.** `ModeTabs` locks its height to `ThemeManager::scaled(40)`
+  (`src/ui/Components.cpp`).
+- **B-02 partial.** `AspectRatioBox` exists in `src/ui/Components.{h,cpp}`;
+  per-page 16:9 diagram / 3:1 chart usage still needs fresh captures.
+- **B-03 fixed.** The Export settings body is hosted in a frameless
+  `QScrollArea` (`src/ui/ExportPage.cpp`).
+- **B-04 superseded.** The single-slit pattern no longer uses the angular
+  clamp cited here; it draws on a fixed ±25 mm screen span
+  (`src/ui/OpticsCanvases.cpp`), so the 0.29° case no longer collapses.
+- **B-05 still open.** `RegisterView` details still start collapsed
+  (`m_detailsExpanded = false`); the auto-expand decision is deferred to the
+  fresh-capture review.
+- **B-06 partially fixed.** The Brewster chart's second curve now uses
+  `diagramAqua` (`src/ui/ModelExperimentPages.cpp`) and the prism footnote
+  reads `n = sin[(A + δm)/2] / sin(A/2) = …` (`src/core/ExperimentReports.cpp`).
+  Canvas callout spacing (Polarization, Grating, Thin-Film, Michelson, Thick
+  Lens) still needs fresh captures.
+- **C-01/C-02 still open.** `LIVE` badges and schematic/not-to-scale painted
+  labels remain in canvases and panel headers; removal is deferred to the
+  reviewed-capture pass so the baseline diff stays attributable.
+- **Solarized body ink.** The stored Solarized palettes are below AA on a
+  card, but the loader derives higher-contrast body ink at load
+  (`readableOn` over every body surface in `src/ui/ThemeManager.cpp`), and
+  `tests/test_ui.cpp` contrast-checks the loaded colours for all 16 database
+  palettes plus the two Nou Elan variants. Printed contrast figures in this
+  document describe the Gruvbox Dark derivation only.
+- **Equation Lab keyboard.** Escape reaches `ScientificKeyboard`, which emits
+  `closeRequested`; the page hides the keyboard and returns focus to the
+  source editor (`src/ui/EquationLabPage.cpp`). Keyboard height clamps to
+  205–260 dp. Visual fit at 1280×800 still needs a fresh capture.
+- **Sidebar and minimum window.** Expanded sidebar width is
+  `ThemeManager::scaled(224)` (72 collapsed) and the main window minimum size
+  is 1080×700 (`src/ui/MainWindow.ui`).
+
 ### 1. Bars, Buttons, FocusSelectors & Border Radii
 
 | ID | Severity | Screen / File | Issue | Concrete Fix |
