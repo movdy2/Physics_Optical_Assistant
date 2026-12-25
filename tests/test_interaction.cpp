@@ -2824,16 +2824,18 @@ private slots:
         // On failure, name where the walk actually ended: the full chain plus the widget that
         // closed the cycle is what tells a broken wrap-around from a widget that swallows Tab.
         const auto describe = [](QWidget* w) {
-            return w ? QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
-                                                    w->objectName().isEmpty() ? QStringLiteral("-") : w->objectName())
-                     : QStringLiteral("null");
+            if (!w) return QStringLiteral("null");
+            QString name = w->accessibleName().isEmpty() ? w->objectName() : w->accessibleName();
+            name.replace(QLatin1Char('\n'), QLatin1Char(' '));
+            return QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
+                                                name.isEmpty() ? QStringLiteral("-") : name);
         };
         QStringList chain;
         for (QWidget* w : forward) chain << describe(w);
         for (int i = 0; i < nav.size(); ++i)
             QVERIFY2(forward.contains(nav.at(i)),
-                     qPrintable(QStringLiteral("Tab never reached nav button %1 (visited %2, stopped at %3, chain: %4)")
-                                    .arg(i).arg(forward.size()).arg(describe(stoppedAt), chain.join(QStringLiteral(">")))));
+                     qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (visited %3, stopped at %4, chain: %5)")
+                                    .arg(i).arg(nav.size()).arg(forward.size()).arg(describe(stoppedAt), chain.join(QStringLiteral(">")))));
         const auto exportButtons = win().findChildren<QToolButton*>(QStringLiteral("exportMenu"));
         bool reachedExport = false;
         for (QToolButton* button : exportButtons) reachedExport |= forward.contains(button);
