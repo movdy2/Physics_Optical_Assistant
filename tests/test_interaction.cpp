@@ -733,7 +733,7 @@ private slots:
         const int before = context.log.savedCalculations();
         click(findControl(m_app->polarization, "calculate"));
         QCOMPARE(context.log.savedCalculations(), before + 1);
-        click(findControl(m_app->polarization, "sendToNotes"));
+        click(m_app->polarization->findChild<QPushButton*>(QStringLiteral("sendToNotes")));
         const QString notes = QString::fromStdString(context.log.notes());
         QVERIFY2(notes.contains(QStringLiteral("circular polarization")),
                  qPrintable("quarter-wave plate at 45 degrees should report circular polarization: " + notes));
