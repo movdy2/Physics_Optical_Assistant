@@ -10,6 +10,7 @@
 #include "ui/DashboardPage.h"
 #include "ui/DiagramsPage.h"
 #include "ui/ExperimentPages.h"
+#include "ui/GraphingPage.h"
 #include "ui/MainWindow.h"
 #include "ui/SoundManager.h"
 #include "ui/EquationLabPage.h"
