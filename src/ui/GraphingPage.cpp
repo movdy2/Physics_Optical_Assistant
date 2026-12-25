@@ -4,6 +4,7 @@
 #include "Components.h"
 #include "Icons.h"
 #include "LanguageManager.h"
+#include "OpticsCanvases.h"
 #include "Plots.h"
 #include "ThemeManager.h"
 
@@ -147,6 +148,12 @@ GraphingPage::GraphingPage(AppContext* context, QWidget* parent)
     infoPanel->body()->addWidget(m_infoBody);
     infoPanel->body()->addWidget(m_infoNote);
     infoPanel->body()->addWidget(m_infoAnalysis);
+    m_newtonPattern = new NewtonRingPatternWidget;
+    m_newtonPattern->setObjectName(QStringLiteral("graphNewtonRingPattern"));
+    m_newtonPattern->setMinimumHeight(190);
+    m_newtonPattern->setMaximumHeight(260);
+    m_newtonPattern->setVisible(false);
+    infoPanel->body()->addWidget(m_newtonPattern);
     cols.right->addWidget(infoPanel);
     cols.right->addStretch(1);
 
@@ -201,6 +208,7 @@ const Snapshot* GraphingPage::datasetFor(const std::string& key) const {
 
 GraphingPage::LayerKind GraphingPage::kindFor(const Layer& layer, const Snapshot* snapshot) {
     if (layer.datasetKey.empty()) return LayerKind::Custom;
+    if (snapshot && layer.useSeries && !snapshot->series.rows.empty()) return LayerKind::Dataset;
     if (snapshot && chartHasData(snapshot->chart)) return LayerKind::Chart;
     return LayerKind::Dataset;
 }
@@ -226,7 +234,7 @@ QString GraphingPage::layerLegend(const Layer& layer, const Snapshot* snapshot, 
 int GraphingPage::indexOfCard(const QObject* widget) const {
     for (int i = 0; i < static_cast<int>(m_cards.size()); ++i) {
         const LayerCard& card = *m_cards[static_cast<std::size_t>(i)];
-        if (widget == card.dataset || widget == card.curve || widget == card.xColumn ||
+        if (widget == card.dataset || widget == card.view || widget == card.curve || widget == card.xColumn ||
             widget == card.yColumn || widget == card.xSigma || widget == card.ySigma ||
             widget == card.line || widget == card.markers || widget == card.selectButton ||
             widget == card.removeButton)
@@ -241,6 +249,7 @@ void GraphingPage::addLayer() {
         if (key == kSelfKey) continue;
         if (!snap.series.rows.empty() || chartHasData(snap.chart)) {
             layer.datasetKey = key;
+            layer.useSeries = snap.series.id == WaveExperiments::kNewtonRingDiameterSeriesId;
             break;
         }
     }
@@ -285,6 +294,16 @@ void GraphingPage::buildCard(int index) {
     card->dataset = new QComboBox(panel);
     card->dataset->setObjectName(QStringLiteral("graphDataset"));
     form->addRow(loc(QStringLiteral("Dataset")), card->dataset);
+
+    card->viewRows = new QWidget(panel);
+    auto* viewForm = new QFormLayout(card->viewRows);
+    viewForm->setContentsMargins(0, 0, 0, 0);
+    card->view = new QComboBox(panel);
+    card->view->setObjectName(QStringLiteral("graphDataView"));
+    card->view->addItem(loc(QStringLiteral("Model chart")), 0);
+    card->view->addItem(loc(QStringLiteral("Data series")), 1);
+    viewForm->addRow(loc(QStringLiteral("View")), card->view);
+    form->addRow(card->viewRows);
 
     card->datasetRows = new QWidget(panel);
     auto* datasetForm = new QFormLayout(card->datasetRows);
@@ -333,6 +352,8 @@ void GraphingPage::buildCard(int index) {
         if (i < 0) return;
         Layer& layer = m_layers[static_cast<std::size_t>(i)];
         layer.datasetKey = m_cards[static_cast<std::size_t>(i)]->dataset->currentData().toString().toStdString();
+        const Snapshot* snap = datasetFor(layer.datasetKey);
+        layer.useSeries = snap && snap->series.id == WaveExperiments::kNewtonRingDiameterSeriesId;
         if (layer.datasetKey.empty() && layer.customText.empty()) {
             layer.customName = "Custom data";
             layer.customXLabel = "x";
@@ -340,6 +361,13 @@ void GraphingPage::buildCard(int index) {
             layer.customText = "0, 0\n1, 1\n2, 4\n3, 9";
         }
         selectLayer(i);
+        syncCard(i);
+        rebuildChart(true);
+    });
+    connect(c->view, &QComboBox::currentIndexChanged, this, [this](int at) {
+        const int i = indexOfCard(sender());
+        if (i < 0) return;
+        m_layers[static_cast<std::size_t>(i)].useSeries = at == 1;
         syncCard(i);
         rebuildChart(true);
     });
@@ -477,6 +505,12 @@ void GraphingPage::syncCard(int index) {
         card.dataset->setCurrentIndex(at >= 0 ? at : card.dataset->count() - 1);
     }
 
+    const bool hasBothViews = snap && chartHasData(snap->chart) && !snap->series.rows.empty();
+    card.viewRows->setVisible(hasBothViews);
+    if (hasBothViews) {
+        const QSignalBlocker block(card.view);
+        card.view->setCurrentIndex(layer.useSeries ? 1 : 0);
+    }
     card.chartRows->setVisible(layer.kind == LayerKind::Chart);
     card.datasetRows->setVisible(layer.kind == LayerKind::Dataset);
 
@@ -776,12 +810,15 @@ void GraphingPage::refreshCustomError() {
 
 void GraphingPage::updateInfoPanel() {
     QString title, body, note, analysis;
+    const Snapshot* selectedSnapshot = nullptr;
+    bool showNewtonPattern = false;
     if (m_selected < 0 || m_selected >= static_cast<int>(m_layers.size())) {
         title = loc(QStringLiteral("No series yet"));
         body = loc(QStringLiteral("Add a series, choose data published by an experiment page, or enter custom points."));
     } else {
         const Layer& layer = m_layers[static_cast<std::size_t>(m_selected)];
         const Snapshot* snap = datasetFor(layer.datasetKey);
+        selectedSnapshot = snap;
         const LayerKind kind = kindFor(layer, snap);
         title = layerLegend(layer, snap, m_selected);
         if (kind == LayerKind::Custom) {
@@ -798,6 +835,8 @@ void GraphingPage::updateInfoPanel() {
             for (const auto& [name, value] : snap->series.analysis)
                 lines.append(QStringLiteral("%1 = %2").arg(q(name), q(value)));
             analysis = lines.join(QStringLiteral("\n"));
+            showNewtonPattern = kind == LayerKind::Dataset &&
+                                snap->series.id == WaveExperiments::kNewtonRingDiameterSeriesId;
         } else {
             body = loc(QStringLiteral("Dataset not available"));
         }
@@ -806,6 +845,39 @@ void GraphingPage::updateInfoPanel() {
     m_infoBody->setText(body);
     m_infoNote->setText(note);
     m_infoAnalysis->setText(analysis);
+
+    if (showNewtonPattern && selectedSnapshot) {
+        const DataSeries& series = selectedSnapshot->series;
+        const int orderColumn = headerIndex(series.headers, "m (dark-ring order)");
+        const int diameterColumn = headerIndex(series.headers, "Dₘ (mm)");
+        const int radiusColumn = headerIndex(series.headers, "rₘ (mm)");
+        const int phaseColumn = headerIndex(series.headers, "m′ (phase order)");
+        std::vector<NewtonRingSample> samples;
+        if (orderColumn >= 0 && diameterColumn >= 0 && radiusColumn >= 0 && phaseColumn >= 0) {
+            samples.reserve(series.rows.size());
+            for (const std::vector<double>& row : series.rows) {
+                const int requiredColumn = std::max({orderColumn, diameterColumn, radiusColumn, phaseColumn});
+                if (requiredColumn >= static_cast<int>(row.size())) continue;
+                const double order = row[static_cast<std::size_t>(orderColumn)];
+                const double diameterMm = row[static_cast<std::size_t>(diameterColumn)];
+                const double radiusMm = row[static_cast<std::size_t>(radiusColumn)];
+                const double phaseOrder = row[static_cast<std::size_t>(phaseColumn)];
+                if (!std::isfinite(order) || order < 0.0 || order > 1.0e9 ||
+                    !std::isfinite(diameterMm) || diameterMm < 0.0 ||
+                    !std::isfinite(radiusMm) || radiusMm < 0.0 ||
+                    !std::isfinite(phaseOrder) || phaseOrder < 0.0)
+                    continue;
+                samples.push_back({static_cast<int>(std::lround(order)), phaseOrder, radiusMm, diameterMm});
+            }
+        }
+        bool transmitted = false;
+        for (const auto& [key, value] : selectedSnapshot->parameters)
+            if (key == "mode") transmitted = value == "transmitted";
+        m_newtonPattern->setSamples(samples, transmitted);
+    } else {
+        m_newtonPattern->setSamples({}, false);
+    }
+    m_newtonPattern->setVisible(showNewtonPattern);
 }
 
 } // namespace phy104

@@ -94,7 +94,6 @@ The final result should read as ordinary human/computer work with no reference t
 
 #### Newton's Rings
 
-- [ ] [CODE] Add a shared Newton-rings view to the graph workspace and plot ring diameters from the same computed fringe data.
 - [ ] [TEST] Verify that Newton's Rings view and the shared fringe-pattern view render matching rings from consistent data/radii.
 - [ ] [REVIEW] Check the apparatus and fringe pattern against a validated Newton's-rings setup and limiting cases.
 

@@ -91,6 +91,74 @@ Notice guard(const std::string& body) { return {"Input guard", body, false}; }
 } // namespace
 
 // ================================================================================ Newton's rings
+bool newtonRingRadiusMm(const NewtonInput& in, double phaseOrder, double& radiusMm) {
+    radiusMm = 0.0;
+    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0.0 ||
+        !std::isfinite(in.radiusM) || in.radiusM <= 0.0 ||
+        !std::isfinite(in.n) || in.n <= 0.0 ||
+        !std::isfinite(in.centralGapNm) || in.centralGapNm < 0.0 ||
+        !std::isfinite(phaseOrder) || phaseOrder < 0.0)
+        return false;
+
+    const double lambdaM = in.lambdaNm * 1e-9;
+    const double centralGapM = in.centralGapNm * 1e-9;
+    const double ringThicknessM = phaseOrder * lambdaM / (2.0 * in.n);
+    if (!std::isfinite(lambdaM) || !std::isfinite(centralGapM) || !std::isfinite(ringThicknessM))
+        return false;
+
+    const double remainingThicknessM = ringThicknessM - centralGapM;
+    const double tolerance = 16.0 * std::numeric_limits<double>::epsilon() *
+                             std::max(std::fabs(ringThicknessM), std::fabs(centralGapM));
+    if (remainingThicknessM < -tolerance) return false;
+
+    const double radiusSquaredM2 = 2.0 * in.radiusM * std::max(0.0, remainingThicknessM);
+    if (!std::isfinite(radiusSquaredM2) || radiusSquaredM2 < 0.0) return false;
+    radiusMm = std::sqrt(radiusSquaredM2) * 1e3;
+    if (!std::isfinite(radiusMm)) {
+        radiusMm = 0.0;
+        return false;
+    }
+    return true;
+}
+
+std::vector<NewtonRingSample> newtonRingPattern(const NewtonInput& in) {
+    return newtonRingPattern(in, 13);
+}
+
+std::vector<NewtonRingSample> newtonRingPattern(const NewtonInput& in, int sampleCount) {
+    if (!std::isfinite(in.order) || in.order < 0.0 || in.order > 1.0e9 || !isInteger(in.order))
+        return {};
+    const int count = std::clamp(sampleCount, 0, 1024);
+    if (count == 0) return {};
+    constexpr int maxOrder = 1'000'000'000;
+    const int selectedOrder = static_cast<int>(std::lround(in.order));
+    const int firstOrder = std::clamp(selectedOrder - count / 2, 0, maxOrder - count + 1);
+    return newtonRingPattern(in, firstOrder, count);
+}
+
+std::vector<NewtonRingSample> newtonRingPattern(const NewtonInput& in, int firstDarkOrder, int sampleCount) {
+    std::vector<NewtonRingSample> samples;
+    if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0.0 ||
+        !std::isfinite(in.radiusM) || in.radiusM <= 0.0 ||
+        !std::isfinite(in.n) || in.n <= 0.0 ||
+        !std::isfinite(in.centralGapNm) || in.centralGapNm < 0.0)
+        return samples;
+
+    constexpr int maxOrder = 1'000'000'000;
+    const int firstOrder = std::clamp(firstDarkOrder, 0, maxOrder);
+    const int requestedCount = std::clamp(sampleCount, 0, 1024);
+    const int count = std::min(requestedCount, maxOrder - firstOrder + 1);
+    samples.reserve(static_cast<std::size_t>(count));
+    for (int offset = 0; offset < count; ++offset) {
+        const int m = firstOrder + offset;
+        const double phaseOrder = static_cast<double>(m) + (in.transmitted ? 0.5 : 0.0);
+        double radiusMm = 0.0;
+        if (!newtonRingRadiusMm(in, phaseOrder, radiusMm)) continue;
+        samples.push_back({m, phaseOrder, radiusMm, 2.0 * radiusMm});
+    }
+    return samples;
+}
+
 ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx) {
     std::vector<FieldIssue> issues;
     if (!std::isfinite(in.lambdaNm) || in.lambdaNm <= 0) issues.push_back({FieldIds::wavelength, "Enter λ > 0 nm.", "λ"});
@@ -132,8 +200,12 @@ ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx) {
                       guardText + "\n\nThe lens diagram still follows the current central gap; choose an order with a real ring radius to update the calculation.", ctx);
     }
 
-    const double r2 = 2.0 * in.radiusM * std::max(0.0, remainingThickness); // r² = R[m′λ/n − 2t₀]
-    const double r = std::sqrt(r2);
+    double radiusMm = 0.0;
+    const bool radiusComputed = newtonRingRadiusMm(in, order, radiusMm);
+    // The core report and both Newton views share this one radius calculation. Overflow is
+    // handled by the existing r > R guard below, just as it was when r² was computed inline.
+    const double r = radiusComputed ? radiusMm * 1e-3 : std::numeric_limits<double>::infinity();
+    const double r2 = r * r;
 
     // --- Geometry constraint: r must be ≪ R (thin-film / small-angle approximation) ---
     const bool rExceedsR = r > in.radiusM;

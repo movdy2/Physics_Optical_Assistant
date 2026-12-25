@@ -16,6 +16,7 @@
 #include "Components.h"
 #include "LanguageManager.h"
 #include "OpticsCanvases.h"
+#include "ReportSupport.h"
 #include "ThemeManager.h"
 
 #include <QCheckBox>
@@ -376,7 +377,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     reset();
 }
 
-ModelReport NewtonRingsPage::compute(const ReportContext& ctx) {
+NewtonInput NewtonRingsPage::currentInput() const {
     NewtonInput input;
     input.lambdaNm = m_lambda->value();
     input.radiusM = m_radius->value();
@@ -387,17 +388,32 @@ ModelReport NewtonRingsPage::compute(const ReportContext& ctx) {
     input.sigmaRadiusM = m_sigmaRadius->value();
     input.sigmaN = m_sigmaN->value();
     input.transmitted = m_viewing->currentData().toDouble() > 0.5;
-    return WE::newtonRings(input, ctx);
+    return input;
+}
+
+ModelReport NewtonRingsPage::compute(const ReportContext& ctx) {
+    return WE::newtonRings(currentInput(), ctx);
+}
+
+DataSeries NewtonRingsPage::exportSeries(const ModelReport& model) const {
+    const NewtonInput input = currentInput();
+    const std::vector<NewtonRingSample> samples = WE::newtonRingPattern(input);
+
+    DataSeries series;
+    series.id = WE::kNewtonRingDiameterSeriesId;
+    series.name = "Newton's Rings · dark-ring diameters";
+    series.description = std::string(input.transmitted ? "Transmitted" : "Reflected") +
+                         " dark rings · λ = " + ReportSupport::num(input.lambdaNm) + " nm · " + model.report.headline;
+    series.note = "Dₘ = 2rₘ; transmitted dark rings use effective phase order m′ = m + ½.";
+    series.headers = {"m (dark-ring order)", "Dₘ (mm)", "rₘ (mm)", "m′ (phase order)"};
+    series.rows.reserve(samples.size());
+    for (const NewtonRingSample& sample : samples)
+        series.rows.push_back({sample.order, sample.diameterMm, sample.radiusMm, sample.phaseOrder});
+    return series;
 }
 
 void NewtonRingsPage::updateCanvas() {
-    NewtonInput input;
-    input.lambdaNm = m_lambda->value();
-    input.radiusM = m_radius->value();
-    input.order = m_order->value();
-    input.n = m_filmIndex->value();
-    input.centralGapNm = m_centralGap->value();
-    input.transmitted = m_viewing->currentData().toDouble() > 0.5;
+    const NewtonInput input = currentInput();
     const bool whiteLight = m_lightSource && m_lightSource->currentData().toDouble() == 0.0;
     m_canvas->setInput(input, whiteLight);
     retitle(input.transmitted ? "Lens on plate / transmitted rings" : "Lens on plate / reflected rings",
