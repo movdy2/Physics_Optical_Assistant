@@ -142,6 +142,40 @@ QFont monoFont(int px, bool bold = false) {
     return f;
 }
 
+/// Bidi-isolate Latin/numeric runs (LRI ... PDI) so a signed distance stays "+3.00 cm" on an
+/// Arabic (RTL) page instead of reordering to "cm 3.00+". Mirrors drawIsolatedText() in Plots.cpp;
+/// the isolate marks are zero-width, so callers keep measuring the raw string.
+QString isolateLtrRuns(const QString& value) {
+    const auto isArabic = [](QChar ch) {
+        const ushort code = ch.unicode();
+        return (code >= 0x0600 && code <= 0x08FF) || (code >= 0xFB50 && code <= 0xFEFF);
+    };
+    bool containsArabic = false;
+    for (const QChar ch : value) {
+        if (isArabic(ch)) {
+            containsArabic = true;
+            break;
+        }
+    }
+    if (!containsArabic) {
+        return QString(QChar(ushort(0x2066))) + value + QChar(ushort(0x2069)); // LRI ... PDI
+    }
+    QString isolated;
+    bool inLtrRun = false;
+    for (const QChar ch : value) {
+        if (!isArabic(ch) && !inLtrRun) {
+            isolated.append(QChar(ushort(0x2066))); // LRI: start of a left-to-right run
+            inLtrRun = true;
+        } else if (isArabic(ch) && inLtrRun) {
+            isolated.append(QChar(ushort(0x2069))); // PDI: end of the run
+            inLtrRun = false;
+        }
+        isolated.append(ch);
+    }
+    if (inLtrRun) isolated.append(QChar(ushort(0x2069)));
+    return isolated;
+}
+
 /// Text anchored at `pos`: Qt::AlignLeft / AlignRight / AlignHCenter, vertically centred.
 /// A caller that assembled the string from parts it translated itself passes translated = true,
 /// so that the joined text is not looked up a second time.
@@ -155,7 +189,7 @@ void text(QPainter& p, QPointF pos, const QString& s, const QColor& c, int px = 
     if (a & Qt::AlignRight) x -= w; else if (a & Qt::AlignHCenter) x -= w / 2;
     p.setFont(f);
     p.setPen(c);
-    p.drawText(QPointF(x, pos.y() + fm.ascent() / 2 - 1), display);
+    p.drawText(QPointF(x, pos.y() + fm.ascent() / 2 - 1), isolateLtrRuns(display));
 }
 
 

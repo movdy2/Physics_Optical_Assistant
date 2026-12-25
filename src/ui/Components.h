@@ -77,7 +77,6 @@ public:
     void setUnit(const QString& unit);
     QString unit() const;
     void setSpinner(bool enabled, double step = 1.0);   // ▲▼ arrows
-    void setPasteButtonVisible(bool visible);
     /// Give the field a slider under the box, sharing its value.
     ///
     /// The slider moves in whole steps of `step` across [minimum, maximum], in the field's own
@@ -117,7 +116,6 @@ private:
     QFrame* m_shell;
     QLabel* m_unit;
     QWidget* m_arrows;
-    QPushButton* m_pasteBtn;
     QTimer* m_liveTimer;
     QSlider* m_slider = nullptr;
     bool m_sliderReady = false;      // set by setSlider(): true once a range is in force

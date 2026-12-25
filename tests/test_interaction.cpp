@@ -1275,20 +1275,12 @@ private slots:
     }
 
     // ------------------------------------------------------------------ navigation
-    void experimentInputFieldsHideClipboardPasteButtons() {
-        const auto pages = win().findChildren<ExperimentBase*>();
-        QVERIFY(!pages.isEmpty());
-        qsizetype checkedFields = 0;
-        for (ExperimentBase* page : pages) {
-            for (UnitField* field : page->findChildren<UnitField*>()) {
-                QPushButton* pasteButton = field->findChild<QPushButton*>(QStringLiteral("pasteButton"));
-                QVERIFY(pasteButton);
-                QVERIFY2(pasteButton->isHidden(), qPrintable(QStringLiteral("experiment field still shows paste button: %1 / %2")
-                                                                 .arg(page->experimentName(), field->objectName())));
-                ++checkedFields;
-            }
-        }
-        QVERIFY(checkedFields > 0);
+    void unitFieldsHaveNoClipboardPasteButton() {
+        const auto fields = win().findChildren<UnitField*>();
+        QVERIFY(!fields.isEmpty());
+        for (UnitField* field : fields)
+            QVERIFY2(field->findChild<QPushButton*>(QStringLiteral("pasteButton")) == nullptr,
+                     qPrintable(QStringLiteral("field still shows a clipboard paste button: %1").arg(field->objectName())));
     }
 
     void experimentOutputPanelsHaveNoInternalGridDividers() {
@@ -3478,7 +3470,7 @@ private slots:
         QCOMPARE(spinner->parentWidget(), shell);
         QVERIFY(shell->rect().contains(unit->geometry()));
         QVERIFY(shell->rect().contains(spinner->geometry()));
-        QVERIFY(field->findChild<QPushButton*>("pasteButton")->parentWidget() != shell);
+        QVERIFY(field->findChild<QPushButton*>("pasteButton") == nullptr);
 
         field->setError(true, QStringLiteral("Enter a valid value."));
         QVERIFY(shell->property("error").toBool());
