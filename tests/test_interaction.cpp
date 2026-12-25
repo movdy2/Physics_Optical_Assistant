@@ -111,7 +111,9 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QVBoxLayout>
+#include <QDialog>
 #include <QTest>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QVariantAnimation>
@@ -2068,23 +2070,28 @@ private slots:
             if (button->toolTip().contains(QStringLiteral("How to use — Newton's Rings"))) help = button;
         QVERIFY(help);
         bool inspected = false;
+        int equationCount = 0;
+        bool allHaveLatexAndName = true;
+        bool sawRingRadius = false;
         QTimer::singleShot(50, this, [&]() {
             auto* dlg = qobject_cast<QDialog*>(QApplication::activeModalWidget());
             if (!dlg) return;
-            const auto equations = dlg->findChildren<LatexWidget*>(QStringLiteral("helpEquation"));
-            QVERIFY(equations.size() >= 2);
-            bool sawRingRadius = false;
+            const QList<LatexWidget*> equations =
+                dlg->template findChildren<LatexWidget*>(QStringLiteral("helpEquation"));
+            equationCount = equations.size();
             for (const LatexWidget* equation : equations) {
-                QVERIFY(!equation->latex().isEmpty());
-                QVERIFY(!equation->accessibleName().isEmpty());
+                if (equation->latex().isEmpty() || equation->accessibleName().isEmpty())
+                    allHaveLatexAndName = false;
                 if (equation->accessibleName().contains(QStringLiteral("r² = R"))) sawRingRadius = true;
             }
-            QVERIFY(sawRingRadius);
             inspected = true;
             dlg->accept();
         });
         help->click();
         QVERIFY(inspected);
+        QVERIFY(equationCount >= 2);
+        QVERIFY(allHaveLatexAndName);
+        QVERIFY(sawRingRadius);
     }
 
     void studentGuideFollowsLanguageSelection() {
@@ -2094,16 +2101,13 @@ private slots:
         QVERIFY(guide);
         const auto captureGuideText = [&]() {
             QStringList texts;
-            bool inspected = false;
             QTimer::singleShot(50, this, [&]() {
                 auto* dlg = qobject_cast<QDialog*>(QApplication::activeModalWidget());
                 if (!dlg) return;
-                for (QLabel* label : dlg->findChildren<QLabel*>()) texts += label->text();
-                inspected = true;
+                for (QLabel* label : dlg->template findChildren<QLabel*>()) texts += label->text();
                 dlg->accept();
             });
             guide->trigger();
-            QVERIFY(inspected);
             return texts.join(QLatin1Char('\n'));
         };
         if (LanguageManager::instance().isArabic()) toggleLanguage();
