@@ -36,6 +36,10 @@ public:
     /// Series actually drawn on the chart right now (layers with usable data).
     int plottedSeriesCount() const { return m_plottedCount; }
 
+    /// "Send to graph": adds a layer for the given experiment snapshot key, so the
+    /// experiment's own chart (or its published data series) is plotted here.
+    void addExperimentLayer(const QString& experimentKey);
+
 private:
     enum class LayerKind { Dataset, Chart, Custom };
 
@@ -105,6 +109,8 @@ private:
     static bool chartHasData(const ChartData& chart);
     static LayerKind kindFor(const Layer& layer, const Snapshot* snapshot);
     QString layerLegend(const Layer& layer, const Snapshot* snapshot, int index) const;
+
+    std::string m_pendingDatasetKey;      // next addLayer() plots this experiment key ("Send to graph")
 
     LineChart* m_chart = nullptr;
     QVBoxLayout* m_layerList = nullptr;

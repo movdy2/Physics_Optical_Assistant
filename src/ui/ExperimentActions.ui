@@ -192,6 +192,25 @@
        </property>
       </widget>
      </item>
+
+     <!-- - زر Send to Graph - -->
+     <item alignment="Qt::AlignTop">
+      <!-- زر إرسال رسم التجربة لأدوات الرسم البياني -->
+      <widget class="QPushButton" name="sendToGraphButton">
+       <property name="minimumHeight">
+        <number>34</number>
+       </property>
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+         <horstretch>1</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="text">
+        <string>Send to graph</string>
+       </property>
+      </widget>
+     </item>
     </layout>
    </item>
 

@@ -88,7 +88,6 @@ private:
 
     // --- عناصر العرض والرسم ---
     QStackedWidget* m_canvasStack;             // مكدس للتبديل بين لوحة الانكسار ولوحة TIR
-    QTabWidget* m_visualizationTabs = nullptr; // تبويبات التبديل بين الرسم التخطيطي والتحليل البياني
     RefractionCanvas* m_canvas;                // لوحة رسم الانكسار العادي
     TirCanvas* m_tirCanvas;                    // لوحة رسم الانعكاس الكلي الداخلي
     LineChart* m_chart;                        // الرسم البياني (الانحدار الخطي أو مسح الزاوية الحرجة)

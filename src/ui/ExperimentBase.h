@@ -162,6 +162,9 @@ protected:
     // ----- sendToNotes: ضيف آخر نتيجة صحيحة لملاحظات الجلسة (Markdown) -----
     void sendToNotes();
 
+    // ----- sendToGraph: انشر رسم الصفحة الحالي واعرضه في Graphing Tools -----
+    void sendToGraph();
+
     // ----- setNormalHint: التلميح العادي (مابنكتبش لو زر Restore ظاهر) -----
     void setNormalHint(const QString& text);
 
