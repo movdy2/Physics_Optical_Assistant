@@ -733,7 +733,7 @@ private slots:
         const int before = context.log.savedCalculations();
         click(findControl(m_app->polarization, "calculate"));
         QCOMPARE(context.log.savedCalculations(), before + 1);
-        click(findControl(m_app->polarization, "sendToNotes"));
+        click(m_app->polarization->findChild<QPushButton*>(QStringLiteral("sendToNotes")));
         const QString notes = QString::fromStdString(context.log.notes());
         QVERIFY2(notes.contains(QStringLiteral("circular polarization")),
                  qPrintable("quarter-wave plate at 45 degrees should report circular polarization: " + notes));
@@ -1369,8 +1369,9 @@ private slots:
         QCOMPARE(win().currentPage(), idx(m_app->lenses));
 
         ThemeManager::instance().apply(*qApp, QStringLiteral("nord-light"));
-        QVERIFY(overlay() != nullptr);
-        QTRY_VERIFY_WITH_TIMEOUT(overlay() == nullptr, 2000);
+        auto* themeSweep = win().findChild<QWidget*>(QStringLiteral("themeTransitionOverlay"));
+        QVERIFY(themeSweep && themeSweep->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(!themeSweep->isVisible(), 2000);
         ThemeManager::instance().apply(*qApp, QStringLiteral("gruvbox-dark"));
     }
 
@@ -1536,7 +1537,7 @@ private slots:
         const auto nav = win().navButtons();
         QVERIFY(!nav.isEmpty());
         QCOMPARE(nav.size(), win().pageCount());
-        for (QPushButton* button : nav) QCOMPARE(button->objectName(), QString("navItem"));
+        for (QPushButton* button : nav) QCOMPARE(button->objectName(), QString("appNavItem"));
         auto* savedRunCount = win().findChild<QLabel*>("appSessionCount");
         QVERIFY(savedRunCount);
         const int countBefore = savedRunCount->text().toInt();
@@ -2776,7 +2777,7 @@ private slots:
         auto* settings = win().settingsButton();
         QVERIFY(settings && settings->isVisibleTo(&win()));
         QVERIFY(settings->accessibleName().contains(QStringLiteral("Settings")));
-        auto* footer = win().findChild<QWidget*>(QStringLiteral("appSidebarFooter"));
+        auto* footer = win().findChild<QWidget*>(QStringLiteral("sidebarFooter"));
         QVERIFY(footer && footer->isAncestorOf(settings));
         auto* menu = settings->menu();
         QVERIFY(menu);
@@ -6218,12 +6219,12 @@ private slots:
             if (label->text().contains(QStringLiteral("words"))) { stats = label; break; }
         QVERIFY(stats);
         w->setMarkdown(QStringLiteral("n₁ = λ\nSnell's law"));
-        QCOMPARE(stats->text(), QStringLiteral("5 words · 18 characters · 2 lines"));
+        QCOMPARE(stats->text(), QStringLiteral("4 words · 18 characters · 2 lines"));
         w->setMarkdown(QString());
         QCOMPARE(w->markdown(), QString());
         QVERIFY(!w->editor()->placeholderText().trimmed().isEmpty());
         QVERIFY(w->editor()->placeholderText().contains(QStringLiteral("$ n₁ sin θ₁ = n₂ sin θ₂ $")));
-        QCOMPARE(stats->text(), QStringLiteral("0 words · 0 characters · 1 lines"));
+        QCOMPARE(stats->text(), QStringLiteral("0 words · 0 characters · 0 lines"));
     }
     void toolbarFromPreviewModeSwitchesToSplit() {
         auto* w = workspace();

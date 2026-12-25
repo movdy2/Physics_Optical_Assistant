@@ -1545,6 +1545,7 @@ void WaveCanvas::startSimulation() {
     m_simulationRunning = true;
     if (!m_animation || !isVisible() || m_animation->state() == QAbstractAnimation::Running) return;
     m_phase = 0.0;
+    m_animationPhase = 0.0;
     m_lastPhase = 0.0;
     m_haveAnimationPhase = true;
     if (m_particles.isEmpty()) spawnParticle();
@@ -1554,6 +1555,7 @@ void WaveCanvas::startSimulation() {
 void WaveCanvas::stopSimulation() {
     m_simulationRunning = false;
     if (m_animation) m_animation->stop();
+    m_animationPhase = 0.0;
     m_haveAnimationPhase = false;
     update();
 }
@@ -1652,6 +1654,7 @@ void WaveCanvas::advanceAnimation(const QVariant& value) {
         m_lastPhase = phase;
         m_haveAnimationPhase = true;
         m_phase = phase;
+        m_animationPhase = phase;
         update();
         return;
     }
@@ -1661,6 +1664,7 @@ void WaveCanvas::advanceAnimation(const QVariant& value) {
     else if (phaseDelta < 0.0) phaseDelta = 0.0;
     m_lastPhase = phase;
     m_phase = phase;
+    m_animationPhase = phase;
 
     constexpr double particleTravelMs = 820.0;
     const double elapsedMs = phaseDelta * 900.0;

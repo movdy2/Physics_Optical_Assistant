@@ -398,6 +398,20 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     connect(m_saveTimer, &QTimer::timeout, this, &MarkdownWorkspace::flush);
     connect(m_previewTimer, &QTimer::timeout, this, &MarkdownWorkspace::renderPreview);
     connect(m_statsTimer, &QTimer::timeout, this, &MarkdownWorkspace::updateStats);
+    connect(m_editor->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+        if (m_loading || m_syncingScroll) return;
+        if (QScrollBar* bar = m_editor->verticalScrollBar(); bar && bar->maximum() > 0) {
+            m_editorScrollRatio = std::clamp(static_cast<double>(value) / bar->maximum(), 0.0, 1.0);
+            m_scrollRatio = m_editorScrollRatio;
+        }
+    });
+    connect(m_preview->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+        if (m_loading || m_syncingScroll) return;
+        if (QScrollBar* bar = m_preview->verticalScrollBar(); bar && bar->maximum() > 0) {
+            m_previewScrollRatio = std::clamp(static_cast<double>(value) / bar->maximum(), 0.0, 1.0);
+            m_scrollRatio = m_previewScrollRatio;
+        }
+    });
     connect(m_editor, &QPlainTextEdit::textChanged, this, [this] {
         if (m_loading) return;
         if (m_editor->property("i18nBuiltinContent").toBool()) {
@@ -632,6 +646,8 @@ void MarkdownWorkspace::setMarkdown(const QString& markdown) {
     m_loading = false;
     m_pending = false;
     m_scrollRatio = 0.0;
+    m_editorScrollRatio = -1.0;
+    m_previewScrollRatio = -1.0;
     renderPreview();
     updateStats();
 }
@@ -750,11 +766,11 @@ void MarkdownWorkspace::restoreScrollRatio() {
     m_syncingScroll = true;
     if (m_editor && m_mode != Preview) {
         if (QScrollBar* bar = m_editor->verticalScrollBar(); bar && bar->maximum() > 0)
-            bar->setValue(qRound(m_scrollRatio * bar->maximum()));
+            bar->setValue(qRound((m_editorScrollRatio >= 0.0 ? m_editorScrollRatio : m_scrollRatio) * bar->maximum()));
     }
     if (m_preview && m_mode != Edit) {
         if (QScrollBar* bar = m_preview->verticalScrollBar(); bar && bar->maximum() > 0)
-            bar->setValue(qRound(m_scrollRatio * bar->maximum()));
+            bar->setValue(qRound((m_previewScrollRatio >= 0.0 ? m_previewScrollRatio : m_scrollRatio) * bar->maximum()));
     }
     m_syncingScroll = false;
 }
@@ -840,6 +856,7 @@ void MarkdownWorkspace::renderPreview() {
         m_scrollRatio = std::clamp(static_cast<double>(m_preview->verticalScrollBar()->value()) /
                                        static_cast<double>(m_preview->verticalScrollBar()->maximum()),
                                    0.0, 1.0);
+        m_previewScrollRatio = m_scrollRatio;
     }
     m_syncingScroll = true;
     QTextDocument* previewDocument = m_preview->document();
@@ -861,7 +878,7 @@ void MarkdownWorkspace::renderPreview() {
         previewDocument->addResource(QTextDocument::ImageResource, QUrl(name), pix);
     restylePreview();
     if (QScrollBar* bar = m_preview->verticalScrollBar(); bar && bar->maximum() > 0)
-        bar->setValue(qRound(m_scrollRatio * bar->maximum()));
+        bar->setValue(qRound((m_previewScrollRatio >= 0.0 ? m_previewScrollRatio : m_scrollRatio) * bar->maximum()));
     m_syncingScroll = false;
 }
 

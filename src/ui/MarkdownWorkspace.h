@@ -135,6 +135,8 @@ private:
     bool m_syncingScroll = false;
     bool m_restoringScroll = false;
     double m_scrollRatio = 0.0;
+    double m_editorScrollRatio = -1.0;    // per-pane scroll progress across mode switches; < 0 until that pane is scrolled
+    double m_previewScrollRatio = -1.0;
 };
 
 } // namespace phy104

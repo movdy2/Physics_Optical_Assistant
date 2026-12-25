@@ -96,7 +96,7 @@ The app supports laboratory learning; it does not replace the lab manual, the ph
 - **Student experiment guides:** [English](docs/en/index.md) · [العربية](docs/ar/index.md). The 11 guide articles cover the 12 pages; the polarization article covers both Malus and Brewster. These web guides are drafts awaiting independent scientific and Arabic-language review.
 - **Physics theory companion:** [11 technical articles](docs/physics-guide/README.md) for the 12 pages, with models, symbols, equations, assumptions, and worked checks.
 - **Developer guide:** [architecture and data flow](docs/developer-guide/architecture.md), [graphics and interaction](docs/developer-guide/graphics-and-interaction.md), [algorithms](docs/developer-guide/algorithms.md), [physics models](docs/developer-guide/physics-models.md), and [testing](docs/developer-guide/validation-testing.md).
-- **Project references:** [bundled content](docs/CONTENT.md), [user data and backups](docs/USER_DATA.md), [architecture notes](docs/ARCHITECTURE.md), [themes](docs/THEMES.md), and [publishing the guides](docs/PUBLISHING.md).
+- **Project references:** [bundled content](docs/CONTENT.md), [user data and backups](docs/USER_DATA.md), [architecture notes](docs/ARCHITECTURE.md), [themes](docs/THEMES.md).
 
 ## Data and privacy
 

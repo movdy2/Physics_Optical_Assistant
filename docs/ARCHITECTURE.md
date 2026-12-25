@@ -97,8 +97,7 @@ written to a workbook, and pasted into the notes workspace.
 
 The optional documentation site is separate from the desktop application. Jekyll builds the
 landing page and bilingual Markdown guides from `docs/`; its language switcher and stylesheet
-are static assets, while equation rendering loads MathJax from a CDN. Publishing prerequisites,
-unverified build steps and review limitations are recorded in `docs/PUBLISHING.md`.
+are static assets, while equation rendering loads MathJax from a CDN.
 
 **Visual direction.** Dense instrument panel, not a marketing page: monospace numerics,
 LCD-style registers, amber as the primary accent, a dark canvas behind every diagram.
@@ -209,7 +208,7 @@ src/data/SqliteContent.h:40     QSqlDatabase handle() const { return m_database;
 src/data/SqliteUserStore.h:6    #include <QSqlDatabase>
 ```
 
-`handle()` has exactly one caller (`App.cpp:46`, passing it to `registerBundledContent`), so
+`handle()` has exactly one caller (`App.cpp:47`, passing it to `registerBundledContent`), so
 the exposure is small — but it is the one seam through which a raw database could reach the
 UI, and nothing checks that it does not. The isolation holds because no one has violated it
 yet, not because the build prevents it.

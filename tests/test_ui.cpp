@@ -491,10 +491,10 @@ int main(int argc, char** argv) {
         const BundledTheme* hiddenDark = NourElAin::find(QStringLiteral("nour-el-ain-dark-ocean"));
         const BundledTheme* nordLight = catalogPalette(QStringLiteral("nord-light"));
         const BundledTheme* nordDark = catalogPalette(QStringLiteral("nord-dark"));
-        check(hiddenLight && hiddenDark && hiddenLight->family == QStringLiteral("Nou Elan") &&
-                  hiddenDark->family == QStringLiteral("Nou Elan") && nordLight && nordDark &&
+        check(hiddenLight && hiddenDark && hiddenLight->family == QStringLiteral("Nour Elan") &&
+                  hiddenDark->family == QStringLiteral("Nour Elan") && nordLight && nordDark &&
                   hiddenLight->colors == nordLight->colors && hiddenDark->colors == nordDark->colors,
-              "Nou Elan keeps its stable hidden IDs and exactly mirrors the former Nord light/dark palettes");
+              "Nour Elan keeps its stable hidden IDs and exactly mirrors the former Nord light/dark palettes");
         QHash<QString, QString> paletteOwnersBySignature;
         for (const BundledTheme& palette : palettesForContrast) {
             QStringList entries;
