@@ -8165,7 +8165,7 @@ private slots:
         QVERIFY(equationSections.contains(QStringLiteral("Rendered equation")));
         QVERIFY(equationSections.contains(QStringLiteral("Substituted values")));
         QVERIFY(equationSections.contains(QStringLiteral("Computed result")));
-        auto* substitutionLabel = lab->findChild<QLabel*>(QStringLiteral("eqSubstitution"));
+        auto* substitutionLabel = lab->findChild<QLabel*>(QStringLiteral("eqSubstitutionCaptionLabel"));
         QVERIFY(substitutionLabel && substitutionLabel->isVisibleTo(lab));
         QCOMPARE(lab->variablesTable()->item(1, 0)->text(), QString("m"));
         knownValue->setText(QStringLiteral("not-a-number"));

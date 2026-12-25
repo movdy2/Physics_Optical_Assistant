@@ -71,6 +71,7 @@ class NewtonRingsPage : public ModelPage {
     Q_OBJECT
 public:
     explicit NewtonRingsPage(AppContext* ctx, QWidget* parent = nullptr);
+    bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
@@ -89,6 +90,7 @@ class MichelsonPage : public ModelPage {
     Q_OBJECT
 public:
     explicit MichelsonPage(AppContext* ctx, QWidget* parent = nullptr);
+    bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
@@ -132,6 +134,7 @@ class ThinFilmPage : public ModelPage {
     Q_OBJECT
 public:
     explicit ThinFilmPage(AppContext* ctx, QWidget* parent = nullptr);
+    bool hasExperimentMotion() const override { return true; }
     /// The swatch of the "Colours" tab ("#rrggbb"), empty on the other tabs.
     QString colourSwatch();
 protected:
@@ -222,6 +225,7 @@ class BrewsterPage : public ModelPage {
     Q_OBJECT
 public:
     explicit BrewsterPage(AppContext* ctx, QWidget* parent = nullptr);
+    bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;

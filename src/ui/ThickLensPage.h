@@ -10,6 +10,7 @@ class ThickLensPage : public ExperimentPage {
     Q_OBJECT
 public:
     explicit ThickLensPage(AppContext* ctx, QWidget* parent = nullptr);
+    bool hasExperimentMotion() const override { return true; }
 
     /// "Biconvex (converging)" for the current radii - used by the interaction test.
     QString elementName() const;
