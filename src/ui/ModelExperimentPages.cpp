@@ -700,7 +700,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     // The UnitFields recalculate through addField's shared connection; mirror tilt is a page-owned slider.
     connect(m_tiltSlider, &QSlider::valueChanged, this, [this] { debounceApply(); });
 
-    build("Michelson bench · schematic / not to scale", m_canvas, "Fringe Pattern",
+    build("Michelson bench", m_canvas, "Fringe Pattern",
           "Equal-path reference: Δ = 2d cos θ (Δ = 2d on axis), φ = 2πΔ/λ. Coarse position ±5,000 nm plus ±100 nm fine trim gives a ±5.1 µm stage. Preset starts track accumulated travel; enter counted N for wavelength or travel solving.",
           300, 260, m_fringePattern, 2, 2);
     auto* michelsonHelpBtn = helpButton(this, "How to use — Michelson Interferometer",
@@ -1727,6 +1727,15 @@ void BrewsterPage::updateCanvas() {
     in.brewster = true;
     m_canvas->setInput(in);
     retitle("Fresnel interface / Brewster reference", "p-polarized reflectance vs incidence");
+}
+
+void BrewsterPage::startExperimentMotion() {
+    if (m_canvas) m_canvas->startSimulation();
+}
+
+void BrewsterPage::stopExperimentMotion() {
+    if (m_canvas) m_canvas->stopSimulation();
+    if (m_stop) m_stop->setEnabled(false);
 }
 
 void BrewsterPage::resetFields() {

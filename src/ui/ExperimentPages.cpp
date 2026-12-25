@@ -1338,7 +1338,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_notice = new NoticeCard;
     m_results->body()->addWidget(m_notice);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_diagram, m_chartPanel, m_results, "d & L LIVE · 2D SCHEMATIC", "");
+    setPanels(m_diagram, m_chartPanel, m_results, "d & L LIVE · 2D", "");
 
     connect(m_source, &QComboBox::activated, this, [this] { onPresetChosen(); });
     connect(m_particleMode, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { onParticleModeChanged(); });
