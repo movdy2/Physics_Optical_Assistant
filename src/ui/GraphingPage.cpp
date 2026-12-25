@@ -245,12 +245,18 @@ int GraphingPage::indexOfCard(const QObject* widget) const {
 
 void GraphingPage::addLayer() {
     Layer layer;
-    for (const auto& [key, snap] : m_ctx->log.snapshots()) {
-        if (key == kSelfKey) continue;
-        if (!snap.series.rows.empty() || chartHasData(snap.chart)) {
-            layer.datasetKey = key;
-            layer.useSeries = snap.series.id == WaveExperiments::kNewtonRingDiameterSeriesId;
-            break;
+    if (!m_pendingDatasetKey.empty()) {
+        // "Send to graph": plot exactly the experiment the student came from.
+        layer.datasetKey = m_pendingDatasetKey;
+        m_pendingDatasetKey.clear();
+    } else {
+        for (const auto& [key, snap] : m_ctx->log.snapshots()) {
+            if (key == kSelfKey) continue;
+            if (!snap.series.rows.empty() || chartHasData(snap.chart)) {
+                layer.datasetKey = key;
+                layer.useSeries = snap.series.id == WaveExperiments::kNewtonRingDiameterSeriesId;
+                break;
+            }
         }
     }
     if (layer.datasetKey.empty()) {
@@ -266,6 +272,11 @@ void GraphingPage::addLayer() {
     selectLayer(index);
     syncCard(index);
     rebuildChart(true);
+}
+
+void GraphingPage::addExperimentLayer(const QString& experimentKey) {
+    m_pendingDatasetKey = experimentKey.toStdString();
+    addLayer();
 }
 
 void GraphingPage::buildCard(int index) {
