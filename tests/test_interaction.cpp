@@ -2804,10 +2804,12 @@ private slots:
         };
         const auto describe = [](QWidget* w) {
             if (!w) return QStringLiteral("null");
-            QString name = w->accessibleName().isEmpty() ? w->objectName() : w->accessibleName();
-            name.replace(QLatin1Char('\n'), QLatin1Char(' '));
-            return QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
-                                                name.isEmpty() ? QStringLiteral("-") : name);
+            QString label = w->objectName().isEmpty() ? QStringLiteral("-") : w->objectName();
+            if (auto* button = qobject_cast<QPushButton*>(w); button && !button->accessibleName().isEmpty())
+                label += QLatin1Char('[')
+                         + button->accessibleName().trimmed().replace(QLatin1Char('\n'), QLatin1Char(' '))
+                         + QLatin1Char(']');
+            return QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()), label);
         };
 
         const QList<QPushButton*> nav = win().navButtons();
