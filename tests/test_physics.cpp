@@ -1490,6 +1490,138 @@ static void testLimitingCases() {
     }
 }
 
+
+// ============================================================================
+// Experiment-specific follow-ups from the screenshot reviews: thick-lens
+// shapes against the ABCD system-matrix derivation (power, focal length,
+// principal planes, back focal length, and principal-plane imaging staying
+// synchronized with f), Newton's-rings register/chart radii and the
+// central-gap boundary, grating lambda2-absent behaviour, and wave-plate
+// orientations from Jones calculus.
+// ============================================================================
+static void testExperimentFollowUps() {
+    std::cout << "--- experiment follow-ups (thick lens / newton / grating / plates) ---\n";
+
+    // Expected values derived independently from the ABCD matrices
+    // (refraction [[1,0],[-phi,1]] with phi = (n'-n)/R, transfer [[1,t/n],[0,1]]),
+    // not from the closed-form lensmaker expressions the code evaluates.
+    {
+        struct Case { double n0, n, r1, r2, t, power, f, h1, h2, bfl; };
+        const Case cases[] = {
+            {1.00, 1.5,  10, -10, 2,  0.0966666667, 10.3448275862,  0.6896551724, -0.6896551724,   9.6551724138},
+            {1.00, 1.5,  10,   1e9, 2, 0.0500000000, 20.0000000000,  0.0,          -1.3333333333, 18.6666666667},
+            {1.00, 1.5,  10,  20,   2, 0.0266666667, 37.5000000000, -1.2500000000, -2.5000000000, 35.0000000000},
+            {1.00, 1.5, -10,  10,   2, -0.1033333333, -9.6774193548, 0.6451612903, -0.6451612903, -10.3225806452},
+            {1.33, 1.5,  10, -10,   2, 0.0252741855, 39.5660624331,  0.8968307485, -0.8968307485, 38.6692316846},
+        };
+        for (const auto& c : cases) {
+            ThickLensInput in;
+            in.n = c.n; in.nMedium = c.n0; in.r1 = c.r1; in.r2 = c.r2;
+            in.thickness = c.t; in.diameter = 5.0; in.objectDistance = 30.0;
+            const auto r = ThickLens::analyse(in);
+            CHECK(r.valid);
+            CHECK(near(r.power, c.power, 1e-9));
+            CHECK(near(r.focalLength, c.f, 1e-6));
+            CHECK(near(r.h1, c.h1, 1e-6));
+            CHECK(near(r.h2, c.h2, 1e-6));
+            CHECK(near(r.backFocal, c.bfl, 1e-6));
+            // Synchronization: imaging measured from the principal planes obeys
+            // the Gaussian relation with the same f, and m = -di/do.
+            if (!r.atInfinity) {
+                CHECK(near(1.0 / r.objectFromH1 + 1.0 / r.imageFromH2, 1.0 / r.focalLength, 1e-9));
+                CHECK(near(r.magnification, -r.imageFromH2 / r.objectFromH1, 1e-9));
+            }
+        }
+        // Object at the front focal point of the symmetric biconvex (the BFL
+        // distance to the left of V1) images at infinity.
+        ThickLensInput in;
+        in.n = 1.5; in.nMedium = 1.0; in.r1 = 10.0; in.r2 = -10.0;
+        in.thickness = 2.0; in.diameter = 5.0; in.objectDistance = 9.6551724138;
+        const auto atFocus = ThickLens::analyse(in);
+        CHECK(atFocus.valid && atFocus.atInfinity);
+    }
+
+    // Newton's rings: register radius, diameter register and the r^2-vs-order
+    // chart share one radii family. Reflected dark rings at t0 = 0:
+    // r_m^2 = R*m*lambda/n; transmitted dark rings at half orders, so the
+    // chart intercept is lambda*R/(2n) with the same slope.
+    {
+        NewtonInput in;
+        in.lambdaNm = 600.0; in.radiusM = 1.0; in.order = 4.0; in.n = 1.0;
+        const auto refl = newtonRings(in);
+        CHECK(refl.report.headline == "r₄ = 1.5492 mm");
+        CHECK(refl.chart.curve.size() == 2);
+        const double slope = (refl.chart.curve[1].second - refl.chart.curve[0].second)
+                           / (refl.chart.curve[1].first - refl.chart.curve[0].first);
+        CHECK(near(slope, 0.6, 1e-12));            // lambda*R/n = 0.6 mm^2 per order
+        CHECK(near(refl.chart.curve[0].second, 0.0, 1e-12));
+        in.transmitted = true;
+        const auto trans = newtonRings(in);
+        CHECK(trans.report.headline == "r₄ = 1.6432 mm");
+        CHECK(near(trans.chart.curve[0].second, 0.3, 1e-12));
+        // Central-gap boundary: at t0 = m*lambda/(2n) the selected ring closes
+        // to the axis; beyond it the ring does not exist and the report pauses.
+        in.transmitted = false;
+        in.centralGapNm = 1200.0;
+        const auto edge = newtonRings(in);
+        CHECK(edge.report.valid && edge.report.headline == "r₄ = 0.0000 mm");
+        in.centralGapNm = 1300.0;
+        const auto gone = newtonRings(in);
+        CHECK(!gone.report.valid && gone.report.paused);
+    }
+
+    // Grating: a second wavelength with no propagating order at the selected
+    // order leaves the lambda1 headline untouched and says so in the notices.
+    {
+        GratingInput in;
+        in.linesPerCm = 5000.0; in.lambdaNm = 600.0; in.order = 3.0;
+        const auto only = grating(in);
+        in.lambda2Nm = 700.0;   // m = 3 at 700 nm needs sin(theta) = 1.05: absent
+        const auto withSecond = grating(in);
+        CHECK(withSecond.report.valid);
+        CHECK(withSecond.report.headline == only.report.headline);
+        bool saysAbsent = false;
+        for (const auto& notice : withSecond.report.notices)
+            if (notice.body.find("does not propagate for λ₂") != std::string::npos) saysAbsent = true;
+        CHECK(saysAbsent);
+        CHECK((allowedGratingOrders(5000.0, 5000.0, 0.0) == std::vector<int>{0}));  // only the undeviated zero order
+    }
+
+    // Wave plates at representative orientations: a quarter-wave plate with its
+    // axis along or across P1's axis leaves the linear state unchanged; at
+    // 30 deg it produces ellipticity tan(30 deg) at azimuth 30 deg and passes
+    // 62.5% through an aligned middle polarizer; a half-wave plate rotates
+    // linear polarization by twice its axis angle.
+    {
+        PolarizationInput in;
+        in.incidentIntensity = 100.0;
+        in.wavePlate = 1;
+        in.middleAngleDeg = 0.0;
+        in.angleDeg = 0.0;
+        in.plateAxisDeg = 0.0;
+        CHECK(polarization(in).report.headline == "I = 50.0000 W/m²");
+        in.plateAxisDeg = 90.0;
+        CHECK(polarization(in).report.headline == "I = 50.0000 W/m²");
+        in.plateAxisDeg = 30.0;
+        const auto qwp30 = polarization(in);
+        CHECK(qwp30.report.headline == "I = 31.2500 W/m²");
+        bool elliptical = false;
+        for (const auto& notice : qwp30.report.notices)
+            if (notice.body.find("elliptical polarization (axis ratio 0.5774, azimuth 30.0000°)") != std::string::npos)
+                elliptical = true;
+        CHECK(elliptical);
+        in.wavePlate = 2;
+        in.plateAxisDeg = 22.5;
+        in.middleAngleDeg = 45.0;
+        in.angleDeg = 90.0;
+        CHECK(polarization(in).report.headline == "I = 25.0000 W/m²");
+        // Circular after a 45 deg quarter-wave plate: middle and analyzer each pass 50%.
+        in.wavePlate = 1;
+        in.plateAxisDeg = 45.0;
+        CHECK(polarization(in).report.headline == "I = 12.5000 W/m²");
+    }
+}
+
 // ============================================================================
 // main
 // ============================================================================
@@ -1503,6 +1635,7 @@ int main() {
     testModelLayerValidation();
     testEveryExperimentHasAHeadline();
     testLimitingCases();
+    testExperimentFollowUps();
 
     if (g_failures == 0) {
         std::cout << "\nAll physics tests PASSED.\n";
