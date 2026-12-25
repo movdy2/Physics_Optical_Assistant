@@ -115,6 +115,7 @@
 #include <QVBoxLayout>
 #include <QDialog>
 #include <QTest>
+#include <QMetaObject>  // for driving the hidden Wave chart signals in the measurement test
 #include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -3814,14 +3815,21 @@ private slots:
 
         // The on-page chart is hidden now (it lives in Graphing Tools), so drive its
         // readout signal directly: the page-side wiring is what is under test here.
+        const double readoutX = 1.25;
+        const double readoutY = 0.5;
+        const bool readoutValid = true;
         QVERIFY(QMetaObject::invokeMethod(chart, "readoutChanged", Qt::DirectConnection,
-                                          Q_ARG(double, 1.25), Q_ARG(double, 0.5), Q_ARG(bool, true)));
+                                          QGenericReturnArgument(),
+                                          Q_ARG(double, readoutX), Q_ARG(double, readoutY), Q_ARG(bool, readoutValid)));
         QTRY_VERIFY_WITH_TIMEOUT(readout->text().contains(QStringLiteral("1.250")), 1500);
         QVERIFY(!readout->text().contains(QStringLiteral("Hover")));
 
         const double beforeClick = measuredY->value();
+        const double clickedX = beforeClick + 1.25;
+        const double clickedY = 0.0;
         QVERIFY(QMetaObject::invokeMethod(chart, "pointClicked", Qt::DirectConnection,
-                                          Q_ARG(double, beforeClick + 1.25), Q_ARG(double, 0.0)));
+                                          QGenericReturnArgument(),
+                                          Q_ARG(double, clickedX), Q_ARG(double, clickedY)));
         QTRY_VERIFY_WITH_TIMEOUT(std::fabs(measuredY->value() - (beforeClick + 1.25)) < 1e-6, 1500);
         const Snapshot* clickedSnapshot = m_app->context().log.snapshot("Wave Interference");
         QVERIFY(clickedSnapshot);
@@ -3878,8 +3886,11 @@ private slots:
         controlsScroll->ensureWidgetVisible(orderField);
         QApplication::processEvents();
         typeInto(orderField, "3");
+        const double microscopeX = std::fabs(measuredY->value()) + 1.0;
+        const double microscopeY = 0.0;
         QVERIFY(QMetaObject::invokeMethod(chart, "pointClicked", Qt::DirectConnection,
-                                          Q_ARG(double, std::fabs(measuredY->value()) + 1.0), Q_ARG(double, 0.0)));
+                                          QGenericReturnArgument(),
+                                          Q_ARG(double, microscopeX), Q_ARG(double, microscopeY)));
         controlsScroll->ensureWidgetVisible(recordReading);
         QApplication::processEvents();
         click(recordReading);
