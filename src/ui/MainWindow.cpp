@@ -128,7 +128,7 @@ public:
         });
     }
     QString title() const { return m_title; }
-    void setTabNavigator(std::function<void(bool)> navigator) { m_tabNavigator = std::move(navigator); }
+    void setTabNavigator(std::function<bool(bool)> navigator) { m_tabNavigator = std::move(navigator); }
     void setCompact(bool compact) {
         m_compact = compact;
         setProperty("collapsed", compact);
@@ -141,10 +141,7 @@ public:
 
 protected:
     bool focusNextPrevChild(bool next) override {
-        if (m_tabNavigator) {
-            m_tabNavigator(!next);
-            return true;
-        }
+        if (m_tabNavigator && m_tabNavigator(!next)) return true;
         return QPushButton::focusNextPrevChild(next);
     }
 
@@ -202,7 +199,7 @@ private:
     QString m_title, m_icon;
     QPixmap m_off, m_on;
     bool m_compact = false;
-    std::function<void(bool)> m_tabNavigator;
+    std::function<bool(bool)> m_tabNavigator;
 };
 
 } // namespace
@@ -1351,17 +1348,18 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
     m_nav.push_back({b, icon, pageIndex});
     b->setTabNavigator([this, b](bool backwards) {
         const auto current = std::find_if(m_nav.begin(), m_nav.end(), [b](const NavEntry& entry) { return entry.button == b; });
-        if (current == m_nav.end() || m_nav.empty()) return;
+        if (current == m_nav.end() || m_nav.empty()) return false;
         const int count = static_cast<int>(m_nav.size());
         const int start = static_cast<int>(std::distance(m_nav.begin(), current));
         for (int step = 1; step <= count; ++step) {
-            int index = (start + (backwards ? -step : step)) % count;
-            if (index < 0) index += count;
+            const int index = start + (backwards ? -step : step);
+            if (index < 0 || index >= count) break;   // end of the sidebar sequence: hand back to the normal tab chain
             QPushButton* candidate = m_nav[static_cast<std::size_t>(index)].button;
             if (candidate->isHidden() || !candidate->isEnabled()) continue;
             candidate->setFocus(Qt::TabFocusReason);
-            return;
+            return true;
         }
+        return false;
     });
     if (m_nav.size() > 1)
         QWidget::setTabOrder(m_nav[m_nav.size() - 2].button, b); // keep keyboard traversal within the visible sidebar sequence
