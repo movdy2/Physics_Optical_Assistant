@@ -2787,18 +2787,26 @@ private slots:
     // (every control is individually reachable), so walk the real chain with
     // Tab key presses, which is the path the override intercepts.
     void keyboardTraversalLeavesSidebarAndReachesPageControls() {
-        const auto walkChain = [this](Qt::Key key, int bound) {
+        // The widget the walk stopped at (the repeat that closed the cycle, or null when focus was lost).
+        QWidget* walkBreaker = nullptr;
+        const auto walkChain = [this, &walkBreaker](Qt::Key key, int bound) {
             QList<QWidget*> visited;
+            walkBreaker = nullptr;
             for (int step = 0; step < bound; ++step) {
                 QWidget* focused = win().focusWidget();
                 if (!focused) break;
                 QTest::keyClick(focused, key);
                 QApplication::processEvents();
                 QWidget* next = win().focusWidget();
-                if (!next || visited.contains(next)) break;   // completed the cycle
+                if (!next || visited.contains(next)) { walkBreaker = next; break; }   // completed the cycle
                 visited << next;
             }
             return visited;
+        };
+        const auto describe = [](QWidget* w) {
+            return w ? QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
+                                                    w->objectName().isEmpty() ? QStringLiteral("-") : w->objectName())
+                     : QStringLiteral("null");
         };
 
         const QList<QPushButton*> nav = win().navButtons();
@@ -2809,18 +2817,16 @@ private slots:
         QApplication::processEvents();
         const QList<QWidget*> forward = walkChain(Qt::Key_Tab, 2000);
         QVERIFY2(!forward.isEmpty(), "Tab traversal never moved focus");
-        // On failure, name where the walk actually ended: the tail of the chain is what tells a
+        // On failure, dump the whole walk and where it stopped: the chain order is what tells a
         // broken wrap-around from a widget that swallows Tab without moving focus.
-        QStringList tail;
-        for (int k = qMax(0, forward.size() - 6); k < forward.size(); ++k) {
-            QWidget* w = forward.at(k);
-            tail << QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
-                                                 w->objectName().isEmpty() ? QStringLiteral("-") : w->objectName());
-        }
+        QStringList chain;
+        for (QWidget* w : forward) chain << describe(w);
+        const QString breaker = describe(walkBreaker)
+            + (walkBreaker ? QStringLiteral(" (visited index %1)").arg(forward.indexOf(walkBreaker)) : QString());
         for (int i = 0; i < nav.size(); ++i)
             QVERIFY2(forward.contains(nav.at(i)),
-                     qPrintable(QStringLiteral("Tab never reached nav button %1 (visited %2 widgets, last: %3)")
-                                    .arg(i).arg(forward.size()).arg(tail.join(QStringLiteral(", ")))));
+                     qPrintable(QStringLiteral("Tab never reached nav button %1 (visited %2 widgets: %3; next: %4)")
+                                    .arg(i).arg(forward.size()).arg(chain.join(QStringLiteral(", ")), breaker)));
         const auto exportButtons = win().findChildren<QToolButton*>(QStringLiteral("exportMenu"));
         bool reachedExport = false;
         for (QToolButton* button : exportButtons) reachedExport |= forward.contains(button);
