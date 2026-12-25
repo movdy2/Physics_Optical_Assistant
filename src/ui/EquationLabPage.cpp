@@ -717,7 +717,10 @@ void EquationLabPage::evaluate() {
                 const QString id = ThemeManager::instance().isDark()
                     ? QStringLiteral("nour-el-ain-dark-ocean")
                     : QStringLiteral("nour-el-ain-light");
-                if (qApp) ThemeManager::instance().apply(*qApp, id);
+                // apply() emits themeChanged, and this page re-runs evaluate() on it with the
+                // alias still in the editor: applying the already-active palette again would
+                // recurse until the watchdog kills the process. Wear it only when it is new.
+                if (qApp && ThemeManager::themeId() != id) ThemeManager::instance().apply(*qApp, id);
                 setParseDiagnostic(QStringLiteral("Nour El Ain applied."), false);
             } else {
                 setParseDiagnostic(QStringLiteral("Nour El Ain themes are now available in Appearance."), false);
