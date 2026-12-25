@@ -260,6 +260,15 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(labeled("Light source", m_lightSource));
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Vacuum wavelength · λ", "nm", 600, 2);
     m_lambda->setToolTip("Wavelength of light in nm. Ring radius satisfies r² = R(m′·λ/n − 2t₀), with m′ = m for reflected and m + ½ for transmitted light.");
+    connect(m_lightSource, &QComboBox::activated, this, [this] {
+        const double w = m_lightSource->currentData().toDouble();
+        if (w > 0.0) m_lambda->setValue(w, 2);
+        apply(false);
+    });
+    connect(m_lambda, &UnitField::edited, this, [this] {
+        selectLightSourceForWavelength(m_lightSource, m_lambda->value(), false);
+        apply(false);
+    });
     m_radius = addField(QString::fromLatin1(FieldIds::radiusOfCurvature), "Radius of curvature · R", "m", 1.0, 4);
     m_radius->setToolTip("Radius of curvature of the lens surface in m. For the same order and wavelength, larger R gives a larger ring radius.");
     m_order = addField(QString::fromLatin1(FieldIds::order), "Selected dark-ring order · m", "integer", 4, 0, false, true, 1);
@@ -353,6 +362,7 @@ void NewtonRingsPage::updateCanvas() {
 }
 void NewtonRingsPage::resetFields() {
     m_lambda->setValue(600, 2);
+    selectLightSourceForWavelength(m_lightSource, 600.0, false);
     m_radius->setValue(1.0, 4);
     m_order->setValue(4, 0);
     m_centralGap->setValue(0, 0);
@@ -940,6 +950,15 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(labeled("Light source", m_lightSource));
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Vacuum wavelength · λ", "nm", 600, 2);
     m_lambda->setToolTip("Vacuum wavelength in nm. Bright reflection at 2nt·cosθₜ = (q + ½)λ with one net phase reversal, qλ with two; transmission is the complement.");
+    connect(m_lightSource, &QComboBox::activated, this, [this] {
+        const double w = m_lightSource->currentData().toDouble();
+        if (w > 0.0) m_lambda->setValue(w, 2);
+        apply(false);
+    });
+    connect(m_lambda, &UnitField::edited, this, [this] {
+        selectLightSourceForWavelength(m_lightSource, m_lambda->value(), false);
+        apply(false);
+    });
     m_n = addField(QString::fromLatin1(FieldIds::refractiveIndex), "Film index · n", "", 1.5, 4, false, true, 0.01);
     m_n->setToolTip("Film refractive index n. Reflection at the top surface gains a π phase shift when n > n₀ = 1 (air side).");
     m_n2 = addField(QString::fromLatin1(FieldIds::filmSubstrateIndex), "Substrate index · n₂", "", 1.5, 4, false, true, 0.01);
@@ -1076,6 +1095,15 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(labeled("Light source", m_lightSource));
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Wavelength · λ₁", "nm", 600, 2);
     m_lambda->setToolTip("Primary wavelength λ₁ in nm. Angular spread scales with λ/d.");
+    connect(m_lightSource, &QComboBox::activated, this, [this] {
+        const double w = m_lightSource->currentData().toDouble();
+        if (w > 0.0) m_lambda->setValue(w, 2);
+        apply(false);
+    });
+    connect(m_lambda, &UnitField::edited, this, [this] {
+        selectLightSourceForWavelength(m_lightSource, m_lambda->value(), false);
+        apply(false);
+    });
     // The checkbox is the visible on/off state: a λ₂ value left in the field by an earlier visit
     // (263 nm beside a "0 = off" label) read as if a second fan were showing when it was not.
     // Off forces the field to 0, so the number on screen and the chart can never disagree.
@@ -1228,6 +1256,7 @@ void GratingPage::stopExperimentMotion() {
 void GratingPage::resetFields() {
     m_density->setValue(5000, 0);
     m_lambda->setValue(600, 2);
+    selectLightSourceForWavelength(m_lightSource, 600.0, false);
     m_lambda2->setValue(0.0, 2);
     m_order->setValue(1, 0);
     m_slits->setValue(20, 0);

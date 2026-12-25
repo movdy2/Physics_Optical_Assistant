@@ -333,6 +333,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     previewTextOption.setTextDirection(Qt::LayoutDirectionAuto);
     m_preview->document()->setDefaultTextOption(previewTextOption);
     m_preview->setOpenExternalLinks(true);
+    m_preview->setPlaceholderText(QStringLiteral("Empty note — start typing or insert a template above"));
     // Designer gives this row the workspace's vertical stretch; keep controls/footer compact and let
     // the editor and preview absorb the available height.
     m_splitter = form.markdownSplitter;

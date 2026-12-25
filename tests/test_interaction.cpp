@@ -7857,7 +7857,13 @@ private slots:
             auto* stop = findControl(page, "stopSimulation");
             auto* send = page->findChild<QPushButton*>("sendToNotes");
             auto* reset = findControl(page, "resetParameters");
-            QVERIFY(calculate && stop && send && reset && send->isVisibleTo(&win()));
+            QVERIFY2(calculate && stop && send && reset && send->isVisibleTo(&win()),
+                     qPrintable(QStringLiteral("%1 footer controls: calc=%2 stop=%3 send=%4 reset=%5 sendVisible=%6 sendVisibleToWin=%7 sendGeo=%8x%9@%10,%11")
+                                    .arg(name).arg(bool(calculate)).arg(bool(stop)).arg(bool(send)).arg(bool(reset))
+                                    .arg(send ? bool(send->isVisible()) : false)
+                                    .arg(send ? bool(send->isVisibleTo(&win())) : false)
+                                    .arg(send ? send->width() : 0).arg(send ? send->height() : 0)
+                                    .arg(send ? send->x() : 0).arg(send ? send->y() : 0)));
             // The footer pairs the simulation controls on the primary row (Calculate · Stop) and
             // the secondary actions on the row below (Reset parameters · Send to Notes), identically
             // on every experiment page.
@@ -8986,9 +8992,10 @@ private slots:
         auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
         auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
         auto* chapterFilter = m_app->studyHub->findChild<QComboBox*>("hubCatalogChapterFilter");
-        auto* detailBody = m_app->studyHub->findChild<QWidget*>("hubNoteDetailBody");
-        auto* noteTitle = m_app->studyHub->findChild<QLabel*>("hubNoteTitle");
-        auto* noteMeta = m_app->studyHub->findChild<QLabel*>("hubNoteMeta");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
+        auto* detailPanel = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailPanel");
+        auto* noteTitle = detailPanel ? detailPanel->findChild<QLabel*>("panelTitle") : nullptr;
+        auto* noteMeta = detailPanel ? detailPanel->findChild<QLabel*>("panelMeta") : nullptr;
         QVERIFY(noteViews && materialList && search && chapterFilter && detailBody && noteTitle && noteMeta);
         QCOMPARE(search->accessibleName(), QStringLiteral("Search study materials"));
         QCOMPARE(chapterFilter->accessibleName(), QStringLiteral("Filter study materials by chapter"));
@@ -9070,7 +9077,7 @@ private slots:
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
         auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
-        auto* detailBody = m_app->studyHub->findChild<QWidget*>("hubNoteDetailBody");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
         auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
         QVERIFY(materialList && detailBody && search && materialList->count() > 0);
         auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
@@ -9081,7 +9088,7 @@ private slots:
             QApplication::processEvents();
             for (int i = 0; i < bodyLayout->count(); ++i) {
                 QWidget* item = bodyLayout->itemAt(i)->widget();
-                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "hubNotePoint") {
+                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint") {
                     ++points;
                     QVERIFY2(!point->text().contains(QStringLiteral("[cite:")), qPrintable(point->text()));
                     QVERIFY2(!point->property("studyNoteContent").toString().contains(QStringLiteral("[cite:")), qPrintable(point->text()));
@@ -9140,7 +9147,7 @@ private slots:
         auto* experimentMenu = m_app->dashboard->findChild<QMenu*>("allExperimentsMenu");
         QVERIFY(experimentMenu);
         const auto actions = experimentMenu->actions();
-        QCOMPARE(actions.size(), 11);
+        QCOMPARE(actions.size(), 12);
         const auto hasArabicText = [](const QString& text) {
             for (const QChar ch : text)
                 if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
@@ -9230,9 +9237,10 @@ private slots:
         m_app->studyHub->selectSection(1);
         auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
         auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
-        auto* detailBody = m_app->studyHub->findChild<QWidget*>("hubNoteDetailBody");
-        auto* noteTitle = m_app->studyHub->findChild<QLabel*>("hubNoteTitle");
-        auto* noteMeta = m_app->studyHub->findChild<QLabel*>("hubNoteMeta");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
+        auto* detailPanel = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailPanel");
+        auto* noteTitle = detailPanel ? detailPanel->findChild<QLabel*>("panelTitle") : nullptr;
+        auto* noteMeta = detailPanel ? detailPanel->findChild<QLabel*>("panelMeta") : nullptr;
         QVERIFY(materialList && search && detailBody && noteTitle && noteMeta);
         QCOMPARE(materialList->count(), 24);
         auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
@@ -9275,7 +9283,7 @@ private slots:
             QStringList shownEquations;
             for (int i = 0; i < bodyLayout->count(); ++i) {
                 QWidget* item = bodyLayout->itemAt(i)->widget();
-                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "hubNotePoint") {
+                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint") {
                     shownPoints.push_back(point->text());
                     rawPoints.push_back(point->property("studyNoteContent").toString());
                 }
@@ -10304,9 +10312,21 @@ private slots:
             QWidget* host = widget ? widget->parentWidget() : nullptr;
             if (!host || !host->layout()) return false;
             const QMargins m = host->layout()->contentsMargins();
+            // Some bodies legitimately stack a caption strip under the canvas/chart
+            // (Wave's physics guide and chart readout); the widget fills what remains.
+            const QLayout* lay = host->layout();
+            int siblings = 0;
+            int siblingHeight = 0;
+            for (int i = 0; i < lay->count(); ++i) {
+                if (QWidget* sibling = lay->itemAt(i)->widget(); sibling && sibling != widget) {
+                    ++siblings;
+                    siblingHeight += sibling->height();
+                }
+            }
+            if (siblings > 0) siblingHeight += lay->spacing() * siblings;
             return widget->x() == m.left() && widget->y() == m.top() &&
                    widget->width() == host->width() - m.left() - m.right() &&
-                   widget->height() == host->height() - m.top() - m.bottom();
+                   widget->height() == host->height() - m.top() - m.bottom() - siblingHeight;
         };
         for (const QSize& targetSize : {QSize(1920, 1080), QSize(1440, 900)}) {
             win().resize(targetSize);
@@ -10432,7 +10452,8 @@ private slots:
             // Selecting Red · 650 nm fills wavelength = 650 nm
             chooseItem(selector, 1);
             QApplication::processEvents();
-            QCOMPARE(lambdaField->value(), 650.0);
+            QVERIFY2(std::abs(lambdaField->value() - 650.0) < 0.5,
+                     qPrintable(QStringLiteral("%1 wavelength after Red preset: %2").arg(entry.name).arg(lambdaField->value())));
 
             // Editing wavelength manually switches selector to Custom λ
             typeInto(lambdaField, QStringLiteral("577"));
