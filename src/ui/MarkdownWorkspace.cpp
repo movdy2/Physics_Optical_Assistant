@@ -334,6 +334,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     previewTextOption.setTextDirection(Qt::LayoutDirectionAuto);
     m_preview->document()->setDefaultTextOption(previewTextOption);
     m_preview->setOpenExternalLinks(true);
+    m_preview->setPlaceholderText(QStringLiteral("Empty note — start typing or insert a template above"));
     // Designer gives this row the workspace's vertical stretch; keep controls/footer compact and let
     // the editor and preview absorb the available height.
     m_splitter = form.markdownSplitter;
@@ -401,6 +402,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
         if (QScrollBar* bar = m_editor->verticalScrollBar(); bar && bar->maximum() > 0) {
             m_editorScrollRatio = std::clamp(static_cast<double>(value) / bar->maximum(), 0.0, 1.0);
             m_scrollRatio = m_editorScrollRatio;
+            ++m_scrollGeneration;
         }
     });
     connect(m_preview->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
@@ -408,6 +410,7 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
         if (QScrollBar* bar = m_preview->verticalScrollBar(); bar && bar->maximum() > 0) {
             m_previewScrollRatio = std::clamp(static_cast<double>(value) / bar->maximum(), 0.0, 1.0);
             m_scrollRatio = m_previewScrollRatio;
+            ++m_scrollGeneration;
         }
     });
     connect(m_editor, &QPlainTextEdit::textChanged, this, [this] {
@@ -777,6 +780,7 @@ void MarkdownWorkspace::setMode(Mode mode) {
     const Mode previous = m_mode;
     if (!m_restoringScroll) captureScrollRatio(previous);
     const double savedRatio = m_scrollRatio;
+    const int generation = m_scrollGeneration;
     m_restoringScroll = true;
     m_mode = mode;
     m_modeTabs->setCurrent(mode);
@@ -790,15 +794,21 @@ void MarkdownWorkspace::setMode(Mode mode) {
     if (mode != Edit) renderPreview();
     m_scrollRatio = savedRatio;
     restoreScrollRatio();
-    QTimer::singleShot(0, this, [this, savedRatio] {
-        m_scrollRatio = savedRatio;
-        restoreScrollRatio();
+    QTimer::singleShot(0, this, [this, savedRatio, generation] {
+        // A user scroll during the restore window wins over the deferred restores:
+        // replaying the stale saved ratio would reset both bars and the shared ratio.
+        if (m_scrollGeneration == generation) {
+            m_scrollRatio = savedRatio;
+            restoreScrollRatio();
+        }
         // A second turn lets the splitter polish and the preview reflow at its final width
         // land before the last restore; restoring against the stale pre-layout maximum
         // would park the preview near the bottom after an Edit -> Split switch.
-        QTimer::singleShot(0, this, [this, savedRatio] {
-            m_scrollRatio = savedRatio;
-            restoreScrollRatio();
+        QTimer::singleShot(0, this, [this, savedRatio, generation] {
+            if (m_scrollGeneration == generation) {
+                m_scrollRatio = savedRatio;
+                restoreScrollRatio();
+            }
             m_restoringScroll = false;
         });
     });

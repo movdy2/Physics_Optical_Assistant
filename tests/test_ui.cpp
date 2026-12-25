@@ -250,7 +250,7 @@ int main(int argc, char** argv) {
         const QString tabSelected = ruleBlock(QStringLiteral("QTabBar::tab:selected"));
         const QString foldout = ruleBlock(QStringLiteral("QToolButton[foldoutControl=\"true\"]"));
         const QString formulaList = ruleBlock(QStringLiteral("QListWidget#solverList"));
-        const QString diagnosticError = ruleBlock(QStringLiteral("QLabel#equationParseDiagnostic[hasDiagnosticError=\"true\"]"));
+        const QString diagnosticError = ruleBlock(QStringLiteral("QLabel#eqParseDiagnostic[hasDiagnosticError=\"true\"]"));
         const QString controlsPanel = ruleBlock(QStringLiteral("QFrame#panel"));
         const QString panelHeader = ruleBlock(QStringLiteral("QFrame#panelHeader"));
         const QString statusBar = ruleBlock(QStringLiteral("QStatusBar"));
@@ -258,7 +258,7 @@ int main(int argc, char** argv) {
         const QString statusLeft = ruleBlock(QStringLiteral("QStatusBar QLabel#statusText[statusRole=\"left\"]"));
         const QString statusRight = ruleBlock(QStringLiteral("QStatusBar QLabel#statusText[statusRole=\"right\"]"));
         const QString statusError = ruleBlock(QStringLiteral("QStatusBar QLabel#statusText[error=\"true\"]"));
-        const QString studySelection = ruleBlock(QStringLiteral("QListWidget#studyMaterialList::item:selected"));
+        const QString studySelection = ruleBlock(QStringLiteral("QListWidget#hubCatalogList::item:selected"));
         const QString diagramSelection = ruleBlock(QStringLiteral("QListWidget#diagramList::item:selected"));
         const QString constantsSelection = ruleBlock(QStringLiteral("QTableWidget#chapterConstants"));
         const QString historySelection = ruleBlock(QStringLiteral("QListWidget#calcHistoryList::item:selected"));

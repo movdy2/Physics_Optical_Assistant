@@ -479,7 +479,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         + QStringLiteral("<p>Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror.</p>")
         + QStringLiteral("<p>Mirror mode shows a detailed spherical-mirror ray diagram in the full central workspace.</p>");
 
-    m_lensPanel = new Panel("Thin lens / principal rays", "SCALE: cm");
+    m_lensPanel = new Panel("Thin lens / principal rays", "");
     m_lensPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
@@ -537,7 +537,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_results->body()->addWidget(m_notice);
     m_results->body()->addWidget(m_caption);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_lensPanel, nullptr, m_results, "SCALE: cm", "");
+    setPanels(m_lensPanel, nullptr, m_results, "", "");
 
     connect(m_mode, &ModeTabs::currentChanged, this, [this] {
         const bool motionWasRunning = m_stop && m_stop->isEnabled();
@@ -568,7 +568,7 @@ void LensesPage::updateModeTexts() {
     m_lensRayControls->setVisible(!mirror);
     m_mirrorRayControls->setVisible(mirror);
     m_centerStack->setCurrentIndex(mirror ? 1 : 0);
-    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, nullptr, m_results, "SCALE: cm", "");
+    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, nullptr, m_results, "", "");
     setNormalHint(mirror ? "Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror."
                          : "Real-is-positive. Distances measured from the optical element.");
 }
@@ -1279,7 +1279,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
         m_detectionCountLabel->setText(QStringLiteral("Detected: %1").arg(count));
         m_detectionCountLabel->setAccessibleName(QStringLiteral("Detected particles: %1").arg(count));
     });
-    m_diagram = new Panel("Young's double slit", "d & L LIVE · NOT TO SCALE");
+    m_diagram = new Panel("Young's double slit", "d & L LIVE");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     m_diagram->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     auto* waveHelpBtn = helpButton(this, "How to use — Wave Interference",

@@ -348,11 +348,11 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     renderForm.setupUi(renderPanelContent);
     m_renderPanel->body()->addWidget(renderPanelContent, 1);
     renderForm.eqRenderedCaption->setObjectName("eqRenderedCaptionLabel");
-    renderForm.eqRenderedCaption->setProperty("eqSectionLabel", true);
+    renderForm.eqRenderedCaption->setProperty("equationSectionLabel", true);
     renderForm.eqSubstitutionCaption->setObjectName("eqSubstitutionCaptionLabel");
-    renderForm.eqSubstitutionCaption->setProperty("eqSectionLabel", true);
+    renderForm.eqSubstitutionCaption->setProperty("equationSectionLabel", true);
     renderForm.eqComputedCaption->setObjectName("eqComputedCaptionLabel");
-    renderForm.eqComputedCaption->setProperty("eqSectionLabel", true);
+    renderForm.eqComputedCaption->setProperty("equationSectionLabel", true);
     m_substitutionLabel = renderForm.eqSubstitutionCaption;
     m_substitutionHost = renderForm.eqSubstitutionHost;
     m_resultUnits = renderForm.eqResultUnits;
