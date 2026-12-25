@@ -5679,6 +5679,15 @@ private slots:
         QVERIFY(canvas && incidence && apexField && incidence->slider());
         QVERIFY(canvas->hasMouseTracking());
 
+        // The responsive layout can trail a zero-timer pass behind goTo/reset, and the drag
+        // points below are derived from the canvas size: read them only once the size stops
+        // changing (the diagram column is taller since the chart strip moved to Graphing Tools).
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            const QSize before = canvas->size();
+            QApplication::processEvents();
+            QTest::qWait(5);
+            if (canvas->size() == before && canvas->width() > 200 && canvas->height() > 200) break;
+        }
         const double halfApexRad = apexField->value() * std::numbers::pi / 360.0;
         const QPointF apex(canvas->width() / 2.0, 40.0);
         const double height = std::min(canvas->height() * 0.60,
