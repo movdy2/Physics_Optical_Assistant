@@ -824,6 +824,13 @@
                  </widget>
                 </item>
                 <item>
+                 <widget class="QPushButton" name="notesMdButton">
+                  <property name="text">
+                   <string>Export notes (.md)</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
                  <spacer name="settingsSpacer">
                   <property name="orientation">
                    <enum>Qt::Vertical</enum>

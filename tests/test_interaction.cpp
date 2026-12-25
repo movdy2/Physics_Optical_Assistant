@@ -9113,6 +9113,52 @@ private slots:
         m_app->exportPage->showDataExport();
         QVERIFY2(findButton(m_app->exportPage, "Print…"), "no Print button on the series-export pane");
     }
+    // The Export page carries a Markdown notes export beside the series export: it writes
+    // the session notes to the chosen folder as UTF-8 .md and records the export.
+    void exportPageExportsSessionNotesAsMarkdown() {
+        const QString notes = QStringLiteral("# Ring notes\n- $m\\lambda = 2nt$\n- العربية θ₂ = 48.59°\n");
+        m_app->context().setNotes(notes);
+
+        goTo(m_app->exportPage);
+        m_app->exportPage->showDataExport();
+        auto* button = findButton(m_app->exportPage, "Export notes (.md)");
+        QVERIFY2(button, "no Markdown notes button on the series-export pane");
+        QTRY_VERIFY(button->isVisibleTo(&win()));
+        button->click();
+
+        const ExportRecord record = m_app->context().log.lastExport();
+        QCOMPARE(QString::fromStdString(record.format), QStringLiteral("Markdown (.md)"));
+        const QString path = QString::fromStdString(record.path);
+        QVERIFY2(path.endsWith(QStringLiteral(".md"), Qt::CaseInsensitive), qPrintable(path));
+        QFile file(path);
+        QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(file.errorString() + QStringLiteral(" at ") + path));
+        QCOMPARE(QString::fromUtf8(file.readAll()), notes);
+    }
+
+    // The Notes page header carries the same .md export, and the shared writer round-trips
+    // UTF-8 (Arabic prose and math symbols included) byte for byte.
+    void notesPageExportsMarkdownAndWriterRoundTripsUtf8() {
+        goTo(m_app->notes);
+        auto* button = m_app->notes->findChild<QToolButton*>(QStringLiteral("notesExportMd"));
+        QVERIFY2(button, "no Export .md button in the Notes header");
+        QCOMPARE(button->text(), QStringLiteral("Export .md"));
+        QTRY_VERIFY(button->isVisibleTo(&win()));
+
+        const QString markdown = QStringLiteral("# T\n\n- العربية و λ و θ\n");
+        const QString path = QDir(m_tmp->path()).filePath(QStringLiteral("sub/notes.md"));
+        QString error;
+        QVERIFY2(ExportService::writeMarkdownFile(path, markdown, &error), qPrintable(error));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(file.readAll()), markdown);
+
+        // A path whose parent cannot be created (a regular file stands there) fails cleanly.
+        const QString blocker = QDir(m_tmp->path()).filePath(QStringLiteral("blocker"));
+        QVERIFY(QFile(blocker).open(QIODevice::WriteOnly));
+        QVERIFY(!ExportService::writeMarkdownFile(QDir(blocker).filePath(QStringLiteral("notes.md")), markdown, &error));
+        QVERIFY(!error.isEmpty());
+    }
+
     void printTableBuildsWellFormedHtml() {
         DataSeries series;
         series.name = "Snell <sweep> & fit";

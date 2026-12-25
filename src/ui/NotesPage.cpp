@@ -1,6 +1,7 @@
 #include "NotesPage.h"
 #include "AppContext.h"
 #include "Components.h"
+#include "ExportService.h"
 #include "data/Preferences.h"
 #include "LanguageManager.h"
 #include "MarkdownWorkspace.h"
@@ -8,9 +9,12 @@
 #include "ThemeManager.h"
 #include "ui_NotesPage.h"
 
+#include <QDir>
+#include <QFileDialog>
 #include <QLabel>
 #include <QLayout>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QSizePolicy>
 #include <QToolButton>
 #include <algorithm>
@@ -35,6 +39,12 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
     m_keyboardToggle->setMinimumHeight(ThemeManager::scaled(30));
     m_keyboardToggle->setCursor(Qt::PointingHandCursor);
     m_notes->addHeaderControl(m_keyboardToggle);
+    m_exportMd = new QToolButton(this);
+    m_exportMd->setObjectName(QStringLiteral("notesExportMd"));
+    m_exportMd->setText(LanguageManager::instance().text(QStringLiteral("Export .md")));
+    m_exportMd->setMinimumHeight(ThemeManager::scaled(30));
+    m_exportMd->setCursor(Qt::PointingHandCursor);
+    m_notes->addHeaderControl(m_exportMd);
     m_keyboard = new ScientificKeyboard(std::move(keyboardPages), this);
     m_keyboard->setTarget(m_notes->editor());
     m_keyboard->setMinimumSize(0, ThemeManager::scaled(205));
@@ -72,10 +82,13 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
         m_keyboard->setMinimumSize(0, ThemeManager::scaled(205));
         m_keyboard->setMaximumHeight(std::clamp(ThemeManager::scaled(255), 210, 295));
     });
+    connect(m_exportMd, &QToolButton::clicked, this, &NotesPage::exportNotesMarkdown);
+
     connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
         const QString key = m_keyboardToggle->isChecked()
             ? QStringLiteral("⌨ Keyboard · open") : QStringLiteral("⌨ Keyboard");
         m_keyboardToggle->setText(LanguageManager::instance().text(key));
+        if (m_exportMd) m_exportMd->setText(LanguageManager::instance().text(QStringLiteral("Export .md")));
         applyNoteTitleToPanel(m_notes->noteTitle());
         refreshSaveStatus();
     });
@@ -105,6 +118,33 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
         if (m_notes->markdown() != latest) m_notes->setMarkdown(latest);   // keep the Study Hub editor in sync
         refreshSaveStatus();
     });
+}
+
+void NotesPage::exportNotesMarkdown() {
+    flushNotes();   // the debounced autosave may still hold the last keystrokes
+    const QString markdown = m_notes ? m_notes->markdown() : QString();
+    if (markdown.trimmed().isEmpty()) {
+        if (m_ctx) emit m_ctx->message(QStringLiteral("Nothing to export yet"));
+        return;
+    }
+    const QString suggested = ExportService::fileStem(m_notes->noteTitle(), QStringLiteral("session-notes"))
+        + QStringLiteral(".md");
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
+        + QStringLiteral("/PHY104");
+    const QString path = QFileDialog::getSaveFileName(
+        this, LanguageManager::instance().text(QStringLiteral("Export notes (.md)")),
+        QDir(directory).filePath(suggested), QStringLiteral("Markdown (*.md)"));
+    if (path.isEmpty()) return;
+
+    QString error;
+    if (!ExportService::writeMarkdownFile(path, markdown, &error)) {
+        if (m_ctx) emit m_ctx->userMessage(error);   // the path stays verbatim
+        return;
+    }
+    if (m_ctx) {
+        m_ctx->recordExport(ExportService::makeRecord(path, QStringLiteral("Markdown (.md)"),
+                                                      "session_notes", 0, 0));
+    }
 }
 
 void NotesPage::flushNotes() {

@@ -99,7 +99,7 @@ release. Do not edit it on a user's machine; the next update would replace it an
 `study_rules` (30) + `study_topic_constants` (27) · `study_notes` (24) + `study_note_content` (138) +
 `study_note_equations` (93) · `keyboard_groups` (5) + `keyboard_group_keys` (47) ·
 `scientific_pages` (4) + `scientific_keys` (94) · `meta` (14) · `themes` (16) + `theme_colors`
-(656) · `translations` (3115, including the 62 Arabic formula explanations)
+(656) · `translations` (3117, including the 62 Arabic formula explanations)
 
 The sourced solver-formula additions were cross-checked against OpenStax *University Physics, Volume 3*
 (CC BY-NC-SA 4.0): [Images Formed by Plane Mirrors](https://github.com/openstax/osbooks-university-physics-bundle/blob/2300d5b8ca2571dacc6ec25ebef56ba8d49000a2/modules/m58527/index.cnxml),

@@ -47,7 +47,7 @@ QString ExportService::fileStem(const QString& requestedName, const QString& fal
 
     // دالة داخلية لحذف الامتدادات المعروفة (xlsx, xls, csv, pdf) دون حساسية لحالة الأحرف
     const auto stripKnownSuffix = [](QString name) {
-        for (const QString& suffix : {QStringLiteral(".xlsx"), QStringLiteral(".xls"), QStringLiteral(".csv"), QStringLiteral(".pdf")}) {
+        for (const QString& suffix : {QStringLiteral(".xlsx"), QStringLiteral(".xls"), QStringLiteral(".csv"), QStringLiteral(".pdf"), QStringLiteral(".md")}) {
             if (name.endsWith(suffix, Qt::CaseInsensitive)) {
                 name.chop(suffix.size());
                 break;
@@ -111,6 +111,33 @@ bool ExportService::writeSeriesFile(const QString& path, const SessionLog& log, 
     if (file.write(contents) != contents.size() || !file.commit()) {
         const QString reason = file.errorString();
         file.cancelWriting(); // إلغاء الكتابة وحذف الملف المؤقت عند الفشل
+        setError(error, QString(" ") + path + (reason.isEmpty() ? QString() : QString(" ") + reason));
+        return false;
+    }
+    return true;
+}
+
+// ============================================================================
+// كتابة ملف Markdown (تصدير ملاحظات الجلسة .md) بترميز UTF-8 وكتابة ذرية
+// ============================================================================
+bool ExportService::writeMarkdownFile(const QString& path, const QString& markdown, QString* error) {
+    setError(error, QString());
+
+    const QFileInfo info(path);
+    if (!QDir().mkpath(info.absolutePath())) {
+        setError(error, QString(" ") + info.absolutePath());
+        return false;
+    }
+
+    const QByteArray contents = markdown.toUtf8();
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        setError(error, QString(" ") + path + QString(" ") + file.errorString());
+        return false;
+    }
+    if (file.write(contents) != contents.size() || !file.commit()) {
+        const QString reason = file.errorString();
+        file.cancelWriting();
         setError(error, QString(" ") + path + (reason.isEmpty() ? QString() : QString(" ") + reason));
         return false;
     }
