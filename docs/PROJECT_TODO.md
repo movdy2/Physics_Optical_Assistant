@@ -105,7 +105,6 @@ The final result should read as ordinary human/computer work with no reference t
 - ![Uploading Screenshot_20261225_044405.png…]()
 
 - add ring type
-- make change the index n
 - [TEST] Verify that the Newton's Rings view and the shared fringe-pattern view render matching rings from consistent data/radii.
 - [ ] [REVIEW] Check the apparatus and fringe pattern against a validated Newton's-rings setup and limiting cases.
 

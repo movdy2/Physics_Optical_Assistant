@@ -4269,6 +4269,27 @@ private slots:
                                 .arg(liftedPlate.first).arg(liftedPlate.second)));
     }
 
+    // The film index is a free numeric field: water (n = 1.333) shrinks the m = 4 ring
+    // from its air-film 1.5492 mm to sqrt(R·m·λ/n) = 1.3418 mm, and n = 0 pauses the
+    // calculation on the retained result instead of dividing by zero.
+    void newtonFilmIndexFieldChangesRingRadius() {
+        goTo(m_app->newton);
+        click(findControl(m_app->newton, QStringLiteral("resetParameters")));
+        auto* index = m_app->newton->findChild<UnitField*>(QString::fromLatin1(FieldIds::refractiveIndex));
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        QVERIFY(index && canvas);
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("1.5492 mm"), 1500);
+
+        typeInto(index, QStringLiteral("1.333"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().n - 1.333) < 1e-9, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("1.3418 mm"), 1500);
+
+        typeInto(index, QStringLiteral("0"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().n) < 1e-12, 1500);
+        QTest::qWait(150);
+        QCOMPARE(bigValue(m_app->newton), QStringLiteral("1.3418 mm"));   // retained last-valid result
+    }
+
     void newtonCurvatureRadiusChangesGlassShapeAndRingRadius() {
         goTo(m_app->newton);
         click(findControl(m_app->newton, QStringLiteral("resetParameters")));

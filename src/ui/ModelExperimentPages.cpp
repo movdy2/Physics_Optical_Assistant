@@ -315,12 +315,12 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_order->setToolTip("Dark-ring order m; transmitted dark rings use m + ½. A nonzero central gap shifts the ring radii. At t₀=0 the center is dark in reflection and bright in transmission.");
     m_centralGap = addField(QString::fromLatin1(FieldIds::newtonCentralGap), "Central gap · t₀", "nm", 0, 0);
     m_centralGap->setToolTip("Minimum film thickness at the center; increasing it lifts the lens and shifts the ring pattern.");
+    m_filmIndex = addField(QString::fromLatin1(FieldIds::refractiveIndex), "Film index · n", "", 1.0, 4, false, true, 0.01);
+    m_filmIndex->setToolTip("Refractive index of the film between lens and plate. Ring radius satisfies r² = R(m′·λ/n − 2t₀).");
     // حقول عدم اليقين القياسي (1σ) للكميات المقاسة
     m_sigmaLambda = makeField(QString::fromLatin1(FieldIds::sigmaNewtonLambda), "nm", 0.0, 4);
     m_sigmaRadius = makeField(QString::fromLatin1(FieldIds::sigmaNewtonRadius), "m", 0.0, 4);
     m_sigmaN = makeField(QString::fromLatin1(FieldIds::sigmaNewtonIndex), "", 0.0, 4);
-    m_medium = addCombo("Film medium", {"Air · n = 1.0000", "Water · n = 1.3330", "Oil · n = 1.4000"}, {1.0, 1.333, 1.4});
-    m_medium->setToolTip("Film medium between lens and plate (affects effective wavelength).");
     m_viewing = addCombo("Viewing mode", {"Reflected light", "Transmitted light"}, {0, 1});
     m_viewing->setToolTip("At t₀=0 reflected light has a dark center and transmitted light a bright center; a nonzero central gap shifts the pattern.");
     m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(R)", m_sigmaRadius}, {"σ(n)", m_sigmaN}}));
@@ -332,16 +332,16 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
-    auto makePreset = [&](const QString& label, double lambda, double radius, int order, int mediumIdx, int viewingIdx) {
+    auto makePreset = [&](const QString& label, double lambda, double radius, int order, double filmIndex, int viewingIdx) {
         auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Fixed);
-        connect(b, &QPushButton::clicked, this, [this, lambda, radius, order, mediumIdx, viewingIdx] {
+        connect(b, &QPushButton::clicked, this, [this, lambda, radius, order, filmIndex, viewingIdx] {
             m_syncing = true;
             m_lambda->setValue(lambda, 2);
             selectLightSourceForWavelength(m_lightSource, lambda, false);
             m_radius->setValue(radius, 4);
             m_order->setValue(order, 0);
             m_centralGap->setValue(0, 0);
-            m_medium->setCurrentIndex(mediumIdx);
+            m_filmIndex->setValue(filmIndex, 4);
             m_viewing->setCurrentIndex(viewingIdx);
             m_syncing = false;
             apply(false);
@@ -350,9 +350,9 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
         ++presetIndex;
         return b;
     };
-    m_presetAir = makePreset("Air · m=4", 600.0, 1.0, 4, 0, 0);
-    m_presetWater = makePreset("Water · m=4", 600.0, 1.0, 4, 1, 0);
-    m_presetOil = makePreset("Oil · m=4", 600.0, 1.0, 4, 2, 0);
+    m_presetAir = makePreset("Air · m=4", 600.0, 1.0, 4, 1.0, 0);
+    m_presetWater = makePreset("Water · m=4", 600.0, 1.0, 4, 1.333, 0);
+    m_presetOil = makePreset("Oil · m=4", 600.0, 1.0, 4, 1.4, 0);
     m_presetTransmitted = makePreset("Transmitted · m=4", 600.0, 1.0, 4, 0, 1);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
 
@@ -369,7 +369,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
         "<p><b>R:</b> radius of curvature of the lens surface in m.</p>"
         "<p><b>m:</b> dark-ring order; the contact center is m = 0 only when t₀ = 0.</p>"
         "<p><b>t₀:</b> central film thickness at r = 0. It lifts the lens; $t(r) = t₀ + r²/(2R)$.</p>"
-        "<p><b>Medium:</b> the film between lens and plate changes the effective wavelength.</p>"
+        "<p><b>n:</b> refractive index of the film between lens and plate; the presets cover air, water and oil.</p>"
         "<p><b>Viewing:</b> at t₀ = 0, reflected light has a dark center and transmitted light a bright center.</p>"
         "<p>Presets for air/water/oil media and reflected/transmitted viewing.</p>");
     m_diagram->addHeaderWidget(newtonHelpBtn);
@@ -381,7 +381,7 @@ ModelReport NewtonRingsPage::compute(const ReportContext& ctx) {
     input.lambdaNm = m_lambda->value();
     input.radiusM = m_radius->value();
     input.order = m_order->value();
-    input.n = m_medium->currentData().toDouble();
+    input.n = m_filmIndex->value();
     input.centralGapNm = m_centralGap->value();
     input.sigmaLambdaNm = m_sigmaLambda->value();
     input.sigmaRadiusM = m_sigmaRadius->value();
@@ -395,7 +395,7 @@ void NewtonRingsPage::updateCanvas() {
     input.lambdaNm = m_lambda->value();
     input.radiusM = m_radius->value();
     input.order = m_order->value();
-    input.n = m_medium->currentData().toDouble();
+    input.n = m_filmIndex->value();
     input.centralGapNm = m_centralGap->value();
     input.transmitted = m_viewing->currentData().toDouble() > 0.5;
     const bool whiteLight = m_lightSource && m_lightSource->currentData().toDouble() == 0.0;
@@ -413,7 +413,7 @@ void NewtonRingsPage::resetFields() {
     m_sigmaLambda->setValue(0.0, 4);
     m_sigmaRadius->setValue(0.0, 4);
     m_sigmaN->setValue(0.0, 4);
-    m_medium->setCurrentIndex(0);
+    m_filmIndex->setValue(1.0, 4);
     m_viewing->setCurrentIndex(0);
     m_tabs->setCurrent(0);
 }
