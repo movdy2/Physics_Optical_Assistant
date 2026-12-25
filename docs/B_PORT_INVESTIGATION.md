@@ -24,7 +24,7 @@ ExperimentBase
         └── ThickLensPage
 ```
 
-`ModelPage` already derives from `ExperimentPage` (`ModelExperimentPages.h:19`).
+`ModelPage` already derives from `ExperimentPage` (`ModelExperimentPages.h:36`).
 So the concrete proposal — rename `ModelPage` to `ExperimentPage` — is a name
 collision, not a merge, and the twelve pages are one tree with two ways of
 building it rather than two trees.
