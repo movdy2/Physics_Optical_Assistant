@@ -1550,7 +1550,7 @@ private slots:
     }
 
     void shellUsesSingleV23SidebarAndKeepsActivityData() {
-        QVERIFY(win().windowTitle().isEmpty());
+        QCOMPARE(win().windowTitle(), QStringLiteral("PhysicsOpticalAssistant"));
         auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("appBrandMark"));
         QVERIFY(brandIcon);
         QCOMPARE(brandIcon->accessibleName(), QStringLiteral("PhysicsOpticalAssistant"));
@@ -8036,7 +8036,8 @@ private slots:
         auto* exportButton = m_app->dashboard->findChild<QToolButton*>("exportMenu");
         QVERIFY(exportButton);
         QCOMPARE(exportButton->text(), QString("تصدير"));
-        QVERIFY2(win().windowTitle().isEmpty(), "the native window title should be removed");
+        QVERIFY2(win().windowTitle() == QStringLiteral("PhysicsOpticalAssistant"),
+                 "the window title stays the untranslated brand name in Arabic");
 
         // First return to English, then select TIR and switch languages while that screen is open.
         go(0);
@@ -8093,7 +8094,8 @@ private slots:
         QVERIFY(win().activityLog()->item(0)->text().contains("Opened"));
         QCOMPARE(m_app->dashboard->findChild<QLabel*>("pageTitle")->text(), QString("Dashboard"));
         QVERIFY(findButton(m_app->dashboard, "Save"));
-        QVERIFY2(win().windowTitle().isEmpty(), "the native window title should remain empty");
+        QVERIFY2(win().windowTitle() == QStringLiteral("PhysicsOpticalAssistant"),
+                 "the window title stays the brand name back in English");
     }
     void calculatorExportMenuRoutesAllFormats() {
         goTo(m_app->calculator);
