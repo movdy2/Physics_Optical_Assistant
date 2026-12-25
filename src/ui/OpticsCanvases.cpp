@@ -2235,6 +2235,17 @@ void NewtonCanvas::setGlintAnimationEnabled(bool enabled) {
     }
 }
 
+void NewtonCanvas::startSimulation() {
+    if (!m_glintAnimation || !m_glintAnimationEnabled || !isVisible()) return;
+    if (m_glintAnimation->state() == QAbstractAnimation::Paused) m_glintAnimation->resume();
+    else if (m_glintAnimation->state() == QAbstractAnimation::Stopped) m_glintAnimation->start();
+}
+
+void NewtonCanvas::stopSimulation() {
+    if (m_glintAnimation && m_glintAnimation->state() == QAbstractAnimation::Running)
+        m_glintAnimation->pause();
+}
+
 void NewtonCanvas::showEvent(QShowEvent* event) {
     GridCanvas::showEvent(event);
     if (!m_glintAnimation || !m_glintAnimationEnabled) return;

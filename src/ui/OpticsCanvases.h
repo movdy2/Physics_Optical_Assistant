@@ -361,6 +361,11 @@ public:
     bool glintAnimationRunning() const;
     /// Disable this decorative motion for deterministic screenshot capture; enabled by default.
     void setGlintAnimationEnabled(bool enabled);
+    /// Start the glint sweep (the page's experiment motion); a no-op while the
+    /// decorative animation is disabled for deterministic capture.
+    void startSimulation();
+    /// Pause the glint sweep where it is; the phase is kept.
+    void stopSimulation();
 signals:
     /// Dragging the lens apex changes the central air-film gap t₀.
     void centralGapChanged(double gapNm);

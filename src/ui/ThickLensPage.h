@@ -15,6 +15,7 @@ public:
     QString elementName() const;
 
 protected:
+    bool hasExperimentMotion() const override { return true; }
     void apply(bool record) override;
     void reset() override;
 

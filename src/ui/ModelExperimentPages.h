@@ -72,6 +72,9 @@ class NewtonRingsPage : public ModelPage {
 public:
     explicit NewtonRingsPage(AppContext* ctx, QWidget* parent = nullptr);
 protected:
+    bool hasExperimentMotion() const override { return true; }
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;
@@ -90,6 +93,7 @@ class MichelsonPage : public ModelPage {
 public:
     explicit MichelsonPage(AppContext* ctx, QWidget* parent = nullptr);
 protected:
+    bool hasExperimentMotion() const override { return true; }
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;
@@ -135,6 +139,7 @@ public:
     /// The swatch of the "Colours" tab ("#rrggbb"), empty on the other tabs.
     QString colourSwatch();
 protected:
+    bool hasExperimentMotion() const override { return true; }
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;
