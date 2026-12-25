@@ -364,15 +364,6 @@ void NewtonRingsPage::updateCanvas() {
     retitle(input.transmitted ? "Lens on plate / transmitted rings" : "Lens on plate / reflected rings",
             input.transmitted ? "Transmitted dark-ring radius squared vs half order" : "Dark-ring radius squared vs order");
 }
-void NewtonRingsPage::startExperimentMotion() {
-    if (m_canvas) m_canvas->setGlintAnimationEnabled(true);
-}
-
-void NewtonRingsPage::stopExperimentMotion() {
-    if (m_canvas) m_canvas->setGlintAnimationEnabled(false);
-    if (m_stop) m_stop->setEnabled(false);
-}
-
 void NewtonRingsPage::resetFields() {
     m_lambda->setValue(600, 2);
     selectLightSourceForWavelength(m_lightSource, 600.0, false);

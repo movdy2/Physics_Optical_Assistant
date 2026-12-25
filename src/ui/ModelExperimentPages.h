@@ -71,10 +71,10 @@ class NewtonRingsPage : public ModelPage {
     Q_OBJECT
 public:
     explicit NewtonRingsPage(AppContext* ctx, QWidget* parent = nullptr);
+    // The glint animation is owned by the canvas's own show/hide lifecycle, so this
+    // page needs no start/stop hooks beyond declaring motion for the shared footer.
     bool hasExperimentMotion() const override { return true; }
 protected:
-    void startExperimentMotion() override;
-    void stopExperimentMotion() override;
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;

@@ -357,22 +357,30 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     connect(m_saveTimer, &QTimer::timeout, this, &MarkdownWorkspace::flush);
     connect(m_previewTimer, &QTimer::timeout, this, &MarkdownWorkspace::renderPreview);
     connect(m_statsTimer, &QTimer::timeout, this, &MarkdownWorkspace::updateStats);
-    // While a mode switch restores scroll positions (m_restoringScroll), layout-driven
-    // value changes (a bar maximum shifting under the new pane width clamps the value)
-    // must not record a clamped ratio into the per-pane slots or cancel the deferred
-    // restores; a user scroll inside that two-turn window is still picked up from the
-    // bars by captureScrollRatio at the next switch.
+    // Layout-driven clamps during a mode-switch restore (the bar maximum shifting
+    // under the new pane width and clamping the value onto an extreme) must not
+    // record a clamped ratio into the per-pane slots or cancel the deferred
+    // restores. A genuine user scroll is still recorded even inside the restore
+    // window: it either leaves the maximum alone or lands off the extremes.
     connect(m_editor->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        if (m_loading || m_syncingScroll || m_restoringScroll) return;
+        if (m_loading || m_syncingScroll) return;
         if (QScrollBar* bar = m_editor->verticalScrollBar(); bar && bar->maximum() > 0) {
+            const bool layoutClamp = m_restoringScroll && bar->maximum() != m_lastEditorMaximum
+                && (value == bar->maximum() || value == bar->minimum());
+            m_lastEditorMaximum = bar->maximum();
+            if (layoutClamp) return;
             m_editorScrollRatio = std::clamp(static_cast<double>(value) / bar->maximum(), 0.0, 1.0);
             m_scrollRatio = m_editorScrollRatio;
             ++m_scrollGeneration;
         }
     });
     connect(m_preview->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        if (m_loading || m_syncingScroll || m_restoringScroll) return;
+        if (m_loading || m_syncingScroll) return;
         if (QScrollBar* bar = m_preview->verticalScrollBar(); bar && bar->maximum() > 0) {
+            const bool layoutClamp = m_restoringScroll && bar->maximum() != m_lastPreviewMaximum
+                && (value == bar->maximum() || value == bar->minimum());
+            m_lastPreviewMaximum = bar->maximum();
+            if (layoutClamp) return;
             m_previewScrollRatio = std::clamp(static_cast<double>(value) / bar->maximum(), 0.0, 1.0);
             m_scrollRatio = m_previewScrollRatio;
             ++m_scrollGeneration;
@@ -614,6 +622,8 @@ void MarkdownWorkspace::setMarkdown(const QString& markdown) {
     m_scrollRatio = 0.0;
     m_editorScrollRatio = -1.0;
     m_previewScrollRatio = -1.0;
+    m_lastEditorMaximum = -1;
+    m_lastPreviewMaximum = -1;
     renderPreview();
     updateStats();
 }
@@ -780,9 +790,9 @@ void MarkdownWorkspace::setMode(Mode mode) {
     m_scrollRatio = savedRatio;
     restoreScrollRatio();
     QTimer::singleShot(0, this, [this, savedRatio, generation] {
-        // The scroll trackers ignore value changes while m_restoringScroll is set, so
-        // layout clamps during the switch cannot cancel these restores; the generation
-        // check additionally guards against a scroll recorded right after the window.
+        // Layout clamps during the switch are filtered by the trackers (see the clamp
+        // detection there), so they cannot cancel these restores; a user scroll
+        // recorded in the window bumps the generation and wins instead.
         if (m_scrollGeneration == generation) {
             m_scrollRatio = savedRatio;
             restoreScrollRatio();
