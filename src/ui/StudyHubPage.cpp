@@ -168,13 +168,39 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     m_list->setTextElideMode(Qt::ElideNone);
     m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    // Rows keep the shared 68px height only while both text lines fit the fixed
+    // 252px chapter column. A title that wraps there needs another line of height;
+    // at the shared height the delegate elides the overflow ("Refraction & total
+    // internal …") even though the full title is in the tooltip and summary.
+    QFont itemFont = m_list->font();
+    itemFont.setPixelSize(ThemeManager::scaled(13));
+    const QFontMetrics itemMetrics(itemFont);
+    const int itemTextWidth = ThemeManager::scaled(252 - 64);
+    const auto wrappedLines = [&itemMetrics, itemTextWidth](const QString& value) {
+        int lines = 1;
+        int lineWidth = 0;
+        const int spaceWidth = itemMetrics.horizontalAdvance(QStringLiteral(" "));
+        for (const QString& word : value.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+            const int wordWidth = itemMetrics.horizontalAdvance(word);
+            if (lineWidth > 0 && lineWidth + spaceWidth + wordWidth > itemTextWidth) {
+                ++lines;
+                lineWidth = wordWidth;
+            } else {
+                lineWidth += (lineWidth > 0 ? spaceWidth : 0) + wordWidth;
+            }
+        }
+        return lines;
+    };
     for (const StudyTopic& topic : m_topics) {
         const QString chapter = QString::fromStdString(topic.chapter);
         const QString title = QString::fromStdString(topic.title);
         auto* item = new QListWidgetItem(chapter + QLatin1Char('\n') + title);
         item->setData(Qt::AccessibleTextRole, chapter + QStringLiteral(" — ") + title);
         item->setToolTip(chapter + QStringLiteral(" · ") + title);
-        item->setSizeHint(QSize(0, ThemeManager::scaled(68)));
+        const int textLines = wrappedLines(chapter) + wrappedLines(title);
+        const int rowHeight = ThemeManager::scaled(68)
+            + std::max(0, textLines - 2) * itemMetrics.lineSpacing();
+        item->setSizeHint(QSize(0, rowHeight));
         m_list->addItem(item);
     }
 

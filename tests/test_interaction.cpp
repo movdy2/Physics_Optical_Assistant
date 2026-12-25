@@ -9123,6 +9123,27 @@ private slots:
         }
     }
 
+    // Long topic titles wrap onto a third text line in the fixed-width chapter
+    // column; the row must grow a line instead of eliding the rest of the title.
+    void studyHubLongTopicTitlesFitTheirRows() {
+        goTo(m_app->studyHub);
+        m_app->studyHub->selectSection(0);
+        auto* topics = m_app->studyHub->topicList();
+        QVERIFY(topics);
+        bool foundLong = false;
+        for (int i = 0; i < topics->count(); ++i) {
+            auto* item = topics->item(i);
+            if (item->data(Qt::AccessibleTextRole).toString()
+                    .contains(QStringLiteral("Refraction & total internal reflection"))) {
+                foundLong = true;
+                QVERIFY2(item->sizeHint().height() > ThemeManager::scaled(68),
+                         qPrintable(QStringLiteral("long topic row is only %1px tall; its wrapped title elides")
+                                        .arg(item->sizeHint().height())));
+            }
+        }
+        QVERIFY2(foundLong, "the long Refraction topic row is missing");
+    }
+
     void studyHubKeepsChapterConstantsAndRemovesGlobalConstantsTab() {
         bool hasHub = false, hasNotes = false, hasConstants = false, hasSetups = false;
         for (auto* b : win().navButtons()) {
