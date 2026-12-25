@@ -2779,21 +2779,41 @@ private slots:
         QVERIFY(panel);
 
         const QSize originalSize = win().size();
+        QString failure;
         for (const QSize& size : {QSize(1280, 800), QSize(1440, 900)}) {
             win().resize(size);
-            QApplication::processEvents();
+            QTRY_COMPARE_WITH_TIMEOUT(win().width(), size.width(), 1500);
             QTRY_VERIFY_WITH_TIMEOUT(chart->isVisibleTo(&win()), 1500);
-            const QRect chartBounds(chart->mapTo(panel, QPoint(0, 0)), chart->size());
-            QVERIFY2(panel->rect().contains(chartBounds),
-                     qPrintable(QStringLiteral("graph chart (%1x%2 at %3,%4) escapes its panel at %5x%6")
-                                    .arg(chart->width()).arg(chart->height())
-                                    .arg(chartBounds.x()).arg(chartBounds.y())
-                                    .arg(size.width()).arg(size.height())));
-            QVERIFY2(chart->width() >= panel->width() / 2,
-                     "graph chart leaves most of its panel empty");
+            // Layout after a resize can trail a zero-timer pass behind it, so poll
+            // containment briefly instead of trusting the first settled geometry.
+            bool contained = false;
+            bool wideEnough = false;
+            QRect chartBounds;
+            for (int attempt = 0; attempt < 100 && !(contained && wideEnough); ++attempt) {
+                QApplication::processEvents();
+                chartBounds = QRect(chart->mapTo(panel, QPoint(0, 0)), chart->size());
+                contained = panel->rect().contains(chartBounds);
+                wideEnough = chart->width() >= panel->width() / 2;
+                if (!contained || !wideEnough)
+                    QTest::qWait(10);
+            }
+            if (!contained) {
+                failure = QStringLiteral("graph chart (%1x%2 at %3,%4) escapes its panel at %5x%6")
+                              .arg(chart->width()).arg(chart->height())
+                              .arg(chartBounds.x()).arg(chartBounds.y())
+                              .arg(size.width()).arg(size.height());
+                break;
+            }
+            if (!wideEnough) {
+                failure = QStringLiteral("graph chart is only %1px wide in a %2px panel at %3x%4")
+                              .arg(chart->width()).arg(panel->width())
+                              .arg(size.width()).arg(size.height());
+                break;
+            }
         }
         win().resize(originalSize);
         QApplication::processEvents();
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
     }
 
     void scaledCompactSidebarsRemainScrollableAndAccessibleInArabic() {
