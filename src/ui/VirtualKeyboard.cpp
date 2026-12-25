@@ -17,13 +17,6 @@ VirtualKeyboard::VirtualKeyboard(const std::vector<KeyboardGroup>& groups, QWidg
     form.setupUi(this);
     auto* root = form.keyboardGroupsLayout;
 
-    auto makeButton = [this](const QString& label) {
-        auto* b = new QPushButton(label);
-        b->setFocusPolicy(Qt::NoFocus);               // do not steal focus from the input field
-        b->setMinimumWidth(44);
-        return b;
-    };
-
     QHBoxLayout* lastRow = nullptr;
     for (const auto& group : groups) {
         auto* row = new QHBoxLayout;
@@ -33,7 +26,7 @@ VirtualKeyboard::VirtualKeyboard(const std::vector<KeyboardGroup>& groups, QWidg
         row->addWidget(label);
         for (const auto& key : group.keys) {
             const QString text = QString::fromStdString(key);
-            auto* button = makeButton(text);
+            auto* button = makeKeyButton(text);
             connect(button, &QPushButton::clicked, this, [this, text] { insertText(text); });
             row->addWidget(button);
         }
@@ -42,16 +35,25 @@ VirtualKeyboard::VirtualKeyboard(const std::vector<KeyboardGroup>& groups, QWidg
         lastRow = row;
     }
 
-    if (lastRow) {                                    // editing keys at the end of the last row
-        auto* back = makeButton("⌫");
-        connect(back, &QPushButton::clicked, this, &VirtualKeyboard::backspace);
-        auto* clear = makeButton("Clear");
-        connect(clear, &QPushButton::clicked, this, [this] { if (QLineEdit* t = effectiveTarget()) t->clear(); });
-        lastRow->insertWidget(lastRow->count() - 1, back);
-        lastRow->insertWidget(lastRow->count() - 1, clear);
-    }
+    if (lastRow) appendEditingKeys(lastRow);    // editing keys at the end of the last row
 
     connect(qApp, &QApplication::focusChanged, this, &VirtualKeyboard::onFocusChanged);
+}
+
+QPushButton* VirtualKeyboard::makeKeyButton(const QString& text) {
+    auto* button = new QPushButton(text);
+    button->setFocusPolicy(Qt::NoFocus);               // do not steal focus from the input field
+    button->setMinimumWidth(44);
+    return button;
+}
+
+void VirtualKeyboard::appendEditingKeys(QHBoxLayout* row) {
+    auto* back = makeKeyButton("⌫");
+    connect(back, &QPushButton::clicked, this, &VirtualKeyboard::backspace);
+    auto* clear = makeKeyButton("Clear");
+    connect(clear, &QPushButton::clicked, this, [this] { if (QLineEdit* target = effectiveTarget()) target->clear(); });
+    row->insertWidget(row->count() - 1, back);         // before the trailing stretch
+    row->insertWidget(row->count() - 1, clear);
 }
 
 void VirtualKeyboard::onFocusChanged(QWidget*, QWidget* now) {

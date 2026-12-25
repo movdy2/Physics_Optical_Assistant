@@ -5,26 +5,73 @@
 #include "ThemeManager.h"
 #include "ui_ScientificKeyboard.h"
 
+#include <QFont>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QStackedWidget>
 #include <QStringList>
 #include <QSizePolicy>
-#include <QStackedWidget>
-#include <QStyle>
-#include <QTextCursor>
 #include <QToolButton>
-#include <QVBoxLayout>
 #include <algorithm>
 #include <numeric>
 #include <utility>
 
 namespace phy104 {
+
+namespace {
+
+/// Keys that get their own button on a page row (control entries belong to the shared row).
+int visibleKeyCount(const std::vector<ScientificKey>& row) {
+    return static_cast<int>(std::count_if(row.cbegin(), row.cend(), [](const ScientificKey& key) {
+        return key.control.empty();
+    }));
+}
+
+/// Grid columns for a page: the smallest width (starting at 10) that divides every
+/// row evenly, capped at 30 so sparse rows widen their keys instead of stretching
+/// the grid.
+int gridColumnsFor(const ScientificPage& page) {
+    int columns = 10;
+    for (const auto& row : page.rows) {
+        const int rowKeyCount = visibleKeyCount(row);
+        if (rowKeyCount == 0) continue;
+        const int candidate = std::lcm(columns, rowKeyCount);
+        if (candidate <= 30) columns = candidate;
+    }
+    return columns;
+}
+
+/// Long pages (>2 rows) scroll inside their dock; short pages fit without scrolling.
+bool isRoomyPage(const ScientificPage& page) { return page.rows.size() > 2; }
+
+QString scrollObjectName(const QString& category) {
+    return QStringLiteral("scientificKeyboardKeysScroll_%1")
+        .arg(category.toLower().replace(QLatin1Char(' '), QLatin1Char('_')));
+}
+
+/// The keypad keeps the four curated calculator categories, in tab order, when the
+/// content database provides all of them; otherwise the loaded pages pass through.
+std::vector<ScientificPage> curatedPages(std::vector<ScientificPage> pages) {
+    const QStringList categories{"Greek symbols", "Math operators", "Functions", "Variables"};
+    std::vector<ScientificPage> curated;
+    for (const QString& category : categories) {
+        const auto page = std::find_if(pages.begin(), pages.end(), [&category](const ScientificPage& candidate) {
+            return QString::fromStdString(candidate.name) == category;
+        });
+        if (page == pages.end()) return pages;
+        curated.push_back(*page);
+    }
+    return curated;
+}
+
+} // namespace
 
 qsizetype ScientificKeyboard::caretOffset(const QString& latex) {
     qsizetype i = latex.indexOf("{}");
@@ -37,25 +84,13 @@ qsizetype ScientificKeyboard::caretOffset(const QString& latex) {
 }
 
 ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidget* parent)
-    : QFrame(parent), m_pages(std::move(pages)) {
-    // Keep the keypad focused on PHY104 essentials; the Variables tab is curated in the content database.
-    // Equation Lab's extracted variable list remains separate and equation-specific.
-    const QStringList categories{"Greek symbols", "Math operators", "Functions", "Variables"};
-    std::vector<ScientificPage> calculatorPages;
-    for (const QString& category : categories) {
-        const auto page = std::find_if(m_pages.begin(), m_pages.end(), [&category](const ScientificPage& candidate) {
-            return QString::fromStdString(candidate.name) == category;
-        });
-        if (page == m_pages.end()) { calculatorPages.clear(); break; }
-        calculatorPages.push_back(*page);
-    }
-    if (calculatorPages.size() == static_cast<std::size_t>(categories.size())) m_pages = std::move(calculatorPages);
+    : QFrame(parent), m_pages(curatedPages(std::move(pages))) {
     Ui::ScientificKeyboard form;
     form.setupUi(this);
     setObjectName("sciKeyboard");
     setFocusPolicy(Qt::StrongFocus);
-    auto* close = form.keyClose;
-    close->setAccessibleName(QStringLiteral("Close (Esc)"));
+
+    form.keyClose->setAccessibleName(QStringLiteral("Close (Esc)"));
     form.keyAngleMode->setObjectName("caption");
     m_display = form.lcdKeyDisplay;
     m_caption = form.lcdCaption;
@@ -63,7 +98,7 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
     LanguageManager::setVerbatim(m_display);                 // the keys pressed so far, not a sentence
 
     QStringList names;
-    for (const auto& p : m_pages) names << QString::fromStdString(p.name);
+    for (const auto& page : m_pages) names << QString::fromStdString(page.name);
     m_tabs = new ModeTabs(names);
     m_tabs->setObjectName("scientificKeyboardCategories");
     form.categoryTabsLayout->addWidget(m_tabs);
@@ -71,119 +106,9 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
     m_stack = form.keyPagesStack;
     m_stack->setMinimumHeight(0);
     m_stack->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    for (const ScientificPage& page : m_pages) {
-        const bool roomyKeys = page.rows.size() > 2;
-        int gridColumns = 10;
-        for (const auto& row : page.rows) {
-            const int rowKeyCount = static_cast<int>(std::count_if(row.cbegin(), row.cend(), [](const ScientificKey& key) {
-                return key.control.empty();
-            }));
-            if (rowKeyCount == 0) continue;
-            const int candidateColumns = std::lcm(gridColumns, rowKeyCount);
-            if (candidateColumns <= 30) gridColumns = candidateColumns;
-        }
+    for (const ScientificPage& page : m_pages) m_stack->addWidget(buildKeyPage(page));
 
-        auto* pageContents = new QWidget;
-        auto* grid = new QGridLayout(pageContents);
-        grid->setContentsMargins(
-            0, 0,
-            0, 0);
-        grid->setSpacing(ThemeManager::space(roomyKeys ? UiSpace::Compact : UiSpace::Tight));
-        const bool useLatex = page.name == "Variables";
-        for (std::size_t r = 0; r < page.rows.size(); ++r) {
-            const auto& row = page.rows[r];
-            const int rowKeyCount = static_cast<int>(std::count_if(row.cbegin(), row.cend(), [](const ScientificKey& key) {
-                return key.control.empty();
-            }));
-            if (rowKeyCount == 0) continue;
-            const int columnSpan = rowKeyCount < gridColumns ? std::max(1, gridColumns / rowKeyCount) : 1;
-            const int occupiedColumns = rowKeyCount * columnSpan;
-            int column = (gridColumns - occupiedColumns) / 2;
-            for (const ScientificKey& key : row) {
-                if (!key.control.empty()) continue;                   // editing actions are shared below, not repeated per page
-
-                const QString legend = QString::fromStdString(key.legend);
-                auto* b = new QPushButton;
-                b->setObjectName("rkey");
-                b->setFocusPolicy(Qt::NoFocus);                       // the source editor keeps the caret
-                b->setCursor(Qt::PointingHandCursor);
-                b->setMinimumHeight(ThemeManager::scaled(roomyKeys ? 30 : 26));
-                b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-                b->setProperty("roomyKeys", roomyKeys);
-                b->setProperty("legend", legend);
-                b->setProperty("latex", QString::fromStdString(key.latex));
-                b->setProperty("shiftLegend", QString::fromStdString(key.shiftLegend));
-                b->setProperty("shiftLatex", QString::fromStdString(key.shiftLatex));
-                b->setAccessibleName(legend);                          // icon-only LaTeX keys still have a spoken label
-                if (useLatex) {
-                    b->setProperty("latexIcon", true);
-                    b->setToolTip(legend);
-                } else {
-                    b->setText(legend);
-                }
-                // A legend is a symbol or a function name (α, sin, floor, lambda): it is typed
-                // into the source as it stands, so the language walk must leave it alone.
-                LanguageManager::setVerbatim(b);
-                connect(b, &QPushButton::clicked, this, [this, b] {
-                    const QString shiftLatex = b->property("shiftLatex").toString();
-                    const QString latex = m_shift && !shiftLatex.isEmpty()
-                                              ? shiftLatex : b->property("latex").toString();
-                    if (m_caret < 0 && (latex.contains("{}") || latex.contains("()") || latex.contains("\\right|")))
-                        m_caret = m_pending.size() + caretOffset(latex);
-                    m_pending += latex;
-                    m_tokenLengths << latex.size();
-                    refreshDisplay();
-                });
-                grid->addWidget(b, static_cast<int>(r), column, 1, columnSpan);
-                column += columnSpan;
-            }
-        }
-        for (int c = 0; c < gridColumns; ++c) grid->setColumnStretch(c, 1);
-
-        if (roomyKeys) {
-            // Keep the command row visible in a short dock; only the longer key pages scroll.
-            auto* pageScroll = new QScrollArea;
-            const QString scrollCategory = QString::fromStdString(page.name);
-            const QString scrollName = scrollCategory.toLower().replace(QLatin1Char(' '), QLatin1Char('_'));
-            pageScroll->setObjectName(QStringLiteral("scientificKeyboardKeysScroll_%1").arg(scrollName));
-            pageScroll->setProperty("scientificKeyboardKeysScroll", true);
-            pageScroll->setAccessibleName(scrollCategory);
-            pageScroll->setFrameShape(QFrame::NoFrame);
-            pageScroll->setFocusPolicy(Qt::NoFocus);
-            pageScroll->setWidgetResizable(true);
-            pageScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-            pageScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-            pageScroll->setAlignment(Qt::AlignTop);
-            pageScroll->setWidget(pageContents);
-            m_stack->addWidget(pageScroll);
-        } else {
-            m_stack->addWidget(pageContents);
-        }
-    }
-
-    auto* controls = form.keyControlsLayout;
-    auto makeControl = [this, controls](const QString& label, const QString& command, const QString& tip,
-                                        int width) {
-        auto* button = new QPushButton(label);
-        button->setObjectName("rkeyCtl");
-        button->setProperty("control", command);
-        button->setFocusPolicy(Qt::NoFocus);
-        button->setCursor(Qt::PointingHandCursor);
-        button->setMinimumSize(ThemeManager::scaled(width), ThemeManager::scaled(26));
-        button->setAccessibleName(label);
-        button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-        button->setToolTip(tip);
-        if (command == "@shift") button->setCheckable(true);
-        controls->addWidget(button);
-        connect(button, &QPushButton::clicked, this, [this, command, button] { handleControl(command, button); });
-        return button;
-    };
-    m_shiftButton = makeControl("SHIFT", "@shift", "Toggle capital Greek letters", 56);
-    makeControl("←", "@left", "Move the source caret left", 38);
-    makeControl("→", "@right", "Move the source caret right", 38);
-    makeControl("⌫", "@back", "Delete the last key or source character", 38);
-    makeControl("AC", "@clear", "Clear the pending keyboard buffer", 42);
-    controls->addStretch(1);
+    buildControls(form.keyControlsLayout);
 
     m_insert = form.insertButton;
     m_insert->setObjectName("primary");
@@ -192,26 +117,162 @@ ScientificKeyboard::ScientificKeyboard(std::vector<ScientificPage> pages, QWidge
     m_shiftButton->setEnabled(m_tabs->current() == 0);
     connect(m_tabs, &ModeTabs::currentChanged, m_stack, &QStackedWidget::setCurrentIndex);
     connect(m_tabs, &ModeTabs::currentChanged, this, [this](int index) {
-        m_shiftButton->setEnabled(index == 0);
+        m_shiftButton->setEnabled(index == 0);               // SHIFT only relabels the Greek page
     });
     connect(m_insert, &QPushButton::clicked, this, &ScientificKeyboard::insertPending);
-    connect(close, &QToolButton::clicked, this, &ScientificKeyboard::closeRequested);
-    const auto refreshLatexKeyIcons = [this] {
-        for (QPushButton* button : findChildren<QPushButton*>("rkey")) {
-            if (!button->property("latexIcon").toBool()) continue;
-            QFont keyFont(ThemeManager::monoFont());
-            keyFont.setPixelSize(ThemeManager::scaled(15));
-            button->setIcon(QIcon(LatexRenderer::render(button->property("latex").toString(), keyFont,
-                                                        ThemeManager::instance().theme().text, 2.0)));
-            button->setIconSize(QSize(ThemeManager::scaled(30), ThemeManager::scaled(16)));
-        }
-    };
-    refreshLatexKeyIcons();
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshLatexKeyIcons);
+    connect(form.keyClose, &QToolButton::clicked, this, &ScientificKeyboard::closeRequested);
+    refreshLatexIcons();
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &ScientificKeyboard::refreshLatexIcons);
     refreshDisplay();
     connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this,
             &ScientificKeyboard::updateCaption);
 }
+
+// ---------------------------------------------------------------------------
+// Construction: one key grid per category page, one shared control row.
+//
+
+QWidget* ScientificKeyboard::buildKeyPage(const ScientificPage& page) {
+    const bool roomy = isRoomyPage(page);
+    const int columns = gridColumnsFor(page);
+
+    auto* contents = new QWidget;
+    auto* grid = new QGridLayout(contents);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(ThemeManager::space(roomy ? UiSpace::Compact : UiSpace::Tight));
+    const bool latexIcons = page.name == "Variables";
+
+    for (std::size_t r = 0; r < page.rows.size(); ++r) {
+        const auto& row = page.rows[r];
+        const int rowKeyCount = visibleKeyCount(row);
+        if (rowKeyCount == 0) continue;
+        const int columnSpan = rowKeyCount < columns ? std::max(1, columns / rowKeyCount) : 1;
+        int column = (columns - rowKeyCount * columnSpan) / 2;   // centre short rows
+        for (const ScientificKey& key : row) {
+            if (!key.control.empty()) continue;                   // editing actions are shared below, not repeated per page
+            grid->addWidget(makeKeyButton(key, roomy, latexIcons),
+                            static_cast<int>(r), column, 1, columnSpan);
+            column += columnSpan;
+        }
+    }
+    for (int c = 0; c < columns; ++c) grid->setColumnStretch(c, 1);
+
+    if (!roomy) return contents;
+
+    // Keep the command row visible in a short dock; only the longer key pages scroll.
+    const QString category = QString::fromStdString(page.name);
+    auto* scroll = new QScrollArea;
+    scroll->setObjectName(scrollObjectName(category));
+    scroll->setProperty("scientificKeyboardKeysScroll", true);
+    scroll->setAccessibleName(category);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setFocusPolicy(Qt::NoFocus);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setAlignment(Qt::AlignTop);
+    scroll->setWidget(contents);
+    return scroll;
+}
+
+QPushButton* ScientificKeyboard::makeKeyButton(const ScientificKey& key, bool roomy, bool latexIcons) {
+    const QString legend = QString::fromStdString(key.legend);
+    auto* button = new QPushButton;
+    button->setObjectName("rkey");
+    button->setFocusPolicy(Qt::NoFocus);                       // the source editor keeps the caret
+    button->setCursor(Qt::PointingHandCursor);
+    button->setMinimumHeight(ThemeManager::scaled(roomy ? 30 : 26));
+    button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    button->setProperty("roomyKeys", roomy);
+    button->setProperty("legend", legend);
+    button->setProperty("latex", QString::fromStdString(key.latex));
+    button->setProperty("shiftLegend", QString::fromStdString(key.shiftLegend));
+    button->setProperty("shiftLatex", QString::fromStdString(key.shiftLatex));
+    button->setAccessibleName(legend);                          // icon-only LaTeX keys still have a spoken label
+    if (latexIcons) {
+        button->setProperty("latexIcon", true);
+        button->setToolTip(legend);
+    } else {
+        button->setText(legend);
+    }
+    // A legend is a symbol or a function name (α, sin, floor, lambda): it is typed
+    // into the source as it stands, so the language walk must leave it alone.
+    LanguageManager::setVerbatim(button);
+    connect(button, &QPushButton::clicked, this, [this, button] { pressKey(button); });
+    return button;
+}
+
+void ScientificKeyboard::buildControls(QHBoxLayout* layout) {
+    m_shiftButton = makeControlButton(layout, "SHIFT", "@shift", "Toggle capital Greek letters", 56);
+    makeControlButton(layout, "←", "@left", "Move the source caret left", 38);
+    makeControlButton(layout, "→", "@right", "Move the source caret right", 38);
+    makeControlButton(layout, "⌫", "@back", "Delete the last key or source character", 38);
+    makeControlButton(layout, "AC", "@clear", "Clear the pending keyboard buffer", 42);
+    layout->addStretch(1);
+}
+
+QPushButton* ScientificKeyboard::makeControlButton(QHBoxLayout* layout, const QString& label,
+                                                   const QString& command, const QString& tip, int width) {
+    auto* button = new QPushButton(label);
+    button->setObjectName("rkeyCtl");
+    button->setProperty("control", command);
+    button->setFocusPolicy(Qt::NoFocus);
+    button->setCursor(Qt::PointingHandCursor);
+    button->setMinimumSize(ThemeManager::scaled(width), ThemeManager::scaled(26));
+    button->setAccessibleName(label);
+    button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    button->setToolTip(tip);
+    if (command == "@shift") button->setCheckable(true);
+    layout->addWidget(button);
+    connect(button, &QPushButton::clicked, this, [this, command, button] { handleControl(command, button); });
+    return button;
+}
+
+// ---------------------------------------------------------------------------
+// Pending token buffer: keys accumulate here until INSERT commits them.
+//
+
+void ScientificKeyboard::pressKey(QPushButton* button) {
+    const QString shiftLatex = button->property("shiftLatex").toString();
+    const QString latex = m_shift && !shiftLatex.isEmpty() ? shiftLatex : button->property("latex").toString();
+    appendToken(latex);
+}
+
+void ScientificKeyboard::appendToken(const QString& latex) {
+    if (m_caret < 0 && (latex.contains("{}") || latex.contains("()") || latex.contains("\\right|")))
+        m_caret = m_pending.size() + caretOffset(latex);       // first template places the insertion caret
+    m_pending += latex;
+    m_tokenLengths << latex.size();
+    refreshDisplay();
+}
+
+bool ScientificKeyboard::dropLastToken() {
+    if (m_tokenLengths.isEmpty()) return false;
+    m_pending.chop(m_tokenLengths.takeLast());                  // remove the last pending token
+    if (m_caret > m_pending.size()) m_caret = -1;
+    refreshDisplay();
+    return true;
+}
+
+void ScientificKeyboard::clearPending() {
+    m_pending.clear();
+    m_caret = -1;
+    m_tokenLengths.clear();
+    refreshDisplay();
+}
+
+void ScientificKeyboard::refreshDisplay() {
+    QString shown = m_pending;
+    shown.insert(m_caret >= 0 ? std::min<qsizetype>(m_caret, shown.size()) : shown.size(), QChar(0x2502));     // caret bar
+    m_display->setText(shown);
+    m_insert->setEnabled(!m_pending.isEmpty() && m_target);
+}
+
+// ---------------------------------------------------------------------------
+// Target editor: its caret is saved while the keyboard holds focus and
+// restored around every edit the keyboard makes.
+//
 
 void ScientificKeyboard::setTarget(QPlainTextEdit* target) {
     if (m_target) disconnect(m_target, nullptr, this, nullptr);
@@ -246,19 +307,32 @@ QTextCursor ScientificKeyboard::sourceCursor() const {
 void ScientificKeyboard::updateCaption() {
     QString source = QStringLiteral("No source");
     if (m_target) {
-        const QTextCursor c = sourceCursor();
+        const QTextCursor cursor = sourceCursor();
         source = QStringLiteral("Line %1 · Column %2")
-                     .arg(c.blockNumber() + 1).arg(c.positionInBlock() + 1);
+                     .arg(cursor.blockNumber() + 1).arg(cursor.positionInBlock() + 1);
     }
     LanguageManager::instance().setTranslatedText(m_caption, QStringLiteral(" ") + source);
 }
 
-void ScientificKeyboard::refreshDisplay() {
-    QString shown = m_pending;
-    shown.insert(m_caret >= 0 ? std::min<qsizetype>(m_caret, shown.size()) : shown.size(), QChar(0x2502));     // caret bar
-    m_display->setText(shown);
-    m_insert->setEnabled(!m_pending.isEmpty() && m_target);
+void ScientificKeyboard::insertPending() {
+    if (!m_target || m_pending.isEmpty()) return;
+    QTextCursor cursor = sourceCursor();
+    cursor.beginEditBlock();
+    cursor.insertText(m_pending);                                       // replaces the selection
+    const qsizetype end = cursor.position();
+    const qsizetype caret = m_caret >= 0 ? m_caret : m_pending.size();
+    cursor.setPosition(static_cast<int>(end - m_pending.size() + caret));
+    cursor.endEditBlock();
+    m_target->setTextCursor(cursor);
+    m_target->setFocus();                                               // focus stays in the source editor
+    const QString text = m_pending;
+    clearPending();
+    emit inserted(text);
 }
+
+// ---------------------------------------------------------------------------
+// Control row actions and the SHIFT latch.
+//
 
 void ScientificKeyboard::handleControl(const QString& control, QPushButton* button) {
     if (control == "@shift") {
@@ -268,78 +342,65 @@ void ScientificKeyboard::handleControl(const QString& control, QPushButton* butt
         return;
     }
     if (control == "@clear") {
-        m_pending.clear();
-        m_caret = -1;
-        m_tokenLengths.clear();
-        refreshDisplay();
+        clearPending();
         return;
     }
     if (control == "@left" || control == "@right") {
         if (!m_target) return;
-        QTextCursor c = sourceCursor();
-        c.movePosition(control == "@left" ? QTextCursor::PreviousCharacter : QTextCursor::NextCharacter);
-        m_target->setTextCursor(c);
+        QTextCursor cursor = sourceCursor();
+        cursor.movePosition(control == "@left" ? QTextCursor::PreviousCharacter : QTextCursor::NextCharacter);
+        m_target->setTextCursor(cursor);
         setFocus(Qt::OtherFocusReason);
         return;
     }
-    if (control == "@back") {
-        if (!m_tokenLengths.isEmpty()) {                         // remove the last pending token
-            m_pending.chop(m_tokenLengths.takeLast());
-            if (m_caret > m_pending.size()) m_caret = -1;
-            refreshDisplay();
-        } else if (m_target) {                                    // delete the selection or previous source character
-            QTextCursor c = sourceCursor();
-            if (c.hasSelection()) c.removeSelectedText(); else c.deletePreviousChar();
-            m_target->setTextCursor(c);
-            setFocus(Qt::OtherFocusReason);
-        }
+    if (control == "@back" && !dropLastToken()) {
+        if (!m_target) return;                                          // delete the selection or previous source character
+        QTextCursor cursor = sourceCursor();
+        if (cursor.hasSelection()) cursor.removeSelectedText(); else cursor.deletePreviousChar();
+        m_target->setTextCursor(cursor);
+        setFocus(Qt::OtherFocusReason);
     }
 }
 
-void ScientificKeyboard::applyShift() {                           // SHIFT: capital Greek letters on the Greek page
-    const auto buttons = findChildren<QPushButton*>("rkey");
-    for (auto* b : buttons) {
-        const QString capital = b->property("shiftLegend").toString();
+void ScientificKeyboard::applyShift() {                                 // SHIFT: capital Greek letters on the Greek page
+    for (auto* button : findChildren<QPushButton*>("rkey")) {
+        const QString capital = button->property("shiftLegend").toString();
         if (capital.isEmpty()) continue;
-        const QString visibleLegend = m_shift ? capital : b->property("legend").toString();
-        b->setText(visibleLegend);
-        b->setAccessibleName(visibleLegend);
+        const QString visibleLegend = m_shift ? capital : button->property("legend").toString();
+        button->setText(visibleLegend);
+        button->setAccessibleName(visibleLegend);
     }
 }
 
-void ScientificKeyboard::insertPending() {
-    if (!m_target || m_pending.isEmpty()) return;
-    QTextCursor c = sourceCursor();
-    c.beginEditBlock();
-    c.insertText(m_pending);                                       // replaces the selection
-    const qsizetype end = c.position();
-    const qsizetype caret = m_caret >= 0 ? m_caret : m_pending.size();
-    c.setPosition(static_cast<int>(end - m_pending.size() + caret));
-    c.endEditBlock();
-    m_target->setTextCursor(c);
-    m_target->setFocus();                                          // focus stays in the source editor
-    const QString text = m_pending;
-    m_pending.clear();
-    m_caret = -1;
-    m_tokenLengths.clear();
-    refreshDisplay();
-    emit inserted(text);
+void ScientificKeyboard::refreshLatexIcons() {
+    for (QPushButton* button : findChildren<QPushButton*>("rkey")) {
+        if (!button->property("latexIcon").toBool()) continue;
+        QFont keyFont(ThemeManager::monoFont());
+        keyFont.setPixelSize(ThemeManager::scaled(15));
+        button->setIcon(QIcon(LatexRenderer::render(button->property("latex").toString(), keyFont,
+                                                    ThemeManager::instance().theme().text, 2.0)));
+        button->setIconSize(QSize(ThemeManager::scaled(30), ThemeManager::scaled(16)));
+    }
 }
 
-void ScientificKeyboard::keyPressEvent(QKeyEvent* e) {
-    if (e->key() == Qt::Key_Escape) { emit closeRequested(); return; }
-    if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) { insertPending(); return; }
-    if (e->key() == Qt::Key_Backspace) { handleControl("@back"); return; }
-    if (e->key() == Qt::Key_Left) { handleControl("@left"); return; }
-    if (e->key() == Qt::Key_Right) { handleControl("@right"); return; }
-    if (e->key() == Qt::Key_Delete && m_pending.isEmpty() && m_target) {
-        QTextCursor c = sourceCursor();
-        if (c.hasSelection()) c.removeSelectedText(); else c.deleteChar();
-        m_target->setTextCursor(c);
+// ---------------------------------------------------------------------------
+// Hardware keys while the keyboard holds focus.
+//
+
+void ScientificKeyboard::keyPressEvent(QKeyEvent* event) {
+    if (event->key() == Qt::Key_Escape) { emit closeRequested(); return; }
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) { insertPending(); return; }
+    if (event->key() == Qt::Key_Backspace) { handleControl("@back"); return; }
+    if (event->key() == Qt::Key_Left) { handleControl("@left"); return; }
+    if (event->key() == Qt::Key_Right) { handleControl("@right"); return; }
+    if (event->key() == Qt::Key_Delete && m_pending.isEmpty() && m_target) {
+        QTextCursor cursor = sourceCursor();
+        if (cursor.hasSelection()) cursor.removeSelectedText(); else cursor.deleteChar();
+        m_target->setTextCursor(cursor);
         setFocus(Qt::OtherFocusReason);
         return;
     }
-    QFrame::keyPressEvent(e);
+    QFrame::keyPressEvent(event);
 }
 
 } // namespace phy104
