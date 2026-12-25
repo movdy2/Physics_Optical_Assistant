@@ -1548,6 +1548,31 @@ static void testExperimentFollowUps() {
     {
         NewtonInput in;
         in.lambdaNm = 600.0; in.radiusM = 1.0; in.order = 4.0; in.n = 1.0;
+        const auto reflectedSamples = newtonRingPattern(in, 0, 13);
+        CHECK(reflectedSamples.size() == 13);
+        CHECK(reflectedSamples.front().order == 0 && reflectedSamples.front().phaseOrder == 0.0);
+        const auto selectedOrderSamples = newtonRingPattern(in);
+        CHECK(selectedOrderSamples.size() == 13);
+        CHECK(selectedOrderSamples[4].order == 4); // Clamp the 13-sample window at order zero.
+        in.order = 10.0;
+        const auto centeredOrderSamples = newtonRingPattern(in);
+        CHECK(centeredOrderSamples.size() == 13);
+        CHECK(centeredOrderSamples.front().order == 4 && centeredOrderSamples[6].order == 10);
+        in.order = 1.0e9;
+        const auto upperBoundSamples = newtonRingPattern(in);
+        CHECK(upperBoundSamples.size() == 13);
+        CHECK(upperBoundSamples.front().order == 999999988 && upperBoundSamples.back().order == 1000000000);
+        in.order = 4.0;
+        for (const NewtonRingSample& sample : reflectedSamples) {
+            const double expectedRadiusMm = std::sqrt(in.radiusM *
+                (sample.phaseOrder * in.lambdaNm * 1e-9 / in.n - in.centralGapNm * 1e-9)) * 1e3;
+            CHECK(near(sample.radiusMm, expectedRadiusMm, 1e-12));
+            CHECK(near(sample.diameterMm, 2.0 * sample.radiusMm, 1e-12));
+        }
+        double selectedRadiusMm = -1.0;
+        CHECK(newtonRingRadiusMm(in, 4.0, selectedRadiusMm));
+        CHECK(near(selectedRadiusMm, reflectedSamples[4].radiusMm, 1e-12));
+
         const auto refl = newtonRings(in);
         CHECK(refl.report.headline == "r₄ = 1.5492 mm");
         CHECK(refl.chart.curve.size() == 2);
@@ -1556,8 +1581,13 @@ static void testExperimentFollowUps() {
         CHECK(near(slope, 0.6, 1e-12));            // lambda*R/n = 0.6 mm^2 per order
         CHECK(near(refl.chart.curve[0].second, 0.0, 1e-12));
         in.transmitted = true;
+        const auto transmittedSamples = newtonRingPattern(in, 0, 13);
+        CHECK(transmittedSamples.size() == 13);
+        CHECK(transmittedSamples.front().order == 0 && transmittedSamples.front().phaseOrder == 0.5);
+        CHECK(near(transmittedSamples.front().radiusMm, std::sqrt(0.5 * 600e-9) * 1e3, 1e-12));
         const auto trans = newtonRings(in);
         CHECK(trans.report.headline == "r₄ = 1.6432 mm");
+        CHECK(near(transmittedSamples[4].radiusMm, 1.6431676725, 1e-9));
         CHECK(near(trans.chart.curve[0].second, 0.3, 1e-12));
         // Central-gap boundary: at t0 = m*lambda/(2n) the selected ring closes
         // to the axis; beyond it the ring does not exist and the report pauses.
@@ -1565,6 +1595,15 @@ static void testExperimentFollowUps() {
         in.centralGapNm = 1200.0;
         const auto edge = newtonRings(in);
         CHECK(edge.report.valid && edge.report.headline == "r₄ = 0.0000 mm");
+        const auto edgeSamples = newtonRingPattern(in, 0, 6);
+        CHECK(!edgeSamples.empty() && edgeSamples.front().order == 4 && edgeSamples.front().radiusMm == 0.0);
+        in.transmitted = true;
+        in.centralGapNm = 600.0;
+        const auto shiftedTransmission = newtonRingPattern(in, 0, 6);
+        CHECK(!shiftedTransmission.empty() && shiftedTransmission.front().order == 2);
+        CHECK(shiftedTransmission.front().phaseOrder == 2.5);
+        CHECK(near(shiftedTransmission.front().radiusMm, std::sqrt(0.3) , 1e-12));
+        in.transmitted = false;
         in.centralGapNm = 1300.0;
         const auto gone = newtonRings(in);
         CHECK(!gone.report.valid && gone.report.paused);
