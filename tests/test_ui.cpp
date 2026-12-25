@@ -325,7 +325,9 @@ int main(int argc, char** argv) {
         const QString sliderThumb = ruleBlock(QStringLiteral("QSlider::handle:horizontal"));
         const QString sliderFocus = ruleBlock(QStringLiteral("QSlider:focus"));
         const QString checkboxFocus = ruleBlock(QStringLiteral("QCheckBox:focus"));
-        const QString checkboxIndicatorFocus = ruleBlock(QStringLiteral("QCheckBox:focus::indicator"));
+        const QString checkboxIndicatorFocus = ruleBlock(QStringLiteral("QCheckBox::indicator:focus"));
+        const QString radioIndicatorFocus = ruleBlock(QStringLiteral("QRadioButton::indicator:focus"));
+        const QString sliderHandleFocus = ruleBlock(QStringLiteral("QSlider::handle:horizontal:focus"));
         const QString checkboxIndicator = ruleBlock(QStringLiteral("QCheckBox::indicator:checked"));
         const QString dropdownCaret = ruleBlock(QStringLiteral("QComboBox::down-arrow"));
         const QString segmentedShell = ruleBlock(QStringLiteral("QWidget[segmentedControl=\"true\"]"));
@@ -407,6 +409,9 @@ int main(int argc, char** argv) {
         check(sliderFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxIndicatorFocus.contains(QStringLiteral("border: 2px solid")) &&
+                  radioIndicatorFocus.contains(QStringLiteral("border: 2px solid")) &&
+                  sliderHandleFocus.contains(QStringLiteral("border: 3px solid")) &&
+                  !sheet.contains(QStringLiteral(":focus::")) &&
                   sliderThumbHover.contains(resolved.accentPrimaryHoverMark.name()),
               "keyboard focus and slider hover stay visible on their controls without outlining the entire row");
         {
@@ -503,7 +508,9 @@ int main(int argc, char** argv) {
                   statusError.contains(QStringLiteral("color: %1;").arg(resolved.errorText.name())) &&
                   statusError.contains(QStringLiteral("border-color: %1;").arg(resolved.errorText.name())) &&
                   studySelection.contains(resolved.primaryText.name()) &&
+                  !studySelection.contains(QStringLiteral("border-left")) &&
                   diagramSelection.contains(resolved.primaryText.name()) &&
+                  !diagramSelection.contains(QStringLiteral("border-left")) &&
                   constantsSelection.contains(resolved.primaryText.name()) &&
                   historySelection.contains(resolved.primaryText.name()) &&
                   menuItemSelection.contains(resolved.primaryText.name()) &&

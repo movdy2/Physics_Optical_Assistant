@@ -59,7 +59,7 @@ The distinction between `valid` and `paused` is intentional: a paused result mea
 
 ## Experiment-page lifecycle
 
-`ExperimentBase` (`src/ui/ExperimentBase.h:35`) owns the common field bindings, validation UI, per-page preference state, shared results actions, last-valid values, and “Send to Notes” behavior. The earlier `ExperimentPage` family implements experiment-specific `apply()` and `reset()` directly. `ModelPage` (`src/ui/ModelExperimentPages.h:19`) standardizes the second family around `compute()`, `updateCanvas()`, `resetFields()`, and a common controls/diagram/chart/results layout.
+`ExperimentBase` (`src/ui/ExperimentBase.h:35`) owns the common field bindings, validation UI, per-page preference state, shared results actions, last-valid values, and “Send to Notes” behavior. The earlier `ExperimentPage` family implements experiment-specific `apply()` and `reset()` directly. `ModelPage` (`src/ui/ModelExperimentPages.h:36`) standardizes the second family around `compute()`, `updateCanvas()`, `resetFields()`, and a common controls/diagram/chart/results layout.
 
 For a model page, the normal path is:
 
@@ -81,7 +81,7 @@ UnitField edit or mode change
 
 `AppContext` (`src/ui/AppContext.h:18`) is the Qt-facing shared state object. Pages publish a `Snapshot`; `AppContext::publish` (`src/ui/AppContext.cpp:28`) stores it in `SessionLog` and remembers its current `DataSeries` for that experiment. `AppContext::recordRun` (`src/ui/AppContext.cpp:34`) appends a `RunRecord`, attaches the latest non-empty sweep, emits the dashboard update, and saves. The in-memory `SessionLog` (`src/core/SessionLog.h:46`) owns runs, per-experiment snapshots, notes, Equation Lab equations, and the last-export record; persistence is delegated through interfaces.
 
-Notes are saved immediately. Equation Lab text is kept in memory as it changes and written after a typing pause; the timer is owned by `AppContext`. Per-page numeric fields and keyed control state go through `IPreferences`. A run's sweep stays with the run record, while a page's latest snapshot is the current display state. `ExportService::writeSeriesFile` (`src/ui/ExportService.cpp:50`) turns a series into CSV or a workbook byte buffer and commits the file with `QSaveFile`; the pure-core `toCsv` (`src/core/DataExport.h:21`) and workbook builders do not open UI dialogs or choose output paths.
+Notes are saved immediately. Equation Lab text is kept in memory as it changes and written after a typing pause; the timer is owned by `AppContext`. Per-page numeric fields and keyed control state go through `IPreferences`. A run's sweep stays with the run record, while a page's latest snapshot is the current display state. `ExportService::writeSeriesFile` (`src/ui/ExportService.cpp:77`) turns a series into CSV or a workbook byte buffer and commits the file with `QSaveFile`; the pure-core `toCsv` (`src/core/DataExport.h:21`) and workbook builders do not open UI dialogs or choose output paths.
 
 ## Where a change belongs
 
