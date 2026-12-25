@@ -3100,6 +3100,25 @@ private slots:
         QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-light")));
         QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean")));
     }
+
+    void equationLabNourAliasAppliesPaletteWhenRepeated() {
+        if (!ThemeManager::isNourElAinUnlocked())
+            QVERIFY(ThemeManager::instance().revealNourElAin());
+        const QString previousId = ThemeManager::themeId();
+        const bool dark = ThemeManager::instance().isDark();
+        const QString plainId = dark ? QStringLiteral("gruvbox-dark") : QStringLiteral("gruvbox-light");
+        const QString expectedId = dark ? QStringLiteral("nour-el-ain-dark-ocean")
+                                        : QStringLiteral("nour-el-ain-light");
+        ThemeManager::instance().apply(*qApp, plainId);
+        QCOMPARE(ThemeManager::themeId(), plainId);
+
+        m_app->equationLab->source()->setPlainText(QStringLiteral("nour"));
+        QTRY_COMPARE_WITH_TIMEOUT(ThemeManager::themeId(), expectedId, 2000);
+
+        ThemeManager::instance().apply(*qApp, previousId);
+        m_app->equationLab->source()->setPlainText(QStringLiteral());
+    }
+
     void sidebarSettingsMenuChangesLanguageScaleAndPalette() {
         auto* settings = win().settingsButton();
         QVERIFY(settings && settings->isVisibleTo(&win()));
