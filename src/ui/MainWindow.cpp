@@ -7,6 +7,7 @@
 #include "ExportPage.h"
 #include "Icons.h"
 #include "LanguageManager.h"
+#include "NotesPage.h"
 #include "Plots.h"
 #include "ThemeManager.h"
 #include "data/LegacyJson.h"
@@ -276,7 +277,7 @@ protected:
                                logoRect.bottom() + ThemeManager::scaled(15),
                                ThemeManager::scaled(380), ThemeManager::scaled(24));
         painter.drawText(titleRect, Qt::AlignHCenter | Qt::AlignVCenter,
-                         QStringLiteral("PHY104 OPTICAL ASSISTANT"));
+                         QStringLiteral("PhysicsOpticalAssistant"));
         painter.setOpacity(1.0);
     }
 
@@ -1136,6 +1137,32 @@ void MainWindow::chooseBackupDestination() {
     if (dialog.exec() != QDialog::Accepted) return;
     const QString path = dialog.selectedFiles().value(0);
     if (!path.isEmpty()) backupUserData(path);
+}
+
+void MainWindow::flushPendingWork() {
+    for (int i = 0; i < m_stack->count(); ++i) {
+        if (auto* notes = qobject_cast<NotesPage*>(m_stack->widget(i))) notes->flushNotes();
+        if (auto* hub = qobject_cast<StudyHubPage*>(m_stack->widget(i))) hub->flushStudyNotes();
+    }
+    m_ctx->saveSession();   // Equation Lab text waiting for its pause, and anything else pending
+}
+
+void MainWindow::startNewSession() {
+    m_ctx->startNewSession();   // cleared log, next session number, saved, editors reloaded
+    IPreferences& settings = preferences();
+    const auto transaction = settings.transaction();   // every experiment page commits once, together
+    bool resetAny = false;
+    for (int i = 0; i < m_stack->count(); ++i) {
+        if (auto* page = qobject_cast<ExperimentBase*>(m_stack->widget(i))) {
+            page->resetToDefaults();
+            static_cast<void>(page->saveState(settings));   // remember the defaults, like the Reset button
+            resetAny = true;
+        }
+    }
+    if (!transaction->commit()) reportStateNotSaved();
+    if (resetAny) emit m_ctx->simulationReset();   // audio and other observers react once, not per page
+    m_ctx->saveSession();       // the default snapshots the resets just published belong to the new session
+    refreshStatus();
 }
 
 bool MainWindow::backupUserData(const QString& destinationPath) {

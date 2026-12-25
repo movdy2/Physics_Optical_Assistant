@@ -70,6 +70,14 @@ public:
     /// for its pause, Study Hub note edits, the field values of every experiment page) and writes a
     /// validated snapshot of the user database to destinationPath, which is never overwritten.
     bool backupUserData(const QString& destinationPath);
+    /// Write everything still on screen to the session now (notes editor text waiting out its
+    /// debounce, Study Hub edits, Equation Lab text waiting for its pause). Used before the
+    /// dashboard asks about starting a new session, so cancelling loses nothing to save timing.
+    void flushPendingWork();
+    /// The dashboard's confirmed "New session": ends the current session (see AppContext::startNewSession),
+    /// returns every experiment page to its defaults and saves those defaults, so the next start opens
+    /// the same empty session. The caller has already flushed pending work and confirmed the discard.
+    void startNewSession();
 
     /// "Ctrl+S", "Ctrl+P", "Ctrl+Return", "Ctrl+1".."Ctrl+9", "Ctrl+Tab": what the window listens to.
     QStringList shortcutKeys() const { return m_shortcutKeys; }

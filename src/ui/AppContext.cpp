@@ -88,6 +88,18 @@ bool AppContext::saveSession() {
     return ok;
 }
 
+void AppContext::startNewSession() {
+    m_equationsTimer.stop();               // a pending write belongs to the session being ended
+    m_lastSeries.clear();                  // sweeps published by the old session must not attach to new runs
+    log.startNewSession();
+    saveSession();                         // the emptied session reaches disk before anything republishes into it
+    emit runsChanged();
+    emit snapshotChanged();
+    emit notesAppended();                  // the notes editor reloads the (now empty) notes
+    emit sessionReset();                   // the Equation Lab reloads its (now empty) equations
+    emit message("New session started");
+}
+
 bool AppContext::backupUserData(const QString& destinationPath, QString* error) const {
     const auto* backup = dynamic_cast<const IUserDataBackup*>(m_store.get());
     if (!backup) {

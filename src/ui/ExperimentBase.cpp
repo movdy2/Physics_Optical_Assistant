@@ -658,6 +658,11 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     });
 }
 
+void ExperimentBase::resetToDefaults() {
+    stopSimulation();
+    reset();
+}
+
 // ---------------------------- الحركة (Simulation) ----------------------------
 void ExperimentBase::startSimulation() {
     if (!hasExperimentMotion() || !ThemeManager::animationsEnabled()) return;
