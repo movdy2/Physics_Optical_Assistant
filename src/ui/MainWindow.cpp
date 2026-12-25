@@ -351,6 +351,12 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     if (animationsEnabled()) m_soundManager->loadAll();
     form.appBrandMeta->setText(QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)));
     form.appNavScroll->viewport()->setObjectName("navigationViewport");
+    // The scroll area itself is not a tab stop: it is the first focusable widget in the
+    // sidebar, so the window tab cycle wraps back to it (already visited) and breaks
+    // before ever descending to the first nav button inside the viewport. The buttons
+    // stay tabbable and the viewport still scrolls to the focused one; wheel scrolling
+    // is unaffected.
+    form.appNavScroll->setFocusPolicy(Qt::NoFocus);
     form.appSidebarFooter->setObjectName("sidebarFooter");
     form.appBrandMark->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
     form.appBrandMark->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
@@ -1364,9 +1370,14 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
     // No explicit tab-order links between nav buttons: the navigator above already roves
     // within the sidebar sequence, and linking the buttons fragments the window tab cycle
     // (wrap-around re-enters the sidebar scroll viewport at the LAST nav button, leaving
-    // the first one unreachable by forward Tab).
+    // the first one unreachable by forward Tab). The one link below is different: it joins
+    // the sidebar toggle (where the cycle wraps to) to the FIRST nav button, so the wrap
+    // descends into the sidebar sequence at its head instead of past it.
     connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
-    if (m_nav.size() == 1) b->setChecked(true);
+    if (m_nav.size() == 1) {
+        b->setChecked(true);
+        QWidget::setTabOrder(m_sidebarToggle, b);
+    }
 }
 
 void MainWindow::navigateToPage(int index) {
