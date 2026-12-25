@@ -1297,7 +1297,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
         "<p><b>Exact path position:</b> solve r₂−r₁ = mλ using r₁ = √[L²+(y−d/2)²] and r₂ = √[L²+(y+d/2)²]. The graph always uses these exact path lengths.</p>"
         "<p><b>Approximate position:</b> yₘ ≈ mβ with β ≈ λL/d; this is the far-field, small-angle result.</p>"
         "<p><b>Measurement mode:</b> enter the measured distance from the central maximum to fringe m, its 1σ uncertainty, and choose whether to infer λ, d, or L. The selected exact/small-angle model is used, and uncertainty is propagated from the measured position and the other known inputs.</p>"
-        "<p><b>2D bench:</b> the pulsing laser, moving Huygens fronts, dynamic slit gap, moving screen and physical fringe pattern animate together. The apparatus dimensions are schematic, not to scale. In measurement mode, click or drag P on the screen to set yₘ.</p>"
+        "<p><b>2D bench:</b> the pulsing laser, moving Huygens fronts, dynamic slit gap, moving screen and physical fringe pattern animate together. The apparatus is drawn at a fixed visual scale, while the fringe pattern uses the physical dimensions. In measurement mode, click or drag P on the screen to set yₘ.</p>"
         "<p><b>Travelling microscope:</b> the main scale is 0.5 mm and the least count is 0.01 mm. Record readings at different fringe orders to fit yₘ = c + βm; if σ(yₘ) is zero, recording uses the quantization uncertainty 0.01/√12 mm. Recorded readings and the fringe-width fit are included in export.</p>"
         "<p><b>Chart probe:</b> hover for y and I/Imax; in measurement mode, click a fringe location to copy its distance into yₘ.</p>");
     m_diagram->addHeaderWidget(waveHelpBtn);

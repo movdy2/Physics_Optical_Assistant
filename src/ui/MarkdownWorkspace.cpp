@@ -31,7 +31,9 @@
 #include <QTimer>
 #include <QToolButton>
 #include <algorithm>
+#include <array>
 #include <functional>
+#include <memory>
 #include <utility>
 
 namespace phy104 {
@@ -344,46 +346,6 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     m_stats = form.workspaceStats;
     m_saved = form.workspaceSaved;
 
-    // Synchronize scroll ratios between Editor and Preview in Split mode and across mode switches.
-    connect(m_editor->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        if (m_syncingScroll || m_restoringScroll || m_loading) return;
-        const int maxVal = m_editor->verticalScrollBar()->maximum();
-        m_scrollRatio = maxVal > 0 ? std::clamp(static_cast<double>(value) / static_cast<double>(maxVal), 0.0, 1.0) : 0.0;
-        if (m_mode == Split && m_preview && m_preview->isVisible()) {
-            const int previewMax = m_preview->verticalScrollBar()->maximum();
-            if (previewMax > 0) {
-                m_syncingScroll = true;
-                m_preview->verticalScrollBar()->setValue(qRound(m_scrollRatio * previewMax));
-                m_syncingScroll = false;
-            }
-        }
-    });
-    connect(m_preview->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        if (m_syncingScroll || m_restoringScroll || m_loading) return;
-        const int maxVal = m_preview->verticalScrollBar()->maximum();
-        m_scrollRatio = maxVal > 0 ? std::clamp(static_cast<double>(value) / static_cast<double>(maxVal), 0.0, 1.0) : 0.0;
-        if (m_mode == Split && m_editor && m_editor->isVisible()) {
-            const int editorMax = m_editor->verticalScrollBar()->maximum();
-            if (editorMax > 0) {
-                m_syncingScroll = true;
-                m_editor->verticalScrollBar()->setValue(qRound(m_scrollRatio * editorMax));
-                m_syncingScroll = false;
-            }
-        }
-    });
-    connect(m_editor->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int maxVal) {
-        if (m_loading || maxVal <= 0 || m_mode == Preview) return;
-        m_syncingScroll = true;
-        m_editor->verticalScrollBar()->setValue(qRound(m_scrollRatio * maxVal));
-        m_syncingScroll = false;
-    });
-    connect(m_preview->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int maxVal) {
-        if (m_loading || maxVal <= 0 || m_mode == Edit) return;
-        m_syncingScroll = true;
-        m_preview->verticalScrollBar()->setValue(qRound(m_scrollRatio * maxVal));
-        m_syncingScroll = false;
-    });
-
     // timers: autosave 0.7 s after the last keystroke; the preview and statistics refresh sooner
     m_saveTimer = new QTimer(this);
     m_saveTimer->setSingleShot(true);
@@ -397,9 +359,18 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     connect(m_saveTimer, &QTimer::timeout, this, &MarkdownWorkspace::flush);
     connect(m_previewTimer, &QTimer::timeout, this, &MarkdownWorkspace::renderPreview);
     connect(m_statsTimer, &QTimer::timeout, this, &MarkdownWorkspace::updateStats);
+    // Layout-driven clamps during a mode-switch restore (the bar maximum shifting
+    // under the new pane width and clamping the value onto an extreme) must not
+    // record a clamped ratio into the per-pane slots or cancel the deferred
+    // restores. A genuine user scroll is still recorded even inside the restore
+    // window: it either leaves the maximum alone or lands off the extremes.
     connect(m_editor->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
         if (m_loading || m_syncingScroll) return;
         if (QScrollBar* bar = m_editor->verticalScrollBar(); bar && bar->maximum() > 0) {
+            const bool layoutClamp = m_restoringScroll && bar->maximum() != m_lastEditorMaximum
+                && (value == bar->maximum() || value == bar->minimum());
+            m_lastEditorMaximum = bar->maximum();
+            if (layoutClamp) return;
             m_editorScrollRatio = std::clamp(static_cast<double>(value) / bar->maximum(), 0.0, 1.0);
             m_scrollRatio = m_editorScrollRatio;
             ++m_scrollGeneration;
@@ -408,6 +379,10 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     connect(m_preview->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
         if (m_loading || m_syncingScroll) return;
         if (QScrollBar* bar = m_preview->verticalScrollBar(); bar && bar->maximum() > 0) {
+            const bool layoutClamp = m_restoringScroll && bar->maximum() != m_lastPreviewMaximum
+                && (value == bar->maximum() || value == bar->minimum());
+            m_lastPreviewMaximum = bar->maximum();
+            if (layoutClamp) return;
             m_previewScrollRatio = std::clamp(static_cast<double>(value) / bar->maximum(), 0.0, 1.0);
             m_scrollRatio = m_previewScrollRatio;
             ++m_scrollGeneration;
@@ -649,6 +624,8 @@ void MarkdownWorkspace::setMarkdown(const QString& markdown) {
     m_scrollRatio = 0.0;
     m_editorScrollRatio = -1.0;
     m_previewScrollRatio = -1.0;
+    m_lastEditorMaximum = -1;
+    m_lastPreviewMaximum = -1;
     renderPreview();
     updateStats();
 }
@@ -753,14 +730,34 @@ void MarkdownWorkspace::captureScrollRatio(Mode sourceMode) {
         if (!bar || bar->maximum() <= 0) return -1.0;
         return std::clamp(static_cast<double>(bar->value()) / static_cast<double>(bar->maximum()), 0.0, 1.0);
     };
-    double captured = -1.0;
-    if (sourceMode == Edit && m_editor) captured = ratioFrom(m_editor->verticalScrollBar());
-    else if (sourceMode == Preview && m_preview) captured = ratioFrom(m_preview->verticalScrollBar());
-    else {
-        if (m_editor) captured = ratioFrom(m_editor->verticalScrollBar());
-        if (captured < 0.0 && m_preview) captured = ratioFrom(m_preview->verticalScrollBar());
+    // Record the leaving pane's own ratio. In Split both panes are live, so refresh
+    // BOTH per-pane slots from the bars: the slots are otherwise only updated by user
+    // scrolls (the trackers in the constructor), and they go stale whenever a layout
+    // change shifts a bar's maximum — a mode switch would then restore the preview
+    // from the stale slot instead of the position it actually had.
+    if (sourceMode == Edit) {
+        if (m_editor) {
+            const double captured = ratioFrom(m_editor->verticalScrollBar());
+            if (captured >= 0.0) { m_editorScrollRatio = captured; m_scrollRatio = captured; }
+        }
+    } else if (sourceMode == Preview) {
+        if (m_preview) {
+            const double captured = ratioFrom(m_preview->verticalScrollBar());
+            if (captured >= 0.0) { m_previewScrollRatio = captured; m_scrollRatio = captured; }
+        }
+    } else {
+        double editorRatio = -1.0;
+        if (m_editor) {
+            editorRatio = ratioFrom(m_editor->verticalScrollBar());
+            if (editorRatio >= 0.0) m_editorScrollRatio = editorRatio;
+        }
+        if (m_preview) {
+            const double previewRatio = ratioFrom(m_preview->verticalScrollBar());
+            if (previewRatio >= 0.0) m_previewScrollRatio = previewRatio;
+        }
+        if (editorRatio >= 0.0) m_scrollRatio = editorRatio;
+        else if (m_previewScrollRatio >= 0.0) m_scrollRatio = m_previewScrollRatio;
     }
-    if (captured >= 0.0) m_scrollRatio = captured;
 }
 
 void MarkdownWorkspace::restoreScrollRatio() {
@@ -794,24 +791,36 @@ void MarkdownWorkspace::setMode(Mode mode) {
     if (mode != Edit) renderPreview();
     m_scrollRatio = savedRatio;
     restoreScrollRatio();
-    QTimer::singleShot(0, this, [this, savedRatio, generation] {
-        // A user scroll during the restore window wins over the deferred restores:
-        // replaying the stale saved ratio would reset both bars and the shared ratio.
+    // Deferred restores until the layout settles: the splitter polish and the preview
+    // reflow at their final width can take more than a fixed number of event-loop
+    // turns, and restoring against a stale (or still-zero) maximum would park a pane
+    // at the top or bottom after a mode switch. Each turn restores, then checks
+    // whether both bar maximums are unchanged since the previous turn; once they are
+    // (bounded, so a perpetually relayouting page cannot spin), the restore window
+    // closes. Layout clamps during the switch are filtered by the trackers (see the
+    // clamp detection there), so they cannot cancel these restores; a user scroll
+    // recorded in the window bumps the generation and wins instead.
+    auto settleState = std::make_shared<std::array<int, 3>>(std::array<int, 3>{-2, -2, 0});
+    auto settle = std::make_shared<std::function<void()>>();
+    *settle = [this, savedRatio, generation, settleState, settle] {
         if (m_scrollGeneration == generation) {
             m_scrollRatio = savedRatio;
             restoreScrollRatio();
         }
-        // A second turn lets the splitter polish and the preview reflow at its final width
-        // land before the last restore; restoring against the stale pre-layout maximum
-        // would park the preview near the bottom after an Edit -> Split switch.
-        QTimer::singleShot(0, this, [this, savedRatio, generation] {
-            if (m_scrollGeneration == generation) {
-                m_scrollRatio = savedRatio;
-                restoreScrollRatio();
-            }
+        const int editorMaximum = m_editor && m_editor->verticalScrollBar()
+            ? m_editor->verticalScrollBar()->maximum() : -1;
+        const int previewMaximum = m_preview && m_preview->verticalScrollBar()
+            ? m_preview->verticalScrollBar()->maximum() : -1;
+        const bool settled = editorMaximum == (*settleState)[0] && previewMaximum == (*settleState)[1];
+        (*settleState)[0] = editorMaximum;
+        (*settleState)[1] = previewMaximum;
+        if (settled || ++(*settleState)[2] >= 8) {
             m_restoringScroll = false;
-        });
-    });
+            return;
+        }
+        QTimer::singleShot(0, this, *settle);
+    };
+    QTimer::singleShot(0, this, *settle);
 }
 
 void MarkdownWorkspace::updateStats() {

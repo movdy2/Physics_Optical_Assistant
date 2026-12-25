@@ -71,6 +71,8 @@ class NewtonRingsPage : public ModelPage {
     Q_OBJECT
 public:
     explicit NewtonRingsPage(AppContext* ctx, QWidget* parent = nullptr);
+    // The glint animation is owned by the canvas's own show/hide lifecycle, so this
+    // page needs no start/stop hooks beyond declaring motion for the shared footer.
     bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
@@ -90,6 +92,8 @@ class MichelsonPage : public ModelPage {
     Q_OBJECT
 public:
     explicit MichelsonPage(AppContext* ctx, QWidget* parent = nullptr);
+    // The Michelson canvas is static, but the shared footer shows Stop on every
+    // experiment page; the base start/stop hooks are no-ops for this page.
     bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
@@ -227,6 +231,8 @@ public:
     explicit BrewsterPage(AppContext* ctx, QWidget* parent = nullptr);
     bool hasExperimentMotion() const override { return true; }
 protected:
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;

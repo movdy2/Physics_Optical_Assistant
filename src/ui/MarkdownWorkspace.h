@@ -138,6 +138,8 @@ private:
     double m_editorScrollRatio = -1.0;    // per-pane scroll progress across mode switches; < 0 until that pane is scrolled
     double m_previewScrollRatio = -1.0;
     int m_scrollGeneration = 0;   // bumped on user scrolls so deferred restores cannot clobber them
+    int m_lastEditorMaximum = -1;    // bar maximums at the last tracked scroll; a change together with a value clamped
+    int m_lastPreviewMaximum = -1;   // to an extreme during a restore marks layout churn, not a user scroll
 };
 
 } // namespace phy104
