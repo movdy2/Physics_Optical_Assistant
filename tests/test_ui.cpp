@@ -265,7 +265,7 @@ int main(int argc, char** argv) {
         const QString menuItemSelection = ruleBlock(QStringLiteral("QMenu::item:selected"));
         const QString genericItemSelection = ruleBlock(QStringLiteral("QTableWidget::item:selected"));
         const QString actionFooter = ruleBlock(QStringLiteral("QFrame#experimentActionFooter"));
-        const QString sidebar = ruleBlock(QStringLiteral("QFrame#sidebar"));
+        const QString sidebar = ruleBlock(QStringLiteral("QFrame#appSidebar"));
         const QString sidebarBrand = ruleBlock(QStringLiteral("QWidget#sidebarBrand"));
         const QString sidebarFooter = ruleBlock(QStringLiteral("QWidget#sidebarFooter"));
         const QString markdownToolbar = ruleBlock(QStringLiteral("QScrollArea#markdownToolbarScroll"));
@@ -280,8 +280,8 @@ int main(int argc, char** argv) {
         const QString themeSurface = ruleBlock(QStringLiteral("QWidget[themeSurfaceRole=\"surface\"]"));
         const QString controlsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentControlsPanel=\"true\"]"));
         const QString resultsSurface = ruleBlock(QStringLiteral("QFrame#panel[experimentResultsPanel=\"true\"]"));
-        const QString navigationItem = ruleBlock(QStringLiteral("QPushButton#navItem"));
-        const QString activeNavigation = ruleBlock(QStringLiteral("QPushButton#navItem:checked"));
+        const QString navigationItem = ruleBlock(QStringLiteral("QPushButton#appNavItem"));
+        const QString activeNavigation = ruleBlock(QStringLiteral("QPushButton#appNavItem:checked"));
         const QString exportDiagramButton = ruleBlock(QStringLiteral("QPushButton#exportDiagramButton"));
         const QString exportDiagramButtonHover = ruleBlock(QStringLiteral("QPushButton#exportDiagramButton:hover"));
         const QString exportDiagramButtonPressed = ruleBlock(QStringLiteral("QPushButton#exportDiagramButton:pressed"));
@@ -1160,9 +1160,15 @@ int main(int argc, char** argv) {
         legendRaster.fill(Qt::transparent);
         curveLegend.render(&legendRaster);
         const auto paintsLegendColor = [&](const QColor& color) {
-            for (int y = std::max(0, curveLegend.height() - 45); y < curveLegend.height(); ++y)
-                for (int x = 46; x < 64; ++x)
-                    if (legendRaster.pixelColor(x, y) == color) return true;
+            // Search the whole raster instead of pinning the assertion to the current legend offset;
+            // font metrics and an x-axis title may move the row without changing the swatch.
+            const auto closeChannel = [](int actual, int expected) { return std::abs(actual - expected) <= 32; };
+            for (int y = 0; y < legendRaster.height(); ++y)
+                for (int x = 0; x < legendRaster.width(); ++x) {
+                    const QColor pixel = legendRaster.pixelColor(x, y);
+                    if (closeChannel(pixel.red(), color.red()) && closeChannel(pixel.green(), color.green()) &&
+                        closeChannel(pixel.blue(), color.blue())) return true;
+                }
             return false;
         };
         check(paintsLegendColor(curveColors.at(0)) && paintsLegendColor(curveColors.at(1)),

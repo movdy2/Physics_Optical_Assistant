@@ -46,16 +46,13 @@ QToolTip {
 }
 
 /* ---------- Sidebar ---------- */
-QFrame#appSidebar,
-QFrame#sidebar {
+QFrame#appSidebar {
     background: @sidebar@;
     border: none;
 }
 
 /* The separator follows the sidebar's physical trailing edge in both LTR and RTL layouts. */
-QFrame#appSidebar[separatorEdge="right"],
 QFrame#sidebar[separatorEdge="right"] { border-right: 1px solid @border@; }
-QFrame#appSidebar[separatorEdge="left"],
 QFrame#sidebar[separatorEdge="left"] { border-left: 1px solid @border@; }
 
 QToolButton#sidebarToggle {
@@ -111,7 +108,7 @@ QLabel#brandName {
 
 QLabel#appWordmark {
     color: @text@;
-    font-size: 13px;
+    font-size: 10px;
     font-weight: 600;
 }
 
@@ -133,7 +130,6 @@ QLabel#sidebarCount {
     font-weight: 700;
 }
 
-QWidget#appSidebarFooter,
 QWidget#sidebarFooter {
     background: @titleBar@;
     border: none;
@@ -180,7 +176,7 @@ QLabel#logStatus[valid="false"] {
     color: @badDotText@;
 }
 
-QPushButton#navItem {
+QPushButton#appNavItem {
     text-align: left;
     padding: 8px 12px;
     border: 1px solid transparent;
@@ -192,42 +188,42 @@ QPushButton#navItem {
     min-height: 40px;
 }
 
-QPushButton#navItem:hover {
+QPushButton#appNavItem:hover {
     background: @surfaceHover@;
     color: @text@;
     border-color: @borderCard@;
 }
 
-QPushButton#navItem:checked {
+QPushButton#appNavItem:checked {
     background: @accentPrimaryTint@;
     color: @primaryText@;
     border: 1px solid @primaryText@;
     font-weight: 700;
 }
 
-QPushButton#navItem:checked:hover {
+QPushButton#appNavItem:checked:hover {
     background: @surfaceHover@;
     border-color: @accentPrimaryHover@;
 }
 
-QPushButton#navItem:pressed {
+QPushButton#appNavItem:pressed {
     background: @accentPrimaryTint@;
     color: @primaryText@;
     border-color: @accentPrimaryPressed@;
 }
 
-QPushButton#navItem:disabled {
+QPushButton#appNavItem:disabled {
     color: @dimText@;
 }
 
-QPushButton#navItem[collapsed="true"] {
+QPushButton#appNavItem[collapsed="true"] {
     padding: 0;
     min-height: 44px;
     border-radius: 12px;
     text-align: center;
 }
 
-QPushButton#navItem[collapsed="true"]:checked {
+QPushButton#appNavItem[collapsed="true"]:checked {
     background: @accentPrimaryTint@;
     border: 1px solid @primaryText@;
 }
@@ -493,7 +489,7 @@ QWidget#studyHubNoteTabs QPushButton#modeTab:checked {
     font-weight: 700;
 }
 
-QLabel#muted, QLabel#solverGraphPanelHint { color: @mutedText@; }
+QLabel#muted { color: @mutedText@; }
 QLabel#caption, QLabel#workspaceStats, QLabel#workspaceSaved {
     font-family: 'JetBrains Mono';
     font-size: 10px;
@@ -785,11 +781,6 @@ QComboBox:focus {
 
 /* Solver unit selectors have one shared width; reclaim horizontal padding so compound SI units fit. */
 QComboBox#solverFieldUnitSelector, QComboBox#solverFieldUnitSelector:focus {
-    /* SolverPage fixes these at 112px in code, but the stylesheet polish rewrites the
-       minimum from this rule (content + padding 32 + border 2), so spell the content
-       width that lands on 112px in total: 78 + 32 + 2. */
-    min-width: 78px;
-    max-width: 78px;
     padding: 6px 24px 6px 8px;
 }
 QComboBox#solverFieldUnitSelector::drop-down {
@@ -1565,12 +1556,6 @@ QSlider::sub-page:horizontal {
 }
 
 QSlider::add-page:horizontal {
-    background: @border@;
-    border: none;
-    border-radius: 2px;
-}
-
-QSlider::add-page:horizontal {
     background: @surfaceHover@;
     border: none;
     border-radius: 999px;
@@ -2041,7 +2026,7 @@ QLabel#cardResult {
 QPushButton:focus, QToolButton:focus {
     border: 2px solid @accentPrimaryHover@;
 }
-QPushButton#navItem:focus, QToolButton#sidebarToggle:focus, QToolButton#settingsButton:focus {
+QPushButton#appNavItem:focus, QToolButton#sidebarToggle:focus, QToolButton#settingsButton:focus {
     border: 2px solid @accentPrimaryHover@;
 }
 QPushButton#primary:focus, QPushButton#secondary:focus, QPushButton#outlineAmber:focus,

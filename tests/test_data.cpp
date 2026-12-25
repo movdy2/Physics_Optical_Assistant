@@ -139,8 +139,8 @@ int main(int argc, char* argv[]) {
                               "content database holds the 95 shipped variables");
                 QSqlQuery translationCount(check);
                 expectContent(translationCount.exec(QStringLiteral("SELECT COUNT(*) FROM translations")) && translationCount.next() &&
-                                  translationCount.value(0).toInt() == 3070,
-                              "content database holds the 3070 bundled translations");
+                                  translationCount.value(0).toInt() == 3075,
+                              "content database holds the 3075 bundled translations");
             }
             check.close();
             check = QSqlDatabase();
@@ -372,7 +372,7 @@ int main(int argc, char* argv[]) {
                 "%1 (%2)", "= %1 × %2 / %3 + %4", "A4 · PDF", "CSV (.csv)", "Catppuccin", "Dracula",
                 "E_INPUT_RANGE", "Excel (.xls)", "Excel + CSV", "FSR = λ / m", "Gruvbox", "I / Imax",
                 "I = I₀ cos²θ", "I/Imax", "I/Imax = %1", "I_r / I_r,max", "I_t / I_t,max", "Neon Cyber",
-                "Nord", "R = |m| × N_used", "Solarized",
+                "Nord", "PhysicsOpticalAssistant", "R = |m| × N_used", "Solarized",
                 "Tokyo Night", "a = 0.1 mm", "a sin θ₁ = λ", "d", "Δ = 2d cos θ + λ/2", "Δ = 2d cos θ + λ/2 = mλ",
                 "Δdestr = 2d cos θ + λ/2 = (m + 1/2)λ", "Rₚ(θᵢ) = %1", "θB = %1° · R_p(θᵢ) = %2",
                 "θB = %1° · Rp(θB) = 0", "θB = atan(%1) = %2°", "θt = %1°", "θᵢ = %1°", "n = sin[(A) = %1°)",
@@ -421,17 +421,9 @@ int main(int argc, char* argv[]) {
                 QStringLiteral("Converging element · NEGLIGIBLE"),       // thick-lens aberration class is appended at run time
                 QStringLiteral("Converging element · OVER-CORRECTED"),
                 QStringLiteral("Converging element · UNDER-CORRECTED"),
-                // ExperimentReports.cpp joins the thick-lens interpretation from the principal-plane
-                // distances, the aperture, the aberration class and the ray-crossing sentence; baking
-                // the class and the crossing side into the pattern keeps them translated too.
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): NEGLIGIBLE — marginal rays cross %4 cm in front of the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): NEGLIGIBLE — marginal rays cross %4 cm behind the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): UNDER-CORRECTED — marginal rays cross %4 cm in front of the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): UNDER-CORRECTED — marginal rays cross %4 cm behind the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): OVER-CORRECTED — marginal rays cross %4 cm in front of the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): OVER-CORRECTED — marginal rays cross %4 cm behind the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): NOT FOCUSED (diverging) — marginal rays cross %4 cm in front of the paraxial focus."),
-                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): NOT FOCUSED (diverging) — marginal rays cross %4 cm behind the paraxial focus."),
+                // ExperimentReports.cpp assembles the distances, aperture, aberration class and
+                // ray-crossing description at run time. One catalog pattern covers all combinations.
+                QStringLiteral("The principal planes are imaginary surfaces inside the glass, %1 cm / %2 cm from the vertices: all distances are measured from them, which is why the thick lens does not obey the thin-lens equation from the vertices. Spherical aberration (third order, D = %3 cm): %4 — %5."),
                 QStringLiteral("Diagram, chart and retained results show the last valid result, not the current inputs."),  // ReportSupport.cpp replaces %RUN% when no run is recorded yet
                 QStringLiteral("Diagram, chart and retained results show %1, not the current inputs."),  // the substituted run label stays a pattern argument
                 QStringLiteral("Diffraction (%1)"),                // SolverPage.cpp chapter filter item: title + formula count
@@ -441,9 +433,9 @@ int main(int argc, char* argv[]) {
                 QStringLiteral("LaTeX is nested too deeply (limit 64)"),
                 QStringLiteral("Michelson Interferometry curve"),
                 QStringLiteral("Nature of Light & Propagation (%1)"),
-                QStringLiteral("Nou Elan"),                           // hidden family label in Settings → Appearance
-                QStringLiteral("Nou Elan themes are now available in Appearance."), // Equation Lab unlock status
-                QStringLiteral("Dark Ocean"),                          // hidden Nou Elan variant label
+                QStringLiteral("Nour Elan"),                           // hidden family label in Settings → Appearance
+                QStringLiteral("Nour El Ain themes are now available in Appearance."), // Equation Lab unlock status
+                QStringLiteral("Dark Ocean"),                          // hidden Nour Elan variant label
                 QStringLiteral("Newton's Rings curve"),
                 QStringLiteral("Polarization & Malus's Law (%1)"),
                 QStringLiteral("Polarization (Malus & Brewster) curve"),

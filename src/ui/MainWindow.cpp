@@ -44,6 +44,7 @@
 #include <QHash>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -239,21 +240,21 @@ protected:
         QPainter painter(this);
         painter.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform | QPainter::TextAntialiasing);
         QColor backdrop = theme.bgPage;
-        backdrop.setAlphaF(0.93 * opacity);
+        backdrop.setAlphaF(static_cast<float>(0.93 * opacity));
         painter.fillRect(rect(), backdrop);
 
         const qreal scale = ThemeManager::uiScaleFactor();
         const QPointF center(width() * 0.5, height() * 0.5 - ThemeManager::scaled(10));
         const qreal ringBase = ThemeManager::scaled(66);
         QColor ring = theme.accentPrimary;
-        ring.setAlphaF(0.20 * opacity);
+        ring.setAlphaF(static_cast<float>(0.20 * opacity));
         painter.setBrush(Qt::NoBrush);
         painter.setPen(QPen(ring, std::max<qreal>(1.0, 1.4 * scale)));
         const qreal pulse = smooth(m_progress / 0.42);
         painter.drawEllipse(center, ringBase + ThemeManager::scaled(17) * pulse,
                             ringBase + ThemeManager::scaled(17) * pulse);
         QColor innerRing = theme.accentAmber;
-        innerRing.setAlphaF(0.12 * opacity);
+        innerRing.setAlphaF(static_cast<float>(0.12 * opacity));
         painter.setPen(QPen(innerRing, std::max<qreal>(1.0, scale)));
         painter.drawEllipse(center, ringBase - ThemeManager::scaled(7), ringBase - ThemeManager::scaled(7));
 
@@ -264,7 +265,7 @@ protected:
         painter.drawPixmap(logoRect, m_logo, QRectF(m_logo.rect()));
         painter.setOpacity(1.0);
         QColor titleInk = theme.text;
-        titleInk.setAlphaF(opacity);
+        titleInk.setAlphaF(static_cast<float>(opacity));
         painter.setPen(titleInk);
         QFont titleFont(ThemeManager::uiFont());
         titleFont.setPixelSize(ThemeManager::scaled(12));
@@ -352,11 +353,10 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     if (animationsEnabled()) m_soundManager->loadAll();
     form.appBrandMeta->setText(QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)));
     form.appNavScroll->viewport()->setObjectName("navigationViewport");
+    form.appSidebarFooter->setObjectName("sidebarFooter");
     form.appBrandMark->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
     form.appBrandMark->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
-    form.appBrandMark->setAccessibleName(QStringLiteral("PHY104 Optical Assistant"));
-    form.appBrandMark->setObjectName(QStringLiteral("brandIconLabel"));
-    form.appWordmark->setObjectName(QStringLiteral("brandName"));
+    form.appBrandMark->setAccessibleName(QStringLiteral("PhysicsOpticalAssistant"));
     m_sidebarCollapsed = preferences().value(QStringLiteral("ui/sidebarCollapsed"), false).toBool();
     m_sidebarToggle = new QToolButton(form.appBrand);
     m_sidebarToggle->setObjectName(QStringLiteral("sidebarToggle"));
@@ -656,10 +656,28 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     QAction* guideAction = settingsMenu->addAction(LanguageManager::instance().text("Student guide"));
     guideAction->setObjectName(QStringLiteral("settingsStudentGuideAction"));
     connect(guideAction, &QAction::triggered, this, [this] {
-        showHelpDialog(this, QStringLiteral("كيف استفاد من برنامج الفزياء"),
+                const QString guideTitle = QStringLiteral("How to get the most from the physics program");
+        if (!LanguageManager::instance().isArabic()) {
+            showHelpDialog(this, guideTitle, QStringLiteral(
+                "<div dir='ltr' align='left'>"
+                "<h3>How to get the most from the physics program</h3>"
+                "<ol>"
+                "<li><b>Start from the Study Hub:</b> choose the chapter for your lesson and read the concept summary, the key laws, the meanings of the symbols, the SI units and the physical constants before running any simulation.</li>"
+                "<li><b>Review the optical setups:</b> open the Optical Setups tab to preview ray paths, experiment geometry and the governing equations for each optical device as a clear vector diagram.</li>"
+                "<li><b>Open the interactive experiment and record the baseline:</b> go to the matching experiment in the sidebar and note the default values and the recorded result in the results panel (for example, compare the measured angle of incidence with the angle of refraction from the normal).</li>"
+                "<li><b>Predict first, then change one variable at a time:</b> state your physics prediction before moving a slider or editing a numeric field - for example, increase the angle of incidence gradually to observe the critical angle and total internal reflection when going from a higher-index to a lower-index medium.</li>"
+                "<li><b>Explore light sources and the visible spectrum:</b> try the 'Light source' switch to compare monochromatic sources (red 650 nm, green 532 nm, violet 405 nm) with multi-wavelength white light, and watch chromatic dispersion in the prism and the coloured fringes in Newton's rings, the diffraction grating and thin films.</li>"
+                "<li><b>Test the effect of experimental uncertainty (1\u03c3):</b> open the 'Measurement uncertainty' section and enter an instrument error to see how it propagates, numerically and graphically, through the error bars on the curve and into the final result.</li>"
+                "<li><b>Solve problems and check units:</b> use the Formula Solver (62 laws) and the Equation Lab to substitute values and convert units automatically, and compare your hand solution with the simulation result.</li>"
+                "<li><b>Record your conclusions and export your report:</b> send important measurements straight to the LaTeX-previewed Notes, then save the session or export the data and report as PDF, Excel or CSV to review them with your course instructor.</li>"
+                "</ol>"
+                "</div>"));
+            return;
+        }
+        showHelpDialog(this, guideTitle,
             QStringLiteral(
                 "<div dir='rtl' align='right'>"
-                "<h3>كيف استفاد من برنامج الفزياء</h3>"
+                "<h3>كيف تستفيد من برنامج الفيزياء</h3>"
                 "<ol>"
                 "<li><b>ابدأ من مركز الدراسة (Study Hub):</b> اختر الفصل المرتبط بالدرس، واقرأ ملخص المفاهيم والقوانين الأساسية ومعاني الرموز والوحدات الدولية (SI) والثوابت الفيزيائية قبل تشغيل المحاكاة.</li>"
                 "<li><b>راجع المخططات البصرية (Optical Setups):</b> افتح تبويب الإعدادات البصرية لمعاينة مسار الأشعة وهندسة التجربة والمعادلات الحاكمة لكل جهاز بصري بصورة متجهية واضحة.</li>"
@@ -774,7 +792,6 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
         const Theme& theme = ThemeManager::instance().theme();
         m_settingsButton->setIcon(Icons::get("settings", theme.mutedText, theme.primaryText, 18));
         refreshStatus();
-        animateScreenTransition();
         if (paletteChanged) startThemeTransition();
     });
     installShortcuts();
@@ -814,7 +831,7 @@ void MainWindow::setSidebarCollapsed(bool collapsed, bool persist) {
             horizontal, ThemeManager::space(collapsed ? UiSpace::Standard : UiSpace::Section));
     }
 
-    for (const QString& name : {QStringLiteral("brandName"), QStringLiteral("appProduct"),
+    for (const QString& name : {QStringLiteral("appWordmark"), QStringLiteral("appProduct"),
                                 QStringLiteral("appBrandMeta"), QStringLiteral("appNavCaption"),
                                 QStringLiteral("appSessionCaption"), QStringLiteral("appSessionCount")}) {
         if (QWidget* label = findChild<QWidget*>(name)) label->setVisible(!collapsed);
@@ -1073,7 +1090,7 @@ void MainWindow::clearTransientMessage() { showMessage(QString(), false); }
 
 bool MainWindow::writeDiagnosticReport(const QString& path) const {
     QStringList lines{
-        QStringLiteral("PHY104 Optical Assistant diagnostic report"),
+        QStringLiteral("PhysicsOpticalAssistant diagnostic report"),
         QStringLiteral("Generated (UTC): %1").arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)),
         QStringLiteral("Application version: %1").arg(QCoreApplication::applicationVersion()),
         QStringLiteral("Build commit: %1").arg(QStringLiteral(PHY104_GIT_COMMIT)),
@@ -1211,6 +1228,17 @@ void MainWindow::refreshStatus() {
         label->style()->polish(label);
     }
     refreshSoundStatus();
+    QMetaObject::invokeMethod(this, "applyStatusElision", Qt::QueuedConnection);
+}
+
+void MainWindow::applyStatusElision() {
+    const auto showElided = [](QLabel* label, const QString& full) {
+        const int width = label->width();
+        label->setText(width > 0 ? QFontMetricsF(label->font()).elidedText(full, Qt::ElideRight, width) : full);
+    };
+    if (m_statusLeft) showElided(m_statusLeft, m_statusLeftFull);
+    if (m_statusMid) showElided(m_statusMid, m_statusMidFull);
+    if (m_statusRight) showElided(m_statusRight, m_statusRightFull);
 }
 
 void MainWindow::refreshSoundStatus() {
@@ -1241,18 +1269,6 @@ void MainWindow::queueButtonClickSound(QAbstractButton* button) {
         if (!safeButton || !safeButton->isEnabled() || currentPage() != pageBeforeClick || !m_soundManager) return;
         m_soundManager->play(SoundManager::SoundId::ButtonClick);
     });
-}
-
-void MainWindow::applyStatusElision() {
-    // The three segments share one fixed-height row: elide a segment that no longer fits
-    // instead of clipping its middle words away (the Arabic segments are long).
-    const auto showElided = [](QLabel* label, const QString& full) {
-        const int width = label->width();
-        label->setText(width > 0 ? QFontMetricsF(label->font()).elidedText(full, Qt::ElideRight, width) : full);
-    };
-    if (m_statusLeft) showElided(m_statusLeft, m_statusLeftFull);
-    if (m_statusMid) showElided(m_statusMid, m_statusMidFull);
-    if (m_statusRight) showElided(m_statusRight, m_statusRightFull);
 }
 
 void MainWindow::showMessage(const QString& text, bool userText) {
@@ -1301,7 +1317,7 @@ void MainWindow::hideNavEntry(const QString& title) {
 
 void MainWindow::addNavButton(const QString& title, const QString& icon, int pageIndex) {
     auto* b = new NavButton(title, icon);
-    b->setObjectName("navItem");
+    b->setObjectName("appNavItem");
     b->setCompact(m_sidebarCollapsed);
     m_navGroup->addButton(b);
     m_pages->addWidget(b);
@@ -1460,7 +1476,7 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
 
 void MainWindow::refreshIcons() {
     for (const NavEntry& e : m_nav) e.button->update();
-    if (auto* brandIcon = findChild<QLabel*>(QStringLiteral("brandIconLabel"))) {
+    if (auto* brandIcon = findChild<QLabel*>(QStringLiteral("appBrandMark"))) {
         brandIcon->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
         brandIcon->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
     }

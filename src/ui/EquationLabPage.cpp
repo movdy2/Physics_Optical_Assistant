@@ -260,7 +260,6 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     // Unlike Notes, Equation Lab source lines are bare LaTeX, so formulas are
     // inserted without the surrounding $...$ math markers.
     auto* formulasButton = sourceForm.eqFormulasButton;
-    formulasButton->setObjectName(QStringLiteral("fmt"));
     formulasButton->setText(QStringLiteral("Formulas"));
     formulasButton->setToolTip(QStringLiteral("Insert a standard optics formula"));
     formulasButton->setAccessibleName(QStringLiteral("Formulas"));
@@ -337,10 +336,10 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     }
     m_source->setPlainText(QString::fromStdString(initial));
     m_position = sourceForm.eqSourcePosition;
-    m_position->setObjectName("equationSourcePosition");
+    m_position->setObjectName("eqSourcePosition");
     m_position->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_parse = sourceForm.eqSourceParse;
-    m_parse->setObjectName("equationParseDiagnostic");
+    m_parse->setObjectName("eqParseDiagnostic");
 
     // ---------------------------------------------------------------- right: source equation, substitutions and computed result stay visually distinct
     m_renderPanel = new Panel("Equation preview and result", "");
@@ -349,15 +348,15 @@ EquationLabPage::EquationLabPage(AppContext* ctx, std::vector<ScientificPage> ke
     renderForm.setupUi(renderPanelContent);
     m_renderPanel->body()->addWidget(renderPanelContent, 1);
     renderForm.eqRenderedCaption->setObjectName("eqRenderedCaptionLabel");
-    renderForm.eqRenderedCaption->setProperty("equationSectionLabel", true);
-    renderForm.eqSubstitutionCaption->setObjectName("equationSubstitutionLabel");
-    renderForm.eqSubstitutionCaption->setProperty("equationSectionLabel", true);
+    renderForm.eqRenderedCaption->setProperty("eqSectionLabel", true);
+    renderForm.eqSubstitutionCaption->setObjectName("eqSubstitutionCaptionLabel");
+    renderForm.eqSubstitutionCaption->setProperty("eqSectionLabel", true);
     renderForm.eqComputedCaption->setObjectName("eqComputedCaptionLabel");
-    renderForm.eqComputedCaption->setProperty("equationSectionLabel", true);
+    renderForm.eqComputedCaption->setProperty("eqSectionLabel", true);
     m_substitutionLabel = renderForm.eqSubstitutionCaption;
     m_substitutionHost = renderForm.eqSubstitutionHost;
     m_resultUnits = renderForm.eqResultUnits;
-    m_resultUnits->setObjectName("equationResultUnits");
+    m_resultUnits->setObjectName("eqResultUnits");
 
     m_rendered = new LatexWidget;
     m_rendered->setObjectName("eqRenderedSource");

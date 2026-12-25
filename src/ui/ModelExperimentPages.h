@@ -71,7 +71,6 @@ class NewtonRingsPage : public ModelPage {
     Q_OBJECT
 public:
     explicit NewtonRingsPage(AppContext* ctx, QWidget* parent = nullptr);
-    bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
@@ -90,7 +89,6 @@ class MichelsonPage : public ModelPage {
     Q_OBJECT
 public:
     explicit MichelsonPage(AppContext* ctx, QWidget* parent = nullptr);
-    bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
@@ -134,7 +132,6 @@ class ThinFilmPage : public ModelPage {
     Q_OBJECT
 public:
     explicit ThinFilmPage(AppContext* ctx, QWidget* parent = nullptr);
-    bool hasExperimentMotion() const override { return true; }
     /// The swatch of the "Colours" tab ("#rrggbb"), empty on the other tabs.
     QString colourSwatch();
 protected:
@@ -207,15 +204,17 @@ class PolarizationPage : public ModelPage {
     Q_OBJECT
 public:
     explicit PolarizationPage(AppContext* ctx, QWidget* parent = nullptr);
-    bool hasExperimentMotion() const override { return true; }
 protected:
+    bool hasExperimentMotion() const override { return true; }
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;
     void resetFields() override;
     QString runDescription() const override;
 private:
-    UnitField *m_intensity, *m_angle, *m_middleAngle, *m_sigmaAngle;
-    QComboBox* m_beam;
+    UnitField *m_intensity, *m_angle, *m_middleAngle, *m_plateAxis, *m_sigmaAngle;
+    QComboBox *m_beam, *m_wavePlate;
     class PolarizationCanvas* m_canvas;
 };
 
@@ -223,7 +222,6 @@ class BrewsterPage : public ModelPage {
     Q_OBJECT
 public:
     explicit BrewsterPage(AppContext* ctx, QWidget* parent = nullptr);
-    bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
     void updateCanvas() override;

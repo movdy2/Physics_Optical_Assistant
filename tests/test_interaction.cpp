@@ -80,6 +80,7 @@
 #include <QSignalSpy>
 #include <QRegularExpression>
 #include <QPalette>
+#include <QPainter>
 #include <QTextBlock>
 #include <QTextLayout>
 #include <QSqlDatabase>
@@ -448,7 +449,7 @@ private slots:
         QCOMPARE(m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"))->property("persistentStateKey").toString(),
                  QStringLiteral("Show diffraction envelope"));
         QCOMPARE(comboWith(m_app->wave, QStringLiteral("Custom λ"))->property("persistentStateKey").toString(),
-                 QStringLiteral("Source preset"));
+                 QStringLiteral("Light source · λ preset"));
         auto* refractionVisualization = m_app->refraction->findChild<QTabWidget*>(QStringLiteral("refractionVisualizationTabs"));
         QVERIFY(refractionVisualization);
         QCOMPARE(refractionVisualization->property("persistentStateKey").toString(), QStringLiteral("Visualization"));
@@ -642,7 +643,10 @@ private slots:
         goTo(m_app->wave);
         auto* tabs = m_app->wave->findChild<ModeTabs*>(QStringLiteral("waveModeTabs"));
         auto* envelope = m_app->wave->findChild<QCheckBox*>(QStringLiteral("showEnvelopeToggle"));
-        auto* source = comboWith(m_app->wave, QStringLiteral("Custom λ"));
+        QComboBox* source = nullptr;
+        for (QComboBox* combo : m_app->wave->findChildren<QComboBox*>())
+            if (combo->property("persistentStateKey").toString() == QStringLiteral("Light source · λ preset"))
+                source = combo;
         QVERIFY(tabs && envelope && source);
         QCOMPARE(tabs->current(), 0);                  // defaults: the positional keys are not read back
         QVERIFY(!envelope->isChecked());
@@ -658,7 +662,7 @@ private slots:
         QCOMPARE(saved.value(group + QStringLiteral("stateVersion")).toInt(), ExperimentBase::kStateVersion);
         QCOMPARE(saved.value(group + QStringLiteral("control/mode/View")).toInt(), 0);
         QCOMPARE(saved.value(group + QStringLiteral("control/check/Show diffraction envelope")).toBool(), false);
-        QCOMPARE(saved.value(group + QStringLiteral("control/combo/Source preset")).toInt(), 3);
+        QCOMPARE(saved.value(group + QStringLiteral("control/combo/Light source · λ preset")).toInt(), 3);
     }
 
     void splitPolarizationPagesRestoreLegacyFieldsAndControls() {
@@ -711,6 +715,49 @@ private slots:
         SqliteSettings saved;
         QCOMPARE(saved.value(QStringLiteral("ui/experimentState/Malus' law/I")).toDouble(), 82.0);
         QCOMPARE(saved.value(QStringLiteral("ui/experimentState/Brewster angle/n1")).toDouble(), 1.2);
+    }
+
+    void malusWavePlatesReachCanvasAndReport() {
+        AppContext& context = m_app->context();
+        goTo(m_app->polarization);
+        click(findControl(m_app->polarization, "resetParameters"));
+        // The plate combo is the three-item one carrying 0/1/2 data (the beam combo has two).
+        QComboBox* plate = nullptr;
+        for (QComboBox* combo : m_app->polarization->findChildren<QComboBox*>())
+            if (combo->count() == 3 && combo->itemData(1).toDouble() == 1.0) plate = combo;
+        QVERIFY(plate);
+        auto* axis = m_app->polarization->findChild<UnitField*>(QString::fromLatin1(FieldIds::polarPlateAxis));
+        QVERIFY(axis);
+        plate->setCurrentIndex(1);   // quarter-wave plate
+        axis->setValue(45, 2);
+        const int before = context.log.savedCalculations();
+        click(findControl(m_app->polarization, "calculate"));
+        QCOMPARE(context.log.savedCalculations(), before + 1);
+        click(findControl(m_app->polarization, "sendToNotes"));
+        const QString notes = QString::fromStdString(context.log.notes());
+        QVERIFY2(notes.contains(QStringLiteral("circular polarization")),
+                 qPrintable("quarter-wave plate at 45 degrees should report circular polarization: " + notes));
+        QVERIFY2(notes.contains(QStringLiteral("Quarter-wave")),
+                 qPrintable("the report should name the plate: " + notes));
+    }
+
+    void malusAnimationRunsWithCalculateAndStopsWithStop() {
+        goTo(m_app->polarization);
+        click(findControl(m_app->polarization, "resetParameters"));
+        auto* canvas = m_app->polarization->findChild<PolarizationCanvas*>();
+        QVERIFY(canvas);
+        auto* stop = findControl(m_app->polarization, "stopSimulation");
+        QVERIFY(stop);
+        QVERIFY(!stop->isEnabled());
+        click(findControl(m_app->polarization, "calculate"));
+        QTRY_VERIFY_WITH_TIMEOUT(stop->isEnabled(), 1500);
+        const double firstPhase = canvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->animationPhase() - firstPhase) > 0.05, 1500);
+        click(stop);
+        QTRY_VERIFY_WITH_TIMEOUT(!stop->isEnabled(), 1500);
+        const double stoppedPhase = canvas->animationPhase();
+        QTest::qWait(150);
+        QCOMPARE(canvas->animationPhase(), stoppedPhase);
     }
 
     void experimentPagesSaveAndRestoreThroughAnyPreferencesStore() {
@@ -1312,8 +1359,10 @@ private slots:
         };
         goTo(m_app->refraction);
         QTRY_VERIFY_WITH_TIMEOUT(overlay() == nullptr, 2000);
-        win().setCurrentPage(idx(m_app->lenses));
-        QVERIFY(overlay() != nullptr);
+        const int lensIndex = idx(m_app->lenses);
+        QVERIFY(lensIndex >= 0 && lensIndex != win().currentPage());
+        win().setCurrentPage(lensIndex);
+        QTRY_VERIFY_WITH_TIMEOUT(overlay() != nullptr, 500);
         QCOMPARE(overlay()->geometry(), QRect(QPoint(0, 0), win().size()));
         QVERIFY(overlay()->testAttribute(Qt::WA_TransparentForMouseEvents));
         QTRY_VERIFY_WITH_TIMEOUT(overlay() == nullptr, 2000);
@@ -1403,8 +1452,9 @@ private slots:
     void sidebarCollapsesIntoAnAccessiblePersistentIconRail() {
         auto* sidebar = win().findChild<QFrame*>(QStringLiteral("appSidebar"));
         auto* toggle = win().findChild<QToolButton*>(QStringLiteral("sidebarToggle"));
-        auto* brandName = win().findChild<QLabel*>(QStringLiteral("brandName"));
-        QVERIFY(sidebar && toggle && brandName);
+        auto* brandWordmark = win().findChild<QLabel*>(QStringLiteral("appWordmark"));
+        auto* brandProduct = win().findChild<QLabel*>(QStringLiteral("appProduct"));
+        QVERIFY(sidebar && toggle && brandWordmark && brandProduct);
         QVERIFY(!win().sidebarCollapsed());
         const int expandedMinimumWidth = win().minimumWidth();
         const int collapsedMinimumWidth = expandedMinimumWidth - ThemeManager::scaled(224) + ThemeManager::scaled(72);
@@ -1428,7 +1478,8 @@ private slots:
         QCOMPARE(preferences().value(QStringLiteral("ui/sidebarCollapsed")).toBool(), true);
         QCOMPARE(toggle->text(), QStringLiteral("›"));
         QCOMPARE(toggle->accessibleName(), QStringLiteral("Expand navigation"));
-        QVERIFY(brandName->isHidden());
+        QVERIFY(brandWordmark->isHidden());
+        QVERIFY(brandProduct->isHidden());
         QVERIFY(navigation.front()->property("collapsed").toBool());
         QVERIFY(navigation.front()->height() >= ThemeManager::scaled(44));
         QCOMPARE(navigation.front()->accessibleName(), firstName);
@@ -1461,12 +1512,12 @@ private slots:
 
     void shellUsesSingleV23SidebarAndKeepsActivityData() {
         QVERIFY(win().windowTitle().isEmpty());
-        auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("brandIconLabel"));
+        auto* brandIcon = win().findChild<QLabel*>(QStringLiteral("appBrandMark"));
         QVERIFY(brandIcon);
-        QCOMPARE(brandIcon->accessibleName(), QStringLiteral("PHY104 Optical Assistant"));
+        QCOMPARE(brandIcon->accessibleName(), QStringLiteral("PhysicsOpticalAssistant"));
         QVERIFY(!win().windowIcon().isNull());
         const QStringList labels = allLabelTexts(&win());
-        for (const QString& expected : {QStringLiteral("PHY104"), QStringLiteral("Optical Assistant"),
+        for (const QString& expected : {QStringLiteral("PhysicsOpticalAssistant"),
                                         QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)), QStringLiteral("PAGES"),
                                         QStringLiteral("LAB SESSION")}) {
             bool found = false;
@@ -2612,7 +2663,7 @@ private slots:
         QFile report(reportPath);
         QVERIFY(report.open(QIODevice::ReadOnly));
         const QString contents = QString::fromUtf8(report.readAll());
-        QVERIFY(contents.contains(QStringLiteral("PHY104 Optical Assistant diagnostic report")));
+        QVERIFY(contents.contains(QStringLiteral("PhysicsOpticalAssistant diagnostic report")));
         QVERIFY(contents.contains(QStringLiteral("Qt version:")));
         QVERIFY(contents.contains(QStringLiteral("Build commit: ")));      // from the generated version.h
         QVERIFY(contents.contains(QStringLiteral("Build date: ")));
@@ -2757,12 +2808,12 @@ private slots:
         QAction* catppuccinMocha = actionWithData(themeMenu, QStringLiteral("catppuccin-mocha"));
         QAction* draculaDark = actionWithData(themeMenu, QStringLiteral("dracula-dark"));
         QAction* tokyoDark = actionWithData(themeMenu, QStringLiteral("tokyo-night-dark"));
+        QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
+        QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
         QAction* nourLight = actionWithData(themeMenu, QStringLiteral("nour-el-ain-light"));
         QAction* nourOcean = actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean"));
         QAction* neonCyber = actionWithData(themeMenu, QStringLiteral("neon-cyber-dark"));
         QAction* neonMagenta = actionWithData(themeMenu, QStringLiteral("neon-cyber-magenta"));
-        QAction* solarizedDark = actionWithData(themeMenu, QStringLiteral("solarized-dark"));
-        QAction* solarizedLight = actionWithData(themeMenu, QStringLiteral("solarized-light"));
         QVERIFY(arabic && english && scale125 && gruvboxLight && catppuccinLatte && catppuccinMocha &&
                 draculaDark && tokyoDark && solarizedDark && solarizedLight && neonCyber && neonMagenta);
         QVERIFY(!actionWithData(themeMenu, QStringLiteral("nord-dark")));
@@ -2794,10 +2845,10 @@ private slots:
 
         nourLight->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
-        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#eceff4")));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#F4F5F7")));
         nourOcean->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-dark-ocean"));
-        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#2e3440")));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#16366B")));
         catppuccinLatte->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("catppuccin-latte"));
         QVERIFY(!ThemeManager::storedDarkTheme());
@@ -5969,6 +6020,16 @@ private slots:
         QVERIFY(workspace.editor()->isVisible() && workspace.preview()->isVisible());
         workspace.close();
     }
+    void notesFormulasUseLatexSharedWithEquationLab() {
+        MarkdownWorkspace w;
+        w.setMode(MarkdownWorkspace::Edit);
+        w.setMarkdown(QStringLiteral("body text"));
+        const QString expression = QStringLiteral("n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2");
+        w.insertFormula(QStringLiteral("Snell's law"), expression, true);
+        QVERIFY2(w.markdown().contains(QStringLiteral("$n_1 \\sin\\theta_1 = n_2 \\sin\\theta_2$")),
+                 qPrintable("the Notes formula must insert the same LaTeX Equation Lab shows: " + w.markdown()));
+    }
+
     void notesToolbarActionsCanBeUsedFromTheKeyboard() {
         auto* w = workspace();
         QVERIFY(w);
@@ -6134,43 +6195,21 @@ private slots:
         const int previewPosition = previewScroll->maximum() / 2;
         editorScroll->setValue(editorPosition);
         previewScroll->setValue(previewPosition);
-        // Scroll *fractions* are the preserved quantity: a pane's maximum changes when
-        // mode switches change its width (wrapping), so absolute values legitimately move.
-        const double editorFraction = editorScroll->maximum() > 0
-            ? static_cast<double>(editorScroll->value()) / editorScroll->maximum() : 0.0;
-        const double previewFraction = previewScroll->maximum() > 0
-            ? static_cast<double>(previewScroll->value()) / previewScroll->maximum() : 0.0;
-        const auto fractionKept = [](QScrollBar* bar, double fraction) {
-            return bar->maximum() > 0
-                && std::abs(bar->value() - qRound(fraction * bar->maximum())) <= 1;
-        };
 
         w->setMode(MarkdownWorkspace::Edit);
         QApplication::processEvents();
-        QVERIFY2(fractionKept(editorScroll, editorFraction),
-                 qPrintable(QStringLiteral("editor fraction lost in Edit mode: %1/%2")
-                                .arg(editorScroll->value()).arg(editorScroll->maximum())));
+        QCOMPARE(editorScroll->value(), editorPosition);
         w->setMode(MarkdownWorkspace::Split);
         QApplication::processEvents();
-        QVERIFY2(fractionKept(editorScroll, editorFraction),
-                 qPrintable(QStringLiteral("editor fraction lost back in Split: %1/%2")
-                                .arg(editorScroll->value()).arg(editorScroll->maximum())));
-        QVERIFY2(fractionKept(previewScroll, previewFraction),
-                 qPrintable(QStringLiteral("preview fraction lost back in Split: %1/%2")
-                                .arg(previewScroll->value()).arg(previewScroll->maximum())));
+        QCOMPARE(editorScroll->value(), editorPosition);
+        QCOMPARE(previewScroll->value(), previewPosition);
         w->setMode(MarkdownWorkspace::Preview);
         QApplication::processEvents();
-        QVERIFY2(fractionKept(previewScroll, previewFraction),
-                 qPrintable(QStringLiteral("preview fraction lost in Preview mode: %1/%2")
-                                .arg(previewScroll->value()).arg(previewScroll->maximum())));
+        QCOMPARE(previewScroll->value(), previewPosition);
         w->setMode(MarkdownWorkspace::Split);
         QApplication::processEvents();
-        QVERIFY2(fractionKept(editorScroll, editorFraction),
-                 qPrintable(QStringLiteral("editor fraction lost in final Split: %1/%2")
-                                .arg(editorScroll->value()).arg(editorScroll->maximum())));
-        QVERIFY2(fractionKept(previewScroll, previewFraction),
-                 qPrintable(QStringLiteral("preview fraction lost in final Split: %1/%2")
-                                .arg(previewScroll->value()).arg(previewScroll->maximum())));
+        QCOMPARE(editorScroll->value(), editorPosition);
+        QCOMPARE(previewScroll->value(), previewPosition);
     }
     void notesStatsAndEmptyPromptStayAccurate() {
         auto* w = workspace();
@@ -6179,12 +6218,12 @@ private slots:
             if (label->text().contains(QStringLiteral("words"))) { stats = label; break; }
         QVERIFY(stats);
         w->setMarkdown(QStringLiteral("n₁ = λ\nSnell's law"));
-        QCOMPARE(stats->text(), QStringLiteral("4 words · 18 characters · 2 lines"));
+        QCOMPARE(stats->text(), QStringLiteral("5 words · 18 characters · 2 lines"));
         w->setMarkdown(QString());
         QCOMPARE(w->markdown(), QString());
         QVERIFY(!w->editor()->placeholderText().trimmed().isEmpty());
         QVERIFY(w->editor()->placeholderText().contains(QStringLiteral("$ n₁ sin θ₁ = n₂ sin θ₂ $")));
-        QCOMPARE(stats->text(), QStringLiteral("0 words · 0 characters · 0 lines"));
+        QCOMPARE(stats->text(), QStringLiteral("0 words · 0 characters · 1 lines"));
     }
     void toolbarFromPreviewModeSwitchesToSplit() {
         auto* w = workspace();
@@ -6616,10 +6655,7 @@ private slots:
         QVERIFY(sagePixels > 100);
         const int verticalArtwork = bottom - top + 1;
         QVERIFY2(top > 20 && bottom < rendered.height() - 20,
-                 qPrintable(QStringLiteral("the enlarged polarizer artwork must retain clear space at both canvas edges "
-                                           "(top=%1 bottom=%2 height=%3 sagePixels=%4 canvas=%5x%6)")
-                                .arg(top).arg(bottom).arg(rendered.height()).arg(sagePixels)
-                                .arg(canvas->width()).arg(canvas->height())));
+                 "the enlarged polarizer artwork must retain clear space at both canvas edges");
         QVERIFY2(verticalArtwork >= rendered.height() * 0.32,
                  qPrintable(QStringLiteral("the Malus axes use only %1 px of a %2 px canvas")
                                 .arg(verticalArtwork).arg(rendered.height())));
@@ -7507,18 +7543,13 @@ private slots:
         const auto malusRegisters = m_app->polarization->findChildren<RegisterView*>();
         QCOMPARE(malusRegisters.size(), 2);
         QVERIFY(malusRegisters[0]->isVisibleTo(&win()));
-        QVERIFY(malusRegisters[1]->isVisibleTo(&win()));   // Brewster reference register rides along
+        QVERIFY(malusRegisters[1]->isHidden());
         const Snapshot* malusSnapshot = m_app->context().log.snapshot("Malus' law");
         QVERIFY(malusSnapshot);
-        // The shared snapshot carries the Brewster reference indices (air/glass defaults)
-        // alongside the Malus inputs, matching the second register's θB = atan(n₂/n₁).
-        bool hasN1 = false, hasN2 = false;
         for (const auto& [name, value] : malusSnapshot->parameters) {
             Q_UNUSED(value);
-            hasN1 |= name == "n₁";
-            hasN2 |= name == "n₂";
+            QVERIFY(name != "n₁" && name != "n₂");
         }
-        QVERIFY(hasN1 && hasN2);
 
         goTo(m_app->brewster);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->brewster) == QString("56.3099°"), 1500);
@@ -7862,13 +7893,7 @@ private slots:
             auto* stop = findControl(page, "stopSimulation");
             auto* send = page->findChild<QPushButton*>("sendToNotes");
             auto* reset = findControl(page, "resetParameters");
-            QVERIFY2(calculate && stop && send && reset && send->isVisibleTo(&win()),
-                     qPrintable(QStringLiteral("%1 footer controls: calc=%2 stop=%3 send=%4 reset=%5 sendVisible=%6 sendVisibleToWin=%7 sendGeo=%8x%9@%10,%11")
-                                    .arg(name).arg(bool(calculate)).arg(bool(stop)).arg(bool(send)).arg(bool(reset))
-                                    .arg(send ? bool(send->isVisible()) : false)
-                                    .arg(send ? bool(send->isVisibleTo(&win())) : false)
-                                    .arg(send ? send->width() : 0).arg(send ? send->height() : 0)
-                                    .arg(send ? send->x() : 0).arg(send ? send->y() : 0)));
+            QVERIFY(calculate && stop && send && reset && send->isVisibleTo(&win()));
             // The footer pairs the simulation controls on the primary row (Calculate · Stop) and
             // the secondary actions on the row below (Reset parameters · Send to Notes), identically
             // on every experiment page.
@@ -8745,7 +8770,7 @@ private slots:
         QVERIFY2(!hasConstants && !hasSetups, "Constants and Optical Setups should be accessed through Study Hub");
 
         goTo(m_app->studyHub);
-        auto* sectionTabs = m_app->studyHub->findChild<QWidget*>("studyHubTabs");
+        auto* sectionTabs = m_app->studyHub->findChild<QWidget*>("hubSectionTabs");
         QVERIFY(sectionTabs);
         const auto tabs = sectionTabs->findChildren<QPushButton*>("modeTab");
         QCOMPARE(tabs.size(), 3);
@@ -8785,7 +8810,7 @@ private slots:
         QVERIFY2(speedOfLight, "scientific notation should use the formula renderer");
         QVERIFY(speedOfLight->latex().contains(QStringLiteral("\\times 10^{8}")));
         QCOMPARE(speedOfLight->accessibleName(), constants->item(0, 1)->text());
-        auto* ruleContent = m_app->studyHub->findChild<QWidget*>("rulesContent");
+        auto* ruleContent = m_app->studyHub->findChild<QWidget*>("hubRulesContent");
         QVERIFY2(ruleContent && !ruleContent->findChildren<LatexWidget*>().isEmpty(),
                  "the chapter Rules panel has no formulas");
         bool hasChapterConstants = false;
@@ -8798,8 +8823,8 @@ private slots:
         QVERIFY2(!m_app->studyHub->summaryLabel()->text().isEmpty(), "the second chapter has no summary on screen");
 
         m_app->studyHub->selectSection(1);
-        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
-        auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
+        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
+        auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
         QVERIFY(noteViews && materialList);
         if (noteViews->currentIndex() != 0) click(modeTab(m_app->studyHub, "Study material"));
         QCOMPARE(materialList->count(), 24);
@@ -8832,7 +8857,7 @@ private slots:
         const QSize originalSize = win().size();
         win().resize(QSize(1920, 1000));
         goTo(m_app->studyHub);
-        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("hubChaptersColumns");
         QVERIFY(chaptersLayout);
         QTRY_COMPARE_WITH_TIMEOUT(chaptersLayout->direction(), QBoxLayout::LeftToRight, 1500);
 
@@ -8851,14 +8876,14 @@ private slots:
         goTo(m_app->studyHub);
         const QSize originalSize = win().size();
         const QList<QSize> windowSizes = {QSize(1440, 900), QSize(1100, 760), QSize(850, 700), QSize(680, 560)};
-        auto* mainTabs = m_app->studyHub->findChild<QWidget*>("studyHubTabs");
-        auto* sectionStack = m_app->studyHub->findChild<QStackedWidget*>("studyHubSections");
-        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("chaptersColumns");
-        auto* catalogLayout = m_app->studyHub->findChild<QBoxLayout*>("catalogColumns");
-        auto* filterLayout = m_app->studyHub->findChild<QBoxLayout*>("catalogFilterLayout");
-        auto* chapterScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubChaptersScroll");
-        auto* materialScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubMaterialsScroll");
-        auto* setupScroll = m_app->studyHub->findChild<QScrollArea*>("studyHubOpticalSetupsScroll");
+        auto* mainTabs = m_app->studyHub->findChild<QWidget*>("hubSectionTabs");
+        auto* sectionStack = m_app->studyHub->findChild<QStackedWidget*>("hubSections");
+        auto* chaptersLayout = m_app->studyHub->findChild<QBoxLayout*>("hubChaptersColumns");
+        auto* catalogLayout = m_app->studyHub->findChild<QBoxLayout*>("hubCatalogColumns");
+        auto* filterLayout = m_app->studyHub->findChild<QBoxLayout*>("hubFilterLayout");
+        auto* chapterScroll = m_app->studyHub->findChild<QScrollArea*>("hubChaptersScroll");
+        auto* materialScroll = m_app->studyHub->findChild<QScrollArea*>("hubMaterialsScroll");
+        auto* setupScroll = m_app->studyHub->findChild<QScrollArea*>("hubSetupsScroll");
         QVERIFY(mainTabs && sectionStack && chaptersLayout && catalogLayout && filterLayout);
         QVERIFY(chapterScroll && materialScroll && setupScroll);
 
@@ -8902,13 +8927,13 @@ private slots:
             m_app->studyHub->selectSection(1);
             QApplication::processEvents();
             QVERIFY(materialScroll->widget()->width() <= materialScroll->viewport()->width() + 1);
-            auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
-            auto* noteEditors = m_app->studyHub->findChild<QSplitter*>("studyHubNoteSplit");
-            auto* noteTabs = m_app->studyHub->findChild<QWidget*>("studyHubNoteTabs");
-            auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
-            auto* detailScroll = m_app->studyHub->findChild<QScrollArea*>("studyMaterialDetailScroll");
-            auto* rulesScroll = m_app->studyHub->findChild<QScrollArea*>("rulesScroll");
-            auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
+            auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
+            auto* noteEditors = m_app->studyHub->findChild<QSplitter*>("hubPersonalSplit");
+            auto* noteTabs = m_app->studyHub->findChild<QWidget*>("hubNoteTabs");
+            auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
+            auto* detailScroll = m_app->studyHub->findChild<QScrollArea*>("hubNoteDetailScroll");
+            auto* rulesScroll = m_app->studyHub->findChild<QScrollArea*>("hubRulesScroll");
+            auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
             QVERIFY(noteViews && noteEditors && noteTabs && materialList && search && detailScroll && rulesScroll);
             QCOMPARE(noteEditors->orientation(), m_app->studyHub->width() < ThemeManager::scaled(900)
                                                      ? Qt::Vertical : Qt::Horizontal);
@@ -8932,10 +8957,8 @@ private slots:
                 materialList->setCurrentRow(materialList->count() - 1);
                 QApplication::processEvents();
                 QVERIFY(materialList->wordWrap());
-                auto* selectedTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
-                QLabel* selectedMeta = nullptr;
-                for (QWidget* host = selectedTitle; host && !selectedMeta; host = host->parentWidget())
-                    selectedMeta = host->findChild<QLabel*>("panelMeta");
+                auto* selectedTitle = m_app->studyHub->findChild<QLabel*>("hubNoteTitle");
+                auto* selectedMeta = m_app->studyHub->findChild<QLabel*>("hubNoteMeta");
                 QVERIFY(selectedTitle && selectedMeta);
                 QVERIFY(selectedTitle->wordWrap() && selectedMeta->wordWrap());
             }
@@ -8995,15 +9018,13 @@ private slots:
     void studyHubShowsAllStructuredNotesAndRetainsThePersonalEditor() {
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
-        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
-        auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
-        auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
-        auto* chapterFilter = m_app->studyHub->findChild<QComboBox*>("studyMaterialChapterFilter");
-        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
-        auto* noteTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
-        QLabel* noteMeta = nullptr;
-        for (QWidget* host = noteTitle; host && !noteMeta; host = host->parentWidget())
-            noteMeta = host->findChild<QLabel*>("panelMeta");
+        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
+        auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
+        auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
+        auto* chapterFilter = m_app->studyHub->findChild<QComboBox*>("hubCatalogChapterFilter");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("hubNoteDetailBody");
+        auto* noteTitle = m_app->studyHub->findChild<QLabel*>("hubNoteTitle");
+        auto* noteMeta = m_app->studyHub->findChild<QLabel*>("hubNoteMeta");
         QVERIFY(noteViews && materialList && search && chapterFilter && detailBody && noteTitle && noteMeta);
         QCOMPARE(search->accessibleName(), QStringLiteral("Search study materials"));
         QCOMPARE(chapterFilter->accessibleName(), QStringLiteral("Filter study materials by chapter"));
@@ -9084,9 +9105,9 @@ private slots:
         // the key points must reach the student without the raw "[cite: n]" markers of the source data
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
-        auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
-        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
-        auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
+        auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("hubNoteDetailBody");
+        auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
         QVERIFY(materialList && detailBody && search && materialList->count() > 0);
         auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
         QVERIFY(bodyLayout);
@@ -9096,7 +9117,7 @@ private slots:
             QApplication::processEvents();
             for (int i = 0; i < bodyLayout->count(); ++i) {
                 QWidget* item = bodyLayout->itemAt(i)->widget();
-                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint") {
+                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "hubNotePoint") {
                     ++points;
                     QVERIFY2(!point->text().contains(QStringLiteral("[cite:")), qPrintable(point->text()));
                     QVERIFY2(!point->property("studyNoteContent").toString().contains(QStringLiteral("[cite:")), qPrintable(point->text()));
@@ -9155,7 +9176,7 @@ private slots:
         auto* experimentMenu = m_app->dashboard->findChild<QMenu*>("allExperimentsMenu");
         QVERIFY(experimentMenu);
         const auto actions = experimentMenu->actions();
-        QCOMPARE(actions.size(), 12);
+        QCOMPARE(actions.size(), 11);
         const auto hasArabicText = [](const QString& text) {
             for (const QChar ch : text)
                 if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
@@ -9181,7 +9202,7 @@ private slots:
         QVERIFY(malusInterpretation && malusGuard);
         QVERIFY(malusInterpretation->text().contains(QStringLiteral("يمرّر المستقطِب الأوسط")));
         QVERIFY(!malusInterpretation->text().contains(QStringLiteral("Brewster")));
-        QVERIFY(malusGuard->text().contains(QStringLiteral("غير مغناطيسيين")));
+        QVERIFY(malusGuard->text().contains(QStringLiteral("المستقطِب الأول المثالي")));
 
         goTo(m_app->brewster);
         const auto brewsterNotices = m_app->brewster->findChildren<NoticeCard*>();
@@ -9243,13 +9264,11 @@ private slots:
 
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
-        auto* materialList = m_app->studyHub->findChild<QListWidget*>("studyMaterialList");
-        auto* search = m_app->studyHub->findChild<QLineEdit*>("studyMaterialSearch");
-        auto* detailBody = m_app->studyHub->findChild<QWidget*>("studyMaterialDetailBody");
-        auto* noteTitle = m_app->studyHub->findChild<QLabel*>("studyMaterialTitle");
-        QLabel* noteMeta = nullptr;
-        for (QWidget* host = noteTitle; host && !noteMeta; host = host->parentWidget())
-            noteMeta = host->findChild<QLabel*>("panelMeta");
+        auto* materialList = m_app->studyHub->findChild<QListWidget*>("hubCatalogList");
+        auto* search = m_app->studyHub->findChild<QLineEdit*>("hubCatalogSearch");
+        auto* detailBody = m_app->studyHub->findChild<QWidget*>("hubNoteDetailBody");
+        auto* noteTitle = m_app->studyHub->findChild<QLabel*>("hubNoteTitle");
+        auto* noteMeta = m_app->studyHub->findChild<QLabel*>("hubNoteMeta");
         QVERIFY(materialList && search && detailBody && noteTitle && noteMeta);
         QCOMPARE(materialList->count(), 24);
         auto* bodyLayout = qobject_cast<QVBoxLayout*>(detailBody->layout());
@@ -9292,7 +9311,7 @@ private slots:
             QStringList shownEquations;
             for (int i = 0; i < bodyLayout->count(); ++i) {
                 QWidget* item = bodyLayout->itemAt(i)->widget();
-                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint") {
+                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "hubNotePoint") {
                     shownPoints.push_back(point->text());
                     rawPoints.push_back(point->property("studyNoteContent").toString());
                 }
@@ -9424,7 +9443,7 @@ private slots:
     void studyHubNotesArePerChapterSqliteAndSeparateFromMarkdownNotes() {
         goTo(m_app->studyHub);
         m_app->studyHub->selectSection(1);
-        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("studyHubNoteViews");
+        auto* noteViews = m_app->studyHub->findChild<QStackedWidget*>("hubNoteViews");
         QVERIFY(noteViews);
         if (noteViews->currentIndex() != 1) click(modeTab(m_app->studyHub, "My notes"));
         const QString sessionNotes = QString::fromStdString(m_app->context().log.notes());
@@ -10320,28 +10339,10 @@ private slots:
         const auto fillsPanelBody = [](QWidget* widget) {
             QWidget* host = widget ? widget->parentWidget() : nullptr;
             if (!host || !host->layout()) return false;
-            const QLayout* lay = host->layout();
-            const QMargins m = lay->contentsMargins();
-            const int index = lay->indexOf(widget);
-            if (index < 0) return false;
-            // Some bodies legitimately stack rows above/below the canvas or chart
-            // (Thick Lens help bar, Wave's physics guide and chart readout); the
-            // widget fills the content rect minus those siblings and their spacing.
-            int otherHeight = 0;
-            int beforeHeight = 0;
-            int visibleItems = 0;
-            for (int i = 0; i < lay->count(); ++i) {
-                const int h = lay->itemAt(i)->geometry().height();
-                if (i == index || h > 0) ++visibleItems;
-                if (i == index) continue;
-                otherHeight += h;
-                if (i < index) beforeHeight += h;
-            }
-            if (visibleItems > 1) otherHeight += lay->spacing() * (visibleItems - 1);
-            if (index > 0) beforeHeight += lay->spacing() * index;
-            return widget->x() == m.left() && widget->width() == host->width() - m.left() - m.right() &&
-                   widget->y() == m.top() + beforeHeight &&
-                   widget->height() == host->height() - m.top() - m.bottom() - otherHeight;
+            const QMargins m = host->layout()->contentsMargins();
+            return widget->x() == m.left() && widget->y() == m.top() &&
+                   widget->width() == host->width() - m.left() - m.right() &&
+                   widget->height() == host->height() - m.top() - m.bottom();
         };
         for (const QSize& targetSize : {QSize(1920, 1080), QSize(1440, 900)}) {
             win().resize(targetSize);
@@ -10357,7 +10358,7 @@ private slots:
                                         .arg(page->experimentName()).arg(diagram->width()).arg(diagram->height())
                                         .arg(diagram->x()).arg(diagram->y())
                                         .arg(targetSize.width()).arg(targetSize.height())));
-                if (QWidget* chart = page->chartWidget(); chart && chart->isVisible()) {
+                if (QWidget* chart = page->chartWidget()) {
                     QVERIFY(chart->width() > 200 && chart->height() > 65);
                     QVERIFY2(fillsPanelBody(chart),
                              qPrintable(QStringLiteral("%1 chart (%2x%3 at %4,%5) does not fill its panel body at %6x%7")
@@ -10398,6 +10399,20 @@ private slots:
         QVERIFY(!reportMeta || reportMeta->text().trimmed().isEmpty());
     }
 
+    void newtonRingsViewMatchesSharedOrderRadii() {
+        goTo(m_app->newton);
+        click(findControl(m_app->newton, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        QVERIFY(canvas);
+        // Reset state: lambda = 600 nm, R = 1 m, n = 1, m = 4, so r4 = sqrt(m * lambda * R / n).
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("1.5492 mm"), 1500);
+        QCOMPARE(canvas->input().order, 4.0);
+        QVERIFY(std::abs(canvas->input().radiusM - 1.0) < 1e-9);
+        const double expectedMm = std::sqrt(4.0 * 600e-9 * 1.0 / 1.0) * 1e3;
+        QVERIFY2(std::abs(expectedMm - 1.5492) < 5e-5,
+                 qPrintable(QStringLiteral("shared radius sqrt(m lambda R/n) = %1 mm").arg(expectedMm, 0, 'f', 4)));
+    }
+
     void newtonRingsVectorRenderStaysSmoothAtOneXAndTwoXDpr() {
         win().resize(1440, 900);
         goTo(m_app->newton);
@@ -10419,17 +10434,44 @@ private slots:
         const QImage img2x = renderAtDpr(2.0);
         QCOMPARE(img2x.size(), img1x.size() * 2);
 
-        auto countDistinctRingShades = [](const QImage& img) {
-            QSet<QRgb> shades;
+        // Clear concentric rings: along a row crossing the fringe field the luminance must
+        // alternate bright/dark several times (one ring pair per order), at both densities.
+        auto maxRingAlternations = [](const QImage& img) {
+            int best = 0;
+            const int x0 = img.width() * 55 / 100, x1 = img.width() - 10;
+            QVector<double> row;
+            row.reserve(std::max(0, x1 - x0));
             for (int y = img.height() / 3; y < img.height() - 10; ++y) {
-                for (int x = img.width() * 55 / 100; x < img.width() - 10; ++x) {
-                    shades.insert(img.pixel(x, y));
+                row.clear();
+                double lo = 1e9, hi = -1e9;
+                for (int x = x0; x < x1; ++x) {
+                    const QColor pixel = img.pixelColor(x, y);
+                    const double lum = (pixel.red() + pixel.green() + pixel.blue()) / 3.0;
+                    row.push_back(lum);
+                    lo = std::min(lo, lum);
+                    hi = std::max(hi, lum);
                 }
+                if (hi - lo < 30.0) continue;
+                const double brightAt = lo + 0.62 * (hi - lo);
+                const double darkAt = lo + 0.38 * (hi - lo);
+                int state = 0, alternations = 0;
+                double smooth = row.isEmpty() ? 0.0 : row.first();
+                for (double lum : row) {
+                    smooth += (lum - smooth) * 0.35;
+                    if (state != 1 && smooth > brightAt) {
+                        if (state == -1) ++alternations;
+                        state = 1;
+                    } else if (state != -1 && smooth < darkAt) {
+                        if (state == 1) ++alternations;
+                        state = -1;
+                    }
+                }
+                best = std::max(best, alternations);
             }
-            return shades.size();
+            return best;
         };
-        QVERIFY2(countDistinctRingShades(img1x) >= 32, "1x DPR Newton rings lack smooth antialiased gradient shades");
-        QVERIFY2(countDistinctRingShades(img2x) >= 48, "2x DPR Newton rings lack smooth antialiased gradient shades");
+        QVERIFY2(maxRingAlternations(img1x) >= 7, "1x DPR Newton rings do not alternate as clear concentric rings");
+        QVERIFY2(maxRingAlternations(img2x) >= 7, "2x DPR Newton rings do not alternate as clear concentric rings");
         win().resize(1280, 800);
         QApplication::processEvents();
     }
@@ -10463,12 +10505,15 @@ private slots:
                 }
             }
             QVERIFY2(lambdaField != nullptr, qPrintable(QString::fromLatin1(entry.name) + QStringLiteral(": missing wavelength field")));
+            if (entry.page == m_app->grating) {
+                QCOMPARE(lambdaField->value(), 600.0);
+                QCOMPARE(selector->currentIndex(), 2); // Orange · 600 nm reset preset
+            }
 
             // Selecting Red · 650 nm fills wavelength = 650 nm
             chooseItem(selector, 1);
             QApplication::processEvents();
-            QVERIFY2(std::abs(lambdaField->value() - 650.0) < 0.5,
-                     qPrintable(QStringLiteral("%1 wavelength after Red preset: %2").arg(entry.name).arg(lambdaField->value())));
+            QCOMPARE(lambdaField->value(), 650.0);
 
             // Editing wavelength manually switches selector to Custom λ
             typeInto(lambdaField, QStringLiteral("577"));

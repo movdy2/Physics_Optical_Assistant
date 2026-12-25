@@ -352,6 +352,7 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
     form.solverGraphPanelTitle->setObjectName("sectionTitle");
     LanguageManager::instance().setTranslatedText(form.solverGraphPanelTitle, QStringLiteral("Equation graph"));
     m_graphHint = form.solverGraphPanelHint;
+    m_graphHint->setObjectName("muted");
     m_graphHint->setWordWrap(true);
     LanguageManager::instance().setTranslatedText(
         m_graphHint, QStringLiteral("Enter valid values in all but one field to graph the equation."));
@@ -666,9 +667,9 @@ void SolverPage::updateEquationGraph(const SolveResult* solved) {
         return std::abs(a - b) <= xTolerance;
     }), xValues.end());
 
-    const EquationPlotData data = m_solver->sampleEquation(*m_current, inputs, selectedUnits, xValues);
-    if (!data.ok) {
-        clearGraph(data.error.empty() ? inputHint : QString::fromStdString(data.error));
+    const EquationPlotData plotData = m_solver->sampleEquation(*m_current, inputs, selectedUnits, xValues);
+    if (!plotData.ok) {
+        clearGraph(plotData.error.empty() ? inputHint : QString::fromStdString(plotData.error));
         return;
     }
 
@@ -690,7 +691,7 @@ void SolverPage::updateEquationGraph(const SolveResult* solved) {
             }
             segment.points.clear();
         };
-        for (const EquationPlotSample& sample : data.samples) {
+        for (const EquationPlotSample& sample : plotData.samples) {
             const double y = leftSide ? sample.left : sample.right;
             if (std::isfinite(y)) {
                 segment.points.push_back(QPointF(sample.x, y));
@@ -715,11 +716,11 @@ void SolverPage::updateEquationGraph(const SolveResult* solved) {
 
     QList<ChartPoint> intersections;
     for (double root : solutionXs) {
-        const auto sample = std::min_element(data.samples.cbegin(), data.samples.cend(), [root](
+        const auto sample = std::min_element(plotData.samples.cbegin(), plotData.samples.cend(), [root](
             const EquationPlotSample& a, const EquationPlotSample& b) {
             return std::abs(a.x - root) < std::abs(b.x - root);
         });
-        if (sample == data.samples.cend()) continue;
+        if (sample == plotData.samples.cend()) continue;
         const double tolerance = 16.0 * std::numeric_limits<double>::epsilon() *
                                  std::max({std::abs(root), std::abs(xMax - xMin), std::numeric_limits<double>::min()});
         if (std::abs(sample->x - root) > tolerance || !std::isfinite(sample->left) || !std::isfinite(sample->right)) continue;
@@ -736,8 +737,8 @@ void SolverPage::updateEquationGraph(const SolveResult* solved) {
 
     std::sort(yValues.begin(), yValues.end());
     const std::size_t last = yValues.size() - 1;
-    double yMin = yValues[static_cast<std::size_t>(std::floor(0.02 * last))];
-    double yMax = yValues[static_cast<std::size_t>(std::ceil(0.98 * last))];
+    double yMin = yValues[static_cast<std::size_t>(std::floor(0.02 * static_cast<double>(last)))];
+    double yMax = yValues[static_cast<std::size_t>(std::ceil(0.98 * static_cast<double>(last)))];
     for (const ChartPoint& point : intersections) {
         yMin = std::min(yMin, point.y);
         yMax = std::max(yMax, point.y);
@@ -813,7 +814,7 @@ void SolverPage::showFormula(const Formula& formula) {
         const std::string unit = ov != formula.unitOverrides.end() ? ov->second : var.unit;
         const auto unitChoices = Units::choicesFor(unit);
         const bool selectableUnit = unitChoices.size() > 1;
-        edit->setPlaceholderText(LanguageManager::instance().text(QStringLiteral("number")));
+        edit->setPlaceholderText(QStringLiteral("number"));
         edit->setToolTip(variableToolTip(var));
         edit->setMinimumWidth(kSolverValueFieldMinimumWidth);
         const QString nameKey = QString::fromStdString(var.name);

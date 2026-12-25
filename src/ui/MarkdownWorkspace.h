@@ -1,6 +1,7 @@
 #pragma once
 #include "Models.h"
 
+#include <QList>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QWidget>
@@ -91,6 +92,9 @@ public:
     static QString problemTemplate();
     /// $x$, $$x$$ and \(x\) become inline code so the preview can show them as formulas.
     static QString toPreviewMarkdown(const QString& markdown);
+    /// Inserts a named formula at the cursor: a heading plus bulleted `$...$` line on an empty
+    /// block, an inline `$...$` snippet otherwise; `forceSnippet` always uses the snippet form.
+    void insertFormula(const QString& name, const QString& expression, bool forceSnippet = false);
 
 signals:
     void contentChanged(const QString& markdown);
@@ -105,7 +109,6 @@ private:
     void buildToolbar(Ui::MarkdownWorkspace& form);
     void updateResponsiveSplitter();
     void insertTemplate();
-    void insertFormula(const QString& name, const QString& expression);
     void snippet(const QString& text);
     void captureScrollRatio(Mode sourceMode);
     void renderPreview();
@@ -117,12 +120,12 @@ private:
     Mode m_mode = Split;
     QLineEdit* m_titleEdit = nullptr;
     QHBoxLayout* m_headerExtraLayout = nullptr;
+    QMenu* m_formulaMenu = nullptr;
+    QList<QMenu*> m_chapterMenus;
     MarkdownEditor* m_editor = nullptr;
     QTextBrowser* m_preview = nullptr;
     QSplitter* m_splitter = nullptr;
     MarkdownHighlighter* m_highlighter;
-    QMenu* m_formulaMenu = nullptr;
-    QList<QMenu*> m_chapterMenus;
     ModeTabs* m_modeTabs;
     QLabel *m_stats, *m_saved;
     QTimer *m_saveTimer, *m_previewTimer, *m_statsTimer;

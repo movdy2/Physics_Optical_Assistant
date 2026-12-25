@@ -59,7 +59,7 @@ The distinction between `valid` and `paused` is intentional: a paused result mea
 
 ## Experiment-page lifecycle
 
-`ExperimentBase` (`src/ui/ExperimentBase.h:36`) owns the common field bindings, validation UI, per-page preference state, shared results actions, last-valid values, and “Send to Notes” behavior. The earlier `ExperimentPage` family implements experiment-specific `apply()` and `reset()` directly. `ModelPage` (`src/ui/ModelExperimentPages.h:19`) standardizes the second family around `compute()`, `updateCanvas()`, `resetFields()`, and a common controls/diagram/chart/results layout.
+`ExperimentBase` (`src/ui/ExperimentBase.h:35`) owns the common field bindings, validation UI, per-page preference state, shared results actions, last-valid values, and “Send to Notes” behavior. The earlier `ExperimentPage` family implements experiment-specific `apply()` and `reset()` directly. `ModelPage` (`src/ui/ModelExperimentPages.h:19`) standardizes the second family around `compute()`, `updateCanvas()`, `resetFields()`, and a common controls/diagram/chart/results layout.
 
 For a model page, the normal path is:
 
@@ -75,7 +75,7 @@ UnitField edit or mode change
 
 `ModelPage::apply` (`src/ui/ModelExperimentPages.cpp:222`) makes the ordering explicit. It first reads fields, computes the model, updates registers and issues, and updates the diagram. If the model pauses, it returns before replacing the previous chart, publishing a new snapshot, or recording a run. On a valid result it stores the report as the new last-valid report, updates the chart, and publishes the snapshot. The `record` argument distinguishes a live edit/repaint from the explicit “Calculate & Simulate” action: `record=false` recalculates for display without appending a dashboard run.
 
-`ExperimentBase::readFields` (`src/ui/ExperimentBase.cpp:308`) is the first input gate. It parses every bound field and refuses to invoke the page calculation when any text is unreadable. `applyIssues` (`src/ui/ExperimentBase.cpp:580`) maps core `FieldIssue.field` identifiers back to bindings and displays domain errors/restore controls. For a model-domain pause, the page can still redraw an input-dependent diagram while leaving the last-valid chart/results in place; the Newton-gap case is an intentional example documented in [physics models](physics-models.md#10-newtons-rings). The canvas paint lifecycle, draggable-handle signal flow, theme-safe geometry, and animation rules are described in [Graphics, motion, and direct manipulation](graphics-and-interaction.md).
+`ExperimentBase::readFields` (`src/ui/ExperimentBase.cpp:308`) is the first input gate. It parses every bound field and refuses to invoke the page calculation when any text is unreadable. `applyIssues` (`src/ui/ExperimentBase.cpp:571`) maps core `FieldIssue.field` identifiers back to bindings and displays domain errors/restore controls. For a model-domain pause, the page can still redraw an input-dependent diagram while leaving the last-valid chart/results in place; the Newton-gap case is an intentional example documented in [physics models](physics-models.md#10-newtons-rings). The canvas paint lifecycle, draggable-handle signal flow, theme-safe geometry, and animation rules are described in [Graphics, motion, and direct manipulation](graphics-and-interaction.md).
 
 ## Session and export flow
 

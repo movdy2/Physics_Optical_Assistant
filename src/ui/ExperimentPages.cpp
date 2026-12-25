@@ -479,7 +479,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         + QStringLiteral("<p>Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror.</p>")
         + QStringLiteral("<p>Mirror mode shows a detailed spherical-mirror ray diagram in the full central workspace.</p>");
 
-    m_lensPanel = new Panel("Thin lens / principal rays", "");
+    m_lensPanel = new Panel("Thin lens / principal rays", "SCALE: cm");
     m_lensPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
@@ -537,7 +537,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_results->body()->addWidget(m_notice);
     m_results->body()->addWidget(m_caption);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_lensPanel, nullptr, m_results, "", "");
+    setPanels(m_lensPanel, nullptr, m_results, "SCALE: cm", "");
 
     connect(m_mode, &ModeTabs::currentChanged, this, [this] {
         const bool motionWasRunning = m_stop && m_stop->isEnabled();
@@ -568,7 +568,7 @@ void LensesPage::updateModeTexts() {
     m_lensRayControls->setVisible(!mirror);
     m_mirrorRayControls->setVisible(mirror);
     m_centerStack->setCurrentIndex(mirror ? 1 : 0);
-    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, nullptr, m_results, "", "");
+    setPanels(mirror ? m_mirrorBigPanel : m_lensPanel, nullptr, m_results, "SCALE: cm", "");
     setNormalHint(mirror ? "Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror."
                          : "Real-is-positive. Distances measured from the optical element.");
 }
@@ -1015,7 +1015,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
 
     m_source = new QComboBox;
     populateLightSourceCombo(m_source);
-    m_source->setProperty("persistentStateKey", QStringLiteral("Source preset"));
+    m_source->setProperty("persistentStateKey", QStringLiteral("Light source · λ preset"));
     m_particleMode = new QComboBox;
     m_particleMode->setObjectName("doubleSlitParticleMode");
     m_particleMode->setProperty("persistentStateKey", QStringLiteral("Particle mode"));
@@ -1279,7 +1279,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
         m_detectionCountLabel->setText(QStringLiteral("Detected: %1").arg(count));
         m_detectionCountLabel->setAccessibleName(QStringLiteral("Detected particles: %1").arg(count));
     });
-    m_diagram = new Panel("Young's double slit", "d & L LIVE");
+    m_diagram = new Panel("Young's double slit", "d & L LIVE · NOT TO SCALE");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     m_diagram->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     auto* waveHelpBtn = helpButton(this, "How to use — Wave Interference",
@@ -1338,7 +1338,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_notice = new NoticeCard;
     m_results->body()->addWidget(m_notice);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_diagram, m_chartPanel, m_results, "d & L LIVE", "");
+    setPanels(m_diagram, m_chartPanel, m_results, "d & L LIVE · 2D SCHEMATIC", "");
 
     connect(m_source, &QComboBox::activated, this, [this] { onPresetChosen(); });
     connect(m_particleMode, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { onParticleModeChanged(); });
@@ -1382,11 +1382,11 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     connect(m_chkEnvelope, &QCheckBox::toggled, this, [this] { apply(false); });
     if (const Snapshot* saved = ctx->log.snapshot("Wave Interference");
         saved && saved->series.id == "double_slit_microscope") {
-        for (const auto& row : saved->series.rows) {
-            if (row.size() < 5 || !std::isfinite(row[1]) || !std::isfinite(row[3]) || !std::isfinite(row[4])) continue;
-            const int order = static_cast<int>(std::lround(row[1]));
-            if (order <= 0 || std::fabs(row[1] - order) > 1e-9 || row[3] <= 0.0 || row[4] < 0.0) continue;
-            m_microscopeReadings.push_back({order, row[3], row[4]});
+        for (const auto& savedRow : saved->series.rows) {
+            if (savedRow.size() < 5 || !std::isfinite(savedRow[1]) || !std::isfinite(savedRow[3]) || !std::isfinite(savedRow[4])) continue;
+            const int order = static_cast<int>(std::lround(savedRow[1]));
+            if (order <= 0 || std::fabs(savedRow[1] - order) > 1e-9 || savedRow[3] <= 0.0 || savedRow[4] < 0.0) continue;
+            m_microscopeReadings.push_back({order, savedRow[3], savedRow[4]});
         }
     }
     m_preservingSavedMicroscopeReadings = true;

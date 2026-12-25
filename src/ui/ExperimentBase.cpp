@@ -121,7 +121,7 @@ private:
 
         // Insert one equal stretch between each pair of visible sections. There is deliberately
         // no trailing stretch: the final visible result reaches the bottom of the panel body.
-        for (int index = visibleWidgets.size() - 2; index >= 0; --index) {
+        for (qsizetype index = visibleWidgets.size() - 2; index >= 0; --index) {
             const int layoutIndex = m_layout->indexOf(visibleWidgets[index]);
             if (layoutIndex < 0) continue;
             m_layout->insertStretch(layoutIndex + 1, 1);
@@ -520,23 +520,18 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     connect(m_calc, &QPushButton::clicked, this, [this] {
         apply(true);
         if (hasExperimentMotion() && m_calc->isEnabled()) {
-            const bool motionWasRunning = m_stop->isEnabled();
-            startExperimentMotion();
-            m_motionRunning = true;
-            m_stop->setEnabled(true);
+            const bool motionWasRunning = simulationRunning();
+            startSimulation();
             // Publish a launch only on the stopped-to-running edge, through the shared Qt signal
             // boundary; audio and the page remain independent of one another.
-            if (m_ctx && !motionWasRunning) emit m_ctx->bodySpawned();
+            if (m_ctx && !motionWasRunning && simulationRunning()) emit m_ctx->bodySpawned();
         }
     });
     connect(m_stop, &QPushButton::clicked, this, [this] {
-        stopExperimentMotion();
-        m_motionRunning = false;
-        m_stop->setEnabled(false);
+        stopSimulation();
     });
     connect(m_reset, &QPushButton::clicked, this, [this] {
-        stopExperimentMotion();
-        m_stop->setEnabled(false);
+        stopSimulation();
         reset();                                 // defaults for this module
         if (m_ctx) emit m_ctx->simulationReset(); // audio and other observers react via Qt signals
         if (!saveState(preferences())) {         // remember the reset state
@@ -552,24 +547,20 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
 }
 
 void ExperimentBase::startSimulation() {
-    if (!m_simTimer || !ThemeManager::animationsEnabled()) return;
-    m_simTimer->start();
+    if (!hasExperimentMotion() || !ThemeManager::animationsEnabled()) return;
+    startExperimentMotion();
     if (m_stop) m_stop->setEnabled(true);
 }
 
 void ExperimentBase::stopSimulation() {
-    m_motionRunning = false;
-    if (m_simTimer) m_simTimer->stop();
-    m_simPhase = 0.0;
-    // Each motion page owns its canvas animation (freeze-on-stop pulses included);
-    // resetting the shared phase here would clobber that frozen frame when the page
-    // is merely hidden, so stop through the same hook the Stop button uses.
-    stopExperimentMotion();
+    if (hasExperimentMotion()) stopExperimentMotion();
     if (m_stop) m_stop->setEnabled(false);
 }
 
 bool ExperimentBase::simulationRunning() const {
-    return m_motionRunning || (m_simTimer && m_simTimer->isActive());
+    // Motion-capable pages own different animation types (QVariantAnimation, timers, or
+    // canvases with their own phase). The shared Stop button is their common active-state flag.
+    return hasExperimentMotion() && m_stop && m_stop->isEnabled();
 }
 
 void ExperimentBase::hideEvent(QHideEvent* event) {

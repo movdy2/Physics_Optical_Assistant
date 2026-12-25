@@ -9,7 +9,6 @@
 class QHideEvent;
 class QLabel;
 class QPushButton;
-class QTimer;
 class QVBoxLayout;
 
 namespace phy104 {
@@ -67,8 +66,8 @@ public:
     QWidget* diagramCanvas() const;
     QWidget* chartWidget() const;
 
-    /// Start the moving diagram (travelling pulses / expanding wavefronts). Calculate
-    /// starts it after applying; Stop ends it and restores the static diagram.
+    /// Start or stop the page-owned diagram animation. Calculate and Stop share this lifecycle
+    /// with page hiding, reset, and invalid-input handling.
     void startSimulation();
     void stopSimulation();
     bool simulationRunning() const;
@@ -104,9 +103,6 @@ protected:
     bool m_stateRestored = false;   // restoreState() applied once per instance
     QPushButton *m_calc = nullptr, *m_stop = nullptr, *m_reset = nullptr, *m_restore = nullptr;
     QLabel* m_hint = nullptr;
-    QTimer* m_simTimer = nullptr;
-    bool m_motionRunning = false;
-    double m_simPhase = 0.0;   // animation phase in cycles while the diagram is moving
 
     virtual void apply(bool record) = 0;
     virtual void reset() = 0;

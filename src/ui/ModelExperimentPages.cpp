@@ -261,13 +261,17 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Vacuum wavelength · λ", "nm", 600, 2);
     m_lambda->setToolTip("Wavelength of light in nm. Ring radius satisfies r² = R(m′·λ/n − 2t₀), with m′ = m for reflected and m + ½ for transmitted light.");
     connect(m_lightSource, &QComboBox::activated, this, [this] {
-        const double w = m_lightSource->currentData().toDouble();
-        if (w > 0.0) m_lambda->setValue(w, 2);
+        const double wavelength = m_lightSource->currentData().toDouble();
+        if (wavelength > 0.0) m_lambda->setValue(wavelength, 2);
         apply(false);
     });
     connect(m_lambda, &UnitField::edited, this, [this] {
-        selectLightSourceForWavelength(m_lightSource, m_lambda->value(), false);
-        apply(false);
+        bool ok = false;
+        const double wavelength = m_lambda->value(&ok);
+        if (ok && std::fabs(m_lightSource->currentData().toDouble() - wavelength) > 1e-9) {
+            selectLightSourceForWavelength(m_lightSource, wavelength);
+            updateCanvas(); // addField's apply slot runs first; repaint after switching to Custom λ
+        }
     });
     m_radius = addField(QString::fromLatin1(FieldIds::radiusOfCurvature), "Radius of curvature · R", "m", 1.0, 4);
     m_radius->setToolTip("Radius of curvature of the lens surface in m. For the same order and wavelength, larger R gives a larger ring radius.");
@@ -696,7 +700,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     // The UnitFields recalculate through addField's shared connection; mirror tilt is a page-owned slider.
     connect(m_tiltSlider, &QSlider::valueChanged, this, [this] { debounceApply(); });
 
-    build("Michelson bench", m_canvas, "Fringe Pattern",
+    build("Michelson bench · schematic / not to scale", m_canvas, "Fringe Pattern",
           "Equal-path reference: Δ = 2d cos θ (Δ = 2d on axis), φ = 2πΔ/λ. Coarse position ±5,000 nm plus ±100 nm fine trim gives a ±5.1 µm stage. Preset starts track accumulated travel; enter counted N for wavelength or travel solving.",
           300, 260, m_fringePattern, 2, 2);
     auto* michelsonHelpBtn = helpButton(this, "How to use — Michelson Interferometer",
@@ -950,19 +954,26 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(labeled("Light source", m_lightSource));
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Vacuum wavelength · λ", "nm", 600, 2);
     m_lambda->setToolTip("Vacuum wavelength in nm. Bright reflection at 2nt·cosθₜ = (q + ½)λ with one net phase reversal, qλ with two; transmission is the complement.");
+    connect(m_tabs, &ModeTabs::currentChanged, this, [this](int tab) {
+        if (!m_syncing) selectLightSourceForWavelength(m_lightSource, m_lambda->value(), tab == 2);
+    });
     connect(m_lightSource, &QComboBox::activated, this, [this] {
-        const double w = m_lightSource->currentData().toDouble();
-        if (w == 0.0) {
-            m_tabs->setCurrent(2);   // white light belongs to the Colours spectrum tab
+        const double wavelength = m_lightSource->currentData().toDouble();
+        if (wavelength == 0.0) {
+            m_tabs->setCurrent(2);
         } else {
-            if (w > 0.0) m_lambda->setValue(w, 2);
+            if (wavelength > 0.0) m_lambda->setValue(wavelength, 2);
             if (m_tabs->current() == 2) m_tabs->setCurrent(0);
         }
         apply(false);
     });
     connect(m_lambda, &UnitField::edited, this, [this] {
-        selectLightSourceForWavelength(m_lightSource, m_lambda->value(), false);
-        apply(false);
+        bool ok = false;
+        const double wavelength = m_lambda->value(&ok);
+        if (ok && std::fabs(m_lightSource->currentData().toDouble() - wavelength) > 1e-9) {
+            selectLightSourceForWavelength(m_lightSource, wavelength);
+            updateCanvas(); // addField's apply slot runs first; repaint after switching to Custom λ
+        }
     });
     m_n = addField(QString::fromLatin1(FieldIds::refractiveIndex), "Film index · n", "", 1.5, 4, false, true, 0.01);
     m_n->setToolTip("Film refractive index n. Reflection at the top surface gains a π phase shift when n > n₀ = 1 (air side).");
@@ -1101,13 +1112,17 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Wavelength · λ₁", "nm", 600, 2);
     m_lambda->setToolTip("Primary wavelength λ₁ in nm. Angular spread scales with λ/d.");
     connect(m_lightSource, &QComboBox::activated, this, [this] {
-        const double w = m_lightSource->currentData().toDouble();
-        if (w > 0.0) m_lambda->setValue(w, 2);
+        const double wavelength = m_lightSource->currentData().toDouble();
+        if (wavelength > 0.0) m_lambda->setValue(wavelength, 2);
         apply(false);
     });
     connect(m_lambda, &UnitField::edited, this, [this] {
-        selectLightSourceForWavelength(m_lightSource, m_lambda->value(), false);
-        apply(false);
+        bool ok = false;
+        const double wavelength = m_lambda->value(&ok);
+        if (ok && std::fabs(m_lightSource->currentData().toDouble() - wavelength) > 1e-9) {
+            selectLightSourceForWavelength(m_lightSource, wavelength);
+            updateCanvas(); // addField's apply slot runs first; repaint after switching to Custom λ
+        }
     });
     // The checkbox is the visible on/off state: a λ₂ value left in the field by an earlier visit
     // (263 nm beside a "0 = off" label) read as if a second fan were showing when it was not.
@@ -1518,6 +1533,9 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     m_angle->setToolTip("Analyzer axis angle θ relative to the first polarizer in °. Through the middle polarizer: I = I₁·cos²(θ − θ₂).");
     m_middleAngle = addField(QString::fromLatin1(FieldIds::polarMiddleAngle), "Middle polarizer · θ₂", "°", 0.0, 2, false, true, 1);
     m_middleAngle->setToolTip("Middle polarizer axis angle θ₂ relative to the first polarizer, in °. Three polarizers: I₁ = I₀·cos²θ₂, then I = I₁·cos²(θ − θ₂). At 45° between crossed polarizers the middle one lets light through.");
+    m_wavePlate = addCombo("Wave plate", {"No wave plate", "Quarter-wave plate", "Half-wave plate"}, {0, 1, 2});
+    m_plateAxis = addField(QString::fromLatin1(FieldIds::polarPlateAxis), "Plate axis · θp", "°", 45, 2, false, true, 1);
+    m_plateAxis->setToolTip("Wave plate fast axis θp in degrees, measured from the first polarizer axis. A quarter-wave plate at 45° turns linear polarization into circular polarization.");
     m_sigmaAngle = new UnitField("°");
     m_sigmaAngle->setObjectName(FieldIds::sigmaPolarAngle);
     bind(QString::fromLatin1(FieldIds::sigmaPolarAngle), m_sigmaAngle);
@@ -1575,6 +1593,8 @@ ModelReport PolarizationPage::compute(const ReportContext& ctx) {
     in.middleAngleDeg = m_middleAngle->value();
     in.sigmaAngleDeg = m_sigmaAngle->value();
     in.unpolarized = m_beam->currentData().toDouble() > 0.5;
+    in.wavePlate = static_cast<int>(m_wavePlate->currentData().toDouble());
+    in.plateAxisDeg = m_plateAxis->value();
     return WE::polarization(in, ctx);
 }
 
@@ -1585,8 +1605,19 @@ void PolarizationPage::updateCanvas() {
     in.middleAngleDeg = m_middleAngle->value();
     in.sigmaAngleDeg = m_sigmaAngle->value();
     in.unpolarized = m_beam->currentData().toDouble() > 0.5;
+    in.wavePlate = static_cast<int>(m_wavePlate->currentData().toDouble());
+    in.plateAxisDeg = m_plateAxis->value();
     m_canvas->setInput(in);
     retitle("A / MALUS · AXIS ROTATION", "Intensity vs relative angle");
+}
+
+void PolarizationPage::startExperimentMotion() {
+    if (m_canvas) m_canvas->startSimulation();
+}
+
+void PolarizationPage::stopExperimentMotion() {
+    if (m_canvas) m_canvas->stopSimulation();
+    if (m_stop) m_stop->setEnabled(false);
 }
 
 void PolarizationPage::resetFields() {
@@ -1594,6 +1625,8 @@ void PolarizationPage::resetFields() {
     m_intensity->setValue(100, 2);
     m_angle->setValue(60, 2);
     m_middleAngle->setValue(0.0, 2);
+    m_wavePlate->setCurrentIndex(0);
+    m_plateAxis->setValue(45, 2);
     m_sigmaAngle->setValue(0.0, 4);
 }
 
