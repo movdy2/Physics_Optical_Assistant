@@ -119,7 +119,7 @@ App::App(const Paths& paths) {
     m_window->addPage("Newton's Rings", "circle-dot", newton);                              // 11
     thickLens = new ThickLensPage(m_context.get());
     m_window->addPage("Thick Lens & Aberration", "aperture", thickLens);                    // 12
-    notes = new NotesPage(m_context.get(), keyboardRepo.scientific());
+    notes = new NotesPage(m_context.get(), keyboardRepo.scientific(), chapterRepo.loadAll(), m_engine->formulas());
     const int notesIndex = m_window->addPage("Notes", "notebook-pen", notes);             // standalone Notes shortcut
     equationLab = new EquationLabPage(m_context.get(), keyboardRepo.scientific(), chapterRepo.loadAll(), m_engine->formulas());
     m_window->addPage("Equation Lab", "square-function", equationLab);

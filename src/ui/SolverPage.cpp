@@ -375,6 +375,8 @@ SolverPage::SolverPage(std::shared_ptr<FormulaEngine> engine, std::shared_ptr<Fo
         m_steps->setAccessibleName(label);
         for (const auto& entry : m_fieldErrors)
             LanguageManager::instance().setTranslatedText(entry.second, QStringLiteral("Enter a valid value."));
+        for (const auto& entry : m_edits)
+            entry.second->setPlaceholderText(LanguageManager::instance().text(QStringLiteral("number")));
         updateSolveEnabled();
         QTimer::singleShot(0, this, &SolverPage::updateSolverContentMinimumHeight);
     });

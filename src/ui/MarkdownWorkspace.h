@@ -2,7 +2,6 @@
 #include "Models.h"
 
 #include <QList>
-#include <QList>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QWidget>

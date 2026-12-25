@@ -345,6 +345,46 @@ MarkdownWorkspace::MarkdownWorkspace(QWidget* parent) : QWidget(parent) {
     m_stats->setObjectName("caption");
     m_saved->setObjectName("caption");
 
+    // Synchronize scroll ratios between Editor and Preview in Split mode and across mode switches.
+    connect(m_editor->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+        if (m_syncingScroll || m_restoringScroll || m_loading) return;
+        const int maxVal = m_editor->verticalScrollBar()->maximum();
+        m_scrollRatio = maxVal > 0 ? std::clamp(static_cast<double>(value) / static_cast<double>(maxVal), 0.0, 1.0) : 0.0;
+        if (m_mode == Split && m_preview && m_preview->isVisible()) {
+            const int previewMax = m_preview->verticalScrollBar()->maximum();
+            if (previewMax > 0) {
+                m_syncingScroll = true;
+                m_preview->verticalScrollBar()->setValue(qRound(m_scrollRatio * previewMax));
+                m_syncingScroll = false;
+            }
+        }
+    });
+    connect(m_preview->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+        if (m_syncingScroll || m_restoringScroll || m_loading) return;
+        const int maxVal = m_preview->verticalScrollBar()->maximum();
+        m_scrollRatio = maxVal > 0 ? std::clamp(static_cast<double>(value) / static_cast<double>(maxVal), 0.0, 1.0) : 0.0;
+        if (m_mode == Split && m_editor && m_editor->isVisible()) {
+            const int editorMax = m_editor->verticalScrollBar()->maximum();
+            if (editorMax > 0) {
+                m_syncingScroll = true;
+                m_editor->verticalScrollBar()->setValue(qRound(m_scrollRatio * editorMax));
+                m_syncingScroll = false;
+            }
+        }
+    });
+    connect(m_editor->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int maxVal) {
+        if (m_loading || maxVal <= 0 || m_mode == Preview) return;
+        m_syncingScroll = true;
+        m_editor->verticalScrollBar()->setValue(qRound(m_scrollRatio * maxVal));
+        m_syncingScroll = false;
+    });
+    connect(m_preview->verticalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int maxVal) {
+        if (m_loading || maxVal <= 0 || m_mode == Edit) return;
+        m_syncingScroll = true;
+        m_preview->verticalScrollBar()->setValue(qRound(m_scrollRatio * maxVal));
+        m_syncingScroll = false;
+    });
+
     // timers: autosave 0.7 s after the last keystroke; the preview and statistics refresh sooner
     m_saveTimer = new QTimer(this);
     m_saveTimer->setSingleShot(true);
