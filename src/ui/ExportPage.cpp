@@ -172,6 +172,8 @@ ExportPage::ExportPage(AppContext* ctx, QWidget* parent)
     m_secondary->setObjectName("secondary");
     m_print = ui.printButton;
     m_print->setObjectName("secondary");
+    m_notesMd = ui.notesMdButton;
+    m_notesMd->setObjectName("secondary");
     m_recent = new RecentExportPanel;
     ui.recentExportLayout->addWidget(m_recent);
 
@@ -201,6 +203,7 @@ ExportPage::ExportPage(AppContext* ctx, QWidget* parent)
     connect(m_primary, &QPushButton::clicked, this, &ExportPage::exportPrimary);
     connect(m_secondary, &QPushButton::clicked, this, &ExportPage::exportSecondary);
     connect(m_print, &QPushButton::clicked, this, &ExportPage::printTable);
+    connect(m_notesMd, &QPushButton::clicked, this, &ExportPage::exportNotesMarkdown);
     // تحديث القائمة تلقائياً عند نشر لقطة بيانات جديدة أو تسجيل عملية تصدير أو تغيير السمة (Theme)
     connect(ctx, &AppContext::snapshotChanged, this, &ExportPage::refreshSeries);
     connect(ctx, &AppContext::exportRecorded, this, &ExportPage::refreshRecent);
@@ -468,6 +471,25 @@ void ExportPage::printTable() {
     doc.setHtml(printableTableHtml(snap->series));
     doc.print(&printer);
     emit m_ctx->message(QString(" ") + QString::fromStdString(snap->series.name));
+}
+
+// تصدير ملاحظات الجلسة الحالية إلى ملف Markdown (.md) في مجلد الوجهة المختار
+void ExportPage::exportNotesMarkdown() {
+    const QString notes = QString::fromStdString(m_ctx->log.notes());
+    if (notes.trimmed().isEmpty()) { emit m_ctx->message("Nothing to export yet"); return; }
+    const QString dir = destinationFolder();
+    if (dir.isEmpty()) { emit m_ctx->message("Choose a destination folder first"); return; }
+
+    const QString path = ExportService::outputPath(dir, m_fileName->text(),
+                                                   QStringLiteral("session-notes"), QStringLiteral(".md"));
+    QString error;
+    if (!ExportService::writeMarkdownFile(path, notes, &error)) {
+        emit m_ctx->userMessage(error);   // عرض المسار وخطأ نظام الملفات كما هو حرفياً
+        return;
+    }
+    m_ctx->recordExport(ExportService::makeRecord(path, QStringLiteral("Markdown (.md)"),
+                                                  "session_notes", 0, 0));
+    refreshRecent();
 }
 
 // تنفيذ التصدير بالصيغة المختارة حالياً (الزر الأساسي) أو بالصيغة البديلة (الزر الثانوي)

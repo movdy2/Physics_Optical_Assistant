@@ -2783,21 +2783,41 @@ private slots:
         QVERIFY(panel);
 
         const QSize originalSize = win().size();
+        QString failure;
         for (const QSize& size : {QSize(1280, 800), QSize(1440, 900)}) {
             win().resize(size);
-            QApplication::processEvents();
+            QTRY_COMPARE_WITH_TIMEOUT(win().width(), size.width(), 1500);
             QTRY_VERIFY_WITH_TIMEOUT(chart->isVisibleTo(&win()), 1500);
-            const QRect chartBounds(chart->mapTo(panel, QPoint(0, 0)), chart->size());
-            QVERIFY2(panel->rect().contains(chartBounds),
-                     qPrintable(QStringLiteral("graph chart (%1x%2 at %3,%4) escapes its panel at %5x%6")
-                                    .arg(chart->width()).arg(chart->height())
-                                    .arg(chartBounds.x()).arg(chartBounds.y())
-                                    .arg(size.width()).arg(size.height())));
-            QVERIFY2(chart->width() >= panel->width() / 2,
-                     "graph chart leaves most of its panel empty");
+            // Layout after a resize can trail a zero-timer pass behind it, so poll
+            // containment briefly instead of trusting the first settled geometry.
+            bool contained = false;
+            bool wideEnough = false;
+            QRect chartBounds;
+            for (int attempt = 0; attempt < 100 && !(contained && wideEnough); ++attempt) {
+                QApplication::processEvents();
+                chartBounds = QRect(chart->mapTo(panel, QPoint(0, 0)), chart->size());
+                contained = panel->rect().contains(chartBounds);
+                wideEnough = chart->width() >= panel->width() / 2;
+                if (!contained || !wideEnough)
+                    QTest::qWait(10);
+            }
+            if (!contained) {
+                failure = QStringLiteral("graph chart (%1x%2 at %3,%4) escapes its panel at %5x%6")
+                              .arg(chart->width()).arg(chart->height())
+                              .arg(chartBounds.x()).arg(chartBounds.y())
+                              .arg(size.width()).arg(size.height());
+                break;
+            }
+            if (!wideEnough) {
+                failure = QStringLiteral("graph chart is only %1px wide in a %2px panel at %3x%4")
+                              .arg(chart->width()).arg(panel->width())
+                              .arg(size.width()).arg(size.height());
+                break;
+            }
         }
         win().resize(originalSize);
         QApplication::processEvents();
+        QVERIFY2(failure.isEmpty(), qPrintable(failure));
     }
 
     void scaledCompactSidebarsRemainScrollableAndAccessibleInArabic() {
@@ -4191,6 +4211,83 @@ private slots:
                 if (contactRender.pixelColor(x, y) != liftedRender.pixelColor(x, y)) ++changedLensPixels;
         QVERIFY(changedLensPixels > 0);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->newton) == QStringLiteral("1.0954 mm"), 1500);
+    }
+
+    // The flat glass plate under the lens is a filled slab on the canvas: sampling its
+    // interior must find the plate fill (theme blue at 85 alpha over the canvas), at
+    // contact and with the lens lifted, never bare canvas. The grid is off so gridlines
+    // cannot stand in for the fill.
+    void newtonGlassPlateIsDrawnBeneathTheLens() {
+        NewtonCanvas canvas;
+        canvas.setBackgroundGrid(false);
+        canvas.resize(560, 420);
+        canvas.setGlintAnimationEnabled(false);
+        canvas.show();
+        QApplication::processEvents();
+
+        const Theme& theme = ThemeManager::instance().theme();
+        const int plateY = qRound(canvas.height() * 0.40) + 7;
+        const auto blendOverCanvas = [&theme](const QColor& fill) {
+            const int alpha = fill.alpha();
+            const auto mix = [alpha](int over, int under) { return (over * alpha + under * (255 - alpha)) / 255; };
+            return QColor(mix(fill.red(), theme.canvas.red()),
+                          mix(fill.green(), theme.canvas.green()),
+                          mix(fill.blue(), theme.canvas.blue()));
+        };
+        QColor plateFill = theme.blue;
+        plateFill.setAlpha(85);
+        const QColor expected = blendOverCanvas(plateFill);
+        const auto nearExpected = [&expected](const QColor& pixel) {
+            return std::abs(pixel.red() - expected.red()) <= 3
+                && std::abs(pixel.green() - expected.green()) <= 3
+                && std::abs(pixel.blue() - expected.blue()) <= 3;
+        };
+        const auto plateFillFraction = [&canvas, &nearExpected, plateY] {
+            QImage image(canvas.size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            canvas.render(&image);
+            int filled = 0, sampled = 0;
+            for (int x = 180; x <= 330; x += 3) {
+                ++sampled;
+                if (nearExpected(image.pixelColor(x, plateY))) ++filled;
+            }
+            return qMakePair(filled, sampled);
+        };
+
+        const auto atContact = plateFillFraction();
+        QVERIFY2(atContact.first * 2 > atContact.second,
+                 qPrintable(QStringLiteral("glass plate interior is bare canvas at contact (%1 of %2 samples filled)")
+                                .arg(atContact.first).arg(atContact.second)));
+
+        NewtonInput lifted = canvas.input();
+        lifted.centralGapNm = 600.0;
+        canvas.setInput(lifted);
+        QApplication::processEvents();
+        const auto liftedPlate = plateFillFraction();
+        QVERIFY2(liftedPlate.first * 2 > liftedPlate.second,
+                 qPrintable(QStringLiteral("glass plate interior vanished when the lens lifted (%1 of %2 samples filled)")
+                                .arg(liftedPlate.first).arg(liftedPlate.second)));
+    }
+
+    // The film index is a free numeric field: water (n = 1.333) shrinks the m = 4 ring
+    // from its air-film 1.5492 mm to sqrt(R·m·λ/n) = 1.3418 mm, and n = 0 pauses the
+    // calculation on the retained result instead of dividing by zero.
+    void newtonFilmIndexFieldChangesRingRadius() {
+        goTo(m_app->newton);
+        click(findControl(m_app->newton, QStringLiteral("resetParameters")));
+        auto* index = m_app->newton->findChild<UnitField*>(QString::fromLatin1(FieldIds::refractiveIndex));
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        QVERIFY(index && canvas);
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("1.5492 mm"), 1500);
+
+        typeInto(index, QStringLiteral("1.333"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().n - 1.333) < 1e-9, 1500);
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("1.3418 mm"), 1500);
+
+        typeInto(index, QStringLiteral("0"));
+        QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().n) < 1e-12, 1500);
+        QTest::qWait(150);
+        QCOMPARE(bigValue(m_app->newton), QStringLiteral("1.3418 mm"));   // retained last-valid result
     }
 
     void newtonCurvatureRadiusChangesGlassShapeAndRingRadius() {
@@ -9037,6 +9134,52 @@ private slots:
         m_app->exportPage->showDataExport();
         QVERIFY2(findButton(m_app->exportPage, "Print…"), "no Print button on the series-export pane");
     }
+    // The Export page carries a Markdown notes export beside the series export: it writes
+    // the session notes to the chosen folder as UTF-8 .md and records the export.
+    void exportPageExportsSessionNotesAsMarkdown() {
+        const QString notes = QStringLiteral("# Ring notes\n- $m\\lambda = 2nt$\n- العربية θ₂ = 48.59°\n");
+        m_app->context().setNotes(notes);
+
+        goTo(m_app->exportPage);
+        m_app->exportPage->showDataExport();
+        auto* button = findButton(m_app->exportPage, "Export notes (.md)");
+        QVERIFY2(button, "no Markdown notes button on the series-export pane");
+        QTRY_VERIFY(button->isVisibleTo(&win()));
+        button->click();
+
+        const ExportRecord record = m_app->context().log.lastExport();
+        QCOMPARE(QString::fromStdString(record.format), QStringLiteral("Markdown (.md)"));
+        const QString path = QString::fromStdString(record.path);
+        QVERIFY2(path.endsWith(QStringLiteral(".md"), Qt::CaseInsensitive), qPrintable(path));
+        QFile file(path);
+        QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(file.errorString() + QStringLiteral(" at ") + path));
+        QCOMPARE(QString::fromUtf8(file.readAll()), notes);
+    }
+
+    // The Notes page header carries the same .md export, and the shared writer round-trips
+    // UTF-8 (Arabic prose and math symbols included) byte for byte.
+    void notesPageExportsMarkdownAndWriterRoundTripsUtf8() {
+        goTo(m_app->notes);
+        auto* button = m_app->notes->findChild<QToolButton*>(QStringLiteral("notesExportMd"));
+        QVERIFY2(button, "no Export .md button in the Notes header");
+        QCOMPARE(button->text(), QStringLiteral("Export .md"));
+        QTRY_VERIFY(button->isVisibleTo(&win()));
+
+        const QString markdown = QStringLiteral("# T\n\n- العربية و λ و θ\n");
+        const QString path = QDir(m_tmp->path()).filePath(QStringLiteral("sub/notes.md"));
+        QString error;
+        QVERIFY2(ExportService::writeMarkdownFile(path, markdown, &error), qPrintable(error));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(file.readAll()), markdown);
+
+        // A path whose parent cannot be created (a regular file stands there) fails cleanly.
+        const QString blocker = QDir(m_tmp->path()).filePath(QStringLiteral("blocker"));
+        QVERIFY(QFile(blocker).open(QIODevice::WriteOnly));
+        QVERIFY(!ExportService::writeMarkdownFile(QDir(blocker).filePath(QStringLiteral("notes.md")), markdown, &error));
+        QVERIFY(!error.isEmpty());
+    }
+
     void printTableBuildsWellFormedHtml() {
         DataSeries series;
         series.name = "Snell <sweep> & fit";

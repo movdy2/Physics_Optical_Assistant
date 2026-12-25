@@ -46,6 +46,7 @@ private slots:
     void onFormatChanged();
     void onExportPaneChanged();
     void printTable();                       // Print… : the table of the selected series, on paper or as PDF
+    void exportNotesMarkdown();              // session notes as a Markdown (.md) file beside the series export
     void exportPrimary();
     void exportSecondary();
 
@@ -68,7 +69,7 @@ private:
     QComboBox* m_folder;
     QCheckBox *m_chkParams, *m_chkSteps, *m_chkData, *m_chkNotes;
     NoticeCard* m_ready;
-    QPushButton *m_primary, *m_secondary, *m_print;
+    QPushButton *m_primary, *m_secondary, *m_print, *m_notesMd = nullptr;
     RecentExportPanel* m_recent = nullptr;
 };
 

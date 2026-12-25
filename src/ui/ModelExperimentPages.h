@@ -103,9 +103,9 @@ protected:
     void resetFields() override;
     QString runDescription() const override;
 private:
-    UnitField *m_lambda, *m_radius, *m_order, *m_centralGap;      // λ، نصف قطر التكور R، الرتبة m، الفجوة المركزية t₀
+    UnitField *m_lambda, *m_radius, *m_order, *m_centralGap, *m_filmIndex;      // λ، نصف قطر التكور R، الرتبة m، الفجوة المركزية t₀، معامل انكسار الغشاء n
     UnitField *m_sigmaLambda, *m_sigmaRadius, *m_sigmaN;          // حقول عدم اليقين القياسي (1σ)
-    QComboBox *m_lightSource = nullptr, *m_medium, *m_viewing;    // مصدر الضوء، وسط الغشاء، وضع المشاهدة (منعكس/نافذ)
+    QComboBox *m_lightSource = nullptr, *m_viewing;    // مصدر الضوء، وضع المشاهدة (منعكس/نافذ)
     QPushButton *m_presetAir, *m_presetWater, *m_presetOil, *m_presetTransmitted; // أزرار السيناريوهات الجاهزة
     bool m_syncing = false;                                       // لمنع التحديث المتداخل أثناء تطبيق السيناريوهات
     class NewtonCanvas* m_canvas;

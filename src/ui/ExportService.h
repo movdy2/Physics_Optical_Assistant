@@ -23,6 +23,10 @@ public:
     static bool writeSeriesFile(const QString& path, const SessionLog& log, const DataSeries& series,
                                 SeriesExportFormat format, const ExportOptions& options, QString* error = nullptr);
 
+    /// Atomically writes Markdown text as UTF-8 (no BOM) and returns false with a
+    /// user-readable error on failure. Used for the session-notes .md export.
+    static bool writeMarkdownFile(const QString& path, const QString& markdown, QString* error = nullptr);
+
     /// Creates the common recent-export record after a file has been written successfully.
     static ExportRecord makeRecord(const QString& path, const QString& format, const std::string& series,
                                    int rows, int columns);
