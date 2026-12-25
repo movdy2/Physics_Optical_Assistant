@@ -421,7 +421,13 @@ jobs:
         shell: pwsh
         run: |
           ctest --test-dir build -C Release --output-on-failure 2>&1 | Tee-Object -FilePath ctest.log
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ctestExit = $LASTEXITCODE
+          # Name the failing assertions in this step's own annotations, like the Linux job does:
+          # if they are only in the log file, the PR page never learns which test failed.
+          foreach ($hit in @(Select-String -Path ctest.log -Pattern "FAIL!|QFATAL" | Select-Object -First 8)) {
+            Write-Host "::error title=interaction failure::$($hit.Line.Trim())"
+          }
+          if ($ctestExit -ne 0) { exit $ctestExit }
           # A test that is not registered is not a test that passed. The citation guard is skipped by
           # CMake when it finds no Lua, so prove it is registered before calling the run green.
           if (-not (Select-String -Path ctest.log -Pattern "citation_tests" -Quiet)) {
@@ -432,14 +438,17 @@ jobs:
       - name: Replay failing Windows interaction tests
         if: failure()
         shell: pwsh
-        # The suite takes longer than this on Windows, so the replay is here for its output, not
-        # for a verdict. It is streamed to the console rather than written to a file: `-o
-        # file,txt` fills the file in memory and writes it when the process exits, so when this
-        # step hits its timeout the file is thrown away - the old version spent the full eight
-        # minutes and produced nothing, which is exactly what happened during the dispersion work.
-        # Console output is flushed line by line, so whatever the replay reached survives the kill
-        # in the step's own log. The file is still written as a convenience when the run finishes.
-        timeout-minutes: 8
+        # The suite takes longer than the old eight minutes on Windows, so the replay never
+        # reached the failing function and the failure went unnamed in the annotations - twice.
+        # Give it room to finish the suite (the job's own timeout is the 360-minute default);
+        # it is still for output, not for a verdict. It is streamed to the console rather than
+        # written to a file: `-o file,txt` fills the file in memory and writes it when the
+        # process exits, so when this step hits its timeout the file is thrown away - the old
+        # version spent the full eight minutes and produced nothing, which is exactly what
+        # happened during the dispersion work. Console output is flushed line by line, so
+        # whatever the replay reached survives the kill in the step's own log. The file is
+        # still written as a convenience when the run finishes.
+        timeout-minutes: 30
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
