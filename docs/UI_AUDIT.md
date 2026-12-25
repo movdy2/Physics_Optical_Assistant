@@ -48,17 +48,24 @@ CI remains the regression gate for rendered output.
 - **B-04 superseded.** The single-slit pattern no longer uses the angular
   clamp cited here; it draws on a fixed ±25 mm screen span
   (`src/ui/OpticsCanvases.cpp`), so the 0.29° case no longer collapses.
-- **B-05 still open.** `RegisterView` details still start collapsed
-  (`m_detailsExpanded = false`); the auto-expand decision is deferred to the
-  fresh-capture review.
+- **B-05 fixed.** Fresh captures confirmed blank secondary cards (Refraction
+  `TIR COMPARISON`, Wave `SECOND BRIGHT FRINGE`). `RegisterView::setRegister`
+  now auto-expands and hides the toggle when a card has details but no
+  headline value (`src/ui/Components.cpp`); cards with a value keep the
+  collapsed-by-default toggle the hierarchy test pins.
 - **B-06 partially fixed.** The Brewster chart's second curve now uses
   `diagramAqua` (`src/ui/ModelExperimentPages.cpp`) and the prism footnote
   reads `n = sin[(A + δm)/2] / sin(A/2) = …` (`src/core/ExperimentReports.cpp`).
-  Canvas callout spacing (Polarization, Grating, Thin-Film, Michelson, Thick
-  Lens) still needs fresh captures.
-- **C-01/C-02 still open.** `LIVE` badges and schematic/not-to-scale painted
-  labels remain in canvases and panel headers; removal is deferred to the
-  reviewed-capture pass so the baseline diff stays attributable.
+  Fresh captures (Polarization, Thin-Film, Grating, Newton, Michelson,
+  Thick Lens) show the callouts attached and separated; only cosmetic
+  overshoot remains (Grating ±3 rays reach the panel edge).
+- **C-01/C-02 fixed.** Reviewed captures showed the `LIVE` badges (canvas
+  headers, Wave panel meta, Report options label) and the
+  schematic/not-to-scale painted notes (Michelson header, Single-Slit footer
+  prefix, Thick Lens header clause and panel meta). Removed; physical units
+  stay on the axes/readouts and in the Thick Lens `AXIAL DISTANCES IN cm`
+  line. Screen-reader descriptions that mention the schematic bench are
+  kept — they are information, not paint.
 - **Solarized body ink.** The stored Solarized palettes are below AA on a
   card, but the loader derives higher-contrast body ink at load
   (`readableOn` over every body surface in `src/ui/ThemeManager.cpp`), and

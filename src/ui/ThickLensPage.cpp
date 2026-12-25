@@ -156,7 +156,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
         m_object->setValue(std::clamp(distanceCm, 0.1, 200.0), 2);
         apply(false);
     });
-    m_diagram = new Panel("Thick element / principal planes", "AXIAL DISTANCES: CM");
+    m_diagram = new Panel("Thick element / principal planes", "");
     m_canvas->setToolTip("Drag the object arrow horizontally to change dₒ. Drag elsewhere to pan; wheel to zoom; double-click to reset.");
     m_canvas->setAccessibleDescription("Thick-lens ray diagram; the lens outline is schematic and not to scale. Drag the object arrow horizontally to change dₒ; principal-plane and focus distances are scaled in centimetres. Drag elsewhere to pan, use the wheel to zoom, and double-click to reset.");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);

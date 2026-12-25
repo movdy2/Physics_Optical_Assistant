@@ -118,7 +118,7 @@
             <item>
              <widget class="QLabel" name="optionsMeta">
               <property name="text">
-               <string>LIVE</string>
+               <string></string>
               </property>
               <property name="wordWrap">
                <bool>true</bool>
