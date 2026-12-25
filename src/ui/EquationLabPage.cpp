@@ -17,6 +17,7 @@
 #include "ui_EquationRenderPanel.h"
 #include "ui_EquationSourcePanel.h"
 
+#include <QApplication>
 #include <QColor>
 #include <QHeaderView>
 #include <QLabel>
@@ -77,9 +78,10 @@ std::string numberText(double v) {
 }
 
 QString compactEquation(QString equation) {
-    equation.remove(QRegularExpression(QString::fromLatin1(R"(\s+)")));
-    equation.replace(QRegularExpression(QString::fromLatin1(R"((^|[=+\-*/(])1\*)")),
-                      QString::fromLatin1(R"(\1)"));
+    static const QRegularExpression whitespace(QString::fromLatin1(R"(\s+)"));
+    static const QRegularExpression implicitOne(QString::fromLatin1(R"((^|[=+\-*/(])1\*)"));
+    equation.remove(whitespace);
+    equation.replace(implicitOne, QString::fromLatin1(R"(\1)"));
     return equation;
 }
 
@@ -88,7 +90,8 @@ QString normalizeNumericSource(const QString& raw, const QString& unit) {
     out.reserve(raw.size());
     const QString trimmedUnit = unit.trimmed();
     const bool degreeField = trimmedUnit == QStringLiteral("deg") || trimmedUnit == QStringLiteral("°");
-    for (const QChar ch : raw.trimmed()) {
+    const QString trimmedRaw = raw.trimmed();
+    for (const QChar ch : trimmedRaw) {
         const ushort u = ch.unicode();
         if (u >= 0x0660 && u <= 0x0669) {
             out.append(QLatin1Char(static_cast<char>('0' + (u - 0x0660))));
@@ -499,7 +502,8 @@ QString EquationLabPage::currentEquation() const {
 
 void EquationLabPage::saveEquations() {
     std::vector<std::string> lines;
-    for (const QString& l : m_source->toPlainText().split('\n')) if (!l.trimmed().isEmpty()) lines.push_back(l.toStdString());
+    const QStringList allLines = m_source->toPlainText().split('\n');
+    for (const QString& l : allLines) if (!l.trimmed().isEmpty()) lines.push_back(l.toStdString());
     m_ctx->setEquations(std::move(lines));                  // kept in memory now, written to the session after a typing pause
 }
 
@@ -702,11 +706,22 @@ void EquationLabPage::evaluate() {
     }
 
     if (NourElAin::isUnlockAlias(line)) {
-        const bool unlocked = ThemeManager::isNourElAinUnlocked() || ThemeManager::instance().revealNourElAin();
+        const bool wasUnlocked = ThemeManager::isNourElAinUnlocked();
+        const bool unlocked = wasUnlocked || ThemeManager::instance().revealNourElAin();
         if (unlocked) {
             m_rendered->setLatex(QString());
             setTranslatedPanelMeta(m_renderPanel, QString());
-            setParseDiagnostic(QStringLiteral("Nour El Ain themes are now available in Appearance."), false);
+            if (wasUnlocked) {
+                // Second visit: wear the palette, not just reveal it. The first entry keeps the
+                // reveal-only contract (the Appearance menu gains the variants, nothing changes).
+                const QString id = ThemeManager::instance().isDark()
+                    ? QStringLiteral("nour-el-ain-dark-ocean")
+                    : QStringLiteral("nour-el-ain-light");
+                if (qApp) ThemeManager::instance().apply(*qApp, id);
+                setParseDiagnostic(QStringLiteral("Nour El Ain applied."), false);
+            } else {
+                setParseDiagnostic(QStringLiteral("Nour El Ain themes are now available in Appearance."), false);
+            }
             rebuildTable({}, "");
             return;
         }

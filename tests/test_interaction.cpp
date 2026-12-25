@@ -1943,6 +1943,87 @@ private slots:
         QVERIFY(error && !error->text().isEmpty());
     }
 
+    void newtonRingDiametersAndGraphPatternShareTheSameSamples() {
+        goTo(m_app->newton);
+        click(findControl(m_app->newton, QStringLiteral("resetParameters")));
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        auto* centralGap = m_app->newton->findChild<UnitField*>(QString::fromLatin1(FieldIds::newtonCentralGap));
+        auto* viewing = comboWith(m_app->newton, QStringLiteral("Transmitted light"));
+        QVERIFY(canvas && centralGap && viewing);
+
+        centralGap->setValue(600.0, 0);
+        click(findControl(m_app->newton, QStringLiteral("calculate")));
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("1.0954 mm"), 1500);
+
+        auto* graphChart = m_app->graphing->findChild<LineChart*>(QStringLiteral("graphChart"));
+        auto* graphPattern = m_app->graphing->findChild<NewtonRingPatternWidget*>(QStringLiteral("graphNewtonRingPattern"));
+        auto* dataset = m_app->graphing->findChild<QComboBox*>(QStringLiteral("graphDataset"));
+        auto* view = m_app->graphing->findChild<QComboBox*>(QStringLiteral("graphDataView"));
+        QVERIFY(graphChart && graphPattern && dataset && view);
+        const int newtonAt = dataset->findData(QStringLiteral("Newton's Rings"));
+        QVERIFY(newtonAt >= 0);
+        chooseItem(dataset, newtonAt);
+        QCOMPARE(view->currentData().toInt(), 1); // Newton defaults to its new diameter series.
+        chooseItem(view, 0);
+        QCOMPARE(graphChart->xAxisLabel(), QStringLiteral("m (order)"));
+        QCOMPARE(graphChart->yAxisLabel(), QStringLiteral("rₘ² (mm²)")); // legacy model chart remains available.
+        QVERIFY(!graphPattern->isVisibleTo(m_app->graphing));
+        chooseItem(view, 1);
+
+        auto checkSharedView = [this, canvas, graphChart, graphPattern](bool transmitted, double expectedSelectedMm) {
+            QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QString::number(expectedSelectedMm, 'f', 4) + QStringLiteral(" mm"), 1500);
+            const Snapshot* snapshot = m_app->context().log.snapshot("Newton's Rings");
+            QVERIFY(snapshot);
+            QVERIFY(snapshot->series.id == WaveExperiments::kNewtonRingDiameterSeriesId);
+            const std::vector<NewtonRingSample> canvasSamples = canvas->ringSamples();
+            QVERIFY(!canvasSamples.empty());
+            const int selectedOrder = static_cast<int>(std::lround(canvas->input().order));
+            const auto selectedSample = std::find_if(canvasSamples.begin(), canvasSamples.end(),
+                [selectedOrder](const NewtonRingSample& sample) { return sample.order == selectedOrder; });
+            QVERIFY(selectedSample != canvasSamples.end());
+            QVERIFY(std::abs(selectedSample->radiusMm - expectedSelectedMm) < 5e-5);
+            QCOMPARE(snapshot->series.rows.size(), canvasSamples.size());
+            const QImage renderedNewtonCanvas = canvas->grab().toImage();
+            QVERIFY(!renderedNewtonCanvas.isNull());
+
+            goTo(m_app->graphing);
+            QTRY_COMPARE(m_app->graphing->plottedSeriesCount(), 1);
+            QVERIFY(graphPattern->isVisibleTo(m_app->graphing));
+            QCOMPARE(graphPattern->isTransmitted(), transmitted);
+            QCOMPARE(graphPattern->samples().size(), canvasSamples.size());
+            QCOMPARE(graphChart->xAxisLabel(), QStringLiteral("m (dark-ring order)"));
+            QCOMPARE(graphChart->yAxisLabel(), QStringLiteral("Dₘ (mm)"));
+            QVERIFY(!graphChart->series().isEmpty());
+            const QList<QPointF>& plottedPoints = graphChart->series().first().points;
+            QCOMPARE(plottedPoints.size(), static_cast<qsizetype>(canvasSamples.size()));
+
+            for (std::size_t i = 0; i < canvasSamples.size(); ++i) {
+                const NewtonRingSample& sample = canvasSamples[i];
+                const std::vector<double>& row = snapshot->series.rows[i];
+                QVERIFY(row.size() >= 4);
+                QCOMPARE(static_cast<int>(row[0]), sample.order);
+                QVERIFY(std::abs(row[1] - sample.diameterMm) < 1e-12);
+                QVERIFY(std::abs(row[2] - sample.radiusMm) < 1e-12);
+                QVERIFY(std::abs(row[3] - sample.phaseOrder) < 1e-12);
+                QCOMPARE(graphPattern->samples()[i].order, sample.order);
+                QVERIFY(std::abs(graphPattern->samples()[i].phaseOrder - sample.phaseOrder) < 1e-12);
+                QVERIFY(std::abs(graphPattern->samples()[i].radiusMm - sample.radiusMm) < 1e-12);
+                QVERIFY(std::abs(graphPattern->samples()[i].diameterMm - sample.diameterMm) < 1e-12);
+                QVERIFY(std::abs(plottedPoints.at(static_cast<qsizetype>(i)).x() - sample.order) < 1e-12);
+                QVERIFY(std::abs(plottedPoints.at(static_cast<qsizetype>(i)).y() - sample.diameterMm) < 1e-12);
+            }
+            QCOMPARE(canvasSamples.front().order, 2); // t₀ removes orders 0 and 1 from the pattern.
+            QVERIFY(std::abs(canvasSamples.front().radiusMm - (transmitted ? std::sqrt(0.3) : 0.0)) < 1e-12);
+            const QImage renderedPattern = graphPattern->grab().toImage();
+            QVERIFY(!renderedPattern.isNull());
+        };
+
+        checkSharedView(false, 1.0954);
+        goTo(m_app->newton);
+        chooseItem(viewing, 1);
+        checkSharedView(true, 1.2247);
+    }
+
     void dashboardComparesAndDeletesSavedRuns() {
         AppContext& ctx = m_app->context();
         const int before = ctx.log.savedCalculations();
@@ -3100,6 +3181,25 @@ private slots:
         QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-light")));
         QVERIFY(actionWithData(themeMenu, QStringLiteral("nour-el-ain-dark-ocean")));
     }
+
+    void equationLabNourAliasAppliesPaletteWhenRepeated() {
+        if (!ThemeManager::isNourElAinUnlocked())
+            QVERIFY(ThemeManager::instance().revealNourElAin());
+        const QString previousId = ThemeManager::themeId();
+        const bool dark = ThemeManager::instance().isDark();
+        const QString plainId = dark ? QStringLiteral("gruvbox-dark") : QStringLiteral("gruvbox-light");
+        const QString expectedId = dark ? QStringLiteral("nour-el-ain-dark-ocean")
+                                        : QStringLiteral("nour-el-ain-light");
+        ThemeManager::instance().apply(*qApp, plainId);
+        QCOMPARE(ThemeManager::themeId(), plainId);
+
+        m_app->equationLab->source()->setPlainText(QStringLiteral("nour"));
+        QTRY_COMPARE_WITH_TIMEOUT(ThemeManager::themeId(), expectedId, 2000);
+
+        ThemeManager::instance().apply(*qApp, previousId);
+        m_app->equationLab->source()->setPlainText(QStringLiteral());
+    }
+
     void sidebarSettingsMenuChangesLanguageScaleAndPalette() {
         auto* settings = win().settingsButton();
         QVERIFY(settings && settings->isVisibleTo(&win()));

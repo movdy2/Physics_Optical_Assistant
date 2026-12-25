@@ -166,7 +166,7 @@ rather than a broken reference, and that exemption is judged on the prose alone 
 itself is removed before the history words are looked for, so a file named `Gone.cpp` cannot
 excuse its own absence. An ordered enumeration is checked one symbol per line in reading order:
 for example, the guard checks `GratingInput`, `SingleSlitInput` and `PolarizationInput`
-(`src/core/WaveExperiments.h:125, 133, 157`) against their three respective declarations. Commas,
+(`src/core/WaveExperiments.h:134, 142, 166`) against their three respective declarations. Commas,
 `and`, `or` and `&` join a group; several symbols may share one cited line, while one symbol may
 cite extra context lines whose ranges are checked without inventing extra symbol claims. Any
 other symbol/line count mismatch or malformed list is an error, not a partial check. Qualified

@@ -139,8 +139,8 @@ int main(int argc, char* argv[]) {
                               "content database holds the 95 shipped variables");
                 QSqlQuery translationCount(check);
                 expectContent(translationCount.exec(QStringLiteral("SELECT COUNT(*) FROM translations")) && translationCount.next() &&
-                                  translationCount.value(0).toInt() == 3117,
-                              "content database holds the 3117 bundled translations");
+                                  translationCount.value(0).toInt() == 3118,
+                              "content database holds the 3118 bundled translations");
             }
             check.close();
             check = QSqlDatabase();
@@ -435,6 +435,7 @@ int main(int argc, char* argv[]) {
                 QStringLiteral("Nature of Light & Propagation (%1)"),
                 QStringLiteral("Nour Elan"),                           // hidden family label in Settings → Appearance
                 QStringLiteral("Nour El Ain themes are now available in Appearance."), // Equation Lab unlock status
+                QStringLiteral("Nour El Ain applied."),                // Equation Lab repeat-alias status
                 QStringLiteral("Dark Ocean"),                          // hidden Nour Elan variant label
                 QStringLiteral("Newton's Rings curve"),
                 QStringLiteral("Polarization & Malus's Law (%1)"),

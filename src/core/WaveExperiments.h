@@ -36,6 +36,15 @@ struct NewtonInput    {
     double sigmaLambdaNm = 0.0, sigmaRadiusM = 0.0, sigmaN = 0.0;   // independent 1σ uncertainties
     bool transmitted = false;
 };
+
+/// One computed dark-ring sample. `order` is the integer index used by the page; transmitted
+/// dark rings use the effective phase order `phaseOrder = order + 1/2`.
+struct NewtonRingSample {
+    int order = 0;
+    double phaseOrder = 0.0;
+    double radiusMm = 0.0;
+    double diameterMm = 0.0;
+};
 /// Legacy tabs retain signed mirror-position and fringe-spacing controls. `wavelengthMode` switches to
 /// measurement travel and λ/N/s solving. In wavelength mode `solveFor` is 0=λ, 1=N, 2=travel from the
 /// preset start; UI inputs are nm/µm and are converted to SI in the model.
@@ -167,6 +176,19 @@ struct PolarizationInput { double incidentIntensity = 100, angleDeg = 60, middle
                           int wavePlate = 0; double plateAxisDeg = 0.0; };
 
 namespace WaveExperiments {
+
+inline constexpr char kNewtonRingDiameterSeriesId[] = "newton_ring_diameters";
+
+/// Radius of the ring at effective interference order `phaseOrder` from
+/// r² = 2R(phaseOrder·λ/(2n) − t₀). Returns false for invalid inputs or when
+/// that order lies inside the central gap. `radiusMm` is set to zero on failure.
+bool newtonRingRadiusMm(const NewtonInput& in, double phaseOrder, double& radiusMm);
+/// Dark-ring samples centred on the selected integer order (13 by default). The order must be valid.
+std::vector<NewtonRingSample> newtonRingPattern(const NewtonInput& in);
+std::vector<NewtonRingSample> newtonRingPattern(const NewtonInput& in, int sampleCount);
+/// Dark-ring samples for `sampleCount` consecutive integer orders starting at `firstDarkOrder`.
+/// At most 1024 orders are calculated; orders inside the central gap are omitted.
+std::vector<NewtonRingSample> newtonRingPattern(const NewtonInput& in, int firstDarkOrder, int sampleCount);
 
 ModelReport newtonRings(const NewtonInput& in, const ReportContext& ctx = {});
 ModelReport michelson(const MichelsonInput& in, const ReportContext& ctx = {});
