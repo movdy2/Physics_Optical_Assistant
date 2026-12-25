@@ -144,7 +144,8 @@ App::App(const Paths& paths) {
     const int graphingIndex = m_window->addPage("Graphing Tools", "chart-line", graphing);   // standalone workspace, after every experiment page
 
     // "Send to graph" on an experiment page: plot that experiment's chart in Graphing Tools and go there.
-    QObject::connect(m_context.get(), &AppContext::graphRequested, this, [this, graphingIndex](const QString& experimentKey) {
+    // App is not a QObject, so no context object: the connection lives with the sender (m_context).
+    QObject::connect(m_context.get(), &AppContext::graphRequested, [this, graphingIndex](const QString& experimentKey) {
         graphing->addExperimentLayer(experimentKey);
         m_window->navigateToPage(graphingIndex);
     });
