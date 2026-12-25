@@ -2826,8 +2826,8 @@ private slots:
             + (walkBreaker ? QStringLiteral(" (visited index %1)").arg(forward.indexOf(walkBreaker)) : QString());
         for (int i = 0; i < nav.size(); ++i)
             QVERIFY2(forward.contains(nav.at(i)),
-                     qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (visited %3 widgets: %4; next: %5)")
-                                    .arg(i).arg(nav.size()).arg(forward.size()).arg(chain.join(QStringLiteral(", ")), breaker)));
+                     qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (next: %3; visited %4 widgets: %5)")
+                                    .arg(i).arg(nav.size()).arg(breaker).arg(forward.size()).arg(chain.join(QStringLiteral(", ")))));
         const auto exportButtons = win().findChildren<QToolButton*>(QStringLiteral("exportMenu"));
         bool reachedExport = false;
         for (QToolButton* button : exportButtons) reachedExport |= forward.contains(button);
@@ -5679,12 +5679,17 @@ private slots:
         QVERIFY(canvas && incidence && apexField && incidence->slider());
         QVERIFY(canvas->hasMouseTracking());
 
-        const double halfApexRad = apexField->value() * std::numbers::pi / 360.0;
-        const QPointF apex(canvas->width() / 2.0, 40.0);
-        const double height = std::min(canvas->height() * 0.60,
-            canvas->width() * 0.40 / std::max(0.2, std::tan(halfApexRad)));
-        const QPointF left(apex.x() - height * std::tan(halfApexRad), apex.y() + height);
-        const QPointF entry = apex + (left - apex) * 0.55;
+        const double halfApexRad = canvas->input().apex * std::numbers::pi / 360.0;
+        // Drags rotate about the canvas's own entry point. Read it from the canvas once the
+        // (taller, post-chart-strip) layout has settled instead of replicating paint geometry:
+        // a replica taken mid-resize aims the probe points at where the ray used to be.
+        QPointF entry = canvas->incidentEntryPoint();
+        for (int attempt = 0; attempt < 50; ++attempt) {
+            QTest::qWait(10);
+            const QPointF settledEntry = canvas->incidentEntryPoint();
+            if (settledEntry == entry) break;
+            entry = settledEntry;
+        }
         const auto pointOnIncidentRay = [&](double angleDegrees) {
             const double rayAngle = halfApexRad - angleDegrees * std::numbers::pi / 180.0;
             const QPointF direction(std::cos(rayAngle), std::sin(rayAngle));
@@ -5693,9 +5698,9 @@ private slots:
         };
         const auto pointJustInsidePrism = [&](double angleDegrees) {
             const double rayAngle = halfApexRad - angleDegrees * std::numbers::pi / 180.0;
-            return (entry + QPointF(std::cos(rayAngle), std::sin(rayAngle)) * 8.0).toPoint();
+            return (entry + QPointF(std::cos(rayAngle), std::sin(rayAngle)) * 24.0).toPoint();
         };
-        const QPoint start = pointOnIncidentRay(incidence->value());
+        const QPoint start = pointOnIncidentRay(canvas->input().incidence);
         const QPoint target = pointOnIncidentRay(34.0);
         const QPoint justInside = pointJustInsidePrism(34.0);
         QTest::mouseMove(canvas, start, 30);
@@ -5707,7 +5712,14 @@ private slots:
         QTest::qWait(120);
         QCOMPARE(canvas->rayAnimationPhase(), rayPhaseBefore);
         QTest::mouseMove(canvas, justInside, 30); // Crossing the face must not flip the incidence angle.
-        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(incidence->value() - 34.0) < 0.7, 1500);
+        bool settled34 = false;
+        for (int attempt = 0; attempt < 150 && !settled34; ++attempt) {
+            QTest::qWait(10);
+            settled34 = std::fabs(incidence->value() - 34.0) < 0.7;
+        }
+        QVERIFY2(settled34, qPrintable(QStringLiteral("incidence after dragging across the face is %1 (entry %2,%3; canvas %4x%5)")
+                                          .arg(incidence->value()).arg(entry.x()).arg(entry.y())
+                                          .arg(canvas->width()).arg(canvas->height())));
         QTest::mouseMove(canvas, target, 30);
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, target);
         QTRY_VERIFY_WITH_TIMEOUT(std::fabs(incidence->value() - 34.0) < 0.7, 1500);
