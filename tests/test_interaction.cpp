@@ -2803,9 +2803,11 @@ private slots:
             return visited;
         };
         const auto describe = [](QWidget* w) {
-            return w ? QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
-                                                    w->objectName().isEmpty() ? QStringLiteral("-") : w->objectName())
-                     : QStringLiteral("null");
+            if (!w) return QStringLiteral("null");
+            QString name = w->accessibleName().isEmpty() ? w->objectName() : w->accessibleName();
+            name.replace(QLatin1Char('\n'), QLatin1Char(' '));
+            return QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
+                                                name.isEmpty() ? QStringLiteral("-") : name);
         };
 
         const QList<QPushButton*> nav = win().navButtons();
@@ -2824,8 +2826,8 @@ private slots:
             + (walkBreaker ? QStringLiteral(" (visited index %1)").arg(forward.indexOf(walkBreaker)) : QString());
         for (int i = 0; i < nav.size(); ++i)
             QVERIFY2(forward.contains(nav.at(i)),
-                     qPrintable(QStringLiteral("Tab never reached nav button %1 (visited %2 widgets: %3; next: %4)")
-                                    .arg(i).arg(forward.size()).arg(chain.join(QStringLiteral(", ")), breaker)));
+                     qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (visited %3 widgets: %4; next: %5)")
+                                    .arg(i).arg(nav.size()).arg(forward.size()).arg(chain.join(QStringLiteral(", ")), breaker)));
         const auto exportButtons = win().findChildren<QToolButton*>(QStringLiteral("exportMenu"));
         bool reachedExport = false;
         for (QToolButton* button : exportButtons) reachedExport |= forward.contains(button);
@@ -4381,8 +4383,8 @@ private slots:
 
         typeInto(index, QStringLiteral("0"));
         QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().n) < 1e-12, 1500);
-        QTest::qWait(150);
-        QCOMPARE(bigValue(m_app->newton), QStringLiteral("1.3418 mm"));   // retained last-valid result
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton), QStringLiteral("E_INPUT_RANGE"), 1500); // paused card leads
+        QTRY_COMPARE_WITH_TIMEOUT(bigValue(m_app->newton, 1), QStringLiteral("1.3418 mm"), 1500);  // retained last-valid card
     }
 
     void newtonCurvatureRadiusChangesGlassShapeAndRingRadius() {
