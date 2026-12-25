@@ -105,6 +105,8 @@ The final result should read as ordinary human/computer work with no reference t
 - [CODE] Rebuild the Newton's Rings experiment visualization from scratch as a clear concentric-ring fringe pattern.
 - [CODE] Show the plano-convex lens over a thin, flat glass plate and depict the thin film/gap where the rings form.
 - add  on the rings a split screen on the grpah screen  and make it  use  it show   diamter
+- ![Uploading Screenshot_20261225_044405.png…]()
+
 - add ring type
 - add glass plate under the concave glass
 - make change the index n
