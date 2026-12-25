@@ -253,6 +253,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.studyMaterialDetailHeader->setObjectName("panelHeader");
     ui.studyMaterialDetailPanelBody->setObjectName("panelBody");
     ui.studyMaterialDetailPanelTitle->setObjectName("panelTitle");
+    ui.studyMaterialDetailMeta->setObjectName("panelMeta");
     m_studyMaterialMeta = ui.studyMaterialMeta;
     m_studyMaterialTitle = ui.studyMaterialTitle;
     ui.studyMaterialDetailScroll->viewport()->setAutoFillBackground(false);
@@ -501,7 +502,7 @@ void StudyHubPage::showStudyMaterial(int row) {
     for (const std::string& line : note.content) {
         const QString text = QString::fromStdString(line);
         auto* point = new QLabel(QStringLiteral("•  ") + text);
-        point->setObjectName("hubNotePoint");
+        point->setObjectName("studyMaterialPoint");
         point->setProperty("studyNoteContent", text);
         point->setWordWrap(true);
         point->setAlignment(Qt::AlignTop | Qt::AlignLeading);

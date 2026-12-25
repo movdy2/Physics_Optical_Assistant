@@ -3868,7 +3868,7 @@ void PolarizationCanvas::paintDiagram(QPainter& p, const QRectF& a) {
          t.muted, 8, Qt::AlignHCenter);
     text(p, p2 + QPointF(0, axisLength + 17), QString("Analyzer · θ = ") + num(m_in.angleDeg, 3) + "°",
          t.muted, 8, Qt::AlignHCenter);
-    text(p, QPointF(a.center().x(), a.bottom() - 12),
+    text(p, QPointF(a.center().x(), a.bottom() - 32),
          QString("Iout = I₂ cos²(θ − θ₂)"), t.text, 9, Qt::AlignHCenter, true);
 }
 
