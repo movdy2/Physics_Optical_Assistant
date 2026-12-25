@@ -8,6 +8,7 @@
 #include "ui_DiagramOptions.h"
 #include "ui_ExperimentControlsPanel.h"
 #include "ui_Foldout.h"
+#include "LatexRenderer.h"
 #include "ui_HelpDialog.h"
 #include "ui_LabeledControl.h"
 #include "ui_ModeTabs.h"
@@ -32,6 +33,7 @@
 #include <QPaintEvent>
 #include <QPen>
 #include <QKeyEvent>
+#include <QHash>
 #include <QLabel>
 #include <QLineEdit>
 #include <QShowEvent>
@@ -50,7 +52,9 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QResizeEvent>
+#include <QScrollArea>
 #include <QSizePolicy>
 #include <QStyle>
 #include <QStringList>
@@ -1160,7 +1164,178 @@ QString translatedHtml(const QString& html) {
     }
     return out;
 }
+
+/// One block of help prose: a heading (listNumber -2), a paragraph (0), a bullet
+/// item (-1) or a numbered list item (>0). Inline markup is kept in `html`.
+struct HelpBlock {
+    QString html;
+    int listNumber = 0;
+};
+
+/// Split help HTML into blocks at its block-level tags. The help texts use a small,
+/// known subset (<h3>, <p>, <ol>/<ul>/<li>, <div> wrappers, <br>), so a tag scanner
+/// is enough and keeps inline tags (<b>, <sub>, ...) attached to their block.
+QVector<HelpBlock> splitHelpBlocks(const QString& html) {
+    QVector<HelpBlock> blocks;
+    QString buffer;
+    int kind = 0;   // 0 paragraph, 1 heading, 2 list item
+    bool ordered = false;
+    int listCounter = 0;
+    const auto flush = [&]() {
+        if (buffer.trimmed().isEmpty()) {
+            buffer.clear();
+            return;
+        }
+        HelpBlock block;
+        block.html = buffer;
+        block.listNumber = kind == 2 ? (ordered ? ++listCounter : -1) : (kind == 1 ? -2 : 0);
+        blocks.push_back(block);
+        buffer.clear();
+    };
+    qsizetype pos = 0;
+    while (pos < html.size()) {
+        const qsizetype tag = html.indexOf('<', pos);
+        if (tag < 0) {
+            buffer += html.mid(pos);
+            break;
+        }
+        buffer += html.mid(pos, tag - pos);
+        const qsizetype end = html.indexOf('>', tag);
+        if (end < 0) {
+            buffer += html.mid(tag);
+            break;
+        }
+        const QString rawTag = html.mid(tag + 1, end - tag - 1);
+        const bool closing = rawTag.startsWith('/');
+        const QString name = rawTag.mid(closing ? 1 : 0)
+                                 .split(QRegularExpression(QStringLiteral("[\\s/>]")))
+                                 .first()
+                                 .toLower();
+        if (name == "div") {
+            // Direction wrappers only; the block alignment follows the interface language.
+        } else if (name == "br") {
+            flush();
+            kind = 0;
+        } else if (name == "ol" || name == "ul") {
+            flush();
+            kind = 0;
+            ordered = (name == "ol" && !closing);
+            if (ordered) listCounter = 0;
+        } else if (name == "h3" || name == "h4" || name == "p" || name == "li") {
+            flush();
+            kind = closing ? 0 : (name == "li" ? 2 : (name == "p" ? 0 : 1));
+        } else {
+            buffer += html.mid(tag, end - tag + 1);
+        }
+        pos = end + 1;
+    }
+    flush();
+    return blocks;
+}
+
+/// One slice of a help block: prose (rich text) or an equation in readable Unicode.
+struct HelpSegment {
+    bool equation = false;
+    QString text;
+};
+
+/// Split a block at its $...$ equation spans.
+QVector<HelpSegment> splitHelpEquations(const QString& html) {
+    QVector<HelpSegment> segments;
+    qsizetype pos = 0;
+    while (pos < html.size()) {
+        const qsizetype open = html.indexOf('$', pos);
+        if (open < 0) {
+            segments.push_back({false, html.mid(pos)});
+            break;
+        }
+        const qsizetype close = html.indexOf('$', open + 1);
+        if (close < 0) {
+            segments.push_back({false, html.mid(pos)});
+            break;
+        }
+        if (open > pos) segments.push_back({false, html.mid(pos, open - pos)});
+        segments.push_back({true, html.mid(open + 1, close - open - 1)});
+        pos = close + 1;
+    }
+    return segments;
+}
+
+/// The plain Unicode reading of an equation span: markup becomes math notation
+/// (<sub> and <sup> turn into _ and ^) and entities are unescaped. This string is
+/// both the converter input and the accessible text equivalent of the formula.
+QString plainEquationText(QString text) {
+    text.replace(QStringLiteral("<sub>"), QStringLiteral("_"));
+    text.replace(QStringLiteral("</sub>"), QString());
+    text.replace(QStringLiteral("<sup>"), QStringLiteral("^"));
+    text.replace(QStringLiteral("</sup>"), QString());
+    text.replace(QStringLiteral("&lt;"), QStringLiteral("<"));
+    text.replace(QStringLiteral("&gt;"), QStringLiteral(">"));
+    text.replace(QStringLiteral("&quot;"), QStringLiteral("\""));
+    text.replace(QStringLiteral("&amp;"), QStringLiteral("&"));
+    text.remove(QRegularExpression(QStringLiteral("<[^>]*>")));
+    return text.trimmed();
+}
+
+/// Translate help HTML without losing its equations. Equations are authored as
+/// $...$ Unicode spans, but the catalog keys are the unmarked paragraphs, so the
+/// markers are stripped for translation and re-applied afterwards to every span
+/// the translation retained verbatim (also trying the sin⁻¹ notation variant the
+/// translation walk applies). Spans a translation rendered differently simply
+/// stay inline text.
+QString translateHelpHtml(const QString& html) {
+    QStringList equations;
+    QString bare;
+    qsizetype pos = 0;
+    while (pos < html.size()) {
+        const qsizetype open = html.indexOf('$', pos);
+        if (open < 0) {
+            bare += html.mid(pos);
+            break;
+        }
+        const qsizetype close = html.indexOf('$', open + 1);
+        if (close < 0) {
+            bare += html.mid(pos);
+            break;
+        }
+        bare += html.mid(pos, open - pos);
+        const QString equation = html.mid(open + 1, close - open - 1);
+        equations += equation;
+        bare += equation;
+        pos = close + 1;
+    }
+    if (equations.isEmpty()) return translatedHtml(html);
+
+    QString translated = translatedHtml(bare);
+    // Longest first, so a short span never splits a longer one containing it.
+    QStringList distinct;
+    for (const QString& equation : equations)
+        if (!distinct.contains(equation)) distinct += equation;
+    std::sort(distinct.begin(), distinct.end(),
+              [](const QString& a, const QString& b) { return a.size() > b.size(); });
+    QHash<QString, QString> marked;
+    for (qsizetype i = 0; i < distinct.size(); ++i) {
+        const QString& equation = distinct.at(i);
+        const QString sentinel = QStringLiteral("\u0001%1\u0002").arg(i);
+        QString found;
+        if (translated.contains(equation)) {
+            found = equation;
+        } else {
+            const QString variant = LanguageManager::inverseNotation(equation);
+            if (variant != equation && translated.contains(variant)) found = variant;
+        }
+        if (!found.isEmpty()) {
+            translated.replace(found, sentinel);
+            marked.insert(sentinel, QStringLiteral("$") + found + QStringLiteral("$"));
+        }
+    }
+    for (auto it = marked.constBegin(); it != marked.constEnd(); ++it)
+        translated.replace(it.key(), it.value());
+    return translated;
+}
+
 } // namespace
+
 
 void populateLightSourceCombo(QComboBox* combo) {
     if (!combo) return;
@@ -1198,15 +1373,74 @@ void showHelpDialog(QWidget* parent, const QString& title, const QString& html) 
     Ui::HelpDialog form;
     form.setupUi(dlg);
     dlg->setWindowTitle(language.text(title));
-    form.helpBody->setOpenExternalLinks(false);
-    QTextOption textOpt = form.helpBody->document()->defaultTextOption();
-    textOpt.setTextDirection(Qt::LayoutDirectionAuto);
-    form.helpBody->document()->setDefaultTextOption(textOpt);
-    form.helpBody->setHtml(translatedHtml(html));
     form.helpCloseButton->setObjectName("primary");
     form.helpCloseButton->setText(language.text("Got it"));
     form.helpCloseButton->setDefault(true);
     QObject::connect(form.helpCloseButton, &QPushButton::clicked, dlg, &QDialog::accept);
+
+    // Prose stays rich text; each $...$ equation becomes a typeset LatexWidget row
+    // whose accessible name (and tooltip) is the Unicode reading of the formula, so
+    // the picture always ships with its text equivalent. Equations the converter
+    // rejects fall back to that same Unicode text.
+    const bool arabic = language.isArabic();
+    QVBoxLayout* layout = form.helpContentLayout;
+    const auto addTextLabel = [layout, arabic](const QString& text, bool heading) {
+        auto* label = new QLabel;
+        label->setTextFormat(Qt::RichText);
+        label->setText(heading ? QStringLiteral("<h3>") + text + QStringLiteral("</h3>") : text);
+        label->setWordWrap(true);
+        label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        label->setAlignment(arabic ? (Qt::AlignRight | Qt::AlignTop) : (Qt::AlignLeft | Qt::AlignTop));
+        if (arabic) label->setLayoutDirection(Qt::RightToLeft);
+        layout->addWidget(label);
+    };
+
+    for (const HelpBlock& block : splitHelpBlocks(translateHelpHtml(html))) {
+        QString prefix;
+        if (block.listNumber > 0) prefix = QStringLiteral("%1. ").arg(block.listNumber);
+        else if (block.listNumber == -1) prefix = QStringLiteral("\u2022 ");
+        const bool heading = block.listNumber == -2;
+        bool prefixPending = !prefix.isEmpty();
+        const auto addPrefix = [&]() {
+            if (!prefixPending) return;
+            prefixPending = false;
+            addTextLabel(prefix.trimmed(), heading);
+        };
+        for (const HelpSegment& segment : splitHelpEquations(block.html)) {
+            if (!segment.equation) {
+                QString text = segment.text;
+                if (prefixPending) {
+                    text = prefix + text;
+                    prefixPending = false;
+                }
+                if (text.trimmed().isEmpty()) continue;
+                addTextLabel(text, heading);
+                continue;
+            }
+            addPrefix();
+            const QString unicode = plainEquationText(segment.text);
+            const QString latex = LatexRenderer::fromPlainMath(unicode);
+            QString error;
+            if (!unicode.isEmpty() && LatexRenderer::validate(latex, &error)) {
+                auto* equation = new LatexWidget;
+                equation->setObjectName(QStringLiteral("helpEquation"));
+                equation->setLatex(latex);
+                equation->setPointSize(16);
+                equation->setAccessibleName(unicode);
+                equation->setToolTip(unicode);
+                layout->addWidget(equation);
+            } else {
+                auto* label = new QLabel(unicode);
+                label->setTextFormat(Qt::PlainText);
+                label->setWordWrap(true);
+                label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+                label->setAlignment(Qt::AlignCenter);
+                layout->addWidget(label);
+            }
+        }
+        addPrefix();
+    }
+    layout->addStretch(1);
     dlg->exec();
     dlg->deleteLater();
 }

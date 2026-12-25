@@ -167,7 +167,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
         "<p><b>n / n₀:</b> lens and surrounding indices. Power scales with (n − n₀).</p>"
         "<p><b>t:</b> centre thickness in cm; shifts the principal planes H₁, H₂.</p>"
         "<p><b>D:</b> clear aperture in cm; limits accepted beam / marginal rays.</p>"
-        "<p><b>dₒ:</b> object distance from V₁; dᵢ is measured from H₂. The chart plots 1/f = 1/(dₒ + h₁) + 1/dᵢ, samples dₒ from H₁ over 1.15–8 |f|, and omits |dᵢ| &gt; 6 |f| to keep the focal asymptote readable. The live marker is the current input; the dashed line is the front focal plane (dᵢ → ∞).</p>"
+        "<p><b>dₒ:</b> object distance from V₁; dᵢ is measured from H₂. The chart plots $1/f = 1/(dₒ + h₁) + 1/dᵢ$, samples dₒ from H₁ over 1.15–8 |f|, and omits |dᵢ| &gt; 6 |f| to keep the focal asymptote readable. The live marker is the current input; the dashed line is the front focal plane (dᵢ → ∞).</p>"
         "<p>Axial object/focus positions are scaled in cm; the glass outline is drawn for clarity. Wheel to zoom, drag to pan, double-click to reset.</p>"
         "<p>Presets for biconvex / biconcave / plano-convex / meniscus elements and a magnifier setup.</p>");
     auto* thickLensHelpBar = new QHBoxLayout;
