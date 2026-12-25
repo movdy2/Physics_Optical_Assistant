@@ -11,7 +11,7 @@ BundledTheme makePalette(const char* id, const char* label, int order, bool dark
                          std::initializer_list<std::pair<const char*, const char*>> colors) {
     BundledTheme theme;
     theme.id = QString::fromLatin1(id);
-    theme.family = QStringLiteral("Nou Elan");
+    theme.family = QStringLiteral("Nour Elan");
     theme.label = QString::fromLatin1(label);
     theme.order = order;
     theme.dark = dark;
@@ -71,6 +71,7 @@ bool isUnlockAlias(const QString& text) {
     const QString alias = text.trimmed().toCaseFolded();
     return alias == QStringLiteral("nour") || alias == QStringLiteral("nourelain") ||
            alias == QStringLiteral("nour el ain") || alias == QStringLiteral("nou elan") ||
+           alias == QStringLiteral("nour elan") || alias == QStringLiteral("nourelan") ||
            alias == QStringLiteral("nouelan") || alias == QStringLiteral("nouelain");
 }
 
