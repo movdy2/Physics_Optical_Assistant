@@ -1024,11 +1024,6 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const QString mirrorKind = LanguageManager::instance().text(concave ? "CONCAVE" : "CONVEX");
     const QString imageKind = LanguageManager::instance().text(
         m_detailed ? "PARAXIAL PRINCIPAL RAYS" : (img.atInfinity ? "NO IMAGE" : (img.real ? "REAL IMAGE" : "VIRTUAL IMAGE")));
-    platedText(p, QPointF(14, a.top() + 16), mirrorKind + " / " + imageKind, t.amber, 10, Qt::AlignLeft, false, true);
-    if (m_detailed) {
-        platedText(p, QPointF(18, a.top() + 42), "In front · real space", t.muted, 10);
-        platedText(p, QPointF(a.right() - 16, a.top() + 42), "Behind · virtual space", t.muted, 10, Qt::AlignRight);
-    }
     p.setPen(QPen(t.dim, 1));
     p.drawLine(QPointF(24, axisY), QPointF(a.right() - 24, axisY));
 
@@ -1108,6 +1103,14 @@ void MirrorCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         legendItem(p, QPointF(14 + 130, ly), "Backward extensions", t.muted, true);
     } else {
         text(p, QPointF(a.left() + 14, a.bottom() - 14), "Reflecting surface faces the object", t.muted, 10);
+    }
+
+    // Header labels are plated text: drawing them after the rays lets their plates
+    // sit over a long principal ray instead of the ray striking through the glyphs.
+    platedText(p, QPointF(14, a.top() + 16), mirrorKind + " / " + imageKind, t.amber, 10, Qt::AlignLeft, false, true);
+    if (m_detailed) {
+        platedText(p, QPointF(18, a.top() + 42), "In front · real space", t.muted, 10);
+        platedText(p, QPointF(a.right() - 16, a.top() + 42), "Behind · virtual space", t.muted, 10, Qt::AlignRight);
     }
 }
 
