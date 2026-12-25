@@ -161,9 +161,9 @@ App::App(const Paths& paths) {
 
     // "New session": the window owns every editor, so it flushes pending work first and only
     // then lets the dashboard ask; the confirmation hands the reset back to the window.
-    QObject::connect(dashboard, &DashboardPage::newSessionRequested, m_window.get(), [this, dashboard] {
+    QObject::connect(dashboard, &DashboardPage::newSessionRequested, m_window.get(), [this] {
         m_window->flushPendingWork();
-        dashboard->askNewSession();
+        dashboard->askNewSession();   // the dashboard member (captured through this)
     });
     QObject::connect(dashboard, &DashboardPage::newSessionConfirmed, m_window.get(), [this] {
         m_window->startNewSession();
