@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Arch Linux build-from-source script for PHY104 Optical Assistant.
+# Arch Linux build-from-source script for PhysicsOpticalAssistant.
 # Installs build dependencies, configures, builds, and tests the project.
 #
 # This is the developer path (build the checkout you are in). For an installable
@@ -10,7 +10,7 @@ set -euo pipefail
 
 cd "$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 
-echo "=== PHY104 Optical Assistant — Arch Linux build script ==="
+echo "=== PhysicsOpticalAssistant — Arch Linux build script ==="
 # The release metadata lives in data/content.sqlite3 (its `meta` table). The sqlite3 CLI is the
 # direct way; where it is missing, the repository's own Lua reader answers instead - the same script
 # CMake falls back to. Python used to be the second option here; the build toolchain no longer uses

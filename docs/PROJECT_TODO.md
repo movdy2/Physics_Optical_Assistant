@@ -134,14 +134,6 @@ The final result should read as ordinary human/computer work with no reference t
 - [ ] [REVIEW] Visually review sidebar hierarchy, expanded/collapsed states, selected/hover/focus, footer/status, LTR/RTL, light/dark, and high-DPI behavior; confirm 224 px expanded width and 1080×700 expanded minimum.
 - [ ] [REVIEW] Visually review Solarized body-text ink in both palettes; verify readability before release.
 
-### Main screen, navigation, and Dashboard
-
-- [ ] [CODE] Remove the visible “Page ” prefix from left-sidebar labels while preserving clear accessible names and translations.
-- [CODE] Change main-screen branding from “PHY 104” to “PhysicsOpticalAssistant” consistently in visible brand text, the window title, and accessible metadata.
-- [ ] [PLANNING] Define what starting a new session means and what happens to active or unsaved work.
-- [ ] [CODE] Add a Dashboard “New Session” action that follows the agreed behavior and warns before discarding unsaved work.
-- [ ] [TEST] Cover new-session navigation, reset/save behavior, and protection of unsaved work.
-
 ### Shared bars and iconography
 
 - [ ] [PLANNING] Identify which app-wide “bars” need rebuilding (for example, navigation, action/tool, status, or progress bars) and specify the intended scope.

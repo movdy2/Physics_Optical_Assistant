@@ -82,6 +82,13 @@ public:
     int sessionNumber() const { return m_sessionNumber; }
     void setSessionNumber(int n) { m_sessionNumber = n; }
 
+    /// Starts a fresh session (the dashboard's "New session"): drops every saved run, snapshot,
+    /// the session notes, the Equation Lab equations and the last-export record, and advances the
+    /// session number by one. Run ids restart from 1 (they continue after the highest existing
+    /// id, and there are none left). The caller is responsible for warning about the discard and
+    /// for saving the emptied log.
+    void startNewSession();
+
     /// "#014"
     static std::string runLabel(int id);
 

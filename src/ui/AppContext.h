@@ -44,6 +44,10 @@ public:
     void recordExport(const ExportRecord& record);
     /// Writes the session to the configured persistence store. Returns false (and emits message) on failure.
     bool saveSession();
+    /// "New session" (confirmed on the dashboard): ends the current session — see
+    /// SessionLog::startNewSession() — and writes the emptied log to the store at once, so a
+    /// restart cannot resurrect the discarded session, then tells the editors to reload.
+    void startNewSession();
     /// "Back up user data…": writes a validated snapshot of the whole user database (session, personal
     /// Study Hub notes and preferences) without overwriting an existing file. The caller flushes what
     /// is still on screen first. Returns false and describes the reason on failure.
@@ -57,6 +61,7 @@ signals:
     void runsChanged();
     void notesSaved();
     void notesAppended();                        // the notes text was changed from outside the editor
+    void sessionReset();                         // a new session began: editors reload from the (empty) log
     void exportRecorded();                       // a file was exported: the "recent export" card refreshes
     void message(const QString& text);           // shown in the status bar
     void userMessage(const QString& text);       // a path or file name for the status bar: never translated

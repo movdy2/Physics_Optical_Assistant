@@ -107,6 +107,10 @@ NotesPage::NotesPage(AppContext* ctx, std::vector<ScientificPage> keyboardPages,
     });
 }
 
+void NotesPage::flushNotes() {
+    if (m_notes) m_notes->flush();
+}
+
 void NotesPage::applyNoteTitleToPanel(const QString& customTitle) {
     if (!m_notesPanel) return;
     QLabel* panelTitle = m_notesPanel->findChild<QLabel*>(QStringLiteral("panelTitle"));

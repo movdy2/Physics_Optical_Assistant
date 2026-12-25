@@ -100,6 +100,11 @@ public:
     void stopSimulation();
     bool simulationRunning() const;
 
+    /// Stop any running motion and put this experiment back to its built-in defaults
+    /// (the protected reset()), without saving — the caller batches the save state.
+    /// Used by the dashboard's "New session" to reset every experiment page at once.
+    void resetToDefaults();
+
 protected:
     // ----- struct Binding: صف واحد في جدول الحقول المربوطة -----
     // struct = مجموعة بيانات مع بعض (members). كلهم public افتراضيًا.
