@@ -87,7 +87,11 @@ CI remains the regression gate for rendered output.
 - **Equation Lab keyboard.** Escape reaches `ScientificKeyboard`, which emits
   `closeRequested`; the page hides the keyboard and returns focus to the
   source editor (`src/ui/EquationLabPage.cpp`). Keyboard height clamps to
-  205–260 dp. Visual fit at 1280×800 still needs a fresh capture.
+  205–260 dp. The docked fit is pinned at 1280×800 and at the
+  collapsed-sidebar window minimum by `equationLabKeyboardStaysDockedBesideVariablesAtNarrowWidths`
+  in `tests/test_interaction.cpp` (source editor and variable table stay usable and unobscured,
+  Escape restores editor focus), and the `new_equation_lab` capture shows the open keyboard
+  fitted at 1280×800.
 - **Forced-colors mode.** No application-level handling: the token palette
   from the stylesheet is always applied, so OS forced-color themes do not
   restyle the interface. Needs a manual Windows check; nothing in CI can
