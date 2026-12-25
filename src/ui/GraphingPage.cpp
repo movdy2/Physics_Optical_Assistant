@@ -707,11 +707,13 @@ void GraphingPage::publishMerged() {
         merged.rows.push_back(std::move(row));
     }
 
-    Snapshot snap;
-    snap.experiment = kSelfKey;
-    snap.headline = merged.description;
-    snap.parameters = {{"Series", std::to_string(m_plotted.size())}};
-    snap.series = std::move(merged);
+    const Snapshot snap{kSelfKey,
+                        {{"Series", std::to_string(m_plotted.size())}},
+                        {},
+                        merged.description,
+                        std::move(merged),
+                        "",
+                        {}};
 
     m_publishing = true;
     m_ctx->publish(snap);

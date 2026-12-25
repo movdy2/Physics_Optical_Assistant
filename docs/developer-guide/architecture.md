@@ -40,7 +40,7 @@ The code follows dependency inversion at the repository boundary: core-facing in
 ## Startup and dependency wiring
 
 1. `main` (`src/main.cpp:201`) creates `QApplication`, points the settings adapter at `user_data.sqlite3` in the per-user app-data directory, initializes it, and installs the language manager. It then passes the executable-adjacent `data/content.sqlite3` path and the legacy session-file path into `App`.
-2. `App::App` (`src/App.cpp:34`) opens and validates the bundled content database, registers the theme and translation catalogs, constructs the SQLite repositories, then creates `FormulaEngine`, `FormulaManager`, and `SolverEngine`.
+2. `App::App` (`src/App.cpp:35`) opens and validates the bundled content database, registers the theme and translation catalogs, constructs the SQLite repositories, then creates `FormulaEngine`, `FormulaManager`, and `SolverEngine`.
 3. The same constructor opens `SqliteUserStore`, creates `AppContext`, and builds the window and pages. The theme/catalog registration happens before page construction because widgets read resolved theme values while being created.
 4. After all pages are installed, the main window restores its last page. When the event loop ends, `main` asks the context to save the session once more.
 
@@ -52,7 +52,7 @@ The core returns plain value types; the UI formats and paints them.
 
 - `Report` (`src/core/ExperimentReports.h:37`) carries validity/pause state, field issues, LCD-register content, notices, a core-owned headline, retained result, status, and named parameters. The headline belongs to the model/report layer: a page may arrange the chart or canvas, but should not invent a different numerical answer.
 - `ModelReport` (`src/core/WaveExperiments.h:26`) pairs a `Report` with `ChartData`. `ChartData` (`src/core/WaveExperiments.h:14`) contains axis labels/ranges, one or two curves, markers, and legend text. The page paints the returned chart data.
-- `DataSeries` (`src/core/ExperimentReports.h:59`) is the tabular measurement/export form: identifier, description, headers, rows, and optional fit/uncertainty metadata. `Snapshot` (`src/core/SessionLog.h:22`) combines a page's current parameters, registers, headline, series, and notes for the dashboard, reports, and export.
+- `DataSeries` (`src/core/ExperimentReports.h:59`) is the tabular measurement/export form: identifier, description, headers, rows, and optional fit/uncertainty metadata. `Snapshot` (`src/core/SessionLog.h:23`) combines a page's current parameters, registers, headline, series, and notes for the dashboard, reports, and export.
 - `ReportContext` (`src/core/ExperimentReports.h:141`) passes the last valid report and the latest run label into report builders. This is what lets a model return a paused/error view without discarding the last good answer.
 
 The distinction between `valid` and `paused` is intentional: a paused result means “do not treat current inputs as a new calculation,” not “erase all displayed state.” `pausedReport` (`src/core/ReportSupport.cpp:38`) builds the current-input error register, copies a retained register/headline when one exists, and labels that result stale.
@@ -79,7 +79,7 @@ UnitField edit or mode change
 
 ## Session and export flow
 
-`AppContext` (`src/ui/AppContext.h:18`) is the Qt-facing shared state object. Pages publish a `Snapshot`; `AppContext::publish` (`src/ui/AppContext.cpp:28`) stores it in `SessionLog` and remembers its current `DataSeries` for that experiment. `AppContext::recordRun` (`src/ui/AppContext.cpp:34`) appends a `RunRecord`, attaches the latest non-empty sweep, emits the dashboard update, and saves. The in-memory `SessionLog` (`src/core/SessionLog.h:44`) owns runs, per-experiment snapshots, notes, Equation Lab equations, and the last-export record; persistence is delegated through interfaces.
+`AppContext` (`src/ui/AppContext.h:18`) is the Qt-facing shared state object. Pages publish a `Snapshot`; `AppContext::publish` (`src/ui/AppContext.cpp:28`) stores it in `SessionLog` and remembers its current `DataSeries` for that experiment. `AppContext::recordRun` (`src/ui/AppContext.cpp:34`) appends a `RunRecord`, attaches the latest non-empty sweep, emits the dashboard update, and saves. The in-memory `SessionLog` (`src/core/SessionLog.h:46`) owns runs, per-experiment snapshots, notes, Equation Lab equations, and the last-export record; persistence is delegated through interfaces.
 
 Notes are saved immediately. Equation Lab text is kept in memory as it changes and written after a typing pause; the timer is owned by `AppContext`. Per-page numeric fields and keyed control state go through `IPreferences`. A run's sweep stays with the run record, while a page's latest snapshot is the current display state. `ExportService::writeSeriesFile` (`src/ui/ExportService.cpp:50`) turns a series into CSV or a workbook byte buffer and commits the file with `QSaveFile`; the pure-core `toCsv` (`src/core/DataExport.h:21`) and workbook builders do not open UI dialogs or choose output paths.
 
