@@ -311,7 +311,6 @@ QListWidget#studyTopics::item:selected,
 QListWidget#hubCatalogList::item:selected {
     background: @accentPrimaryTint@;
     color: @primaryText@;
-    border-left: 3px solid @primaryText@;
     font-weight: 700;
 }
 
@@ -430,7 +429,6 @@ QListWidget#diagramList::item:hover { background: @surfaceHover@; }
 QListWidget#diagramList::item:selected {
     background: @accentPrimaryTint@;
     color: @primaryText@;
-    border-left: 3px solid @primaryText@;
     font-weight: 700;
 }
 
@@ -1525,7 +1523,7 @@ QRadioButton:focus {
     border: none;
 }
 
-QRadioButton:focus::indicator {
+QRadioButton::indicator:focus {
     border: 2px solid @accentPrimaryHover@;
 }
 
@@ -2049,14 +2047,14 @@ QCheckBox:focus {
     background: transparent;
     border: none;
 }
-QCheckBox:focus::indicator {
+QCheckBox::indicator:focus {
     border: 2px solid @accentPrimaryHover@;
 }
 QSlider:focus {
     background: transparent;
     border: none;
 }
-QSlider:focus::handle:horizontal {
+QSlider::handle:horizontal:focus {
     border: 3px solid @accentPrimaryHover@;
 }
 QPlainTextEdit:focus, QTextEdit:focus, QTextBrowser:focus,
