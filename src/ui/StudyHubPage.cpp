@@ -253,7 +253,7 @@ StudyHubPage::StudyHubPage(std::vector<StudyTopic> topics, std::vector<StudyNote
     ui.studyMaterialDetailHeader->setObjectName("panelHeader");
     ui.studyMaterialDetailPanelBody->setObjectName("panelBody");
     ui.studyMaterialDetailPanelTitle->setObjectName("panelTitle");
-    ui.studyMaterialDetailMeta->setObjectName("panelMeta");
+    ui.studyMaterialMeta->setObjectName("panelMeta");
     m_studyMaterialMeta = ui.studyMaterialMeta;
     m_studyMaterialTitle = ui.studyMaterialTitle;
     ui.studyMaterialDetailScroll->viewport()->setAutoFillBackground(false);
