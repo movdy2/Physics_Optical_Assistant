@@ -1,3 +1,12 @@
+// ============================================================================
+// ملف التنفيذ الخاص بصفحات التجارب الفيزيائية (ExperimentPages)
+// يتضمن 4 تجارب بصريات رئيسية:
+//   1. الانكسار والانعكاس الكلي الداخلي (Refraction & TIR)
+//   2. العدسات والمرايا الكروية (Lenses & Mirrors)
+//   3. المنشور وتشتت الضوء (Prisms & Dispersion)
+//   4. تداخل الموجات - تجربة الشق المزدوج ليونج (Wave Interference / Young's Double-Slit)
+// ============================================================================
+
 #include "ExperimentPages.h"
 #include "FieldIds.h"
 #include "AppContext.h"
@@ -10,6 +19,7 @@
 #include "ui_LensMirrorCenter.h"
 #include "Uncertainty.h"
 
+// مكتبات Qt لواجهة المستخدم (GUI) والتحكم في العناصر والرسوم
 #include <QCheckBox>
 #include <QComboBox>
 #include <QGridLayout>
@@ -29,55 +39,80 @@
 #include <QHeaderView>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+// مكتبات C++ القياسية للعمليات الرياضية
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
 namespace phy104 {
+// اختصارات للوصول السريع لتقارير التجارب والحسابات الفيزيائية
 namespace ER = ExperimentReports;
 namespace PC = PhysicsCalculator;
+
+// Anonymous namespace: يحتوي على دوال مساعدة خاصة بهذا الملف فقط
 namespace {
 
+// تحويل std::string إلى QString للتعامل مع نصوص واجهة Qt
 QString q(const std::string& s) { return QString::fromStdString(s); }
-/// "Glass · crown" -> "Glass"
+
+// استخراج الاسم المختصر للوسط البصري قبل علامة الفصل " · "
+// مثال: "Glass · crown" -> "Glass"
 QString shortName(const QString& name) { return name.section(" · ", 0, 0); }
 
+// دالة مساعدة لإنشاء قائمة منسدلة (QComboBox) تحتوي على الأوساط البصرية الجاهزة
+// includeAir: تحدد ما إذا كان سيتم تضمين "الهواء" في القائمة أم لا (يُستبعد عادةً في مادة المنشور)
 QComboBox* mediaCombo(const OpticsPresets& presets, bool includeAir) {
     auto* c = new QComboBox;
     for (const auto& m : presets.media) {
         if (!includeAir && m.id == "air") continue;
+        // إضافة اسم الوسط كنص ظاهر ومعرّفه (id) كبيانات مخفية
         c->addItem(q(m.name), q(m.id));
     }
+    // إضافة خيار "Custom" للسماح للمستخدم بإدخال معامل انكسار مخصص يدوياً
     c->addItem("Custom", QString());
     return c;
 }
 
 } // namespace
 
-// ============================================================================ Refraction & TIR
+// ============================================================================
+// 1. صفحة تجربة الانكسار والانعكاس الكلي الداخلي (Refraction & TIR)
+// ============================================================================
 RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Refraction & TIR", "Snell's law and the critical angle", "Refraction & TIR", ctx, parent) {
+    // تقسيم الصفحة إلى 3 أعمدة: أيسر للتحكم، أوسط للرسم والمخططات، أيمن للنتائج
     auto cols = addThreeColumns(330, 290, true);
     auto* controls = new Panel("Experiment controls");
     const ExperimentControlLayouts controlLayouts = createExperimentControls(controls, "refractionControlsScroll");
     cols.left->addWidget(controls, 1);
 
+    // تبويبات التبديل بين وضع الانكسار العادي (Refraction) ووضع الانعكاس الكلي الداخلي (TIR)
     m_mode = new ModeTabs({"Refraction", "TIR"});
     m_mode->setProperty("persistentStateKey", QStringLiteral("Mode"));
+
+    // القوائم المنسدلة لاختيار وسط السقوط (Incident) ووسط النفاذ (Transmitted)
     m_med1 = mediaCombo(ctx->presets, true);
     m_med1->setObjectName(QStringLiteral("refractionIncidentMedium"));
     m_med2 = mediaCombo(ctx->presets, true);
     m_med2->setObjectName(QStringLiteral("refractionTransmittedMedium"));
+
+    // حقول إدخال معاملات الانكسار (n1, n2) وزاوية السقوط (theta1)
     m_n1 = new UnitField;  m_n1->setSpinner(true, 0.01);
     m_n2 = new UnitField;  m_n2->setSpinner(true, 0.01);
     m_theta = new UnitField("°");
+
+    // حقول إدخال مقدار عدم اليقين القياسي (1σ) لكل متغير
     m_sigmaN1 = new UnitField; m_sigmaN2 = new UnitField; m_sigmaTheta = new UnitField("°");
     m_sigmaN1->setObjectName(FieldIds::sigmaRefractiveIndex1);
     m_sigmaN2->setObjectName(FieldIds::sigmaRefractiveIndex2);
     m_sigmaTheta->setObjectName(FieldIds::sigmaIncidentAngle);
+
+    // ربط الحقول بمعرّفاتها (FieldIds) لحفظ واسترجاع الحالة أو التحقق من القيم
     bind(QString::fromLatin1(FieldIds::refractiveIndex1), m_n1); bind(QString::fromLatin1(FieldIds::refractiveIndex2), m_n2); bind(QString::fromLatin1(FieldIds::incidentAngle), m_theta);
     bind(QString::fromLatin1(FieldIds::sigmaRefractiveIndex1), m_sigmaN1); bind(QString::fromLatin1(FieldIds::sigmaRefractiveIndex2), m_sigmaN2);
     bind(QString::fromLatin1(FieldIds::sigmaIncidentAngle), m_sigmaTheta);
+
+    // إضافة عناصر التحكم والتلميحات (ToolTips) إلى التخطيط الأيسر
     QVBoxLayout* f = controlLayouts.fields;
     f->addWidget(m_mode);
     m_mode->setToolTip("Refraction: Snell's law with two media.  TIR: total internal reflection (requires n₁ > n₂).");
@@ -97,13 +132,14 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     m_sigmaTheta->setToolTip("Standard uncertainty (1σ) on θ₁ in degrees. Enter 0 to treat as exact.");
     buildButtons(f, "SI units · angles in degrees", controlLayouts.actions);
 
-    // ---- Preset scenarios ---
+    // ---- Preset scenarios (سيناريوهات جاهزة للتجربة السريعة) ---
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setColumnStretch(0, 1);
     presetGrid->setColumnStretch(1, 1);
     int presetIndex = 0;
+    // دالة Lambda لإنشاء أزرار السيناريوهات الجاهزة وربطها بتحديث الأوساط والقيم
     auto makePreset = [&](const QString& label, const QString& incidentId, const QString& transmittedId,
                           double thetaVal, bool tir) {
         auto* b = presetButton(label, label, ThemeManager::scaled(30), QSizePolicy::Preferred, 0);
@@ -136,6 +172,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Water→Air · 45°", QStringLiteral("water"), QStringLiteral("air"), 45.0, false);
     foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
 
+    // المنطقة الوسطى: مكدس (QStackedWidget) للتبديل بين لوحة رسم الانكسار ولوحة رسم الانعكاس الكلي
     m_canvasStack = new QStackedWidget;
     m_canvas = new RefractionCanvas;
     m_tirCanvas = new TirCanvas;
@@ -145,6 +182,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     m_diagram->body()->setContentsMargins(
         0, 0,
         0, 0);
+    // زر المساعدة وشرح قوانين الانكسار والزاوية الحرجة
     auto* refrHelpBtn = helpButton(this, "How to use — Refraction & TIR",
         "<h3>Refraction &amp; TIR</h3>"
         "<p><b>n₁ / n₂:</b> refractive indices of the two media. Light bends toward the normal when entering a denser medium (n₂ &gt; n₁), away when entering a rarer medium (n₂ &lt; n₁).</p>"
@@ -154,12 +192,16 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
         "<p>Try setting n₁=1.5, n₂=1.0, θ₁=50° to see total internal reflection.</p>");
     m_diagram->addHeaderWidget(refrHelpBtn);
     m_diagram->body()->addWidget(m_canvasStack, 1);
+
+    // إنشاء الرسم البياني لتحليل الانحدار (Regression) أو مسح الزاوية الحرجة
     m_chart = new LineChart;
     m_chartPanel = new Panel("Regression analysis", "");
     m_chartPanel->body()->setContentsMargins(
         0, 0,
         0, 0);
     m_chartPanel->body()->addWidget(m_chart);
+
+    // تبويبات للتبديل بين الرسم التخطيطي (Diagram) والتحليل البياني (Analysis)
     m_visualizationTabs = new QTabWidget;
     m_visualizationTabs->setObjectName(QStringLiteral("refractionVisualizationTabs"));
     m_visualizationTabs->setProperty("persistentStateKey", QStringLiteral("Visualization"));
@@ -169,6 +211,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     m_visualizationTabs->addTab(m_chartPanel, QStringLiteral("Analysis"));
     cols.center->addWidget(m_visualizationTabs, 1);
 
+    // العمود الأيمن: عرض النتائج الرقمية والملاحظات الفيزيائية
     m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg1 = new RegisterView;
     m_reg2 = new RegisterView;
@@ -179,6 +222,7 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     addResultsPanel(cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "", "");
 
+    // ربط الإشارات (Signals & Slots) لتحديث المحاكاة فور تغيير أي قيمة أو سحب الشعاع بالماوس
     connect(m_med1, &QComboBox::activated, this, [this] { onMediumChosen(m_med1, m_n1); });
     connect(m_med2, &QComboBox::activated, this, [this] { onMediumChosen(m_med2, m_n2); });
     connect(m_n1, &UnitField::edited, this, [this] { onIndexEdited(m_med1, m_n1); });
@@ -189,13 +233,16 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
     for (auto* field : {m_sigmaN1, m_sigmaN2, m_sigmaTheta}) connect(field, &UnitField::edited, this, [this] { apply(false); });
     connect(m_mode, &ModeTabs::currentChanged, this, [this] {
         const bool tir = m_mode->current() == 1;
+        // تعيين الزاوية الافتراضية المناسبة عند التبديل بين الانكسار (30°) والانعكاس الكلي (50°)
         if (tir != m_lastModeTir) { m_theta->setValue(tir ? 50.0 : 30.0, 2); m_lastModeTir = tir; }   // the design's default angle per mode
         updateModeTexts();
         apply(false);
     });
+    // ضبط القيم الافتراضية عند بدء التشغيل
     reset();
 }
 
+// إرجاع الاسم النصي المقروء للوسط البصري المختار في القائمة المنسدلة
 QString RefractionPage::mediumName(QComboBox* combo) const {
     static const std::pair<const char*, const char*> names[] = {{"crown", "Crown glass"}, {"flint", "Flint glass"}, {"acrylic", "Acrylic"},
                                                                 {"water", "Water"}, {"diamond", "Diamond"}, {"air", "Air"}};
@@ -204,6 +251,7 @@ QString RefractionPage::mediumName(QComboBox* combo) const {
     return id.isEmpty() ? "Medium" : shortName(combo->currentText());
 }
 
+// تحديث العناوين واللوحة الظاهرة وتلميحات الوحدات بناءً على الوضع الحالي (Refraction أم TIR)
 void RefractionPage::updateModeTexts() {
     const bool tir = m_mode->current() == 1;
     m_canvasStack->setCurrentIndex(tir ? 1 : 0);
@@ -212,11 +260,13 @@ void RefractionPage::updateModeTexts() {
     setNormalHint(tir ? "SI units · angles in degrees\n\nTIR requires n₁ > n₂\nand θ₁ > θc." : "SI units · angles in degrees");
 }
 
+// عند اختيار وسط من القائمة، يتم تحديث قيمة معامل الانكسار في الحقل الرقمي تلقائياً
 void RefractionPage::onMediumChosen(QComboBox* combo, UnitField* field) {
     if (const auto* m = m_ctx->presets.findMedium(combo->currentData().toString().toStdString())) field->setValue(m->n);
     apply(false);
 }
 
+// إذا عدّل المستخدم معامل الانكسار يدوياً ليختلف عن الوسط المختار، تتحول القائمة إلى "Custom"
 void RefractionPage::onIndexEdited(QComboBox* combo, UnitField* field) {
     bool ok = false;
     const double v = field->value(&ok);
@@ -225,12 +275,14 @@ void RefractionPage::onIndexEdited(QComboBox* combo, UnitField* field) {
     apply(false);
 }
 
+// تحديث زاوية السقوط عند تفاعل المستخدم وسحب الشعاع مباشرة على لوحة الرسم
 void RefractionPage::setIncidenceAngleFromDiagram(double angleDegrees) {
     // Keep diagram edits on the exact UnitField -> apply path used by numeric and slider edits.
     m_theta->setValue(std::clamp(angleDegrees, 0.0, 89.9), 2);
     apply(false);
 }
 
+// إعادة ضبط التجربة إلى الإعدادات الافتراضية (زجاج تاجي إلى هواء عند 30 درجة)
 void RefractionPage::reset() {
     if (m_canvas) m_canvas->resetSimulation();
     if (m_tirCanvas) m_tirCanvas->resetSimulation();
@@ -247,19 +299,23 @@ void RefractionPage::reset() {
     apply(false);
 }
 
+// تشغيل حركة المحاكاة الضوئية
 void RefractionPage::startExperimentMotion() {
     if (m_canvas) m_canvas->startSimulation();
     if (m_tirCanvas) m_tirCanvas->startSimulation();
 }
 
+// إيقاف حركة المحاكاة الضوئية
 void RefractionPage::stopExperimentMotion() {
     if (m_canvas) m_canvas->stopSimulation();
     if (m_tirCanvas) m_tirCanvas->stopSimulation();
 }
 
+// الدالة الرئيسية لتنفيذ الحسابات الفيزيائية وتحديث الرسوم والمخططات وتسجيل التجربة
 void RefractionPage::apply(bool record) {
     updateModeTexts();
     if (!readFields()) return;
+    // تجميع مدخلات التجربة في هيكل RefractionInput
     RefractionInput in;
     in.n1 = m_n1->value(); in.n2 = m_n2->value(); in.theta1 = m_theta->value();
     in.sigmaN1 = m_sigmaN1->value(); in.sigmaN2 = m_sigmaN2->value(); in.sigmaTheta1 = m_sigmaTheta->value();
@@ -267,6 +323,7 @@ void RefractionPage::apply(bool record) {
     in.name1 = mediumName(m_med1).toStdString();
     in.name2 = mediumName(m_med2).toStdString();
 
+    // استدعاء محرك الحسابات لتقييم التجربة وإصدار التقرير والرسائل التحذيرية
     const RefractionExperimentEvaluation evaluation = RefractionExperiment::evaluate(in, reportContext());
     const Report& r = evaluation.report;
     showRegisters(m_reg1, m_reg2, r);
@@ -277,6 +334,7 @@ void RefractionPage::apply(bool record) {
     m_last = r;
     m_haveLast = true;
     captureValid();
+    // تمرير البيانات المحدثة للوحات الرسم
     m_canvas->setInput(in, shortName(q(in.name1)), shortName(q(in.name2)));
     m_tirCanvas->setInput(in);
 
@@ -287,6 +345,7 @@ void RefractionPage::apply(bool record) {
         emit m_ctx->bounceOccurred();
 
     if (in.tirMode) {
+        // في وضع الانعكاس الكلي (TIR): رسم منحنى زاوية الانكسار θ2 مقابل θ1 وتظليل منطقة ما بعد الزاوية الحرجة
         const auto& crit = evaluation.criticalAngleDeg;
         const auto& critError = evaluation.criticalAngleEstimate;
         ChartSeries curve;
@@ -316,6 +375,7 @@ void RefractionPage::apply(bool record) {
         m_chart->setAnnotations(v, {}, reg, pts);
         m_chart->setLegend({"Samples · error bars = 1σ"}, QString("(") + QString::number(in.n1 / in.n2, 'g', 5) + " sin θ₁), 0 ≤ θ₁ ≤ θc only");
     } else {
+        // في وضع الانكسار العادي: رسم العلاقة الخطية بين sin(θ2) و sin(θ1) مع خط الانحدار الخطي (Regression)
         const DataSeries& sweep = evaluation.sweep;
         ChartSeries samples, fitLine;
         for (const auto& row : sweep.rows)
@@ -340,8 +400,10 @@ void RefractionPage::apply(bool record) {
         m_chart->setLegend({"Samples · 1σ bars"}, fitCaption);
     }
 
+    // نشر لقطة من البيانات الحالية للتطبيق (لأغراض التصدير أو لوحة الملخص)
     Snapshot snap{"Refraction & TIR", r.parameters, r.registers, r.headline, evaluation.sweep, {}};
     m_ctx->publish(snap);
+    // إذا طلب المستخدم التسجيل الصريح (الضغط على زر الحساب)، يتم إضافة التشغيل إلى السجل
     if (record) {
         const QString n1 = shortName(m_med1->currentText()), n2 = shortName(m_med2->currentText());
         const QString desc = m_med1->currentText() == "Custom" || m_med2->currentText() == "Custom"
@@ -352,7 +414,9 @@ void RefractionPage::apply(bool record) {
     }
 }
 
-// ============================================================================ Lenses & Mirrors
+// ============================================================================
+// 2. صفحة تجربة العدسات والمرايا الكروية (Lenses & Mirrors)
+// ============================================================================
 LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Lenses & Mirrors", "Gaussian optics · real-is-positive sign convention", "Lenses & Mirrors", ctx, parent) {
     auto cols = addThreeColumns(330, 290, true);
@@ -360,16 +424,23 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     const ExperimentControlLayouts controlLayouts = createExperimentControls(controls, "lensesControlsScroll");
     cols.left->addWidget(controls, 1);
 
+    // التبديل بين العدسة الرقيقة (Thin lens) والمرآة الكروية (Mirror)
     m_mode = new ModeTabs({"Thin lens", "Mirror"});
     m_mode->setProperty("persistentStateKey", QStringLiteral("Mode"));
+
+    // قائمة اختيار نوع العدسة/المرآة (مجمعة/مقعرة أو مفرقة/محدبة)
     m_type = new QComboBox;
     m_type->setAccessibleName("Lens or mirror type");
     m_type->setProperty("persistentStateKey", QStringLiteral("Lens or mirror type"));
     m_type->setProperty("accessibleNameSourceKey", QStringLiteral("Lens or mirror type"));
+
+    // حقول البعد البؤري (f)، نصف قطر التكور (R = 2f)، بُعد الجسم (do)، طول الجسم (ho)
     m_f = new UnitField("cm");  m_f->setShowPlus(true);
     m_r = new UnitField("cm");  m_r->setShowPlus(true);
     m_s = new UnitField("cm");  m_s->setShowPlus(true);
     m_h = new UnitField("cm");  m_h->setShowPlus(true);
+
+    // حقول عدم اليقين القياسي (1σ)
     m_sigmaF = new UnitField("cm"); m_sigmaS = new UnitField("cm"); m_sigmaH = new UnitField("cm");
     m_sigmaF->setObjectName(FieldIds::sigmaFocalLength);
     m_sigmaS->setObjectName(FieldIds::sigmaObjectDistance);
@@ -377,6 +448,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::focalLength), m_f); bind(QString::fromLatin1(FieldIds::objectDistance), m_s); bind(QString::fromLatin1(FieldIds::objectHeight), m_h);
     bind(QString::fromLatin1(FieldIds::sigmaFocalLength), m_sigmaF); bind(QString::fromLatin1(FieldIds::sigmaObjectDistance), m_sigmaS);
     bind(QString::fromLatin1(FieldIds::sigmaObjectHeight), m_sigmaH);
+
     m_typeLabel = new QLabel("Lens type");
     auto* typeBox = labeled(m_typeLabel, m_type);
     m_radiusBlock = labeled("Radius of curvature · R = 2f", m_r);
@@ -394,6 +466,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     f->addWidget(labeled("Object height · hₒ", m_h));
     m_h->setToolTip("Object height in cm. Sign indicates orientation (positive = upright).");
 
+    // أزرار تبديل إظهار/إخفاء الأشعة الرئيسية للعدسة (الموازي، البؤري، المركزي)
     m_rayParallel = new ToggleBar("Parallel ray");
     m_rayParallel->setChecked(true);
     m_rayParallel->setObjectName("rayToggle");
@@ -412,6 +485,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_lensRayControls = diagramOptions("lensDiagramOptions", {m_rayParallel, m_rayFocal, m_rayCenter});
     f->addWidget(m_lensRayControls);
 
+    // أزرار تبديل إظهار/إخفاء الأشعة الرئيسية للمرآة (الموازي والمركزي)
     auto* mrayParallel = new ToggleBar("Parallel ray");
     mrayParallel->setChecked(true);
     mrayParallel->setObjectName("rayToggle");
@@ -430,7 +504,8 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_sigmaF->setToolTip("Standard uncertainty (1σ) on focal length. Enter 0 to treat as exact.");
     m_sigmaS->setToolTip("Standard uncertainty (1σ) on object distance. Enter 0 to treat as exact.");
     m_sigmaH->setToolTip("Standard uncertainty (1σ) on object height. Enter 0 to treat as exact.");
-    // ---- Preset scenarios (Item 19) ----
+
+    // ---- Preset scenarios (حالات موضع الجسم الشهيرة بالنسبة للبعد البؤري) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
@@ -457,7 +532,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
     buildButtons(f, "Real-is-positive. Distances measured from the optical element.", controlLayouts.actions);
 
-    // centre: Designer owns the lens/mirror stack and its two page layouts.
+    // إعداد المنطقة الوسطى باستخدام واجهة Qt Designer (Ui::LensMirrorCenter)
     auto* centerHost = new QWidget;
     Ui::LensMirrorCenter centerForm;
     centerForm.setupUi(centerHost);
@@ -479,6 +554,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         + QStringLiteral("<p>Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror.</p>")
         + QStringLiteral("<p>Mirror mode shows a detailed spherical-mirror ray diagram in the full central workspace.</p>");
 
+    // لوحة رسم العدسة وربط أزرار الأشعة وإشارة سحب الجسم لتغيير المسافة do
     m_lensPanel = new Panel("Thin lens / principal rays", "");
     m_lensPanel->body()->setContentsMargins(
         0, 0,
@@ -493,6 +569,8 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         apply(false);
     });
     m_lensPanel->body()->addWidget(m_lens, 1);
+
+    // لوحة مرآة صغيرة مخفية للحفاظ على التوافق الداخلي مع التحديثات
     m_mirrorSmall = new MirrorCanvas;
     m_mirrorSmallPanel = new Panel("Spherical mirror / concave", "");
     m_mirrorSmallPanel->body()->setContentsMargins(
@@ -506,6 +584,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     // said "Thin lens". It stays in the tree -- update() still feeds it -- but is never laid out.
     m_mirrorSmallPanel->setVisible(false);
 
+    // لوحة رسم المرآة الكروية التفصيلية عند التبديل إلى وضع Mirror
     m_mirrorBig = new MirrorCanvas;
     m_mirrorBig->setDetailed(true);
     // Keep mirror ray options in the same sidebar group as the lens ray controls.
@@ -525,6 +604,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     centerForm.mirrorPanelLayout->addWidget(m_mirrorBigPanel, 1);
     cols.center->addWidget(centerHost, 1);
 
+    // العمود الأيمن: النتائج والملاحظات والتعليق السفلي
     m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg1 = new RegisterView;
     m_reg2 = new RegisterView;
@@ -539,6 +619,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     addResultsPanel(cols.right, m_results);
     setPanels(m_lensPanel, nullptr, m_results, "", "");
 
+    // ربط تغيير الوضع (عدسة/مرآة) مع الحفاظ على حالة تشغيل/إيقاف الحركة
     connect(m_mode, &ModeTabs::currentChanged, this, [this] {
         const bool motionWasRunning = m_stop && m_stop->isEnabled();
         if (motionWasRunning) stopExperimentMotion();
@@ -556,9 +637,11 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     reset();
 }
 
+// تحديث عناصر الواجهة والنصوص عند التبديل بين وضع العدسة ووضع المرآة
 void LensesPage::updateModeTexts() {
     const bool mirror = m_mode->current() == 1;
     const int sign = m_type->currentIndex();
+    // منع إرسال إشارات مؤقتة أثناء إعادة ملء القائمة المنسدلة
     QSignalBlocker block(m_type);
     m_type->clear();
     m_type->addItems(mirror ? QStringList{"Concave · spherical", "Convex · spherical"} : QStringList{"Converging · biconvex", "Diverging · biconcave"});
@@ -573,6 +656,7 @@ void LensesPage::updateModeTexts() {
                          : "Real-is-positive. Distances measured from the optical element.");
 }
 
+// عند اختيار نوع العدسة أو المرآة، يتم تحديث إشارة البعد البؤري (f) ونصف القطر (R)
 void LensesPage::onTypeChosen() {                          // the type decides the sign of f
     bool ok = false;
     const double f = m_f->value(&ok);
@@ -584,6 +668,7 @@ void LensesPage::onTypeChosen() {                          // the type decides t
     apply(false);
 }
 
+// عند تعديل البعد البؤري يدوياً، تتحدث القائمة (مجمعة/مفرقة) وقيمة R تلقائياً
 void LensesPage::onFocalEdited() {                         // the sign of f decides the type; R follows
     if (m_syncing) return;
     bool ok = false;
@@ -597,6 +682,7 @@ void LensesPage::onFocalEdited() {                         // the sign of f deci
     apply(false);
 }
 
+// عند تعديل نصف قطر التكور (R)، يتم تحديث البعد البؤري (f = R/2) والنوع تلقائياً
 void LensesPage::onRadiusEdited() {                        // R = 2f
     if (m_syncing) return;
     bool ok = false;
@@ -610,6 +696,7 @@ void LensesPage::onRadiusEdited() {                        // R = 2f
     apply(false);
 }
 
+// إعادة ضبط تجربة العدسات والمرايا إلى القيم الابتدائية
 void LensesPage::reset() {
     if (m_lens) m_lens->resetSimulation();
     if (m_mirrorBig) m_mirrorBig->resetSimulation();
@@ -640,6 +727,7 @@ void LensesPage::stopExperimentMotion() {
     if (m_mirrorBig) m_mirrorBig->stopSimulation();
 }
 
+// حساب خصائص الصورة المتكونة (حقيقية/تقديرية، معتدلة/مقلوبة، التكبير) وتحديث الرسوم
 void LensesPage::apply(bool record) {
     if (m_syncing || !readFields()) return;
     ImagingInput in;
@@ -680,7 +768,9 @@ void LensesPage::apply(bool record) {
     }
 }
 
-// ============================================================================ Prisms
+// ============================================================================
+// 3. صفحة تجربة المنشور وتشتت الضوء (Prisms)
+// ============================================================================
 PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Prisms", "Refraction through a prism · minimum deviation", "Prisms", ctx, parent) {
     auto cols = addThreeColumns(330, 290, true);
@@ -688,17 +778,24 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     const ExperimentControlLayouts controlLayouts = createExperimentControls(controls, "prismControlsScroll");
     cols.left->addWidget(controls, 1);
 
+    // وضع شعاع مفرد (Single ray) أو ضوء أبيض للتشتت الطيفي (White light)
     m_mode = new ModeTabs({"Single ray", "White light"});
     // Preserve the existing state key when the visible label changes.
     m_mode->setObjectName("modeTabs_single_ray_dispersion");
     m_mode->setProperty("persistentStateKey", QStringLiteral("Mode"));
+
+    // قائمة مصادر الضوء، مادة المنشور (بدون هواء)، الوسط المحيط
     m_lightSource = new QComboBox;
     populateLightSourceCombo(m_lightSource);
     m_material = mediaCombo(ctx->presets, false);
     m_surround = mediaCombo(ctx->presets, true);
+
+    // حقول زاوية رأس المنشور (A)، زاوية السقوط (i1)، الطول الموجي (lambda)
     m_apex = new UnitField("°");
     m_incidence = new UnitField("°");
     m_lambda = new UnitField("nm");
+
+    // حقول عدم اليقين القياسي (1σ) لجميع معاملات المنشور
     m_sigmaNPrism = new UnitField; m_sigmaNMedium = new UnitField;
     m_sigmaApex = new UnitField("°"); m_sigmaIncidence = new UnitField("°"); m_sigmaLambda = new UnitField("nm");
     m_sigmaNPrism->setObjectName(FieldIds::sigmaPrismIndex);
@@ -710,6 +807,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::sigmaPrismIndex), m_sigmaNPrism); bind(QString::fromLatin1(FieldIds::sigmaMediumIndex), m_sigmaNMedium);
     bind(QString::fromLatin1(FieldIds::sigmaPrismApex), m_sigmaApex); bind(QString::fromLatin1(FieldIds::sigmaPrismIncidence), m_sigmaIncidence);
     bind(QString::fromLatin1(FieldIds::sigmaWavelength), m_sigmaLambda);
+
     m_materialLabel = new QLabel("Prism material");
     m_materialLabel->setObjectName("fieldLabel");
     m_surroundLabel = new QLabel("Surrounding medium");
@@ -729,6 +827,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     f->addWidget(labeled("Wavelength · λ", m_lambda));
     m_lambda->setToolTip("Wavelength in nm. Used for Cauchy dispersion (e.g. 589.3 nm sodium D line).");
 
+    // خيارات إظهار الأعمدة المقامة (Normals) وزوايا الانحراف/الانكسار على الرسم
     m_chkNormals = new ToggleBar("Show normals");
     m_chkNormals->setChecked(true);
     m_chkNormals->setObjectName("rayToggle");
@@ -749,7 +848,8 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_sigmaApex->setToolTip("Standard uncertainty (1σ) on apex angle. Enter 0 to treat as exact.");
     m_sigmaIncidence->setToolTip("Standard uncertainty (1σ) on incidence angle. Enter 0 to treat as exact.");
     m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on wavelength. Enter 0 to treat as exact.");
-    // ---- Preset scenario buttons (Item 19) ----
+
+    // ---- Preset scenario buttons (أزرار السيناريوهات الجاهزة للمنشور) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
@@ -773,7 +873,8 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     m_presetThin = makePreset("Thin prism · A=10°", 10.0, 5.0, "crown", "air");
     m_presetHighIndex = makePreset("High index · flint", 60.0, 45.0, "flint", "air");
     foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
-    // ---- Minimum-deviation finder (Item 17) ----
+
+    // ---- Minimum-deviation finder (زر لضبط زاوية السقوط على زاوية النهاية الصغرى للانحراف) ----
     m_btnMinDev = new QPushButton("Set i → i_min");
     m_btnMinDev->setObjectName("secondary");
     m_btnMinDev->setCursor(Qt::PointingHandCursor);
@@ -781,6 +882,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     f->addWidget(m_btnMinDev);
     buildButtons(f, "SI units · angles in degrees", controlLayouts.actions);
 
+    // المنطقة الوسطى: رسم مسار الشعاع في المنشور بالأعلى، ومنحنى الانحراف مقابل زاوية السقوط بالأسفل
     m_canvas = new PrismCanvas;
     m_diagram = new Panel("Prism ray path", "SYMMETRIC PASSAGE");
     m_diagram->body()->setContentsMargins(
@@ -807,6 +909,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     cols.center->addWidget(m_diagram, 3);
     cols.center->addWidget(m_chartPanel, 2);
 
+    // العمود الأيمن: النتائج، الملاحظات الداخلية، وحالة خروج الشعاع
     m_results = new Panel("Results", ctx->nextRunLabel());
     m_reg = new RegisterView;
     m_noticeInline = new NoticeCard;
@@ -821,6 +924,7 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     addResultsPanel(cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "SYMMETRIC PASSAGE", "");
 
+    // ربط الإشارات وتحديث الحالة عند التفاعل
     connect(m_mode, &ModeTabs::currentChanged, this, [this](int modeIdx) {
         if (!m_syncing && m_lightSource)
             selectLightSourceForWavelength(m_lightSource, m_lambda->value(), modeIdx == 1);
@@ -860,12 +964,14 @@ PrismsPage::PrismsPage(AppContext* ctx, QWidget* parent)
     reset();
 }
 
+// حساب معامل الانكسار للوسط عند طول موجي محدد باستخدام معادلة كوشي للتشتت (إن وجدت)
 double PrismsPage::indexOf(QComboBox* combo, double lambda) const {
     const auto* m = m_ctx->presets.findMedium(combo->currentData().toString().toStdString());
     if (!m) return 1.5;
     return (m->cauchyA != 0.0 || m->cauchyB != 0.0) ? PC::cauchyIndex(m->cauchyA, m->cauchyB, lambda) : m->n;
 }
 
+// تطبيق أحد السيناريوهات الجاهزة للمنشور
 void PrismsPage::applyPreset(double apex, double incidence, const QString& material, const QString& surround) {
     m_apex->setValue(apex, 2);
     m_incidence->setValue(incidence, 4);
@@ -877,6 +983,7 @@ void PrismsPage::applyPreset(double apex, double incidence, const QString& mater
     }
 }
 
+// حساب وضبط زاوية السقوط المناظرة لأقل انحراف (Minimum Deviation)
 void PrismsPage::setMinimumDeviation() {
     const double nPrism = indexOf(m_material, m_lambda->value());
     const double nMedium = indexOf(m_surround, m_lambda->value());
@@ -888,6 +995,7 @@ void PrismsPage::setMinimumDeviation() {
     apply(false);
 }
 
+// إعادة ضبط تجربة المنشور إلى الإعدادات الافتراضية (خط الصوديوم 589.3 nm وزجاج تاجي 60 درجة)
 void PrismsPage::reset() {
     if (m_canvas) m_canvas->resetSimulation();
     m_mode->setCurrent(0);
@@ -911,6 +1019,7 @@ void PrismsPage::stopExperimentMotion() {
     if (m_canvas) m_canvas->stopSimulation();
 }
 
+// الدالة الرئيسية لحساب مسار الشعاع في المنشور وتشتت الطيف ورسم منحنى الانحراف
 void PrismsPage::apply(bool record) {
     if (m_syncing || !readFields()) return;
     PrismInput in;
@@ -921,6 +1030,7 @@ void PrismsPage::apply(bool record) {
     const double lambda = std::max(1.0, in.wavelengthNm);
     in.nPrism = indexOf(m_material, lambda);
     in.nMedium = indexOf(m_surround, lambda);
+    // حساب مشتقة معامل الانكسار بالنسبة للطول الموجي (dn/dλ) لنشر عدم اليقين
     auto wavelengthSlope = [this, lambda](QComboBox* combo) {
         const auto* medium = m_ctx->presets.findMedium(combo->currentData().toString().toStdString());
         if (!medium || medium->cauchyB == 0.0) return 0.0;
@@ -960,6 +1070,7 @@ void PrismsPage::apply(bool record) {
     }
     m_canvas->setInput(in, extra);
 
+    // رسم منحنى زاوية الانحراف δ كدالة في زاوية السقوط i1
     ChartSeries curve;
     double lo = 1e9, hi = -1e9;
     for (int ai = 70; ai * 0.5 <= 65.0; ++ai) {
@@ -1001,7 +1112,9 @@ void PrismsPage::apply(bool record) {
     }
 }
 
-// ============================================================================ Wave interference
+// ============================================================================
+// 4. صفحة تجربة تداخل الموجات - الشق المزدوج ليونج (Wave Interference)
+// ============================================================================
 WavePage::WavePage(AppContext* ctx, QWidget* parent)
     : ExperimentPage("Wave Interference", "Young's double-slit · live particle and wave simulation", "Wave Interference", ctx, parent),
       m_activeParticleMode(WaveParticleMode::CoherentLight) {
@@ -1013,6 +1126,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     const ExperimentControlLayouts controlLayouts = createExperimentControls(controls);
     cols.left->addWidget(controls, 1);
 
+    // اختيار مصدر الضوء ووضع الجسيمات (ضوء مترابط، فوتون مفرد، إلكترونات)
     m_source = new QComboBox;
     populateLightSourceCombo(m_source);
     m_source->setProperty("persistentStateKey", QStringLiteral("Light source · λ preset"));
@@ -1023,6 +1137,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_particleMode->addItem("Single photons · build the pattern", static_cast<int>(WaveParticleMode::SinglePhoton));
     m_particleMode->addItem("Electrons · 1 eV de Broglie", static_cast<int>(WaveParticleMode::Electron));
 
+    // عناصر التحكم في معدل إطلاق الجسيمات (من 1 إلى 50 جسيم/ثانية) وعداد الكشف
     m_particleRunControls = new QWidget;
     m_particleRunControls->setObjectName("doubleSlitParticleRunControls");
     auto* particleRunLayout = new QVBoxLayout(m_particleRunControls);
@@ -1073,6 +1188,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     particleRunLayout->addLayout(detectionActions);
     m_particleRunControls->setVisible(false);
 
+    // وضع المختبر: توقع نمط التداخل (Predict) أو القياس العكسي لاستنتاج أحد المتغيرات (Measure from a fringe)
     m_labMode = new QComboBox;
     m_labMode->addItems({"Predict", "Measure from a fringe"});
     m_labMode->setObjectName("doubleSlitLabMode");
@@ -1083,6 +1199,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_inferenceTarget->addItem("Screen distance L", static_cast<int>(SlitInferenceTarget::ScreenDistance));
     m_inferenceTarget->setObjectName("doubleSlitInferenceTarget");
     m_inferenceTarget->setProperty("persistentStateKey", QStringLiteral("Inference target"));
+
+    // حقول الطول الموجي (λ)، المسافة بين الشقين (d)، بُعد الشاشة (L)، رتبة الهدبة (m)
     m_lambda = new UnitField("nm"); m_lambda->setObjectName(FieldIds::wavelength);
     m_d = new UnitField("mm"); m_d->setObjectName(FieldIds::slitSeparation);
     m_L = new UnitField("m"); m_L->setObjectName(FieldIds::screenDistance);
@@ -1103,17 +1221,21 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::measuredFringePosition), m_measuredPosition);
     bind(QString::fromLatin1(FieldIds::sigmaMeasuredFringePosition), m_sigmaMeasuredPosition);
 
+    // حقول عرض الشق المفرد (a) ونسبة الشدة بين الشقين (I2/I1)
     m_slitWidth = new UnitField("mm");  m_slitWidth->setSpinner(true, 0.01);
     m_slitWidth->setObjectName(FieldIds::slitWidth);
     bind(QString::fromLatin1(FieldIds::slitWidth), m_slitWidth);
     m_intensityRatio = new UnitField;  m_intensityRatio->setSpinner(true, 0.01);
     m_intensityRatio->setObjectName(FieldIds::intensityRatio);
     bind(QString::fromLatin1(FieldIds::intensityRatio), m_intensityRatio);
+
+    // خيارات استخدام المعادلة الهندسية الدقيقة وإظهار غلاف الحيود (Diffraction envelope)
     m_chkExact = new ToggleBar("Use exact geometry");  m_chkExact->setObjectName("exactFormulaToggle");
     m_chkExact->setProperty("persistentStateKey", QStringLiteral("Use exact geometry"));
     m_chkEnvelope = new ToggleBar("Show diffraction envelope");  m_chkEnvelope->setObjectName("showEnvelopeToggle");
     m_chkEnvelope->setProperty("persistentStateKey", QStringLiteral("Show diffraction envelope"));
 
+    // التبديل بين عرض الشدة الضوئية (Intensity) وجبهات الموجات (Wavefronts)
     m_view = new ModeTabs({"Intensity", "Wavefronts"});
     m_view->setObjectName("waveModeTabs");
     m_view->setProperty("persistentStateKey", QStringLiteral("View"));
@@ -1135,6 +1257,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_L->setToolTip("Distance from the slits to the screen in m. This moves the drawn screen and changes the live fringe spacing (β ∝ L).");
     f->addWidget(labeled("Fringe order · m", m_order));
     m_order->setToolTip("Integer fringe order. Central maximum is m=0; maxima at mλ/d, minima at (m+½)λ/d. Measurement mode uses a positive order m > 0.");
+
+    // واجهة القياس المعملي باستخدام الميكروسكوب المتحرك (Travelling microscope)
     m_measurementFields = new QWidget;
     m_measurementFields->setObjectName("doubleSlitMeasurementFields");
     auto* measurementLayout = new QVBoxLayout(m_measurementFields);
@@ -1256,6 +1380,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
                      WaveParticleMode::CoherentLight);
     foldout(f, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
 
+    // لوحة المحاكاة ثنائية الأبعاد للشق المزدوج وربط إشارات السحب والكشف
     m_canvas = new WaveCanvas;
     m_canvas->setObjectName("doubleSlit2dCanvas");
     connect(m_canvas, &WaveCanvas::screenDistanceChanged, this, [this](double distanceM) {
@@ -1313,6 +1438,8 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
         "<b>Example:</b> 532 nm, d = 0.20 mm, L = 1.0 m, m = 1 → y₁ = 2.66 mm, Δ ≈ 0.532 μm = λ (bright). "
         "Adjust d and L: the slit gap, screen position, live pattern and profile respond immediately.");
     m_diagram->body()->addWidget(m_physicsGuide);
+
+    // الرسم البياني لتوزيع شدة الإضاءة على الشاشة
     m_chart = new LineChart;
     m_chartPanel = new Panel("Screen intensity profile", "");
     m_chartReadout = new QLabel("Hover for y and I/Imax; click the chart or drag P on the 2D screen to set yₘ.");
@@ -1340,6 +1467,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     addResultsPanel(cols.right, m_results);
     setPanels(m_diagram, m_chartPanel, m_results, "d & L LIVE", "");
 
+    // ربط كافة عناصر الإدخال والرسم البياني والميكروسكوب
     connect(m_source, &QComboBox::activated, this, [this] { onPresetChosen(); });
     connect(m_particleMode, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] { onParticleModeChanged(); });
     connect(m_lambda, &UnitField::edited, this, [this] { onWavelengthEdited(); });
@@ -1380,6 +1508,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     });
     connect(m_chkExact, &QCheckBox::toggled, this, [this] { apply(false); });
     connect(m_chkEnvelope, &QCheckBox::toggled, this, [this] { apply(false); });
+    // استعادة قراءات الميكروسكوب المحفوظة مسبقاً في السجل (إن وجدت)
     if (const Snapshot* saved = ctx->log.snapshot("Wave Interference");
         saved && saved->series.id == "double_slit_microscope") {
         for (const auto& savedRow : saved->series.rows) {
@@ -1394,6 +1523,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_preservingSavedMicroscopeReadings = false;
 }
 
+// تحديث الطول الموجي عند اختيار مصدر ضوء جاهز (ما لم يكن الوضع هو الإلكترونات)
 void WavePage::onPresetChosen() {
     if (m_activeParticleMode == WaveParticleMode::Electron) return;
     const double wavelength = m_source->currentData().toDouble();
@@ -1404,6 +1534,7 @@ void WavePage::onPresetChosen() {
     apply(false);
 }
 
+// عند تعديل الطول الموجي يدوياً، تتحول القائمة إلى "Custom" إذا لم تطابق مصدراً محفوظاً
 void WavePage::onWavelengthEdited() {
     if (m_activeParticleMode == WaveParticleMode::Electron) return;
     bool ok = false;
@@ -1416,6 +1547,7 @@ void WavePage::onWavelengthEdited() {
     apply(false);
 }
 
+// الاستجابة لتغيير وضع الجسيمات (ضوء مترابط / فوتون مفرد / إلكترون)
 void WavePage::onParticleModeChanged() {
     const auto mode = static_cast<WaveParticleMode>(m_particleMode->currentData().toInt());
     if (mode == m_activeParticleMode) return;
@@ -1423,6 +1555,7 @@ void WavePage::onParticleModeChanged() {
     apply(false);
 }
 
+// ضبط حالة الواجهة والطول الموجي (مع تثبيت طول موجة دي برولي في وضع الإلكترونات)
 void WavePage::setParticleMode(WaveParticleMode mode, bool updateCombo) {
     constexpr double electronEnergyEv = 1.0;
     const double electronWavelengthNm = 1.226426 / std::sqrt(electronEnergyEv);
@@ -1481,6 +1614,7 @@ void WavePage::setParticleMode(WaveParticleMode mode, bool updateCombo) {
     if (m_measurementFields) updateMeasurementControls();
 }
 
+// تفعيل وتعطيل حقول الإدخال بناءً على ما إذا كان المستخدم في وضع التوقع أو القياس العكسي
 void WavePage::updateMeasurementControls() {
     const bool measuring = m_labMode->currentIndex() == 1;
     const bool electronMode = m_activeParticleMode == WaveParticleMode::Electron;
@@ -1537,6 +1671,7 @@ void WavePage::updateMeasurementControls() {
             : "Hover over the profile to read screen position and normalized intensity.");
 }
 
+// تحديث قراءة الميكروسكوب المتحرك (المقياس الرئيسي والورنية) وجدول القراءات ومعادلة التوفيق الخطي
 void WavePage::updateMicroscopeDisplay() {
     if (!m_microscopeReadout || !m_microscopeTable || !m_microscopeFit) return;
     constexpr double zeroReferenceMm = 25.0;
@@ -1596,6 +1731,7 @@ void WavePage::updateMicroscopeDisplay() {
     }
 }
 
+// تسجيل قراءة جديدة من الميكروسكوب بعد تقريبها لأقرب 0.01 mm وحساب عدم اليقين (0.01 / sqrt(12))
 void WavePage::recordMicroscopeReading() {
     if (m_labMode->currentIndex() != 1) return;
     bool positionOk = false, orderOk = false;
@@ -1616,12 +1752,14 @@ void WavePage::recordMicroscopeReading() {
     apply(false);
 }
 
+// مسح جميع قراءات الميكروسكوب المسجلة
 void WavePage::clearMicroscopeReadings() {
     m_microscopeReadings.clear();
     updateMicroscopeDisplay();
     apply(false);
 }
 
+// إعادة ضبط تجربة الشق المزدوج إلى الإعدادات الافتراضية (ليزر أخضر 532 nm)
 void WavePage::reset() {
     stopExperimentMotion();
     if (m_stop) m_stop->setEnabled(false);
@@ -1668,6 +1806,7 @@ void WavePage::stopExperimentMotion() {
     if (m_stop) m_stop->setEnabled(false);
 }
 
+// الدالة الرئيسية لحساب نمط التداخل والحيود ورسم منحنى الشدة الضوئية وتحديث السجل
 void WavePage::apply(bool record) {
     if (!readFields()) return;
     updateMicroscopeDisplay();
@@ -1684,6 +1823,7 @@ void WavePage::apply(bool record) {
     in.measuredPositionMm = m_measuredPosition->value();
     in.sigmaMeasuredPositionMm = m_sigmaMeasuredPosition->value();
 
+    // في وضع القياس، يتم استنتاج القيمة المجهولة (λ أو d أو L) من موضع الهدبة المقاسة
     const SlitMeasurementResult measurement = in.measurementMode
         ? ER::inferDoubleSlitParameter(in) : SlitMeasurementResult{};
     SlitInput modelInput = in;
@@ -1715,6 +1855,7 @@ void WavePage::apply(bool record) {
     m_canvas->setInput(modelInput, m_view->current() == 1, in.measurementMode,
                        in.measuredPositionMm, in.sigmaMeasuredPositionMm, whiteLight);
 
+    // حساب نطاق الرسم البياني وعينات منحنى الشدة الضوئية I / Imax
     ChartSeries curve;
     const double lam = modelInput.wavelengthNm * 1e-9, d = modelInput.separationMm * 1e-3;
     const double slitWidthM = modelInput.slitWidthMm * 1e-3;
@@ -1750,6 +1891,7 @@ void WavePage::apply(bool record) {
     }
     QList<ChartSeries> seriesList{curve};
     if (!in.measurementMode) seriesList << errorSamples;
+    // رسم منحنى غلاف الحيود المفرد (Single-slit diffraction envelope) عند تفعيله
     if (modelInput.showEnvelope && slitWidthM > 0.0) {
         ChartSeries envelope;
         envelope.line = true;
