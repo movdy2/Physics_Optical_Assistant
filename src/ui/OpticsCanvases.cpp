@@ -1833,7 +1833,7 @@ void WaveCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         modeLabel = m_whiteLight ? QStringLiteral("SINGLE PHOTONS · WHITE SPECTRUM") : QStringLiteral("SINGLE PHOTONS");
     else if (m_particleMode == WaveParticleMode::Electron) modeLabel = QStringLiteral("ELECTRONS · λdB = %1 nm")
         .arg(QString::number(m_in.wavelengthNm, 'g', 4));
-    text(p, QPointF(a.left() + 12.0, a.top() + 16.0), "YOUNG'S DOUBLE SLIT · LIVE", t.canvasAmber, 9, Qt::AlignLeft, true);
+    text(p, QPointF(a.left() + 12.0, a.top() + 16.0), "YOUNG'S DOUBLE SLIT", t.canvasAmber, 9, Qt::AlignLeft, true);
     boundedText(p, a, QPointF(a.right() - 12.0, a.top() + 16.0),
                 QString("%1 · %2 detections").arg(modeLabel).arg(m_detections.size(), 3, 10, QChar('0')),
                 t.canvasText, 8, Qt::AlignRight);
@@ -2662,7 +2662,6 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     platedText(p, QPointF(a.left() + 12, a.top() + 16),
          m_display.wavelengthMode ? "MICHELSON · LASER WAVELENGTH" : "MICHELSON · INTERFEROMETER",
          theme.amber, 10, Qt::AlignLeft, true);
-    text(p, QPointF(a.right() - 12, a.top() + 16), "Schematic · not to scale", theme.muted, 8, Qt::AlignRight);
 
     // Two perpendicular arms recombine at the beam splitter; all optical labels occupy fixed callout zones.
     ray(p, source + QPointF(8, 0), QPointF(splitter.x() - 14, splitter.y()), beam, 1.8);
@@ -3394,7 +3393,7 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             physicalHalfRangeM * displayHalfHeight;
 
     const QColor wavelengthColor = spectralInk(wavelengthNm);
-    text(p, QPointF(a.left() + 12.0, a.top() + 16.0), "SINGLE SLIT · LIVE", t.canvasAmber, 9, Qt::AlignLeft, true);
+    text(p, QPointF(a.left() + 12.0, a.top() + 16.0), "SINGLE SLIT", t.canvasAmber, 9, Qt::AlignLeft, true);
     const QString modeText = invalidSlitSpacing ? QStringLiteral("ADJUST d > a")
         : twoSlits ? QStringLiteral("TWO SLITS · ENVELOPE")
         : (m_in.envelope ? QStringLiteral("SINC² ENVELOPE ONLY")
@@ -3665,7 +3664,6 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         footer = QString("a=%1 mm · L=%2 m · central w=%3 mm")
             .arg(QString::number(widthMm, 'g', 3), QString::number(screenM, 'g', 3),
                  QString::number(centralWidthMm, 'g', 3));
-    footer.prepend(QStringLiteral("SCHEMATIC · "));
     boundedText(p, QRectF(a.left() + 8.0, a.bottom() - 16.0, a.width() - 16.0, 14.0),
                 QPointF(a.center().x(), a.bottom() - 8.0), footer, t.muted, 8, Qt::AlignHCenter);
 }
@@ -4476,7 +4474,7 @@ void ThickLensCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     } else {
         text(p, QPointF(a.left() + 16, a.top() + 18), heading, t.amber, 10);
         text(p, QPointF(a.right() - 16, a.top() + 18), element, t.amber, 9, Qt::AlignRight);
-        text(p, QPointF(a.center().x(), a.top() + 34), "AXIAL DISTANCES IN cm · GLASS BODY NOT TO SCALE", t.muted, 8, Qt::AlignHCenter);
+        text(p, QPointF(a.center().x(), a.top() + 34), "AXIAL DISTANCES IN cm", t.muted, 8, Qt::AlignHCenter);
     }
     if (in.spectrum) {
         const TL::GlassCurve glassCurve = TL::glassFor(in.n);

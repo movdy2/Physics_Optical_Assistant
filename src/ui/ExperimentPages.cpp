@@ -1404,7 +1404,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
         m_detectionCountLabel->setText(QStringLiteral("Detected: %1").arg(count));
         m_detectionCountLabel->setAccessibleName(QStringLiteral("Detected particles: %1").arg(count));
     });
-    m_diagram = new Panel("Young's double slit", "d & L LIVE");
+    m_diagram = new Panel("Young's double slit", "");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     m_diagram->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     auto* waveHelpBtn = helpButton(this, "How to use — Wave Interference",
@@ -1465,7 +1465,7 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_notice = new NoticeCard;
     m_results->body()->addWidget(m_notice);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_diagram, m_chartPanel, m_results, "d & L LIVE", "");
+    setPanels(m_diagram, m_chartPanel, m_results, "", "");
 
     // ربط كافة عناصر الإدخال والرسم البياني والميكروسكوب
     connect(m_source, &QComboBox::activated, this, [this] { onPresetChosen(); });

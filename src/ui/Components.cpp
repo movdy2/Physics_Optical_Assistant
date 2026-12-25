@@ -984,7 +984,10 @@ void RegisterView::setRegister(const LcdRegister& reg) {
     const bool hasDetails = !reg.lines.empty() || !reg.extraLines.empty() ||
                             (!reg.footer.empty() && reg.footer != defaultFooter);
     if (!hasDetails) m_detailsExpanded = false;
-    m_detailsToggle->setVisible(hasDetails);
+    // Comparison-only cards carry no headline value; show their lines immediately
+    // instead of leaving an empty card behind a collapsed toggle.
+    else if (!hasValue) m_detailsExpanded = true;
+    m_detailsToggle->setVisible(hasDetails && hasValue);
     m_detailsToggle->setChecked(m_detailsExpanded);
     m_detailsToggle->setArrowType(m_detailsExpanded ? Qt::DownArrow : Qt::RightArrow);
     m_detailsBody->setVisible(hasDetails && m_detailsExpanded);
