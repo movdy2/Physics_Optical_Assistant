@@ -1901,7 +1901,11 @@ private slots:
         QVERIFY(chart);
 
         // Start from a clean worksheet: drop the layer the page opened with.
-        auto* removeFirst = m_app->graphing->findChild<QToolButton*>(QStringLiteral("graphRemoveSeries"));
+        // (Panel::addHeaderWidget names every header button "panelHeaderAction", so the remove
+        // button is found by its tooltip, which is also what a screen-reader user hears.)
+        QToolButton* removeFirst = nullptr;
+        for (QToolButton* candidate : m_app->graphing->findChildren<QToolButton*>())
+            if (candidate->toolTip() == QStringLiteral("Remove this series")) { removeFirst = candidate; break; }
         QVERIFY(removeFirst);
         QTest::mouseClick(removeFirst, Qt::LeftButton, Qt::NoModifier, removeFirst->rect().center());
         QTRY_COMPARE(m_app->graphing->plottedSeriesCount(), 0);
