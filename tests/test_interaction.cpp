@@ -4657,9 +4657,12 @@ private slots:
                                  !canvas->apparatusScreenRect().isEmpty(), 1500);
         // apparatusScreenRect is published during paint; under sanitizers the scheduled
         // repaint can lag far behind the input change, so measure a stale rect. Force a
-        // synchronous paint at the new distance, then poll for the settled gutter.
+        // synchronous paint at the new distance, then poll for the settled gutter. Each
+        // poll iteration repaints at the current width, so a resize still in flight
+        // during the poll cannot leave the rect describing the previous width.
         canvas->repaint();
         const auto gutterSettled = [&canvas] {
+            canvas->grab();
             const QRectF current = canvas->apparatusScreenRect();
             if (current.isEmpty()) return false;
             const double gutter = canvas->width() - current.right();
