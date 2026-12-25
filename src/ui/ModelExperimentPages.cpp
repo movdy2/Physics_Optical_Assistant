@@ -1,3 +1,15 @@
+// ============================================================================
+// ملف التنفيذ الخاص بصفحات التجارب القائمة على النماذج (ModelExperimentPages.cpp)
+// يحتوي على الكلاس الأساسي المشترك (ModelPage) وست صفحات تجارب في البصريات الموجية:
+//   1. NewtonRingsPage  : حلقات نيوتن (Newton's Rings)
+//   2. MichelsonPage    : مقياس تداخل مايكلسون (Michelson Interferometry)
+//   3. ThinFilmPage     : تداخل الأغشية الرقيقة (Thin-Film Interference)
+//   4. GratingPage      : محزوز الحيود (Diffraction Grating)
+//   5. SingleSlitPage   : حيود الشق المفرد (Single-Slit Diffraction)
+//   6. PolarizationPage : قانون مالوس للاستقطاب (Malus' law)
+//   7. BrewsterPage     : زاوية بروستر (Brewster angle)
+// ============================================================================
+
 #include "ModelExperimentPages.h"
 #include "AppContext.h"
 #include "FieldIds.h"
@@ -26,10 +38,18 @@
 
 namespace phy104 {
 namespace WE = WaveExperiments;
+
 namespace {
+// دقة شبكة رسم مجال التداخل الدائري في تجربة مايكلسون (192x192)
 constexpr int kMichelsonFieldResolution = 192;
+
+// دالة مساعدة لتحويل std::string إلى QString
 QString q(const std::string& s) { return QString::fromStdString(s); }
 
+// ============================================================================
+// شريط تمرير مخصص لتحريك المرآة الخشن (CoarseMirrorSlider) في تجربة مايكلسون
+// يخصص أزرار الأسهم لتحريك المرآة بمقدار 10 nm، ومع Shift بمقدار 100 nm
+// ============================================================================
 class CoarseMirrorSlider final : public QSlider {
 public:
     CoarseMirrorSlider() : QSlider(Qt::Horizontal) {}
@@ -52,7 +72,11 @@ protected:
 
 }
 
-// ============================================================================ ModelPage
+// ============================================================================
+// الكلاس الأساسي (ModelPage): يوفر البنية التحتية المشتركة لكل صفحات التجارب
+// مثل: لوحة التحكم، مؤقت تأخير التحديث (Debounce) أثناء السحب بالماوس،
+//      دوال إنشاء الحقول والقوائم، رسم المنحنيات، وتصدير السلاسل.
+// ============================================================================
 ModelPage::ModelPage(const QString& title, const QString& subtitle, const QString& experiment, AppContext* ctx, QWidget* parent)
     : ExperimentPage(title, subtitle, experiment, ctx, parent) {
     useSaveExportHeader();
@@ -61,17 +85,17 @@ ModelPage::ModelPage(const QString& title, const QString& subtitle, const QStrin
     m_fieldLayout = controls.fields;
     m_actionFooterLayout = controls.actions;
 
-    // Canvas drags share the same 16 ms frame timer, so event bursts trigger at most one apply per frame.
+    // مؤقت أحادي الطلقة (16 مللي ثانية ≈ إطار واحد 60Hz) لدمج أحداث السحب المتتالية على لوحة الرسم
+    // بحيث لا يتم استدعاء دالة apply() أكثر من مرة واحدة في كل إطار
     m_debounceTimer = new QTimer(this);
     m_debounceTimer->setSingleShot(true);
     m_debounceTimer->setInterval(16);
     connect(m_debounceTimer, &QTimer::timeout, this, &ModelPage::debounceApply);
 }
 
+// جدولة تحديث مؤجل: يشغل المؤقت مرة واحدة فقط إذا لم يكن يعمل بالفعل،
+// لضمان استمرار تحديث اللوحة أثناء السحب المستمر دون انتظار توقف الماوس
 void ModelPage::scheduleApply() {
-    // Canvas drag events can arrive faster than a frame. Start the timer once and let the
-    // current field values coalesce; do not restart it on every move or a continuous drag would
-    // wait until the pointer stops before the canvas catches up.
     if (m_debounceTimer && !m_debounceTimer->isActive()) m_debounceTimer->start();
 }
 
@@ -79,9 +103,10 @@ void ModelPage::debounceApply() {
     apply(false);
 }
 
+// إنشاء حقل إدخال رقمي (UnitField) وربطه بمعرّف fieldId وإشارة التعديل apply(false)
 UnitField* ModelPage::makeField(const QString& id, const QString& unit, double value, int decimals, bool signedValue) {
     auto* f = new UnitField(unit);
-    f->setObjectName(id);                    // findChild<UnitField*>(FieldIds::…) in the interaction tests
+    f->setObjectName(id);                    // يُستخدم في الاختبارات عبر findChild<UnitField*>(FieldIds::…)
     f->setProperty("fieldId", id);
     f->setShowPlus(signedValue);
     f->setValue(value, decimals);
@@ -90,6 +115,7 @@ UnitField* ModelPage::makeField(const QString& id, const QString& unit, double v
     return f;
 }
 
+// إنشاء حقل إدخال رقمي وإضافته مباشرة إلى تخطيط الحقول مع عنوانه (Label)
 UnitField* ModelPage::addField(const QString& id, const QString& label, const QString& unit, double value, int decimals, bool signedValue, bool spinner, double step) {
     UnitField* f = makeField(id, unit, value, decimals, signedValue);
     if (spinner) f->setSpinner(true, step);
@@ -97,6 +123,7 @@ UnitField* ModelPage::addField(const QString& id, const QString& label, const QS
     return f;
 }
 
+// إنشاء قائمة منسدلة (QComboBox) وإضافتها مع عنوانها وتحديث تلميحها (ToolTip) تلقائياً
 QComboBox* ModelPage::addCombo(const QString& label, const QStringList& items, const QList<double>& values) {
     auto* c = new QComboBox;
     c->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -109,6 +136,7 @@ QComboBox* ModelPage::addCombo(const QString& label, const QStringList& items, c
     return c;
 }
 
+// إضافة تبويبات الأوضاع (ModeTabs) في أعلى لوحة التحكم
 ModeTabs* ModelPage::addTabs(const QStringList& tabs) {
     m_tabs = new ModeTabs(tabs);
     m_tabs->setProperty("persistentStateKey", QStringLiteral("Mode"));
@@ -117,6 +145,9 @@ ModeTabs* ModelPage::addTabs(const QStringList& tabs) {
     return m_tabs;
 }
 
+// بناء التخطيط ثلاثي الأعمدة للصفحة (التحكم | الرسم التخطيطي + المخطط | النتائج)
+// إذا مُرر chartContent مخصص (كما في نمط أهداب مايكلسون)، يُخفى الرسم البياني التقليدي
+// مع إبقاء بياناته مخزنة لأغراض التقارير والتصدير
 void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QString& chartTitle, const QString& hint,
                       int controlColumnWidth, int resultsColumnWidth, QWidget* chartContent,
                       int diagramStretch, int chartStretch) {
@@ -136,8 +167,6 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
     m_chartPanel->body()->setContentsMargins(0, 0, 0, 0);
     m_chart = new LineChart;
     if (chartContent) {
-        // Preserve the solved chart data for reporting, export and existing readouts while showing
-        // the experiment's purpose-built visualization in this panel instead of the plotted curve.
         m_chart->hide();
         m_chart->setObjectName("modelHiddenLineChart");
         m_chartPanel->body()->addWidget(m_chart);
@@ -162,13 +191,15 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
     setPanels(m_diagram, m_chartPanel, m_results, "", "");
 }
 
+// تحديث عنواني لوحة الرسم التخطيطي ولوحة المخطط البياني
 void ModelPage::retitle(const QString& diagramTitle, const QString& chartTitle) {
     if (m_diagram) m_diagram->setTitle(diagramTitle);
     if (m_chartPanel) m_chartPanel->setTitle(chartTitle);
 }
 
+// رسم البيانات البيانية (منحنى أول، منحنى ثاني اختياري، نقاط مميزة وخط قراءة عمودي) على LineChart
 void ModelPage::showChart(const ChartData& c) {
-    if (!m_chart) return;  // this page may provide a custom data visualization instead of a line chart
+    if (!m_chart) return;
     ChartSeries curve, curve2, marker;
     curve.line = true;
     for (const auto& [x, y] : c.curve) curve.points << QPointF(x, y);
@@ -178,11 +209,10 @@ void ModelPage::showChart(const ChartData& c) {
         for (const auto& [x, y] : c.curve2) curve2.points << QPointF(x, y);
     }
     marker.markers = true;
-    marker.color = QColor();                                            // theme sage
+    marker.color = QColor();                                            // اللون المرجعي (sage)
     for (const auto& [x, y] : c.marker) marker.points << QPointF(x, y);
-    if (!c.markerLabel.empty() && !c.marker.empty()) {   // label through the first marker; any further markers stay bare dots
-        // Readout line through the marker: current position and value, so the marker does not
-        // have to be found by eye. Reports that leave markerLabel empty keep the bare dot.
+    if (!c.markerLabel.empty() && !c.marker.empty()) {
+        // رسم خط عمودي تمريري عند أول نقطة علامة (Marker) لتسهيل القراءة البصرية
         ChartVLine line;
         line.x = c.marker[0].first;
         line.label = q(c.markerLabel);
@@ -192,13 +222,14 @@ void ModelPage::showChart(const ChartData& c) {
     }
     m_chart->setAxes(c.xMin, c.xMax, c.xTicks, c.xDecimals, q(c.xLabel), c.yMin, c.yMax, c.yTicks, c.yDecimals, q(c.yLabel));
     QList<ChartSeries> series = {curve, marker};
-    if (!c.curve2.empty()) series.insert(1, curve2);                    // second curve between curve and marker
+    if (!c.curve2.empty()) series.insert(1, curve2);                    // إدراج المنحنى الثاني بين الأول والعلامات
     m_chart->setSeries(series);
     QStringList legends = {q(c.legend)};
     if (!c.legend2.empty()) legends << q(c.legend2);
     m_chart->setLegend(legends, QString());
 }
 
+// إعادة ضبط التجربة: إيقاف الحركة، استعادة القيم الافتراضية للحقول، ثم إعادة الحساب
 void ModelPage::reset() {
     stopExperimentMotion();
     if (m_stop) m_stop->setEnabled(false);
@@ -207,6 +238,7 @@ void ModelPage::reset() {
     apply(false);
 }
 
+// تحويل منحنى التقرير إلى سلسلة بيانات (DataSeries) مناسبة للتصدير (حوالي 20 نقطة ممثلة)
 DataSeries ModelPage::exportSeries(const ModelReport& model) const {
     DataSeries series;
     series.id = m_experiment.toLower().replace("'", "").section(' ', 0, 0).toStdString() + "_sweep";
@@ -219,12 +251,14 @@ DataSeries ModelPage::exportSeries(const ModelReport& model) const {
     return series;
 }
 
+// الدالة المركزية لتشغيل النموذج الفيزيائي، تحديث النتائج والملاحظات واللوحة، ونشر البيانات للتطبيق
 void ModelPage::apply(bool record) {
     if (!readFields()) return;
     const ModelReport mr = compute(reportContext());
     const Report& r = mr.report;
     showRegisters(m_reg1, m_reg2, r);
-    if (r.paused) {                                                    // the red "paused" card replaces the interpretation
+    if (r.paused) {
+        // في حالة الإيقاف/الخطأ الفيزيائي، تحل بطاقة التحذير محل بطاقة التفسير
         m_interpretation->hide();
         m_guard->setVisible(!r.notices.empty());
         if (!r.notices.empty()) m_guard->setNotice(r.notices[0]);
@@ -236,7 +270,7 @@ void ModelPage::apply(bool record) {
     }
     applyIssues(r);
     m_reportPaused = r.paused;
-    updateCanvas();   // the diagram follows the controls even while the report is paused
+    updateCanvas();   // يستمر الرسم في الاستجابة لعناصر التحكم حتى لو كان التقرير متوقفاً مؤقتاً
     if (r.paused) return;
 
     m_last = r;
@@ -251,7 +285,9 @@ void ModelPage::apply(bool record) {
     }
 }
 
-// ============================================================================ Newton's rings
+// ============================================================================
+// 1. صفحة تجربة حلقات نيوتن (Newton's Rings)
+// ============================================================================
 NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Newton's Rings", "Dark rings in a thin air film, reflected or transmitted", "Newton's Rings", ctx, parent) {
     addTabs({"Reflected", "Dark rings"});
@@ -270,7 +306,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
         const double wavelength = m_lambda->value(&ok);
         if (ok && std::fabs(m_lightSource->currentData().toDouble() - wavelength) > 1e-9) {
             selectLightSourceForWavelength(m_lightSource, wavelength);
-            updateCanvas(); // addField's apply slot runs first; repaint after switching to Custom λ
+            updateCanvas(); // إعادة الرسم بعد تحويل القائمة إلى Custom λ
         }
     });
     m_radius = addField(QString::fromLatin1(FieldIds::radiusOfCurvature), "Radius of curvature · R", "m", 1.0, 4);
@@ -279,6 +315,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_order->setToolTip("Dark-ring order m; transmitted dark rings use m + ½. A nonzero central gap shifts the ring radii. At t₀=0 the center is dark in reflection and bright in transmission.");
     m_centralGap = addField(QString::fromLatin1(FieldIds::newtonCentralGap), "Central gap · t₀", "nm", 0, 0);
     m_centralGap->setToolTip("Minimum film thickness at the center; increasing it lifts the lens and shifts the ring pattern.");
+    // حقول عدم اليقين القياسي (1σ) للكميات المقاسة
     m_sigmaLambda = makeField(QString::fromLatin1(FieldIds::sigmaNewtonLambda), "nm", 0.0, 4);
     m_sigmaRadius = makeField(QString::fromLatin1(FieldIds::sigmaNewtonRadius), "m", 0.0, 4);
     m_sigmaN = makeField(QString::fromLatin1(FieldIds::sigmaNewtonIndex), "", 0.0, 4);
@@ -286,10 +323,9 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_medium->setToolTip("Film medium between lens and plate (affects effective wavelength).");
     m_viewing = addCombo("Viewing mode", {"Reflected light", "Transmitted light"}, {0, 1});
     m_viewing->setToolTip("At t₀=0 reflected light has a dark center and transmitted light a bright center; a nonzero central gap shifts the pattern.");
-    // Same foldout the Refraction / Lenses / Prisms / Wave pages use, so the σ inputs sit in one
-    // predictable place instead of as three extra rows in the scroll list.
     m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(R)", m_sigmaRadius}, {"σ(n)", m_sigmaN}}));
-    // ---- Preset scenarios (Item 19) ----
+
+    // ---- السيناريوهات الجاهزة (هواء، ماء، زيت، ضوء نافذ) ----
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
@@ -319,6 +355,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_presetOil = makePreset("Oil · m=4", 600.0, 1.0, 4, 2, 0);
     m_presetTransmitted = makePreset("Transmitted · m=4", 600.0, 1.0, 4, 0, 1);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
+
     m_canvas = new NewtonCanvas;
     connect(m_canvas, &NewtonCanvas::centralGapChanged, this, [this](double gapNm) {
         m_centralGap->setValue(std::clamp(gapNm, 0.0, 2000.0), 0);
@@ -338,6 +375,7 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
     m_diagram->addHeaderWidget(newtonHelpBtn);
     reset();
 }
+
 ModelReport NewtonRingsPage::compute(const ReportContext& ctx) {
     NewtonInput input;
     input.lambdaNm = m_lambda->value();
@@ -351,6 +389,7 @@ ModelReport NewtonRingsPage::compute(const ReportContext& ctx) {
     input.transmitted = m_viewing->currentData().toDouble() > 0.5;
     return WE::newtonRings(input, ctx);
 }
+
 void NewtonRingsPage::updateCanvas() {
     NewtonInput input;
     input.lambdaNm = m_lambda->value();
@@ -364,6 +403,7 @@ void NewtonRingsPage::updateCanvas() {
     retitle(input.transmitted ? "Lens on plate / transmitted rings" : "Lens on plate / reflected rings",
             input.transmitted ? "Transmitted dark-ring radius squared vs half order" : "Dark-ring radius squared vs order");
 }
+
 void NewtonRingsPage::resetFields() {
     m_lambda->setValue(600, 2);
     selectLightSourceForWavelength(m_lightSource, 600.0, false);
@@ -377,10 +417,8 @@ void NewtonRingsPage::resetFields() {
     m_viewing->setCurrentIndex(0);
     m_tabs->setCurrent(0);
 }
+
 QString NewtonRingsPage::runDescription() const {
-    // The last word of every description below is translated here: the record is read back in the
-    // language it was written in, and a bare English word would reach the word fallback inside a
-    // sentence it cannot rebuild ("order 2 · ... · resolution" stayed English).
     const auto& language = LanguageManager::instance();
     return QString("m = %1 · λ %2 nm · R %3 m · t₀ %4 nm · %5")
         .arg(m_order->text(), m_lambda->text(), m_radius->text())
@@ -388,7 +426,9 @@ QString NewtonRingsPage::runDescription() const {
         .arg(language.text(m_viewing->currentData().toDouble() > 0.5 ? "transmitted" : "reflected"));
 }
 
-// ============================================================================ Michelson
+// ============================================================================
+// 2. صفحة تجربة مقياس تداخل مايكلسون (Michelson Interferometry)
+// ============================================================================
 MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Michelson Interferometry", "Move M1 and count central fringes to determine λ", "Michelson Interferometry", ctx, parent) {
     addTabs({"Shift", "Fringes", "Laser λ"});
@@ -401,8 +441,8 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         modeButtons[2]->setAccessibleName("Laser wavelength mode");
         modeButtons[2]->setToolTip("Laser wavelength mode · solve for wavelength, fringe count or travel from preset start");
     }
-    // The visible wavelength band uses its own 0.1 nm slider; keep the number box bound for
-    // manual entry/state restore, but do not attach the shared generic 380–780 nm slider.
+
+    // حقل الطول الموجي مع شريط تمرير مخصص بدقة 0.1 nm في النطاق المرئي (400–700 nm)
     m_lambda = new UnitField("nm");
     m_lambda->setObjectName(FieldIds::wavelength);
     m_lambda->setProperty("fieldId", QString::fromLatin1(FieldIds::wavelength));
@@ -412,7 +452,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_lambda->setToolTip("Enter λ manually or use the 400–700 nm slider in 0.1 nm steps. LIGO Concept presets use 1064 nm, outside the slider range.");
     m_lambdaSlider = new QSlider(Qt::Horizontal);
     m_lambdaSlider->setObjectName("michelsonWavelengthSlider");
-    m_lambdaSlider->setRange(4000, 7000);                       // 400.0–700.0 nm, 0.1 nm/tick
+    m_lambdaSlider->setRange(4000, 7000);                       // 400.0–700.0 nm, بخطوة 0.1 nm
     m_lambdaSlider->setSingleStep(1);
     m_lambdaSlider->setPageStep(10);
     m_lambdaSlider->setTickPosition(QSlider::TicksBelow);
@@ -422,21 +462,21 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_lambdaSlider->setToolTip("Wavelength slider: 400.0–700.0 nm, 0.1 nm per tick. Type or select a preset for wavelengths outside this range.");
     m_fieldLayout->addWidget(labeled("Wavelength · 0.1 nm steps", m_lambdaSlider));
 
-    // Signed manual entry remains independent from the coarse position and fine-trim sliders.
+    // موضع المرآة بإشارة (+/-) مع شريطين للتمرير: خشن (±5000 nm) ودقيق (±100 nm بخطوة 0.1 nm)
     m_dx = new UnitField("µm");
     m_dx->setObjectName(FieldIds::mirrorDisplacement);
     m_dx->setProperty("fieldId", QString::fromLatin1(FieldIds::mirrorDisplacement));
     m_dx->setShowPlus(true);
     m_dx->setValue(0.0, 4);
-    m_dx->setSpinner(true, 0.001);                            // 1 nm nudge in the manual field
+    m_dx->setSpinner(true, 0.001);                            // خطوة 1 nm في الحقل الرقمي
     bind(QString::fromLatin1(FieldIds::mirrorDisplacement), m_dx, false);
     m_fieldLayout->addWidget(labeled("Signed mirror position · d / Δx", m_dx));
     m_dx->setToolTip("Signed mirror position in µm. The coarse slider contributes −5,000 to +5,000 nm; the fine slider adds −100 to +100 nm. The text box and both sliders stay synchronized.");
 
     m_dxSlider = new CoarseMirrorSlider;
     m_dxSlider->setObjectName("michelsonCoarseMirrorSlider");
-    m_dxSlider->setRange(-5000, 5000);                         // nm, coarse stage position
-    m_dxSlider->setSingleStep(10);                              // arrow keys: 10 nm; Shift+arrow: 100 nm
+    m_dxSlider->setRange(-5000, 5000);                         // نانومتر
+    m_dxSlider->setSingleStep(10);
     m_dxSlider->setPageStep(100);
     m_dxSlider->setTickPosition(QSlider::TicksBelow);
     m_dxSlider->setTickInterval(1000);
@@ -453,7 +493,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
 
     m_dxFineSlider = new QSlider(Qt::Horizontal);
     m_dxFineSlider->setObjectName("michelsonFineMirrorSlider");
-    m_dxFineSlider->setRange(-1000, 1000);                      // tenths of a nanometre: ±100 nm
+    m_dxFineSlider->setRange(-1000, 1000);                      // أعشار النانومتر: ±100 nm
     m_dxFineSlider->setSingleStep(1);
     m_dxFineSlider->setPageStep(10);
     m_dxFineSlider->setTickPosition(QSlider::TicksBelow);
@@ -462,6 +502,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_dxFineSlider->setToolTip("Fine trim adds −100 to +100 nm to the coarse position, in 0.1 nm steps.");
     m_fieldLayout->addWidget(labeled("Fine trim · 0.1 nm steps", m_dxFineSlider));
 
+    // عناصر وضع قياس الطول الموجي λ باستخدام عدد الأهداب المحسوبة N والمسافة المقطوعة s
     m_fringeCount = addField(QString::fromLatin1(FieldIds::michelsonFringeCount), "Counted central fringes · N", "fringes", 0.0, 4);
     m_fringeCount->setToolTip("Enter the counted bright-to-bright (or dark-to-dark) central fringe cycles. The wavelength/travel solve combines N with accumulated mirror travel from the selected preset start.");
     m_counterReadout = new QLabel;
@@ -483,6 +524,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         setScenarioPreset(m_lambda->value(), 0, 0, m_coherenceLength->value(), 2, 0);
     });
 
+    // وسط الذراع M2 وشريط تعديل معامل انكساره n
     m_medium = new QComboBox;
     for (const auto& m : ctx->presets.media) m_medium->addItem(QString::fromStdString(m.name), m.n);
     m_medium->addItem("Custom · n = slider", -1.0);
@@ -491,21 +533,23 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
 
     m_nSlider = new QSlider(Qt::Horizontal);
     m_nSlider->setObjectName("michelsonIndexSlider");
-    m_nSlider->setRange(1000, 2500);           // 1.000 to 2.500 in 0.001 steps
-    m_nSlider->setSingleStep(1);              // 0.001 keyboard/page adjustment
+    m_nSlider->setRange(1000, 2500);           // 1.000 إلى 2.500 بخطوة 0.001
+    m_nSlider->setSingleStep(1);
     m_nSlider->setPageStep(100);
     m_nSlider->setTickPosition(QSlider::TicksBelow);
     m_nSlider->setTickInterval(500);
-    m_nSlider->setValue(1000);                // default: air
+    m_nSlider->setValue(1000);                // الافتراضي: الهواء
     m_nSlider->setAccessibleName("Refractive index of the arm medium");
     m_nSlider->setToolTip("Adjust the refractive index n of the medium in the M2 arm. ΔOPD = 2nΔx.");
     m_fieldLayout->addWidget(labeled("Index n · 1.000–2.500", m_nSlider));
 
     m_reference = addCombo("M2 drive", {"Manual micrometer", "Piezo actuator"}, {0, 1});
     m_reference->setToolTip("Manual: move M2 by dragging/slider. Piezo: sub-nanometre actuation for fine fringes.");
+
+    // نسبة قدرة الانعكاس إلى النفاذ لمقسم الشعاع (Beam-splitter ratio r:T)
     m_balanceSlider = new QSlider(Qt::Horizontal);
     m_balanceSlider->setObjectName("michelsonSplitterSlider");
-    m_balanceSlider->setRange(10, 90);                      // reflected power r, in percentage points
+    m_balanceSlider->setRange(10, 90);
     m_balanceSlider->setSingleStep(1);
     m_balanceSlider->setPageStep(5);
     m_balanceSlider->setTickPosition(QSlider::TicksBelow);
@@ -527,9 +571,8 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     });
     m_viewAngle = addField(QString::fromLatin1(FieldIds::michelsonViewAngle), "Viewing angle · θ", "°", 0.0, 2, false, true, 0.1);
     m_viewAngle->setToolTip("Viewing angle θ from the optical axis. The on-axis equal-path reference is Δ=2d; off-axis path difference is Δ=2d cos θ.");
-    // 1σ measurement uncertainties, 0 meaning exact - the row every other experiment carries. Each tab
-    // reports the σ of its own number, so which of these four matter depends on the tab and the solve-for
-    // choice: the core decides that, not this page.
+
+    // حقول عدم اليقين القياسي (1σ)
     m_sigmaLambda = new UnitField("nm");   m_sigmaLambda->setObjectName(FieldIds::sigmaMichelsonLambda);
     m_sigmaDx = new UnitField("µm");       m_sigmaDx->setObjectName(FieldIds::sigmaMichelsonDisplacement);
     m_sigmaN = new UnitField;              m_sigmaN->setObjectName(FieldIds::sigmaMichelsonIndex);
@@ -545,8 +588,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(Δx)", m_sigmaDx},
                                                 {"σ(n)", m_sigmaN}, {"σ(N)", m_sigmaFringeCount}}));
 
-    // Keep less frequently used optical refinements available without pushing
-    // the core experiment controls below the initial screen.
+    // إعدادات متقدمة مطوية (Foldout): طول الترابط Lc، ميل المرآة، سمك ومعامل انكسار لوح زجاجي في أحد الذراعين
     QVBoxLayout* primaryFields = m_fieldLayout;
     auto* advancedFields = new QVBoxLayout;
     advancedFields->setContentsMargins(
@@ -556,26 +598,24 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     foldout(primaryFields, "Advanced settings", advancedFields, QStringLiteral("experimentFoldout"));
     m_fieldLayout = advancedFields;
 
-    // Item 13: coherence length / source linewidth
     m_coherenceLength = addField(QString::fromLatin1(FieldIds::michelsonCoherenceLength), "Coherence length · Lc", "µm", 0.0, 1, false, true, 0.1);
     m_coherenceLength->setToolTip("Coherence length Lc in µm. At |Δ| ≥ Lc the intensity is set to 50% and status changes to Low coherence. Lc = 0 means infinite coherence.");
-    // Item 14: mirror tilt
     m_tiltSlider = new QSlider(Qt::Horizontal);
     m_tiltSlider->setObjectName("michelsonTiltSlider");
-    m_tiltSlider->setRange(0, 1000);           // 0 to 10 mrad in 0.01 mrad steps
+    m_tiltSlider->setRange(0, 1000);           // 0 إلى 10 mrad بخطوة 0.01 mrad
     m_tiltSlider->setSingleStep(10);
     m_tiltSlider->setPageStep(100);
     m_tiltSlider->setValue(0);
     m_tiltSlider->setAccessibleName("M2 mirror tilt in milliradians");
     m_tiltSlider->setToolTip("Tilt M2 to change from straight fringes (tilt = 0) to circular bullseye fringes.");
     m_fieldLayout->addWidget(labeled("Mirror tilt · mrad", m_tiltSlider));
-    // Item 15: glass plate in one arm
     m_plateThickness = addField(QString::fromLatin1(FieldIds::michelsonPlateThickness), "Plate thickness · t", "µm", 0.0, 2, false, true, 1);
     m_plateThickness->setToolTip("Plate thickness in µm inserted in one arm. Round trip adds ΔOPD_plate = 2(n_p − 1)t.");
     m_plateIndex = addField(QString::fromLatin1(FieldIds::michelsonPlateIndex), "Plate index · n_p", "", 1.5, 4, false, true, 0.01);
     m_plateIndex->setToolTip("Refractive index of the plate material.");
     m_fieldLayout = primaryFields;
-    // Source and measurement presets reset the fringe counter and establish a fresh reference position.
+
+    // أزرار السيناريوهات الجاهزة (He-Ne، الصوديوم، الضوء الأبيض، قياس λ، قياس المسافة، مفهوم LIGO)
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
@@ -608,10 +648,13 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     presetGrid->addWidget(m_presetMeasureTravel, 2, 0);
     presetGrid->addWidget(m_presetLigo, 2, 1);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
+
     m_canvas = new MichelsonCanvas;
     m_canvas->setObjectName("michelsonCanvas");
     m_fringePattern = new MichelsonFringePatternWidget;
     m_fringePattern->setObjectName("michelsonFringePattern");
+
+    // مزامنة أشرطة التمرير (الخشن والدقيق) والحقل الرقمي وحركة المرآة على اللوحة
     connect(m_dxSlider, &QSlider::valueChanged, this, [this](int coarseNm) {
         setMirrorDisplacement((coarseNm + m_dxFineSlider->value() / 10.0) / 1000.0);
     });
@@ -643,6 +686,8 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         resetFringeCounter(m_dx->value());
         apply(false);
     });
+
+    // إظهار وإخفاء عناصر التحكم المناسبة لكل وضع (Shift / Fringes / Laser λ)
     const auto updateModeControls = [this] {
         const bool wavelengthMode = m_tabs->current() == 2;
         const int target = m_solveFor->currentData().toInt();
@@ -654,7 +699,6 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         m_viewAngle->parentWidget()->setVisible(wavelengthMode);
         for (QWidget* legacyRow : {m_medium->parentWidget(), m_nSlider->parentWidget(), m_reference->parentWidget()})
             legacyRow->setVisible(!wavelengthMode);
-        // Controls remain live during a solve: the counter measures movement from the preset reference.
         m_lambda->setEnabled(!wavelengthMode || target != 0);
         m_lambdaSlider->setEnabled((!wavelengthMode || target != 0) &&
                                    m_lambda->value() >= 400.0 && m_lambda->value() <= 700.0);
@@ -683,7 +727,6 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     });
     updateModeControls();
 
-    // Index slider: moving it sets n and re-applies; choosing a medium preset updates the slider.
     connect(m_nSlider, &QSlider::valueChanged, this, [this](int) {
         m_medium->setCurrentIndex(m_medium->count() - 1);  // "Custom"
         debounceApply();
@@ -696,8 +739,6 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
         }
         apply(false);
     });
-
-    // The UnitFields recalculate through addField's shared connection; mirror tilt is a page-owned slider.
     connect(m_tiltSlider, &QSlider::valueChanged, this, [this] { debounceApply(); });
 
     build("Michelson bench", m_canvas, "Fringe Pattern",
@@ -715,6 +756,8 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_diagram->addHeaderWidget(michelsonHelpBtn);
     reset();
 }
+
+// تجميع كافة مدخلات مقياس مايكلسون في هيكل MichelsonInput
 MichelsonInput MichelsonPage::currentInput() const {
     const double n = m_medium->currentIndex() == m_medium->count() - 1
         ? m_nSlider->value() / 1000.0 : m_medium->currentData().toDouble();
@@ -749,6 +792,7 @@ ModelReport MichelsonPage::compute(const ReportContext& ctx) {
     return WE::michelson(currentInput(), ctx);
 }
 
+// مزامنة شريطي التمرير الخشن والدقيق مع الإزاحة الكلية بالميكرومتر
 void MichelsonPage::syncMirrorSliders(double displacementUm) {
     const double totalNm = displacementUm * 1000.0;
     const int coarseNm = std::clamp(static_cast<int>(std::lround(totalNm)), -5000, 5000);
@@ -769,6 +813,7 @@ void MichelsonPage::setMirrorComponents(int coarseNanometres, int fineTenthsNano
     syncMirrorSliders(positionUm);
 }
 
+// تتبع المسافة الكلية المقطوعة (s) واكتشاف ما إذا تم عكس اتجاه حركة المرآة
 void MichelsonPage::recordMirrorTravel(double displacementUm) {
     if (!std::isfinite(displacementUm)) return;
     if (m_syncing) {
@@ -786,6 +831,7 @@ void MichelsonPage::recordMirrorTravel(double displacementUm) {
     updateCounterReadout();
 }
 
+// تصفير عداد الأهداب والمسافة المرجعية عند بدء قياس جديد
 void MichelsonPage::resetFringeCounter(double referencePositionUm) {
     m_measurementStartUm = referencePositionUm;
     m_accumulatedTravelUm = 0.0;
@@ -852,8 +898,6 @@ void MichelsonPage::setScenarioPreset(double wavelengthNm, int coarseNanometres,
     resetFringeCounter(positionUm);
     m_fringeCount->setValue(0.0, 4);
     m_solveFor->setCurrentIndex(solveFor);
-    // Notify: the mode controls (solve-for, fringe count, travel readout) must follow the tab,
-    // and setCurrent without notify would leave them in the previous mode's visibility state.
     m_tabs->setCurrent(modeIndex, true);
     m_syncing = false;
     syncWavelengthSlider(wavelengthNm);
@@ -872,13 +916,10 @@ void MichelsonPage::setMirrorDisplacement(double displacementUm) {
 
 void MichelsonPage::updateCanvas() {
     const MichelsonInput input = currentInput();
-    // The circular view is sampled from the same physics data used by the reports and graph.
     const MichelsonDisplayData display = WE::michelsonDisplayData(input, kMichelsonFieldResolution);
     m_canvas->setDisplayData(display);
     m_fringePattern->setDisplayData(display);
     syncMirrorSliders(display.displacementUm);
-    // While paused there is no solved wavelength/fringe count to write back; the canvas above
-    // (mode, mirror position, titles) still follows the controls.
     if (input.wavelengthMode && !m_reportPaused) {
         if (input.solveFor == 0) {
             m_lambda->setValue(display.wavelengthNm, 1);
@@ -900,6 +941,7 @@ void MichelsonPage::updateCanvas() {
                 fringeTitle);
     }
 }
+
 void MichelsonPage::resetFields() {
     m_syncing = true;
     for (UnitField* sigma : {m_sigmaLambda, m_sigmaDx, m_sigmaN, m_sigmaFringeCount})
@@ -919,7 +961,7 @@ void MichelsonPage::resetFields() {
         const QSignalBlocker blockerBalance(m_balanceSlider);
         m_balanceSlider->setValue(50);
     }
-    m_tabs->setCurrent(0, true);   // notify, so the wavelength-mode controls hide again (see setScenarioPreset)
+    m_tabs->setCurrent(0, true);
     { const QSignalBlocker blockZoom(m_fringeZoom); m_fringeZoom->setChecked(false); }
     m_coherenceLength->setValue(0.0, 1);
     m_plateThickness->setValue(0.0, 2);
@@ -931,10 +973,11 @@ void MichelsonPage::resetFields() {
     syncMirrorSliders(0.75);
     m_syncing = false;
     resetFringeCounter(0.0);
-    recordMirrorTravel(0.75); // default display position is 0.75 µm from the equal-path reference
+    recordMirrorTravel(0.75);
     syncWavelengthSlider(632.8);
     updateSplitterReadout();
 }
+
 QString MichelsonPage::runDescription() const {
     const auto& language = LanguageManager::instance();
     if (m_tabs->current() == 2)
@@ -945,7 +988,9 @@ QString MichelsonPage::runDescription() const {
                                                      language.text(m_tabs->current() == 1 ? "fringes" : "displacement"));
 }
 
-// ============================================================================ thin film
+// ============================================================================
+// 3. صفحة تجربة تداخل الأغشية الرقيقة (Thin-Film Interference)
+// ============================================================================
 ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Thin-Film Interference", "One film, two boundaries: reflection, transmission and film colours", "Thin-Film Interference", ctx, parent) {
     addTabs({"Reflection", "Transmission", "Colours"});
@@ -972,7 +1017,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
         const double wavelength = m_lambda->value(&ok);
         if (ok && std::fabs(m_lightSource->currentData().toDouble() - wavelength) > 1e-9) {
             selectLightSourceForWavelength(m_lightSource, wavelength);
-            updateCanvas(); // addField's apply slot runs first; repaint after switching to Custom λ
+            updateCanvas();
         }
     });
     m_n = addField(QString::fromLatin1(FieldIds::refractiveIndex), "Film index · n", "", 1.5, 4, false, true, 0.01);
@@ -983,8 +1028,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_t->setToolTip("Physical film thickness in nm. Round-trip optical path difference = 2nt·cosθₜ.");
     m_theta = addField(QString::fromLatin1(FieldIds::filmIncidenceAngle), "Incidence angle · θ", "°", 0.0, 2, false, true, 1);
     m_theta->setToolTip("Angle of incidence in degrees. 0° = normal incidence.");
-    // Same foldout the Refraction / Lenses / Prisms / Wave / Newton pages use, so the σ inputs sit in
-    // one predictable place instead of as five extra rows in the scroll list.
+
     m_sigmaLambda = makeField(QString::fromLatin1(FieldIds::sigmaWavelength), "nm", 0.0, 4);
     m_sigmaN = makeField(QString::fromLatin1(FieldIds::sigmaFilmIndex), "", 0.0, 4);
     m_sigmaN2 = makeField(QString::fromLatin1(FieldIds::sigmaFilmSubstrate), "", 0.0, 4);
@@ -992,14 +1036,13 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_sigmaTheta = makeField(QString::fromLatin1(FieldIds::sigmaFilmIncidence), "°", 0.0, 4);
     m_fieldLayout->addWidget(uncertaintyInputs({{"σ(λ)", m_sigmaLambda}, {"σ(n)", m_sigmaN}, {"σ(n₂)", m_sigmaN2},
                                                 {"σ(t)", m_sigmaT}, {"σ(θ)", m_sigmaTheta}}));
-    // After the call: uncertaintyInputs() puts a generic tooltip on every field, so a specific one has to
-    // be written over it (the Refraction / Lenses / Prisms / Wave pages do the same).
     m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on λ (nm). It propagates into R (and T = 1 − R). Enter 0 to treat it as exact.");
     m_sigmaN->setToolTip("Standard uncertainty (1σ) on the film index n. It propagates into R through the optical thickness (and the π-reversal branch). Enter 0 to treat it as exact.");
     m_sigmaN2->setToolTip("Standard uncertainty (1σ) on the substrate index n₂. R depends on n₂ only through which side of n it falls on, so this is usually ~0 unless n₂ ≈ n. Enter 0 to treat it as exact.");
     m_sigmaT->setToolTip("Standard uncertainty (1σ) on film thickness t (nm). The path difference is uncertain by 2n·cosθₜ·σ(t). Enter 0 to treat it as exact.");
     m_sigmaTheta->setToolTip("Standard uncertainty (1σ) on the incidence angle θ (°). It shifts R through cosθₜ; no effect at normal incidence. Enter 0 to treat it as exact.");
-    // ---- Preset scenarios (Item 19) ----
+
+    // سيناريوهات جاهزة (فقاعة صابون، غشاء زيت، نفاذ، ألوان الصابون والزيت)
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
@@ -1030,11 +1073,14 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_presetSoapColours = makePreset("Soap colours", 600.0, 1.333, 1.000, 300.0, 2);
     m_presetOilColours = makePreset("Oil colours", 600.0, 1.500, 1.520, 200.0, 2);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
+
+    // عينة لونية (Colour Swatch) تظهر في تبويب Colours لتوضيح اللون الناتج عن تداخل الطيف
     m_swatch = new QLabel;
     m_swatch->setObjectName("colourSwatch");
     m_swatch->setFixedHeight(48);
     m_swatch->setVisible(false);
     m_fieldLayout->addWidget(m_swatch);
+
     m_canvas = new ThinFilmCanvas;
     connect(m_canvas, &ThinFilmCanvas::thicknessChanged, this, [this](double thicknessNm) {
         m_t->setValue(std::clamp(thicknessNm, 0.0, 2000.0), 2);
@@ -1054,6 +1100,7 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
     m_diagram->addHeaderWidget(thinFilmHelpBtn);
     reset();
 }
+
 ModelReport ThinFilmPage::compute(const ReportContext& ctx) {
     ThinFilmInput in;
     in.lambdaNm = m_lambda->value(); in.n = m_n->value(); in.n2 = m_n2->value();
@@ -1066,10 +1113,11 @@ ModelReport ThinFilmPage::compute(const ReportContext& ctx) {
 }
 
 QString ThinFilmPage::colourSwatch() {
-    if (m_tabs->current() != 2) return QString();                    // the swatch only exists on the Colours tab
+    if (m_tabs->current() != 2) return QString();
     const FilmColour c = thinFilmColour(m_t->value(), m_n->value(), m_n2->value(), m_theta->value());
     return QString::fromStdString(c.hex);
 }
+
 void ThinFilmPage::updateCanvas() {
     const int tab = m_tabs->current();
     const bool transmission = tab == 1;
@@ -1091,16 +1139,30 @@ void ThinFilmPage::updateCanvas() {
         }
     }
 }
-void ThinFilmPage::resetFields() { m_lambda->setValue(600, 2); selectLightSourceForWavelength(m_lightSource, 600.0, false); m_n->setValue(1.5, 4); m_n2->setValue(1.5, 4); m_t->setValue(100, 2); m_theta->setValue(0.0, 2);
-    m_sigmaLambda->setValue(0.0, 4); m_sigmaN->setValue(0.0, 4); m_sigmaN2->setValue(0.0, 4); m_sigmaT->setValue(0.0, 4); m_sigmaTheta->setValue(0.0, 4);
-    m_tabs->setCurrent(0); }
-// (the Colours tab keeps the same three inputs: λ marks a point, n and t decide the swatch)
+
+void ThinFilmPage::resetFields() {
+    m_lambda->setValue(600, 2);
+    selectLightSourceForWavelength(m_lightSource, 600.0, false);
+    m_n->setValue(1.5, 4);
+    m_n2->setValue(1.5, 4);
+    m_t->setValue(100, 2);
+    m_theta->setValue(0.0, 2);
+    m_sigmaLambda->setValue(0.0, 4);
+    m_sigmaN->setValue(0.0, 4);
+    m_sigmaN2->setValue(0.0, 4);
+    m_sigmaT->setValue(0.0, 4);
+    m_sigmaTheta->setValue(0.0, 4);
+    m_tabs->setCurrent(0);
+}
+
 QString ThinFilmPage::runDescription() const {
     return QString("t %1 nm · n %2 · n₂ %3 · θ %4° · %5").arg(m_t->text(), m_n->text(), m_n2->text(), m_theta->text(),
                                                                LanguageManager::instance().text(m_tabs->current() == 1 ? "transmission" : "reflection"));
 }
 
-// ============================================================================ diffraction grating
+// ============================================================================
+// 4. صفحة تجربة محزوز الحيود (Diffraction Grating)
+// ============================================================================
 GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Diffraction Grating", "Principal maxima of a transmission grating", "Diffraction Grating", ctx, parent) {
     addTabs({"Transmission", "Orders", "Resolution"});
@@ -1121,12 +1183,11 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
         const double wavelength = m_lambda->value(&ok);
         if (ok && std::fabs(m_lightSource->currentData().toDouble() - wavelength) > 1e-9) {
             selectLightSourceForWavelength(m_lightSource, wavelength);
-            updateCanvas(); // addField's apply slot runs first; repaint after switching to Custom λ
+            updateCanvas();
         }
     });
-    // The checkbox is the visible on/off state: a λ₂ value left in the field by an earlier visit
-    // (263 nm beside a "0 = off" label) read as if a second fan were showing when it was not.
-    // Off forces the field to 0, so the number on screen and the chart can never disagree.
+
+    // مفتاح تفعيل/إيقاف طول موجي ثانٍ (λ2) لرسم مروحة أهداب ثانية منفصلة
     m_lambda2On = new ToggleBar("Second wavelength");
     m_lambda2On->setObjectName("gratingLambda2On");
     m_lambda2On->setProperty("persistentStateKey", QStringLiteral("Second wavelength"));
@@ -1141,6 +1202,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
         else if (m_lambda2->value() == 0.0) m_lambda2->setValue(600.0, 2);
         apply(false);
     });
+
     m_order = addField(QString::fromLatin1(FieldIds::order), "Selected order · m", "order", 1, 0, true, true, 1);
     m_order->setToolTip("Diffraction order m. Peak angle from d·sin θ = mλ.");
     m_slits = addField(QString::fromLatin1(FieldIds::illuminatedSlits), "Illuminated slit count · M", "slits", 20, 0, false, true, 1);
@@ -1148,8 +1210,8 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_incidence = addCombo("Incidence", {"Normal · 0.00°", "15.00°", "30.00°"}, {0, 15, 30});
     m_incidence->setObjectName(QString::fromLatin1(FieldIds::gratingIncidence));
     m_incidence->setToolTip("Angle of incidence; shifts all orders via the grating equation.");
-    // 1σ measurement uncertainties, 0 meaning exact, the same row the six experiments that already
-    // carry one use. They ride on the selected order angle only: that is the number a student reports.
+
+    // عدم اليقين لتبويب Transmission
     m_sigmaDensity = new UnitField; m_sigmaLambda = new UnitField("nm"); m_sigmaIncidence = new UnitField("°");
     m_sigmaDensity->setObjectName(FieldIds::sigmaGratingDensity);
     m_sigmaLambda->setObjectName(FieldIds::sigmaGratingWavelength);
@@ -1157,7 +1219,8 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     bind(QString::fromLatin1(FieldIds::sigmaGratingDensity), m_sigmaDensity);
     bind(QString::fromLatin1(FieldIds::sigmaGratingWavelength), m_sigmaLambda);
     bind(QString::fromLatin1(FieldIds::sigmaGratingIncidence), m_sigmaIncidence);
-    // ---- Preset scenarios (Item 19) ----
+
+    // سيناريوهات جاهزة للمحزوز
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
@@ -1174,7 +1237,6 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
             m_order->setValue(order, 0);
             m_slits->setValue(slits, 0);
             m_tabs->setCurrent(tabIdx);
-            // setCurrent without notify does not emit currentChanged, so sync the panels here.
             m_uncertaintyPanel->setVisible(tabIdx != 2);
             m_resolutionUncertaintyPanel->setVisible(tabIdx == 2);
             m_syncing = false;
@@ -1188,6 +1250,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_presetHighDensity = makePreset("600 /mm · m=2", 6000.0, 532.0, 2, 20, 0);
     m_presetResolution = makePreset("Resolution tab", 5000.0, 600.0, 1, 20, 2);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
+
     m_uncertaintyPanel = uncertaintyInputs({{"σ(N)", m_sigmaDensity}, {"σ(λ)", m_sigmaLambda}, {"σ(θᵢ)", m_sigmaIncidence}});
     m_fieldLayout->addWidget(m_uncertaintyPanel);
     m_sigmaDensity->setToolTip("Standard uncertainty (1σ) on N. Enter 0 to treat the density as exact.");
@@ -1195,9 +1258,8 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_sigmaIncidence->setToolTip("Standard uncertainty (1σ) on the incidence angle in degrees.");
     for (auto* field : {m_sigmaDensity, m_sigmaLambda, m_sigmaIncidence})
         connect(field, &UnitField::edited, this, [this] { apply(false); });
-    // The Resolution tab reports δλ = λ/(mM) and FSR = λ/m, and neither depends on the incidence angle, so
-    // it gets its own pair rather than borrowing the Transmission tab's. N is here because the density is
-    // the one measured quantity behind M = B/d; m and M themselves are counts and stay exact.
+
+    // عدم اليقين الخاص بتبويب القدرة التحليلية (Resolution)
     m_sigmaResDensity = new UnitField; m_sigmaResLambda = new UnitField("nm");
     m_sigmaResDensity->setObjectName(FieldIds::sigmaGratingResolutionDensity);
     m_sigmaResLambda->setObjectName(FieldIds::sigmaGratingResolutionLambda);
@@ -1209,9 +1271,8 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_fieldLayout->addWidget(m_resolutionUncertaintyPanel);
     for (UnitField* field : {m_sigmaResDensity, m_sigmaResLambda})
         connect(field, &UnitField::edited, this, [this] { apply(false); });
-    // One uncertainty foldout at a time: the Resolution tab's pair replaced the duplicate second
-    // "Measurement uncertainties" block that sat under the Transmission one on every tab.
     m_resolutionUncertaintyPanel->setVisible(false);
+
     connect(m_tabs, &ModeTabs::currentChanged, this, [this](int tab) {
         const bool resolution = tab == 2;
         m_uncertaintyPanel->setVisible(!resolution);
@@ -1219,6 +1280,7 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
         m_lambda2On->setVisible(!resolution);
         m_lambda2->parentWidget()->setVisible(!resolution);
     });
+
     m_canvas = new GratingCanvas;
     connect(m_canvas, &GratingCanvas::lineDensityChanged, this, [this](double density) {
         m_density->setValue(std::clamp(density, 100.0, 6000.0), 0);
@@ -1235,8 +1297,9 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     m_diagram->addHeaderWidget(gratingHelpBtn);
     reset();
 }
+
 ModelReport GratingPage::compute(const ReportContext& ctx) {
-    if (m_tabs->current() == 2) {                                      // the third tab: R = mN, δλ and the FSR
+    if (m_tabs->current() == 2) {
         GratingResolutionInput res;
         res.linesPerCm = m_density->value(); res.lambdaNm = m_lambda->value();
         res.order = std::max(1.0, m_order->value()); res.slits = m_slits->value();
@@ -1244,19 +1307,17 @@ ModelReport GratingPage::compute(const ReportContext& ctx) {
         res.sigmaLambdaNm = m_sigmaResLambda->value();
         return WE::gratingResolution(res, ctx);
     }
-    // The checkbox is the master switch: a restored λ₂ field alone must not revive the second fan.
     const double lambda2 = (m_lambda2On && m_lambda2On->isChecked()) ? m_lambda2->value() : 0.0;
     return WE::grating({m_density->value(), m_lambda->value(), lambda2, m_order->value(), m_slits->value(),
                         m_incidence->currentData().toDouble(),
                         m_sigmaDensity->value(), m_sigmaLambda->value(), m_sigmaIncidence->value(),
                         m_tabs->current() == 1}, ctx);
 }
+
 void GratingPage::updateCanvas() {
     const int tab = m_tabs->current();
     const bool orders = tab == 1;
     const bool whiteLight = m_lightSource && m_lightSource->currentData().toDouble() == 0.0;
-    // Every field up to `orderList` has to be present, in order: a short list silently shifts `orders`
-    // into the first sigma, which the compiler accepts because bool -> double is a conversion.
     const double lambda2 = (m_lambda2On && m_lambda2On->isChecked()) ? m_lambda2->value() : 0.0;
     GratingInput input{m_density->value(), m_lambda->value(), lambda2, m_order->value(), m_slits->value(),
                        m_incidence->currentData().toDouble(),
@@ -1266,13 +1327,16 @@ void GratingPage::updateCanvas() {
     retitle(tab == 2 ? "Grating / two lines one Rayleigh step apart" : orders ? "Grating / every propagating order" : "Grating / angular observation screen",
             tab == 2 ? "Single line and a just-resolved pair" : orders ? "Order angles and where every peak sits" : "Diffracted intensity vs angle");
 }
+
 void GratingPage::startExperimentMotion() {
     if (m_canvas) m_canvas->startSimulation();
 }
+
 void GratingPage::stopExperimentMotion() {
     if (m_canvas) m_canvas->stopSimulation();
     if (m_stop) m_stop->setEnabled(false);
 }
+
 void GratingPage::resetFields() {
     m_density->setValue(5000, 0);
     m_lambda->setValue(600, 2);
@@ -1295,6 +1359,7 @@ void GratingPage::resetFields() {
     m_lambda2->parentWidget()->setVisible(true);
     if (m_canvas) m_canvas->resetSimulation();
 }
+
 QString GratingPage::runDescription() const {
     const int tab = m_tabs->current();
     const QString lambda2 = (m_lambda2On && m_lambda2On->isChecked()) ? m_lambda2->text() : QStringLiteral("0");
@@ -1303,7 +1368,9 @@ QString GratingPage::runDescription() const {
                                                    LanguageManager::instance().text(tab == 2 ? "resolution" : tab == 1 ? "orders" : "transmission"));
 }
 
-// ============================================================================ single slit
+// ============================================================================
+// 5. صفحة تجربة حيود الشق المفرد (Single-Slit Diffraction)
+// ============================================================================
 SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Single-Slit Diffraction", "First minimum and central maximum width", "Single-Slit Diffraction", ctx, parent) {
     addTabs({"Intensity", "Geometry", "Envelope"});
@@ -1315,7 +1382,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_screen->setToolTip("Slit-to-screen distance L in m. The screen moves on the bench and the minima spread with L.");
     m_separation = addField(QString::fromLatin1(FieldIds::slitSeparation), "Second slit · d (envelope tab)", "mm", 0.4, 4);
     m_separation->setToolTip("Center-to-center spacing d for the two finite-width slits on the Envelope tab. It moves the drawn slit pair and changes the interference fringes; d is unused when sinc²-only is selected.");
-    // ---- Preset scenarios (Item 19) ----
+
     auto* presetGrid = new QGridLayout;
     presetGrid->setHorizontalSpacing(ThemeManager::space(UiSpace::Compact));
     presetGrid->setVerticalSpacing(ThemeManager::space(UiSpace::Compact));
@@ -1329,7 +1396,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
             m_width->setValue(width, 4);
             m_lambda->setValue(lambda, 2);
             m_screen->setValue(screen, 4);
-            m_showEnvelopeOnly->setChecked(false);                                   // presets start with the full fringe pattern
+            m_showEnvelopeOnly->setChecked(false);
             m_tabs->setCurrent(tabIdx);
             m_envelopeDiagramOptions->setVisible(tabIdx == 2);
             m_showEnvelopeOnly->setVisible(tabIdx == 2);
@@ -1348,25 +1415,28 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     (void)makePreset("Narrow slit · wide pattern", 0.02, 500.0, 1.0, 0);
     (void)makePreset("Wide slit · narrow pattern", 0.5, 500.0, 1.0, 0);
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
-    // Item 11: real-time updates are built into addField() (edited → apply(false))
+
     m_wave = addCombo("Incident wave", {"Plane · coherent"}, {0});
     m_wave->setToolTip("Incident wave. Only a monochromatic plane wave is modelled: it locks the phase across the slit, which is what produces the sinc² Fraunhofer pattern with true zeros. A curved or incoherent wave would wash the minima out.");
     m_scale = addCombo("Intensity scale", {"Normalized · I/I₀"}, {0});
     m_scale->setToolTip("Intensity scale. The pattern is normalised to the central maximum (I₀ = 1), so side lobes read as fractions of the peak — the first side lobe is only about 4.7%. No absolute intensity is modelled.");
     m_exactGeom = addCombo("Geometry model", {"Exact · tan(asin(λ/a))", "Small-angle · ≈ 2Lλ/a"}, {1, 0});
     m_exactGeom->setToolTip("Geometry model. Exact places minima at y = L·tan(asin(mλ/a)); small-angle uses y ≈ mLλ/a. The approximation is trustworthy while θ₁ stays below about 10° (λ/a ≲ 0.17) — compare the two widths on the Geometry tab to see the drift.");
+
     m_centralZoom = new ToggleBar("Central-lobe zoom");
     m_centralZoom->setObjectName("singleSlitCentralZoom");
     m_centralZoom->setProperty("persistentStateKey", QStringLiteral("Central-lobe zoom"));
     m_centralZoom->setToolTip("Zoom the intensity/envelope chart to ±1.6θ₁ so the central maximum fills the plot; side lobes fall outside the frame. Off spans ±4.2θ₁ (Intensity) or ±3.2θ₁ (Envelope) so the side lobes stay visible.");
     m_fieldLayout->addWidget(m_centralZoom);
     connect(m_centralZoom, &QCheckBox::toggled, this, [this](bool) { apply(false); });
+
     m_animateLight = new ToggleBar("Animate light");
     m_animateLight->setObjectName("singleSlitAnimateLight");
     m_animateLight->setProperty("persistentStateKey", QStringLiteral("Animate light"));
     m_animateLight->setToolTip("Animate laser glow, traveling wavefronts and the light reaching the screen. Turn off for a still diagram.");
     m_animateLight->setChecked(true);
     m_fieldLayout->addWidget(m_animateLight);
+
     m_showEnvelopeOnly = new ToggleBar("Show sinc² envelope only");
     m_showEnvelopeOnly->setObjectName("showEnvelopeOnly");
     m_showEnvelopeOnly->setProperty("persistentStateKey", QStringLiteral("Show sinc² envelope only"));
@@ -1376,23 +1446,20 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_envelopeDiagramOptions = diagramOptions("singleSlitDiagramOptions", {m_showEnvelopeOnly});
     m_envelopeDiagramOptions->hide();
     m_fieldLayout->addWidget(m_envelopeDiagramOptions);
+
     connect(m_tabs, &ModeTabs::currentChanged, this, [this] {
         const bool envelopeTab = m_tabs->current() == 2;
         m_envelopeDiagramOptions->setVisible(envelopeTab);
         m_showEnvelopeOnly->setVisible(envelopeTab);
         m_exactGeom->setEnabled(!envelopeTab);
         m_centralZoom->setEnabled(m_tabs->current() != 1);
-        // d only enters the two-slit envelope model; on the single-slit tabs it was a stray
-        // "second slit" control with no effect on the picture or the numbers.
         m_separation->parentWidget()->setVisible(envelopeTab && !m_showEnvelopeOnly->isChecked());
     });
     connect(m_showEnvelopeOnly, &QCheckBox::toggled, this, [this](bool envelopeOnly) {
         m_separation->parentWidget()->setVisible(m_tabs->current() == 2 && !envelopeOnly);
         apply(false);
     });
-    // 1σ measurement uncertainties on a and λ, 0 meaning exact - the row the other experiments carry.
-    // They ride on the first dark angle, which is the number a student reports, and not on the screen
-    // distance L, which the angle does not depend on.
+
     m_sigmaWidth = new UnitField("mm"); m_sigmaLambda = new UnitField("nm");
     m_sigmaWidth->setObjectName(FieldIds::sigmaSlitWidth);
     m_sigmaLambda->setObjectName(FieldIds::sigmaSingleSlitLambda);
@@ -1401,6 +1468,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_sigmaWidth->setToolTip("Standard uncertainty (1σ) on the slit width a (mm). It propagates into θ₁. Enter 0 to treat it as exact.");
     m_sigmaLambda->setToolTip("Standard uncertainty (1σ) on the wavelength λ (nm). It propagates into θ₁. Enter 0 to treat it as exact.");
     m_fieldLayout->addWidget(uncertaintyInputs({{"σ(a)", m_sigmaWidth}, {"σ(λ)", m_sigmaLambda}}));
+
     m_canvas = new SingleSlitCanvas;
     connect(m_animateLight, &QCheckBox::toggled, m_canvas, &SingleSlitCanvas::setAnimationEnabled);
     m_canvas->setAnimationEnabled(m_animateLight->isChecked());
@@ -1429,12 +1497,13 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     m_diagram->addHeaderWidget(slitHelpBtn);
     reset();
 }
+
 ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
-    if (m_tabs->current() == 2) {                                      // envelope tab: single-slit envelope, optionally with two-slit fringes
+    if (m_tabs->current() == 2) {
         SingleSlitInput in;
         in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
         in.separationMm = m_separation->value(); in.envelope = true;
-        in.exactGeometry = true; // the Envelope tab always uses the exact angular/screen geometry
+        in.exactGeometry = true;
         in.centralZoom = m_centralZoom->isChecked();
         in.envelopeOnly = m_showEnvelopeOnly->isChecked();
         if (in.envelopeOnly) {
@@ -1447,9 +1516,6 @@ ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
         }
         return WE::doubleSlitEnvelope(in, ctx);
     }
-    // Named members rather than positional: the input carries two uncertainties between its lengths
-    // and its view flags, and an aggregate here would silently shift every flag by two on the day one
-    // was added - which is exactly what happened when they were.
     SingleSlitInput in;
     in.widthMm = m_width->value(); in.lambdaNm = m_lambda->value(); in.screenM = m_screen->value();
     in.geometry = m_tabs->current() == 1; in.envelope = false; in.separationMm = m_separation->value();
@@ -1459,6 +1525,7 @@ ModelReport SingleSlitPage::compute(const ReportContext& ctx) {
     in.sigmaLambdaNm = m_sigmaLambda ? m_sigmaLambda->value() : 0.0;
     return WE::singleSlit(in, ctx);
 }
+
 void SingleSlitPage::updateCanvas() {
     const int tab = m_tabs->current();
     const bool geometry = tab == 1;
@@ -1472,6 +1539,7 @@ void SingleSlitPage::updateCanvas() {
     retitle(tab == 2 ? "Two slits / fringes inside the envelope" : geometry ? "Slit / where the minima land" : "Slit / screen diffraction pattern",
             tab == 2 ? "Fringes and the slit envelope" : geometry ? "Minimum position vs order" : "Single-slit intensity vs angle");
 }
+
 void SingleSlitPage::resetFields() {
     m_width->setValue(0.1, 4);
     m_lambda->setValue(500, 2);
@@ -1492,10 +1560,8 @@ void SingleSlitPage::resetFields() {
     m_exactGeom->setEnabled(true);
     m_separation->parentWidget()->setVisible(false);
 }
+
 QString SingleSlitPage::runDescription() const {
-    // The record is read back in the language it was written in, so the words that describe the tab
-    // and the geometry are translated here instead of being stored in English: "small-angle
-    // geometry" would otherwise reach the word fallback and come back as "small-الزاوية geometry".
     const int tab = m_tabs->current();
     const auto& language = LanguageManager::instance();
     QString description = QString("a %1 mm · λ %2 nm · L %3 m · %4")
@@ -1521,7 +1587,9 @@ void SingleSlitPage::stopExperimentMotion() {
     if (m_stop) m_stop->setEnabled(false);
 }
 
-// ============================================================================ Malus' law
+// ============================================================================
+// 6. صفحة تجربة قانون مالوس للاستقطاب (Malus' law)
+// ============================================================================
 PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Malus' law", "Polarization", "Malus' law", ctx, parent) {
     setLegacyStateExperiment("Polarization (Malus & Brewster)");
@@ -1596,9 +1664,7 @@ ModelReport PolarizationPage::compute(const ReportContext& ctx) {
     in.wavePlate = static_cast<int>(m_wavePlate->currentData().toDouble());
     in.plateAxisDeg = m_plateAxis->value();
     ModelReport model = WE::polarization(in, ctx);
-    // Malus' law and Brewster angle are independent pages backed by the same core model: the
-    // Malus report also carries the Brewster reference register and n1/n2 parameters, but this
-    // page shows and snapshots only the Malus numbers (the Brewster page owns the rest).
+    // إزالة سجل ومعاملات بروستر (n1, n2) لأن صفحة قانون مالوس تعرض أرقام مالوس فقط
     if (model.report.registers.size() > 1) model.report.registers.resize(1);
     auto& parameters = model.report.parameters;
     parameters.erase(std::remove_if(parameters.begin(), parameters.end(),
@@ -1647,7 +1713,9 @@ QString PolarizationPage::runDescription() const {
              LanguageManager::instance().text("Malus"));
 }
 
-// ============================================================================ Brewster angle
+// ============================================================================
+// 7. صفحة تجربة زاوية بروستر (Brewster angle)
+// ============================================================================
 BrewsterPage::BrewsterPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Brewster angle", "Polarization", "Brewster angle", ctx, parent) {
     setLegacyStateExperiment("Polarization (Malus & Brewster)");
