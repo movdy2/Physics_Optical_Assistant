@@ -22,7 +22,6 @@
 Refraction & TIR	control/combo/Incident medium	int
 Refraction & TIR	control/combo/Transmitted medium	int
 Refraction & TIR	control/mode/Mode	int
-Refraction & TIR	control/tab/Visualization	int
 Refraction & TIR	n1	double
 Refraction & TIR	n2	double
 Refraction & TIR	sigmaN1	double

@@ -424,8 +424,11 @@ jobs:
           $ctestExit = $LASTEXITCODE
           # Name the failing assertions in this step's own annotations, like the Linux job does:
           # if they are only in the log file, the PR page never learns which test failed.
-          foreach ($hit in @(Select-String -Path ctest.log -Pattern "FAIL!|QFATAL" | Select-Object -First 8)) {
+          foreach ($hit in @(Select-String -Path ctest.log -Pattern "FAIL!|QFATAL" -Context 0,2 | Select-Object -First 8)) {
             Write-Host "::error title=interaction failure::$($hit.Line.Trim())"
+            foreach ($extra in @($hit.Context.PostContext)) {
+              if ($extra.Trim()) { Write-Host "::error title=interaction detail::$($extra.Trim())" }
+            }
           }
           if ($ctestExit -ne 0) { exit $ctestExit }
           # A test that is not registered is not a test that passed. The citation guard is skipped by
