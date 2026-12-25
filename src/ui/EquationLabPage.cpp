@@ -17,6 +17,7 @@
 #include "ui_EquationRenderPanel.h"
 #include "ui_EquationSourcePanel.h"
 
+#include <QApplication>
 #include <QColor>
 #include <QHeaderView>
 #include <QLabel>
@@ -702,11 +703,22 @@ void EquationLabPage::evaluate() {
     }
 
     if (NourElAin::isUnlockAlias(line)) {
-        const bool unlocked = ThemeManager::isNourElAinUnlocked() || ThemeManager::instance().revealNourElAin();
+        const bool wasUnlocked = ThemeManager::isNourElAinUnlocked();
+        const bool unlocked = wasUnlocked || ThemeManager::instance().revealNourElAin();
         if (unlocked) {
             m_rendered->setLatex(QString());
             setTranslatedPanelMeta(m_renderPanel, QString());
-            setParseDiagnostic(QStringLiteral("Nour El Ain themes are now available in Appearance."), false);
+            if (wasUnlocked) {
+                // Second visit: wear the palette, not just reveal it. The first entry keeps the
+                // reveal-only contract (the Appearance menu gains the variants, nothing changes).
+                const QString id = ThemeManager::instance().isDark()
+                    ? QStringLiteral("nour-el-ain-dark-ocean")
+                    : QStringLiteral("nour-el-ain-light");
+                if (QApplication* app = QApplication::instance()) ThemeManager::instance().apply(*app, id);
+                setParseDiagnostic(QStringLiteral("Nour El Ain applied."), false);
+            } else {
+                setParseDiagnostic(QStringLiteral("Nour El Ain themes are now available in Appearance."), false);
+            }
             rebuildTable({}, "");
             return;
         }
