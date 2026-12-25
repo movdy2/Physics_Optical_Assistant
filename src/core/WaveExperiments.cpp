@@ -1733,7 +1733,7 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
     std::string retainedInputs = std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + std::string(" W/m² · θ = ") + NF::fixed(in.angleDeg, 2) + std::string("° · θ₂ = ") + NF::fixed(in.middleAngleDeg, 2) + "°";
     if (hasPlate) retainedInputs += std::string(" · ") + plateName + " θp = " + NF::fixed(in.plateAxisDeg, 2) + "°";
     rep.retained = retained({retainedInputs}, "RETAINED ANALYZER OUTPUT", a.resultValue);
-    rep.parameters = {{"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"θ", num(in.angleDeg) + " °"}, {"θ₂", num(in.middleAngleDeg) + " °"},
+    rep.parameters = {{"Iᵢₙ", num(in.incidentIntensity) + " W/m²"}, {"θ", num(in.angleDeg) + " °"}, {"θ₂", num(in.middleAngleDeg) + " °"}, {"n₁", num(in.n1)}, {"n₂", num(in.n2)},
                       {"Beam", in.unpolarized ? "Unpolarized" : "Polarized"}, {"mode", "malus"}};
     if (hasPlate) {
         rep.parameters.push_back({"Plate", in.wavePlate == 1 ? "Quarter-wave" : "Half-wave"});

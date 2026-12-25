@@ -7510,10 +7510,15 @@ private slots:
         QVERIFY(malusRegisters[1]->isVisibleTo(&win()));   // Brewster reference register rides along
         const Snapshot* malusSnapshot = m_app->context().log.snapshot("Malus' law");
         QVERIFY(malusSnapshot);
+        // The shared snapshot carries the Brewster reference indices (air/glass defaults)
+        // alongside the Malus inputs, matching the second register's θB = atan(n₂/n₁).
+        bool hasN1 = false, hasN2 = false;
         for (const auto& [name, value] : malusSnapshot->parameters) {
             Q_UNUSED(value);
-            QVERIFY(name != "n₁" && name != "n₂");
+            hasN1 |= name == "n₁";
+            hasN2 |= name == "n₂";
         }
+        QVERIFY(hasN1 && hasN2);
 
         goTo(m_app->brewster);
         QTRY_VERIFY_WITH_TIMEOUT(bigValue(m_app->brewster) == QString("56.3099°"), 1500);
