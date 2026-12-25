@@ -556,17 +556,26 @@ void MarkdownWorkspace::buildToolbar(Ui::MarkdownWorkspace& form) {
     auto* formulaMenu = new QMenu(formulas);
     m_formulaMenu = formulaMenu;
     struct F { const char* name; const char* formula; };
-    const F formulaList[] = {{"Snell's law", "n₁ sin θ₁ = n₂ sin θ₂"}, {"Critical angle", "sin θc = n₂ / n₁"},
-                             {"Lens / mirror equation", "1/f = 1/dₒ + 1/dᵢ"}, {"Magnification", "m = -dᵢ/dₒ = hᵢ/hₒ"},
-                             {"Prism deviation", "δ = i₁ + i₂ - A"}, {"Double slit", "β = λL / d"},
-                             {"Malus' law", "I = I₀ cos²θ"}, {"Brewster's angle", "tan θp = n₂ / n₁"}};
+    // Quick core optics equations, shared by name with Equation Lab's Formulas menu
+    // (which inserts LaTeX forms); course chapter submenus are appended by setCourseFormulas().
+    const F formulaList[] = {
+        {"Snell's law", "n₁ sin θ₁ = n₂ sin θ₂"},
+        {"Critical angle", "sin θc = n₂ / n₁"},
+        {"Thin lens", "\\frac{1}{f} = \\frac{1}{d_o} + \\frac{1}{d_i}"},
+        {"Lens / mirror equation", "1/f = 1/dₒ + 1/dᵢ"},
+        {"Magnification", "m = -dᵢ/dₒ = hᵢ/hₒ"},
+        {"Prism deviation", "δ = i₁ + i₂ - A"},
+        {"Double slit", "\\Delta y = \\frac{\\lambda L}{d}"},
+        {"Single slit", "a \\sin\\theta = m\\lambda"},
+        {"Grating", "d \\sin\\theta_m = m\\lambda"},
+        {"Newton's rings", "r_m = \\sqrt{\\frac{m\\lambda R}{n}}"},
+        {"Malus' law", "I = I₀ cos²θ"},
+        {"Brewster's angle", "tan θp = n₂ / n₁"}};
     for (const F& formula : formulaList) {
         QAction* action = formulaMenu->addAction(formula.name);
         connect(action, &QAction::triggered, this,
                 [this, name = QString(formula.name), expression = QString(formula.formula)] {
-            if (m_mode == Preview) setMode(Split);
-            snippet(QStringLiteral("### ") + LanguageManager::instance().text(name) +
-                    QStringLiteral("\n- $") + expression + QStringLiteral("$\n"));
+            insertFormula(name, expression);
         });
     }
     formulas->setMenu(formulaMenu);
