@@ -345,12 +345,28 @@ private:
 };
 
 // ---- the six diagrams of the second Figma batch (each is a function of the same inputs as its report) ----
+class NewtonRingPatternWidget : public QWidget {
+    Q_OBJECT
+public:
+    explicit NewtonRingPatternWidget(QWidget* parent = nullptr);
+    void setSamples(const std::vector<NewtonRingSample>& samples, bool transmitted);
+    const std::vector<NewtonRingSample>& samples() const { return m_samples; }
+    bool isTransmitted() const { return m_transmitted; }
+protected:
+    void paintEvent(QPaintEvent* event) override;
+private:
+    std::vector<NewtonRingSample> m_samples;
+    bool m_transmitted = false;
+};
+
 class NewtonCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit NewtonCanvas(QWidget* p = nullptr);
     void setInput(const NewtonInput& in, bool whiteLight = false);
     const NewtonInput& input() const { return m_in; }
+    /// The selected-order-centred physical dark-ring samples used by export and Graphing Tools.
+    std::vector<NewtonRingSample> ringSamples(int sampleCount = 13) const;
     bool isWhiteLight() const { return m_whiteLight; }
     /// Center vertex of the lens underside, also used by the painter to position the lens.
     QPointF lensApexPosition() const;

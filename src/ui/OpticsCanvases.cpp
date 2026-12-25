@@ -2225,6 +2225,77 @@ QImage michelsonFringeFieldImage(const std::vector<double>& circularIntensity, i
 }
 } // namespace
 
+NewtonRingPatternWidget::NewtonRingPatternWidget(QWidget* parent) : QWidget(parent) {
+    setMinimumSize(180, 190);
+    setAccessibleName("Newton's rings dark-fringe pattern");
+    setAccessibleDescription("Concentric dark-ring guides are plotted from the same radii used by the Newton's Rings calculation.");
+}
+
+void NewtonRingPatternWidget::setSamples(const std::vector<NewtonRingSample>& samples, bool transmitted) {
+    m_samples = samples;
+    m_transmitted = transmitted;
+    const double outerRadiusMm = m_samples.empty() ? 0.0 : m_samples.back().radiusMm;
+    const QString mode = m_transmitted ? QStringLiteral("transmitted") : QStringLiteral("reflected");
+    setAccessibleDescription(QStringLiteral("Newton's Rings %1 dark-fringe pattern with %2 computed ring samples; outer radius %3 mm.")
+                                 .arg(mode)
+                                 .arg(m_samples.size())
+                                 .arg(outerRadiusMm, 0, 'f', 4));
+    update();
+}
+
+void NewtonRingPatternWidget::paintEvent(QPaintEvent* event) {
+    Q_UNUSED(event)
+    const Theme& theme = th();
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.fillRect(rect(), theme.canvas);
+
+    constexpr qreal headerHeight = 22.0;
+    constexpr qreal footerHeight = 18.0;
+    const qreal availableWidth = std::max<qreal>(0.0, width() - 24.0);
+    const qreal availableHeight = std::max<qreal>(0.0, height() - headerHeight - footerHeight - 8.0);
+    const qreal diameter = std::min({availableWidth, availableHeight, 220.0});
+    if (diameter <= 0.0) return;
+    const QRectF field((width() - diameter) / 2.0,
+                       headerHeight + std::max<qreal>(0.0, (availableHeight - diameter) / 2.0),
+                       diameter, diameter);
+
+    const QColor fieldColor = m_transmitted ? theme.surface : theme.canvas;
+    const QColor fringeColor = m_transmitted ? theme.canvasBlue : theme.canvasLime;
+    painter.setPen(QPen(theme.border, 1.0));
+    painter.setBrush(fieldColor);
+    painter.drawEllipse(field);
+
+    double outerRadiusMm = 0.0;
+    for (const NewtonRingSample& sample : m_samples)
+        if (std::isfinite(sample.radiusMm) && sample.radiusMm > outerRadiusMm)
+            outerRadiusMm = sample.radiusMm;
+    const qreal maxPixelRadius = field.width() * 0.43;
+    if (outerRadiusMm > 0.0) {
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(fringeColor, 1.5));
+        for (const NewtonRingSample& sample : m_samples) {
+            if (!std::isfinite(sample.radiusMm) || sample.radiusMm <= 0.0) continue;
+            const qreal radius = maxPixelRadius * sample.radiusMm / outerRadiusMm;
+            painter.drawEllipse(field.center(), radius, radius);
+        }
+    } else if (!m_samples.empty()) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(fringeColor);
+        painter.drawEllipse(field.center(), 3.0, 3.0);
+    }
+
+    const QString mode = m_transmitted ? QStringLiteral("TRANSMITTED") : QStringLiteral("REFLECTED");
+    text(painter, QPointF(width() / 2.0, 14.0), QStringLiteral("NEWTON DARK RINGS · ") + mode,
+         theme.amber, 9, Qt::AlignHCenter, true);
+    text(painter, QPointF(width() / 2.0, height() - 5.0),
+         QStringLiteral("Computed radii · Dₘ = 2rₘ"), theme.canvasText, 8, Qt::AlignHCenter);
+}
+
+std::vector<NewtonRingSample> NewtonCanvas::ringSamples(int sampleCount) const {
+    return WE::newtonRingPattern(m_in, sampleCount);
+}
+
 NewtonCanvas::NewtonCanvas(QWidget* parent) : GridCanvas(parent) {
     setBackgroundGrid(true);
     setMinimumSize(220, 260);
@@ -2352,13 +2423,17 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double index = std::isfinite(m_in.n) && m_in.n > 0.0 ? m_in.n : 1.0;
     const double radiusM = std::isfinite(m_in.radiusM) && m_in.radiusM > 0.0 ? m_in.radiusM : 1.0;
     const double gapNm = std::isfinite(m_in.centralGapNm) ? std::max(0.0, m_in.centralGapNm) : 0.0;
+    NewtonInput displayInput = m_in;
+    displayInput.lambdaNm = lambdaNm;
+    displayInput.n = index;
+    displayInput.radiusM = radiusM;
+    displayInput.centralGapNm = gapNm;
     const double lam = lambdaNm * 1e-9, t0 = gapNm * 1e-9;
     const double centerOrder = 2.0 * index * t0 / lam;
-    const double selectedThickness = order * lam / (2.0 * index);
-    const double thicknessTolerance = 16.0 * std::numeric_limits<double>::epsilon() * std::max(selectedThickness, t0);
-    const bool selectedRingExists = selectedThickness + thicknessTolerance >= t0;
-    const double r2 = 2.0 * radiusM * std::max(0.0, selectedThickness - t0);
-    const double r = std::sqrt(r2);
+    double selectedRadiusMm = 0.0;
+    const bool selectedRingExists = WE::newtonRingRadiusMm(displayInput, order, selectedRadiusMm);
+    const double r = selectedRingExists ? selectedRadiusMm * 1e-3 : 0.0;
+    const double baseRadiusMm = std::sqrt(radiusM * lambdaNm * 1e-3 / index);
     text(p, QPointF(14, a.top() + 18), QString(" ") + num(radiusM, 4) + " m", t.amber, 10);
 
     const double cx = a.center().x(), hw = a.width() / 2 - 34;
@@ -2395,6 +2470,8 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // The phase order starts at 2nt₀/λ; the curved gap adds r²n/(λR) to it.
     const int size = std::max(1, static_cast<int>(std::min(220.0, a.height() * 0.52)));
     const double rs = 0.82 * (size / 2.0) / std::sqrt(std::max(1.0, order));
+    const double selectedRho = selectedRingExists && baseRadiusMm > 0.0 && std::isfinite(baseRadiusMm)
+        ? rs * selectedRadiusMm / baseRadiusMm : 0.0;
     // Clear concentric vector rings on the shared order radii: the local phase order grows as
     // q(rho) = 2nt0/lambda + (rho/rs)^2, so the bright maxima sit at integer (transmitted) or
     // half-integer (reflected) q and every ring is stroked at exactly rho = rs*sqrt(q - q0) —
@@ -2417,27 +2494,48 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const auto ringWidth = [rs](double rho) {
         return rho > 1.0 ? std::clamp(rs * rs / (2.0 * rho) * 0.62, 1.2, 7.0) : 7.0;
     };
+    const double orderSpan = (size / 2.0) * (size / 2.0) / (rs * rs);
+    const auto orderWindow = [m](double firstPhase, double lastPhase, double phaseOffset) {
+        constexpr int maxOrder = 1'000'000'000;
+        if (!std::isfinite(firstPhase) || !std::isfinite(lastPhase) || lastPhase < firstPhase)
+            return std::pair<int, int>{0, 0};
+        int first = static_cast<int>(std::clamp(std::ceil(firstPhase - phaseOffset), 0.0, double(maxOrder)));
+        int last = static_cast<int>(std::clamp(std::floor(lastPhase - phaseOffset), 0.0, double(maxOrder)));
+        if (last < first) return std::pair<int, int>{0, 0};
+        if (last - first + 1 > 1024) {
+            first = std::clamp(m - 64, first, last - 1023);
+        }
+        return std::pair<int, int>{first, last - first + 1};
+    };
+    const auto sampleRadiusPx = [rs, baseRadiusMm](const NewtonRingSample& sample) {
+        if (!(baseRadiusMm > 0.0) || !std::isfinite(baseRadiusMm) ||
+            !std::isfinite(sample.radiusMm) || sample.radiusMm < 0.0)
+            return -1.0;
+        return rs * sample.radiusMm / baseRadiusMm;
+    };
+
     if (m_whiteLight) {
         static constexpr double whiteBands[] = {415.0, 455.0, 500.0, 545.0, 585.0, 625.0, 665.0};
         const double whiteCenterOrder = 2.0 * index * t0 / (kNewtonWhiteReferenceNm * 1e-9);
-        const double orderSpan = (size / 2.0) * (size / 2.0) / (rs * rs);
         for (double bandNm : whiteBands) {
             const double bandScale = kNewtonWhiteReferenceNm / bandNm;
             const double bandCenter = whiteCenterOrder * bandScale;
             const double bandMax = bandCenter + orderSpan * bandScale;
             const QColor bandInk = spectralInk(bandNm);
+            NewtonInput bandInput = displayInput;
+            bandInput.lambdaNm = bandNm;
+            bandInput.transmitted = !transmitted; // the visible fringe strokes are the complementary extrema
+            const double phaseOffset = bandInput.transmitted ? 0.5 : 0.0;
+            const auto [firstOrder, sampleCount] = orderWindow(bandCenter, bandMax, phaseOffset);
+            const std::vector<NewtonRingSample> bandSamples =
+                WE::newtonRingPattern(bandInput, firstOrder, sampleCount);
             double lastRho = -1.0;
-            for (int k = 0;; ++k) {
-                const double bright = transmitted ? double(k) : k + 0.5;
-                // Cap the order span: beyond a few hundred orders the rings are sub-pixel dense
-                // (and a pathological order value must not loop here).
-                if (bright > bandMax || bright > bandCenter + 512.0) break;
-                if (bright < bandCenter) continue;
-                const double rho = rs * std::sqrt(std::max(0.0, bright / bandScale - whiteCenterOrder));
+            for (const NewtonRingSample& sample : bandSamples) {
+                const double rho = sampleRadiusPx(sample);
                 if (rho < 1.0 || rho - lastRho < 0.7) continue;
                 lastRho = rho;
                 // Higher orders wash out as the finite bandpasses stop overlapping.
-                const double fade = std::exp(-0.30 * (bright - bandCenter));
+                const double fade = std::exp(-0.30 * std::max(0.0, sample.phaseOrder - bandCenter));
                 QColor ringInk = transmitted ? t.canvas : bandInk;
                 ringInk.setAlpha(qRound(255.0 * std::clamp(fade, 0.0, 1.0)));
                 p.setPen(QPen(ringInk, ringWidth(rho)));
@@ -2446,12 +2544,16 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             }
         }
     } else {
+        NewtonInput brightInput = displayInput;
+        // The field strokes are the half-order family: bright maxima in reflection and dark minima in transmission.
+        brightInput.transmitted = true;
+        const double phaseOffset = brightInput.transmitted ? 0.5 : 0.0;
+        const auto [firstOrder, sampleCount] = orderWindow(centerOrder, maxLocalOrder, phaseOffset);
+        const std::vector<NewtonRingSample> brightSamples =
+            WE::newtonRingPattern(brightInput, firstOrder, sampleCount);
         double lastRho = -1.0;
-        for (int k = 0;; ++k) {
-            const double q = k + 0.5;
-            if (q > maxLocalOrder || q > centerOrder + 512.0) break;
-            if (q < centerOrder) continue;
-            const double rho = rs * std::sqrt(q - centerOrder);
+        for (const NewtonRingSample& sample : brightSamples) {
+            const double rho = sampleRadiusPx(sample);
             if (rho < 1.0 || rho - lastRho < 0.7) continue;
             lastRho = rho;
             // Reflected: bright rings on the dark field. Transmitted: dark rings on the bright field.
@@ -2465,8 +2567,7 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     // It is a surface-light cue only: it is composited over the display image and never changes the
     // calculated radial intensity, selected-ring radius, report, or chart.
     if (glintAnimationRunning()) {
-        const double orbit = std::clamp(rs * std::sqrt(std::max(1.0, order - centerOrder)),
-                                        size * 0.14, size * 0.42);
+        const double orbit = std::clamp(selectedRho, size * 0.14, size * 0.42);
         const double angle = m_glintPhase * 2.0 * std::numbers::pi;
         const QPointF glintCenter = c + QPointF(std::cos(angle), std::sin(angle)) * orbit;
         const double glowRadius = std::clamp(size * 0.13, 12.0, 24.0);
@@ -2486,8 +2587,7 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         p.restore();
     }
     p.setPen(QPen(t.amber, 1.2)); p.setBrush(Qt::NoBrush);
-    if (selectedRingExists) p.drawEllipse(c, rs * std::sqrt(std::max(0.0, order - centerOrder)),
-                                         rs * std::sqrt(std::max(0.0, order - centerOrder)));
+    if (selectedRingExists) p.drawEllipse(c, selectedRho, selectedRho);
     text(p, QPointF(14, a.top() + a.height() * 0.62),
          m_whiteLight ? "WHITE LIGHT · SPECTRUM" : (transmitted ? "TRANSMITTED FIELD" : "REFLECTED FIELD"), t.amber, 10);
     const QString sub = m < 10 ? QString(QChar(0x2080 + m)) : QString("(m)");

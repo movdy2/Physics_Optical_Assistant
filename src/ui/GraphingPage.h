@@ -20,6 +20,7 @@ class QWidget;
 namespace phy104 {
 
 class LineChart;
+class NewtonRingPatternWidget;
 class Panel;
 
 /// Standalone graphing workspace. Every layer plots either the data series an
@@ -41,6 +42,7 @@ private:
     struct Layer {
         LayerKind kind = LayerKind::Dataset;
         std::string datasetKey;     // snapshot experiment key (Dataset/Chart layers)
+        bool useSeries = false;     // a snapshot may expose both its experiment table and model chart
         int curveChoice = 0;        // Chart layers: 0 = curve, 1 = second curve, 2 = markers
         std::string xHeader;        // Dataset layers: chosen headers, units included
         std::string yHeader;
@@ -61,6 +63,7 @@ private:
         QToolButton* selectButton = nullptr;
         QToolButton* removeButton = nullptr;
         QComboBox* dataset = nullptr;
+        QComboBox* view = nullptr;
         QComboBox* curve = nullptr;
         QComboBox* xColumn = nullptr;
         QComboBox* yColumn = nullptr;
@@ -68,6 +71,7 @@ private:
         QComboBox* ySigma = nullptr;
         QCheckBox* line = nullptr;
         QCheckBox* markers = nullptr;
+        QWidget* viewRows = nullptr;      // model chart vs published data when both are available
         QWidget* datasetRows = nullptr;   // X/Y/σ rows (hidden for Chart/Custom layers)
         QWidget* chartRows = nullptr;     // curve-choice row (hidden unless Chart)
     };
@@ -117,6 +121,7 @@ private:
     QLabel* m_infoBody = nullptr;
     QLabel* m_infoNote = nullptr;
     QLabel* m_infoAnalysis = nullptr;
+    NewtonRingPatternWidget* m_newtonPattern = nullptr;
 
     std::vector<Layer> m_layers;
     std::vector<std::unique_ptr<LayerCard>> m_cards;
