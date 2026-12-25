@@ -82,7 +82,7 @@ CI remains the regression gate for rendered output.
   card, but the loader derives higher-contrast body ink at load
   (`readableOn` over every body surface in `src/ui/ThemeManager.cpp`), and
   `tests/test_ui.cpp` contrast-checks the loaded colours for all 16 database
-  palettes plus the two Nou Elan variants. Printed contrast figures in this
+  palettes plus the two Nour Elan variants. Printed contrast figures in this
   document describe the Gruvbox Dark derivation only.
 - **Equation Lab keyboard.** Escape reaches `ScientificKeyboard`, which emits
   `closeRequested`; the page hides the keyboard and returns focus to the
@@ -252,7 +252,7 @@ missing/changed baselines on the Ubuntu 24.04 runner before sign-off.
 
 The app-wide visual refresh uses one typography and spacing language while retaining all 16 database
 palette records and their primary/amber identities. Appearance offers fourteen regular choices;
-Nord colors are mirrored in the Equation Lab-unlocked Nou Elan variants, and legacy Nord IDs remain
+Nord colors are mirrored in the Equation Lab-unlocked Nour Elan variants, and legacy Nord IDs remain
 loadable for saved settings. The sidebar, application mark, selected navigation state, panels, inputs,
 segmented modes, menus, lists, tables and result surfaces now share
 consistent rounded geometry and palette-aware hierarchy. The window and sidebar branding use the
