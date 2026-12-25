@@ -23,7 +23,7 @@ Do not silently return zero for an unknown unit, invalid square root, non-propag
 
 ## Stable identifiers and user-state compatibility
 
-The experiment field id is used by the report-to-widget mapping and by preference keys. `ExperimentBase::saveState` (`src/ui/ExperimentBase.cpp:242`) writes page values transactionally under `ui/experimentState/<experiment>/...`; `stateKeys()` lists the expected keys and `restoreState()` reads bound fields. Mode/combo/check/slider controls are persisted only when given a stable `persistentStateKey`, and the current `kStateVersion` (`src/ui/ExperimentBase.h:61`) controls which control layout version can be restored.
+The experiment field id is used by the report-to-widget mapping and by preference keys. `ExperimentBase::saveState` (`src/ui/ExperimentBase.cpp:242`) writes page values transactionally under `ui/experimentState/<experiment>/...`; `stateKeys()` lists the expected keys and `restoreState()` reads bound fields. Mode/combo/check/slider controls are persisted only when given a stable `persistentStateKey`, and the current `kStateVersion` (`src/ui/ExperimentBase.h:88`) controls which control layout version can be restored.
 
 Before renaming/removing a field id or persistent control key:
 
