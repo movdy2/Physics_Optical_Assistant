@@ -408,7 +408,7 @@ DataSeries NewtonRingsPage::exportSeries(const ModelReport& model) const {
     series.headers = {"m (dark-ring order)", "Dₘ (mm)", "rₘ (mm)", "m′ (phase order)"};
     series.rows.reserve(samples.size());
     for (const NewtonRingSample& sample : samples)
-        series.rows.push_back({sample.order, sample.diameterMm, sample.radiusMm, sample.phaseOrder});
+        series.rows.push_back({static_cast<double>(sample.order), sample.diameterMm, sample.radiusMm, sample.phaseOrder});
     return series;
 }
 
