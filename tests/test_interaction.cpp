@@ -4655,6 +4655,17 @@ private slots:
         typeInto(distance, QStringLiteral("10.00"));
         QTRY_VERIFY_WITH_TIMEOUT(std::abs(canvas->input().screenM - 10.0) < 1e-9 &&
                                  !canvas->apparatusScreenRect().isEmpty(), 1500);
+        // apparatusScreenRect is published during paint; under sanitizers the scheduled
+        // repaint can lag far behind the input change, so measure a stale rect. Force a
+        // synchronous paint at the new distance, then poll for the settled gutter.
+        canvas->repaint();
+        const auto gutterSettled = [&canvas] {
+            const QRectF current = canvas->apparatusScreenRect();
+            if (current.isEmpty()) return false;
+            const double gutter = canvas->width() - current.right();
+            return gutter >= 20.0 && gutter <= 36.0 && current.left() > canvas->width() * 0.80;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(gutterSettled(), 15000);
         const QRectF screen = canvas->apparatusScreenRect();
         const double rightGutter = canvas->width() - screen.right();
         QVERIFY2(rightGutter >= 20.0 && rightGutter <= 36.0,
