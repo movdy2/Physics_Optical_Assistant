@@ -2060,6 +2060,59 @@ private slots:
         QVERIFY(!sounds->isMuted());
         toggleLanguage();
     }
+    void helpDialogRendersEquationsAsLatexWithAccessibleText() {
+        if (LanguageManager::instance().isArabic()) toggleLanguage();
+        goTo(m_app->newton);
+        QToolButton* help = nullptr;
+        for (QToolButton* button : m_app->newton->findChildren<QToolButton*>())
+            if (button->toolTip().contains(QStringLiteral("How to use — Newton's Rings"))) help = button;
+        QVERIFY(help);
+        bool inspected = false;
+        QTimer::singleShot(50, this, [&]() {
+            auto* dlg = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if (!dlg) return;
+            const auto equations = dlg->findChildren<LatexWidget*>(QStringLiteral("helpEquation"));
+            QVERIFY(equations.size() >= 2);
+            bool sawRingRadius = false;
+            for (const LatexWidget* equation : equations) {
+                QVERIFY(!equation->latex().isEmpty());
+                QVERIFY(!equation->accessibleName().isEmpty());
+                if (equation->accessibleName().contains(QStringLiteral("r² = R"))) sawRingRadius = true;
+            }
+            QVERIFY(sawRingRadius);
+            inspected = true;
+            dlg->accept();
+        });
+        help->click();
+        QVERIFY(inspected);
+    }
+
+    void studentGuideFollowsLanguageSelection() {
+        auto* settings = win().settingsButton();
+        QVERIFY(settings && settings->menu());
+        QAction* guide = settings->menu()->findChild<QAction*>(QStringLiteral("settingsStudentGuideAction"));
+        QVERIFY(guide);
+        const auto captureGuideText = [&]() {
+            QStringList texts;
+            bool inspected = false;
+            QTimer::singleShot(50, this, [&]() {
+                auto* dlg = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if (!dlg) return;
+                for (QLabel* label : dlg->findChildren<QLabel*>()) texts += label->text();
+                inspected = true;
+                dlg->accept();
+            });
+            guide->trigger();
+            QVERIFY(inspected);
+            return texts.join(QLatin1Char('\n'));
+        };
+        if (LanguageManager::instance().isArabic()) toggleLanguage();
+        QVERIFY(captureGuideText().contains(QStringLiteral("How to get the most from the physics program")));
+        toggleLanguage();
+        QVERIFY(captureGuideText().contains(QStringLiteral("كيف تستفيد من برنامج الفيزياء")));
+        toggleLanguage();
+    }
+
     void settingsMenuCanMuteSoundEffectsAndStayInSync() {
         auto* settings = win().settingsButton();
         QVERIFY(settings && settings->menu());

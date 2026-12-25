@@ -328,10 +328,10 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
           "Drag the amber lens apex vertically to change t₀. At radius r, t(r) = t₀ + r²/(2R); a nonzero central gap shifts the rings.");
     auto* newtonHelpBtn = helpButton(this, "How to use — Newton's Rings",
         "<h3>Newton's Rings</h3>"
-        "<p><b>λ:</b> wavelength of light in nm. Ring radius: r² = R(m′·λ/n − 2t₀); transmitted dark rings use half orders.</p>"
+        "<p><b>λ:</b> wavelength of light in nm. Ring radius: $r² = R(m′·λ/n − 2t₀)$; transmitted dark rings use half orders.</p>"
         "<p><b>R:</b> radius of curvature of the lens surface in m.</p>"
         "<p><b>m:</b> dark-ring order; the contact center is m = 0 only when t₀ = 0.</p>"
-        "<p><b>t₀:</b> central film thickness at r = 0. It lifts the lens; t(r) = t₀ + r²/(2R).</p>"
+        "<p><b>t₀:</b> central film thickness at r = 0. It lifts the lens; $t(r) = t₀ + r²/(2R)$.</p>"
         "<p><b>Medium:</b> the film between lens and plate changes the effective wavelength.</p>"
         "<p><b>Viewing:</b> at t₀ = 0, reflected light has a dark center and transmitted light a bright center.</p>"
         "<p>Presets for air/water/oil media and reflected/transmitted viewing.</p>");
@@ -706,10 +706,10 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     auto* michelsonHelpBtn = helpButton(this, "How to use — Michelson Interferometer",
         "<h3>Michelson Interferometer · equal-path reference</h3>"
         "<p>Coherent light from S is split at BS. The arm lengths are drawn for clarity and do not enter the calculation.</p>"
-        "<p><b>Position and path:</b> d is signed physical mirror position relative to the equal-path reference; Δ is optical path difference. In air, Δ=2d cos θ and φ=2πΔ/λ (on axis, Δ=2d and φ=4πd/λ). The separate arm-medium view uses ΔOPD=2nΔx plus any modeled plate term.</p>"
-        "<p><b>Intensity and splitter:</b> ideal normalized fringes follow I/Imax=cos²(φ/2)=cos²(πΔ/λ), independent of splitter balance. A reflected power fraction r gives peak brightness Ipeak=4r(1−r)I₀. For finite arm-overlap visibility V, I/Imax=(1+V cos φ)/(1+V).</p>"
-        "<p><b>Fringes:</b> bright when Δ=mλ and dark when Δ=(m+½)λ. One full cycle takes λ/2 mirror travel in air; bright-to-dark takes λ/4.</p>"
-        "<p><b>Measure λ, N or travel:</b> choose a Measure λ or Measure travel preset to establish a starting position. The travel readout accumulates absolute motion from that start, including reversals. Enter the counted cycle total N; at view angle θ, λ=2s cos θ/N, N=2s cos θ/λ, or s=Nλ/(2 cos θ). Recovering λ requires one-way travel from a zero reference and N&gt;0.</p>"
+        "<p><b>Position and path:</b> d is signed physical mirror position relative to the equal-path reference; Δ is optical path difference. In air, $Δ=2d cos θ$ and $φ=2πΔ/λ$ (on axis, $Δ=2d$ and $φ=4πd/λ$). The separate arm-medium view uses $ΔOPD=2nΔx$ plus any modeled plate term.</p>"
+        "<p><b>Intensity and splitter:</b> ideal normalized fringes follow $I/Imax=cos²(φ/2)=cos²(πΔ/λ)$, independent of splitter balance. A reflected power fraction r gives peak brightness $Ipeak=4r(1−r)I₀$. For finite arm-overlap visibility V, $I/Imax=(1+V cos φ)/(1+V)$.</p>"
+        "<p><b>Fringes:</b> bright when $Δ=mλ$ and dark when $Δ=(m+½)λ$. One full cycle takes λ/2 mirror travel in air; bright-to-dark takes λ/4.</p>"
+        "<p><b>Measure λ, N or travel:</b> choose a Measure λ or Measure travel preset to establish a starting position. The travel readout accumulates absolute motion from that start, including reversals. Enter the counted cycle total N; at view angle θ, $λ=2s cos θ/N$, $N=2s cos θ/λ$, or $s=Nλ/(2 cos θ)$. Recovering λ requires one-way travel from a zero reference and N&gt;0.</p>"
         "<p><b>Controls:</b> wavelength slider 400.0–700.0 nm in 0.1 nm steps; type a value or use a preset outside that range. Coarse mirror position is ±5,000 nm, with a ±100 nm fine trim in 0.1 nm steps (combined stage range ±5.1 µm). The source presets include He–Ne, sodium, white light and a 1064 nm LIGO concept.</p>"
         "<p><b>Coherence:</b> Lc=0 means infinite coherence. For finite Lc, the model has a hard cutoff: when |Δ|≥Lc, normalized intensity is fixed at 50% and the status reports Low coherence. No gradual envelope or source spectrum is modeled.</p>");
     m_diagram->addHeaderWidget(michelsonHelpBtn);
@@ -1045,9 +1045,9 @@ ThinFilmPage::ThinFilmPage(AppContext* ctx, QWidget* parent)
         "<h3>Thin-Film Interference</h3>"
         "<p><b>λ:</b> vacuum wavelength in nm.</p>"
         "<p><b>n:</b> film index; <b>n₂:</b> substrate index. Each boundary reverses the phase (π) only when the wave reflects toward a higher index.</p>"
-        "<p><b>t:</b> film thickness. Round-trip optical path difference = 2nt·cosθₜ, with θₜ the refracted angle inside the film.</p>"
+        "<p><b>t:</b> film thickness. Round-trip optical path difference = $2nt·cosθₜ$, with θₜ the refracted angle inside the film.</p>"
         "<p><b>θ:</b> incidence angle in air; 0° = normal.</p>"
-        "<p><b>Phase reversals:</b> reflecting from a higher index adds π. Top surface: π when n > n₀ = 1. Bottom surface: π when n₂ > n. One net reversal → bright reflection at 2nt·cosθₜ = (q + ½)λ; two (or none) → qλ. Transmission is the complement, T = 1 − R, so its bright condition swaps.</p>"
+        "<p><b>Phase reversals:</b> reflecting from a higher index adds π. Top surface: π when n > n₀ = 1. Bottom surface: π when n₂ > n. One net reversal → bright reflection at $2nt·cosθₜ = (q + ½)λ$; two (or none) → qλ. Transmission is the complement, $T = 1 − R$, so its bright condition swaps.</p>"
         "<p><b>Assumptions:</b> coherent light at a single incidence angle and "
             "equal-amplitude two-beam interference — multiple internal reflections are neglected and the film does not absorb. The Colours swatch integrates R(λ) over 400–700 nm at the chosen angle.</p>"
         "<p>Presets for soap/oil films, transmission and colour views. On the Colours tab, λ only marks a point on the spectrum; n, n₂, t and θ decide the swatch.</p>");
@@ -1227,10 +1227,10 @@ GratingPage::GratingPage(AppContext* ctx, QWidget* parent)
     build("Grating / angular observation screen", m_canvas, "Diffracted intensity vs angle", "N is line density, not slit count. Drag the amber adjacent-slit handle to change N; slit count M narrows the peaks. Orders: every allowed peak. Resolution: R = m·M.");
     auto* gratingHelpBtn = helpButton(this, "How to use — Diffraction Grating",
         "<h3>Diffraction Grating</h3>"
-        "<p><b>N:</b> line density in lines/cm. Grating spacing d = 1/N; maxima at d·sin θ = mλ.</p>"
+        "<p><b>N:</b> line density in lines/cm. Grating spacing $d = 1/N$; maxima at $d·sin θ = mλ$.</p>"
         "<p><b>λ₁ / λ₂:</b> wavelength(s) in nm. Two wavelengths show separate order fans.</p>"
         "<p><b>m:</b> selected diffraction order.</p>"
-        "<p><b>M:</b> illuminated slit count. Resolution R = m·M; peak width ∝ 1/M.</p>"
+        "<p><b>M:</b> illuminated slit count. Resolution $R = m·M$; peak width ∝ $1/M$.</p>"
         "<p>Presets for standard/high-density gratings and the resolution tab.</p>");
     m_diagram->addHeaderWidget(gratingHelpBtn);
     reset();
@@ -1419,13 +1419,13 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     build("Slit / screen diffraction pattern", m_canvas, "Single-slit intensity vs angle", "Minima: a sin θ = mλ. Intensity: the envelope. Geometry: where each minimum lands. Envelope: two slits of width a — fringes inside the envelope, missing orders at d/a. Drag the screen horizontally for L, a slit-width edge/arrow for a, or a slit face / d handle vertically for d.");
     auto* slitHelpBtn = helpButton(this, "How to use — Single-Slit Diffraction",
         "<h3>Single-Slit Diffraction</h3>"
-        "<p><b>a:</b> slit opening width in mm. First minimum at sin θ = λ/a; central width ∝ λ/a. Drag the slit-width arrow or a top/bottom edge vertically to change a.</p>"
+        "<p><b>a:</b> slit opening width in mm. First minimum at $sin θ = λ/a$; central width ∝ $λ/a$. Drag the slit-width arrow or a top/bottom edge vertically to change a.</p>"
         "<p><b>λ:</b> wavelength in nm; it sets the diffraction color and angular pattern.</p>"
         "<p><b>L:</b> slit-to-screen distance in m. Drag the screen horizontally to change L; the screen displacement and minimum spacing both respond.</p>"
         "<p><b>d:</b> center-to-center separation of the two finite-width slits (Envelope tab). Drag either slit face or the d dimension handle vertically to change d; fringes are nested inside the sinc² envelope, with missing orders when d/a is integer.</p>"
         "<p>Tabs: Intensity, Geometry, Envelope (two-slit finite-width). Exact/small-angle selection applies to the first two tabs; the Envelope tab uses the angular model. Bench distances and slit dimensions are schematic; the screen pattern uses a fixed ±25 mm span.</p>"
         "<p>The Envelope tab can show the double-slit fringes or isolate the sinc² envelope. Presets switch among the views. "
-        "Model: Fraunhofer far-field diffraction (a ≪ L), monochromatic plane wave, ideal slit, scalar theory — intensity normalised to I₀ = 1.</p>");
+        "Model: Fraunhofer far-field diffraction ($a ≪ L$), monochromatic plane wave, ideal slit, scalar theory — intensity normalised to $I₀ = 1$.</p>");
     m_diagram->addHeaderWidget(slitHelpBtn);
     reset();
 }
@@ -1578,8 +1578,8 @@ PolarizationPage::PolarizationPage(AppContext* ctx, QWidget* parent)
         "<h3>Malus' law</h3>"
         "<p>Incident beam: unpolarized (half intensity through first polarizer) or already polarized.</p>"
         "<p>Incident intensity I_in in W/m² before the first polarizer.</p>"
-        "<p>Middle polarizer axis angle θ₂ relative to the first polarizer, in °. Three polarizers: I₁ = I₀·cos²θ₂, then I = I₁·cos²(θ − θ₂). At 45° between crossed polarizers the middle one lets light through.</p>"
-        "<p>Analyzer axis angle θ relative to the first polarizer in °. Through the middle polarizer: I = I₁·cos²(θ − θ₂).</p>"
+        "<p>Middle polarizer axis angle θ₂ relative to the first polarizer, in °. Three polarizers: $I₁ = I₀·cos²θ₂$, then $I = I₁·cos²(θ − θ₂)$. At 45° between crossed polarizers the middle one lets light through.</p>"
+        "<p>Analyzer axis angle θ relative to the first polarizer in °. Through the middle polarizer: $I = I₁·cos²(θ − θ₂)$.</p>"
         "<p>Malus · θ=60°</p>"
         "<p>Three polarizers · crossed + 45°</p>");
     m_diagram->addHeaderWidget(help);
@@ -1698,8 +1698,8 @@ BrewsterPage::BrewsterPage(AppContext* ctx, QWidget* parent)
           "p-polarized reflectance vs incidence", m_incidence->toolTip());
     auto* help = helpButton(this, "How to use — Polarization",
         "<h3>Brewster angle</h3>"
-        "<p>Incident medium index n₁ (air ≈ 1.0). Brewster: tan θ_B = n₂/n₁.</p>"
-        "<p>Transmitted medium index n₂. Brewster angle θ_B = atan(n₂/n₁), where R_p = 0.</p>"
+        "<p>Incident medium index n₁ (air ≈ 1.0). Brewster: $tan θ_B = n₂/n₁$.</p>"
+        "<p>Transmitted medium index n₂. Brewster angle $θ_B = atan(n₂/n₁)$, where R_p = 0.</p>"
         "<p>Incidence angle θᵢ from the normal. Drag the incident or reflected ray to explore reflectance away from Brewster's angle.</p>"
         "<p>Drag the incident or reflected ray to vary θᵢ. Brewster's angle θB remains the zero-Rp reference.</p>");
     m_diagram->addHeaderWidget(help);

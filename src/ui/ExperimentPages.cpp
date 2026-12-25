@@ -149,8 +149,8 @@ RefractionPage::RefractionPage(AppContext* ctx, QWidget* parent)
         "<h3>Refraction &amp; TIR</h3>"
         "<p><b>n₁ / n₂:</b> refractive indices of the two media. Light bends toward the normal when entering a denser medium (n₂ &gt; n₁), away when entering a rarer medium (n₂ &lt; n₁).</p>"
         "<p><b>θ₁:</b> angle of incidence measured from the surface normal, in degrees.</p>"
-        "<p><b>TIR mode:</b> total internal reflection occurs only when n₁ &gt; n₂ and θ₁ exceeds the critical angle θc = asin(n₂/n₁). The chart shows θ₂ vs θ₁ up to θc.</p>"
-        "<p><b>Chart:</b> regression of sin θ₂ vs sin θ₁ gives slope n₁/n₂. Error bars show 1σ uncertainty.</p>"
+        "<p><b>TIR mode:</b> total internal reflection occurs only when n₁ &gt; n₂ and θ₁ exceeds the critical angle $θc = asin(n₂/n₁)$. The chart shows θ₂ vs θ₁ up to θc.</p>"
+        "<p><b>Chart:</b> regression of sin θ₂ vs sin θ₁ gives slope $n₁/n₂$. Error bars show 1σ uncertainty.</p>"
         "<p>Try setting n₁=1.5, n₂=1.0, θ₁=50° to see total internal reflection.</p>");
     m_diagram->addHeaderWidget(refrHelpBtn);
     m_diagram->body()->addWidget(m_canvasStack, 1);
@@ -475,7 +475,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
         + QStringLiteral("<p>Principal rays locate the image formed by a thin lens. The sign of the image distance identifies a real or virtual image.</p>")
         + QStringLiteral("<p><b>Diagram options:</b> use the toggle bars in Experiment controls to show or hide the principal rays. The available rays follow the selected lens or mirror mode.</p>")
         + QStringLiteral("<p>Drag the object arrow to change dₒ.</p>")
-        + QStringLiteral("<p><b>Mirror mode:</b> Radius of curvature R = 2f in cm (mirror mode only).</p>")
+        + QStringLiteral("<p><b>Mirror mode:</b> Radius of curvature $R = 2f$ in cm (mirror mode only).</p>")
         + QStringLiteral("<p>Real-is-positive. For a convex mirror, f and R are negative: the focus and center lie behind the mirror.</p>")
         + QStringLiteral("<p>Mirror mode shows a detailed spherical-mirror ray diagram in the full central workspace.</p>");
 
@@ -1284,12 +1284,12 @@ WavePage::WavePage(AppContext* ctx, QWidget* parent)
     m_diagram->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     auto* waveHelpBtn = helpButton(this, "How to use — Wave Interference",
         "<h3>Wave Interference (Double-Slit)</h3>"
-        "<p><b>λ:</b> wavelength in nm. Red, green, and blue optical presets are provided; the electron preset uses λ<sub>dB</sub> = h/√(2mₑE), with E = 1 eV = 1.602×10⁻¹⁹ J (about 1.226 nm).</p>"
+        "<p><b>λ:</b> wavelength in nm. Red, green, and blue optical presets are provided; the electron preset uses λ<sub>dB</sub> = $h/√(2mₑE)$, with $E = 1 eV = 1.602×10⁻¹⁹ J$ (about 1.226 nm).</p>"
         "<p><b>d:</b> slit separation in mm. Its value moves the two openings in the live apparatus.</p>"
         "<p><b>L:</b> slit-to-screen distance in m. Its value moves the screen; the displayed screen keeps a fixed physical height so fringe spacing changes remain visible.</p>"
-        "<p><b>Small-angle fringe position:</b> y<sub>m</sub> = mλL/d. <b>Path difference:</b> Δ = d sin(θ).</p>"
-        "<p><b>Bright:</b> Δ = mλ. <b>Dark:</b> Δ = (m + ½)λ.</p>"
-        "<p><b>Worked example:</b> λ = 532 nm, d = 0.20 mm, L = 1.0 m, m = 1 gives y₁ = 2.66 mm and Δ ≈ 0.532 μm = λ (bright).</p>"
+        "<p><b>Small-angle fringe position:</b> $y<sub>m</sub> = mλL/d$. <b>Path difference:</b> $Δ = d sin(θ)$.</p>"
+        "<p><b>Bright:</b> $Δ = mλ$. <b>Dark:</b> $Δ = (m + ½)λ$.</p>"
+        "<p><b>Worked example:</b> λ = 532 nm, d = 0.20 mm, L = 1.0 m, m = 1 gives $y₁ = 2.66 mm$ and $Δ ≈ 0.532 μm = λ$ (bright).</p>"
         "<p><b>Particle modes:</b> coherent light shows a continuous beam; single-photon and electron modes build the screen pattern from individual detections. Set the emission rate to 1–50 particles/s, or clear detections to restart the buildup.</p>"
         "<p><b>a (slit width):</b> finite width creates a diffraction envelope that modulates the fringes.</p>"
         "<p><b>I₂/I₁:</b> intensity ratio between slits. Unequal intensities reduce fringe contrast.</p>"
