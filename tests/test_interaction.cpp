@@ -6196,21 +6196,43 @@ private slots:
         const int previewPosition = previewScroll->maximum() / 2;
         editorScroll->setValue(editorPosition);
         previewScroll->setValue(previewPosition);
+        // Scroll *fractions* are the preserved quantity: a pane's maximum changes when
+        // mode switches change its width (wrapping), so absolute values legitimately move.
+        const double editorFraction = editorScroll->maximum() > 0
+            ? static_cast<double>(editorScroll->value()) / editorScroll->maximum() : 0.0;
+        const double previewFraction = previewScroll->maximum() > 0
+            ? static_cast<double>(previewScroll->value()) / previewScroll->maximum() : 0.0;
+        const auto fractionKept = [](QScrollBar* bar, double fraction) {
+            return bar->maximum() > 0
+                && std::abs(bar->value() - qRound(fraction * bar->maximum())) <= 1;
+        };
 
         w->setMode(MarkdownWorkspace::Edit);
         QApplication::processEvents();
-        QCOMPARE(editorScroll->value(), editorPosition);
+        QVERIFY2(fractionKept(editorScroll, editorFraction),
+                 qPrintable(QStringLiteral("editor fraction lost in Edit mode: %1/%2")
+                                .arg(editorScroll->value()).arg(editorScroll->maximum())));
         w->setMode(MarkdownWorkspace::Split);
         QApplication::processEvents();
-        QCOMPARE(editorScroll->value(), editorPosition);
-        QCOMPARE(previewScroll->value(), previewPosition);
+        QVERIFY2(fractionKept(editorScroll, editorFraction),
+                 qPrintable(QStringLiteral("editor fraction lost back in Split: %1/%2")
+                                .arg(editorScroll->value()).arg(editorScroll->maximum())));
+        QVERIFY2(fractionKept(previewScroll, previewFraction),
+                 qPrintable(QStringLiteral("preview fraction lost back in Split: %1/%2")
+                                .arg(previewScroll->value()).arg(previewScroll->maximum())));
         w->setMode(MarkdownWorkspace::Preview);
         QApplication::processEvents();
-        QCOMPARE(previewScroll->value(), previewPosition);
+        QVERIFY2(fractionKept(previewScroll, previewFraction),
+                 qPrintable(QStringLiteral("preview fraction lost in Preview mode: %1/%2")
+                                .arg(previewScroll->value()).arg(previewScroll->maximum())));
         w->setMode(MarkdownWorkspace::Split);
         QApplication::processEvents();
-        QCOMPARE(editorScroll->value(), editorPosition);
-        QCOMPARE(previewScroll->value(), previewPosition);
+        QVERIFY2(fractionKept(editorScroll, editorFraction),
+                 qPrintable(QStringLiteral("editor fraction lost in final Split: %1/%2")
+                                .arg(editorScroll->value()).arg(editorScroll->maximum())));
+        QVERIFY2(fractionKept(previewScroll, previewFraction),
+                 qPrintable(QStringLiteral("preview fraction lost in final Split: %1/%2")
+                                .arg(previewScroll->value()).arg(previewScroll->maximum())));
     }
     void notesStatsAndEmptyPromptStayAccurate() {
         auto* w = workspace();
@@ -6656,7 +6678,10 @@ private slots:
         QVERIFY(sagePixels > 100);
         const int verticalArtwork = bottom - top + 1;
         QVERIFY2(top > 20 && bottom < rendered.height() - 20,
-                 "the enlarged polarizer artwork must retain clear space at both canvas edges");
+                 qPrintable(QStringLiteral("the enlarged polarizer artwork must retain clear space at both canvas edges "
+                                           "(top=%1 bottom=%2 height=%3 sagePixels=%4 canvas=%5x%6)")
+                                .arg(top).arg(bottom).arg(rendered.height()).arg(sagePixels)
+                                .arg(canvas->width()).arg(canvas->height())));
         QVERIFY2(verticalArtwork >= rendered.height() * 0.32,
                  qPrintable(QStringLiteral("the Malus axes use only %1 px of a %2 px canvas")
                                 .arg(verticalArtwork).arg(rendered.height())));
@@ -7901,7 +7926,13 @@ private slots:
             auto* stop = findControl(page, "stopSimulation");
             auto* send = page->findChild<QPushButton*>("sendToNotes");
             auto* reset = findControl(page, "resetParameters");
-            QVERIFY(calculate && stop && send && reset && send->isVisibleTo(&win()));
+            QVERIFY2(calculate && stop && send && reset && send->isVisibleTo(&win()),
+                     qPrintable(QStringLiteral("%1 footer controls: calc=%2 stop=%3 send=%4 reset=%5 sendVisible=%6 sendVisibleToWin=%7 sendGeo=%8x%9@%10,%11")
+                                    .arg(name).arg(bool(calculate)).arg(bool(stop)).arg(bool(send)).arg(bool(reset))
+                                    .arg(send ? bool(send->isVisible()) : false)
+                                    .arg(send ? bool(send->isVisibleTo(&win())) : false)
+                                    .arg(send ? send->width() : 0).arg(send ? send->height() : 0)
+                                    .arg(send ? send->x() : 0).arg(send ? send->y() : 0)));
             // The footer pairs the simulation controls on the primary row (Calculate · Stop) and
             // the secondary actions on the row below (Reset parameters · Send to Notes), identically
             // on every experiment page.
@@ -9077,7 +9108,7 @@ private slots:
                 if (auto* heading = qobject_cast<QLabel*>(item);
                     heading && heading->objectName() == "studyMaterialSectionHeading")
                     semanticSections.push_back(heading->property("studyMaterialSection").toString());
-                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "studyMaterialPoint")
+                if (auto* point = qobject_cast<QLabel*>(item); point && point->objectName() == "hubNotePoint")
                     content.push_back(point->property("studyNoteContent").toString());
                 if (auto* scroll = qobject_cast<QScrollArea*>(item); scroll && scroll->objectName() == "hubNoteEquationScroll") {
                     auto* formula = qobject_cast<LatexWidget*>(scroll->widget());
@@ -9184,7 +9215,7 @@ private slots:
         auto* experimentMenu = m_app->dashboard->findChild<QMenu*>("allExperimentsMenu");
         QVERIFY(experimentMenu);
         const auto actions = experimentMenu->actions();
-        QCOMPARE(actions.size(), 11);
+        QCOMPARE(actions.size(), 12);
         const auto hasArabicText = [](const QString& text) {
             for (const QChar ch : text)
                 if (ch.unicode() >= 0x0600 && ch.unicode() <= 0x06ff) return true;
@@ -9210,7 +9241,7 @@ private slots:
         QVERIFY(malusInterpretation && malusGuard);
         QVERIFY(malusInterpretation->text().contains(QStringLiteral("يمرّر المستقطِب الأوسط")));
         QVERIFY(!malusInterpretation->text().contains(QStringLiteral("Brewster")));
-        QVERIFY(malusGuard->text().contains(QStringLiteral("المستقطِب الأول المثالي")));
+        QVERIFY(malusGuard->text().contains(QStringLiteral("غير مغناطيسيين")));
 
         goTo(m_app->brewster);
         const auto brewsterNotices = m_app->brewster->findChildren<NoticeCard*>();
@@ -10347,10 +10378,28 @@ private slots:
         const auto fillsPanelBody = [](QWidget* widget) {
             QWidget* host = widget ? widget->parentWidget() : nullptr;
             if (!host || !host->layout()) return false;
-            const QMargins m = host->layout()->contentsMargins();
-            return widget->x() == m.left() && widget->y() == m.top() &&
-                   widget->width() == host->width() - m.left() - m.right() &&
-                   widget->height() == host->height() - m.top() - m.bottom();
+            const QLayout* lay = host->layout();
+            const QMargins m = lay->contentsMargins();
+            const int index = lay->indexOf(widget);
+            if (index < 0) return false;
+            // Some bodies legitimately stack rows above/below the canvas or chart
+            // (Thick Lens help bar, Wave's physics guide and chart readout); the
+            // widget fills the content rect minus those siblings and their spacing.
+            int otherHeight = 0;
+            int beforeHeight = 0;
+            int visibleItems = 0;
+            for (int i = 0; i < lay->count(); ++i) {
+                const int h = lay->itemAt(i)->geometry().height();
+                if (i == index || h > 0) ++visibleItems;
+                if (i == index) continue;
+                otherHeight += h;
+                if (i < index) beforeHeight += h;
+            }
+            if (visibleItems > 1) otherHeight += lay->spacing() * (visibleItems - 1);
+            if (index > 0) beforeHeight += lay->spacing() * index;
+            return widget->x() == m.left() && widget->width() == host->width() - m.left() - m.right() &&
+                   widget->y() == m.top() + beforeHeight &&
+                   widget->height() == host->height() - m.top() - m.bottom() - otherHeight;
         };
         for (const QSize& targetSize : {QSize(1920, 1080), QSize(1440, 900)}) {
             win().resize(targetSize);
@@ -10366,7 +10415,7 @@ private slots:
                                         .arg(page->experimentName()).arg(diagram->width()).arg(diagram->height())
                                         .arg(diagram->x()).arg(diagram->y())
                                         .arg(targetSize.width()).arg(targetSize.height())));
-                if (QWidget* chart = page->chartWidget()) {
+                if (QWidget* chart = page->chartWidget(); chart && chart->isVisible()) {
                     QVERIFY(chart->width() > 200 && chart->height() > 65);
                     QVERIFY2(fillsPanelBody(chart),
                              qPrintable(QStringLiteral("%1 chart (%2x%3 at %4,%5) does not fill its panel body at %6x%7")

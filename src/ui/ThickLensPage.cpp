@@ -199,7 +199,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
     m_results->body()->addWidget(m_notice);
     m_results->body()->addWidget(m_caption);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_diagram, m_chartPanel, m_results, "SCALE: cm", "");
+    setPanels(m_diagram, m_chartPanel, m_results, "", "");
 
     connect(m_tabs, &ModeTabs::currentChanged, this, [this] { apply(false); });
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] { apply(false); });

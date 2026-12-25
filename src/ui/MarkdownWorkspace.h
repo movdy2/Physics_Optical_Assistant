@@ -137,6 +137,7 @@ private:
     double m_scrollRatio = 0.0;
     double m_editorScrollRatio = -1.0;    // per-pane scroll progress across mode switches; < 0 until that pane is scrolled
     double m_previewScrollRatio = -1.0;
+    int m_scrollGeneration = 0;   // bumped on user scrolls so deferred restores cannot clobber them
 };
 
 } // namespace phy104
