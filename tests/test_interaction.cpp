@@ -2846,10 +2846,10 @@ private slots:
 
         nourLight->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-light"));
-        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#F4F5F7")));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#eceff4")));
         nourOcean->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("nour-el-ain-dark-ocean"));
-        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#16366B")));
+        QCOMPARE(ThemeManager::instance().theme().bg, QColor(QStringLiteral("#2e3440")));
         catppuccinLatte->trigger();
         QCOMPARE(ThemeManager::themeId(), QStringLiteral("catppuccin-latte"));
         QVERIFY(!ThemeManager::storedDarkTheme());
@@ -6953,33 +6953,40 @@ private slots:
             QVERIFY(canvas);
             // The fringe disc is drawn in the lower right. Only that corner is sampled: the rest of the canvas
             // carries the amber radius circle and labels, and amber is red-heavy, so including it would let the
-            // test pass whatever colour the rings were. A green line has green as its strongest channel; a red one
-            // has red, so comparing the two renders proves the wavelength reaches the paint code.
-            const auto strongestChannel = [canvas](int channel) {
+            // test pass whatever colour the rings were. The amber selected-ring ellipse also crosses this
+            // corner, and in a dark theme its red channel beats even the green ink's, so compare counts of
+            // pixels whose dominant channel leads by a wide margin with the other channels low (the ink's
+            // shape) rather than raw channel maxima: a green line leaves green-dominant pixels, a red one
+            // red-dominant, and amber never qualifies either way. That still proves the wavelength reaches
+            // the paint code.
+            const auto dominantCount = [canvas](int channel) {
                 QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
                 shot.fill(Qt::transparent);
                 canvas->render(&shot);
-                int best = -1;
+                int count = 0;
                 for (int y = shot.height() * 3 / 4; y < shot.height(); ++y)
                     for (int x = shot.width() * 3 / 4; x < shot.width(); ++x) {
                         const QColor c = shot.pixelColor(x, y);
-                        const int value = channel == 0 ? c.red() : channel == 1 ? c.green() : c.blue();
-                        if (value > best) best = value;
+                        const int v[3] = {c.red(), c.green(), c.blue()};
+                        const int other1 = v[(channel + 1) % 3], other2 = v[(channel + 2) % 3];
+                        if (v[channel] >= 80 && v[channel] > other1 + 30 && v[channel] > other2 + 30
+                            && other1 < 90 && other2 < 90)
+                            ++count;
                     }
-                return best;
+                return count;
             };
             UnitField* lambda = nullptr;                       // the page's first field is the wavelength
             for (UnitField* field : m_app->newton->findChildren<UnitField*>())
                 if (field->text().toDouble() == 600.0) { lambda = field; break; }
             QVERIFY(lambda);
             typeInto(lambda, "550");
-            QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(1) > strongestChannel(0), 1500);   // green
+            QTRY_VERIFY_WITH_TIMEOUT(dominantCount(1) > 0, 1500);   // green
             typeInto(lambda, "650");
-            QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(0) > strongestChannel(1), 1500);   // red
+            QTRY_VERIFY_WITH_TIMEOUT(dominantCount(0) > 0, 1500);   // red
             // 750 nm is the case the raw observer fit gets wrong: it collapses to green there. The canvas must
             // keep the hue red all the way to the end of the slider.
             typeInto(lambda, "750");
-            QTRY_VERIFY_WITH_TIMEOUT(strongestChannel(0) > strongestChannel(1), 1500);
+            QTRY_VERIFY_WITH_TIMEOUT(dominantCount(0) > 0, 1500);
         }
     }
     void michelsonCircularFringeInsetScalesAndFollowsWavelength() {
@@ -7984,9 +7991,9 @@ private slots:
     void equationLabEmptyStateAndDiagnosticsAreReadable() {
         goTo(m_app->equationLab);
         auto* source = m_app->equationLab->source();
-        auto* position = m_app->equationLab->findChild<QLabel*>(QStringLiteral("equationSourcePosition"));
+        auto* position = m_app->equationLab->findChild<QLabel*>(QStringLiteral("eqSourcePosition"));
         QLabel* diagnostic = nullptr;
-        for (QLabel* label : m_app->equationLab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
+        for (QLabel* label : m_app->equationLab->findChildren<QLabel*>(QStringLiteral("eqParseDiagnostic")))
             if (label->property("hasDiagnosticError").isValid()) diagnostic = label;
         QVERIFY(source && position && diagnostic);
         QVERIFY(source->isVisibleTo(m_app->equationLab));
@@ -8086,7 +8093,7 @@ private slots:
         goTo(m_app->equationLab);
         auto* lab = m_app->equationLab;
         auto* source = lab->source();
-        auto* templates = lab->findChild<QToolButton*>(QStringLiteral("fmt"));
+        auto* templates = lab->findChild<QToolButton*>(QStringLiteral("eqFormulasButton"));
         QVERIFY(source && templates && templates->menu());
         source->setPlainText(QStringLiteral("existing = 1"));
         source->moveCursor(QTextCursor::Start);
@@ -8118,7 +8125,7 @@ private slots:
         QVERIFY(variables->item(0, 2)->flags() & Qt::ItemIsEditable); // even outputs accept a display unit
         QVERIFY(knownValue->flags() & Qt::ItemIsEditable);
         QVERIFY(variables->item(1, 2)->flags() & Qt::ItemIsEditable);
-        auto* resultUnits = lab->findChild<QLabel*>(QStringLiteral("equationResultUnits"));
+        auto* resultUnits = lab->findChild<QLabel*>(QStringLiteral("eqResultUnits"));
         QVERIFY(resultUnits);
         QCOMPARE(resultUnits->text(), QStringLiteral("Result unit: mm"));
         QStringList equationSections;
@@ -8127,7 +8134,7 @@ private slots:
         QVERIFY(equationSections.contains(QStringLiteral("Rendered equation")));
         QVERIFY(equationSections.contains(QStringLiteral("Substituted values")));
         QVERIFY(equationSections.contains(QStringLiteral("Computed result")));
-        auto* substitutionLabel = lab->findChild<QLabel*>(QStringLiteral("equationSubstitutionLabel"));
+        auto* substitutionLabel = lab->findChild<QLabel*>(QStringLiteral("eqSubstitution"));
         QVERIFY(substitutionLabel && substitutionLabel->isVisibleTo(lab));
         QCOMPARE(lab->variablesTable()->item(1, 0)->text(), QString("m"));
         knownValue->setText(QStringLiteral("not-a-number"));
@@ -10201,7 +10208,7 @@ private slots:
         QTest::qWait(400);
         QApplication::processEvents();
         QString parseError;
-        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("equationParseDiagnostic")))
+        for (auto* label : lab->findChildren<QLabel*>(QStringLiteral("eqParseDiagnostic")))
             if (label->text().contains("Notes")) parseError = label->text();
         QVERIFY2(parseError.contains("\\Notes"), qPrintable("the error lost the typed command: " + parseError));
         QVERIFY2(parseError != QStringLiteral(" Unsupported LaTeX command \\Notes"),

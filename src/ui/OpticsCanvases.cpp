@@ -4067,8 +4067,10 @@ QPointF PolarizationCanvas::polarizerCenter(double fraction) const {
 double PolarizationCanvas::polarizerAxisHalfLength() const {
     const QRectF a(rect());
     // The Malus schematic is a horizontal row inside a tall compact canvas. Let the polarizers
-    // grow with the available height while keeping enough horizontal clearance for the three rays.
-    return std::clamp(std::min(a.height() * 0.27, a.width() * 0.16), 32.0, 100.0);
+    // grow with the available height while keeping clear space at both canvas edges: the body
+    // ellipse reaches 1.08x this length past the centre, so 0.20 of the height leaves the
+    // artwork inside the middle three-fifths even in the compact Diagram tab.
+    return std::clamp(std::min(a.height() * 0.20, a.width() * 0.16), 32.0, 100.0);
 }
 
 bool PolarizationCanvas::isNearAxis(const QPointF& point, const QPointF& center, double angleDeg) const {

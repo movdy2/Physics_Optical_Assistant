@@ -76,6 +76,41 @@
        </property>
       </widget>
      </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="secondaryActionRowLayout">
+     <property name="spacing">
+      <number>6</number>
+     </property>
+     <property name="leftMargin">
+      <number>0</number>
+     </property>
+     <property name="topMargin">
+      <number>0</number>
+     </property>
+     <property name="rightMargin">
+      <number>0</number>
+     </property>
+     <property name="bottomMargin">
+      <number>0</number>
+     </property>
+     <item alignment="Qt::AlignTop">
+      <widget class="QPushButton" name="resetButton">
+       <property name="minimumHeight">
+        <number>34</number>
+       </property>
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+         <horstretch>1</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="text">
+        <string>Reset parameters</string>
+       </property>
+      </widget>
+     </item>
      <item alignment="Qt::AlignTop">
       <widget class="QPushButton" name="sendToNotesButton">
        <property name="minimumHeight">
@@ -93,13 +128,6 @@
       </widget>
      </item>
     </layout>
-   </item>
-   <item>
-    <widget class="QPushButton" name="resetButton">
-     <property name="text">
-      <string>Reset parameters</string>
-     </property>
-    </widget>
    </item>
    <item>
     <widget class="QPushButton" name="restoreButton">

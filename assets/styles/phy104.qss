@@ -266,9 +266,9 @@ QLabel#sectionTitle {
     padding-top: 10px;
     padding-bottom: 6px;
 }
-QLabel#equationRenderedLabel,
-QLabel#equationSubstitutionLabel,
-QLabel#equationComputedResultLabel {
+QLabel#eqRenderedCaptionLabel,
+QLabel#eqSubstitutionCaptionLabel,
+QLabel#eqComputedCaptionLabel {
     font-size: 12px;
     font-weight: 700;
     color: @mutedText@;
@@ -276,7 +276,7 @@ QLabel#equationComputedResultLabel {
     letter-spacing: 0.35px;
     padding-top: 4px;
 }
-QLabel#equationResultUnits {
+QLabel#eqResultUnits {
     font-size: 12px;
     color: @mutedText@;
     padding-top: 2px;
@@ -284,7 +284,7 @@ QLabel#equationResultUnits {
 
 /* Study Hub chapter and material lists share a quiet, readable resting row and a distinct active row. */
 QListWidget#studyTopics,
-QListWidget#studyMaterialList {
+QListWidget#hubCatalogList {
     background: @surface@;
     color: @text@;
     border: none;
@@ -293,7 +293,7 @@ QListWidget#studyMaterialList {
 }
 
 QListWidget#studyTopics::item,
-QListWidget#studyMaterialList::item {
+QListWidget#hubCatalogList::item {
     color: @text@;
     padding: 9px 10px;
     margin: 2px 1px;
@@ -303,12 +303,12 @@ QListWidget#studyMaterialList::item {
 }
 
 QListWidget#studyTopics::item:hover,
-QListWidget#studyMaterialList::item:hover {
+QListWidget#hubCatalogList::item:hover {
     background: @surfaceHover@;
 }
 
 QListWidget#studyTopics::item:selected,
-QListWidget#studyMaterialList::item:selected {
+QListWidget#hubCatalogList::item:selected {
     background: @accentPrimaryTint@;
     color: @primaryText@;
     border-left: 3px solid @primaryText@;
@@ -348,7 +348,7 @@ QLabel#studyChapterEyebrow {
     letter-spacing: 0.5px;
 }
 
-QLabel#studyTitle, QLabel#studyMaterialTitle {
+QLabel#studyTitle, QLabel#hubNoteTitle {
     color: @text@;
     font-family: 'Inter';
     font-size: 19px;
@@ -364,7 +364,7 @@ QLabel#studyBody {
     padding-bottom: 4px;
 }
 
-QLabel#studyMaterialMeta {
+QLabel#hubNoteMeta {
     color: @mutedText@;
     font-family: 'JetBrains Mono';
     font-size: 11px;
@@ -474,7 +474,7 @@ QPushButton#exportDiagramButton:pressed {
 }
 
 QWidget#hubSectionTabs QPushButton#modeTab,
-QWidget#studyHubNoteTabs QPushButton#modeTab {
+QWidget#hubNoteTabs QPushButton#modeTab {
     min-width: 0;
     min-height: 38px;
     text-align: center;
@@ -484,7 +484,7 @@ QWidget#studyHubNoteTabs QPushButton#modeTab {
 }
 
 QWidget#hubSectionTabs QPushButton#modeTab:checked,
-QWidget#studyHubNoteTabs QPushButton#modeTab:checked {
+QWidget#hubNoteTabs QPushButton#modeTab:checked {
     border: 1px solid @primaryText@;
     font-weight: 700;
 }
@@ -495,7 +495,7 @@ QLabel#caption, QLabel#workspaceStats, QLabel#workspaceSaved {
     font-size: 10px;
     color: @dimText@;
 }
-QLabel#equationSourcePosition {
+QLabel#eqSourcePosition {
     font-family: 'JetBrains Mono';
     font-size: 12px;
     color: @dimText@;
@@ -653,12 +653,12 @@ QLabel#doubleSlitDetectionCount {
     font-weight: 700;
 }
 
-QLabel#equationParseDiagnostic {
+QLabel#eqParseDiagnostic {
     color: @mutedText@;
     font-size: 10px;
 }
 
-QLabel#equationParseDiagnostic[hasDiagnosticError="true"] {
+QLabel#eqParseDiagnostic[hasDiagnosticError="true"] {
     color: @error@;
 }
 

@@ -1595,7 +1595,18 @@ ModelReport PolarizationPage::compute(const ReportContext& ctx) {
     in.unpolarized = m_beam->currentData().toDouble() > 0.5;
     in.wavePlate = static_cast<int>(m_wavePlate->currentData().toDouble());
     in.plateAxisDeg = m_plateAxis->value();
-    return WE::polarization(in, ctx);
+    ModelReport model = WE::polarization(in, ctx);
+    // Malus' law and Brewster angle are independent pages backed by the same core model: the
+    // Malus report also carries the Brewster reference register and n1/n2 parameters, but this
+    // page shows and snapshots only the Malus numbers (the Brewster page owns the rest).
+    if (model.report.registers.size() > 1) model.report.registers.resize(1);
+    auto& parameters = model.report.parameters;
+    parameters.erase(std::remove_if(parameters.begin(), parameters.end(),
+                                    [](const auto& parameter) {
+                                        return parameter.first == "n₁" || parameter.first == "n₂";
+                                    }),
+                     parameters.end());
+    return model;
 }
 
 void PolarizationPage::updateCanvas() {
