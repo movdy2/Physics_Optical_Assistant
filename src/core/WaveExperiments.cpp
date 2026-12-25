@@ -1527,6 +1527,7 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
         plateEy = s * rotatedEx + c * rotatedEy;
         const double mid = in.middleAngleDeg * kDeg;
         i1 = std::norm(std::cos(mid) * plateEx + std::sin(mid) * plateEy);
+        if (i1 < 1e-12) i1 = 0.0;   // exact nulls (e.g. half-wave plate at 45°) leave ~1e-30, not a reading
     }
     // The state after the plate, named from its Stokes parameters: azimuth ψ = ½·atan2(S2, S1) and
     // the semi-axis ratio from S0 and √(S1² + S2²). Circular and linear are the ratio's two extremes.

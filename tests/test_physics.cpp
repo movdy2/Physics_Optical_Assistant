@@ -1375,6 +1375,121 @@ static void testEveryExperimentHasAHeadline() {
     std::cout << "  every experiment-page mode reports a headline, valid and paused\n";
 }
 
+
+// ============================================================================
+// Limiting cases checked against independent derivations (closed forms and
+// hand-solved geometry), for branches the sections above do not pin: the
+// Brewster Fresnel limit, prism exit-face TIR, the focal-point image, exact
+// finite-distance fringes, oblique-incidence grating orders, the Michelson
+// wavelength-mode view angle, and the wave-plate Jones cases.
+// ============================================================================
+static void testLimitingCases() {
+    std::cout << "--- limiting cases (independent derivations) ---\n";
+
+    // Fresnel at Brewster: Rp vanishes and Rs = ((n2^2 - n1^2)/(n2^2 + n1^2))^2.
+    {
+        const double brewster = std::atan(1.5) * 180.0 / kPi;
+        const auto f = fresnelReflectance(1.0, 1.5, brewster);
+        CHECK(near(f.Rp, 0.0, 1e-12));
+        const double rsExpected = std::pow((1.5 * 1.5 - 1.0) / (1.5 * 1.5 + 1.0), 2);
+        CHECK(near(f.Rs, rsExpected, 1e-12));
+        CHECK(near(f.R, rsExpected / 2, 1e-12));
+    }
+
+    // Prism: minimum deviation by the closed form, recovered by inversion, with
+    // symmetric passage at the minimum; a grazing entry ray hits exit-face TIR.
+    {
+        const auto dmin = minimumDeviationDeg(1.5, 1.0, 60.0);
+        CHECK(dmin.has_value());
+        CHECK(near(*dmin, 2.0 * std::asin(0.75) * 180.0 / kPi - 60.0, 1e-10));
+        const auto nBack = indexFromMinimumDeviation(*dmin, 60.0);
+        CHECK(nBack.has_value() && near(*nBack, 1.5, 1e-12));
+        const auto sym = prism(1.5, 1.0, 60.0, *minimumDeviationIncidenceDeg(1.5, 1.0, 60.0));
+        CHECK(sym.valid && !sym.exitTir);
+        CHECK(near(sym.r1, 30.0, 1e-10) && near(sym.r2, 30.0, 1e-10));
+        CHECK(near(sym.deviation, *dmin, 1e-10));
+        const auto tir = prism(1.5, 1.0, 60.0, 20.0);
+        CHECK(tir.valid && tir.exitTir && !tir.entryTir);
+    }
+
+    // Imaging: the object at the focal point images at infinity; at 2f the image
+    // is same-size and inverted at 2f.
+    {
+        const auto atFocus = imageFormation(10.0, 10.0);
+        CHECK(atFocus.valid && atFocus.atInfinity);
+        const auto twoF = imageFormation(20.0, 10.0);
+        CHECK(near(twoF.imageDistance, 20.0, 1e-12));
+        CHECK(near(twoF.magnification, -1.0, 1e-12));
+    }
+
+    // Exact fringes: the exact first-order position has path difference exactly
+    // lambda (bright, I = 1) and lies beyond the small-angle approximation; the
+    // half-path point is dark.
+    {
+        const double lambda = 532e-9, screen = 1.0, separation = 0.25e-3;
+        const double y1 = fringePositionExact(1, lambda, screen, separation);
+        CHECK(near(doubleSlitPathDifference(y1, screen, separation), lambda, 1e-15));
+        CHECK(near(relativeIntensity(y1, lambda, screen, separation), 1.0, 1e-12));
+        CHECK(y1 > fringePosition(1, lambda, screen, separation));
+        const double yHalf = screenPositionForPathDifference(0.5 * lambda, screen, separation);
+        CHECK(near(relativeIntensity(yHalf, lambda, screen, separation), 0.0, 1e-12));
+    }
+
+    // Grating orders: lambda/d = 0.3 at normal incidence gives -3..3; at 30 deg
+    // incidence (d(sin tm + sin ti) = m lambda) the propagating set is -1..5.
+    {
+        const auto normal = allowedGratingOrders(5000.0, 600.0, 0.0);
+        CHECK((normal == std::vector<int>{-3, -2, -1, 0, 1, 2, 3}));
+        const auto oblique = allowedGratingOrders(5000.0, 600.0, 30.0);
+        CHECK((oblique == std::vector<int>{-1, 0, 1, 2, 3, 4, 5}));
+    }
+
+    // Michelson wavelength mode: N = 2s cos(theta)/lambda, lambda = 2s cos(theta)/N
+    // and s = N lambda/(2 cos(theta)) all carry the view-angle factor.
+    {
+        MichelsonInput in;
+        in.wavelengthMode = true;
+        in.lambdaNm = 632.8;
+        in.accumulatedTravelUm = 0.6328;
+        in.solveFor = 1;
+        in.viewAngleDeg = 0.0;
+        CHECK(near(michelsonDisplayData(in).fringeCount, 2.0, 1e-12));
+        in.viewAngleDeg = 60.0;
+        CHECK(near(michelsonDisplayData(in).fringeCount, 1.0, 1e-12));
+        in.solveFor = 0;
+        in.fringeCount = 1.0;
+        CHECK(near(michelsonDisplayData(in).wavelengthNm, 632.8, 1e-9));
+        in.solveFor = 2;
+        CHECK(near(michelsonDisplayData(in).solvedTravelUm, 0.6328, 1e-12));
+    }
+
+    // Polarization: crossed polarizers with a 45 deg middle polarizer pass 12.5%
+    // of a 100 unit unpolarized beam; a quarter-wave plate at 45 deg makes the
+    // P1 output circular (25 units through the aligned middle polarizer); a
+    // half-wave plate at 45 deg rotates it onto the blocked axis (exact null,
+    // snapped from the Jones residual rather than printed as ~1e-30).
+    {
+        PolarizationInput in;
+        in.incidentIntensity = 100.0;
+        in.angleDeg = 90.0;
+        in.middleAngleDeg = 45.0;
+        CHECK(polarization(in).report.headline == "I = 12.5000 W/m²");
+        in.angleDeg = 0.0;
+        in.middleAngleDeg = 0.0;
+        in.wavePlate = 1;
+        in.plateAxisDeg = 45.0;
+        CHECK(polarization(in).report.headline == "I = 25.0000 W/m²");
+        in.wavePlate = 2;
+        const auto half = polarization(in);
+        CHECK(half.report.headline == "I = 0.0000 W/m²");
+        bool snappedZero = false;
+        for (const auto& reg : half.report.registers)
+            for (const auto& line : reg.lines)
+                if (line.find("I₁ = |E·â₂|² = 0 W/m²") != std::string::npos) snappedZero = true;
+        CHECK(snappedZero);
+    }
+}
+
 // ============================================================================
 // main
 // ============================================================================
@@ -1387,6 +1502,7 @@ int main() {
     testMichelson();
     testModelLayerValidation();
     testEveryExperimentHasAHeadline();
+    testLimitingCases();
 
     if (g_failures == 0) {
         std::cout << "\nAll physics tests PASSED.\n";

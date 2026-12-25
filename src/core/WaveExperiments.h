@@ -180,7 +180,7 @@ ModelReport doubleSlitEnvelope(const SingleSlitInput& in, const ReportContext& c
 /// Third tab of the grating: resolving power R = mN, the Rayleigh separation and the free spectral range.
 ModelReport gratingResolution(const GratingResolutionInput& in, const ReportContext& ctx = {});
 
-/// Orders m with a real angle: |m λ/d + sin θi| <= 1, in increasing order.
+/// Orders m with a real angle: |m λ/d − sin θi| <= 1, in increasing order.
 std::vector<int> allowedGratingOrders(double linesPerCm, double lambdaNm, double incidenceDeg);
 /// I/Imax of an ideal N-slit grating without envelope at angle θ (degrees).
 double gratingIntensity(double thetaDeg, double linesPerCm, double lambdaNm, double slits, double incidenceDeg = 0);
