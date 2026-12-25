@@ -2765,6 +2765,37 @@ private slots:
         QVERIFY2(escaped, "Shift+Tab never left the sidebar");
     }
 
+    // The graph chart carries a minimum size; at standard window widths the
+    // centre column is narrower than the old 420px minimum, so the widget
+    // overflowed its panel and the legend ran off the right edge. The chart
+    // must stay inside the panel and fill most of it at desktop sizes.
+    void graphingChartStaysInsidePanelAtStandardSizes() {
+        goTo(m_app->graphing);
+        auto* chart = m_app->graphing->findChild<LineChart*>(QStringLiteral("graphChart"));
+        QVERIFY(chart);
+        Panel* panel = nullptr;
+        for (QWidget* ancestor = chart; ancestor && !panel; ancestor = ancestor->parentWidget())
+            panel = qobject_cast<Panel*>(ancestor);
+        QVERIFY(panel);
+
+        const QSize originalSize = win().size();
+        for (const QSize& size : {QSize(1280, 800), QSize(1440, 900)}) {
+            win().resize(size);
+            QApplication::processEvents();
+            QTRY_VERIFY_WITH_TIMEOUT(chart->isVisibleTo(&win()), 1500);
+            const QRect chartBounds(chart->mapTo(panel, QPoint(0, 0)), chart->size());
+            QVERIFY2(panel->rect().contains(chartBounds),
+                     qPrintable(QStringLiteral("graph chart (%1x%2 at %3,%4) escapes its panel at %5x%6")
+                                    .arg(chart->width()).arg(chart->height())
+                                    .arg(chartBounds.x()).arg(chartBounds.y())
+                                    .arg(size.width()).arg(size.height())));
+            QVERIFY2(chart->width() >= panel->width() / 2,
+                     "graph chart leaves most of its panel empty");
+        }
+        win().resize(originalSize);
+        QApplication::processEvents();
+    }
+
     void scaledCompactSidebarsRemainScrollableAndAccessibleInArabic() {
         goTo(m_app->wave);
         auto* scroll = m_app->wave->findChild<QScrollArea*>(QStringLiteral("controlsScroll"));

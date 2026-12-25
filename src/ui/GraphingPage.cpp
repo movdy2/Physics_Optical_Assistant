@@ -124,7 +124,10 @@ GraphingPage::GraphingPage(AppContext* context, QWidget* parent)
     m_chart = new LineChart;
     m_chart->setObjectName(QStringLiteral("graphChart"));
     m_chart->setReadoutEnabled(true);
-    m_chart->setMinimumSize(ThemeManager::scaled(420), ThemeManager::scaled(300));
+    // Keep the minimum inside the centre column at the compact breakpoint:
+    // the fixed 350/300 side columns leave roughly 270px there, and a larger
+    // minimum makes the chart overflow its panel at standard window sizes.
+    m_chart->setMinimumSize(ThemeManager::scaled(260), ThemeManager::scaled(300));
     chartPanel->body()->addWidget(m_chart, 1);
     cols.center->addWidget(chartPanel, 1);
 
