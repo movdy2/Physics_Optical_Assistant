@@ -1,7 +1,24 @@
+// =============================================================================
+// شرح عام للملف
+// =============================================================================
+// ده برنامج اختبار (test) مستقل، ليه main() خاصة بيه. مش جزء من التطبيق نفسه.
+// بيشغّل أجزاء الواجهة من غير ما يظهر أي نافذة (offscreen platform)، ويتأكد إن:
+//   1) كل معادلات LaTeX اللي في قاعدة البيانات يقدر الـ renderer يقراها ويرسمها.
+//   2) الثيمات (الألوان) كاملة، ومقروءة (تباين كافي)، وبتتطبق على الـ stylesheet.
+//   3) رسومات SVG والخطوط والأيقونات موجودة جوه البرنامج وبتشتغل.
+//   4) عناصر الواجهة (sliders, toggle, charts, markdown highlighter) سلوكها صح.
+// طريقة العمل: كل اختبار بينادي check(شرط, رسالة). لو الشرط false بنطبع الرسالة
+// ونزود عداد الأخطاء، ونكمل باقي الاختبارات. وفي الآخر البرنامج بيرجع
+// 0 لو كله نجح، و 1 لو في أي فشل.
+// =============================================================================
 // UI-level checks that need Qt Widgets/Svg but no visible window (run with the offscreen platform):
 //   * every LaTeX string in the content database is understood by our renderer
 //   * every SVG diagram has only known colour tokens and renders with Qt in both themes
 //   * every independent theme palette, semantic contrast role and application font is valid
+// ---- ملفات المشروع نفسه (الأجزاء اللي هنختبرها) ----
+// Components: عناصر الواجهة، LatexRenderer: رسم المعادلات، ThemeManager: الثيمات،
+// SqliteContent: قراءة المحتوى من قاعدة البيانات، SqliteSettings: حفظ إعدادات المستخدم،
+// Plots: الرسوم البيانية، NourElAin: الثيم المخفي اللي بيتفتح بكلمة معينة.
 #include "Components.h"
 #include "Icons.h"
 #include "MarkdownHighlighter.h"
@@ -17,6 +34,7 @@
 #include "SvgDiagramView.h"
 #include "ThemeManager.h"
 
+// ---- مكتبات Qt: التطبيق والألوان والملفات والخطوط والرسم والأحداث والمؤقتات ----
 #include <QApplication>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -38,52 +56,79 @@
 #include <QTimer>
 #include <QSet>
 #include <QStringList>
+// ---- مكتبات C++ القياسية: sort/max/min ، pow/lround ، الطباعة ، pair ----
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <utility>
 
+// كل كلاسات المشروع موجودة جوه namespace اسمه phy104، فبنستخدمه عشان مانكتبش phy104:: كل مرة.
 using namespace phy104;
 
+// عداد عام لعدد الاختبارات اللي فشلت. static يعني ظاهر جوه الملف ده بس.
+// وبعدها دالة check: قلب منظومة الاختبار. مش بتوقف البرنامج عند الفشل،
+// فبنشوف كل الأخطاء مرة واحدة. std::cerr هو مخرج الأخطاء.
 static int g_failures = 0;
 static void check(bool ok, const QString& what) {
     if (!ok) { ++g_failures; std::cerr << "FAIL: " << what.toStdString() << "\n"; }
 }
 
+// =============================================================================
+// بداية البرنامج: التجهيز (Setup)
+// =============================================================================
 int main(int argc, char** argv) {
+    // أي كود Qt Widgets لازم يكون قبله QApplication، حتى لو مفيش نافذة هتظهر.
     QApplication app(argc, argv);
     // A theme reads and writes the preference store, so point it at this run's own directory
     // instead of the user's real one (the interaction suite does the same).
+    // عزل الاختبار عن جهاز المستخدم:
+    // - TestMode يخلي Qt يستخدم مسارات خاصة بالاختبارات.
+    // - QTemporaryDir فولدر مؤقت بيتمسح لوحده لما المتغير يخلص (RAII).
+    // - بنوجّه قاعدة الإعدادات وملف الإعدادات القديم (legacy.ini) للفولدر ده،
+    //   عشان الاختبار مايبوظش إعدادات المستخدم الحقيقية.
     QStandardPaths::setTestModeEnabled(true);
     QTemporaryDir preferences;
     if (!preferences.isValid()) { std::cerr << "could not create a preferences directory\n"; return 1; }
     SqliteSettings::setDatabasePath(preferences.filePath(QStringLiteral("preferences.sqlite3")));
     SqliteSettings::setLegacySettingsPath(preferences.filePath(QStringLiteral("legacy.ini")));
+    // initialize بتفتح قاعدة الإعدادات. لو فشلت بنخرج فورًا لأن باقي الاختبارات معتمدة عليها.
     QString preferencesError;
     if (!SqliteSettings::initialize(&preferencesError)) {
         std::cerr << "could not open preferences: " << preferencesError.toStdString() << "\n";
         return 1;
     }
+    // DATA_DIR ماكرو جاي من إعدادات البناء (غالبًا CMake) وفيه مسار فولدر البيانات.
+    // بنفتح content.sqlite3 (فيه المعادلات والملاحظات والثيمات) ونسجل المحتوى المدمج.
+    // try/catch عشان أي exception يتطبع كرسالة مفهومة بدل ما البرنامج يقع.
     const QString data = DATA_DIR;
     SqliteContentDatabase content(data + "/content.sqlite3");
     if (!content.isReady()) { std::cerr << "content database did not open: " << content.errorString().toStdString() << "\n"; return 1; }
     try { registerBundledContent(content.handle()); }
     catch (const std::exception& e) { std::cerr << "registerBundledContent failed: " << e.what() << "\n"; return 1; }
 
+    // =============================================================================
+    // القسم 1: اختبار LaTeX
+    // =============================================================================
     // ---- LaTeX ----
+    // عداد لعدد النصوص اللي اتفحصت. فايدته نتأكد إن الاختبار فحص حاجة فعلًا،
+    // لأن لو قاعدة البيانات فاضية الـ loops مش هتشتغل وكله "هينجح" بالغلط.
     int latexCount = 0;
     try {
+        // (أ) المعادلات: لكل معادلة validate بترجع false لو فيها خطأ وبتحط السبب في err.
         for (const auto& f : SqliteFormulaRepository(content).loadAll()) {
             QString err;
             check(LatexRenderer::validate(QString::fromStdString(f.latex), &err), "LaTeX of formula " + QString::fromStdString(f.id) + ": " + err);
             ++latexCount;
         }
+        // (ب) المتغيرات: لازم يكون ليها رمز LaTeX مش فاضي، ولازم يكون صحيح.
         for (const auto& v : SqliteVariableRepository(content).loadAll()) {
             QString err;
             check(!v.latex.empty(), "variable has LaTeX: " + QString::fromStdString(v.id));
             check(LatexRenderer::validate(QString::fromStdString(v.latex), &err), "LaTeX of variable " + QString::fromStdString(v.id) + ": " + err);
             ++latexCount;
         }
+        // (ج) ملاحظات المذاكرة: الأول البيانات الأساسية (id, chapter, type, title) مش فاضية،
+        // وبعدين كل معادلة جوه الملاحظة بتتفحص لوحدها.
         for (const auto& note : SqliteStudyNotesRepository(content).loadAll()) {
             check(!note.id.empty() && !note.chapter.empty() && !note.type.empty() && !note.title.empty(),
                   "study note has all metadata: " + QString::fromStdString(note.id));
@@ -98,20 +143,28 @@ int main(int argc, char** argv) {
         }
     } catch (const std::exception& e) { check(false, e.what()); }
     check(latexCount > 0, "at least one LaTeX source was checked");
+    // معادلات مكسورة أو مكتوبة نصها (زي ما المستخدم بيكتب live).
+    // المطلوب هنا مش إنها تكون صحيحة، المطلوب إن render ترجع صورة ومتعملش crash.
     for (const char* broken : {"\\frac{1}", "\\frac{", "\\sqrt", "x^", "x_", "\\left(", "{{", "}}", "\\frac{}{}", "^{}", "\\operatorname{min}()"}) {   // half-typed formulas must never crash
         const QPixmap p = LatexRenderer::render(broken, QFont(), Qt::white, 1.0);
         check(!p.isNull(), QString("renders without crashing: ") + broken);
     }
+    // اختبار validate في الاتجاهين: الغلط يترفض، والصح يتقبل.
+    // لاحظ \\ في C++ معناها شرطة \ واحدة في النص الفعلي.
     check(!LatexRenderer::validate("\\notacommand{x}"), "unknown command is rejected");
     check(!LatexRenderer::validate("\\frac{1}{2"), "missing brace is rejected");
     check(LatexRenderer::validate("\\frac{1}{s}+\\frac{1}{s'}=\\frac{1}{f}"), "thin lens equation is accepted");
     check(LatexRenderer::validate("1.5492\\,\\mathrm{mm}"), "upright units with thin spacing are accepted");
+    // اختبار الرسم نفسه: الصورة الناتجة مش فاضية وحجمها معقول (الرقم 2.0 هو معامل الدقة/scale)،
+    // ومقاس الكسر أطول من مقاس حرف واحد (دليل إن البسط فوق المقام فعلًا).
     QFont font; font.setPointSize(14);
     const QPixmap pix = LatexRenderer::render("\\sqrt{\\frac{a}{b}}", font, Qt::white, 2.0);
     check(!pix.isNull() && pix.width() > 10 && pix.height() > 10, "LaTeX renders to a pixmap");
     check(LatexRenderer::measure("\\frac{a}{b}", font).height() > LatexRenderer::measure("a", font).height(), "fraction is taller than a letter");
     // A composite box shares its children with its paint closure instead of copying them, so the
     // boxes a deep layout is made of are still alive when it is painted.
+    // اختبار ضغط: بنبني 200 كسر جوه بعض، كل لفة بتلف النص السابق جوه \frac{...}{1}.
+    // ده بيتأكد إن مفيش stack overflow ولا مؤشرات لعناصر اتمسحت من الذاكرة وقت الرسم.
     QString deep = "x";
     for (int i = 0; i < 200; ++i) deep = "\\frac{" + deep + "}{1}";
     QString deepError;
@@ -119,7 +172,12 @@ int main(int argc, char** argv) {
     const QPixmap deepPix = LatexRenderer::render(deep, font, Qt::white, 1.0);
     check(!deepPix.isNull() && deepPix.width() > 10 && deepPix.height() > 10, "200 nested fractions render to a pixmap");
 
+    // =============================================================================
+    // القسم 2: ألوان الثيمات
+    // =============================================================================
     // ---- theme colours: classic Gruvbox dark & light ----
+    // بنقارن كل لون بقيمته المتوقعة بالـ RGB (مكتوبة hex زي 0x28).
+    // الهدف: لو حد غيّر لون بالغلط الاختبار يمسكه.
     const Theme dark = Theme::gruvboxDark();
     check(dark.bg.isValid() && dark.card.isValid() && dark.text.isValid(), "dark theme core colours valid");
     check(dark.bg == QColor(0x28, 0x28, 0x28) && dark.bgPage == QColor(0x1d, 0x20, 0x21) &&
@@ -132,15 +190,28 @@ int main(int argc, char** argv) {
     const Theme light = Theme::gruvboxLight();
     check(light.bg == QColor(0xf7, 0xf9, 0xfc) && light.card == QColor(0xff, 0xff, 0xff) &&
           light.text == QColor(0x1f, 0x29, 0x37), "clean white Gruvbox light surfaces and text are current");
+    // ---- 3 دوال مساعدة (lambdas) لحساب التباين حسب معيار WCAG ----
+    // 1) channelLuminance: بتحول قناة لون (0-255) لقيمة خطية (gamma correction).
+    //       v = channel/255
+    //       لو v <= 0.04045  النتيجة v/12.92
+    //       غير كده          ((v+0.055)/1.055)^2.4
     const auto channelLuminance = [](int channel) {
         const double value = channel / 255.0;
         return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
     };
+    // 2) contrastRatio: بتحسب نسبة التباين بين لونين.
+    //       L = 0.2126*R + 0.7152*G + 0.0722*B   (الأخضر أكتر حاجة العين حساسة ليها)
+    //       ratio = (L_الأفتح + 0.05) / (L_الأغمق + 0.05)
+    //    النتيجة من 1 (نفس اللون) لحد 21 (أبيض على أسود).
+    //    مثال: أبيض L=1 وأسود L=0 يبقى (1.05)/(0.05) = 21.
     const auto contrastRatio = [&](const QColor& a, const QColor& b) {
         const double la = 0.2126 * channelLuminance(a.red()) + 0.7152 * channelLuminance(a.green()) + 0.0722 * channelLuminance(a.blue());
         const double lb = 0.2126 * channelLuminance(b.red()) + 0.7152 * channelLuminance(b.green()) + 0.0722 * channelLuminance(b.blue());
         return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
     };
+    // 3) composite: بتحسب اللون الفعلي لما لون شفاف يترسم فوق خلفية.
+    //       result = top*alpha + bottom*(1-alpha)   لكل قناة R,G,B
+    //    مثال: top=200, bottom=40, alpha=0.25  يبقى 200*0.25 + 40*0.75 = 80.
     const auto composite = [](const QColor& top, const QColor& bottom) {
         const double alpha = top.alphaF();
         const auto blend = [alpha](int foreground, int background) {
@@ -149,6 +220,7 @@ int main(int argc, char** argv) {
         return QColor(blend(top.red(), bottom.red()), blend(top.green(), bottom.green()),
                       blend(top.blue(), bottom.blue()));
     };
+    // الحدود المستخدمة: 4.5 للنص العادي (WCAG AA)، و 3.0 للحدود والعناصر غير النصية.
     check(contrastRatio(light.text, light.bg) >= 4.5 && contrastRatio(light.text, light.card) >= 4.5 &&
           contrastRatio(light.accentPrimary, light.card) >= 4.5,
           "white theme body and amber text colors meet WCAG AA contrast");
@@ -156,6 +228,8 @@ int main(int argc, char** argv) {
           "light theme card boundaries remain clearly visible against white surfaces");
     check(dark.amber.isValid() && dark.sage.isValid() && dark.accentAmberHover.isValid() && dark.accentAmberPressed.isValid(), "Gruvbox amber/sage theme colors are valid");
     check(dark.border.isValid() && dark.error.isValid(), "border and error colours valid");
+    // باقي عائلات الثيمات (Nord و Neon Cyber و Nour El Ain): بنتأكد إنها بتتحمل
+    // بالـ id وإن ألوانها المميزة هي المتوقعة.
     const Theme nordDark = Theme::nordDark();
     const Theme nordLight = Theme::nordLight();
     check(nordDark.dark && nordLight.dark == false && nordDark.bg != dark.bg && nordLight.bg != light.bg,
@@ -182,6 +256,8 @@ int main(int argc, char** argv) {
               nouElanDark.dark && nouElanDark.bg == QColor(QStringLiteral("#2e3440")) &&
               nouElanDark.accentPrimary == QColor(QStringLiteral("#88c0d0")),
           "Nou Elan light and Dark Ocean variants load the Nord color palettes");
+    // الأسماء البديلة اللي بتفتح الثيم المخفي لما تتكتب في Equation Lab.
+    // لازم السطر كله يطابق الاسم، يعني "Nou Elan + x" مايفتحش حاجة.
     for (const QString& alias : {QStringLiteral("nour"), QStringLiteral("NourElAin"),
                                  QStringLiteral("nourelAin"), QStringLiteral("Nour"),
                                  QStringLiteral("Nour El Ain"), QStringLiteral("Nou Elan"), QStringLiteral("nouelan"),
@@ -189,6 +265,9 @@ int main(int argc, char** argv) {
         check(NourElAin::isUnlockAlias(alias), QStringLiteral("Equation Lab recognizes a Nou Elan or legacy alias: ") + alias);
     check(!NourElAin::isUnlockAlias(QStringLiteral("Nou Elan + x")),
           "Nou Elan and legacy unlock aliases match only a complete line");
+    // =============================================================================
+    // القسم 3: تطبيق الثيم على التطبيق وفحص الـ stylesheet (QSS)
+    // =============================================================================
     // ---- the theme is applied in an order the application can rely on ----
     // A theme resolves only against the bundled catalog, which App fills from the content database.
     // main() used to apply the theme before that, so nothing matched: ThemeManager fell back to a
@@ -196,6 +275,9 @@ int main(int argc, char** argv) {
     // never resolved. Qt drops such a sheet, so the window came up colourless. App now applies the
     // theme itself, immediately after registerBundledContent(); this checks that order directly.
     {
+        // instance() معناها إن ThemeManager هو Singleton (نسخة واحدة في البرنامج).
+        // بعد التطبيق بنتأكد إن الثيم اتحمل، وإن الـ stylesheet مش فاضي ومفيهوش '@'،
+        // لأن '@' معناها token متبدلش بلون حقيقي.
         ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
         const Theme resolved = ThemeManager::instance().theme();
         check(resolved.bg.isValid() && resolved.text.isValid() && resolved.accentPrimary.isValid(),
@@ -203,6 +285,9 @@ int main(int argc, char** argv) {
         const QString sheet = app.styleSheet();
         check(!sheet.isEmpty() && !sheet.contains(QLatin1Char('@')),
               "the style sheet the window receives has every theme token filled in");
+        // ruleBlock: بتدور في الـ stylesheet على selector معين وترجع اللي بين { } بتاعه.
+        // الـ regex: بداية سطر، ثم الـ selector (معمول له escape)، ثم {، ونلتقط كل حاجة لحد }.
+        // لو مالقتش حاجة بترجع نص فاضي، فأي contains بعدها هتفشل.
         const auto ruleBlock = [&sheet](const QString& selector) {
             // Match the selector list from the beginning of a rule. Without the line boundary,
             // asking for QPushButton#modeTab can accidentally read a preceding scoped selector
@@ -213,6 +298,7 @@ int main(int argc, char** argv) {
             const auto match = expression.match(sheet);
             return match.hasMatch() ? match.captured(1) : QString();
         };
+        // شكل شريط التقدم: الإطار (track) والجزء المليان (chunk).
         const QString progressTrack = ruleBlock(QStringLiteral("QProgressBar"));
         const QString progressFill = ruleBlock(QStringLiteral("QProgressBar::chunk"));
         check(progressTrack.contains(QStringLiteral("border: 1px solid")) &&
@@ -225,6 +311,9 @@ int main(int argc, char** argv) {
                   progressFill.contains(QStringLiteral("margin: 1px;")) &&
                   progressFill.contains(resolved.accentPrimaryMark.name()),
               "progress tracks use a restrained theme border and a rounded accent fill");
+        // هنا بنستخرج مرة واحدة كل الـ blocks اللي هنفحصها (slider, scrollbar, tabs,
+        // sidebar, status bar, الأزرار...). كل متغير = نص القاعدة الخاصة بعنصر واحد.
+        // الأسماء بعد # هي objectName للعنصر، واللي بين [ ] خاصية (property) عليه.
         const QString sliderGroove = ruleBlock(QStringLiteral("QSlider::groove:horizontal"));
         const QString sliderFill = ruleBlock(QStringLiteral("QSlider::sub-page:horizontal"));
         const QString scrollHandle = ruleBlock(QStringLiteral("QScrollBar::handle:vertical"));
@@ -289,6 +378,9 @@ int main(int argc, char** argv) {
         const QString primaryButtonHover = ruleBlock(QStringLiteral("QPushButton#primary:hover"));
         const QString primaryButtonPressed = ruleBlock(QStringLiteral("QPushButton#primary:pressed"));
         const QString primaryButtonFocus = ruleBlock(QStringLiteral("QPushButton#primary:focus"));
+        // فحص شكل الـ sliders والـ scrollbars: المقاسات، الحواف الدائرية (999px = كبسولة)،
+        // وإن الألوان المستخدمة هي ألوان الثيم الحالي (resolved) مش ألوان ثابتة.
+        // name() بترجع اللون كنص hex زي #rrggbb.
         check(sliderGroove.contains(QStringLiteral("height: 6px;")) &&
                   sliderGroove.contains(QStringLiteral("border: 1px solid")) &&
                   sliderGroove.contains(resolved.borderCard.name()) &&
@@ -310,6 +402,7 @@ int main(int argc, char** argv) {
                   horizontalScrollHandle.contains(QStringLiteral("border-radius: 999px;")) &&
                   horizontalScrollHandleHover.contains(resolved.accentPrimaryMark.name()),
               "sliders and scrollbars use inset, theme-aware tracks and high-contrast capsule handles");
+        // الـ focus بالكيبورد يفضل ظاهر على العنصر نفسه من غير إطار حوالين الصف كله.
         const QString sliderThumbHover = ruleBlock(QStringLiteral("QSlider::handle:horizontal:hover"));
         check(sliderFocus.contains(QStringLiteral("border: none;")) &&
                   checkboxFocus.contains(QStringLiteral("border: none;")) &&
@@ -317,6 +410,8 @@ int main(int argc, char** argv) {
                   sliderThumbHover.contains(resolved.accentPrimaryHoverMark.name()),
               "keyboard focus and slider hover stay visible on their controls without outlining the entire row");
         {
+            // اختبار بالرسم: بنرسم إطار الـ focus بتاع slider على صورة شفافة،
+            // ونقارنها بنسخة قبل الرسم. لو متطابقين يبقى الستايل مارسمش أي مستطيل.
             QSlider slider(Qt::Horizontal);
             QStyleOptionFocusRect focusRect;
             focusRect.initFrom(&slider);
@@ -334,6 +429,7 @@ int main(int argc, char** argv) {
         check(checkboxIndicator.contains(resolved.accentPrimaryMark.name()) &&
                   checkboxIndicator.contains(QStringLiteral("url(:/icons/check.svg)")),
               "true on/off choices retain a visible, theme-colored checkbox indicator");
+        // فحص القوائم والـ toolbar والتابات والـ dropdown (السهم متعمول بـ border-top بدل صورة).
         const QString menuBarItem = ruleBlock(QStringLiteral("QMenuBar::item:selected"));
         const QString menuBarItemPressed = ruleBlock(QStringLiteral("QMenuBar::item:pressed"));
         const QString toolBarButton = ruleBlock(QStringLiteral("QToolBar QToolButton"));
@@ -358,12 +454,15 @@ int main(int argc, char** argv) {
                   toolBarButtonChecked.contains(resolved.primaryText.name()) &&
                   tabWidgetPane.contains(resolved.borderCard.name()),
               "dropdowns, segmented controls, navigation, toolbars and tabs share clear themed states");
+        // نجهز نص اللون الشفاف بصيغة rgba(r,g,b,a) عشان ده الشكل اللي بيتكتب بيه في الـ QSS.
         // The tint tokens are substituted as rgba(r,g,b,alpha) strings, not hex colour names.
         const QString accentTintRgba = QStringLiteral("rgba(%1,%2,%3,%4)")
                                            .arg(resolved.accentPrimaryTint.red())
                                            .arg(resolved.accentPrimaryTint.green())
                                            .arg(resolved.accentPrimaryTint.blue())
                                            .arg(resolved.accentPrimaryTint.alpha());
+        // check كبير واحد بيغطي الـ sidebar والـ panels وشريط الحالة والأزرار.
+        // ملحوظة: لو فشل، الرسالة واحدة ومش هتقولك أنهي شرط بالظبط.
         check(baseWidget.contains(QStringLiteral("font-size: 13px;")) &&
                   baseWidget.contains(QStringLiteral("selection-background-color: %1;").arg(resolved.accentPrimaryMark.name())) &&
                   baseWidget.contains(QStringLiteral("selection-color: %1;").arg(resolved.primaryOnAccent.name())) &&
@@ -426,6 +525,7 @@ int main(int argc, char** argv) {
                   exportDiagramButtonHover.contains(resolved.primaryOnAccentHover.name()) &&
                   exportDiagramButtonPressed.contains(resolved.primaryOnAccentPressed.name()),
               "the sidebar, paired experiment surfaces, status strip and controls share themed visual states");
+        // نفس الفكرة للـ dialogs وأزرار الأدوات والتابات والـ foldouts ورسائل الخطأ.
         check(dialogSurface.contains(resolved.bgPage.name()) && dialogSurface.contains(resolved.text.name()) &&
                   toolButton.contains(resolved.surface.name()) && toolButton.contains(resolved.border.name()) &&
                   spinnerToolButtons.contains(QStringLiteral("min-height: 0px;")) &&
@@ -439,6 +539,8 @@ int main(int argc, char** argv) {
                   formulaList.contains(QStringLiteral("background: transparent;")) &&
                   diagnosticError.contains(resolved.errorText.name()),
               "dialogs, tool buttons, tabs, foldouts, solver rows and diagnostics share the themed control system");
+        // تكبير الواجهة 125%: المسافة Standard تبقى 10 و Section تبقى 15.
+        // بنحفظ الوضع القديم ونرجعه بعد الاختبار.
         const QString scaleBefore = ThemeManager::uiScaleMode();
         ThemeManager::setUiScaleMode(QStringLiteral("125"));
         check(ThemeManager::space(UiSpace::Standard) == 10 && ThemeManager::space(UiSpace::Section) == 15,
@@ -451,12 +553,16 @@ int main(int argc, char** argv) {
               "dashboard confirmation uses a borderless palette capsule");
         // An unresolved theme also left the palette full of invalid QColors, which Qt paints black:
         // the window was live and laid out, just black on black. Every role must carry a real colour.
+        // QPalette هي ألوان Qt الأساسية (غير الـ stylesheet). أي لون invalid بيترسم أسود،
+        // فبنتأكد إن كل الأدوار المهمة ليها ألوان حقيقية.
         const QPalette palette = app.palette();
         check(palette.color(QPalette::Window).isValid() && palette.color(QPalette::WindowText).isValid() &&
                   palette.color(QPalette::Base).isValid() && palette.color(QPalette::Text).isValid() &&
                   palette.color(QPalette::Highlight) == resolved.accentPrimaryMark &&
                   palette.color(QPalette::HighlightedText) == resolved.primaryOnAccent,
               "the palette the window receives carries real colours and legible selected text");
+        // ثيمات Solarized بيتعدل لون النص فيها لتباين أعلى، فبنتأكد إن اللون المعدل
+        // هو اللي وصل فعلًا للـ palette وللـ stylesheet.
         for (const QString& id : {QStringLiteral("solarized-dark"), QStringLiteral("solarized-light")}) {
             ThemeManager::instance().apply(app, id);
             const Theme nour = ThemeManager::instance().theme();
@@ -471,10 +577,15 @@ int main(int argc, char** argv) {
         ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
     }
 
+    // =============================================================================
+    // القسم 4: كل palette متخزنة لازم تكون مقروءة
+    // =============================================================================
     // ---- every bundled palette is readable where the interface puts text ----
     // Check the loaded colours the UI paints, not just the stored palette. Nou Elan intentionally
     // mirrors Nord; Solarized retains its database colors but derives higher-contrast body ink.
     {
+        // 16 palette في قاعدة البيانات، والظاهر للمستخدم 14 (الـ Nord الاتنين مستخبيين).
+        // ونضيف عليهم palette-ين Nou Elan المعرفين في الكود عشان يتفحصوا كمان.
         const QList<BundledTheme>& bundled = themeCatalog().themes();
         check(bundled.size() == 16, "the database retains 16 palettes for compatibility");
         check(!ThemeManager::isNourElAinUnlocked() && ThemeManager::availableThemes().size() == 14,
@@ -482,6 +593,8 @@ int main(int argc, char** argv) {
         QList<BundledTheme> palettesForContrast = bundled;
         palettesForContrast.append(NourElAin::palettes());
         check(NourElAin::palettes().size() == 2, "both hidden Nou Elan variants are defined in NourElAin.cpp");
+        // دالة بحث بالـ id، بترجع مؤشر للـ palette أو nullptr لو مش موجودة.
+        // وبعدها بنتأكد إن Nou Elan نسخة طبق الأصل من ألوان Nord.
         const auto catalogPalette = [&bundled](const QString& id) -> const BundledTheme* {
             for (const BundledTheme& palette : bundled)
                 if (palette.id == id) return &palette;
@@ -495,6 +608,9 @@ int main(int argc, char** argv) {
                   hiddenDark->family == QStringLiteral("Nour Elan") && nordLight && nordDark &&
                   hiddenLight->colors == nordLight->colors && hiddenDark->colors == nordDark->colors,
               "Nour Elan keeps its stable hidden IDs and exactly mirrors the former Nord light/dark palettes");
+        // كشف التكرار: لكل palette بنعمل "بصمة" = كل (مفتاح=قيمة) مترتبين وملزوقين بـ '|'.
+        // لو بصمتين متطابقتين يبقى في palette مكررة (مسموح بس لـ Nou Elan مع Nord).
+        // وكل palette لازم يكون فيها 41 لون بالظبط.
         QHash<QString, QString> paletteOwnersBySignature;
         for (const BundledTheme& palette : palettesForContrast) {
             QStringList entries;
@@ -514,6 +630,7 @@ int main(int argc, char** argv) {
                   QString("%1 has a unique palette unless it intentionally mirrors its Nord source").arg(palette.id));
             if (previousOwner == paletteOwnersBySignature.cend()) paletteOwnersBySignature.insert(signature, palette.id);
         }
+        // قاعدة التسمية: <العائلة>-<النوع> والنوع لازم من القائمة المعروفة.
         // Variant naming, as documented in docs/THEMES.md: <family>-<variant>, where the variant is the
         // one a family publishes. Catppuccin names its flavours rather than its lightness, the
         // magenta Neon Cyber palette is a second dark variant rather than a light counterpart, and
@@ -529,6 +646,9 @@ int main(int argc, char** argv) {
                   QString("palette id '%1' names its family and a published variant").arg(palette.id));
         }
         for (const BundledTheme& palette : palettesForContrast) {
+            // colour: اختصار يرجع لون من الـ palette الخام بالمفتاح.
+            // loaded: الثيم بعد ما البرنامج حمّله (ممكن يكون عدّل ألوان لتحسين التباين).
+            // checkboxMark: علامة الصح غامقة في الثيم الـ dark وبيضا في الـ light.
             const auto colour = [&palette](const char* key) { return QColor(palette.colors.value(QString::fromLatin1(key))); };
             const Theme loaded = Theme::forId(palette.id);
             const QColor checkboxMark = palette.dark ? QColor(QStringLiteral("#282828")) : QColor(Qt::white);
@@ -536,6 +656,8 @@ int main(int argc, char** argv) {
                   QString("%1: the checked-checkbox glyph reaches the 3:1 non-text contrast floor (got %2)")
                       .arg(palette.id).arg(contrastRatio(checkboxMark, loaded.accentPrimaryMark), 0, 'f', 2));
             const QColor accentTint = colour("accentPrimaryTint");
+            // بنكوّن قائمة كل الخلفيات مرتين: الخلفية لوحدها، والخلفية وعليها الـ tint الشفاف.
+            // وعلى كل واحدة: نص الـ accent >= 4.5 ، وألوان العلامات (عادي/hover/pressed) >= 3.0.
             const char* const primarySurfaceKeys[] = {
                 "bg", "bgPage", "titleBar", "card", "cardHover", "sidebar", "surface", "surfaceHover", "input"};
             QList<QColor> primaryAccentSurfaces;
@@ -558,16 +680,20 @@ int main(int argc, char** argv) {
                               .arg(palette.id, QString::fromLatin1(role))
                               .arg(contrastRatio(ink, surface), 0, 'f', 2));
             }
+            // تمييز السطر الحالي في Equation Lab: tint بشفافية 40 من 255 (حوالي 16%).
+            // النص فوقه لازم يفضل مقروء.
             QColor currentLineTint = accentTint;
             currentLineTint.setAlpha(40);
             const QColor highlightedSourceLine = composite(currentLineTint, colour("surface"));
             check(contrastRatio(loaded.text, highlightedSourceLine) >= 4.5,
                   QString("%1: body text on the Equation Lab current-line wash reaches 4.5:1 (got %2)")
                       .arg(palette.id).arg(contrastRatio(loaded.text, highlightedSourceLine), 0, 'f', 2));
+            // Solarized بس هو اللي نصه المحمّل لازم يختلف عن الأصلي، والباقي لازم يطابق.
             const bool isSolarized = palette.id == QLatin1String("solarized-dark") ||
                                      palette.id == QLatin1String("solarized-light");
             check(isSolarized ? loaded.text != colour("text") : loaded.text == colour("text"),
                   QString("%1: only Solarized body text is adjusted").arg(palette.id));
+            // النص الأساسي والثانوي (mutedText) على كل خلفية لازم >= 4.5.
             for (const char* surfaceKey : {"bg", "bgPage", "titleBar", "card", "cardHover", "surface",
                                            "surfaceHover", "input"}) {
                 const QColor surface = colour(surfaceKey);
@@ -590,6 +716,7 @@ int main(int argc, char** argv) {
                               .arg(surface.isValid() ? contrastRatio(loaded.text, surface) : 0.0, 0, 'f', 2));
                 }
             }
+            // النص الباهت (dim) مسموح له بحد أقل (2.8) لأنه متعمد يكون هادي.
             // Secondary text keeps its quieter hierarchy while clearing the AA text floor on each bar surface.
             check(contrastRatio(colour("dim"), colour("bg")) >= 2.8,
                   QString("%1: dim text on the page stays legible (got %2)")
@@ -606,6 +733,9 @@ int main(int argc, char** argv) {
         }
     }
 
+    // =============================================================================
+    // القسم 5: مصفوفة "أدوار الألوان" (كل لون على الخلفية اللي بيترسم عليها)
+    // =============================================================================
     // ---- colour roles: every pair the interface paints, on every bundled palette ----
     // The two checks above cover body text. This one covers the rest of the interface: the accent
     // colours the pages use for values and links, the chart and diagram inks, the status glyphs, the
@@ -627,6 +757,8 @@ int main(int argc, char** argv) {
     //     used as a surface, or declared a state-only colour. A palette that grows a key without a role
     //     fails here instead of shipping unmeasured.
     {
+        // Role = صف في جدول: (وصف، لون الحبر، لون الخلفية، أقل تباين مسموح).
+        // بدل ما نكتب check لكل حالة، بنعرّف البيانات في جدول ونلف عليه بـ loop.
         struct Role { const char* what; const char* ink; const char* surface; double floor; };
         static const Role roles[] = {
             // Body text is measured by the block above; the secondary role is repeated here
@@ -706,6 +838,8 @@ int main(int argc, char** argv) {
         };
         // A derived colour replaces one stored key in one role; the coverage guard uses this map so a
         // palette key is never counted as measured just because another role measured something else.
+        // بعض الألوان "مشتقة": البرنامج بيحسبها من لون متخزن (مثلًا amberText من accentAmber).
+        // الجدول ده بيربط الاسم المشتق بالمفتاح الأصلي عشان فحص التغطية.
         struct Replacement { const char* derived; const char* stored; };
         static const Replacement replacedKeys[] = {
             {"canvasText", "muted"}, {"canvasTick", "dim"}, {"pageDim", "dim"}, {"errorText", "error"},
@@ -724,15 +858,19 @@ int main(int argc, char** argv) {
             {"diagramOrange", "orange"}, {"diagramBlue", "blue"}, {"diagramAqua", "aqua"},
         };
         // Backdrops never carry text of their own, so they are surfaces rather than inks.
+        // backdrops: ألوان بتستخدم كخلفيات بس.
         static const char* const backdrops[] = {
             "bg", "bgPage", "sidebar", "titleBar", "card", "input", "canvas", "surface"};
         // These stored fills remain state-only; the primary accent's resting/hover/pressed roles above
         // are measured after derivation. The two teal keys are legacy palette entries that neither the
         // stylesheet nor the C++ paints, kept so imports of older theme files still validate.
+        // ألوان حالات أو قديمة، مش محتاجة قياس تباين بس لازم تتسجل هنا.
         static const char* const stateOnlyKeys[] = {
             "cardHover", "surfaceHover", "accentAmberPressed", "accentPrimaryTint",
             "accentAmberTint", "accentTeal", "accentTealHover"};
 
+        // QSet = مجموعة من غير تكرار. بنجمع المفاتيح اللي اتقاست واللي اتستخدمت كخلفية.
+        // storedPaletteKey: بترجع المفتاح الأصلي لو الاسم مشتق، وإلا ترجعه زي ما هو.
         QSet<QString> measuredStored;
         QSet<QString> surfaces;
         const auto storedPaletteKey = [](const char* derivedOrStored) {
@@ -759,6 +897,8 @@ int main(int argc, char** argv) {
 
         QList<BundledTheme> palettesForRoles = themeCatalog().themes();
         palettesForRoles.append(NourElAin::palettes());
+        // لكل palette: نحط الألوان الخام في QHash، ونضيف عليها الألوان المشتقة (put)
+        // من الثيم المحمّل، وبعدين نطبق كل صفوف الجدول.
         for (const BundledTheme& palette : palettesForRoles) {
             QHash<QString, QColor> inks;
             for (auto it = palette.colors.constBegin(); it != palette.colors.constEnd(); ++it)
@@ -789,6 +929,7 @@ int main(int argc, char** argv) {
             put("diagramBlue", loaded.diagramBlue); put("diagramAqua", loaded.diagramAqua);
 
             for (const Role& role : roles) {
+                // لو لون مش معرف بنسجل فشل ونعمل continue للصف اللي بعده، وإلا نحسب النسبة ونقارنها بالحد.
                 const QColor ink = inks.value(QString::fromLatin1(role.ink));
                 const QColor surface = inks.value(QString::fromLatin1(role.surface));
                 if (!ink.isValid() || !surface.isValid()) {
@@ -804,6 +945,8 @@ int main(int argc, char** argv) {
                           .arg(role.floor, 0, 'f', 2).arg(ratio, 0, 'f', 2));
             }
 
+            // errorBg لون شفاف (حوالي 8%)، فلازم ندمجه الأول مع الخلفية (composite)
+            // وبعدين نقيس تباين نص الخطأ على اللون الناتج.
             // The status strip's error tint may composite over the title bar or a raised control surface.
             const QColor errorOnTint = composite(inks.value(QStringLiteral("errorBg")), inks.value(QStringLiteral("card")));
             const QColor errorOnTitleBar = composite(inks.value(QStringLiteral("errorBg")), inks.value(QStringLiteral("titleBar")));
@@ -820,6 +963,10 @@ int main(int argc, char** argv) {
                   QString("%1: the palette's own error colour is still stored unchanged").arg(palette.id));
         }
 
+        // فحص التغطية في الاتجاهين:
+        //   - كل مفتاح في أي palette لازم يكون متحسوب (مقاس أو خلفية أو state-only).
+        //   - كل اسم في الجدول لازم يكون موجود فعلًا في palette.
+        // [] { ... }() معناها lambda بتتعرف وتتنفذ في نفس اللحظة عشان تملى متغير const.
         // Coverage: every stored colour has a job. This is the guard that keeps the matrix from rotting —
         // adding a palette key without measuring it fails here rather than shipping unseen.
         const QSet<QString> paletteKeys = [] {
@@ -848,6 +995,9 @@ int main(int argc, char** argv) {
         }
     }
 
+    // =============================================================================
+    // القسم 6: بيانات الثيمات، وتكبير الواجهة
+    // =============================================================================
     QString themeDataError;
     check(ThemeManager::validateThemeData(&themeDataError),
           QString("all bundled theme data validates: ") + themeDataError);
@@ -861,6 +1011,8 @@ int main(int argc, char** argv) {
         check(palette.bg.isValid() && palette.card.isValid() && palette.text.isValid() &&
                   palette.accentPrimary.isValid() && palette.accentAmber.isValid() && palette.okDot.isValid() &&
                   palette.badDot.isValid(), "alternate theme palette has every UI semantic color");
+    // scaled(24): عند 125% النتيجة 24*1.25 = 30 ، وعند 150% النتيجة 24*1.5 = 36.
+    // وفي auto بنسيب Qt يتعامل مع الشاشات عالية الدقة فتفضل 24.
     const QString previousScale = ThemeManager::uiScaleMode();
     ThemeManager::setUiScaleMode("125");
     check(ThemeManager::scaled(24) == 30, "125% interface scale applies to logical dimensions");
@@ -869,6 +1021,7 @@ int main(int argc, char** argv) {
     ThemeManager::setUiScaleMode("auto");
     check(ThemeManager::scaled(24) == 24, "Auto leaves native high-DPI scaling to Qt");
     ThemeManager::setUiScaleMode("100");
+    // وكمان مقاس المعادلة المرسومة لازم يكبر في 150% عن 100%.
     LatexWidget scaledFormula;
     scaledFormula.setLatex("x^2 + y^2");
     scaledFormula.setPointSize(18);
@@ -878,6 +1031,12 @@ int main(int argc, char** argv) {
     check(formulaAt150.width() > formulaAt100.width() && formulaAt150.height() > formulaAt100.height(),
           "rendered equation size follows the selected interface scale");
     ThemeManager::setUiScaleMode(previousScale);
+    // =============================================================================
+    // القسم 7: رسومات SVG
+    // =============================================================================
+    // المسارات اللي بتبدأ بـ ":/" معناها Qt Resources، يعني ملفات مدمجة جوه الـ exe.
+    // لكل رسمة: بتفتح، مفيهاش خط DejaVu، فيها viewBox و geometricPrecision،
+    // بتستخدم خطوط Inter و JetBrains Mono، وبترتسم بعد تطبيق الثيم.
     const QStringList diagramFiles = QDir(":/diagrams").entryList({"*.svg"}, QDir::Files);
     check(diagramFiles.size() == 14, "all setup-diagram SVG resources are embedded");
     for (const QString& file : diagramFiles) {
@@ -899,6 +1058,8 @@ int main(int argc, char** argv) {
         check(view.load(":/diagrams/" + file), "setup SVG renders: " + file);
     }
     {
+        // SVG صغير معمول مخصوص: width/height = 200x200 لكن viewBox = 200x100.
+        // بنتأكد إن الخط بيتبدل، وإن التصدير PNG بعرض 400 بيطلع 400x200 (يتبع الـ viewBox).
         const QByteArray svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\" viewBox=\"0 0 200 100\">"
                                "<text x=\"10\" y=\"20\" font-family=\"Serif\">x</text></svg>";
         const QByteArray themed = SvgDiagramView::applyTheme(svg);
@@ -914,6 +1075,9 @@ int main(int argc, char** argv) {
         check(exported, "SVG with differing intrinsic size and viewBox exports");
         if (exported) check(QImage(pngPath).size() == QSize(400, 200), "SVG export follows the viewBox aspect ratio");
     }
+    // =============================================================================
+    // القسم 8: الخطوط والأيقونات واللوجو
+    // =============================================================================
     ThemeManager::loadFonts();
     check(QFontDatabase::families().contains("Inter") && QFontDatabase::families().contains("JetBrains Mono"), "bundled fonts Inter + JetBrains Mono load");
     QFontDatabase fontDatabase;
@@ -927,6 +1091,8 @@ int main(int argc, char** argv) {
     const QImage appLogo(QStringLiteral(":/icons/phy104-optical-assistant.png"));
     check(!appLogo.isNull() && appLogo.size() == QSize(512, 512) && appLogo.hasAlphaChannel(),
           "the selected app logo is embedded as a transparent 512 px icon");
+    // أيقونات الجسيمات فيها placeholder اسمه __PARTICLE_COLOR__،
+    // بنستبدله بلون حقيقي ونتأكد إن الـ SVG الناتج صالح.
     const auto particleSvgLoads = [](const QString& resourcePath) {
         QFile file(resourcePath);
         if (!file.open(QIODevice::ReadOnly)) return false;
@@ -939,8 +1105,14 @@ int main(int argc, char** argv) {
               particleSvgLoads(QStringLiteral(":/icons/electron-particle.svg")),
           "photon and electron SVG sprites are valid for the moving-particle animation");
 
+    // =============================================================================
+    // القسم 9: تحويل الرياضيات المكتوبة بـ Unicode إلى LaTeX
+    // =============================================================================
     // ---- readable unicode maths -> LaTeX (notes preview, formula reference) ----
     {
+        // conv: اختصار لـ fromPlainMath. أمثلة على المتوقع:
+        // n₁ تبقى n_{1} ، و θ تبقى \theta ، و 1/f تبقى \frac{1}{f} ، و cos² فيها ^{2}.
+        // وأي نص هو أصلًا LaTeX لازم يفضل زي ما هو.
         auto conv = [](const char* s) { return LatexRenderer::fromPlainMath(QString::fromUtf8(s)); };
         const QString snell = conv("n₁ sin θ₁ = n₂ sin θ₂");
         check(snell.contains("\\sin") && snell.contains("\\theta") && snell.contains("_{1}") && snell.contains("_{2}") && !snell.contains(QString::fromUtf8("θ")), "Snell: functions, Greek, subscripts");
@@ -952,12 +1124,16 @@ int main(int argc, char** argv) {
         check(conv("asin(x)").contains("\\arcsin"), "asin becomes arcsin");
         check(LatexRenderer::validate(QStringLiteral("2.998\\times 10^{8}\\mathrm{m/s}")),
               "scientific notation with a compound unit renders in Study Hub");
+        // في الآخر: كل معادلة مرجعية بعد التحويل لازم تعدي validate.
         for (const char* f : {"n₁ sin θ₁ = n₂ sin θ₂", "θc = asin(n₂ / n₁)", "1/f = 1/dₒ + 1/dᵢ", "m = -dᵢ/dₒ = hᵢ/hₒ", "δ = i₁ + i₂ - A", "n = sin[(A+δmin)/2] / sin(A/2)", "β = λL/d  ·  yₘ = mλL/d", "I/I₀ = cos²(πdy/λL)", "s' > 0: real image", "|m| > 1"}) {
             QString err;
             check(LatexRenderer::validate(conv(f), &err), QString("reference formula renders: ") + f + " -> " + conv(f) + " " + err);
         }
     }
 
+    // =============================================================================
+    // القسم 10: تلوين كود Markdown (Syntax Highlighter)
+    // =============================================================================
     // ---- Markdown highlighter follows the complete active theme palette ----
     {
         const Theme current = ThemeManager::instance().theme();
@@ -966,11 +1142,15 @@ int main(int argc, char** argv) {
                   pal.h4 == current.errorText && pal.math == current.aquaText && pal.bullet == current.text &&
                   pal.quote == current.mutedText && pal.dim == current.mutedText,
               "Markdown syntax roles come from the active theme, not a Gruvbox light/dark preset");
+        // first: بتحلل سطر واحد وترجع قائمة "ranges"، كل range = (بداية، طول، تنسيق).
+        // state حالة السطر اللي قبله (مثلًا لو إحنا جوه block).
         auto first = [&](const QString& line, int state = 0, int* out = nullptr) {
             int s = 0;
             const auto r = MarkdownHighlighter::analyze(line, state, out ? out : &s, pal);
             return r;
         };
+        // H = (السطر، اللون المتوقع، حجم الخط). بنفحص العناوين من # لحد ####:
+        // range واحد بيغطي السطر كله، باللون الصح، Bold، وبالحجم الصح.
         struct H { const char* text; QColor color; double pt; };
         for (const H& h : {H{"# Primary title", pal.h1, 18}, H{"## Chapter", pal.h2, 14},
                            H{"### Snell's law", pal.h3, 12}, H{"#### Exam warning", pal.h4, 11}}) {
@@ -985,6 +1165,8 @@ int main(int argc, char** argv) {
         check(MarkdownHighlighter::headingLevel("##### deep") == 4 && MarkdownHighlighter::headingLevel("#nospace") == 0 &&
               MarkdownHighlighter::headingLevel("plain # text") == 0, "heading levels");
 
+        // mathColor: بترجع أجزاء السطر اللي اتلونت كمعادلة (لون math + خط JetBrains Mono)،
+        // عشان نتأكد إن $...$ و $$...$$ بيتلونوا.
         auto mathColor = [&](const QString& line) {
             auto ranges = first(line);
             std::sort(ranges.begin(), ranges.end(), [](const auto& a, const auto& b) { return a.start < b.start; });
@@ -1000,6 +1182,8 @@ int main(int argc, char** argv) {
         const QStringList displayMath = mathColor("Result: $$\\frac{1}{f}$$");
         check(displayMath.contains("$$\\frac{1}{f}$$"), "display math span is highlighted");
 
+        // نحول لثيم فاتح ونتأكد إن كل ألوان Markdown مقروءة على 3 خلفيات،
+        // وبعدين نرجع للثيم الغامق.
         ThemeManager::instance().apply(app, QStringLiteral("nord-light"));
         const Theme lightTheme = ThemeManager::instance().theme();
         const MarkdownPalette light = MarkdownPalette::forCurrentTheme();
@@ -1016,6 +1200,11 @@ int main(int argc, char** argv) {
         ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
     }
 
+    // =============================================================================
+    // القسم 11: عرض الدوال العكسية
+    // =============================================================================
+    // asin( تتعرض sin⁻¹( و acos( تتعرض cos⁻¹(. التغيير في العرض بس،
+    // النص الأصلي بيفضل زي ما هو لأنه مفتاح الترجمة.
     // ---- inverse-function notation ----
     // The course writes sin⁻¹ and cos⁻¹, so the display text says that while the source strings stay
     // asin( / acos( -- they are the catalog keys, and rewriting a key would drop its translation.
@@ -1034,9 +1223,14 @@ int main(int argc, char** argv) {
               "an existing superscript minus is left alone");
     }
 
+    // =============================================================================
+    // القسم 12: زر التبديل ToggleBar
+    // =============================================================================
     // ---- shared diagram toggle: native checkbox contract, focusability, and distinct paint states ----
     {
         ThemeManager::instance().apply(app, QStringLiteral("gruvbox-dark"));
+        // بنعمل الزر، نعرضه (offscreen)، و processEvents تخلي Qt ينفذ الأحداث المعلقة.
+        // grab() بتاخد "screenshot" للعنصر كصورة، وبنقارن الصور ببعض.
         ToggleBar toggle(QStringLiteral("Toggle preview"));
         toggle.setLayoutDirection(Qt::LeftToRight);
         toggle.resize(260, 44);
@@ -1045,6 +1239,8 @@ int main(int argc, char** argv) {
         app.processEvents();
         const auto render = [&toggle] { return toggle.grab().toImage(); };
         const QImage restingOn = render();
+        // بنحاكي دخول الماوس على الزر بإننا نبعت الحدث بإيدينا (sendEvent)،
+        // وبعدين setDown(true) بتحاكي الضغط.
         QEnterEvent enter(QPointF(toggle.width() / 2.0, toggle.height() / 2.0),
                           QPointF(toggle.width() / 2.0, toggle.height() / 2.0),
                           QPointF(toggle.mapToGlobal(toggle.rect().center())));
@@ -1062,6 +1258,7 @@ int main(int argc, char** argv) {
         toggle.setChecked(false);
         const QImage restingOff = render();
         check(restingOn != restingOff, "ToggleBar on and off states render differently");
+        // خروج الماوس، وبعدين نتأكد إن الرسم في RTL (يمين لشمال) مختلف عن LTR.
         QEvent leave(QEvent::Leave);
         QApplication::sendEvent(&toggle, &leave);
         toggle.setChecked(true);
@@ -1071,6 +1268,9 @@ int main(int argc, char** argv) {
         toggle.hide();
     }
 
+    // =============================================================================
+    // القسم 13: الترجمة العربية موجودة ومحملة
+    // =============================================================================
     // ---- translation catalog ----
     // The catalog ships inside data/content.sqlite3 and is copied out at start-up; data_tests holds
     // it to the glossary, the placeholder and the marker rules. Here the UI needs only the proof
@@ -1080,6 +1280,12 @@ int main(int argc, char** argv) {
         check(!arabic.isEmpty(), "the Arabic catalog is copied out of the content database at start-up");
     }
 
+    // =============================================================================
+    // القسم 14: حقل الرقم + الـ slider (UnitField)
+    // =============================================================================
+    // QSlider بيشتغل بأعداد صحيحة (ticks) بس. من الأمثلة: tick = القيمة / الخطوة
+    //    532 nm بخطوة 1   يبقى tick 532
+    //    600.5 بخطوة 0.5  يبقى tick 1201
     // ---- numeric field sliders ----
     // The page may call setValue() before or after setSlider(); both orders the codebase uses must
     // leave the handle at the field's real value rather than snapping it to the middle.
@@ -1100,6 +1306,7 @@ int main(int argc, char** argv) {
                   QString::number(after.slider() ? after.slider()->value() : -1));
 
         // Dragging writes the box and reports through edited(), which a page connects once.
+        // بنعد عدد مرات إطلاق signal اسمها edited (نظام signals/slots في Qt).
         int emissions = 0;
         QObject::connect(&after, &UnitField::edited, [&emissions] { ++emissions; });
         // The field keeps the precision it was given (one decimal here), and the slider's step
@@ -1109,6 +1316,8 @@ int main(int argc, char** argv) {
         check(emissions == 1, "a single move reports once, at once: " + QString::number(emissions));
 
         // A burst of moves is coalesced, but the last value is never dropped: wait for the window.
+        // 60 حركة ورا بعض: المفروض تتجمع (throttling) في عدد قليل من الإشعارات،
+        // والقيمة الأخيرة ماتضيعش. QEventLoop + QTimer = استنى 50ms والأحداث شغالة.
         for (int tick = 501; tick <= 560; ++tick) after.slider()->setValue(tick);
         QEventLoop loop;
         QTimer::singleShot(50, &loop, &QEventLoop::quit);
@@ -1117,6 +1326,7 @@ int main(int argc, char** argv) {
         check(emissions >= 2 && emissions <= 4, "a burst is coalesced: " + QString::number(emissions));
 
         // A step finer than the field's own precision raises it, so no step value is rounded away.
+        // خطوة أدق من دقة الحقل (0.5 مع 0 خانات عشرية) لازم تزود الخانات لخانة.
         UnitField fine(QStringLiteral("nm"));
         fine.setValue(600.0, 0);
         fine.setSlider(380.0, 780.0, 0.5, 1);
@@ -1124,12 +1334,15 @@ int main(int argc, char** argv) {
         check(fine.text() == QStringLiteral("600.5"), "a fine step raises the precision shown: " + fine.text());
 
         // A step that does not divide the range must not make an end unreachable.
+        // خطوة 0.3 على مدى 0..1: القيم 0, 0.3, 0.6, 0.9 (الـ 1.0 مش من مضاعفات الخطوة).
+        // الكود هنا بيفحص إن 0.9 (tick 3) يتوصلها، ومابيفحصش 1.0 نفسها.
         UnitField odd;
         odd.setSlider(0.0, 1.0, 0.3, 1);
         odd.setValue(0.9, 1);
         check(odd.slider() && odd.slider()->value() == 3, "the top of a stepped range is reachable");
 
         // A field with no range keeps its box and shows no slider.
+        // حقل من غير مدى: الـ slider موجود داخليًا بس مخفي.
         UnitField plain;
         plain.setValue(4.0, 0);
         check(!plain.hasSlider(), "a field without a range shows no slider");
@@ -1137,6 +1350,11 @@ int main(int argc, char** argv) {
         check(hidden && hidden->isHidden(), "the unused slider stays hidden");
     }
 
+    // =============================================================================
+    // القسم 15: الرسوم البيانية (LineChart)
+    // =============================================================================
+    // Expanding يعني الرسم يتمدد ياخد المساحة المتاحة. والـ legend الافتراضي
+    // مابيستخدمش خطوط ملونة إلا لو طلبنا ده صراحة.
     // ---- adaptive experiment plots ----
     {
         const LineChart chart;
@@ -1159,6 +1377,8 @@ int main(int argc, char** argv) {
         QImage legendRaster(curveLegend.size(), QImage::Format_ARGB32_Premultiplied);
         legendRaster.fill(Qt::transparent);
         curveLegend.render(&legendRaster);
+        // بنرسم الـ chart على صورة، وندور pixel pixel على لون كل منحنى،
+        // بسماحية فرق 32 في كل قناة (عشان تنعيم الحواف anti-aliasing).
         const auto paintsLegendColor = [&](const QColor& color) {
             // Search the whole raster instead of pinning the assertion to the current legend offset;
             // font metrics and an x-axis title may move the row without changing the swatch.
@@ -1175,6 +1395,11 @@ int main(int argc, char** argv) {
               "each opt-in line swatch is painted in its corresponding curve color");
     }
 
+    // =============================================================================
+    // القسم 16: جدول مدى القيم لكل حقل
+    // =============================================================================
+    // lambda (الطول الموجي) من 380 لـ 780، وأي حقل مش في الجدول مالوش مدى،
+    // و f (البعد البؤري) ممكن يكون سالب (عدسة مفرقة).
     // ---- the range table ----
     {
         const auto nm = sliderSpecFor(QStringLiteral("lambda"));
@@ -1184,6 +1409,9 @@ int main(int argc, char** argv) {
         check(focal && focal->minimum < 0.0 && focal->maximum > 0.0, "focal length can go negative");
     }
 
+    // =============================================================================
+    // النتيجة النهائية: exit code 0 = نجاح ، 1 = فشل (أدوات الـ CI بتعتمد على الرقم ده)
+    // =============================================================================
     std::cout << "UI checks: " << (g_failures == 0 ? "passed" : "failed") << "\n";
     return g_failures == 0 ? 0 : 1;
 }
