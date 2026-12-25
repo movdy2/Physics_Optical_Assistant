@@ -1361,8 +1361,10 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
         }
         return false;
     });
-    if (m_nav.size() > 1)
-        QWidget::setTabOrder(m_nav[m_nav.size() - 2].button, b); // keep keyboard traversal within the visible sidebar sequence
+    // No explicit tab-order links between nav buttons: the navigator above already roves
+    // within the sidebar sequence, and linking the buttons fragments the window tab cycle
+    // (wrap-around re-enters the sidebar scroll viewport at the LAST nav button, leaving
+    // the first one unreachable by forward Tab).
     connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
     if (m_nav.size() == 1) b->setChecked(true);
 }
