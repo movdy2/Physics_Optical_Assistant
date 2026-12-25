@@ -1727,7 +1727,7 @@ ModelReport polarization(const PolarizationInput& in, const ReportContext& ctx) 
         ? std::string("The ") + plateName + " turns P₁'s linear output into " + plateStateText
               + "; plate and middle polarizer together pass " + NF::general(passedMiddle, 4) + "% of I₀ and the analyzer passes "
         : std::string("The middle polarizer passes ") + NF::general(passedMiddle, 4) + "% of I₀ and the analyzer passes ";
-    rep.notices = {interpretation(middleClause + NF::general(passed, 4) + "% of that, or " + NF::general(ofOriginal, 4) + "% of the original beam. With crossed polarizers (θ = 90°) a middle polarizer at 45° still lets light through."), guard(guardText)};
+    rep.notices = {interpretation(middleClause + NF::general(passed, 4) + "% of that, or " + NF::general(ofOriginal, 4) + "% of the original beam. With crossed polarizers (θ = 90°) a middle polarizer at 45° still lets light through. At θB the reflected beam is purely s-polarized for an ideal dielectric."), guard(guardText)};
     rep.headline = std::string("I = ") + fx(out2) + " W/m²";
     if (analyzerEstimate.valid) rep.headline += std::string(" ± ") + num(analyzerEstimate.standardUncertainty);
     std::string retainedInputs = std::string("Iᵢₙ = ") + NF::fixed(in.incidentIntensity, 2) + std::string(" W/m² · θ = ") + NF::fixed(in.angleDeg, 2) + std::string("° · θ₂ = ") + NF::fixed(in.middleAngleDeg, 2) + "°";
