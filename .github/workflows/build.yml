@@ -242,10 +242,12 @@ jobs:
             build-essential ccache cmake ninja-build lua5.4 qt6-base-dev qt6-svg-dev qt6-multimedia-dev libqt6sql6-sqlite sqlite3 \
             libgl1-mesa-dev libegl1-mesa-dev
 
-      # This is the slowest job in the matrix at twenty-six minutes, and almost all of it is compiling
-      # instrumented objects that only change when their own translation unit does. ccache keys on the
-      # preprocessed source, so it is safe with the sanitizer flags - a change to them is a miss,
-      # which is what should happen.
+      # Sanitizers run at RelWithDebInfo, not Debug: at -O0 the interaction suite alone needs
+      # well over an hour under instrumentation (it kept outgrowing raised suite timeouts of
+      # 40, 60 and 90 minutes), while -O2 with -g and frame pointers keeps the same ASan/UBSan
+      # coverage and readable stacks at a fraction of the runtime. ccache keys on the
+      # preprocessed source, so it is safe with the sanitizer flags - a change to them is a
+      # miss, which is what should happen.
       - name: Restore compiler cache
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -256,7 +258,7 @@ jobs:
 
       - name: Configure sanitizer build
         run: >-
-          cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DPHY104_BUILD_TESTS=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
