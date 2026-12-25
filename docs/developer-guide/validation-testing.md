@@ -6,7 +6,7 @@ This page is a contributor checklist for changes that cross physics, UI, persist
 
 A numeric field has three distinct failure stages:
 
-1. **Text/expression parsing.** `UnitField::value` (`src/ui/Components.cpp:497`) accepts a locale-independent number or evaluates an expression. If parsing fails, `ExperimentBase::readFields` (`src/ui/ExperimentBase.cpp:390`) highlights the field and stops before the page calls its calculation. This is not a physical result.
+1. **Text/expression parsing.** `UnitField::value` (`src/ui/Components.cpp:500`) accepts a locale-independent number or evaluates an expression. If parsing fails, `ExperimentBase::readFields` (`src/ui/ExperimentBase.cpp:390`) highlights the field and stops before the page calls its calculation. This is not a physical result.
 2. **Typed input and physical-domain validation.** The page constructs an input struct; the core checks finiteness, sign/range, integer/order constraints, and model-specific propagating conditions. Failures return `FieldIssue`s that refer to stable field ids. `applyIssues` (`src/ui/ExperimentBase.cpp:687`) maps them to the actual fields, status, and restore action.
 3. **Model outcome and physical domain.** Some valid-looking inputs have no finite scalar answer: total internal reflection has no transmitted angle, a selected diffraction order may not propagate, imaging at the focal plane is singular, or a requested Newton dark ring may lie inside the central gap. TIR is still a valid physical outcome in the refraction/prism reports; the non-propagating order, focal singularity, and missing ring are handled as paused calculations. These are model/domain outcomes, not malformed typing.
 

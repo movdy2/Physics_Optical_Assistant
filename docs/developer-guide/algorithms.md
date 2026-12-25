@@ -14,7 +14,7 @@ A `Formula` (`src/core/Models.h:23`) stores an equation as text, its id/name/LaT
 
 `ExpressionEvaluator` (`src/core/ExpressionEvaluator.h:20`) is the shared expression parser used by formula solving and numeric entry. The grammar supports `+`, `-`, `*`, `/`, `^`, parentheses, scientific-notation numbers, variables, `pi`/`e`, built-in length units (`nm`, `um`, `mm`, `cm`, `km`), and the functions `sin`, `cos`, `tan`, `sec`, `csc`, `cot`, `asin`, `acos`, `atan`, `sqrt`, `abs`, `ln`, `log`, `sinh`, `cosh`, `tanh`, `exp`, `floor`, `ceil`, `round`, and `sgn`. It normalizes keypad symbols such as `×`, `÷`, `−`, `π`, and `√` before parsing. `identifiers` (`src/core/ExpressionEvaluator.h:60`) returns variable names in first-appearance order while excluding function names, constants, and built-in length units.
 
-Angle mode is explicit. The evaluator defaults to radians; the free calculator can request degrees. `UnitField::value` (`src/ui/Components.cpp:497`) tries a locale-independent numeric parse first, then evaluates a typed expression such as `1/3`, `sqrt(2)`, or `0.5*mm`; it chooses the degree mode when the field's unit label is `°`. A syntactically invalid expression is an input error, not a physics-domain result.
+Angle mode is explicit. The evaluator defaults to radians; the free calculator can request degrees. `UnitField::value` (`src/ui/Components.cpp:500`) tries a locale-independent numeric parse first, then evaluates a typed expression such as `1/3`, `sqrt(2)`, or `0.5*mm`; it chooses the degree mode when the field's unit label is `°`. A syntactically invalid expression is an input error, not a physics-domain result.
 
 ## Unit conversion and the formula-solver route
 

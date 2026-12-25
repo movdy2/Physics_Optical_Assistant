@@ -402,7 +402,10 @@ void Panel::addHeaderWidget(QWidget* widget) {
     if (!widget || !m_title || !m_title->parentWidget()) return;
     auto* header = qobject_cast<QHBoxLayout*>(m_title->parentWidget()->layout());
     if (!header) return;
-    widget->setObjectName("panelHeaderAction");
+    // Keep a name the caller set (tests address header buttons by it, e.g. Graphing's
+    // graphRemoveSeries); only unnamed widgets take the styled panelHeaderAction name.
+    if (widget->objectName().isEmpty())
+        widget->setObjectName("panelHeaderAction");
     widget->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     header->addWidget(widget, 0, Qt::AlignVCenter);
 }
