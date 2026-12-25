@@ -50,6 +50,8 @@ LcdRegister registerFromJson(const QJsonObject& o) {
 }
 
 QJsonObject seriesToJson(const DataSeries& s);
+bool hasChartData(const ChartData& c);
+QJsonObject chartToJson(const ChartData& c);
 DataSeries seriesFromJson(const QJsonObject& o);
 
 bool hasSeriesData(const DataSeries& s) {
@@ -64,6 +66,7 @@ QJsonObject snapshotToJson(const Snapshot& s) {
     QJsonObject result{{"experiment", QString::fromStdString(s.experiment)}, {"headline", QString::fromStdString(s.headline)},
                        {"parameters", params}, {"registers", regs}, {"notesContent", QString::fromStdString(s.notesContent)}};
     if (hasSeriesData(s.series)) result.insert("series", seriesToJson(s.series));
+    if (hasChartData(s.chart)) result.insert("chart", chartToJson(s.chart));
     return result;
 }
 
@@ -102,6 +105,61 @@ DataSeries seriesFromJson(const QJsonObject& o) {
     return s;
 }
 
+bool hasChartData(const ChartData& c) {
+    return !c.curve.empty() || !c.curve2.empty() || !c.marker.empty();
+}
+
+QJsonArray pointsToJson(const std::vector<std::pair<double, double>>& points) {
+    QJsonArray result;
+    for (const auto& [x, y] : points) {
+        QJsonArray cell;
+        cell.append(std::isfinite(x) ? QJsonValue(x) : QJsonValue(QJsonValue::Null));
+        cell.append(std::isfinite(y) ? QJsonValue(y) : QJsonValue(QJsonValue::Null));
+        result.append(cell);
+    }
+    return result;
+}
+
+QJsonObject chartToJson(const ChartData& c) {
+    return {{"xLabel", QString::fromStdString(c.xLabel)}, {"yLabel", QString::fromStdString(c.yLabel)},
+            {"legend", QString::fromStdString(c.legend)}, {"legend2", QString::fromStdString(c.legend2)},
+            {"markerLabel", QString::fromStdString(c.markerLabel)},
+            {"xMin", c.xMin}, {"xMax", c.xMax}, {"yMin", c.yMin}, {"yMax", c.yMax},
+            {"xTicks", c.xTicks}, {"yTicks", c.yTicks}, {"xDecimals", c.xDecimals}, {"yDecimals", c.yDecimals},
+            {"curve", pointsToJson(c.curve)}, {"curve2", pointsToJson(c.curve2)}, {"marker", pointsToJson(c.marker)}};
+}
+
+std::vector<std::pair<double, double>> pointsFromJson(const QJsonArray& array) {
+    std::vector<std::pair<double, double>> points;
+    for (const auto& cellValue : array) {
+        const QJsonArray cell = cellValue.toArray();
+        if (cell.size() != 2 || cell[0].isNull() || cell[1].isNull()) continue;
+        points.emplace_back(cell[0].toDouble(), cell[1].toDouble());
+    }
+    return points;
+}
+
+ChartData chartFromJson(const QJsonObject& o) {
+    ChartData c;
+    c.xLabel = o.value("xLabel").toString().toStdString();
+    c.yLabel = o.value("yLabel").toString().toStdString();
+    c.legend = o.value("legend").toString().toStdString();
+    c.legend2 = o.value("legend2").toString().toStdString();
+    c.markerLabel = o.value("markerLabel").toString().toStdString();
+    c.xMin = o.value("xMin").toDouble(0.0);
+    c.xMax = o.value("xMax").toDouble(1.0);
+    c.yMin = o.value("yMin").toDouble(0.0);
+    c.yMax = o.value("yMax").toDouble(1.0);
+    c.xTicks = o.value("xTicks").toInt(4);
+    c.yTicks = o.value("yTicks").toInt(2);
+    c.xDecimals = o.value("xDecimals").toInt(1);
+    c.yDecimals = o.value("yDecimals").toInt(1);
+    c.curve = pointsFromJson(o.value("curve").toArray());
+    c.curve2 = pointsFromJson(o.value("curve2").toArray());
+    c.marker = pointsFromJson(o.value("marker").toArray());
+    return c;
+}
+
 Snapshot snapshotFromJson(const QJsonObject& o) {
     Snapshot s;
     s.experiment = o.value("experiment").toString().toStdString();
@@ -112,6 +170,7 @@ Snapshot snapshotFromJson(const QJsonObject& o) {
     }
     for (const auto& v : o.value("registers").toArray()) s.registers.push_back(registerFromJson(v.toObject()));
     if (o.contains("series")) s.series = seriesFromJson(o.value("series").toObject());
+    if (o.contains("chart")) s.chart = chartFromJson(o.value("chart").toObject());
     s.notesContent = o.value("notesContent").toString().toStdString();
     return s;
 }

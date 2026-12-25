@@ -75,8 +75,6 @@ The final result should read as ordinary human/computer work with no reference t
 
 ### Standalone graphing and experiment-data tools
 
-- [ ] [PLANNING] Inventory experiment-page graphs and define how measured/simulated data, units, uncertainties, and labels will be passed to a shared graphing workspace.
-- [ ] [CODE] Add a standalone Graphing Tools page that can graph data from experiments and create custom graphs while preserving data units and labels.
 - [ ] [CODE] Move graph-generation workflows out of individual experiment pages; remove inline graph panels only after the new tool supports the needed graph/data workflows.
 - [ ] [TEST] Verify standalone plots against the source experiment data and cover custom series, axes, and units.
 

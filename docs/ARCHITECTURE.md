@@ -208,7 +208,7 @@ src/data/SqliteContent.h:40     QSqlDatabase handle() const { return m_database;
 src/data/SqliteUserStore.h:6    #include <QSqlDatabase>
 ```
 
-`handle()` has exactly one caller (`App.cpp:47`, passing it to `registerBundledContent`), so
+`handle()` has exactly one caller (`App.cpp:48`, passing it to `registerBundledContent`), so
 the exposure is small — but it is the one seam through which a raw database could reach the
 UI, and nothing checks that it does not. The isolation holds because no one has violated it
 yet, not because the build prevents it.

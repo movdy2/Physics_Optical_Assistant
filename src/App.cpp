@@ -14,6 +14,7 @@
 #include "ui/EquationLabPage.h"
 #include "ui/ExportPage.h"
 #include "ui/ExperimentPages.h"
+#include "ui/GraphingPage.h"
 #include "ui/ModelExperimentPages.h"
 #include "ui/MainWindow.h"
 #include "ui/MathSolverPage.h"
@@ -139,6 +140,8 @@ App::App(const Paths& paths) {
     reportPage->setSources({refraction, lenses, prisms, wave, polarization, brewster, singleSlit, grating, thinFilm, michelson, newton, thickLens});
     dashboard->setNotesPage(notesIndex);
     dashboard->setExportPage(exportIndex);
+    graphing = new GraphingPage(m_context.get());
+    m_window->addPage("Graphing Tools", "chart-line", graphing);   // standalone workspace, after every experiment page
 
     // Route each shared page-header Export action into the matching mode of the unified Export destination.
     for (int i = 0; i < m_window->pageCount(); ++i) {

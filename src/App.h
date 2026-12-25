@@ -22,6 +22,7 @@ class SingleSlitPage;
 class ThickLensPage;
 class ThinFilmPage;
 class FormulaEngine;
+class GraphingPage;
 class FormulaManager;
 class LensesPage;
 class MainWindow;
@@ -72,6 +73,7 @@ public:
     ReportPage* reportPage = nullptr; // embedded in ExportPage; no separate sidebar entry
     SolverPage* solver = nullptr;
     MathSolverPage* calculator = nullptr;
+    GraphingPage* graphing = nullptr;
     DiagramsPage* diagrams = nullptr;
 
     /// Warnings found while loading the data files (shown once at start-up).

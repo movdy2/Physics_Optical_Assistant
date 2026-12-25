@@ -1850,6 +1850,67 @@ private slots:
         }
     }
 
+    void graphingPagePlotsExperimentAndCustomData() {
+        // A published experiment sweep, seeded the way experiment pages publish theirs.
+        Snapshot snap;
+        snap.experiment = "Prism sweep";
+        snap.series.name = "Prism sweep";
+        snap.series.description = "Crown glass prism";
+        snap.series.headers = {"angle (degrees)", "deviation (degrees)", "σ deviation (degrees)"};
+        snap.series.rows = {{40.0, 1.62, 0.02}, {50.0, 1.58, 0.03}, {60.0, 1.66, 0.02}};
+        m_app->context().publish(snap);
+
+        goTo(m_app->graphing);
+        auto* chart = m_app->graphing->findChild<LineChart*>(QStringLiteral("graphChart"));
+        QVERIFY(chart);
+
+        // Start from a clean worksheet: drop the layer the page opened with.
+        auto* removeFirst = m_app->graphing->findChild<QToolButton*>(QStringLiteral("graphRemoveSeries"));
+        QVERIFY(removeFirst);
+        QTest::mouseClick(removeFirst, Qt::LeftButton, Qt::NoModifier, removeFirst->rect().center());
+        QTRY_COMPARE(m_app->graphing->plottedSeriesCount(), 0);
+
+        auto* add = m_app->graphing->findChild<QPushButton*>(QStringLiteral("graphAddSeries"));
+        QVERIFY(add);
+        QTest::mouseClick(add, Qt::LeftButton, Qt::NoModifier, add->rect().center());
+        const auto datasets = m_app->graphing->findChildren<QComboBox*>(QStringLiteral("graphDataset"));
+        QVERIFY(!datasets.isEmpty());
+        QComboBox* dataset = datasets.last();
+        const int at = dataset->findData(QStringLiteral("Prism sweep"));
+        QVERIFY(at >= 0);
+        chooseItem(dataset, at);
+
+        QTRY_COMPARE(m_app->graphing->plottedSeriesCount(), 1);
+        QCOMPARE(chart->xAxisLabel(), QStringLiteral("angle (degrees)"));   // units preserved verbatim
+        QCOMPARE(chart->yAxisLabel(), QStringLiteral("deviation (degrees)"));
+        QVERIFY(!chart->series().isEmpty());
+        QCOMPARE(chart->series().first().points.size(), 3);
+        QCOMPARE(chart->series().first().yUncertainties.size(), 3);          // the σ column became 1σ bars
+        QVERIFY(chart->series().first().yUncertainties.first() > 0.0);
+
+        // The same layer can switch to hand-typed points with its own axis labels.
+        const int customAt = dataset->findData(QString());
+        QVERIFY(customAt >= 0);
+        chooseItem(dataset, customAt);
+        auto* points = m_app->graphing->findChild<QPlainTextEdit*>(QStringLiteral("graphCustomPoints"));
+        auto* xLabel = m_app->graphing->findChild<QLineEdit*>(QStringLiteral("graphCustomXLabel"));
+        auto* yLabel = m_app->graphing->findChild<QLineEdit*>(QStringLiteral("graphCustomYLabel"));
+        QVERIFY(points && xLabel && yLabel);
+        xLabel->setText(QStringLiteral("stage (mm)"));
+        yLabel->setText(QStringLiteral("fringe (mm)"));
+        points->setPlainText(QStringLiteral("0, 0\n1, 1\n2, 4\n"));
+        QTRY_COMPARE(m_app->graphing->plottedSeriesCount(), 1);
+        QCOMPARE(chart->series().first().points.size(), 3);
+        QCOMPARE(chart->xAxisLabel(), QStringLiteral("stage (mm)"));
+        QCOMPARE(chart->yAxisLabel(), QStringLiteral("fringe (mm)"));
+
+        // Malformed points are reported in the editor, not plotted.
+        points->setPlainText(QStringLiteral("1 2\n3\n"));
+        QTRY_COMPARE(m_app->graphing->plottedSeriesCount(), 0);
+        auto* error = m_app->graphing->findChild<QLabel*>(QStringLiteral("graphCustomError"));
+        QVERIFY(error && !error->text().isEmpty());
+    }
+
     void dashboardComparesAndDeletesSavedRuns() {
         AppContext& ctx = m_app->context();
         const int before = ctx.log.savedCalculations();
