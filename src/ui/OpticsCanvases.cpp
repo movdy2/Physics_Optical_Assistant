@@ -2380,12 +2380,16 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             const double bandCenter = whiteCenterOrder * bandScale;
             const double bandMax = bandCenter + orderSpan * bandScale;
             const QColor bandInk = spectralInk(bandNm);
+            double lastRho = -1.0;
             for (int k = 0;; ++k) {
                 const double bright = transmitted ? double(k) : k + 0.5;
-                if (bright > bandMax) break;
+                // Cap the order span: beyond a few hundred orders the rings are sub-pixel dense
+                // (and a pathological order value must not loop here).
+                if (bright > bandMax || bright > bandCenter + 512.0) break;
                 if (bright < bandCenter) continue;
                 const double rho = rs * std::sqrt(std::max(0.0, bright / bandScale - whiteCenterOrder));
-                if (rho < 1.0) continue;
+                if (rho < 1.0 || rho - lastRho < 0.7) continue;
+                lastRho = rho;
                 // Higher orders wash out as the finite bandpasses stop overlapping.
                 const double fade = std::exp(-0.30 * (bright - bandCenter));
                 QColor ringInk = transmitted ? t.canvas : bandInk;
@@ -2396,12 +2400,14 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
             }
         }
     } else {
+        double lastRho = -1.0;
         for (int k = 0;; ++k) {
             const double q = k + 0.5;
-            if (q > maxLocalOrder) break;
+            if (q > maxLocalOrder || q > centerOrder + 512.0) break;
             if (q < centerOrder) continue;
             const double rho = rs * std::sqrt(q - centerOrder);
-            if (rho < 1.0) continue;
+            if (rho < 1.0 || rho - lastRho < 0.7) continue;
+            lastRho = rho;
             // Reflected: bright rings on the dark field. Transmitted: dark rings on the bright field.
             p.setPen(QPen(transmitted ? t.canvas : spectralInk(lambdaNm), ringWidth(rho)));
             p.setBrush(Qt::NoBrush);
