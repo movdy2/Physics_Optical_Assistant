@@ -108,7 +108,7 @@ QLabel#brandName {
 
 QLabel#appWordmark {
     color: @text@;
-    font-size: 13px;
+    font-size: 10px;
     font-weight: 600;
 }
 
