@@ -7306,7 +7306,15 @@ private slots:
         QVERIFY2(bigValue(m_app->thinFilm) == QString("0.0000"),
                  qPrintable(QStringLiteral("thin-film transmission result: ") + bigValue(m_app->thinFilm)));
         QVERIFY2(allLabelTexts(m_app->thinFilm).contains("Film layers / transmitted beam"), "diagram title did not follow the tab");
-        QVERIFY(allLabelTexts(m_app->thinFilm).contains("Transmitted intensity vs thickness"));
+        // The chart panel is hidden now (its chart lives in Graphing Tools), so its title is
+        // read straight from the panel instead of the visible-labels sweep.
+        Panel* thinFilmChartPanel = nullptr;
+        for (Panel* panel : m_app->thinFilm->findChildren<Panel*>())
+            if (panel->findChild<LineChart*>()) thinFilmChartPanel = panel;
+        QVERIFY(thinFilmChartPanel);
+        auto* thinFilmChartTitle = thinFilmChartPanel->findChild<QLabel*>(QStringLiteral("panelTitle"));
+        QVERIFY(thinFilmChartTitle);
+        QCOMPARE(thinFilmChartTitle->text(), QStringLiteral("Transmitted intensity vs thickness"));
         click(modeTab(m_app->thinFilm, "Reflection"));
         QVERIFY2(bigValue(m_app->thinFilm) == QString("1.0000"),
                  qPrintable(QStringLiteral("thin-film reflection after switching back: ") + bigValue(m_app->thinFilm)));
