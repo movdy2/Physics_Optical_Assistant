@@ -244,7 +244,7 @@ void ModelPage::apply(bool record) {
     captureValid();
     showChart(mr.chart);
 
-    m_ctx->publish({m_experiment.toStdString(), r.parameters, r.registers, r.headline, exportSeries(mr), {}});
+    m_ctx->publish({m_experiment.toStdString(), r.parameters, r.registers, r.headline, exportSeries(mr), {}, mr.chart});
     if (record) {
         m_ctx->recordRun(m_experiment, runDescription(), q(r.headline), true);
         refreshMetas(false);

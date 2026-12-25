@@ -1,5 +1,6 @@
 #pragma once
 #include "ExperimentReports.h"
+#include "WaveExperiments.h"
 #include <deque>
 #include <map>
 #include <string>
@@ -26,6 +27,7 @@ struct Snapshot {
     std::string headline;
     DataSeries series;          // measurement table for export
     std::string notesContent;   // the study notes (Markdown) carried with this snapshot
+    ChartData chart{};          // the page's own line chart (model pages); empty for table-only pages
 };
 
 /// The last file the Export page wrote ("recent export" card). Remembered in the SQLite session,

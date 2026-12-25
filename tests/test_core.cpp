@@ -5,6 +5,7 @@
 #include "DataExport.h"
 #include "EquationText.h"
 #include "ExperimentReports.h"
+#include "GraphData.h"
 #include "RefractionExperiment.h"
 #include "FieldIds.h"
 #include "FormulaManager.h"
@@ -3258,6 +3259,51 @@ int main() {
         CHECK(!EquationSolver::solve("sin(x)^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
         CHECK(!EquationSolver::solve("sin(1/x)^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
         CHECK(!EquationSolver::solve("cos(exp(-x))^2+1e-12", "0", "x", {}, SearchDomain::General).ok);
+    }
+
+    {   // GraphData: the bridge from published experiment tables to the graphing workspace
+        const std::vector<std::string> headers{"stage reading (mm)", "position y (mm)", "σ(y) (mm)", "σ(stage) (mm)"};
+        CHECK(uncertaintyColumnFor(headers, 1) == std::optional<int>(2));   // σ(y) belongs to "position y"
+        CHECK(uncertaintyColumnFor(headers, 0) == std::optional<int>(3));   // "stage" is a word of "stage reading"
+        CHECK(!uncertaintyColumnFor(headers, 2).has_value());               // a sigma column has no sigma of its own
+        CHECK(!uncertaintyColumnFor(headers, 9).has_value());               // out of range
+
+        const std::vector<std::string> refraction{"θ₁ (°)", "θ₂ (°)", "sin θ₁", "sin θ₂", "σ θ₂ (°)", "σ sin θ₁", "σ sin θ₂"};
+        CHECK(uncertaintyColumnFor(refraction, 1) == std::optional<int>(4));
+        CHECK(uncertaintyColumnFor(refraction, 2) == std::optional<int>(5));
+        CHECK(uncertaintyColumnFor(refraction, 3) == std::optional<int>(6));
+        CHECK(!uncertaintyColumnFor(refraction, 0).has_value());            // θ₁ has no sigma column
+
+        DataSeries table;
+        table.headers = headers;
+        table.rows = {{1.0, 2.0, 0.1, 0.0}, {3.0, kNaN, 0.2, 0.3}, {4.0, 5.0, kNaN, -1.0}, {6.0, 7.0}};
+        const XySeries extracted = extractSeries(table, 0, 1, 3, 2);
+        CHECK(extracted.points.size() == 3);                                // the NaN-y row is dropped
+        CHECK(extracted.points[1].first == 4.0 && extracted.points[1].second == 5.0);
+        CHECK(extracted.yUncertainties[0] == 0.1);
+        CHECK(extracted.yUncertainties[1] == 0.0);                          // NaN sigma becomes "no bar"
+        CHECK(extracted.xUncertainties[2] == 0.0);                          // missing cell becomes "no bar"
+
+        // A real published sweep: the axis columns keep their units and the sigma resolves.
+        const DataSeries sweep = ER::refractionSweep({});
+        const auto sigmaTheta2 = uncertaintyColumnFor(sweep.headers, 1);
+        CHECK(sigmaTheta2.has_value());
+        const XySeries plotted = extractSeries(sweep, 0, 1, -1, sigmaTheta2.value_or(-1));
+        CHECK(!plotted.points.empty() && plotted.points.front().first == 0.0);
+        CHECK(plotted.yUncertainties.size() == plotted.points.size());
+
+        std::vector<std::pair<double, double>> parsed;
+        std::string error;
+        CHECK(parseCustomPoints("0, 0\n1 1\n# comment\n2.5; 6.25\n\n-3\t-9\n", parsed, error));
+        CHECK(parsed.size() == 4);
+        CHECK(parsed[2].first == 2.5 && parsed[2].second == 6.25);
+        CHECK(parsed[3].first == -3.0 && parsed[3].second == -9.0);
+        CHECK(!parseCustomPoints("1 2\n3\n", parsed, error));               // one number on line 2
+        CHECK(error.find("Line 2") != std::string::npos);
+        CHECK(parsed.empty());                                              // failure clears partial points
+        CHECK(!parseCustomPoints("1 x\n", parsed, error));
+        CHECK(!parseCustomPoints("1 2 3\n", parsed, error));                // three numbers are rejected
+        CHECK(parseCustomPoints("", parsed, error) && parsed.empty());      // empty text: valid, no points
     }
 
     if (g_failures == 0) std::cout << "All core tests passed\n";
