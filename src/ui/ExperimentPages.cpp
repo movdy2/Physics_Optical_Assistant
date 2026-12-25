@@ -537,7 +537,7 @@ LensesPage::LensesPage(AppContext* ctx, QWidget* parent)
     m_results->body()->addWidget(m_notice);
     m_results->body()->addWidget(m_caption);
     addResultsPanel(cols.right, m_results);
-    setPanels(m_lensPanel, nullptr, m_results, "");
+    setPanels(m_lensPanel, nullptr, m_results, "", "");
 
     connect(m_mode, &ModeTabs::currentChanged, this, [this] {
         const bool motionWasRunning = m_stop && m_stop->isEnabled();
