@@ -1,116 +1,206 @@
+// #pragma once: أمر للـ compiler إن الملف ده يتقرا مرة واحدة بس في كل ترجمة
+// (حماية من التضمين المتكرر لو أكتر من ملف عمل #include له)
 #pragma once
-#include "BasePage.h"
-#include "ExperimentReports.h"
-#include "data/Preferences.h"
 
-#include <QStringList>
-#include <vector>
+// ----- #include: هات تعريفات من ملفات تانية -----
+// "" = ملف من المشروع. <> = ملف من مكتبة
+#include "BasePage.h"          // الأب المباشر لـ ExperimentBase
+#include "ExperimentReports.h" // Report و ReportContext (نتيجة الحساب)
+#include "data/Preferences.h"  // IPreferences: واجهة حفظ/قراءة الإعدادات
 
-class QHideEvent;
-class QLabel;
-class QPushButton;
-class QVBoxLayout;
+#include <QStringList>         // QStringList = قايمة نصوص
+#include <vector>              // std::vector = مصفوفة ديناميكية (C++ قياسية)
 
+// ----- تصريح مسبق (forward declaration) -----
+// بنقول للـ compiler "فيه كلاسات بالأسماء دي موجودة بعدين" من غير ما نجيب تعريفها الكامل.
+// ليه؟ عشان نقدر نشاور عليها بمؤشر T* من غير #include.
+// القاعدة: لو محتاج تعرف حجم/محتوى الكلاس استخدم #include، لو بس مؤشر/مرجع اكفي بالتصرير المسبق.
+class QHideEvent;   // كلاس Qt لحدث الإخفاء
+class QLabel;       // كلاس Qt لعرض نص
+class QPushButton;  // كلاس Qt لزر ضغط
+class QVBoxLayout;  // كلاس Qt لترتيب رأسي
+
+// namespace: "عيلة" للأسماء عشان ماتتخانقش مع أسماء في مكتبات تانية
 namespace phy104 {
 
-class AppContext;
-class Panel;
-class RegisterView;
-class UnitField;
+// تصريح مسبق لكلاسات المشروع اللي هنشاور عليها بمؤشرات بس
+class AppContext;    // سياق التطبيق (السجل، الإعدادات، الإشارات المشتركة)
+class Panel;         // لوحة (رسمة/رسم بياني/نتائج)
+class RegisterView;  // عرض بطاقة نتيجة
+class UnitField;     // حقل إدخال بوحدة قياس
 
-/// Abstract base shared by the experiment modules.
+/// ============================================================================
+/// ExperimentBase: الكلاس "الأب" المشترك لكل صفحات التجارب.
 ///
-/// ExperimentBase is a QWidget subclass (via BasePage) and owns everything that is
-/// identical across the experiment screens:
-///   * the page title / "Calculate & Simulate" / "Save & Export" header (BasePage)
-///   * the Calculate, Stop, Send to Notes, Reset and Restore actions
-///   * bound input fields with the paused / last-valid pattern
-///   * the right-side Results Panel and its two formatted result cards
-///   * shared logic: send-to-notes, result-card updates, apply-issues
-///   * per-module field persistence via the preferences store (saveState / restoreState)
+/// ExperimentBase هو QWidget (عن طريق BasePage) وبيملك كل حاجة متطابقة بين شاشات التجارب:
+///   * عنوان الصفحة / الهيدر "احسب وحاكي" / "احفظ وصدّر" (في BasePage)
+///   * أزرار: Calculate، Stop، Send to Notes، Reset، Restore
+///   * حقول إدخال مربوطة (bound) بنمط "متوقف / آخر قيمة صحيحة"
+///   * لوحة النتائج اليمين + بطاقتي نتيجة منسقتين
+///   * منطق مشترك: إرسال للملاحظات، تحديث بطاقات النتائج، apply-issues
+///   * حفظ/استرجاع قيم الحقول لكل تجربة عبر الـ preferences (saveState / restoreState)
 ///
-/// Concrete modules (Refraction, Lenses, Prisms, Wave, Newton's Rings, Michelson,
-/// Thin-Film, Grating, Single-Slit, Polarization, Thick Lens) inherit from it —
-/// directly or via ExperimentPage / ModelPage — and implement apply() / reset().
+/// الكلاسات الملموسة (Refraction, Lenses, Prisms, Wave, Newton's Rings, Michelson,
+/// Thin-Film, Grating, Single-Slit, Polarization, Thick Lens) بترث منه — مباشرة أو عن طريق
+/// ExperimentPage / ModelPage — وبتنفذ apply() / reset().
+/// ============================================================================
 class ExperimentBase : public BasePage {
+    // Q_OBJECT: ماكرو Qt لازم لأي كلاس فيه signals/slots أو QObject features.
+    // (بيولّد كود meta-object). لازم يكون أول حاجة جوه الكلاس.
     Q_OBJECT
+
 public:
+    // ----- Constructor -----
+    // نفس اسم الكلاس. بياخد: العنوان، العنوان الفرعي، اسم التجربة، السياق، والأب (اختياري = nullptr).
+    // parent = nullptr معناها العنصر مش جوه عنصر أب (لحد ما يتضاف لاحقًا).
     ExperimentBase(const QString& title, const QString& subtitle, const QString& experiment,
                    AppContext* context, QWidget* parent = nullptr);
 
-    /// Persist every bound input field's current value under
-    /// `ui/experimentState/<experiment>/<fieldId>`, in one transaction.
-    /// Returns whether that transaction committed: false means the values on screen were not
-    /// written to disk, which is the only moment the user can still be told so.
+    // ----- حفظ الحالة -----
+    /// احفظ قيمة كل حقل إدخال مربوط تحت `ui/experimentState/<experiment>/<fieldId>`
+    /// في معاملة (transaction) واحدة.
+    /// بترجع هل المعاملة نجحت (commit): false معناها القيم اللي على الشاشة ماتكتبتش على القرص،
+    /// ودي اللحظة الوحيدة اللي لسه يقدر المستخدم يتقال فيها كده.
+    ///
+    /// [[nodiscard]]: لو الدالة بترجع قيمة، الـ compiler يحذّر لو المستدعي رماهاش.
+    /// const بعد القوس: الدالة مابتغيرش حاجة في الـ object.
+    /// IPreferences& = reference (اسم تاني لنفس الـ object، مش نسخة).
     [[nodiscard]] bool saveState(IPreferences& settings) const;
-    /// Restore every bound input field from the preferences. Only takes effect the first
-    /// time it is called for a given page instance (in-session edits are never
-    /// clobbered by a later restore).
+
+    /// استرجع كل حقل مربوط من الـ preferences.
+    /// بتأثر بس أول مرة تتادى للصفحة دي (التعديلات في الجلسة ماتتمسحش بـ restore بعدها).
     void restoreState(IPreferences& settings);
-    /// True once restoreState() has been applied for this instance.
+
+    /// true لما restoreState() تكون اتطبت للـ instance دي.
+    /// { return x; } = جسم دالة inline جوه الكلاس.
     bool stateRestored() const { return m_stateRestored; }
-    /// The preference keys saveState() writes for this page, relative to its
-    /// `ui/experimentState/<experiment>` group: `stateVersion`, the id of every bound input field
-    /// and one `control/<type>/<key>` per keyed control. The tests compare this list with
-    /// tests/experiment_state_keys.txt and with the keys the pages really write, so a key can
-    /// never be added, renamed or dropped unnoticed.
+
+    /// مفاتيح الـ preferences اللي saveState() بتكتبها للصفحة دي، نسبةً لـ
+    /// `ui/experimentState/<experiment>`: `stateVersion`، وid كل حقل مربوط، و
+    /// `control/<type>/<key>` لكل عنصر تحكم له مفتاح. الاختبارات بتقارن القايمة دي مع
+    /// tests/experiment_state_keys.txt ومع المفاتيح اللي الصفحات بتكتبها فعلًا،
+    /// فمفتاح مايتضافش/يتغير اسمه/يتحذف من غير ما ناخد بالنا.
     QStringList stateKeys() const;
 
-    /// Layout version of the per-page state written by saveState(). Bump it whenever a key
-    /// changes meaning: controls are only read back from state written with the current version.
+    /// إصدار ترتيب الحالة لكل صفحة اللي saveState() بتكتبه. زوّده كل ما معنى مفتاح يتغير:
+    /// عناصر التحكم بتترجع بس من حالة مكتوبة بالإصدار الحالي.
+    /// static constexpr: قيمة ثابتة وقت الترجمة، مش محتاجة object.
     static constexpr int kStateVersion = 2;
 
-    /// The experiment name the session uses ("Thin-Film Interference", ...).
+    /// اسم التجربة اللي الجلسة بتستخدمه ("Thin-Film Interference"، ...).
     QString experimentName() const { return m_experiment; }
-    /// The live diagram canvas and chart, captured into the printable report.
+
+    /// كانفس الرسمة والـ chart الحيين، بيتاخدوا في التقرير القابل للطباعة.
     QWidget* diagramCanvas() const;
     QWidget* chartWidget() const;
 
-    /// Start or stop the page-owned diagram animation. Calculate and Stop share this lifecycle
-    /// with page hiding, reset, and invalid-input handling.
+    /// ابدأ أو وقف أنيميشن الرسمة اللي بتملكها الصفحة. Calculate و Stop بيشاركوا دورة الحياة دي
+    /// مع إخفاء الصفحة، والـ reset، ومعالجة الإدخال الغلط.
     void startSimulation();
     void stopSimulation();
     bool simulationRunning() const;
 
 protected:
+    // ----- struct Binding: صف واحد في جدول الحقول المربوطة -----
+    // struct = مجموعة بيانات مع بعض (members). كلهم public افتراضيًا.
+    // {a, b, c} = aggregate initialization: التهيئة بترتيب الأعضاء.
+    // - id: الاسم الثابت للحقل (مفتاح الحفظ)
+    // - field: مؤشر لحقل الإدخال الفعلي
+    // - lastValid: آخر قيمة صحيحة (لزر Restore)
+    // - hasValid: هل في قيمة صحيحة محفوظة أصلًا؟
     struct Binding { QString id; UnitField* field; double lastValid = 0; bool hasValid = false; };
+
+    // ----- setLegacyStateExperiment: اسم قديم للتجربة (للتوافق مع حالة محفوظة قديمة) -----
+    // { m_x = x; } = جسم inline.
     void setLegacyStateExperiment(const QString& experiment) { m_legacyStateExperiment = experiment; }
+
+    // ----- bind: اربط حقل إدخال باسمه -----
+    // attachGenericSlider = true: ضيف slider عام للحقل (لو فيه spec في SliderRanges).
+    // false = الصفحة عندها slider خاص بيها، فمتضيفش واحد مكرر.
     void bind(const QString& id, UnitField* field, bool attachGenericSlider = true);
-    bool readFields();                          // parses all bound fields; marks bad ones; false on failure
-    void captureValid();                        // remembers the current field values as "last valid"
-    void applyIssues(const Report& report);     // inline errors, buttons, status bar, engine light
+
+    // ----- readFields: اقرا كل الحقول المربوطة -----
+    // بتحلل كل حقل، وتعلّم الغلط على اللي مش مقروء. بترجع false لو فيه فشل.
+    bool readFields();
+
+    // ----- captureValid: احفظ القيم الحالية كـ "آخر قيمة صحيحة" -----
+    void captureValid();
+
+    // ----- applyIssues: اعرض المشاكل بعد الحساب -----
+    // أخطاء inline على الحقول، الأزرار، شريط الحالة، لمبة المحرك.
+    void applyIssues(const Report& report);
+
+    // ----- showRegisters: اعرض أول نتيجتين في بطاقتين -----
     void showRegisters(RegisterView* first, RegisterView* second, const Report& report);
+
+    // ----- reportContext: بيانات التقرير (آخر نتيجة + رقم الـ run) -----
     ReportContext reportContext() const;
-    QString lastRunLabel() const;               // "RUN 021" for this experiment, or ""
-    /// Add the shared Results surface and distribute spare vertical room between visible result sections.
+
+    // ----- lastRunLabel: "RUN 021" لآخر run للتجربة دي، أو "" -----
+    QString lastRunLabel() const;
+
+    /// ضيف سطح النتائج المشترك ووزّع المساحة الرأسية الفاضية بين أقسام النتائج الظاهرة.
     void addResultsPanel(QVBoxLayout* column, Panel* results);
+
+    // ----- setPanels: حدّد لوحات الرسمة/الـ chart/النتائج والنصوص الصغيرة فوقهم -----
     void setPanels(Panel* diagram, Panel* chart, Panel* results,
                    const QString& diagramMeta, const QString& chartMeta);
+
+    // ----- refreshMetas: حدّث النصوص الصغيرة فوق اللوحات -----
+    // paused = النتيجة المعروضة قديمة (متوقفة).
     void refreshMetas(bool paused);
-    void buildButtons(QVBoxLayout* fields, const QString& hint, QVBoxLayout* footer = nullptr);  // sticky actions when footer is supplied
-    void sendToNotes();                         // appends the last valid result to session notes
+
+    // ----- buildButtons: ابنِ الأزرار -----
+    // footer = nullptr: الأزرار تتحط تحت الحقول. لو اتبعت footer، تتحط فيه (sticky actions).
+    void buildButtons(QVBoxLayout* fields, const QString& hint, QVBoxLayout* footer = nullptr);
+
+    // ----- sendToNotes: ضيف آخر نتيجة صحيحة لملاحظات الجلسة (Markdown) -----
+    void sendToNotes();
+
+    // ----- setNormalHint: التلميح العادي (مابنكتبش لو زر Restore ظاهر) -----
     void setNormalHint(const QString& text);
-    /// Motion-capable pages opt in so Calculate starts their visuals and Stop pauses them.
+
+    // ----- دوال افتراضية (virtual) للحركة -----
+    // virtual: الكلاسات الوريثة تقدر تعيد تعريفها (override).
+    // {} = جسم فاضي (التنفيذ الافتراضي: مفيش حركة).
+    // الصفحات اللي فيها حركة بتعمل opt-in عشان Calculate تبدأ visuals و Stop توقفهم.
     virtual bool hasExperimentMotion() const { return false; }
     virtual void startExperimentMotion() {}
     virtual void stopExperimentMotion() {}
 
-    QString m_experiment;
-    QString m_legacyStateExperiment;
-    std::vector<Binding> m_bindings;
-    Report m_last;
-    bool m_haveLast = false;
-    bool m_stateRestored = false;   // restoreState() applied once per instance
+    // ----- المتغيرات (members) -----
+    // m_ بادئة اختصار member.
+    QString m_experiment;              // اسم التجربة
+    QString m_legacyStateExperiment;   // اسم قديم (اختياري) للتوافق
+    std::vector<Binding> m_bindings;   // كل الحقول المربوطة
+    Report m_last;                     // آخر نتيجة حساب
+    bool m_haveLast = false;           // هل في نتيجة سابقة؟
+    bool m_stateRestored = false;      // هل restoreState() اتطبت مرة؟
+    // مؤشرات لأربع أزرار (nullptr = لسه ماتعملوش)
     QPushButton *m_calc = nullptr, *m_stop = nullptr, *m_reset = nullptr, *m_restore = nullptr;
-    QLabel* m_hint = nullptr;
+    QLabel* m_hint = nullptr;          // التلميح
 
+    // ----- دوال افتراضية خالصة (pure virtual) -----
+    // = 0 معناها: الكلاس ده مش بينفذها، وكل وريث لازم ينفذها بنفسه.
+    // عشان كده ExperimentBase كلاس abstract (ميتعملوش object مباشر).
+    // apply(record): احسب واعرض. record = هل تسجل run في السجل؟
     virtual void apply(bool record) = 0;
+    // reset(): رجّع القيم الافتراضية للتجربة.
     virtual void reset() = 0;
-    void hideEvent(QHideEvent* event) override;   // leaving the page stops its moving diagram
+
+    // ----- hideEvent: لما الصفحة تستخبى -----
+    // override: بنعيد تعريف دالة من الأب (QWidget). بتوقف حركة الرسمة عشان مايفضلش يعيد الرسم وهو مخفي.
+    void hideEvent(QHideEvent* event) override;
 
 private:
+    // ----- find: دوّر على Binding بالاسم، وترجع مؤشر ليه أو nullptr -----
+    // private = للكلاس نفسه بس.
     Binding* find(const QString& id);
+
+    // ----- لوحات الصفحة الثلاثة (رسمة، chart، نتائج) -----
     Panel *m_diagramPanel = nullptr, *m_chartPanel = nullptr, *m_resultsPanel = nullptr;
+
+    // ----- نصوص صغيرة فوق اللوحات + نص التلميح -----
     QString m_diagramMeta, m_chartMeta, m_hintText;
 };
 
