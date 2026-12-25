@@ -70,13 +70,10 @@ The final result should read as ordinary human/computer work with no reference t
 - [ ] [CODE] Rebuild all twelve experiment pages, including page-specific workflows and calculations, using the approved staged scope in `docs/EXPERIMENT_PAGE_REBUILD.md`.
 - [ ] [TEST] Establish old-to-new behavior parity for each page: physics, validation, uncertainty, state, interaction, Notes, Report, and export.
 - [ ] [REVIEW] Review every rebuilt page in compact/wide layouts, supported themes, and English/Arabic RTL on a Qt-enabled build.
-- [CODE] Provide the same four primary actions on every experiment page: Calculate, Stop, Send to Notes, and Reset Parameters. Keep each action's state and behavior appropriate to the experiment (for example, Stop is disabled while motion is idle).
-- [TEST] Verify those actions across all experiment pages, including calculation, active/stopped motion, Notes transfer, resets, and compact/wide layouts.
 
 ### Standalone graphing and experiment-data tools
 
 - [ ] [CODE] Move graph-generation workflows out of individual experiment pages; remove inline graph panels only after the new tool supports the needed graph/data workflows.
-- [ ] [TEST] Verify standalone plots against the source experiment data and cover custom series, axes, and units.
 
 ### Experiment-specific follow-up from screenshot reviews
 
@@ -93,19 +90,12 @@ The final result should read as ordinary human/computer work with no reference t
 #### Polarization lab and wave plates
 
 - [ ] [PLANNING] Scope a small polarization lab that extends the existing Malus' law and Brewster-angle workflows, including plate orientation and learning outcomes.
-- [CODE] Add quarter-wave and half-wave plates and visualize their effects on linear, circular, and elliptical polarization; connect the plate workflow to Malus and Brewster experiments where appropriate.
-- [CODE] Animate Malus' law so analyzer-angle changes visibly demonstrate polarization and intensity changes; synchronize the animation with the controls and results, and provide clear Stop behavior.
-- [TEST] Cover representative plate/orientation cases, polarization-state transformations, and Malus-animation transitions.
 - [ ] [REVIEW] Independently check the plate and Malus-law behavior against standard polarization equations.
 
 #### Newton's Rings
 
-- [CODE] Rebuild the Newton's Rings experiment visualization from scratch as a clear concentric-ring fringe pattern.
-- add  on the rings a split screen on the grpah screen  and make it  use  it show   diamter
-- ![Uploading Screenshot_20261225_044405.png…]()
-
-- add ring type
-- [TEST] Verify that the Newton's Rings view and the shared fringe-pattern view render matching rings from consistent data/radii.
+- [ ] [CODE] Add a shared Newton-rings view to the graph workspace and plot ring diameters from the same computed fringe data.
+- [ ] [TEST] Verify that Newton's Rings view and the shared fringe-pattern view render matching rings from consistent data/radii.
 - [ ] [REVIEW] Check the apparatus and fringe pattern against a validated Newton's-rings setup and limiting cases.
 
 #### Michelson Interferometry placement
@@ -131,13 +121,6 @@ The final result should read as ordinary human/computer work with no reference t
 - [ ] [REVIEW] Visually review sidebar hierarchy, expanded/collapsed states, selected/hover/focus, footer/status, LTR/RTL, light/dark, and high-DPI behavior; confirm 224 px expanded width and 1080×700 expanded minimum.
 - [ ] [REVIEW] Visually review Solarized body-text ink in both palettes; verify readability before release.
 
-### Main screen, navigation, and Dashboard
-
-- [CODE] Change main-screen branding from “PHY 104” to “PhysicsOpticalAssistant” consistently in visible brand text, the window title, and accessible metadata.
-- [ ] [PLANNING] Define what starting a new session means and what happens to active or unsaved work.
-- [ ] [CODE] Add a Dashboard “New Session” action that follows the agreed behavior and warns before discarding unsaved work.
-- [ ] [TEST] Cover new-session navigation, reset/save behavior, and protection of unsaved work.
-
 ### Shared bars and iconography
 
 - [ ] [PLANNING] Identify which app-wide “bars” need rebuilding (for example, navigation, action/tool, status, or progress bars) and specify the intended scope.
@@ -162,7 +145,6 @@ The final result should read as ordinary human/computer work with no reference t
 ### Notes formula insertion
 
 - [ ] [REVIEW] Compare the Notes formula-insertion button with Equation Lab's Formulas button for appearance, available formulas, labels, and insertion behavior; align any remaining differences.
-- [TEST] Verify formula insertion works consistently in both workspaces and preserves the expected Markdown/LaTeX representation.
 
 ### Calculator
 
@@ -180,7 +162,6 @@ The final result should read as ordinary human/computer work with no reference t
 ### Themes
 
 - [ ] [REVIEW] Visually review Nord, Nour Elan, and Solarized body text, charts, and experiment-object colors in both variants. Confirm the foregrounds suit each palette rather than defaulting to yellow, diagram strokes stay theme-aware, and no whole-screen color filter is used; automated contrast checks already cover the semantic roles.
-- [CODE] Display the requested theme family as “Nour Elan” in Settings and related user-facing text, not “Nou Elan”; preserve stable internal IDs and aliases unless a migration is deliberately planned.
 - [ ] [PLANNING] Decide whether Solarized needs a separate hidden replacement and how its saved IDs should migrate before retiring its menu choice or database row.
 - [ ] [TEST] Ensure switching themes updates the entire app; test the replacement palettes and all semantic states.
 
