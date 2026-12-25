@@ -15,6 +15,7 @@
 #include "ui/EquationLabPage.h"
 #include "ui/ExperimentBase.h"
 #include "ui/ExportPage.h"
+#include "ui/GraphingPage.h"
 #include "ui/ExportService.h"
 #include "ui/RecentExportPanel.h"
 #include "ui/MarkdownHighlighter.h"
