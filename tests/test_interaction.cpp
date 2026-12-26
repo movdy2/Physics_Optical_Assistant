@@ -2827,8 +2827,8 @@ private slots:
         for (int i = 0; i < nav.size(); ++i) {
             if (nav.at(i)->isHidden()) continue;   // hidden entries (Export) are not tab stops by design
             QVERIFY2(forward.contains(nav.at(i)),
-                     qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (visited %3 widgets: %4; next: %5)")
-                                    .arg(i).arg(nav.size()).arg(forward.size()).arg(chain.join(QStringLiteral(", ")), breaker)));
+                     qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (next: %3; visited %4 widgets: %5)")
+                                    .arg(i).arg(nav.size()).arg(breaker).arg(forward.size()).arg(chain.join(QStringLiteral(", ")))));
         }
         const auto exportButtons = win().findChildren<QToolButton*>(QStringLiteral("exportMenu"));
         bool reachedExport = false;
