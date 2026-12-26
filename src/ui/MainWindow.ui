@@ -3,102 +3,332 @@
  <class>MainWindow</class>
  <widget class="QMainWindow" name="MainWindow">
   <property name="geometry">
-   <rect><x>0</x><y>0</y><width>1280</width><height>800</height></rect>
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1280</width>
+    <height>800</height>
+   </rect>
   </property>
   <property name="minimumSize">
-   <size><width>1080</width><height>700</height></size>
+   <size>
+    <width>1080</width>
+    <height>700</height>
+   </size>
   </property>
-  <property name="windowTitle"><string>PhysicsOpticalAssistant</string></property>
+  <property name="windowTitle">
+   <string>PhysicsOpticalAssistant</string>
+  </property>
   <widget class="QWidget" name="appCentral">
    <layout class="QHBoxLayout" name="appRootLayout" stretch="0,1">
-    <property name="spacing"><number>0</number></property>
-    <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+    <property name="spacing">
+     <number>0</number>
+    </property>
+    <property name="leftMargin">
+     <number>0</number>
+    </property>
+    <property name="topMargin">
+     <number>0</number>
+    </property>
+    <property name="rightMargin">
+     <number>0</number>
+    </property>
+    <property name="bottomMargin">
+     <number>0</number>
+    </property>
     <item>
      <widget class="QFrame" name="appSidebar">
-      <property name="minimumSize"><size><width>72</width><height>0</height></size></property>
-      <property name="maximumSize"><size><width>264</width><height>16777215</height></size></property>
-      <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
+      <property name="minimumSize">
+       <size>
+        <width>72</width>
+        <height>0</height>
+       </size>
+      </property>
+      <property name="maximumSize">
+       <size>
+        <width>264</width>
+        <height>16777215</height>
+       </size>
+      </property>
+      <property name="frameShape">
+       <enum>QFrame::Shape::NoFrame</enum>
+      </property>
       <layout class="QVBoxLayout" name="appSidebarLayout" stretch="0,1,0">
-       <property name="spacing"><number>0</number></property>
-       <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
+       <property name="spacing">
+        <number>0</number>
+       </property>
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
        <item>
-        <widget class="QWidget" name="appBrand">
-         <layout class="QVBoxLayout" name="appBrandLayout">
-          <property name="spacing"><number>4</number></property>
-          <property name="leftMargin"><number>18</number></property><property name="topMargin"><number>14</number></property><property name="rightMargin"><number>16</number></property><property name="bottomMargin"><number>12</number></property>
-          <item>
-           <layout class="QHBoxLayout" name="appBrandRowLayout">
-            <property name="spacing"><number>8</number></property>
-            <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
-            <item>
-             <widget class="QLabel" name="appBrandMark">
-              <property name="minimumSize"><size><width>32</width><height>32</height></size></property>
-              <property name="maximumSize"><size><width>32</width><height>32</height></size></property>
-              <property name="text"><string/></property>
-              <property name="alignment"><set>Qt::AlignCenter</set></property>
-             </widget>
-            </item>
-            <item>
-             <layout class="QVBoxLayout" name="appBrandTextLayout">
-              <property name="spacing"><number>0</number></property>
-              <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
-              <item><widget class="QLabel" name="appWordmark"><property name="text"><string>PhysicsOpticalAssistant</string></property><property name="wordWrap"><bool>true</bool></property></widget></item>
-              <item><widget class="QLabel" name="appProduct"><property name="visible"><bool>false</bool></property></widget></item>
-             </layout>
-            </item>
-            <item><spacer name="appBrandRowSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
-           </layout>
-          </item>
-          <item><widget class="QLabel" name="appBrandMeta"><property name="text"><string>COMPUTATIONAL OPTICS / v%1</string></property><property name="wordWrap"><bool>false</bool></property></widget></item>
-         </layout>
-        </widget>
+        <layout class="QVBoxLayout" name="appBrandLayout">
+         <property name="spacing">
+          <number>4</number>
+         </property>
+         <property name="leftMargin">
+          <number>18</number>
+         </property>
+         <property name="topMargin">
+          <number>14</number>
+         </property>
+         <property name="rightMargin">
+          <number>16</number>
+         </property>
+         <property name="bottomMargin">
+          <number>12</number>
+         </property>
+         <item>
+          <layout class="QHBoxLayout" name="appBrandRowLayout">
+           <property name="spacing">
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="appBrandMark">
+             <property name="minimumSize">
+              <size>
+               <width>32</width>
+               <height>32</height>
+              </size>
+             </property>
+             <property name="maximumSize">
+              <size>
+               <width>32</width>
+               <height>32</height>
+              </size>
+             </property>
+             <property name="text">
+              <string/>
+             </property>
+             <property name="alignment">
+              <set>Qt::AlignmentFlag::AlignCenter</set>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <layout class="QVBoxLayout" name="appBrandTextLayout">
+             <property name="spacing">
+              <number>0</number>
+             </property>
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="appWordmark">
+               <property name="text">
+                <string>POA</string>
+               </property>
+               <property name="wordWrap">
+                <bool>true</bool>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QLabel" name="appProduct">
+               <property name="visible">
+                <bool>false</bool>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <spacer name="appBrandRowSpacer">
+             <property name="orientation">
+              <enum>Qt::Orientation::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
+         </item>
+         <item>
+          <widget class="QLabel" name="appBrandMeta">
+           <property name="text">
+            <string>PhysicsOpticalAssistant</string>
+           </property>
+           <property name="wordWrap">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </item>
        <item>
         <widget class="QScrollArea" name="appNavScroll">
-         <property name="frameShape"><enum>QFrame::NoFrame</enum></property>
-         <property name="widgetResizable"><bool>true</bool></property>
-         <property name="horizontalScrollBarPolicy"><enum>Qt::ScrollBarAlwaysOff</enum></property>
+         <property name="frameShape">
+          <enum>QFrame::Shape::NoFrame</enum>
+         </property>
+         <property name="horizontalScrollBarPolicy">
+          <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+         </property>
+         <property name="widgetResizable">
+          <bool>true</bool>
+         </property>
          <widget class="QWidget" name="appNavContents">
-          <property name="geometry"><rect><x>0</x><y>0</y><width>224</width><height>480</height></rect></property>
           <layout class="QVBoxLayout" name="appNavContentsLayout">
-           <property name="spacing"><number>0</number></property>
-           <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
-           <item><widget class="QLabel" name="appNavCaption"><property name="text"><string>PAGES</string></property></widget></item>
+           <property name="spacing">
+            <number>0</number>
+           </property>
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
            <item>
-            <widget class="QWidget" name="appNavItems">
-             <layout class="QVBoxLayout" name="appNavItemsLayout">
-              <property name="spacing"><number>2</number></property>
-              <property name="leftMargin"><number>12</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>12</number></property><property name="bottomMargin"><number>0</number></property>
-             </layout>
+            <widget class="QLabel" name="appNavCaption">
+             <property name="text">
+              <string/>
+             </property>
             </widget>
            </item>
-           <item><spacer name="appNavSpacer"><property name="orientation"><enum>Qt::Vertical</enum></property><property name="sizeHint" stdset="0"><size><width>20</width><height>40</height></size></property></spacer></item>
+           <item>
+            <layout class="QVBoxLayout" name="appNavItemsLayout">
+             <property name="spacing">
+              <number>2</number>
+             </property>
+             <property name="leftMargin">
+              <number>12</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>12</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+            </layout>
+           </item>
+           <item>
+            <spacer name="appNavSpacer">
+             <property name="orientation">
+              <enum>Qt::Orientation::Vertical</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>20</width>
+               <height>40</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
           </layout>
          </widget>
         </widget>
        </item>
        <item>
-        <widget class="QWidget" name="appSidebarFooter">
-         <layout class="QVBoxLayout" name="appFooterLayout">
-          <property name="spacing"><number>3</number></property>
-          <property name="leftMargin"><number>14</number></property><property name="topMargin"><number>9</number></property><property name="rightMargin"><number>14</number></property><property name="bottomMargin"><number>12</number></property>
-          <item>
-           <layout class="QHBoxLayout" name="appSessionRowLayout">
-            <property name="leftMargin"><number>0</number></property><property name="topMargin"><number>0</number></property><property name="rightMargin"><number>0</number></property><property name="bottomMargin"><number>0</number></property>
-            <item><widget class="QLabel" name="appSessionCaption"><property name="text"><string>LAB SESSION</string></property></widget></item>
-            <item><spacer name="appSessionSpacer"><property name="orientation"><enum>Qt::Horizontal</enum></property><property name="sizeHint" stdset="0"><size><width>40</width><height>20</height></size></property></spacer></item>
-            <item><widget class="QLabel" name="appSessionCount"><property name="text"><string>00</string></property></widget></item>
-           </layout>
-          </item>
-         </layout>
-        </widget>
+        <layout class="QVBoxLayout" name="appFooterLayout">
+         <property name="spacing">
+          <number>3</number>
+         </property>
+         <property name="leftMargin">
+          <number>14</number>
+         </property>
+         <property name="topMargin">
+          <number>9</number>
+         </property>
+         <property name="rightMargin">
+          <number>14</number>
+         </property>
+         <property name="bottomMargin">
+          <number>12</number>
+         </property>
+         <item>
+          <layout class="QHBoxLayout" name="appSessionRowLayout">
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="appSessionCaption">
+             <property name="text">
+              <string>LAB SESSION</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="appSessionSpacer">
+             <property name="orientation">
+              <enum>Qt::Orientation::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QLabel" name="appSessionCount">
+             <property name="text">
+              <string>00</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </item>
+        </layout>
        </item>
       </layout>
      </widget>
     </item>
     <item>
      <widget class="QStackedWidget" name="appPageStack">
-      <property name="currentIndex"><number>-1</number></property>
+      <property name="currentIndex">
+       <number>-1</number>
+      </property>
      </widget>
     </item>
    </layout>
