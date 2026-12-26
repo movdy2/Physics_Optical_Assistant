@@ -69,6 +69,7 @@ The final result should read as ordinary human/computer work with no reference t
 - [ ] [CODE] Where an experiment result is currently only a number, add a concise plain-language explanation of what it means, the equation and units behind it, and key assumptions/limits; keep that explanation consistent in Notes and reports/exports.
 - [ ] [TEST] Add unit, regression, and interaction tests for each new experiment, including invalid inputs and limiting cases.
 - [ ] [REVIEW] Trace representative inputs end to end through field/slider, diagram, plot, result, Notes, and export; verify values, units, and uncertainties stay synchronized. Keep experiment controls, plots, diagrams, reports, and terminology consistent across the app.
+- [ ] [CODE] Offer white light as a light-source option in every experiment that has a wavelength setting, reusing the shared light-source selector where present and rendering dispersed per-wavelength rays/patterns; audit experiments that still expose only a single wavelength.
 
 ### Full experiment-page rebuild
 
