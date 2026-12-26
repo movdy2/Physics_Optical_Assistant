@@ -6,7 +6,6 @@
 #include "ThemeManager.h"
 #include "ui_CalculatorKeypad.h"
 #include "ui_DiagramOptions.h"
-#include "ui_ExperimentControlsPanel.h"
 #include "ui_Foldout.h"
 #include "LatexRenderer.h"
 #include "ui_HelpDialog.h"
@@ -92,20 +91,42 @@ ExperimentControlLayouts createExperimentControls(Panel* panel, const QString& s
     if (!panel) return {};
     configureExperimentControls(panel);
 
+    // Built in code rather than from a .ui file: one scrolling fields column with the action
+    // footer pinned below it, so Calculate and friends stay reachable at every window height
+    // while a long field list scrolls. The scroll area never scrolls sideways — the fields and
+    // the footer actions wrap or stack instead of clipping.
     auto* content = new QWidget(panel);
-    Ui::ExperimentControlsPanel form;
-    form.setupUi(content);
-    if (!scrollObjectName.isEmpty()) form.controlsScroll->setObjectName(scrollObjectName);
-    form.controlsScroll->setFrameShape(QFrame::NoFrame);
-    form.controlsScroll->setWidgetResizable(true);
-    form.controlsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    form.controlsScroll->setProperty("experimentControlsScroll", true);
-    form.experimentControlsPanelLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
-    form.experimentFieldsLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
-    form.experimentActionFooterLayout->setSpacing(ThemeManager::space(UiSpace::Standard));
+    content->setObjectName(QStringLiteral("experimentControlsContent"));
+    auto* panelLayout = new QVBoxLayout(content);
+    panelLayout->setContentsMargins(0, 0, 0, 0);
+    panelLayout->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+
+    auto* scroll = new QScrollArea(content);
+    scroll->setObjectName(scrollObjectName.isEmpty() ? QStringLiteral("controlsScroll") : scrollObjectName);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setProperty("experimentControlsScroll", true);
+    scroll->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+
+    auto* fieldWidget = new QWidget(scroll);
+    auto* fields = new QVBoxLayout(fieldWidget);
+    fields->setContentsMargins(0, 0, 0, 0);
+    fields->setSpacing(ThemeManager::space(UiSpace::Comfortable));
+    scroll->setWidget(fieldWidget);
+
+    auto* footer = new QFrame(content);
+    footer->setObjectName(QStringLiteral("experimentActionFooter"));
+    footer->setFrameShape(QFrame::NoFrame);
+    footer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* actions = new QVBoxLayout(footer);
+    actions->setContentsMargins(0, 0, 0, 0);
+    actions->setSpacing(ThemeManager::space(UiSpace::Standard));
+
+    panelLayout->addWidget(scroll, 1);
+    panelLayout->addWidget(footer, 0);
     panel->body()->addWidget(content, 1);
-    return {form.experimentFieldsLayout, form.experimentActionFooterLayout,
-            form.experimentControlsPanelLayout};
+    return {fields, actions, panelLayout};
 }
 
 QWidget* diagramOptions(const QString& objectName, const QList<QWidget*>& options, QWidget* parent) {
@@ -606,8 +627,11 @@ void UnitField::applySliderValue(int ticks) {
 void UnitField::step(int direction) {
     bool ok = false;
     const double v = value(&ok);
+    // Exactly one step unit: the spinner's own step when the arrows are shown, otherwise the
+    // slider bar's tick, so a key press moves the bar by one tick and never by a page jump.
+    const double amount = m_spinnerOn ? m_step : m_sliderStep;
     m_liveTimer->stop();
-    setValue((ok ? v : 0.0) + direction * m_step, m_decimals);
+    setValue((ok ? v : 0.0) + direction * amount, m_decimals);
     emit edited();
 }
 
@@ -663,18 +687,26 @@ void UnitField::repolish() {
 }
 
 bool UnitField::eventFilter(QObject* watched, QEvent* event) {
+    // A field with a defined step (spinner arrows or a slider bar) treats every arrow key as one
+    // step of that unit, so the box, the bar and the spinner arrows always move together by the
+    // same amount. A field without any step keeps the plain text-editing arrow behaviour.
+    const bool stepped = m_spinnerOn || m_sliderReady;
     if (watched == m_edit) {
         if (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut) {
             const bool focused = event->type() == QEvent::FocusIn;
             setProperty("focused", focused);
             m_shell->setProperty("focused", focused);
             repolish();
-        } else if (m_spinnerOn && event->type() == QEvent::KeyPress) {
+        } else if (stepped && event->type() == QEvent::KeyPress) {
             const int key = static_cast<QKeyEvent*>(event)->key();
-            if (key == Qt::Key_Up || key == Qt::Key_Down) { step(key == Qt::Key_Up ? +1 : -1); return true; }
+            // In RTL the slider bar itself grows toward the left, so the horizontal arrows
+            // follow it: Left steps up and Right steps down, exactly as on the bar.
+            const bool rtl = layoutDirection() == Qt::RightToLeft;
+            if (key == Qt::Key_Up || key == (rtl ? Qt::Key_Left : Qt::Key_Right)) { step(+1); return true; }
+            if (key == Qt::Key_Down || key == (rtl ? Qt::Key_Right : Qt::Key_Left)) { step(-1); return true; }
         }
     }
-    if (m_spinnerOn && event->type() == QEvent::Wheel && (watched == m_edit || watched == this) && m_edit->hasFocus()) {
+    if (stepped && event->type() == QEvent::Wheel && (watched == m_edit || watched == this) && m_edit->hasFocus()) {
         step(static_cast<QWheelEvent*>(event)->angleDelta().y() > 0 ? +1 : -1);
         return true;
     }

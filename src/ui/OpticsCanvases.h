@@ -368,6 +368,11 @@ public:
     explicit NewtonCanvas(QWidget* p = nullptr);
     void setInput(const NewtonInput& in);
     const NewtonInput& input() const { return m_in; }
+    /// Start, stop, or reset the travelling light pulse on the incident/reflected rays; calculations are unaffected.
+    void startSimulation();
+    void stopSimulation();
+    void resetSimulation();
+    bool simulationRunning() const;
     /// The selected-order-centred physical dark-ring samples used by export and Graphing Tools.
     std::vector<NewtonRingSample> ringSamples(int sampleCount = 13) const;
     /// Center vertex of the lens underside, also used by the painter to position the lens.
@@ -385,6 +390,8 @@ protected:
 private:
     bool isNearGapHandle(const QPointF& point) const;
     NewtonInput m_in;
+    QVariantAnimation* m_animation = nullptr;
+    bool m_hasStarted = false;
     bool m_draggingGap = false;
     double m_gapDragStartY = 0.0;
     double m_gapDragStartNm = 0.0;
@@ -397,6 +404,11 @@ public:
     explicit MichelsonCanvas(QWidget* p = nullptr);
     void setDisplayData(const MichelsonDisplayData& displayData) { m_display = displayData; update(); }
     void setMirrorMovable(bool movable) { m_mirrorMovable = movable; setCursor(movable ? Qt::OpenHandCursor : Qt::ArrowCursor); }
+    /// Start, stop, or reset the travelling beam pulses through both interferometer arms; calculations are unaffected.
+    void startSimulation();
+    void stopSimulation();
+    void resetSimulation();
+    bool simulationRunning() const;
     /// Local position of the actively movable mirror (M2 in legacy tabs, M1 in wavelength mode).
     QPointF movableMirrorCenter() const;
 private:
@@ -415,6 +427,8 @@ private:
     bool isNearMovableMirror(const QPointF& point) const;
 
     MichelsonDisplayData m_display;
+    QVariantAnimation* m_animation = nullptr;
+    bool m_hasStarted = false;
     bool m_draggingMirror = false;
     bool m_mirrorMovable = true;
     double m_dragOffsetX = 0.0;
@@ -430,12 +444,19 @@ public:
     void setDisplayData(const MichelsonDisplayData& displayData);
     /// Bounds of the rendered circular fringe field, in logical pixels.
     QRectF fringeFieldRect() const;
+    /// Current phase of the illustrative specular glint travelling around the fringe field.
+    double glintPhase() const { return m_glintPhase; }
+    bool glintAnimationRunning() const;
+    /// Disable the decorative glint motion for deterministic screenshot capture; enabled by default.
+    void setGlintAnimationEnabled(bool enabled);
 
     QSize sizeHint() const override { return QSize(460, 280); }
     QSize minimumSizeHint() const override { return QSize(220, 200); }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
 private:
     void updateAccessibleDescription();
@@ -446,6 +467,9 @@ private:
     int m_fieldResolution = 0;
     std::vector<double> m_circularIntensity;
     bool m_lowCoherence = false;
+    QVariantAnimation* m_glintAnimation = nullptr;
+    double m_glintPhase = 0.0;
+    bool m_glintAnimationEnabled = true;
 };
 
 /// The concentric Newton's-rings field for the lower display panel, mirroring the Michelson

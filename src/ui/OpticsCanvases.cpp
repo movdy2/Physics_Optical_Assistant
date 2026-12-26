@@ -102,6 +102,29 @@ void drawBentLightPulse(QPainter& p, double phase, const QPointF& start, const Q
     drawLightPulse(p, position, color);
 }
 
+/// One pulse follows a multi-segment route at constant speed (the phase is the fraction of the
+/// whole route length travelled), so a beam path that bends at a splitter or a mirror reads as a
+/// single travelling pulse instead of one pulse per segment.
+void drawRoutePulse(QPainter& p, double phase, const std::vector<QPointF>& waypoints, const QColor& color) {
+    if (waypoints.size() < 2) return;
+    double totalLength = 0.0;
+    for (std::size_t i = 1; i < waypoints.size(); ++i)
+        totalLength += std::hypot(waypoints[i].x() - waypoints[i - 1].x(), waypoints[i].y() - waypoints[i - 1].y());
+    if (totalLength < 1e-6) return;
+
+    double travelled = std::clamp(phase, 0.0, 1.0) * totalLength;
+    for (std::size_t i = 1; i < waypoints.size(); ++i) {
+        const QPointF segment = waypoints[i] - waypoints[i - 1];
+        const double segmentLength = std::hypot(segment.x(), segment.y());
+        if (travelled <= segmentLength || i == waypoints.size() - 1) {
+            const double fraction = segmentLength < 1e-6 ? 0.0 : std::clamp(travelled / segmentLength, 0.0, 1.0);
+            drawLightPulse(p, waypoints[i - 1] + segment * fraction, color);
+            return;
+        }
+        travelled -= segmentLength;
+    }
+}
+
 struct DoubleSlitScreenTravel {
     double minimumX;
     double maximumX;
@@ -2304,6 +2327,37 @@ NewtonCanvas::NewtonCanvas(QWidget* parent) : GridCanvas(parent) {
     setAccessibleName("Newton's rings movable lens gap");
     setAccessibleDescription("Drag the amber lens apex vertically to change the central gap t₀; upward increases the gap.");
     setToolTip("Drag the amber lens apex vertically to change the central gap t₀.");
+    m_animation = new QVariantAnimation(this);
+    m_animation->setStartValue(0.0);
+    m_animation->setEndValue(1.0);
+    m_animation->setDuration(1400);
+    m_animation->setLoopCount(-1);
+    m_animation->setEasingCurve(QEasingCurve::Linear);
+    connect(m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        m_animationPhase = std::clamp(value.toDouble(), 0.0, 1.0);
+        update();
+    });
+}
+
+bool NewtonCanvas::simulationRunning() const {
+    return m_animation && m_animation->state() == QAbstractAnimation::Running;
+}
+
+void NewtonCanvas::startSimulation() {
+    m_hasStarted = true;
+    if (m_animation && m_animation->state() == QAbstractAnimation::Stopped) m_animation->start();
+}
+
+void NewtonCanvas::stopSimulation() {
+    if (m_animation) m_animation->stop();
+    update();
+}
+
+void NewtonCanvas::resetSimulation() {
+    stopSimulation();
+    m_hasStarted = false;
+    m_animationPhase = 0.0;
+    update();
 }
 
 void NewtonCanvas::setInput(const NewtonInput& in) {
@@ -2406,6 +2460,18 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double gap = gapPx + sag * std::pow((gx - cx) / hw, 2);          // t(r): central gap plus curved-face sag
     p.setPen(QPen(t.text, 2)); p.drawLine(QPointF(gx, plate.top() - gap), QPointF(gx, plate.top()));
     text(p, QPointF(gx + 6, plate.top() - gap / 2), "t(r)", t.muted, 10);
+
+    // The observing ray at near-normal incidence, offset from the centre so the t0 gauge and the
+    // apex handle stay readable. The pulse rides the bent path only while the simulation runs;
+    // the static diagram keeps the plain rays, like every other bench in this file.
+    const double impactX = cx - hw * 0.30;
+    const QPointF impact(impactX, plate.top());
+    const QPointF rayStart(impactX - 52.0, a.top() + 24.0);
+    const QPointF rayEnd(impactX + 52.0, a.top() + 24.0);
+    ray(p, rayStart, impact, t.amber, 1.6, -1.0);
+    ray(p, impact, rayEnd, t.amber, 1.6, -1.0);
+    if (m_hasStarted)
+        drawBentLightPulse(p, m_animationPhase, rayStart, impact, rayEnd, t.amber);
 }
 
 MichelsonFringePatternWidget::MichelsonFringePatternWidget(QWidget* parent) : QWidget(parent) {
@@ -2414,10 +2480,50 @@ MichelsonFringePatternWidget::MichelsonFringePatternWidget(QWidget* parent) : QW
     setAccessibleName("Circular Michelson fringe pattern");
     setToolTip("Circular Michelson fringes · bright and dark rings show constructive and destructive interference.");
     updateAccessibleDescription();
+    m_glintAnimation = new QVariantAnimation(this);
+    m_glintAnimation->setStartValue(0.0);
+    m_glintAnimation->setEndValue(1.0);
+    m_glintAnimation->setDuration(4200);
+    m_glintAnimation->setLoopCount(-1);
+    m_glintAnimation->setEasingCurve(QEasingCurve::Linear);
+    connect(m_glintAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        m_glintPhase = std::clamp(value.toDouble(), 0.0, 1.0);
+        update();
+    });
     connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
         updateAccessibleDescription();
         update();
     });
+}
+
+bool MichelsonFringePatternWidget::glintAnimationRunning() const {
+    return m_glintAnimation && m_glintAnimation->state() == QAbstractAnimation::Running;
+}
+
+void MichelsonFringePatternWidget::setGlintAnimationEnabled(bool enabled) {
+    m_glintAnimationEnabled = enabled;
+    if (!m_glintAnimation) return;
+    if (!enabled) {
+        m_glintAnimation->stop();
+        m_glintPhase = 0.0;
+        update();
+    } else if (isVisible()) {
+        if (m_glintAnimation->state() == QAbstractAnimation::Paused) m_glintAnimation->resume();
+        else if (m_glintAnimation->state() == QAbstractAnimation::Stopped) m_glintAnimation->start();
+    }
+}
+
+void MichelsonFringePatternWidget::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    if (!m_glintAnimation || !m_glintAnimationEnabled) return;
+    if (m_glintAnimation->state() == QAbstractAnimation::Paused) m_glintAnimation->resume();
+    else if (m_glintAnimation->state() == QAbstractAnimation::Stopped) m_glintAnimation->start();
+}
+
+void MichelsonFringePatternWidget::hideEvent(QHideEvent* event) {
+    if (m_glintAnimation && m_glintAnimation->state() == QAbstractAnimation::Running)
+        m_glintAnimation->pause();
+    QWidget::hideEvent(event);
 }
 
 void MichelsonFringePatternWidget::setDisplayData(const MichelsonDisplayData& displayData) {
@@ -2478,6 +2584,29 @@ void MichelsonFringePatternWidget::paintEvent(QPaintEvent* event) {
     const QImage field = michelsonFringeFieldImage(m_circularIntensity, m_fieldResolution, imageSize,
                                                     pixelRatio, theme.canvas, spectralFill(m_wavelengthNm));
     painter.drawImage(fieldRect, field);
+    // A restrained specular glint travels around the fringe field while the widget is on screen,
+    // the same surface-light cue the Newton's-rings panel uses. It is composited over the sampled
+    // field and never changes the calculated intensity, path difference, or readout.
+    if (glintAnimationRunning()) {
+        const double orbit = fieldRect.width() * 0.30;
+        const double angle = m_glintPhase * 2.0 * std::numbers::pi;
+        const QPointF glintCenter = fieldRect.center() + QPointF(std::cos(angle), std::sin(angle)) * orbit;
+        const double glowRadius = std::clamp(fieldRect.width() * 0.13, 12.0, 24.0);
+        const int glintAlpha = qRound(70.0 + 34.0 * (0.5 + 0.5 * std::sin(angle)));
+        QRadialGradient glint(glintCenter, glowRadius);
+        glint.setColorAt(0.0, QColor(255, 255, 255, glintAlpha));
+        glint.setColorAt(0.28, QColor(255, 255, 255, glintAlpha / 2));
+        glint.setColorAt(1.0, QColor(255, 255, 255, 0));
+        QPainterPath fringeClip;
+        fringeClip.addEllipse(fieldRect);
+        painter.save();
+        painter.setClipPath(fringeClip, Qt::IntersectClip);
+        painter.setCompositionMode(QPainter::CompositionMode_Screen);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(glint);
+        painter.drawEllipse(glintCenter, glowRadius, glowRadius);
+        painter.restore();
+    }
     painter.setPen(QPen(theme.border, 1.2));
     painter.setBrush(Qt::NoBrush);
     painter.drawEllipse(fieldRect);
@@ -2758,6 +2887,37 @@ MichelsonCanvas::MichelsonCanvas(QWidget* parent) : GridCanvas(parent) {
     setAccessibleName("Michelson interferometer optical bench");
     setAccessibleDescription("In the laser-wavelength view drag movable M1 vertically; in the legacy views drag M2 horizontally.");
     setToolTip("Drag the amber movable mirror. M1 displacement d is active in Laser wavelength mode.");
+    m_animation = new QVariantAnimation(this);
+    m_animation->setStartValue(0.0);
+    m_animation->setEndValue(1.0);
+    m_animation->setDuration(1600);
+    m_animation->setLoopCount(-1);
+    m_animation->setEasingCurve(QEasingCurve::Linear);
+    connect(m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        m_animationPhase = std::clamp(value.toDouble(), 0.0, 1.0);
+        update();
+    });
+}
+
+bool MichelsonCanvas::simulationRunning() const {
+    return m_animation && m_animation->state() == QAbstractAnimation::Running;
+}
+
+void MichelsonCanvas::startSimulation() {
+    m_hasStarted = true;
+    if (m_animation && m_animation->state() == QAbstractAnimation::Stopped) m_animation->start();
+}
+
+void MichelsonCanvas::stopSimulation() {
+    if (m_animation) m_animation->stop();
+    update();
+}
+
+void MichelsonCanvas::resetSimulation() {
+    stopSimulation();
+    m_hasStarted = false;
+    m_animationPhase = 0.0;
+    update();
 }
 
 QPointF MichelsonCanvas::movableMirrorCenter() const {
@@ -2879,6 +3039,25 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     ray(p, QPointF(splitter.x() + 14, splitter.y() - 4), QPointF(m2.x() - 4, splitter.y() - 4), beam, 1.6);
     ray(p, QPointF(m2.x() - 4, splitter.y() + 4), QPointF(splitter.x() + 14, splitter.y() + 4), returnBeam, 1.3);
     ray(p, QPointF(splitter.x(), splitter.y() + 14), detector, beam, 1.8);
+
+    if (m_hasStarted) {
+        // One pulse per arm, half a loop apart: both arms carry light together, and the offset
+        // keeps the two pulses from travelling through the splitter in lockstep.
+        const QPointF laserOut(laser.right() + 5.0, splitter.y());
+        const QPointF toDetector(splitter.x(), splitter.y() + 14.0);
+        drawRoutePulse(p, m_animationPhase,
+                       {laserOut, QPointF(splitter.x() - 14, splitter.y()),
+                        QPointF(splitter.x() - 4, splitter.y() - 14), QPointF(m1.x() - 4, m1.y() + 4),
+                        QPointF(m1.x() + 4, m1.y() + 4), QPointF(splitter.x() + 4, splitter.y() - 14),
+                        toDetector, detector},
+                       beam);
+        drawRoutePulse(p, std::fmod(m_animationPhase + 0.5, 1.0),
+                       {laserOut, QPointF(splitter.x() - 14, splitter.y()),
+                        QPointF(splitter.x() + 14, splitter.y() - 4), QPointF(m2.x() - 4, splitter.y() - 4),
+                        QPointF(m2.x() - 4, splitter.y() + 4), QPointF(splitter.x() + 14, splitter.y() + 4),
+                        toDetector, detector},
+                       beam);
+    }
 
     p.setPen(QPen(theme.sage, 1.8));
     p.setBrush(theme.card);
