@@ -29,8 +29,6 @@
 #include "Plots.h"
 #include "ThemeManager.h"
 #include "data/Preferences.h"
-// الملف ده بيتولد أوتوماتيك من ExperimentActions.ui
-#include "ui_ExperimentActions.h"
 
 // مكتبات Qt
 #include <QCheckBox>
@@ -191,6 +189,103 @@ private:
     QTimer* m_refreshTimer = nullptr;
     QList<QWidget*> m_widgets;
     QList<QSpacerItem*> m_stretches;
+};
+
+/// A row-wrapping layout for the secondary experiment actions. Each button keeps its full
+/// label width; when the controls column is too narrow for one row, the overflowing buttons
+/// continue on the next line instead of being squeezed until their text clips — the failure
+/// mode of the old fixed Expanding row, worst in Arabic where the labels run long.
+/// Direction-aware: in RTL the row fills from the right edge, like every Qt layout.
+class WrappingRowLayout final : public QLayout {
+public:
+    WrappingRowLayout(int spacing, QWidget* parent = nullptr) : QLayout(parent), m_spacing(spacing) {
+        setContentsMargins(0, 0, 0, 0);
+    }
+
+    void addItem(QLayoutItem* item) override { m_items.append(item); }
+    Qt::Orientations expandingDirections() const override { return {}; }
+    bool hasHeightForWidth() const override { return true; }
+    int count() const override { return int(m_items.count()); }
+    QLayoutItem* itemAt(int index) const override { return m_items.value(index); }
+    QLayoutItem* takeAt(int index) override {
+        return index >= 0 && index < m_items.count() ? m_items.takeAt(index) : nullptr;
+    }
+
+    int heightForWidth(int width) const override { return arrangedHeight(width); }
+
+    QSize sizeHint() const override {
+        int width = contentsMargins().left() + contentsMargins().right();
+        int height = 0;
+        bool first = true;
+        for (QLayoutItem* item : m_items) {
+            if (item->isEmpty()) continue;
+            const QSize itemSize = item->sizeHint();
+            width += itemSize.width() + (first ? 0 : m_spacing);
+            first = false;
+            height = qMax(height, itemSize.height());
+        }
+        return QSize(width, height + contentsMargins().top() + contentsMargins().bottom());
+    }
+
+    QSize minimumSize() const override { return sizeHint(); }
+
+    void setGeometry(const QRect& rect) override {
+        QLayout::setGeometry(rect);
+        arrange(rect);
+    }
+
+private:
+    // Total height when the items wrap inside `width` (the heightForWidth query). The wrap
+    // points are direction-independent, so the height is the same in LTR and RTL.
+    int arrangedHeight(int width) const {
+        const int left = contentsMargins().left();
+        const int right = width - contentsMargins().right();
+        int x = left;
+        int y = 0;
+        int lineHeight = 0;
+        for (QLayoutItem* item : m_items) {
+            if (item->isEmpty()) continue;
+            const QSize itemSize = item->sizeHint();
+            if (x > left && x + itemSize.width() > right) {
+                x = left;
+                y += lineHeight + m_spacing;
+                lineHeight = 0;
+            }
+            x += itemSize.width() + m_spacing;
+            lineHeight = qMax(lineHeight, itemSize.height());
+        }
+        return y + lineHeight + contentsMargins().top() + contentsMargins().bottom();
+    }
+
+    // Place every item inside `rect`, wrapping to a new line when the row runs out.
+    void arrange(const QRect& rect) const {
+        // A layout has no direction of its own: the host widget carries the window's, so an
+        // Arabic (RTL) window fills this row from the right edge like every other layout here.
+        const QWidget* host = parentWidget();
+        const bool rtl = host && host->layoutDirection() == Qt::RightToLeft;
+        const int left = rect.x() + contentsMargins().left();
+        const int right = rect.right() - contentsMargins().right();
+        int x = rtl ? right : left;
+        int y = rect.y() + contentsMargins().top();
+        int lineHeight = 0;
+        for (QLayoutItem* item : m_items) {
+            if (item->isEmpty()) continue;
+            const QSize itemSize = item->sizeHint();
+            const bool fits = rtl ? (x - itemSize.width() >= left) : (x + itemSize.width() <= right);
+            if (!fits && lineHeight > 0) {
+                x = rtl ? right : left;
+                y += lineHeight + m_spacing;
+                lineHeight = 0;
+            }
+            const int itemX = rtl ? x - itemSize.width() : x;
+            item->setGeometry(QRect(itemX, y, itemSize.width(), itemSize.height()));
+            x = rtl ? itemX - m_spacing : itemX + itemSize.width() + m_spacing;
+            lineHeight = qMax(lineHeight, itemSize.height());
+        }
+    }
+
+    int m_spacing = 0;
+    QList<QLayoutItem*> m_items;
 };
 }
 
@@ -569,71 +664,103 @@ QWidget* ExperimentBase::chartWidget() const {
 // ---------------------------- الأزرار ----------------------------
 // footer لو موجود الأزرار تتحط فيه، وإلا تحت الحقول
 void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBoxLayout* footer) {
-    // نعمل widget فاضي، و setupUi تبني جواه اللي في ملف الـ .ui
+    // Rebuilt in code (the old ExperimentActions.ui pair of fixed rows squeezed its buttons
+    // until the labels clipped, worst in Arabic): a primary row, a wrapping secondary row,
+    // the restore row that appears after an invalid input, and the hint. Object names,
+    // controlIds and accessible names are unchanged — saved state, the tab chain and the
+    // tests key on them, and the string literals stay the catalog keys they already were.
     auto* actionsWidget = new QWidget;
-    Ui::ExperimentActions form;
-    form.setupUi(actionsWidget);
-    form.experimentActionsLayout->setSpacing(ThemeManager::space(UiSpace::Tight));
-    form.primaryActionRowLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
-    form.secondaryActionRowLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
-    // زر الحساب (objectName بيحدد شكله في الـ stylesheet)
-    m_calc = form.calculateButton;
-    m_calc->setObjectName("primary");
+    auto* actionsLayout = new QVBoxLayout(actionsWidget);
+    actionsLayout->setContentsMargins(0, 0, 0, 0);
+    actionsLayout->setSpacing(ThemeManager::space(UiSpace::Tight));
+
+    const int buttonHeight = ThemeManager::scaled(34);
+    const auto configureButton = [buttonHeight](QPushButton* button, const QString& objectName) {
+        button->setObjectName(objectName);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setMinimumHeight(buttonHeight);
+        return button;
+    };
+
+    // Primary row: Calculate always; Stop only on pages that actually move.
+    auto* primaryRow = new QHBoxLayout;
+    primaryRow->setContentsMargins(0, 0, 0, 0);
+    primaryRow->setSpacing(ThemeManager::space(UiSpace::Compact));
+
+    m_calc = configureButton(new QPushButton(QStringLiteral("Calculate")), QStringLiteral("primary"));
     m_calc->setAccessibleName("Calculate and simulate experiment");
     m_calc->setProperty("primaryAction", true);
     m_calc->setProperty("controlId", QStringLiteral("calculate"));
-    // زر الإيقاف: يظهر بس لو التجربة فيها حركة
-    m_stop = form.stopButton;
-    m_stop->setObjectName("secondary");
+    m_calc->setToolTip("Calculate the current inputs and simulate the experiment.");
+    m_calc->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    primaryRow->addWidget(m_calc);
+
+    m_stop = configureButton(new QPushButton(QStringLiteral("Stop")), QStringLiteral("secondary"));
     m_stop->setAccessibleName("Stop experiment motion");
     m_stop->setProperty("controlId", QStringLiteral("stopSimulation"));
     m_stop->setToolTip("Stop the moving parts of the experiment. Calculate starts them again.");
+    m_stop->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_stop->setVisible(hasExperimentMotion());
     m_stop->setEnabled(false);
-    m_reset = form.resetButton;
-    m_reset->setObjectName("secondary");
+    primaryRow->addWidget(m_stop);
+    actionsLayout->addLayout(primaryRow);
+
+    // Secondary row: Reset, Send to Notes and Graph wrap onto a second line when the column
+    // is too narrow for all three labels, instead of shrinking until the text clips.
+    auto* secondaryWidget = new QWidget(actionsWidget);
+    secondaryWidget->setObjectName(QStringLiteral("secondaryActions"));
+    secondaryWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    auto* secondaryRow = new WrappingRowLayout(ThemeManager::space(UiSpace::Compact), secondaryWidget);
+
+    const auto makeSecondary = [&secondaryRow, &configureButton](const QString& text, const QString& objectName) {
+        auto* button = configureButton(new QPushButton(text), objectName);
+        button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        secondaryRow->addWidget(button);
+        return button;
+    };
+    m_reset = makeSecondary(QStringLiteral("Reset"), QStringLiteral("secondary"));
     m_reset->setProperty("controlId", QStringLiteral("resetParameters"));
-    m_restore = form.restoreButton;
-    m_restore->setObjectName("secondary");
+    auto* send = makeSecondary(QStringLiteral("Send to Notes"), QStringLiteral("sendToNotes"));
+    send->setAccessibleName("Send to Notes");
+    send->setToolTip("Append the latest valid result to session Notes.");
+    auto* sendGraph = makeSecondary(QStringLiteral("Graph"), QStringLiteral("sendToGraph"));
+    sendGraph->setAccessibleName("Graph");
+    sendGraph->setToolTip("Show this experiment's graph in Graphing Tools.");
+    actionsLayout->addWidget(secondaryWidget);
+
+    // Restore: full width, visible only while an invalid field offers its last valid value.
+    m_restore = configureButton(new QPushButton(QStringLiteral("Restore input")), QStringLiteral("secondary"));
     m_restore->setProperty("controlId", QStringLiteral("restoreInput"));
-    m_restore->setMinimumHeight(34);
     m_restore->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_restore->hide();
-    m_hint = form.experimentHint;
-    m_hint->setObjectName("hint");
-    m_hint->setText(hint);
+    actionsLayout->addWidget(m_restore);
+
+    m_hint = new QLabel(hint, actionsWidget);
+    m_hint->setObjectName(QStringLiteral("hint"));
     m_hint->setWordWrap(true);
     m_hintText = hint;
+    actionsLayout->addWidget(m_hint);
 
-    auto* send = form.sendToNotesButton;
-    send->setObjectName("sendToNotes");
-    send->setAccessibleName("Send to Notes");
-    send->setCursor(Qt::PointingHandCursor);
-    send->setMinimumHeight(34);
-    send->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    send->setToolTip("Append the latest valid result to session Notes.");
-    auto* sendGraph = form.sendToGraphButton;
-    sendGraph->setObjectName("sendToGraph");
-    sendGraph->setAccessibleName("Graph");
-    sendGraph->setCursor(Qt::PointingHandCursor);
-    sendGraph->setMinimumHeight(34);
-    sendGraph->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    sendGraph->setToolTip("Show this experiment's graph in Graphing Tools.");
-    m_calc->setText("Calculate");
-    m_calc->setToolTip("Calculate the current inputs and simulate the experiment.");
-    m_calc->setMinimumHeight(34);
-    m_calc->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    m_stop->setMinimumHeight(34);
-    m_stop->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    // لف على الأزرار الأربعة: شكل الماوس إيد
-    for (auto* button : {m_calc, m_stop, m_reset, m_restore}) button->setCursor(Qt::PointingHandCursor);
+    // No button ever shows less than its whole label: every action button's minimum width is
+    // its current text width, refreshed whenever the language or theme changes the labels or
+    // the font. The primary row then keeps its text at impossible widths instead of clipping,
+    // and the secondary row wraps (see WrappingRowLayout) before that can happen.
+    const QList<QPushButton*> actionButtons{m_calc, m_stop, m_reset, send, sendGraph, m_restore};
+    const auto refreshMinimumWidths = [actionButtons] {
+        for (QPushButton* button : actionButtons)
+            button->setMinimumWidth(button->sizeHint().width());
+    };
+    refreshMinimumWidths();
+    QTimer::singleShot(0, this, refreshMinimumWidths);   // re-measure once styles and fonts are polished
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, refreshMinimumWidths);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshMinimumWidths);
 
-    QVBoxLayout* actions = footer ? footer : fields;
+    QVBoxLayout* hostLayout = footer ? footer : fields;
     if (!footer) {
         fields->addSpacing(ThemeManager::space(UiSpace::Micro));
-        form.experimentActionsLayout->setSpacing(fields->spacing());
+        actionsLayout->setSpacing(fields->spacing());
     }
-    actions->addWidget(actionsWidget);
+    hostLayout->addWidget(actionsWidget);
     if (!footer) fields->addStretch();
     // ---- ربط كل زر بالكود بتاعه ----
     connect(send, &QPushButton::clicked, this, [this] { sendToNotes(); });

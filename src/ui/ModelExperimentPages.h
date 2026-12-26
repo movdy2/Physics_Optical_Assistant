@@ -95,10 +95,12 @@ class NewtonRingsPage : public ModelPage {
     Q_OBJECT
 public:
     explicit NewtonRingsPage(AppContext* ctx, QWidget* parent = nullptr);
-    // حركة اللمعان الضوئي مملوكة لدورة حياة إظهار/إخفاء اللوحة نفسها، لذا لا حاجة لدوال start/stop.
+    // نبضة الشعاع في لوحة الرسم يتحكم بها Calculate/Stop؛ أما لمعان لوحة الحلقات فيتبع ظهورها بنفسه.
     bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     DataSeries exportSeries(const ModelReport& model) const override;
     void updateCanvas() override;
     void resetFields() override;
@@ -121,10 +123,12 @@ class MichelsonPage : public ModelPage {
     Q_OBJECT
 public:
     explicit MichelsonPage(AppContext* ctx, QWidget* parent = nullptr);
-    // اللوحة ساكنة، لكن الشريط السفلي المشترك يعرض زر Stop؛ دوال البدء والإيقاف تبقى فارغة.
+    // نبضتا الشعاعين في لوحة الرسم يتحكم بهما Calculate/Stop.
     bool hasExperimentMotion() const override { return true; }
 protected:
     ModelReport compute(const ReportContext& ctx) override;
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     void updateCanvas() override;
     void resetFields() override;
     QString runDescription() const override;

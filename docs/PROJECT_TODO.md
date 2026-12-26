@@ -79,7 +79,6 @@ The final result should read as ordinary human/computer work with no reference t
 ### Animation, movement, and experiment controls
 
 - [ ] [CODE] Extend the movable view (drag/pan with wheel and '+'/'-' keyboard zoom, double-click reset) from Thick Lens & Aberration to every other experiment canvas, preserving each canvas's drag handles and hit-testing.
-- [ ] [CODE] Finish the experiment-controls rebuild on the shared controls panel: clear grouping and sizing, a secondary action row that wraps or stacks when narrow, and no button text overlapping or clipping at supported window sizes or in Arabic RTL.
 
 ### Standalone graphing and experiment-data tools
 

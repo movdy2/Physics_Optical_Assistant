@@ -1330,6 +1330,50 @@ private slots:
         QVERIFY(!stop->isEnabled());
     }
 
+    void michelsonCalculateStartsBeamPulsesAndStopStopsThem() {
+        goTo(m_app->michelson);
+        click(findControl(m_app->michelson, QStringLiteral("resetParameters")));   // known-good defaults first
+        auto* page = m_app->michelson;
+        auto* canvas = page->findChild<MichelsonCanvas*>();
+        auto* stop = findControl(page, QStringLiteral("stopSimulation"));
+        QVERIFY(canvas && stop);
+        QVERIFY(stop->isVisible());
+        QVERIFY(!stop->isEnabled());
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(!page->simulationRunning());
+        click(findControl(page, QStringLiteral("calculate")));   // Calculate starts the beam pulses
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->simulationRunning(), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(page->simulationRunning(), 2000);
+        QVERIFY(stop->isEnabled());
+        const double phase = canvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->animationPhase() != phase, 2000);
+        click(stop);                                             // Stop halts them
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(!page->simulationRunning());
+        QVERIFY(!stop->isEnabled());
+    }
+    void newtonCalculateStartsRayPulseAndStopStopsIt() {
+        goTo(m_app->newton);
+        click(findControl(m_app->newton, QStringLiteral("resetParameters")));   // known-good defaults first
+        auto* page = m_app->newton;
+        auto* canvas = page->findChild<NewtonCanvas*>();
+        auto* stop = findControl(page, QStringLiteral("stopSimulation"));
+        QVERIFY(canvas && stop);
+        QVERIFY(stop->isVisible());
+        QVERIFY(!stop->isEnabled());
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(!page->simulationRunning());
+        click(findControl(page, QStringLiteral("calculate")));   // Calculate starts the ray pulse
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->simulationRunning(), 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(page->simulationRunning(), 2000);
+        QVERIFY(stop->isEnabled());
+        const double phase = canvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->animationPhase() != phase, 2000);
+        click(stop);                                             // Stop halts it
+        QVERIFY(!canvas->simulationRunning());
+        QVERIFY(!page->simulationRunning());
+        QVERIFY(!stop->isEnabled());
+    }
     void pageSwitchThemeAndStartupAnimationsRunAndSettle() {
         win().animateStartup();
         QVERIFY(win().windowOpacity() < 1.0);
@@ -3639,6 +3683,77 @@ private slots:
         click(up);
         QVERIFY(fields[0]->value() > mid);
     }
+    void unitFieldArrowsStepOneUnitWithSliderWithoutSpinner() {
+        // A field whose step comes from its slider bar (no spinner arrows): every arrow key moves
+        // the value — and with it the bar handle — by exactly one tick of the bar's step.
+        UnitField field(QStringLiteral("nm"));
+        field.setSlider(0.0, 100.0, 0.5, 1);
+        field.setValue(10.0, 1);
+        field.show();
+        QApplication::processEvents();
+        auto* slider = field.slider();
+        QVERIFY(slider);
+        QCOMPARE(slider->value(), 20);                 // 10.0 nm in 0.5 nm ticks
+        field.edit()->setFocus(Qt::OtherFocusReason);
+        QTest::keyClick(field.edit(), Qt::Key_Up);
+        QCOMPARE(field.value(), 10.5);
+        QCOMPARE(slider->value(), 21);                 // the bar moved exactly one tick
+        QTest::keyClick(field.edit(), Qt::Key_Right);
+        QCOMPARE(field.value(), 11.0);
+        QCOMPARE(slider->value(), 22);
+        QTest::keyClick(field.edit(), Qt::Key_Left);
+        QCOMPARE(field.value(), 10.5);
+        QCOMPARE(slider->value(), 21);
+        QTest::keyClick(field.edit(), Qt::Key_Down);
+        QCOMPARE(field.value(), 10.0);
+        QCOMPARE(slider->value(), 20);
+    }
+    void unitFieldWithoutAnyStepKeepsTextArrowBehaviour() {
+        // No spinner and no slider means no step unit exists: the arrows keep their text-editing
+        // job (moving the caret) instead of inventing a step the field never declared.
+        UnitField field(QStringLiteral("nm"));
+        field.setValue(12.5, 1);
+        field.show();
+        QApplication::processEvents();
+        field.edit()->setFocus(Qt::OtherFocusReason);
+        field.edit()->setCursorPosition(0);
+        QTest::keyClick(field.edit(), Qt::Key_Right);
+        QCOMPARE(field.value(), 12.5);
+        QCOMPARE(field.edit()->cursorPosition(), 1);
+    }
+    void michelsonBarsStepOneUnitPerArrowPress() {
+        goTo(m_app->michelson);
+        auto* coarse = m_app->michelson->findChild<QSlider*>(QStringLiteral("michelsonCoarseMirrorSlider"));
+        auto* lambdaSlider = m_app->michelson->findChild<QSlider*>(QStringLiteral("michelsonWavelengthSlider"));
+        auto* tilt = m_app->michelson->findChild<QSlider*>(QStringLiteral("michelsonTiltSlider"));
+        QVERIFY(coarse && lambdaSlider && tilt);
+        const int coarseStart = coarse->value();
+        coarse->setFocus(Qt::OtherFocusReason);
+        QTest::keyClick(coarse, Qt::Key_Right);
+        QCOMPARE(coarse->value(), coarseStart + 1);    // one press, one nanometre
+        QTest::keyClick(coarse, Qt::Key_Right, Qt::ShiftModifier);
+        QCOMPARE(coarse->value(), coarseStart + 11);   // Shift is the fast step: ten units
+        QTest::keyClick(coarse, Qt::Key_Left);
+        QCOMPARE(coarse->value(), coarseStart + 10);
+        const int lambdaStart = lambdaSlider->value();
+        lambdaSlider->setFocus(Qt::OtherFocusReason);
+        QTest::keyClick(lambdaSlider, Qt::Key_Right);
+        QCOMPARE(lambdaSlider->value(), lambdaStart + 1);
+        // The tilt bar lives in the Advanced settings foldout: open it so the bar can take focus.
+        QToolButton* advanced = nullptr;
+        for (QToolButton* foldout : m_app->michelson->findChildren<QToolButton*>(QStringLiteral("experimentFoldout")))
+            if (foldout->text() == QStringLiteral("Advanced settings")) advanced = foldout;
+        QVERIFY(advanced);
+        if (!advanced->isChecked()) click(advanced);
+        QApplication::processEvents();
+        const int tiltStart = tilt->value();
+        tilt->setFocus(Qt::OtherFocusReason);
+        QTest::keyClick(tilt, Qt::Key_Right);
+        QCOMPARE(tilt->value(), tiltStart + 1);
+        QTest::keyClick(tilt, Qt::Key_Down);
+        QCOMPARE(tilt->value(), tiltStart);
+        click(advanced);                               // leave the panel as it was found
+    }
     void modeTabsSwitchTheExperimentView() {
         go(1);
         click(findButton(m_app->refraction, "TIR"));
@@ -3733,6 +3848,51 @@ private slots:
         QVERIFY(michelsonCalculate->isVisibleTo(&win()));
     }
 
+    void secondaryActionsWrapInsteadOfClippingWhenNarrow() {
+        goTo(m_app->wave);
+        const bool startedArabic = LanguageManager::instance().isArabic();
+        auto* secondary = m_app->wave->findChild<QWidget*>(QStringLiteral("secondaryActions"));
+        auto* reset = findControl(m_app->wave, QStringLiteral("resetParameters"));
+        auto* notes = m_app->wave->findChild<QPushButton*>(QStringLiteral("sendToNotes"));
+        auto* graph = m_app->wave->findChild<QPushButton*>(QStringLiteral("sendToGraph"));
+        QVERIFY(secondary && reset && notes && graph);
+        const QList<QPushButton*> buttons{reset, notes, graph};
+        const auto labelsFit = [&buttons] {
+            for (QPushButton* button : buttons)
+                QVERIFY2(button->width() >= button->fontMetrics().horizontalAdvance(button->text()) + 16,
+                         qPrintable(QStringLiteral("clipped secondary action label: ") + button->text()));
+        };
+        const auto noOverlap = [&buttons] {
+            for (int i = 0; i < buttons.size(); ++i)
+                for (int j = i + 1; j < buttons.size(); ++j)
+                    QVERIFY2(!buttons[i]->geometry().intersects(buttons[j]->geometry()),
+                             "secondary actions overlap");
+        };
+        const auto exerciseNarrowRow = [&] {
+            labelsFit();
+            noOverlap();
+            // Force the row narrower than the three labels together: it must wrap to a second
+            // line (Reset stays on the first), never squeeze a label or overlap a neighbour.
+            const int firstLineY = reset->y();
+            secondary->setFixedWidth(170);
+            QApplication::processEvents();
+            QTRY_VERIFY_WITH_TIMEOUT(notes->y() > firstLineY || graph->y() > firstLineY, 1000);
+            QCOMPARE(reset->y(), firstLineY);
+            labelsFit();
+            noOverlap();
+            secondary->setMinimumWidth(0);              // hand the width back to the layout
+            secondary->setMaximumWidth(QWIDGETSIZE_MAX);
+            QApplication::processEvents();
+            QTRY_VERIFY_WITH_TIMEOUT(secondary->width() > 200, 1000);
+            labelsFit();
+            noOverlap();
+        };
+        exerciseNarrowRow();
+        chooseLanguage(UiLanguage::Arabic);       // the long-label language is the real stress case
+        QTRY_VERIFY_WITH_TIMEOUT([&] { return notes->width() > 0 && graph->width() > 0; }, 1000);
+        exerciseNarrowRow();
+        chooseLanguage(startedArabic ? UiLanguage::Arabic : UiLanguage::English);
+    }
     void michelsonModeTabsFitTheirLabels() {
         win().resize(1280, 720);
         goTo(m_app->michelson);
@@ -4373,6 +4533,24 @@ private slots:
         goTo(m_app->michelson);
     }
 
+    void michelsonFringeGlintAnimatesOnlyWhileVisible() {
+        goTo(m_app->michelson);
+        auto* pattern = m_app->michelson->findChild<MichelsonFringePatternWidget*>(QStringLiteral("michelsonFringePattern"));
+        QVERIFY2(pattern, "Michelson fringe-pattern display was not created");
+        QTRY_VERIFY_WITH_TIMEOUT(pattern->glintAnimationRunning(), 1500);
+        const double firstPhase = pattern->glintPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(pattern->glintPhase() - firstPhase) > 0.08, 1000);
+        goTo(m_app->newton);
+        QTRY_VERIFY_WITH_TIMEOUT(!pattern->glintAnimationRunning(), 1000);
+        const double pausedPhase = pattern->glintPhase();
+        QTest::qWait(120);
+        QCOMPARE(pattern->glintPhase(), pausedPhase);
+        goTo(m_app->michelson);
+        pattern->setGlintAnimationEnabled(false);
+        QVERIFY(!pattern->glintAnimationRunning());
+        pattern->setGlintAnimationEnabled(true);
+        QTRY_VERIFY_WITH_TIMEOUT(pattern->glintAnimationRunning(), 1500);
+    }
     void newtonRingPatternReplacesTheVisibleRadiusSquaredPlot() {
         goTo(m_app->newton);
         click(findControl(m_app->newton, "resetParameters"));

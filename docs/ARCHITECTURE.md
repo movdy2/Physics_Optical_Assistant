@@ -265,7 +265,7 @@ the problem is still instructive.
 |---|---|---|
 | Help `?` button chrome | repeated styling in page constructors | **one** `helpButton()` in `Components.cpp`, used at 13 call sites across the 12 pages; the only remaining literal `setMinimumSize(24, 24)` is inside it |
 | Preset button chrome (`setObjectName`/tooltip/cursor/minimum size/size policy) | folded into each of 11 `makePreset` lambdas | **one** `presetButton()`, called 12 times (4 in `ExperimentPages.cpp`, 7 in `ModelExperimentPages.cpp`, 1 in `ThickLensPage.cpp`) |
-| Experiment controls scroll and action footer | repeated setup in experiment page constructors | `createExperimentControls()` and `ExperimentControlsPanel.ui` provide the shared fields scroll area, control layout and pinned action footer used by all 12 experiment pages |
+| Experiment controls scroll and action footer | repeated setup in experiment page constructors | `createExperimentControls()` builds the shared fields scroll area and pinned action footer in code (no `.ui` file); the footer (`ExperimentBase::buildButtons`) keeps a primary row, a wrapping secondary row (`WrappingRowLayout`) so labels never clip in narrow columns or Arabic, the restore row and the hint — used by all 12 experiment pages |
 | Diagram-options group | shared (`diagramOptions`) | unchanged |
 | Foldout | shared (`foldout`) | unchanged |
 

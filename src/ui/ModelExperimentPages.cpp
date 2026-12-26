@@ -49,7 +49,7 @@ QString q(const std::string& s) { return QString::fromStdString(s); }
 
 // ============================================================================
 // شريط تمرير مخصص لتحريك المرآة الخشن (CoarseMirrorSlider) في تجربة مايكلسون
-// يخصص أزرار الأسهم لتحريك المرآة بمقدار 10 nm، ومع Shift بمقدار 100 nm
+// الأسهم تحرك المرآة بمقدار وحدة واحدة (1 nm) لكل ضغطة، ومع Shift بمقدار 10 nm
 // ============================================================================
 class CoarseMirrorSlider final : public QSlider {
 public:
@@ -65,7 +65,7 @@ protected:
         case Qt::Key_Up: direction = +1; break;
         default: QSlider::keyPressEvent(event); return;
         }
-        const int step = event->modifiers().testFlag(Qt::ShiftModifier) ? 100 : 10;
+        const int step = event->modifiers().testFlag(Qt::ShiftModifier) ? 10 : 1;
         setValue(std::clamp(value() + direction * step, minimum(), maximum()));
         event->accept();
     }
@@ -442,7 +442,16 @@ void NewtonRingsPage::updateCanvas() {
             LanguageManager::instance().text(QStringLiteral("Ring pattern")));
 }
 
+void NewtonRingsPage::startExperimentMotion() {
+    if (m_canvas) m_canvas->startSimulation();
+}
+
+void NewtonRingsPage::stopExperimentMotion() {
+    if (m_canvas) m_canvas->stopSimulation();
+}
+
 void NewtonRingsPage::resetFields() {
+    if (m_canvas) m_canvas->resetSimulation();
     m_lambda->setValue(600, 2);
     selectLightSourceForWavelength(m_lightSource, 600.0, false);
     m_radius->setValue(1.0, 4);
@@ -514,12 +523,12 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_dxSlider = new CoarseMirrorSlider;
     m_dxSlider->setObjectName("michelsonCoarseMirrorSlider");
     m_dxSlider->setRange(-5000, 5000);                         // نانومتر
-    m_dxSlider->setSingleStep(10);
+    m_dxSlider->setSingleStep(1);
     m_dxSlider->setPageStep(100);
     m_dxSlider->setTickPosition(QSlider::TicksBelow);
     m_dxSlider->setTickInterval(1000);
     m_dxSlider->setAccessibleName("Coarse signed mirror position in nanometres");
-    m_dxSlider->setToolTip("Coarse position: −5,000 to +5,000 nm in 1 nm steps. Arrow keys move 10 nm; Shift+arrows move 100 nm.");
+    m_dxSlider->setToolTip("Coarse position: −5,000 to +5,000 nm in 1 nm steps. Arrow keys move 1 nm; Shift+arrows move 10 nm.");
     m_fieldLayout->addWidget(labeled("Coarse position · nm", m_dxSlider));
 
     m_fringeZoom = new ToggleBar("Fringe zoom");
@@ -641,7 +650,7 @@ MichelsonPage::MichelsonPage(AppContext* ctx, QWidget* parent)
     m_tiltSlider = new QSlider(Qt::Horizontal);
     m_tiltSlider->setObjectName("michelsonTiltSlider");
     m_tiltSlider->setRange(0, 1000);           // 0 إلى 10 mrad بخطوة 0.01 mrad
-    m_tiltSlider->setSingleStep(10);
+    m_tiltSlider->setSingleStep(1);
     m_tiltSlider->setPageStep(100);
     m_tiltSlider->setValue(0);
     m_tiltSlider->setAccessibleName("M2 mirror tilt in milliradians");
@@ -980,7 +989,16 @@ void MichelsonPage::updateCanvas() {
     }
 }
 
+void MichelsonPage::startExperimentMotion() {
+    if (m_canvas) m_canvas->startSimulation();
+}
+
+void MichelsonPage::stopExperimentMotion() {
+    if (m_canvas) m_canvas->stopSimulation();
+}
+
 void MichelsonPage::resetFields() {
+    if (m_canvas) m_canvas->resetSimulation();
     m_syncing = true;
     for (UnitField* sigma : {m_sigmaLambda, m_sigmaDx, m_sigmaN, m_sigmaFringeCount})
         sigma->setValue(0.0, 4);
