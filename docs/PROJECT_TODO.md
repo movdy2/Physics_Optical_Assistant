@@ -112,10 +112,9 @@ The final result should read as ordinary human/computer work with no reference t
 
 #### Michelson Interferometry placement
 
-- [ ] [PLANNING] Confirm the intended split-screen destination and navigation behavior before moving Michelson Interferometry.
+- [ ] [PLANNING] Confirm the intended split-screen destination and navigation behavior before moving Michelson Interferometry (currently sequential nav page 10, between Thin-Film Interference and Newton's Rings; no split-screen surface exists in the app yet).
 - [ ] [CODE] Remove Michelson Interferometry from the main Experiments screen and keep it available in the approved split-screen location.
 - [ ] [TEST] Verify navigation, saved state, calculations, Notes, and reports remain available after the move.
-- [ ] [CODE] Add a laser-source box to the Michelson apparatus diagram, matching the Double-Slit and Single-Slit experiments.
 
 ## 6. UI/UX and GUI quality
 

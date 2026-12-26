@@ -2839,7 +2839,9 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double m2X = m_display.wavelengthMode ? m2HomeX : m2HomeX + dUm * kMichelsonPixelsPerUm;
     const QPointF m1(splitter.x(), m1Y);
     const QPointF m2(m2X, splitter.y());
-    const QPointF source(a.left() + 32.0, splitter.y());
+    // Laser-source box on the splitter axis, matching the Double-Slit and Single-Slit benches.
+    const QRectF laser(a.left() + 8.0, splitter.y() - 13.0, 44.0, 26.0);
+    const QPointF nozzle(laser.right() + 3.0, splitter.y());
     const QPointF detector(splitter.x(), a.bottom() - 76.0);
     const double dDisplay = std::clamp(dUm, -kMaxInteractiveTravelUm, kMaxInteractiveTravelUm);
     // One laser, one colour: both arms carry the same wavelength, so both are drawn in it. The returning half of
@@ -2851,8 +2853,27 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
          m_display.wavelengthMode ? "MICHELSON · LASER WAVELENGTH" : "MICHELSON · INTERFEROMETER",
          theme.amber, 10, Qt::AlignLeft, true);
 
+    // Glowing nozzle and rounded source box; the beam leaves the box's right face.
+    QColor haloCenter = beam;
+    haloCenter.setAlpha(108);
+    QColor haloEdge = beam;
+    haloEdge.setAlpha(0);
+    QRadialGradient laserGlow(nozzle, 24.0);
+    laserGlow.setColorAt(0.0, haloCenter);
+    laserGlow.setColorAt(1.0, haloEdge);
+    p.setPen(Qt::NoPen);
+    p.setBrush(laserGlow);
+    p.drawEllipse(nozzle, 24.0, 18.0);
+    p.setPen(QPen(theme.border, 1.0));
+    p.setBrush(theme.card);
+    p.drawRoundedRect(laser, 4.0, 4.0);
+    p.setPen(QPen(onCanvas(theme.text), 1.0));
+    p.setBrush(beam);
+    p.drawEllipse(QPointF(laser.right() - 2.0, splitter.y()), 3.1, 3.1);
+    text(p, laser.center() + QPointF(0.0, 1.0), QStringLiteral("LASER"), theme.text, 7, Qt::AlignHCenter, true);
+
     // Two perpendicular arms recombine at the beam splitter; all optical labels occupy fixed callout zones.
-    ray(p, source + QPointF(8, 0), QPointF(splitter.x() - 14, splitter.y()), beam, 1.8);
+    ray(p, QPointF(laser.right() + 5.0, splitter.y()), QPointF(splitter.x() - 14, splitter.y()), beam, 1.8);
     ray(p, QPointF(splitter.x() - 4, splitter.y() - 14), QPointF(m1.x() - 4, m1.y() + 4), beam, 1.6);
     ray(p, QPointF(m1.x() + 4, m1.y() + 4), QPointF(splitter.x() + 4, splitter.y() - 14), returnBeam, 1.3);
     ray(p, QPointF(splitter.x() + 14, splitter.y() - 4), QPointF(m2.x() - 4, splitter.y() - 4), beam, 1.6);
@@ -2888,7 +2909,7 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     if (!m_display.wavelengthMode && std::fabs(dUm) > 1e-5)
         p.drawLine(QPointF(m2HomeX, splitter.y() - 24), QPointF(m2HomeX, splitter.y() + 24));
 
-    text(p, QPointF(source.x(), source.y() - 18), "S · laser", theme.text, 9, Qt::AlignHCenter);
+    text(p, QPointF(laser.center().x(), laser.top() - 6), "S", theme.text, 9, Qt::AlignHCenter);
     text(p, QPointF(splitter.x(), splitter.y() + 26), "BS · beam splitter", theme.text, 9, Qt::AlignHCenter);
     text(p, QPointF(splitter.x() + 20, cpY - 8), "CP · compensator", theme.blue, 9);
     text(p, QPointF(splitter.x() - 10, (splitter.y() + m1.y()) / 2), "M1 arm", theme.muted, 8, Qt::AlignRight);
