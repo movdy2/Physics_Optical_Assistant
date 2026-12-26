@@ -113,22 +113,80 @@ if(TARGET phy104_ui)
     target_link_libraries(test_interaction PRIVATE phy104_ui Qt6::Test)
     phy104_enable_warnings(test_interaction)
     target_compile_definitions(test_interaction PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data" SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-    add_test(NAME interaction_tests COMMAND test_interaction)
     # Keep the QtTest per-function watchdog separate from CTest's whole-binary timeout. The
     # interaction binary has several slow full-app sweeps; when both limits were 600 s, CTest
     # killed the suite before QtTest could say whether one function had stalled or the full suite
     # simply needed more time. Give the normal suite 30 minutes while capping any one function at
     # 10 minutes. Sanitizer instrumentation needs a larger budget, with a 30-minute function cap
-    # and a 2-hour suite cap; CI sanitizer runs have exceeded every previous limit (40, 60, 90).
+    # and a 2-hour cap per entry; CI sanitizer runs have exceeded every previous limit (40, 60, 90
+    # and finally 120 minutes for the single serial entry).
     set(interaction_suite_timeout 1800)
     set(interaction_function_timeout 600)
     if(CMAKE_CXX_FLAGS MATCHES "-fsanitize")
         set(interaction_suite_timeout 7200)
         set(interaction_function_timeout 1800)
+        # One serial entry cannot finish under instrumentation: the suite needs well over the
+        # 2-hour cap there (it was still passing tests when CTest killed it at 7201 s), and
+        # raising the cap again only buys time until the suite grows past it. Split the
+        # binary's functions into chunks that ctest runs in parallel instead. The list is
+        # extracted from the test class at configure time (every slot is defined inline as
+        # `void name() {`), so a newly added test joins the chunks automatically; round-robin
+        # assignment spreads the slow rendering sweeps, which cluster at the end of the file,
+        # evenly across the chunks. If extraction finds nothing, fall back to the serial entry.
+        file(READ "${CMAKE_CURRENT_SOURCE_DIR}/test_interaction.cpp" _interaction_src)
+        string(FIND "${_interaction_src}" "class InteractionTest" _class_at)
+        set(_interaction_fns "")
+        if(NOT _class_at EQUAL -1)
+            string(SUBSTRING "${_interaction_src}" ${_class_at} -1 _interaction_src)
+            string(FIND "${_interaction_src}" "private slots:" _slots_at)
+            if(NOT _slots_at EQUAL -1)
+                string(SUBSTRING "${_interaction_src}" ${_slots_at} -1 _interaction_src)
+                string(REGEX MATCHALL "[ \t]void [A-Za-z0-9_]+\\(\\)[ \t]*\\{" _slot_defs "${_interaction_src}")
+                set(_interaction_specials initTestCase cleanupTestCase init cleanup)
+                foreach(_def IN LISTS _slot_defs)
+                    string(REGEX REPLACE "void ([A-Za-z0-9_]+)\\(\\)[ \t]*\\{.*" "\\1" _fn "${_def}")
+                    if(NOT _fn IN_LIST _interaction_specials)
+                        list(APPEND _interaction_fns ${_fn})
+                    endif()
+                endforeach()
+            endif()
+        endif()
+        if(_interaction_fns)
+            list(LENGTH _interaction_fns _interaction_fn_count)
+            set(_chunk_count 4)
+            math(EXPR _last_chunk "${_chunk_count} - 1")
+            foreach(_c RANGE 0 ${_last_chunk})
+                set(_interaction_chunk_${_c} "")
+            endforeach()
+            set(_index 0)
+            foreach(_fn IN LISTS _interaction_fns)
+                math(EXPR _chunk "${_index} % ${_chunk_count}")
+                list(APPEND _interaction_chunk_${_chunk} ${_fn})
+                math(EXPR _index "${_index} + 1")
+            endforeach()
+            message(STATUS "interaction_tests split into ${_chunk_count} sanitizer chunks "
+                           "(${_interaction_fn_count} functions extracted)")
+            foreach(_c RANGE 0 ${_last_chunk})
+                if(_interaction_chunk_${_c})
+                    add_test(NAME interaction_tests_part${_c}
+                        COMMAND test_interaction ${_interaction_chunk_${_c}})
+                    set_tests_properties(interaction_tests_part${_c} PROPERTIES
+                        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+                        TIMEOUT ${interaction_suite_timeout})
+                endif()
+            endforeach()
+        else()
+            add_test(NAME interaction_tests COMMAND test_interaction)
+            set_tests_properties(interaction_tests PROPERTIES
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+                TIMEOUT ${interaction_suite_timeout})
+        endif()
+    else()
+        add_test(NAME interaction_tests COMMAND test_interaction)
+        set_tests_properties(interaction_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
+            TIMEOUT ${interaction_suite_timeout})
     endif()
-    set_tests_properties(interaction_tests PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
-        TIMEOUT ${interaction_suite_timeout})
 
     # Keep the localization timeout and replacement-precedence regressions visible on their own,
     # even if a later function in the full interaction suite fails or times out.
