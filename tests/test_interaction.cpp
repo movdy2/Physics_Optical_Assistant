@@ -1332,6 +1332,7 @@ private slots:
 
     void michelsonCalculateStartsBeamPulsesAndStopStopsThem() {
         goTo(m_app->michelson);
+        click(findControl(m_app->michelson, QStringLiteral("resetParameters")));   // known-good defaults first
         auto* page = m_app->michelson;
         auto* canvas = page->findChild<MichelsonCanvas*>();
         auto* stop = findControl(page, QStringLiteral("stopSimulation"));
@@ -1353,6 +1354,7 @@ private slots:
     }
     void newtonCalculateStartsRayPulseAndStopStopsIt() {
         goTo(m_app->newton);
+        click(findControl(m_app->newton, QStringLiteral("resetParameters")));   // known-good defaults first
         auto* page = m_app->newton;
         auto* canvas = page->findChild<NewtonCanvas*>();
         auto* stop = findControl(page, QStringLiteral("stopSimulation"));
