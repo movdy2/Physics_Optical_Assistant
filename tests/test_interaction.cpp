@@ -4245,7 +4245,7 @@ private slots:
 
     void newtonRingsShineAnimatesOnlyWhileVisible() {
         goTo(m_app->newton);
-        auto* pattern = m_app->newton->findChild<NewtonRingPatternWidget*>(QStringLiteral("newtonRingPattern"));
+        auto* pattern = m_app->newton->findChild<NewtonRingsPanelWidget*>(QStringLiteral("newtonRingsPanel"));
         QVERIFY2(pattern, "Newton ring-pattern display was not created");
         QTRY_VERIFY_WITH_TIMEOUT(pattern->glintAnimationRunning(), 1500);
         const auto renderPattern = [pattern] {
@@ -4284,7 +4284,7 @@ private slots:
     void newtonRingPatternReplacesTheVisibleRadiusSquaredPlot() {
         goTo(m_app->newton);
         click(findControl(m_app->newton, "resetParameters"));
-        auto* pattern = m_app->newton->findChild<NewtonRingPatternWidget*>(QStringLiteral("newtonRingPattern"));
+        auto* pattern = m_app->newton->findChild<NewtonRingsPanelWidget*>(QStringLiteral("newtonRingsPanel"));
         QVERIFY2(pattern, "Newton ring-pattern display was not created");
         QTRY_VERIFY_WITH_TIMEOUT(pattern->isVisibleTo(&win()) && pattern->width() > 260 && pattern->height() > 180, 1500);
         QVERIFY(allLabelTexts(m_app->newton).contains(QStringLiteral("Ring pattern")));
@@ -4292,7 +4292,7 @@ private slots:
         // The lens diagram no longer carries the ring field; it lives only in the lower panel.
         auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
         QVERIFY(canvas);
-        QVERIFY(!canvas->findChild<NewtonRingPatternWidget*>());
+        QVERIFY(!canvas->findChild<NewtonRingsPanelWidget*>());
 
         // The radius-squared curve stays computed for export/reporting/Graphing Tools, but its
         // visible plot gives way to the large ring field, as on Michelson.
@@ -11280,7 +11280,7 @@ private slots:
             } else if (entry.page == m_app->thinFilm) {
                 QVERIFY(!m_app->thinFilm->colourSwatch().isEmpty());
             } else if (entry.page == m_app->newton) {
-                auto* c = entry.page->findChild<NewtonRingPatternWidget*>(QStringLiteral("newtonRingPattern"));
+                auto* c = entry.page->findChild<NewtonRingsPanelWidget*>(QStringLiteral("newtonRingsPanel"));
                 QVERIFY(c && c->isWhiteLight());
             } else if (entry.page == m_app->grating) {
                 auto* c = entry.page->findChild<GratingCanvas*>();
