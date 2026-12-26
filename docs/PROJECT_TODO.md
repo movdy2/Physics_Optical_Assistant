@@ -139,6 +139,8 @@ The final result should read as ordinary human/computer work with no reference t
 - [ ] [PLANNING] Confirm which icon is meant by the request to restore the older, simpler SVG style.
 - [ ] [CODE] Use the approved simple SVG icon, keep it vector-scalable, and tint it from the active theme.
 - [ ] [REVIEW] Check the updated bars and icon at compact/wide sizes, in light/dark themes, and in English/Arabic RTL.
+- [ ] [CODE] Audit and improve all project SVGs (`assets/icons/` and `assets/diagrams/`): consistent viewBox, stroke width and corner style, theme-tintable via `currentColor`, and clean scalable markup with no raster substitutes.
+- [ ] [CODE] Source any missing icons from the web (prefer Lucide, the existing icon source), vendor the SVG files under `assets/icons/` with their license notices preserved, and replace ad-hoc inline or raster icons with them.
 
 ### Study Hub
 
