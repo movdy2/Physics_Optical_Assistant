@@ -1376,7 +1376,12 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
     connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
     if (m_nav.size() == 1) {
         b->setChecked(true);
-        QWidget::setTabOrder(m_sidebarToggle, b);
+        // Chain the nav scroll area into the first button. The navigator owns button-to-button
+        // movement, but everything after the sidebar (and the wrap back to its start) goes
+        // through Qt's chain, whose head lands on the last-created button instead of this one;
+        // without this link the first button is unreachable by Tab.
+        if (auto* scroll = findChild<QScrollArea*>(QStringLiteral("appNavScroll")))
+            QWidget::setTabOrder(scroll, b);
     }
 }
 
