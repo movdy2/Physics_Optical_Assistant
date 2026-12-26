@@ -2303,57 +2303,11 @@ NewtonCanvas::NewtonCanvas(QWidget* parent) : GridCanvas(parent) {
     setAccessibleName("Newton's rings movable lens gap");
     setAccessibleDescription("Drag the amber lens apex vertically to change the central gap t₀; upward increases the gap.");
     setToolTip("Drag the amber lens apex vertically to change the central gap t₀.");
-    m_glintAnimation = new QVariantAnimation(this);
-    m_glintAnimation->setStartValue(0.0);
-    m_glintAnimation->setEndValue(1.0);
-    m_glintAnimation->setDuration(4200);
-    m_glintAnimation->setLoopCount(-1);
-    m_glintAnimation->setEasingCurve(QEasingCurve::Linear);
-    connect(m_glintAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
-        m_glintPhase = std::clamp(value.toDouble(), 0.0, 1.0);
-        update();
-    });
-    connect(&ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-        m_whiteLightFringeCache = QImage();
-        update();
-    });
 }
 
-void NewtonCanvas::setInput(const NewtonInput& in, bool whiteLight) {
+void NewtonCanvas::setInput(const NewtonInput& in) {
     m_in = in;
-    m_whiteLight = whiteLight;
-    m_whiteLightFringeCache = QImage();
     update();
-}
-
-bool NewtonCanvas::glintAnimationRunning() const {
-    return m_glintAnimation && m_glintAnimation->state() == QAbstractAnimation::Running;
-}
-
-void NewtonCanvas::setGlintAnimationEnabled(bool enabled) {
-    m_glintAnimationEnabled = enabled;
-    if (!m_glintAnimation) return;
-    if (!enabled) {
-        m_glintAnimation->stop();
-        m_glintPhase = 0.0;
-        update();
-    } else if (isVisible()) {
-        if (m_glintAnimation->state() == QAbstractAnimation::Paused) m_glintAnimation->resume();
-        else if (m_glintAnimation->state() == QAbstractAnimation::Stopped) m_glintAnimation->start();
-    }
-}
-
-void NewtonCanvas::showEvent(QShowEvent* event) {
-    GridCanvas::showEvent(event);
-    if (!m_glintAnimation || !m_glintAnimationEnabled) return;
-    if (m_glintAnimation->state() == QAbstractAnimation::Paused) m_glintAnimation->resume();
-    else if (m_glintAnimation->state() == QAbstractAnimation::Stopped) m_glintAnimation->start();
-}
-
-void NewtonCanvas::hideEvent(QHideEvent* event) {
-    if (m_glintAnimation && m_glintAnimation->state() == QAbstractAnimation::Running)
-        m_glintAnimation->pause();
-    GridCanvas::hideEvent(event);
 }
 
 bool NewtonCanvas::isNearGapHandle(const QPointF& point) const {
@@ -2413,27 +2367,12 @@ double NewtonCanvas::lensSagittaPx() const {
 
 void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
-    // The model can pause on out-of-range input while still repainting this diagram; keep the
-    // display-side rounding/cast inside the same safe order bound used by the calculation.
-    const double safeOrder = std::isfinite(m_in.order) ? std::clamp(m_in.order, 0.0, 1.0e9) : 0.0;
-    const int m = static_cast<int>(std::lround(safeOrder));
-    const bool transmitted = m_in.transmitted;
-    const double order = transmitted ? m + 0.5 : double(m);                  // transmitted dark rings sit at half orders
-    const double lambdaNm = std::isfinite(m_in.lambdaNm) && m_in.lambdaNm > 0.0 ? m_in.lambdaNm : 600.0;
+    // The ring field itself lives in the lower NewtonRingPatternWidget panel; this diagram
+    // draws only the lens, the plate, and the film gap between them. Keep the display-side
+    // values inside the same safe bounds used by the calculation.
     const double index = std::isfinite(m_in.n) && m_in.n > 0.0 ? m_in.n : 1.0;
     const double radiusM = std::isfinite(m_in.radiusM) && m_in.radiusM > 0.0 ? m_in.radiusM : 1.0;
     const double gapNm = std::isfinite(m_in.centralGapNm) ? std::max(0.0, m_in.centralGapNm) : 0.0;
-    NewtonInput displayInput = m_in;
-    displayInput.lambdaNm = lambdaNm;
-    displayInput.n = index;
-    displayInput.radiusM = radiusM;
-    displayInput.centralGapNm = gapNm;
-    const double lam = lambdaNm * 1e-9, t0 = gapNm * 1e-9;
-    const double centerOrder = 2.0 * index * t0 / lam;
-    double selectedRadiusMm = 0.0;
-    const bool selectedRingExists = WE::newtonRingRadiusMm(displayInput, order, selectedRadiusMm);
-    const double r = selectedRingExists ? selectedRadiusMm * 1e-3 : 0.0;
-    const double baseRadiusMm = std::sqrt(radiusM * lambdaNm * 1e-3 / index);
     text(p, QPointF(14, a.top() + 18), QString(" ") + num(radiusM, 4) + " m", t.amber, 10);
 
     const double cx = a.center().x(), hw = a.width() / 2 - 34;
@@ -2466,19 +2405,221 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double gap = gapPx + sag * std::pow((gx - cx) / hw, 2);          // t(r): central gap plus curved-face sag
     p.setPen(QPen(t.text, 2)); p.drawLine(QPointF(gx, plate.top() - gap), QPointF(gx, plate.top()));
     text(p, QPointF(gx + 6, plate.top() - gap / 2), "t(r)", t.muted, 10);
+}
 
-    // The phase order starts at 2nt₀/λ; the curved gap adds r²n/(λR) to it.
-    const int size = std::max(1, static_cast<int>(std::min(220.0, a.height() * 0.52)));
+MichelsonFringePatternWidget::MichelsonFringePatternWidget(QWidget* parent) : QWidget(parent) {
+    setMinimumSize(minimumSizeHint());
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setAccessibleName("Circular Michelson fringe pattern");
+    setToolTip("Circular Michelson fringes · bright and dark rings show constructive and destructive interference.");
+    updateAccessibleDescription();
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
+        updateAccessibleDescription();
+        update();
+    });
+}
+
+void MichelsonFringePatternWidget::setDisplayData(const MichelsonDisplayData& displayData) {
+    m_wavelengthNm = std::isfinite(displayData.wavelengthNm) && displayData.wavelengthNm > 0.0
+        ? displayData.wavelengthNm : 632.8;
+    m_pathDifferenceNm = std::isfinite(displayData.pathDifferenceNm) ? displayData.pathDifferenceNm : 0.0;
+    m_normalizedIntensity = std::clamp(std::isfinite(displayData.normalizedIntensity)
+        ? displayData.normalizedIntensity : 0.5, 0.0, 1.0);
+    m_lowCoherence = displayData.lowCoherence;
+    const int resolution = std::clamp(displayData.fieldResolution, 0, 512);
+    const std::size_t expectedSamples = static_cast<std::size_t>(resolution) * resolution;
+    if (resolution > 0 && displayData.circularIntensity.size() == expectedSamples) {
+        m_fieldResolution = resolution;
+        m_circularIntensity = displayData.circularIntensity;
+    } else {
+        m_fieldResolution = 0;
+        m_circularIntensity.clear();
+    }
+    updateAccessibleDescription();
+    update();
+}
+
+QRectF MichelsonFringePatternWidget::fringeFieldRect() const {
+    constexpr qreal kHeaderHeight = 24.0;
+    constexpr qreal kFooterHeight = 23.0;
+    constexpr qreal kContentGap = 8.0;
+    const qreal availableWidth = std::max<qreal>(0.0, width() - 24.0);
+    const qreal availableHeight = std::max<qreal>(0.0, height() - kHeaderHeight - kFooterHeight - kContentGap);
+    const qreal diameter = std::min({availableWidth, availableHeight, 280.0});
+    const qreal left = (width() - diameter) / 2.0;
+    const qreal top = kHeaderHeight + std::max<qreal>(0.0, (availableHeight - diameter) / 2.0);
+    return QRectF(left, top, diameter, diameter);
+}
+
+void MichelsonFringePatternWidget::updateAccessibleDescription() {
+    const QString source = m_lowCoherence
+        ? QStringLiteral("Circular Michelson fringe pattern. Low coherence leaves the field unresolved; the simulator's predicted fringe maxima are not visible. Wavelength λ = %1 nm; path difference Δ = %2 nm; normalized intensity I/Imax = %3.")
+        : QStringLiteral("Circular Michelson fringe pattern. Bright rings mark constructive maxima and dark rings mark minima. Wavelength λ = %1 nm; path difference Δ = %2 nm; normalized intensity I/Imax = %3.");
+    const QString description = LanguageManager::instance().text(source)
+        .arg(m_wavelengthNm, 0, 'f', 1)
+        .arg(m_pathDifferenceNm, 0, 'f', 1)
+        .arg(m_normalizedIntensity, 0, 'f', 3);
+    setAccessibleDescription(description);
+}
+
+void MichelsonFringePatternWidget::paintEvent(QPaintEvent* event) {
+    Q_UNUSED(event)
+    const Theme& theme = th();
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.fillRect(rect(), theme.canvas);
+
+    const QRectF fieldRect = fringeFieldRect();
+    if (fieldRect.width() <= 0.0 || fieldRect.height() <= 0.0) return;
+
+    const qreal pixelRatio = std::max<qreal>(1.0, devicePixelRatioF());
+    const int imageSize = qRound(fieldRect.width());
+    const QImage field = michelsonFringeFieldImage(m_circularIntensity, m_fieldResolution, imageSize,
+                                                    pixelRatio, theme.canvas, spectralFill(m_wavelengthNm));
+    painter.drawImage(fieldRect, field);
+    painter.setPen(QPen(theme.border, 1.2));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawEllipse(fieldRect);
+
+    text(painter, QPointF(width() / 2.0, 13.0), QStringLiteral("CIRCULAR FRINGES"),
+         theme.amber, 9, Qt::AlignHCenter, true);
+    const QString readout = QStringLiteral("λ = %1 nm · Δ = %2 nm")
+        .arg(m_wavelengthNm, 0, 'f', 1)
+        .arg(m_pathDifferenceNm, 0, 'f', 1);
+    mathText(painter, QPointF(width() / 2.0, height() - 18.0), readout, theme.text, 8, Qt::AlignHCenter);
+    const QString caption = m_lowCoherence
+        ? QStringLiteral("Low coherence · fringes unresolved")
+        : QStringLiteral("Bright = constructive · dark = destructive");
+    text(painter, QPointF(width() / 2.0, height() - 6.0), caption,
+         m_lowCoherence ? theme.muted : theme.limeText, 8, Qt::AlignHCenter, true);
+}
+
+NewtonRingPatternWidget::NewtonRingPatternWidget(QWidget* parent) : QWidget(parent) {
+    setMinimumSize(minimumSizeHint());
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    setAccessibleName("Newton's rings pattern");
+    setToolTip("Concentric Newton's rings · the amber ellipse marks the selected dark ring.");
+    updateAccessibleDescription();
+    m_glintAnimation = new QVariantAnimation(this);
+    m_glintAnimation->setStartValue(0.0);
+    m_glintAnimation->setEndValue(1.0);
+    m_glintAnimation->setDuration(4200);
+    m_glintAnimation->setLoopCount(-1);
+    m_glintAnimation->setEasingCurve(QEasingCurve::Linear);
+    connect(m_glintAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        m_glintPhase = std::clamp(value.toDouble(), 0.0, 1.0);
+        update();
+    });
+    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
+        updateAccessibleDescription();
+        update();
+    });
+}
+
+void NewtonRingPatternWidget::setInput(const NewtonInput& input, bool whiteLight) {
+    m_in = input;
+    m_whiteLight = whiteLight;
+    updateAccessibleDescription();
+    update();
+}
+
+bool NewtonRingPatternWidget::glintAnimationRunning() const {
+    return m_glintAnimation && m_glintAnimation->state() == QAbstractAnimation::Running;
+}
+
+void NewtonRingPatternWidget::setGlintAnimationEnabled(bool enabled) {
+    m_glintAnimationEnabled = enabled;
+    if (!m_glintAnimation) return;
+    if (!enabled) {
+        m_glintAnimation->stop();
+        m_glintPhase = 0.0;
+        update();
+    } else if (isVisible()) {
+        if (m_glintAnimation->state() == QAbstractAnimation::Paused) m_glintAnimation->resume();
+        else if (m_glintAnimation->state() == QAbstractAnimation::Stopped) m_glintAnimation->start();
+    }
+}
+
+void NewtonRingPatternWidget::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    if (!m_glintAnimation || !m_glintAnimationEnabled) return;
+    if (m_glintAnimation->state() == QAbstractAnimation::Paused) m_glintAnimation->resume();
+    else if (m_glintAnimation->state() == QAbstractAnimation::Stopped) m_glintAnimation->start();
+}
+
+void NewtonRingPatternWidget::hideEvent(QHideEvent* event) {
+    if (m_glintAnimation && m_glintAnimation->state() == QAbstractAnimation::Running)
+        m_glintAnimation->pause();
+    QWidget::hideEvent(event);
+}
+
+QRectF NewtonRingPatternWidget::ringFieldRect() const {
+    constexpr qreal kHeaderHeight = 96.0;
+    constexpr qreal kFooterHeight = 36.0;
+    constexpr qreal kContentGap = 8.0;
+    const qreal availableWidth = std::max<qreal>(0.0, width() - 24.0);
+    const qreal availableHeight = std::max<qreal>(0.0, height() - kHeaderHeight - kFooterHeight - kContentGap);
+    const qreal diameter = std::min({availableWidth, availableHeight, 280.0});
+    const qreal left = (width() - diameter) / 2.0;
+    const qreal top = kHeaderHeight + std::max<qreal>(0.0, (availableHeight - diameter) / 2.0);
+    return QRectF(left, top, diameter, diameter);
+}
+
+void NewtonRingPatternWidget::updateAccessibleDescription() {
+    const QString mode = m_whiteLight ? QStringLiteral("WHITE LIGHT · SPECTRUM")
+                                      : (m_in.transmitted ? QStringLiteral("TRANSMITTED FIELD")
+                                                        : QStringLiteral("REFLECTED FIELD"));
+    const int order = static_cast<int>(std::lround(
+        std::isfinite(m_in.order) ? std::clamp(m_in.order, 0.0, 1.0e9) : 0.0));
+    const QString description = LanguageManager::instance().text(QStringLiteral("Newton's rings pattern · %1 · selected order m = %2"))
+        .arg(LanguageManager::instance().text(mode))
+        .arg(order);
+    setAccessibleDescription(description);
+}
+
+void NewtonRingPatternWidget::paintEvent(QPaintEvent* event) {
+    Q_UNUSED(event)
+    const Theme& t = th();
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.fillRect(rect(), t.canvas);
+
+    // Same sanitized display-side values the lens diagram uses. The phase order starts at
+    // 2nt0/lambda; the curved gap adds r^2*n/(lambda*R) to it, so the
+    // ring radii below are the shared order radii behind the selected-ring readout, the
+    // radius-squared chart, and the report.
+    const double safeOrder = std::isfinite(m_in.order) ? std::clamp(m_in.order, 0.0, 1.0e9) : 0.0;
+    const int m = static_cast<int>(std::lround(safeOrder));
+    const bool transmitted = m_in.transmitted;
+    const double order = transmitted ? m + 0.5 : double(m);                  // transmitted dark rings sit at half orders
+    const double lambdaNm = std::isfinite(m_in.lambdaNm) && m_in.lambdaNm > 0.0 ? m_in.lambdaNm : 600.0;
+    const double index = std::isfinite(m_in.n) && m_in.n > 0.0 ? m_in.n : 1.0;
+    const double radiusM = std::isfinite(m_in.radiusM) && m_in.radiusM > 0.0 ? m_in.radiusM : 1.0;
+    const double gapNm = std::isfinite(m_in.centralGapNm) ? std::max(0.0, m_in.centralGapNm) : 0.0;
+    NewtonInput displayInput = m_in;
+    displayInput.lambdaNm = lambdaNm;
+    displayInput.n = index;
+    displayInput.radiusM = radiusM;
+    displayInput.centralGapNm = gapNm;
+    const double lam = lambdaNm * 1e-9, t0 = gapNm * 1e-9;
+    const double centerOrder = 2.0 * index * t0 / lam;
+    double selectedRadiusMm = 0.0;
+    const bool selectedRingExists = WE::newtonRingRadiusMm(displayInput, order, selectedRadiusMm);
+    const double r = selectedRingExists ? selectedRadiusMm * 1e-3 : 0.0;
+    const double baseRadiusMm = std::sqrt(radiusM * lambdaNm * 1e-3 / index);
+
+    // Clear concentric vector rings on the shared order radii: the local phase order grows as
+    // q(rho) = 2nt0/lambda + (rho/rs)^2, so the bright maxima sit at integer (transmitted) or
+    // half-integer (reflected) q and every ring is stroked at exactly rho = rs*sqrt(q - q0) --
+    // the same radii behind the selected-ring ellipse below, the radius-squared chart, and the
+    // report -- instead of a blurred intensity bitmap.
+    const QRectF fringeBounds = ringFieldRect();
+    if (fringeBounds.width() <= 0.0 || fringeBounds.height() <= 0.0) return;
+    const int size = static_cast<int>(std::lround(fringeBounds.width()));
+    const QPointF c = fringeBounds.center();
     const double rs = 0.82 * (size / 2.0) / std::sqrt(std::max(1.0, order));
     const double selectedRho = selectedRingExists && baseRadiusMm > 0.0 && std::isfinite(baseRadiusMm)
         ? rs * selectedRadiusMm / baseRadiusMm : 0.0;
-    // Clear concentric vector rings on the shared order radii: the local phase order grows as
-    // q(rho) = 2nt0/lambda + (rho/rs)^2, so the bright maxima sit at integer (transmitted) or
-    // half-integer (reflected) q and every ring is stroked at exactly rho = rs*sqrt(q - q0) —
-    // the same radii behind the selected-ring ellipse below, the radius-squared chart, and the
-    // report — instead of a blurred intensity bitmap.
-    const QPointF c(a.right() - size / 2.0 - 40, a.bottom() - size / 2.0 - 28);
-    const QRectF fringeBounds(c.x() - size / 2.0, c.y() - size / 2.0, size, size);
     const double maxLocalOrder = centerOrder + (size / 2.0) * (size / 2.0) / (rs * rs);
     p.save();
     {
@@ -2588,109 +2729,25 @@ void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     }
     p.setPen(QPen(t.amber, 1.2)); p.setBrush(Qt::NoBrush);
     if (selectedRingExists) p.drawEllipse(c, selectedRho, selectedRho);
-    text(p, QPointF(14, a.top() + a.height() * 0.62),
-         m_whiteLight ? "WHITE LIGHT · SPECTRUM" : (transmitted ? "TRANSMITTED FIELD" : "REFLECTED FIELD"), t.amber, 10);
+    p.setPen(QPen(t.border, 1.2));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(fringeBounds);
+
+    text(p, QPointF(14, 18), m_whiteLight ? "WHITE LIGHT · SPECTRUM" : (transmitted ? "TRANSMITTED FIELD" : "REFLECTED FIELD"), t.amber, 10);
     const QString sub = m < 10 ? QString(QChar(0x2080 + m)) : QString("(m)");
     if (gapNm == 0.0)
-        text(p, QPointF(14, a.top() + a.height() * 0.62 + 20), transmitted ? "Bright center · first dark at m = ½" : "Dark center: m = 0", t.muted, 10);
+        text(p, QPointF(14, 38), transmitted ? "Bright center · first dark at m = ½" : "Dark center: m = 0", t.muted, 10);
     else
-        text(p, QPointF(14, a.top() + a.height() * 0.62 + 20), QString("q₀ = ") + num(centerOrder, 3), t.muted, 10);
-    text(p, QPointF(14, a.top() + a.height() * 0.62 + 36), QString("m = ") + QString::number(m), t.muted, 10);
+        text(p, QPointF(14, 38), QString("q₀ = ") + num(centerOrder, 3), t.muted, 10);
+    text(p, QPointF(14, 54), QString("m = ") + QString::number(m), t.muted, 10);
     if (selectedRingExists) {
-        text(p, QPointF(14, a.top() + a.height() * 0.62 + 52), QString("r") + sub + QString(" ") + num(r * 1e3, 4) + " mm", t.muted, 10);
-        text(p, QPointF(14, a.top() + a.height() * 0.62 + 68), QString("D") + sub + QString(" ") + num(2 * r * 1e3, 4) + " mm", t.muted, 10);
+        text(p, QPointF(14, 70), QString("r") + sub + QString(" ") + num(r * 1e3, 4) + " mm", t.muted, 10);
+        text(p, QPointF(14, 86), QString("D") + sub + QString(" ") + num(2 * r * 1e3, 4) + " mm", t.muted, 10);
     } else {
-        text(p, QPointF(14, a.top() + a.height() * 0.62 + 52), QString("r") + sub + "² < 0", t.muted, 10);
+        text(p, QPointF(14, 70), QString("r") + sub + "² < 0", t.muted, 10);
     }
-    text(p, QPointF(14, a.bottom() - 30), "Radius ≠ diameter.", t.muted, 10);
-    text(p, QPointF(14, a.bottom() - 14), transmitted ? "Dark rings: 2nt(r) = (m + ½)λ." : "Dark rings: 2nt(r) = mλ.", t.muted, 10);
-}
-
-MichelsonFringePatternWidget::MichelsonFringePatternWidget(QWidget* parent) : QWidget(parent) {
-    setMinimumSize(minimumSizeHint());
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    setAccessibleName("Circular Michelson fringe pattern");
-    setToolTip("Circular Michelson fringes · bright and dark rings show constructive and destructive interference.");
-    updateAccessibleDescription();
-    connect(&LanguageManager::instance(), &LanguageManager::languageChanged, this, [this] {
-        updateAccessibleDescription();
-        update();
-    });
-}
-
-void MichelsonFringePatternWidget::setDisplayData(const MichelsonDisplayData& displayData) {
-    m_wavelengthNm = std::isfinite(displayData.wavelengthNm) && displayData.wavelengthNm > 0.0
-        ? displayData.wavelengthNm : 632.8;
-    m_pathDifferenceNm = std::isfinite(displayData.pathDifferenceNm) ? displayData.pathDifferenceNm : 0.0;
-    m_normalizedIntensity = std::clamp(std::isfinite(displayData.normalizedIntensity)
-        ? displayData.normalizedIntensity : 0.5, 0.0, 1.0);
-    m_lowCoherence = displayData.lowCoherence;
-    const int resolution = std::clamp(displayData.fieldResolution, 0, 512);
-    const std::size_t expectedSamples = static_cast<std::size_t>(resolution) * resolution;
-    if (resolution > 0 && displayData.circularIntensity.size() == expectedSamples) {
-        m_fieldResolution = resolution;
-        m_circularIntensity = displayData.circularIntensity;
-    } else {
-        m_fieldResolution = 0;
-        m_circularIntensity.clear();
-    }
-    updateAccessibleDescription();
-    update();
-}
-
-QRectF MichelsonFringePatternWidget::fringeFieldRect() const {
-    constexpr qreal kHeaderHeight = 24.0;
-    constexpr qreal kFooterHeight = 23.0;
-    constexpr qreal kContentGap = 8.0;
-    const qreal availableWidth = std::max<qreal>(0.0, width() - 24.0);
-    const qreal availableHeight = std::max<qreal>(0.0, height() - kHeaderHeight - kFooterHeight - kContentGap);
-    const qreal diameter = std::min({availableWidth, availableHeight, 280.0});
-    const qreal left = (width() - diameter) / 2.0;
-    const qreal top = kHeaderHeight + std::max<qreal>(0.0, (availableHeight - diameter) / 2.0);
-    return QRectF(left, top, diameter, diameter);
-}
-
-void MichelsonFringePatternWidget::updateAccessibleDescription() {
-    const QString source = m_lowCoherence
-        ? QStringLiteral("Circular Michelson fringe pattern. Low coherence leaves the field unresolved; the simulator's predicted fringe maxima are not visible. Wavelength λ = %1 nm; path difference Δ = %2 nm; normalized intensity I/Imax = %3.")
-        : QStringLiteral("Circular Michelson fringe pattern. Bright rings mark constructive maxima and dark rings mark minima. Wavelength λ = %1 nm; path difference Δ = %2 nm; normalized intensity I/Imax = %3.");
-    const QString description = LanguageManager::instance().text(source)
-        .arg(m_wavelengthNm, 0, 'f', 1)
-        .arg(m_pathDifferenceNm, 0, 'f', 1)
-        .arg(m_normalizedIntensity, 0, 'f', 3);
-    setAccessibleDescription(description);
-}
-
-void MichelsonFringePatternWidget::paintEvent(QPaintEvent* event) {
-    Q_UNUSED(event)
-    const Theme& theme = th();
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.fillRect(rect(), theme.canvas);
-
-    const QRectF fieldRect = fringeFieldRect();
-    if (fieldRect.width() <= 0.0 || fieldRect.height() <= 0.0) return;
-
-    const qreal pixelRatio = std::max<qreal>(1.0, devicePixelRatioF());
-    const int imageSize = qRound(fieldRect.width());
-    const QImage field = michelsonFringeFieldImage(m_circularIntensity, m_fieldResolution, imageSize,
-                                                    pixelRatio, theme.canvas, spectralFill(m_wavelengthNm));
-    painter.drawImage(fieldRect, field);
-    painter.setPen(QPen(theme.border, 1.2));
-    painter.setBrush(Qt::NoBrush);
-    painter.drawEllipse(fieldRect);
-
-    text(painter, QPointF(width() / 2.0, 13.0), QStringLiteral("CIRCULAR FRINGES"),
-         theme.amber, 9, Qt::AlignHCenter, true);
-    const QString readout = QStringLiteral("λ = %1 nm · Δ = %2 nm")
-        .arg(m_wavelengthNm, 0, 'f', 1)
-        .arg(m_pathDifferenceNm, 0, 'f', 1);
-    mathText(painter, QPointF(width() / 2.0, height() - 18.0), readout, theme.text, 8, Qt::AlignHCenter);
-    const QString caption = m_lowCoherence
-        ? QStringLiteral("Low coherence · fringes unresolved")
-        : QStringLiteral("Bright = constructive · dark = destructive");
-    text(painter, QPointF(width() / 2.0, height() - 6.0), caption,
-         m_lowCoherence ? theme.muted : theme.limeText, 8, Qt::AlignHCenter, true);
+    text(p, QPointF(14, height() - 30), "Radius ≠ diameter.", t.muted, 10);
+    text(p, QPointF(14, height() - 14), transmitted ? "Dark rings: 2nt(r) = (m + ½)λ." : "Dark rings: 2nt(r) = mλ.", t.muted, 10);
 }
 
 MichelsonCanvas::MichelsonCanvas(QWidget* parent) : GridCanvas(parent) {
@@ -2716,18 +2773,6 @@ QPointF MichelsonCanvas::movableMirrorCenter() const {
 }
 
 double MichelsonCanvas::bsY() const { return height() * kMichelsonBenchVerticalFraction; }
-
-QRectF MichelsonCanvas::fringeFieldRect() const {
-    const QRectF area(rect());
-    const double fieldBottom = area.bottom() - 20.0;
-    const double mirrorClearanceTop = area.top() + area.height() * kMichelsonBenchVerticalFraction + 28.0;
-    const double availableHeight = std::max(72.0, fieldBottom - mirrorClearanceTop);
-    // Reserve a little extra breathing room below the raised M2 assembly and shrink the inset
-    // modestly so its label, the detector beam and the readout remain visually distinct.
-    const double targetSize = std::min({area.width() * 0.35, area.height() * 0.34, 184.0, availableHeight * 0.68});
-    const int imageSize = std::clamp(static_cast<int>(std::lround(targetSize)), 72, 184);
-    return QRectF(area.right() - imageSize - 8.0, fieldBottom - imageSize, imageSize, imageSize);
-}
 
 bool MichelsonCanvas::isNearMovableMirror(const QPointF& point) const {
     const QPointF mirror = movableMirrorCenter();
@@ -2881,21 +2926,7 @@ void MichelsonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
                    QPointF(virtualSource.x(), virtualSource.y() + sourceSeparation / 2.0));
     }
 
-    // A sampled interference field produced by WaveExperiments::michelsonDisplayData. Scale the
-    // inset with the canvas, but keep it in the clear bay below M2 and above the readout so the
-    // circular pattern is legible without covering the optical bench.
-    const QRectF fieldRect = fringeFieldRect();
-    const int imageSize = qRound(fieldRect.width());
-    const qreal pixelRatio = std::max<qreal>(1.0, devicePixelRatioF());
-    const QImage field = michelsonFringeFieldImage(m_display.circularIntensity, m_display.fieldResolution,
-                                                    imageSize, pixelRatio, theme.canvas,
-                                                    spectralFill(m_display.wavelengthNm));
-    const QPointF fieldTopLeft = fieldRect.topLeft();
-    p.drawImage(fieldRect, field);
-    p.setPen(QPen(theme.border, 1));
-    p.setBrush(Qt::NoBrush);
-    p.drawEllipse(fieldRect);
-    text(p, QPointF(fieldTopLeft.x() + imageSize / 2.0, fieldTopLeft.y() - 7), "FRINGE VIEW", theme.amber, 8, Qt::AlignHCenter);
+    // The circular fringe field lives in the lower Fringe Pattern panel; the bench stays clear of it.
 
     // Detector response: the same sampled phase as a one-dimensional trace in the band between
     // the Detector label and the metrics row (drawn only when the canvas has room for it).
