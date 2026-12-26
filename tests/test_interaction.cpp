@@ -4278,7 +4278,7 @@ private slots:
         QApplication::processEvents();
         QVERIFY(!canvas->isWhiteLight());
         QVERIFY(qAbs(wavelength->value() - 650.0) < 1e-9);
-        typeInto(wavelength, "600");
+        typeInto(wavelength, "610"); // not a preset (600 would match Orange)
         QTRY_VERIFY_WITH_TIMEOUT(source->currentData().toDouble() == -1.0, 1500);
     }
 
