@@ -239,6 +239,7 @@ private:
     UnitField *m_width, *m_lambda, *m_screen, *m_separation;        // عرض الشق a، λ، بُعد الشاشة L، المسافة d
     UnitField *m_sigmaWidth = nullptr, *m_sigmaLambda = nullptr;
     QComboBox *m_wave, *m_scale, *m_exactGeom;
+    QComboBox* m_lightSource = nullptr;
     ToggleBar* m_showEnvelopeOnly;                                  // إظهار غلاف sinc² فقط دون أهداب الشق المزدوج
     ToggleBar* m_centralZoom;                                       // تكبير الهدبة المركزية
     ToggleBar* m_animateLight = nullptr;                            // تشغيل/إيقاف حركة الضوء
