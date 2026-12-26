@@ -8223,7 +8223,6 @@ private slots:
         QVERIFY(newtonToggle && newtonPattern);
         QVERIFY(newtonToggle->isChecked());
         QVERIFY(newtonPattern->isVisibleTo(m_app->newton));
-        (void)findPatternPanel;
         click(newtonToggle);
         QTRY_VERIFY_WITH_TIMEOUT(!newtonPattern->isVisibleTo(m_app->newton) && !newtonToggle->isChecked(), 1500);
         click(newtonToggle);
