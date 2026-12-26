@@ -351,6 +351,12 @@ MainWindow::MainWindow(AppContext* ctx, QWidget* parent)
     if (animationsEnabled()) m_soundManager->loadAll();
     form.appBrandMeta->setText(QStringLiteral("COMPUTATIONAL OPTICS / v%1").arg(QStringLiteral(PHY104_VERSION_STRING)));
     form.appNavScroll->viewport()->setObjectName("navigationViewport");
+    // The scroll area itself is not a tab stop: it is the first focusable widget in the
+    // sidebar, so the window tab cycle wraps back to it (already visited) and breaks
+    // before ever descending to the first nav button inside the viewport. The buttons
+    // stay tabbable and the viewport still scrolls to the focused one; wheel scrolling
+    // is unaffected.
+    form.appNavScroll->setFocusPolicy(Qt::NoFocus);
     form.appSidebarFooter->setObjectName("sidebarFooter");
     form.appBrandMark->setFixedSize(ThemeManager::scaled(32), ThemeManager::scaled(32));
     form.appBrandMark->setPixmap(opticalAssistantPixmap(ThemeManager::scaled(30)));
