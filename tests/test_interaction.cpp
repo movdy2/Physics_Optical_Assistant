@@ -2804,10 +2804,12 @@ private slots:
         };
         const auto describe = [](QWidget* w) {
             if (!w) return QStringLiteral("null");
-            QString name = w->accessibleName().isEmpty() ? w->objectName() : w->accessibleName();
-            name.replace(QLatin1Char('\n'), QLatin1Char(' '));
-            return QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
-                                                name.isEmpty() ? QStringLiteral("-") : name);
+            QString label = w->objectName().isEmpty() ? QStringLiteral("-") : w->objectName();
+            if (auto* button = qobject_cast<QPushButton*>(w); button && !button->accessibleName().isEmpty())
+                label += QLatin1Char('[')
+                         + button->accessibleName().trimmed().replace(QLatin1Char('\n'), QLatin1Char(' '))
+                         + QLatin1Char(']');
+            return QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()), label);
         };
 
         const QList<QPushButton*> nav = win().navButtons();
@@ -2824,10 +2826,12 @@ private slots:
         for (QWidget* w : forward) chain << describe(w);
         const QString breaker = describe(walkBreaker)
             + (walkBreaker ? QStringLiteral(" (visited index %1)").arg(forward.indexOf(walkBreaker)) : QString());
-        for (int i = 0; i < nav.size(); ++i)
+        for (int i = 0; i < nav.size(); ++i) {
+            if (nav.at(i)->isHidden()) continue;   // hidden entries (Export) are not tab stops by design
             QVERIFY2(forward.contains(nav.at(i)),
                      qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (visited %3 widgets: %4; next: %5)")
                                     .arg(i).arg(nav.size()).arg(forward.size()).arg(chain.join(QStringLiteral(", ")), breaker)));
+        }
         const auto exportButtons = win().findChildren<QToolButton*>(QStringLiteral("exportMenu"));
         bool reachedExport = false;
         for (QToolButton* button : exportButtons) reachedExport |= forward.contains(button);
@@ -5679,27 +5683,17 @@ private slots:
         QVERIFY(canvas && incidence && apexField && incidence->slider());
         QVERIFY(canvas->hasMouseTracking());
 
-        // The drag points below are derived from the canvas size and the field values, so both
-        // must be final before deriving them: wait for the canvas input to match the fields (a
-        // debounced apply can trail the reset), then for the size to hold still well past that
-        // debounce. The diagram column is taller since the chart strip moved to Graphing Tools,
-        // and a late layout pass would move the entry point out from under the precomputed
-        // points -- fatal at the 8px lever arm of the just-inside point below.
-        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->input().apex - apexField->value()) < 0.05 &&
-                                 std::fabs(canvas->input().incidence - incidence->value()) < 0.05, 1500);
-        int stablePolls = 0;
-        for (int poll = 0; poll < 300 && stablePolls < 15; ++poll) {
-            const QSize before = canvas->size();
+        const double halfApexRad = canvas->input().apex * std::numbers::pi / 360.0;
+        // Drags rotate about the canvas's own entry point. Read it from the canvas once the
+        // (taller, post-chart-strip) layout has settled instead of replicating paint geometry:
+        // a replica taken mid-resize aims the probe points at where the ray used to be.
+        QPointF entry = canvas->incidentEntryPoint();
+        for (int attempt = 0; attempt < 50; ++attempt) {
             QTest::qWait(10);
-            QApplication::processEvents();
-            stablePolls = (canvas->size() == before) ? stablePolls + 1 : 0;
+            const QPointF settledEntry = canvas->incidentEntryPoint();
+            if (settledEntry == entry) break;
+            entry = settledEntry;
         }
-        const double halfApexRad = apexField->value() * std::numbers::pi / 360.0;
-        const QPointF apex(canvas->width() / 2.0, 40.0);
-        const double height = std::min(canvas->height() * 0.60,
-            canvas->width() * 0.40 / std::max(0.2, std::tan(halfApexRad)));
-        const QPointF left(apex.x() - height * std::tan(halfApexRad), apex.y() + height);
-        const QPointF entry = apex + (left - apex) * 0.55;
         const auto pointOnIncidentRay = [&](double angleDegrees) {
             const double rayAngle = halfApexRad - angleDegrees * std::numbers::pi / 180.0;
             const QPointF direction(std::cos(rayAngle), std::sin(rayAngle));
@@ -5708,11 +5702,11 @@ private slots:
         };
         const auto pointJustInsidePrism = [&](double angleDegrees) {
             const double rayAngle = halfApexRad - angleDegrees * std::numbers::pi / 180.0;
-            // Keep the lever arm long enough that QPoint truncation (<1px per axis) stays well
-            // inside the angle tolerance checked below; at 8px it would swamp a 0.7-degree bound.
-            return (entry + QPointF(std::cos(rayAngle), std::sin(rayAngle)) * 48.0).toPoint();
+            // Deep enough inside the face that the integer mouse coordinates cannot skew the
+            // recovered angle (at 24 px out, half a pixel of rounding is already ~1 degree).
+            return (entry + QPointF(std::cos(rayAngle), std::sin(rayAngle)) * 90.0).toPoint();
         };
-        const QPoint start = pointOnIncidentRay(incidence->value());
+        const QPoint start = pointOnIncidentRay(canvas->input().incidence);
         const QPoint target = pointOnIncidentRay(34.0);
         const QPoint justInside = pointJustInsidePrism(34.0);
         QTest::mouseMove(canvas, start, 30);

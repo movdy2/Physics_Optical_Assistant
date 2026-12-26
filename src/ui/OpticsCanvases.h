@@ -213,6 +213,8 @@ public:
     explicit PrismCanvas(QWidget* parent = nullptr);
     void setInput(const PrismInput& in, const QList<PrismPath>& extraPaths = {});
     const PrismInput& input() const { return m_in; }
+    /// The point where the incident ray meets the first face; incident-ray drags rotate about it.
+    QPointF incidentEntryPoint() const { return entryPoint(); }
     /// Source label painted above the incident path, also useful to accessibility/UI regression checks.
     QString sourceCaption() const {
         return m_in.dispersion && !m_extra.isEmpty() ? QStringLiteral("White light") : QStringLiteral("Incident ray");
