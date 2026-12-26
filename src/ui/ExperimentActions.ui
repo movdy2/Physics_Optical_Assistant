@@ -155,7 +155,7 @@
       <number>0</number>
      </property>
 
-     <!-- - زر Reset parameters - -->
+     <!-- - زر Reset - -->
      <item alignment="Qt::AlignTop">
       <!-- زر إعادة القيم الافتراضية -->
       <widget class="QPushButton" name="resetButton">
@@ -169,7 +169,7 @@
         </sizepolicy>
        </property>
        <property name="text">
-        <string>Reset parameters</string>
+        <string>Reset</string>
        </property>
       </widget>
      </item>
@@ -193,7 +193,7 @@
       </widget>
      </item>
 
-     <!-- - زر Send to Graph - -->
+     <!-- - زر Graph - -->
      <item alignment="Qt::AlignTop">
       <!-- زر إرسال رسم التجربة لأدوات الرسم البياني -->
       <widget class="QPushButton" name="sendToGraphButton">
@@ -207,7 +207,7 @@
         </sizepolicy>
        </property>
        <property name="text">
-        <string>Send to graph</string>
+        <string>Graph</string>
        </property>
       </widget>
      </item>

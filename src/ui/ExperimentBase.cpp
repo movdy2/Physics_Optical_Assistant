@@ -614,7 +614,7 @@ void ExperimentBase::buildButtons(QVBoxLayout* fields, const QString& hint, QVBo
     send->setToolTip("Append the latest valid result to session Notes.");
     auto* sendGraph = form.sendToGraphButton;
     sendGraph->setObjectName("sendToGraph");
-    sendGraph->setAccessibleName("Send to graph");
+    sendGraph->setAccessibleName("Graph");
     sendGraph->setCursor(Qt::PointingHandCursor);
     sendGraph->setMinimumHeight(34);
     sendGraph->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);

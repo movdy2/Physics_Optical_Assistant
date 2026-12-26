@@ -13,6 +13,7 @@
 #include <QFontMetricsF>
 #include <QHideEvent>
 #include <QImage>
+#include <QKeyEvent>
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
@@ -2974,6 +2975,37 @@ ThinFilmCanvas::ThinFilmCanvas(QWidget* parent) : GridCanvas(parent) {
     setAccessibleName("Thin-film thickness handle");
     setAccessibleDescription("Drag the amber handle on the lower film boundary to change thickness t.");
     setToolTip("Drag the amber handle on the lower film boundary to change thickness t.");
+    m_animation = new QVariantAnimation(this);
+    m_animation->setStartValue(0.0);
+    m_animation->setEndValue(1.0);
+    m_animation->setDuration(1200);
+    m_animation->setLoopCount(-1);
+    m_animation->setEasingCurve(QEasingCurve::Linear);
+    connect(m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        m_animationPhase = std::clamp(value.toDouble(), 0.0, 1.0);
+        update();
+    });
+}
+
+bool ThinFilmCanvas::simulationRunning() const {
+    return m_animation && m_animation->state() == QAbstractAnimation::Running;
+}
+
+void ThinFilmCanvas::startSimulation() {
+    m_hasStarted = true;
+    if (m_animation && m_animation->state() == QAbstractAnimation::Stopped) m_animation->start();
+}
+
+void ThinFilmCanvas::stopSimulation() {
+    if (m_animation) m_animation->stop();
+    update();
+}
+
+void ThinFilmCanvas::resetSimulation() {
+    stopSimulation();
+    m_hasStarted = false;
+    m_animationPhase = 0.0;
+    update();
 }
 
 QPointF ThinFilmCanvas::thicknessHandlePosition() const {
@@ -4422,9 +4454,41 @@ ThickLensCanvas::ThickLensCanvas(QWidget* parent) : GridCanvas(parent) {
     setMinimumSize(220, 230);
     setMouseTracking(true);
     setCursor(Qt::OpenHandCursor);
+    setFocusPolicy(Qt::ClickFocus);
     setAccessibleName("Thick-lens object-distance handle");
-    setAccessibleDescription("Drag the object arrow horizontally to change object distance dₒ; drag elsewhere to pan, use the wheel to zoom, and double-click to reset.");
-    setToolTip("Drag the object arrow horizontally to change dₒ. Drag elsewhere to pan, wheel to zoom, double-click to reset.");
+    setAccessibleDescription("Drag the object arrow horizontally to change object distance dₒ; drag elsewhere to pan, use the wheel or the '+' and '-' keys to zoom, and double-click to reset.");
+    setToolTip("Drag the object arrow horizontally to change dₒ. Drag elsewhere to pan; wheel or '+'/'-' to zoom; double-click to reset.");
+    m_animation = new QVariantAnimation(this);
+    m_animation->setStartValue(0.0);
+    m_animation->setEndValue(1.0);
+    m_animation->setDuration(1400);
+    m_animation->setLoopCount(-1);
+    m_animation->setEasingCurve(QEasingCurve::Linear);
+    connect(m_animation, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        m_animationPhase = std::clamp(value.toDouble(), 0.0, 1.0);
+        update();
+    });
+}
+
+bool ThickLensCanvas::simulationRunning() const {
+    return m_animation && m_animation->state() == QAbstractAnimation::Running;
+}
+
+void ThickLensCanvas::startSimulation() {
+    m_hasStarted = true;
+    if (m_animation && m_animation->state() == QAbstractAnimation::Stopped) m_animation->start();
+}
+
+void ThickLensCanvas::stopSimulation() {
+    if (m_animation) m_animation->stop();
+    update();
+}
+
+void ThickLensCanvas::resetSimulation() {
+    stopSimulation();
+    m_hasStarted = false;
+    m_animationPhase = 0.0;
+    update();
 }
 
 double ThickLensCanvas::objectDistancePixelsPerCm() const {
@@ -4785,6 +4849,21 @@ void ThickLensCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
         return;
     }
     GridCanvas::mouseDoubleClickEvent(event);
+}
+
+void ThickLensCanvas::keyPressEvent(QKeyEvent* event) {
+    double factor = 1.0;
+    if (event->key() == Qt::Key_Plus || event->key() == Qt::Key_Equal || event->text() == QStringLiteral("+"))
+        factor = 1.2;
+    else if (event->key() == Qt::Key_Minus || event->text() == QStringLiteral("-"))
+        factor = 1.0 / 1.2;
+    else {
+        GridCanvas::keyPressEvent(event);
+        return;
+    }
+    m_zoom = std::clamp(m_zoom * factor, 0.5, 4.0);
+    update();
+    event->accept();
 }
 
 bool ThickLensCanvas::event(QEvent* event) {

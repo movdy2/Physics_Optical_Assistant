@@ -176,6 +176,8 @@ public:
     QString colourSwatch();
 protected:
     ModelReport compute(const ReportContext& ctx) override;
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
     void updateCanvas() override;
     void resetFields() override;
     QString runDescription() const override;

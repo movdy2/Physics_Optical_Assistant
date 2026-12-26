@@ -18,6 +18,8 @@ public:
 protected:
     void apply(bool record) override;
     void reset() override;
+    void startExperimentMotion() override;
+    void stopExperimentMotion() override;
 
 private:
     void onTypeChosen();
