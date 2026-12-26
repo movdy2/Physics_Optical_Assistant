@@ -1359,8 +1359,9 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
 }
 
 void MainWindow::installNavTabNavigator(QPushButton* button) {
-    auto* navButton = qobject_cast<NavButton*>(button);
-    if (!navButton) return;
+    // Only ever called with NavButtons (addNavButton/recreateFirstNavButton); NavButton has
+    // no Q_OBJECT, so qobject_cast cannot be used here.
+    auto* navButton = static_cast<NavButton*>(button);
     navButton->setTabNavigator([this, button](bool backwards) {
         const auto current = std::find_if(m_nav.begin(), m_nav.end(),
                                           [button](const NavEntry& entry) { return entry.button == button; });
@@ -1389,7 +1390,7 @@ void MainWindow::recreateFirstNavButton() {
     if (m_nav.empty()) return;
     NavEntry& entry = m_nav.front();
     QPushButton* old = entry.button;
-    auto* oldNav = qobject_cast<NavButton*>(old);
+    auto* oldNav = static_cast<NavButton*>(old);   // m_nav entries are always NavButtons
     const QString title = oldNav ? oldNav->title() : old->text();
     const int pageIndex = entry.page;
     const bool wasChecked = old->isChecked();
