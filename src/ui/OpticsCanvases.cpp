@@ -3756,9 +3756,12 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         const double physicalY = (centerY - pixelY) / displayHalfHeight * physicalHalfRangeM;
         const double angleDeg = std::atan(physicalY / screenM) / kDeg;
         if (m_whiteLight && !invalidSlitSpacing) {
-            // Each visible band contributes its own sinc² (or fringed-envelope) profile;
-            // the translucent fills composite incoherently, so the centre stays near-white
-            // while the edges separate into spectral colours.
+            // Each visible band contributes its own sinc² (or fringed-envelope) profile.
+            // The bands add incoherently, so they must composite additively: with the
+            // default source-over mode the last band painted would win and the centre
+            // would take that band's colour instead of staying near-white, while the
+            // shoulders separate into spectral colours as long waves spread wider.
+            p.setCompositionMode(QPainter::CompositionMode_Plus);
             for (double bandNm : whiteBands) {
                 const double rawBand = twoSlits
                     ? WE::doubleSlitEnvelopeIntensity(angleDeg, widthMm, m_in.separationMm, bandNm)
@@ -3769,6 +3772,7 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
                 band.setAlpha(static_cast<int>(std::lround(235.0 * bandIntensity * screenBreathing)));
                 p.fillRect(QRectF(screenRect.left() + 1.0, pixelY, std::max(1.0, screenRect.width() - 2.0), 1.2), band);
             }
+            p.setCompositionMode(QPainter::CompositionMode_SourceOver);
             continue;
         }
         const double rawIntensity = invalidSlitSpacing ? 0.0 : twoSlits
