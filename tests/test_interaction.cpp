@@ -7701,6 +7701,35 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(dominantCount(0) > 0, 1500);
         }
     }
+    void michelsonDiagramDrawsLaserSourceBox() {
+        goTo(m_app->michelson);
+        click(findControl(m_app->michelson, "resetParameters"));
+        auto* canvas = m_app->michelson->findChild<MichelsonCanvas*>();
+        QVERIFY(canvas);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->isVisibleTo(m_app->michelson) && canvas->width() > 260 && canvas->height() > 180, 1500);
+
+        QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+        shot.fill(Qt::transparent);
+        canvas->render(&shot);
+
+        // The splitter sits at 38% of the bench height; the laser box (44x26) is centred
+        // on that axis at the left edge, filled with the card colour like the Double-Slit
+        // and Single-Slit source boxes. Count card-coloured pixels inside the box rect:
+        // the border, diode dot and LASER caption leave most of the interior card-filled,
+        // while the same rect without the box would show the canvas background instead.
+        const int splitterY = qRound(shot.height() * 0.38);
+        const QRect boxRect(8, splitterY - 13, 44, 26);
+        const QColor card = ThemeManager::instance().theme().card;
+        int cardPixels = 0;
+        for (int y = boxRect.top(); y < boxRect.bottom(); ++y) {
+            for (int x = boxRect.left(); x < boxRect.right(); ++x) {
+                if (shot.pixelColor(x, y) == card) ++cardPixels;
+            }
+        }
+        QVERIFY2(cardPixels > 400,
+                 qPrintable(QStringLiteral("laser box interior is not card-filled (%1 card pixels)").arg(cardPixels)));
+    }
+
     void michelsonCircularFringePatternScalesAndFollowsWavelength() {
         goTo(m_app->michelson);
         click(findControl(m_app->michelson, "resetParameters"));
