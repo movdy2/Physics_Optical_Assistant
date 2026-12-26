@@ -36,6 +36,11 @@ The final result should read as ordinary human/computer work with no reference t
 - `[PLATFORM]` — requires a clean machine, platform-specific environment, or installed build dependencies.
 - `[RELEASE]` — release acceptance gate.
 
+### Contribution rules
+
+- Do not mention AI, AI agents, AI tools, or AI assistance in commit messages, pull-request titles or descriptions, code comments, documentation, or any GitHub text.
+- Any AI agent working in this repository must not present AI as the author or contributor of a commit or pull request: no AI attribution, co-author trailers, or AI-related comments in commits or pull requests.
+
 ## 2. Arabic localization and scientific language
 
 ### Language and terminology review
@@ -64,6 +69,7 @@ The final result should read as ordinary human/computer work with no reference t
 - [ ] [CODE] Where an experiment result is currently only a number, add a concise plain-language explanation of what it means, the equation and units behind it, and key assumptions/limits; keep that explanation consistent in Notes and reports/exports.
 - [ ] [TEST] Add unit, regression, and interaction tests for each new experiment, including invalid inputs and limiting cases.
 - [ ] [REVIEW] Trace representative inputs end to end through field/slider, diagram, plot, result, Notes, and export; verify values, units, and uncertainties stay synchronized. Keep experiment controls, plots, diagrams, reports, and terminology consistent across the app.
+- [ ] [CODE] Offer white light as a light-source option in every experiment that has a wavelength setting, reusing the shared light-source selector where present and rendering dispersed per-wavelength rays/patterns; audit experiments that still expose only a single wavelength.
 
 ### Full experiment-page rebuild
 
@@ -71,9 +77,18 @@ The final result should read as ordinary human/computer work with no reference t
 - [ ] [TEST] Establish old-to-new behavior parity for each page: physics, validation, uncertainty, state, interaction, Notes, Report, and export.
 - [ ] [REVIEW] Review every rebuilt page in compact/wide layouts, supported themes, and English/Arabic RTL on a Qt-enabled build.
 
+### Animation, movement, and experiment controls
+
+- [ ] [CODE] Restore the animated line in Thick Lens & Aberration (animated like the earlier version) and add equivalent line animation to Thin-Film Interference.
+- [ ] [CODE] Make every experiment view movable (drag/pan) like Thick Lens & Aberration, with keyboard zoom ('+' zooms in, '-' zooms out) on all experiment canvases.
+- [ ] [CODE] Rebuild experiment controls from scratch with clear grouping and sizing; ensure no button text overlaps, clips, or conflicts at supported window sizes and in Arabic RTL.
+- [ ] [CODE] Shorten experiment action labels: "Reset parameters" to "Reset" and "Send to Graph" to "Graph", keeping the translation catalog in sync.
+- [ ] [CODE] Add a small toggle button on experiment views to hide the fringe-pattern panel and show the full experiment.
+
 ### Standalone graphing and experiment-data tools
 
 - [ ] [CODE] Move graph-generation workflows out of individual experiment pages; remove inline graph panels only after the new tool supports the needed graph/data workflows.
+- [ ] [CODE] Add the Formula Solver as a dataset source in Graphing Tools, so solver results can be plotted alongside experiment and custom data.
 
 ### Experiment-specific follow-up from screenshot reviews
 
@@ -96,12 +111,14 @@ The final result should read as ordinary human/computer work with no reference t
 
 - [ ] [TEST] Verify that Newton's Rings view and the shared fringe-pattern view render matching rings from consistent data/radii.
 - [ ] [REVIEW] Check the apparatus and fringe pattern against a validated Newton's-rings setup and limiting cases.
+- [ ] [CODE] Render Newton's rings in the same ring style as Michelson Interferometry (stroke, glow, antialiasing) for a consistent look.
 
 #### Michelson Interferometry placement
 
 - [ ] [PLANNING] Confirm the intended split-screen destination and navigation behavior before moving Michelson Interferometry.
 - [ ] [CODE] Remove Michelson Interferometry from the main Experiments screen and keep it available in the approved split-screen location.
 - [ ] [TEST] Verify navigation, saved state, calculations, Notes, and reports remain available after the move.
+- [ ] [CODE] Add a laser-source box to the Michelson apparatus diagram, matching the Double-Slit and Single-Slit experiments.
 
 ## 6. UI/UX and GUI quality
 
@@ -119,6 +136,7 @@ The final result should read as ordinary human/computer work with no reference t
 - [ ] [REVIEW] Visually review the docked Equation Lab keyboard at 1280×800 and collapsed-sidebar minimum size. Confirm usable editor/variable-table heights and Escape focus restoration; consider a resizable dock only if review shows need.
 - [ ] [REVIEW] Visually review sidebar hierarchy, expanded/collapsed states, selected/hover/focus, footer/status, LTR/RTL, light/dark, and high-DPI behavior; confirm 224 px expanded width and 1080×700 expanded minimum.
 - [ ] [REVIEW] Visually review Solarized body-text ink in both palettes; verify readability before release.
+- [ ] [CODE] Speed up the page/screen transition animation so navigation feels snappier.
 
 ### Shared bars and iconography
 
@@ -127,6 +145,8 @@ The final result should read as ordinary human/computer work with no reference t
 - [ ] [PLANNING] Confirm which icon is meant by the request to restore the older, simpler SVG style.
 - [ ] [CODE] Use the approved simple SVG icon, keep it vector-scalable, and tint it from the active theme.
 - [ ] [REVIEW] Check the updated bars and icon at compact/wide sizes, in light/dark themes, and in English/Arabic RTL.
+- [ ] [CODE] Audit and improve all project SVGs (`assets/icons/` and `assets/diagrams/`): consistent viewBox, stroke width and corner style, theme-tintable via `currentColor`, and clean scalable markup with no raster substitutes.
+- [ ] [CODE] Source any missing icons from the web (prefer Lucide, the existing icon source), vendor the SVG files under `assets/icons/` with their license notices preserved, and replace ad-hoc inline or raster icons with them.
 
 ### Study Hub
 
@@ -157,10 +177,13 @@ The final result should read as ordinary human/computer work with no reference t
 
 ### Audio feedback
 
+- [ ] [CODE] Change the page-move sound to a shorter, subtler cue, kept silent in deterministic screenshot runs.
+
 
 ### Themes
 
 - [ ] [REVIEW] Visually review Nord, Nour Elan, and Solarized body text, charts, and experiment-object colors in both variants. Confirm the foregrounds suit each palette rather than defaulting to yellow, diagram strokes stay theme-aware, and no whole-screen color filter is used; automated contrast checks already cover the semantic roles.
+- [ ] [CODE] Replace fixed gruvbox-yellow fonts and diagram strokes with active-theme colors, so accents and readouts follow the selected theme instead of staying yellow everywhere.
 - [ ] [PLANNING] Decide whether Solarized needs a separate hidden replacement and how its saved IDs should migrate before retiring its menu choice or database row.
 - [ ] [TEST] Ensure switching themes updates the entire app; test the replacement palettes and all semantic states.
 
