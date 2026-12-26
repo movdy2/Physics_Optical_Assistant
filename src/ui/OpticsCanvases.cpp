@@ -3750,6 +3750,9 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const int screenRows = std::max(1, static_cast<int>(std::ceil(screenHeight)));
     p.save();
     p.setClipRect(screenRect);
+    // Light intensities add: compose the white-light bands additively so the centre
+    // reaches near-white instead of saturating toward the last band's hue.
+    if (m_whiteLight) p.setCompositionMode(QPainter::CompositionMode_Plus);
     const double screenBreathing = 0.93 + 0.07 * lightPulse;
     for (int row = 0; row < screenRows; ++row) {
         const double pixelY = screenTop + row + 0.5;
@@ -3766,7 +3769,7 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
                 const double bandIntensity = std::isfinite(rawBand) ? std::clamp(rawBand, 0.0, 1.0) : 0.0;
                 if (bandIntensity <= 0.0) continue;
                 QColor band = spectralInk(bandNm);
-                band.setAlpha(static_cast<int>(std::lround(235.0 * bandIntensity * screenBreathing)));
+                band.setAlpha(static_cast<int>(std::lround(200.0 * bandIntensity * screenBreathing)));
                 p.fillRect(QRectF(screenRect.left() + 1.0, pixelY, std::max(1.0, screenRect.width() - 2.0), 1.2), band);
             }
             continue;
@@ -3779,6 +3782,7 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         band.setAlpha(static_cast<int>(std::lround(240.0 * intensity * screenBreathing)));
         p.fillRect(QRectF(screenRect.left() + 1.0, pixelY, std::max(1.0, screenRect.width() - 2.0), 1.2), band);
     }
+    p.setCompositionMode(QPainter::CompositionMode_SourceOver);
 
     // When an expanding Huygens front reaches the screen, add a small wavelength-coloured response
     // at its intersection. The steady fringe profile remains the time-averaged intensity pattern.
