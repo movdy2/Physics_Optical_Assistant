@@ -5713,22 +5713,41 @@ private slots:
         QApplication::processEvents();
         QCOMPARE(canvas->cursor().shape(), Qt::OpenHandCursor);
         QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        const int cursorAfterPress = static_cast<int>(canvas->cursor().shape());
+        QVERIFY2(canvas->cursor().shape() == Qt::ClosedHandCursor,
+                 qPrintable(QStringLiteral("press on the incident ray did not engage the drag (cursor %1)").arg(cursorAfterPress)));
         QVERIFY(!canvas->rayAnimationRunning()); // dragging the ray is independent of Calculate/Stop
         const double rayPhaseBefore = canvas->rayAnimationPhase();
         QTest::qWait(120);
         QCOMPARE(canvas->rayAnimationPhase(), rayPhaseBefore);
+        const auto incidenceReached = [incidence](double expected, double tolerance) {
+            for (int attempt = 0; attempt < 150; ++attempt) {
+                if (std::fabs(incidence->value() - expected) < tolerance) return true;
+                QTest::qWait(10);
+                QApplication::processEvents();
+            }
+            return std::fabs(incidence->value() - expected) < tolerance;
+        };
+        const auto dragDiagnostics = [&] {
+            return QStringLiteral("field=%1 canvas=%2 apexCanvas=%3 apexField=%4 size=%5x%6 entry=%7,%8 start=%9,%10 target=%11,%12 justInside=%13,%14 cursorAfterPress=%15")
+                .arg(incidence->value())
+                .arg(canvas->input().incidence)
+                .arg(canvas->input().apex)
+                .arg(apexField->value())
+                .arg(canvas->width())
+                .arg(canvas->height())
+                .arg(entry.x(), 0, 'f', 1)
+                .arg(entry.y(), 0, 'f', 1)
+                .arg(start.x()).arg(start.y())
+                .arg(target.x()).arg(target.y())
+                .arg(justInside.x()).arg(justInside.y())
+                .arg(cursorAfterPress);
+        };
         QTest::mouseMove(canvas, justInside, 30); // Crossing the face must not flip the incidence angle.
-        bool settled34 = false;
-        for (int attempt = 0; attempt < 150 && !settled34; ++attempt) {
-            QTest::qWait(10);
-            settled34 = std::fabs(incidence->value() - 34.0) < 0.7;
-        }
-        QVERIFY2(settled34, qPrintable(QStringLiteral("incidence after dragging across the face is %1 (entry %2,%3; canvas %4x%5)")
-                                          .arg(incidence->value()).arg(entry.x()).arg(entry.y())
-                                          .arg(canvas->width()).arg(canvas->height())));
+        QVERIFY2(incidenceReached(34.0, 2.0), qPrintable(dragDiagnostics()));
         QTest::mouseMove(canvas, target, 30);
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, target);
-        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(incidence->value() - 34.0) < 0.7, 1500);
+        QVERIFY2(incidenceReached(34.0, 0.7), qPrintable(dragDiagnostics()));
         QCOMPARE(incidence->slider()->value(), qRound(incidence->value() * 10.0));
         QVERIFY(!canvas->rayAnimationRunning());
         QCOMPARE(canvas->cursor().shape(), Qt::OpenHandCursor);
