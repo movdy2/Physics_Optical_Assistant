@@ -1365,7 +1365,15 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
     // chain (hierarchy order) must keep the first button reachable - linking the buttons
     // with setTabOrder dropped it from the chain head, so the Tab wrap-around skipped it.
     connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
-    if (m_nav.size() == 1) b->setChecked(true);
+    if (m_nav.size() == 1) {
+        b->setChecked(true);
+        // Chain the nav scroll area into the first button. The navigator owns button-to-button
+        // movement, but everything after the sidebar (and the wrap back to its start) goes
+        // through Qt's chain, whose head lands on the last-created button instead of this one;
+        // without this link the first button is unreachable by Tab.
+        if (auto* scroll = findChild<QScrollArea*>(QStringLiteral("appNavScroll")))
+            QWidget::setTabOrder(scroll, b);
+    }
 }
 
 void MainWindow::navigateToPage(int index) {
