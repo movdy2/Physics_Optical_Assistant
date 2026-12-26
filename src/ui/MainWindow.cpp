@@ -991,6 +991,10 @@ bool MainWindow::animationsEnabled() const {
 
 void MainWindow::showEvent(QShowEvent* event) {
     QMainWindow::showEvent(event);
+    if (!m_firstNavButtonRecreated) {
+        m_firstNavButtonRecreated = true;
+        recreateFirstNavButton();
+    }
     if (m_startupAnimationStarted) return;
     m_startupAnimationStarted = true;
     if (!animationsEnabled() || !m_startupAnimation || !m_startupOverlay) return;
@@ -1346,8 +1350,20 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
     m_navGroup->addButton(b);
     m_pages->addWidget(b);
     m_nav.push_back({b, icon, pageIndex});
-    b->setTabNavigator([this, b](bool backwards) {
-        const auto current = std::find_if(m_nav.begin(), m_nav.end(), [b](const NavEntry& entry) { return entry.button == b; });
+    installNavTabNavigator(b);
+    // No explicit tab order: the navigator above owns the sidebar sequence, and Qt's own
+    // chain (hierarchy order) must keep the first button reachable - linking the buttons
+    // with setTabOrder dropped it from the chain head, so the Tab wrap-around skipped it.
+    connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
+    if (m_nav.size() == 1) b->setChecked(true);
+}
+
+void MainWindow::installNavTabNavigator(QPushButton* button) {
+    auto* navButton = qobject_cast<NavButton*>(button);
+    if (!navButton) return;
+    navButton->setTabNavigator([this, button](bool backwards) {
+        const auto current = std::find_if(m_nav.begin(), m_nav.end(),
+                                          [button](const NavEntry& entry) { return entry.button == button; });
         if (current == m_nav.end() || m_nav.empty()) return false;
         const int count = static_cast<int>(m_nav.size());
         const int start = static_cast<int>(std::distance(m_nav.begin(), current));
@@ -1361,19 +1377,36 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
         }
         return false;
     });
-    // No explicit tab order: the navigator above owns the sidebar sequence, and Qt's own
-    // chain (hierarchy order) must keep the first button reachable - linking the buttons
-    // with setTabOrder dropped it from the chain head, so the Tab wrap-around skipped it.
+}
+
+// Qt's focus chain heads at the last-created widget, and the navigator above owns every
+// button-to-button hop, so the only chain entry of the first sidebar button is the
+// wrap-around from the last page control - which lands on the newest button instead and
+// skips Dashboard forever. Recreate the first button at first show so it is the newest
+// widget in the window and the wrap-around lands on it. Runs before the first paint, so
+// the sidebar never shows both buttons.
+void MainWindow::recreateFirstNavButton() {
+    if (m_nav.empty()) return;
+    NavEntry& entry = m_nav.front();
+    QPushButton* old = entry.button;
+    auto* oldNav = qobject_cast<NavButton*>(old);
+    const QString title = oldNav ? oldNav->title() : old->text();
+    const int pageIndex = entry.page;
+    const bool wasChecked = old->isChecked();
+    const bool wasHidden = old->isHidden();
+
+    auto* b = new NavButton(title, entry.icon);
+    b->setObjectName(QStringLiteral("appNavItem"));
+    b->setCompact(m_sidebarCollapsed);
+    m_navGroup->addButton(b);
+    m_pages->insertWidget(0, b);
+    installNavTabNavigator(b);
     connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
-    if (m_nav.size() == 1) {
-        b->setChecked(true);
-        // Chain the nav scroll area into the first button. The navigator owns button-to-button
-        // movement, but everything after the sidebar (and the wrap back to its start) goes
-        // through Qt's chain, whose head lands on the last-created button instead of this one;
-        // without this link the first button is unreachable by Tab.
-        if (auto* scroll = findChild<QScrollArea*>(QStringLiteral("appNavScroll")))
-            QWidget::setTabOrder(scroll, b);
-    }
+    b->setVisible(!wasHidden);
+    b->setChecked(wasChecked);
+    entry.button = b;
+    m_navGroup->removeButton(old);
+    delete old;
 }
 
 void MainWindow::navigateToPage(int index) {

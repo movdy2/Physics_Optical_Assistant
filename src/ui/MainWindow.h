@@ -120,6 +120,8 @@ private:
     bool eventFilter(QObject* watched, QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void refreshStatus();
+    void installNavTabNavigator(QPushButton* button);
+    void recreateFirstNavButton();
     void refreshSoundStatus();
     void toggleSoundEffectsMute();
     void queueButtonClickSound(QAbstractButton* button);
@@ -163,6 +165,7 @@ private:
     QPropertyAnimation* m_transitionFade = nullptr;
     QString m_lastThemeId;
     bool m_startupAnimationStarted = false;
+    bool m_firstNavButtonRecreated = false;
     QVBoxLayout* m_pages;
     QLabel* m_savedRunCountLabel;
     QButtonGroup* m_navGroup;
