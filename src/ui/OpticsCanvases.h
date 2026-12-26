@@ -551,8 +551,9 @@ class SingleSlitCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit SingleSlitCanvas(QWidget* p = nullptr);
-    void setInput(const SingleSlitInput& in) { m_in = in; update(); }
+    void setInput(const SingleSlitInput& in, bool whiteLight = false) { m_in = in; m_whiteLight = whiteLight; update(); }
     const SingleSlitInput& input() const { return m_in; }
+    bool isWhiteLight() const { return m_whiteLight; }
     void setAnimationEnabled(bool enabled);
     /// The checkbox enables the effect; Calculate/Stop controls whether this run is moving.
     void startSimulation();
@@ -580,6 +581,7 @@ protected:
 private:
     void updateDragCursor(const QPointF& point);
     SingleSlitInput m_in;
+    bool m_whiteLight = false;
     QVariantAnimation* m_animation = nullptr;
     bool m_animationEnabled = true;
     bool m_simulationRunning = false;

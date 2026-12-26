@@ -1421,10 +1421,27 @@ QString GratingPage::runDescription() const {
 SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     : ModelPage("Single-Slit Diffraction", "First minimum and central maximum width", "Single-Slit Diffraction", ctx, parent) {
     addTabs({"Intensity", "Geometry", "Envelope"});
+    m_lightSource = new QComboBox;
+    populateLightSourceCombo(m_lightSource);
+    selectLightSourceForWavelength(m_lightSource, 500.0, false); // the λ field below starts at 500 nm
+    m_fieldLayout->addWidget(labeled("Light source", m_lightSource));
     m_width = addField(QString::fromLatin1(FieldIds::slitWidth), "Slit width · a", "mm", 0.1, 4, false, true, 0.01);
     m_width->setToolTip("Slit opening width a in mm. The drawn aperture changes with a; first minimum at sin θ = λ/a and central width ∝ λ/a.");
     m_lambda = addField(QString::fromLatin1(FieldIds::wavelength), "Wavelength · λ", "nm", 500, 2);
     m_lambda->setToolTip("Wavelength λ in nm. Changes the diffraction color and fringe scale; first minimum at sin θ = λ/a.");
+    connect(m_lightSource, &QComboBox::activated, this, [this] {
+        const double wavelength = m_lightSource->currentData().toDouble();
+        if (wavelength > 0.0) m_lambda->setValue(wavelength, 2);
+        apply(false);
+    });
+    connect(m_lambda, &UnitField::edited, this, [this] {
+        bool ok = false;
+        const double wavelength = m_lambda->value(&ok);
+        if (ok && std::fabs(m_lightSource->currentData().toDouble() - wavelength) > 1e-9) {
+            selectLightSourceForWavelength(m_lightSource, wavelength);
+            updateCanvas(); // repaint after the selector switches to Custom λ
+        }
+    });
     m_screen = addField(QString::fromLatin1(FieldIds::screenDistance), "Screen distance · L", "m", 1.0, 4);
     m_screen->setToolTip("Slit-to-screen distance L in m. The screen moves on the bench and the minima spread with L.");
     m_separation = addField(QString::fromLatin1(FieldIds::slitSeparation), "Second slit · d (envelope tab)", "mm", 0.4, 4);
@@ -1442,6 +1459,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
             m_syncing = true;
             m_width->setValue(width, 4);
             m_lambda->setValue(lambda, 2);
+            selectLightSourceForWavelength(m_lightSource, lambda, false);
             m_screen->setValue(screen, 4);
             m_showEnvelopeOnly->setChecked(false);
             m_tabs->setCurrent(tabIdx);
@@ -1464,7 +1482,7 @@ SingleSlitPage::SingleSlitPage(AppContext* ctx, QWidget* parent)
     foldout(m_fieldLayout, "Presets", presetGrid, QStringLiteral("experimentFoldout"));
 
     m_wave = addCombo("Incident wave", {"Plane · coherent"}, {0});
-    m_wave->setToolTip("Incident wave. Only a monochromatic plane wave is modelled: it locks the phase across the slit, which is what produces the sinc² Fraunhofer pattern with true zeros. A curved or incoherent wave would wash the minima out.");
+    m_wave->setToolTip("Incident wave. A monochromatic plane wave locks the phase across the slit, producing the sinc² Fraunhofer pattern with true zeros. The White light source sums that pattern over the visible bands (the bands are mutually incoherent), so the minima wash out into a rainbow-edged central maximum.");
     m_scale = addCombo("Intensity scale", {"Normalized · I/I₀"}, {0});
     m_scale->setToolTip("Intensity scale. The pattern is normalised to the central maximum (I₀ = 1), so side lobes read as fractions of the peak — the first side lobe is only about 4.7%. No absolute intensity is modelled.");
     m_exactGeom = addCombo("Geometry model", {"Exact · tan(asin(λ/a))", "Small-angle · ≈ 2Lλ/a"}, {1, 0});
@@ -1582,7 +1600,8 @@ void SingleSlitPage::updateCanvas() {
     in.geometry = geometry; in.envelope = tab == 2; in.separationMm = m_separation->value(); in.exactGeometry = in.envelope || exact;
     in.centralZoom = m_centralZoom->isChecked();
     in.envelopeOnly = in.envelope && m_showEnvelopeOnly->isChecked();
-    m_canvas->setInput(in);
+    const bool whiteLight = m_lightSource && m_lightSource->currentData().toDouble() == 0.0;
+    m_canvas->setInput(in, whiteLight);
     retitle(tab == 2 ? "Two slits / fringes inside the envelope" : geometry ? "Slit / where the minima land" : "Slit / screen diffraction pattern",
             tab == 2 ? "Fringes and the slit envelope" : geometry ? "Minimum position vs order" : "Single-slit intensity vs angle");
 }
@@ -1590,6 +1609,7 @@ void SingleSlitPage::updateCanvas() {
 void SingleSlitPage::resetFields() {
     m_width->setValue(0.1, 4);
     m_lambda->setValue(500, 2);
+    selectLightSourceForWavelength(m_lightSource, 500.0, false);
     m_screen->setValue(1.0, 4);
     m_separation->setValue(0.4, 4);
     if (m_sigmaWidth) m_sigmaWidth->setValue(0.0, 4);

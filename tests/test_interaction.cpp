@@ -4232,6 +4232,56 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(canvas->displayedSlitWidthPx() > narrowedOpeningPx + 3.0, 1500);
     }
 
+    void singleSlitWhiteLightDispersesAndSelectorDrivesWavelength() {
+        goTo(m_app->singleSlit);
+        click(findControl(m_app->singleSlit, "resetParameters"));
+        auto* canvas = m_app->singleSlit->findChild<SingleSlitCanvas*>();
+        auto* wavelength = m_app->singleSlit->findChild<UnitField*>(QString::fromLatin1(FieldIds::wavelength));
+        auto* source = m_app->singleSlit->findChild<QComboBox*>(QStringLiteral("lightSourceSelector"));
+        QVERIFY(canvas && wavelength && source);
+        QVERIFY(source->currentData().toDouble() > 0.0);
+        QVERIFY(!canvas->isWhiteLight());
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->screenRect().isValid(), 1500);
+
+        const auto sampleScreen = [canvas](double u, double v) {
+            QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            shot.fill(Qt::transparent);
+            canvas->render(&shot);
+            const QRectF rect = canvas->screenRect();
+            const int x = std::clamp(qRound(rect.left() + u * rect.width()), 0, shot.width() - 1);
+            const int y = std::clamp(qRound(rect.top() + v * rect.height()), 0, shot.height() - 1);
+            return shot.pixelColor(x, y);
+        };
+
+        // Monochromatic 500 nm: the centre is green-dominant and the shoulder at
+        // y = +4 mm (v = 0.42 on the fixed ±25 mm screen) carries almost no red.
+        const QColor monoCentre = sampleScreen(0.5, 0.5);
+        QVERIFY(monoCentre.green() > monoCentre.red() + 40);
+        const QColor monoShoulder = sampleScreen(0.5, 0.42);
+        QVERIFY(!(monoShoulder.red() > monoShoulder.blue() + 25));
+
+        // White light: the bands add incoherently, the centre goes near-white and
+        // the shoulder turns red-dominant as the long-wave bands spread wider.
+        chooseItem(source, source->findData(0.0));
+        QApplication::processEvents();
+        QVERIFY(canvas->isWhiteLight());
+        const QColor whiteCentre = sampleScreen(0.5, 0.5);
+        QVERIFY(whiteCentre.red() > 110 && whiteCentre.green() > 110 && whiteCentre.blue() > 110);
+        const QColor whiteShoulder = sampleScreen(0.5, 0.42);
+        QVERIFY2(whiteShoulder.red() > whiteShoulder.blue() + 25,
+                 qPrintable(QStringLiteral("white-light shoulder is not red dominant: %1")
+                                .arg(whiteShoulder.name())));
+
+        // A named source drives λ; a hand-typed non-preset value selects Custom λ.
+        chooseItem(source, source->findData(650.0));
+        QApplication::processEvents();
+        QVERIFY(!canvas->isWhiteLight());
+        QVERIFY(qAbs(wavelength->value() - 650.0) < 1e-9);
+        typeInto(wavelength, "600");
+        QApplication::processEvents();
+        QCOMPARE(source->currentData().toDouble(), -1.0);
+    }
+
     void newtonRingsLayoutKeepsControlsAndDiagramReadable() {
         goTo(m_app->newton);
         auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
