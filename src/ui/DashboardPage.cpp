@@ -167,6 +167,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     dashboardScroll->setWidgetResizable(true);
     dashboardScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     dashboardScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    dashboardScroll->setFocusPolicy(Qt::NoFocus);   // not a tab stop: ancestor stops repeat in the tab cycle (see appNavScroll in MainWindow)
 
     auto* dashboardBody = new QWidget;
     dashboardBody->setObjectName(QStringLiteral("dashboardBody"));
@@ -328,6 +329,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
     auto* logPanel = new QFrame;
     Ui::DashboardActivity activityForm;
     activityForm.setupUi(logPanel);
+    activityForm.activityLogScroll->setFocusPolicy(Qt::NoFocus);
     activityForm.panelHeader->setMinimumHeight(ThemeManager::scaled(44));
     activityForm.headerLayout->setContentsMargins(
         ThemeManager::space(UiSpace::PanelInset), ThemeManager::space(UiSpace::Compact),
@@ -387,6 +389,7 @@ DashboardPage::DashboardPage(AppContext* ctx, QWidget* parent)
         ThemeManager::space(UiSpace::Section), ThemeManager::space(UiSpace::Section));
     toolsForm.comparisonControlsLayout->setSpacing(ThemeManager::space(UiSpace::Compact));
     toolsForm.runListScroll->setMaximumHeight(ThemeManager::scaled(150));
+    toolsForm.runListScroll->setFocusPolicy(Qt::NoFocus);
     toolsForm.runListLayout->setSpacing(ThemeManager::space(UiSpace::Micro));
     toolsForm.comparisonChartHost->setMinimumSize(ThemeManager::scaled(220), ThemeManager::scaled(180));
     toolsForm.toolsColumnLayout->setStretch(0, 0);
