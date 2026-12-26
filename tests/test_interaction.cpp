@@ -3889,7 +3889,7 @@ private slots:
         };
         exerciseNarrowRow();
         chooseLanguage(UiLanguage::Arabic);       // the long-label language is the real stress case
-        QTRY_VERIFY_WITH_TIMEOUT([&] { return notes->width() > 0 && graph->width() > 0; }, 1000);
+        QTRY_VERIFY_WITH_TIMEOUT([&] { return notes->width() > 0 && graph->width() > 0; }(), 1000);
         exerciseNarrowRow();
         chooseLanguage(startedArabic ? UiLanguage::Arabic : UiLanguage::English);
     }
