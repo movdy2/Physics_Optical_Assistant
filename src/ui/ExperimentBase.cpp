@@ -205,7 +205,7 @@ public:
     void addItem(QLayoutItem* item) override { m_items.append(item); }
     Qt::Orientations expandingDirections() const override { return {}; }
     bool hasHeightForWidth() const override { return true; }
-    int count() const override { return m_items.count(); }
+    int count() const override { return int(m_items.count()); }
     QLayoutItem* itemAt(int index) const override { return m_items.value(index); }
     QLayoutItem* takeAt(int index) override {
         return index >= 0 && index < m_items.count() ? m_items.takeAt(index) : nullptr;
@@ -259,7 +259,10 @@ private:
 
     // Place every item inside `rect`, wrapping to a new line when the row runs out.
     void arrange(const QRect& rect) const {
-        const bool rtl = layoutDirection() == Qt::RightToLeft;
+        // A layout has no direction of its own: the host widget carries the window's, so an
+        // Arabic (RTL) window fills this row from the right edge like every other layout here.
+        const QWidget* host = parentWidget();
+        const bool rtl = host && host->layoutDirection() == Qt::RightToLeft;
         const int left = rect.x() + contentsMargins().left();
         const int right = rect.right() - contentsMargins().right();
         int x = rtl ? right : left;
