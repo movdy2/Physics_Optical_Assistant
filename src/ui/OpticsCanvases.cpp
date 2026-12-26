@@ -3597,13 +3597,18 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
         m_firstMinimumSpanPx = 2.0 * std::min(std::fabs(firstMinimumM), physicalHalfRangeM) /
             physicalHalfRangeM * displayHalfHeight;
 
-    const QColor wavelengthColor = spectralInk(wavelengthNm);
+    // White light sums the same per-band patterns incoherently (the bands are mutually
+    // incoherent, so intensities add); the apparatus ink goes neutral while the screen
+    // bands below carry the dispersed colours.
+    static constexpr double whiteBands[] = {415.0, 455.0, 500.0, 545.0, 585.0, 625.0, 665.0};
+    const QColor wavelengthColor = m_whiteLight ? t.canvasText : spectralInk(wavelengthNm);
     text(p, QPointF(a.left() + 12.0, a.top() + 16.0), "SINGLE SLIT", t.canvasAmber, 9, Qt::AlignLeft, true);
     const QString modeText = invalidSlitSpacing ? QStringLiteral("ADJUST d > a")
         : twoSlits ? QStringLiteral("TWO SLITS · ENVELOPE")
         : (m_in.envelope ? QStringLiteral("SINC² ENVELOPE ONLY")
                          : (m_in.geometry ? QStringLiteral("MINIMA ON THE SCREEN") : QStringLiteral("INTENSITY ON THE SCREEN")));
-    boundedText(p, a, QPointF(a.right() - 12.0, a.top() + 16.0), modeText,
+    boundedText(p, a, QPointF(a.right() - 12.0, a.top() + 16.0),
+                m_whiteLight ? modeText + QStringLiteral(" · WHITE LIGHT") : modeText,
                 invalidSlitSpacing ? t.error : t.canvasText, 8, Qt::AlignRight);
 
     // A softly pulsing laser, moving plane-wave fronts and beam pulses animate the incoming light.
@@ -3681,20 +3686,41 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const double lowerMinimumY = screenY(-boundedFirstMinimum);
     QVector<double> slitCenters{firstCenter};
     if (twoSlits) slitCenters.push_back(secondCenter);
-    QColor lobeColor = spectralFill(wavelengthNm);
-    lobeColor.setAlpha(twoSlits ? 14 : 24);
     p.save();
     p.setClipRect(QRectF(slitX, screenTop, std::max(1.0, screenRect.left() - slitX), screenHeight));
     p.setPen(Qt::NoPen);
-    p.setBrush(lobeColor);
-    for (double sourceY : slitCenters) {
-        QPainterPath diffractionLobe;
-        diffractionLobe.moveTo(slitX + 3.0, sourceY - openingHeight * 0.5);
-        diffractionLobe.lineTo(screenRect.left(), upperMinimumY);
-        diffractionLobe.lineTo(screenRect.left(), lowerMinimumY);
-        diffractionLobe.lineTo(slitX + 3.0, sourceY + openingHeight * 0.5);
-        diffractionLobe.closeSubpath();
-        p.drawPath(diffractionLobe);
+    if (m_whiteLight) {
+        for (double bandNm : whiteBands) {
+            const double bandSine = bandNm * 1e-6 / widthMm;
+            if (!(bandSine < 1.0)) continue;
+            const double bandMinimumM = screenM * (m_in.exactGeometry ? std::tan(std::asin(bandSine)) : bandSine);
+            const double bandBounded = std::clamp(bandMinimumM, -physicalHalfRangeM, physicalHalfRangeM);
+            QColor bandFill = spectralFill(bandNm);
+            bandFill.setAlpha(twoSlits ? 8 : 13);
+            p.setBrush(bandFill);
+            for (double sourceY : slitCenters) {
+                QPainterPath diffractionLobe;
+                diffractionLobe.moveTo(slitX + 3.0, sourceY - openingHeight * 0.5);
+                diffractionLobe.lineTo(screenRect.left(), screenY(bandBounded));
+                diffractionLobe.lineTo(screenRect.left(), screenY(-bandBounded));
+                diffractionLobe.lineTo(slitX + 3.0, sourceY + openingHeight * 0.5);
+                diffractionLobe.closeSubpath();
+                p.drawPath(diffractionLobe);
+            }
+        }
+    } else {
+        QColor lobeColor = spectralFill(wavelengthNm);
+        lobeColor.setAlpha(twoSlits ? 14 : 24);
+        p.setBrush(lobeColor);
+        for (double sourceY : slitCenters) {
+            QPainterPath diffractionLobe;
+            diffractionLobe.moveTo(slitX + 3.0, sourceY - openingHeight * 0.5);
+            diffractionLobe.lineTo(screenRect.left(), upperMinimumY);
+            diffractionLobe.lineTo(screenRect.left(), lowerMinimumY);
+            diffractionLobe.lineTo(slitX + 3.0, sourceY + openingHeight * 0.5);
+            diffractionLobe.closeSubpath();
+            p.drawPath(diffractionLobe);
+        }
     }
     p.setPen(QPen(wavelengthColor, 1.0, Qt::DashLine));
     for (double sourceY : slitCenters) {
@@ -3724,16 +3750,32 @@ void SingleSlitCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const int screenRows = std::max(1, static_cast<int>(std::ceil(screenHeight)));
     p.save();
     p.setClipRect(screenRect);
+    const double screenBreathing = 0.93 + 0.07 * lightPulse;
     for (int row = 0; row < screenRows; ++row) {
         const double pixelY = screenTop + row + 0.5;
         const double physicalY = (centerY - pixelY) / displayHalfHeight * physicalHalfRangeM;
         const double angleDeg = std::atan(physicalY / screenM) / kDeg;
+        if (m_whiteLight && !invalidSlitSpacing) {
+            // Each visible band contributes its own sinc² (or fringed-envelope) profile;
+            // the translucent fills composite incoherently, so the centre stays near-white
+            // while the edges separate into spectral colours.
+            for (double bandNm : whiteBands) {
+                const double rawBand = twoSlits
+                    ? WE::doubleSlitEnvelopeIntensity(angleDeg, widthMm, m_in.separationMm, bandNm)
+                    : WE::singleSlitIntensity(angleDeg, widthMm, bandNm);
+                const double bandIntensity = std::isfinite(rawBand) ? std::clamp(rawBand, 0.0, 1.0) : 0.0;
+                if (bandIntensity <= 0.0) continue;
+                QColor band = spectralInk(bandNm);
+                band.setAlpha(static_cast<int>(std::lround(235.0 * bandIntensity * screenBreathing)));
+                p.fillRect(QRectF(screenRect.left() + 1.0, pixelY, std::max(1.0, screenRect.width() - 2.0), 1.2), band);
+            }
+            continue;
+        }
         const double rawIntensity = invalidSlitSpacing ? 0.0 : twoSlits
             ? WE::doubleSlitEnvelopeIntensity(angleDeg, widthMm, m_in.separationMm, wavelengthNm)
             : WE::singleSlitIntensity(angleDeg, widthMm, wavelengthNm);
         const double intensity = std::isfinite(rawIntensity) ? std::clamp(rawIntensity, 0.0, 1.0) : 0.0;
         QColor band = wavelengthColor;
-        const double screenBreathing = 0.93 + 0.07 * lightPulse;
         band.setAlpha(static_cast<int>(std::lround(240.0 * intensity * screenBreathing)));
         p.fillRect(QRectF(screenRect.left() + 1.0, pixelY, std::max(1.0, screenRect.width() - 2.0), 1.2), band);
     }

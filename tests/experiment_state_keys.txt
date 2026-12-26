@@ -106,6 +106,7 @@ Single-Slit Diffraction	control/check/Show sinc² envelope only	bool
 Single-Slit Diffraction	control/combo/Geometry model	int
 Single-Slit Diffraction	control/combo/Incident wave	int
 Single-Slit Diffraction	control/combo/Intensity scale	int
+Single-Slit Diffraction	control/combo/Light source	int
 Single-Slit Diffraction	control/mode/Mode	int
 Single-Slit Diffraction	d	double
 Single-Slit Diffraction	lambda	double
