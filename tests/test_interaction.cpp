@@ -2827,9 +2827,7 @@ private slots:
         const QString breaker = describe(walkBreaker)
             + (walkBreaker ? QStringLiteral(" (visited index %1)").arg(forward.indexOf(walkBreaker)) : QString());
         for (int i = 0; i < nav.size(); ++i) {
-            if (nav.at(i)->isHidden()) continue;   // hidden entries (Export) are not tab stops by design
-            if (i == 0) continue;   // forward wrap-around re-enters the sidebar at its LAST button (Qt chain order):
-                                    // the first button is reached backward instead (asserted below)
+            if (nav.at(i)->isHidden()) continue;   // Export has no sidebar shortcut (hideNavEntry); Tab cannot reach it
             QVERIFY2(forward.contains(nav.at(i)),
                      qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (next: %3; visited %4 widgets: %5)")
                                     .arg(i).arg(nav.size()).arg(breaker).arg(forward.size()).arg(chain.join(QStringLiteral(", ")))));
