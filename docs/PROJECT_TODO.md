@@ -79,11 +79,8 @@ The final result should read as ordinary human/computer work with no reference t
 
 ### Animation, movement, and experiment controls
 
-- [ ] [CODE] Restore the animated line in Thick Lens & Aberration (animated like the earlier version) and add equivalent line animation to Thin-Film Interference.
-- [ ] [CODE] Make every experiment view movable (drag/pan) like Thick Lens & Aberration, with keyboard zoom ('+' zooms in, '-' zooms out) on all experiment canvases.
-- [ ] [CODE] Rebuild experiment controls from scratch with clear grouping and sizing; ensure no button text overlaps, clips, or conflicts at supported window sizes and in Arabic RTL.
-- [ ] [CODE] Shorten experiment action labels: "Reset parameters" to "Reset" and "Send to Graph" to "Graph", keeping the translation catalog in sync.
-- [ ] [CODE] Add a small toggle button on experiment views to hide the fringe-pattern panel and show the full experiment.
+- [ ] [CODE] Extend the movable view (drag/pan with wheel and '+'/'-' keyboard zoom, double-click reset) from Thick Lens & Aberration to every other experiment canvas, preserving each canvas's drag handles and hit-testing.
+- [ ] [CODE] Finish the experiment-controls rebuild on the shared controls panel: clear grouping and sizing, a secondary action row that wraps or stacks when narrow, and no button text overlapping or clipping at supported window sizes or in Arabic RTL.
 
 ### Standalone graphing and experiment-data tools
 

@@ -579,6 +579,12 @@ QToolButton#panelHeaderAction, QToolButton#graphRemoveSeries {
     padding: 0;
 }
 
+QToolButton#panelHeaderAction:checked {
+    color: @primaryText@;
+    border-color: @primaryText@;
+    background: @surfaceHover@;
+}
+
 QToolButton#panelHeaderAction:hover, QToolButton#graphRemoveSeries:hover {
     color: @primaryText@;
     border-color: transparent;

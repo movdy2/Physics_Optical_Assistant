@@ -7815,7 +7815,7 @@ private slots:
         // ...and "Send to graph" publishes the on-page chart and opens Graphing Tools with it plotted.
         auto* sendGraph = m_app->prisms->findChild<QPushButton*>(QStringLiteral("sendToGraph"));
         QVERIFY(sendGraph);
-        QCOMPARE(sendGraph->text(), QStringLiteral("Send to graph"));
+        QCOMPARE(sendGraph->text(), QStringLiteral("Graph"));
         click(sendGraph);
         QCOMPARE(win().currentPage(), idx(m_app->graphing));
         QVERIFY(m_app->graphing->plottedSeriesCount() >= 1);
@@ -8144,6 +8144,89 @@ private slots:
 
         QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, center);
         QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() == original, 1500);
+
+        // Keyboard zoom: '+' zooms in and '-' zooms back out while the canvas has focus.
+        QCOMPARE(canvas->zoomLevel(), 1.0);
+        canvas->setFocus();
+        QVERIFY(canvas->hasFocus());
+        QTest::keyClick(canvas, Qt::Key_Plus);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->zoomLevel() > 1.1, 1500);
+        QTest::keyClick(canvas, Qt::Key_Minus);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->zoomLevel() - 1.0) < 0.01, 1500);
+        QTest::mouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, center);
+        QTRY_VERIFY_WITH_TIMEOUT(canvas->grab().toImage() == original, 1500);
+    }
+
+    void thickLensAndThinFilmRayAnimationsFollowCalculateAndStop() {
+        // Thick Lens & Aberration: light pulses travel along the rays while running.
+        goTo(m_app->thickLens);
+        auto* thickCanvas = m_app->thickLens->findChild<ThickLensCanvas*>();
+        auto* thickCalculate = findControl(m_app->thickLens, QStringLiteral("calculate"));
+        auto* thickStop = findControl(m_app->thickLens, QStringLiteral("stopSimulation"));
+        QVERIFY(thickCanvas && thickCalculate && thickStop);
+        QVERIFY(!thickCanvas->simulationRunning()); // page entry does not start the motion
+        click(thickCalculate);
+        QTRY_VERIFY_WITH_TIMEOUT(thickCanvas->simulationRunning(), 1500);
+        const double thickPhase = thickCanvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(thickCanvas->animationPhase() - thickPhase) > 0.02, 1200);
+        click(thickStop);
+        QVERIFY(!thickCanvas->simulationRunning());
+        const double thickFrozenPhase = thickCanvas->animationPhase();
+        QTest::qWait(150);
+        QCOMPARE(thickCanvas->animationPhase(), thickFrozenPhase);
+        click(findControl(m_app->thickLens, QStringLiteral("resetParameters")));
+
+        // Thin-Film Interference: the same travelling pulses on the incident/reflected rays.
+        goTo(m_app->thinFilm);
+        auto* filmCanvas = m_app->thinFilm->findChild<ThinFilmCanvas*>();
+        auto* filmCalculate = findControl(m_app->thinFilm, QStringLiteral("calculate"));
+        auto* filmStop = findControl(m_app->thinFilm, QStringLiteral("stopSimulation"));
+        QVERIFY(filmCanvas && filmCalculate && filmStop);
+        QVERIFY(!filmCanvas->simulationRunning());
+        click(filmCalculate);
+        QTRY_VERIFY_WITH_TIMEOUT(filmCanvas->simulationRunning(), 1500);
+        const double filmPhase = filmCanvas->animationPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(filmCanvas->animationPhase() - filmPhase) > 0.02, 1200);
+        click(filmStop);
+        QVERIFY(!filmCanvas->simulationRunning());
+        const double filmFrozenPhase = filmCanvas->animationPhase();
+        QTest::qWait(150);
+        QCOMPARE(filmCanvas->animationPhase(), filmFrozenPhase);
+    }
+
+    void patternPanelToggleHidesAndRestoresThePatternPanel() {
+        const auto findToggle = [](QWidget* page) {
+            for (QToolButton* button : page->findChildren<QToolButton*>(QStringLiteral("panelHeaderAction")))
+                if (button->property("patternPanelToggle").toBool()) return button;
+            return static_cast<QToolButton*>(nullptr);
+        };
+        // Michelson: the header toggle hides the Fringe Pattern panel so the bench fills the centre.
+        goTo(m_app->michelson);
+        auto* michelsonToggle = findToggle(m_app->michelson);
+        Panel* michelsonPattern = nullptr;
+        for (Panel* panel : m_app->michelson->findChildren<Panel*>())
+            if (panel->findChild<MichelsonFringePatternWidget*>()) michelsonPattern = panel;
+        QVERIFY(michelsonToggle && michelsonPattern);
+        QVERIFY(michelsonToggle->isChecked());
+        QVERIFY(michelsonPattern->isVisibleTo(m_app->michelson));
+        click(michelsonToggle);
+        QTRY_VERIFY_WITH_TIMEOUT(!michelsonPattern->isVisibleTo(m_app->michelson) && !michelsonToggle->isChecked(), 1500);
+        click(michelsonToggle);
+        QTRY_VERIFY_WITH_TIMEOUT(michelsonPattern->isVisibleTo(m_app->michelson) && michelsonToggle->isChecked(), 1500);
+
+        // Newton's Rings: the same toggle guards the Ring pattern panel.
+        goTo(m_app->newton);
+        auto* newtonToggle = findToggle(m_app->newton);
+        Panel* newtonPattern = nullptr;
+        for (Panel* panel : m_app->newton->findChildren<Panel*>())
+            if (panel->findChild<NewtonRingsPanelWidget*>()) newtonPattern = panel;
+        QVERIFY(newtonToggle && newtonPattern);
+        QVERIFY(newtonToggle->isChecked());
+        QVERIFY(newtonPattern->isVisibleTo(m_app->newton));
+        click(newtonToggle);
+        QTRY_VERIFY_WITH_TIMEOUT(!newtonPattern->isVisibleTo(m_app->newton) && !newtonToggle->isChecked(), 1500);
+        click(newtonToggle);
+        QTRY_VERIFY_WITH_TIMEOUT(newtonPattern->isVisibleTo(m_app->newton) && newtonToggle->isChecked(), 1500);
     }
 
     void filmColoursTabPaintsTheSwatchOfThePhysics() {

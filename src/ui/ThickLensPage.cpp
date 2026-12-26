@@ -157,8 +157,8 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
         apply(false);
     });
     m_diagram = new Panel("Thick element / principal planes", "");
-    m_canvas->setToolTip("Drag the object arrow horizontally to change dₒ. Drag elsewhere to pan; wheel to zoom; double-click to reset.");
-    m_canvas->setAccessibleDescription("Thick-lens ray diagram; the lens outline is schematic and not to scale. Drag the object arrow horizontally to change dₒ; principal-plane and focus distances are scaled in centimetres. Drag elsewhere to pan, use the wheel to zoom, and double-click to reset.");
+    m_canvas->setToolTip("Drag the object arrow horizontally to change dₒ. Drag elsewhere to pan; wheel or '+'/'-' to zoom; double-click to reset.");
+    m_canvas->setAccessibleDescription("Thick-lens ray diagram; the lens outline is schematic and not to scale. Drag the object arrow horizontally to change dₒ; principal-plane and focus distances are scaled in centimetres. Drag elsewhere to pan, use the wheel or the '+' and '-' keys to zoom, and double-click to reset.");
     m_diagram->body()->setContentsMargins(0, 0, 0, 0);
     m_diagram->body()->setSpacing(ThemeManager::space(UiSpace::Compact));
     auto* thickLensHelpBtn = helpButton(this, "How to use — Thick Lens & Aberration",
@@ -168,7 +168,7 @@ ThickLensPage::ThickLensPage(AppContext* ctx, QWidget* parent)
         "<p><b>t:</b> centre thickness in cm; shifts the principal planes H₁, H₂.</p>"
         "<p><b>D:</b> clear aperture in cm; limits accepted beam / marginal rays.</p>"
         "<p><b>dₒ:</b> object distance from V₁; dᵢ is measured from H₂. The chart plots $1/f = 1/(dₒ + h₁) + 1/dᵢ$, samples dₒ from H₁ over 1.15–8 |f|, and omits |dᵢ| &gt; 6 |f| to keep the focal asymptote readable. The live marker is the current input; the dashed line is the front focal plane (dᵢ → ∞).</p>"
-        "<p>Axial object/focus positions are scaled in cm; the glass outline is drawn for clarity. Wheel to zoom, drag to pan, double-click to reset.</p>"
+        "<p>Axial object/focus positions are scaled in cm; the glass outline is drawn for clarity. Wheel or '+'/'-' keys to zoom, drag to pan, double-click to reset.</p>"
         "<p>Presets for biconvex / biconcave / plano-convex / meniscus elements and a magnifier setup.</p>");
     auto* thickLensHelpBar = new QHBoxLayout;
     thickLensHelpBar->setContentsMargins(
@@ -309,6 +309,7 @@ void ThickLensPage::onTypeChosen() {
 }
 
 void ThickLensPage::reset() {
+    if (m_canvas) m_canvas->resetSimulation();
     m_tabs->setCurrent(0);
     updateFigures();
     m_type->setCurrentIndex(0);
@@ -330,6 +331,14 @@ void ThickLensPage::reset() {
     m_sigmaThickness->setValue(0.0, 4);
     m_haveLast = false;
     apply(false);
+}
+
+void ThickLensPage::startExperimentMotion() {
+    if (m_canvas) m_canvas->startSimulation();
+}
+
+void ThickLensPage::stopExperimentMotion() {
+    if (m_canvas) m_canvas->stopSimulation();
 }
 
 void ThickLensPage::apply(bool record) {

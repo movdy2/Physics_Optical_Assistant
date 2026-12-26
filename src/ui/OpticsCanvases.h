@@ -20,6 +20,7 @@
 
 class QEvent;
 class QHideEvent;
+class QKeyEvent;
 class QMouseEvent;
 class QShowEvent;
 class QVariant;
@@ -491,6 +492,11 @@ public:
     const ThinFilmInput& input() const { return m_in; }
     /// The amber handle on the lower film interface, also used by the drag hit target.
     QPointF thicknessHandlePosition() const;
+    /// Start, stop, or reset the travelling light pulses on the rays; calculations are unaffected.
+    void startSimulation();
+    void stopSimulation();
+    void resetSimulation();
+    bool simulationRunning() const;
 signals:
     void thicknessChanged(double thicknessNm);
 protected:
@@ -501,6 +507,8 @@ protected:
 private:
     bool isNearThicknessHandle(const QPointF& point) const;
     ThinFilmInput m_in;
+    QVariantAnimation* m_animation = nullptr;
+    bool m_hasStarted = false;
     bool m_draggingThickness = false;
 };
 class GratingCanvas : public GridCanvas {
@@ -665,6 +673,14 @@ public:
     const ThickLensInput& input() const { return m_in; }
     /// Screen-space tip of the object arrow (empty when no object is drawn).
     QPointF objectDistanceHandlePosition() const;
+    /// Start, stop, or reset the travelling light pulses on the rays; calculations are unaffected.
+    void startSimulation();
+    void stopSimulation();
+    void resetSimulation();
+    bool simulationRunning() const;
+    /// Current pan/zoom view state (wheel, drag, '+'/'-' keys, double-click reset).
+    double zoomLevel() const { return m_zoom; }
+    QPointF panOffset() const { return m_pan; }
 signals:
     void objectDistanceChanged(double distanceCm);
 protected:
@@ -674,11 +690,14 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
     bool event(QEvent* event) override;
 private:
     QRectF objectDistanceHandleRect() const;
     double objectDistancePixelsPerCm() const;
     ThickLensInput m_in;
+    QVariantAnimation* m_animation = nullptr;
+    bool m_hasStarted = false;
     double m_zoom = 1.0;
     QPointF m_pan;
     QPointF m_lastPanPoint;

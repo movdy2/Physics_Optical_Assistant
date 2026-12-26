@@ -178,6 +178,24 @@ void ModelPage::build(const QString& diagramTitle, QWidget* canvas, const QStrin
     }
     cols.center->addWidget(m_diagram, diagramStretch);
     cols.center->addWidget(m_chartPanel, chartStretch);
+    if (chartContent) {
+        // Small header toggle on the (always visible) diagram panel: unchecking hides the
+        // pattern panel below so the diagram takes the full centre height, and re-checking
+        // brings it back. The button carries the pattern panel's own title, so it needs no
+        // new catalog string; the property is how tests find it on either page.
+        auto* patternToggle = new QToolButton;
+        patternToggle->setText(chartTitle);
+        patternToggle->setAccessibleName(chartTitle);
+        patternToggle->setToolTip(chartTitle);
+        patternToggle->setCheckable(true);
+        patternToggle->setChecked(true);
+        patternToggle->setCursor(Qt::PointingHandCursor);
+        patternToggle->setProperty("patternPanelToggle", true);
+        m_diagram->addHeaderWidget(patternToggle);
+        connect(patternToggle, &QToolButton::toggled, this, [this](bool shown) {
+            if (m_chartPanel) m_chartPanel->setVisible(shown);
+        });
+    }
 
     m_results = new Panel("Results", "");
     m_reg1 = new RegisterView;
@@ -1160,7 +1178,16 @@ void ThinFilmPage::updateCanvas() {
     }
 }
 
+void ThinFilmPage::startExperimentMotion() {
+    if (m_canvas) m_canvas->startSimulation();
+}
+
+void ThinFilmPage::stopExperimentMotion() {
+    if (m_canvas) m_canvas->stopSimulation();
+}
+
 void ThinFilmPage::resetFields() {
+    if (m_canvas) m_canvas->resetSimulation();
     m_lambda->setValue(600, 2);
     selectLightSourceForWavelength(m_lightSource, 600.0, false);
     m_n->setValue(1.5, 4);
