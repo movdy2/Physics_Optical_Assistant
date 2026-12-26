@@ -7603,23 +7603,28 @@ private slots:
 
         // --- the ring pattern is drawn in the selected wavelength, and follows the field
         {
-            auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
-            QVERIFY(canvas);
-            // The fringe disc is drawn in the lower right. Only that corner is sampled: the rest of the canvas
-            // carries the amber radius circle and labels, and amber is red-heavy, so including it would let the
-            // test pass whatever colour the rings were. The amber selected-ring ellipse also crosses this
-            // corner, and in a dark theme its red channel beats even the green ink's, so compare counts of
-            // pixels whose dominant channel leads by a wide margin with the other channels low (the ink's
-            // shape) rather than raw channel maxima: a green line leaves green-dominant pixels, a red one
-            // red-dominant, and amber never qualifies either way. That still proves the wavelength reaches
-            // the paint code.
-            const auto dominantCount = [canvas](int channel) {
-                QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            auto* pattern = m_app->newton->findChild<NewtonRingsPanelWidget*>(QStringLiteral("newtonRingsPanel"));
+            QVERIFY(pattern);
+            // Only the ring field inside the lower panel is sampled: the rest of the panel carries
+            // the amber selected-ring ellipse and labels, and amber is red-heavy, so including it
+            // would let the test pass whatever colour the rings were. The amber ellipse also crosses
+            // the field, and in a dark theme its red channel beats even the green ink's, so compare
+            // counts of pixels whose dominant channel leads by a wide margin with the other channels
+            // low (the ink's shape) rather than raw channel maxima: a green line leaves
+            // green-dominant pixels, a red one red-dominant, and amber never qualifies either way.
+            // That still proves the wavelength reaches the paint code.
+            const auto dominantCount = [pattern](int channel) {
+                QImage shot(pattern->size(), QImage::Format_ARGB32_Premultiplied);
                 shot.fill(Qt::transparent);
-                canvas->render(&shot);
+                pattern->render(&shot);
+                const QRectF field = pattern->ringFieldRect();
+                const QPointF center = field.center();
+                const double radius = field.width() / 2.0 - 2.0;
                 int count = 0;
-                for (int y = shot.height() * 3 / 4; y < shot.height(); ++y)
-                    for (int x = shot.width() * 3 / 4; x < shot.width(); ++x) {
+                for (int y = qRound(field.top()); y <= qRound(field.bottom()) && y < shot.height(); ++y)
+                    for (int x = qRound(field.left()); x <= qRound(field.right()) && x < shot.width(); ++x) {
+                        const double dx = x + 0.5 - center.x(), dy = y + 0.5 - center.y();
+                        if (dx * dx + dy * dy > radius * radius) continue;
                         const QColor c = shot.pixelColor(x, y);
                         const int v[3] = {c.red(), c.green(), c.blue()};
                         const int other1 = v[(channel + 1) % 3], other2 = v[(channel + 2) % 3];
@@ -11178,15 +11183,15 @@ private slots:
         goTo(m_app->newton);
         click(findControl(m_app->newton, QStringLiteral("resetParameters")));
         QApplication::processEvents();
-        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
-        QVERIFY(canvas && canvas->width() > 260 && canvas->height() >= 260);
+        auto* pattern = m_app->newton->findChild<NewtonRingsPanelWidget*>(QStringLiteral("newtonRingsPanel"));
+        QVERIFY(pattern && pattern->width() > 260 && pattern->height() >= 260);
 
         auto renderAtDpr = [&](qreal dpr) {
-            QImage img(canvas->size() * dpr, QImage::Format_ARGB32_Premultiplied);
+            QImage img(pattern->size() * dpr, QImage::Format_ARGB32_Premultiplied);
             img.setDevicePixelRatio(dpr);
             img.fill(Qt::transparent);
             QPainter painter(&img);
-            canvas->render(&painter);
+            pattern->render(&painter);
             painter.end();
             return img;
         };
@@ -11194,14 +11199,16 @@ private slots:
         const QImage img2x = renderAtDpr(2.0);
         QCOMPARE(img2x.size(), img1x.size() * 2);
 
-        // Clear concentric rings: along a row crossing the fringe field the luminance must
+        // Clear concentric rings: along a row crossing the ring field the luminance must
         // alternate bright/dark several times (one ring pair per order), at both densities.
-        auto maxRingAlternations = [](const QImage& img) {
+        auto maxRingAlternations = [pattern](const QImage& img, qreal dpr) {
+            const QRectF field = pattern->ringFieldRect();
+            const int x0 = qRound(field.left() * dpr), x1 = std::min(img.width() - 10, qRound(field.right() * dpr));
+            const int y0 = qRound(field.top() * dpr), y1 = std::min(img.height() - 10, qRound(field.bottom() * dpr));
             int best = 0;
-            const int x0 = img.width() * 55 / 100, x1 = img.width() - 10;
             QVector<double> row;
             row.reserve(std::max(0, x1 - x0));
-            for (int y = img.height() / 3; y < img.height() - 10; ++y) {
+            for (int y = y0; y < y1; ++y) {
                 row.clear();
                 double lo = 1e9, hi = -1e9;
                 for (int x = x0; x < x1; ++x) {
@@ -11230,8 +11237,8 @@ private slots:
             }
             return best;
         };
-        QVERIFY2(maxRingAlternations(img1x) >= 7, "1x DPR Newton rings do not alternate as clear concentric rings");
-        QVERIFY2(maxRingAlternations(img2x) >= 7, "2x DPR Newton rings do not alternate as clear concentric rings");
+        QVERIFY2(maxRingAlternations(img1x, 1.0) >= 7, "1x DPR Newton rings do not alternate as clear concentric rings");
+        QVERIFY2(maxRingAlternations(img2x, 2.0) >= 7, "2x DPR Newton rings do not alternate as clear concentric rings");
         win().resize(1280, 800);
         QApplication::processEvents();
     }
