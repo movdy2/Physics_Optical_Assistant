@@ -2439,6 +2439,36 @@ private slots:
         QCOMPARE(mutedSpy.at(0).at(0).toBool(), true);
         QCOMPARE(mutedSpy.at(1).at(0).toBool(), false);
     }
+    void soundManagerStaysSilentInDeterministicScreenshotRuns() {
+        SoundManager sounds;
+        QSignalSpy requestSpy(&sounds, &SoundManager::effectRequested);
+        QVERIFY(requestSpy.isValid());
+
+        // Restore the caller's environment however this test ends, mirroring the TMPDIR
+        // save/restore idiom in the data tests.
+        const QByteArray previous = qgetenv("PHY104_NO_ANIMATIONS");
+        struct EnvironmentRestore {
+            QByteArray previous;
+            ~EnvironmentRestore() {
+                if (previous.isEmpty()) qunsetenv("PHY104_NO_ANIMATIONS");
+                else qputenv("PHY104_NO_ANIMATIONS", previous);
+            }
+        } restore{previous};
+
+        // The --screenshots helper sets PHY104_NO_ANIMATIONS=1 (see main.cpp): while it is
+        // set, no effect request is routed, so capture runs cannot trigger audio at all.
+        qputenv("PHY104_NO_ANIMATIONS", "1");
+        sounds.play(SoundManager::SoundId::PageNavigate);
+        sounds.play(SoundManager::SoundId::ButtonClick);
+        QCOMPARE(requestSpy.count(), 0);
+
+        // Clearing the deterministic signal restores normal request routing.
+        qunsetenv("PHY104_NO_ANIMATIONS");
+        sounds.play(SoundManager::SoundId::PageNavigate);
+        QCOMPARE(requestSpy.count(), 1);
+        QCOMPARE(requestSpy.at(0).at(0).toInt(),
+                 static_cast<int>(SoundManager::SoundId::PageNavigate));
+    }
     void soundManagerRoutesPhysicsEventsToTheMatchingEffects() {
         SoundManager sounds;
         PhysicsEventSource source;

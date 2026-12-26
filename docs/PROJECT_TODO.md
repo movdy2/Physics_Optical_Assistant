@@ -170,11 +170,6 @@ The final result should read as ordinary human/computer work with no reference t
 
 - [ ] [HUMAN] Proofread the English Student Guide for clarity and scientific accuracy.
 
-### Audio feedback
-
-- [ ] [CODE] Change the page-move sound to a shorter, subtler cue, kept silent in deterministic screenshot runs.
-
-
 ### Themes
 
 - [ ] [REVIEW] Visually review Nord, Nour Elan, and Solarized body text, charts, and experiment-object colors in both variants. Confirm the foregrounds suit each palette rather than defaulting to yellow, diagram strokes stay theme-aware, and no whole-screen color filter is used; automated contrast checks already cover the semantic roles.
