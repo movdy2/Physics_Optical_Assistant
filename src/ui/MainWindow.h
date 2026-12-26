@@ -121,7 +121,6 @@ private:
     void closeEvent(QCloseEvent* event) override;
     void refreshStatus();
     void installNavTabNavigator(QPushButton* button);
-    void recreateFirstNavButton();
     void refreshSoundStatus();
     void toggleSoundEffectsMute();
     void queueButtonClickSound(QAbstractButton* button);
@@ -165,7 +164,8 @@ private:
     QPropertyAnimation* m_transitionFade = nullptr;
     QString m_lastThemeId;
     bool m_startupAnimationStarted = false;
-    bool m_firstNavButtonRecreated = false;
+    bool m_navWrapHandoff = false;   // Tab just left the sidebar at its last button; the wrap must land on the first
+    QWidget* m_lastFocusedWidget = nullptr;   // previous FocusIn target (wrap-around detection)
     QVBoxLayout* m_pages;
     QLabel* m_savedRunCountLabel;
     QButtonGroup* m_navGroup;

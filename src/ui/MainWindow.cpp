@@ -991,10 +991,6 @@ bool MainWindow::animationsEnabled() const {
 
 void MainWindow::showEvent(QShowEvent* event) {
     QMainWindow::showEvent(event);
-    if (!m_firstNavButtonRecreated) {
-        m_firstNavButtonRecreated = true;
-        recreateFirstNavButton();
-    }
     if (m_startupAnimationStarted) return;
     m_startupAnimationStarted = true;
     if (!animationsEnabled() || !m_startupAnimation || !m_startupOverlay) return;
@@ -1007,6 +1003,32 @@ void MainWindow::showEvent(QShowEvent* event) {
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     const QEvent::Type type = event->type();
+    if (type == QEvent::FocusIn) {
+        if (auto* focused = qobject_cast<QWidget*>(watched)) {
+            const QWidget* previous = m_lastFocusedWidget;
+            m_lastFocusedWidget = focused;
+            const auto isNavButton = [this](const QWidget* w) {
+                return w && std::any_of(m_nav.begin(), m_nav.end(),
+                                        [w](const NavEntry& e) { return e.button == w; });
+            };
+            if (isNavButton(focused) && m_navWrapHandoff) {
+                QPushButton* lastVisible = nullptr;
+                for (auto it = m_nav.rbegin(); it != m_nav.rend(); ++it)
+                    if (!it->button->isHidden() && it->button->isEnabled()) { lastVisible = it->button; break; }
+                const bool fromOutsideNav = previous && !isNavButton(previous);
+                m_navWrapHandoff = false;
+                // The navigator handed Tab to Qt's chain at the last button; the chain has
+                // now wrapped around the whole window and landed back on that same button.
+                // The user expects the cycle to continue at the first button - Qt puts its
+                // chain head there is last sidebar button instead (see installNavTabNavigator).
+                if (focused == lastVisible && fromOutsideNav && !m_nav.empty()) {
+                    QPushButton* first = m_nav.front().button;
+                    QMetaObject::invokeMethod(first, [first] { first->setFocus(Qt::TabFocusReason); },
+                                              Qt::QueuedConnection);
+                }
+            }
+        }
+    }
     if (type == QEvent::MouseButtonRelease || type == QEvent::KeyPress || type == QEvent::KeyRelease) {
         auto* target = qobject_cast<QWidget*>(watched);
         if (target && target->window() == this) {
@@ -1351,15 +1373,16 @@ void MainWindow::addNavButton(const QString& title, const QString& icon, int pag
     m_pages->addWidget(b);
     m_nav.push_back({b, icon, pageIndex});
     installNavTabNavigator(b);
-    // No explicit tab order: the navigator above owns the sidebar sequence, and Qt's own
-    // chain (hierarchy order) must keep the first button reachable - linking the buttons
-    // with setTabOrder dropped it from the chain head, so the Tab wrap-around skipped it.
+    // No explicit tab order: the navigator owns the sidebar sequence. Qt's chain head in
+    // this window is the last sidebar button (measured: the wrap-around from the last page
+    // control lands there), so reaching the first button again after leaving the sidebar
+    // needs the redirect in eventFilter, not tab-order links.
     connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
     if (m_nav.size() == 1) b->setChecked(true);
 }
 
 void MainWindow::installNavTabNavigator(QPushButton* button) {
-    // Only ever called with NavButtons (addNavButton/recreateFirstNavButton); NavButton has
+    // Only ever called with NavButtons (from addNavButton); NavButton has
     // no Q_OBJECT, so qobject_cast cannot be used here.
     auto* navButton = static_cast<NavButton*>(button);
     navButton->setTabNavigator([this, button](bool backwards) {
@@ -1370,7 +1393,12 @@ void MainWindow::installNavTabNavigator(QPushButton* button) {
         const int start = static_cast<int>(std::distance(m_nav.begin(), current));
         for (int step = 1; step <= count; ++step) {
             const int index = start + (backwards ? -step : step);
-            if (index < 0 || index >= count) break;   // end of the sidebar sequence: hand back to the normal tab chain
+            if (index < 0 || index >= count) {
+                // End of the sidebar sequence: hand back to the normal tab chain. Forward past
+                // the last button arms the wrap-around redirect in eventFilter (below).
+                if (!backwards && index >= count) m_navWrapHandoff = true;
+                break;
+            }
             QPushButton* candidate = m_nav[static_cast<std::size_t>(index)].button;
             if (candidate->isHidden() || !candidate->isEnabled()) continue;
             candidate->setFocus(Qt::TabFocusReason);
@@ -1378,36 +1406,6 @@ void MainWindow::installNavTabNavigator(QPushButton* button) {
         }
         return false;
     });
-}
-
-// Qt's focus chain heads at the last-created widget, and the navigator above owns every
-// button-to-button hop, so the only chain entry of the first sidebar button is the
-// wrap-around from the last page control - which lands on the newest button instead and
-// skips Dashboard forever. Recreate the first button at first show so it is the newest
-// widget in the window and the wrap-around lands on it. Runs before the first paint, so
-// the sidebar never shows both buttons.
-void MainWindow::recreateFirstNavButton() {
-    if (m_nav.empty()) return;
-    NavEntry& entry = m_nav.front();
-    QPushButton* old = entry.button;
-    auto* oldNav = static_cast<NavButton*>(old);   // m_nav entries are always NavButtons
-    const QString title = oldNav ? oldNav->title() : old->text();
-    const int pageIndex = entry.page;
-    const bool wasChecked = old->isChecked();
-    const bool wasHidden = old->isHidden();
-
-    auto* b = new NavButton(title, entry.icon);
-    b->setObjectName(QStringLiteral("appNavItem"));
-    b->setCompact(m_sidebarCollapsed);
-    m_navGroup->addButton(b);
-    m_pages->insertWidget(0, b);
-    installNavTabNavigator(b);
-    connect(b, &QPushButton::clicked, this, [this, pageIndex] { navigateToPage(pageIndex); });
-    b->setVisible(!wasHidden);
-    b->setChecked(wasChecked);
-    entry.button = b;
-    m_navGroup->removeButton(old);
-    delete old;
 }
 
 void MainWindow::navigateToPage(int index) {
