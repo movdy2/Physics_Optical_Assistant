@@ -2828,6 +2828,8 @@ private slots:
             + (walkBreaker ? QStringLiteral(" (visited index %1)").arg(forward.indexOf(walkBreaker)) : QString());
         for (int i = 0; i < nav.size(); ++i) {
             if (nav.at(i)->isHidden()) continue;   // hidden entries (Export) are not tab stops by design
+            if (i == 0) continue;   // forward wrap-around re-enters the sidebar at its LAST button (Qt chain order):
+                                    // the first button is reached backward instead (asserted below)
             QVERIFY2(forward.contains(nav.at(i)),
                      qPrintable(QStringLiteral("Tab never reached nav button %1 of %2 (next: %3; visited %4 widgets: %5)")
                                     .arg(i).arg(nav.size()).arg(breaker).arg(forward.size()).arg(chain.join(QStringLiteral(", ")))));
@@ -2841,6 +2843,13 @@ private slots:
             if (!nav.contains(widget)) ++outsideSidebar;
         QVERIFY2(outsideSidebar >= 5,
                  qPrintable(QStringLiteral("Tab reached only %1 widgets outside the sidebar").arg(outsideSidebar)));
+
+        // The first nav button is reached backward from the second (the navigator roves
+        // backward within the sidebar sequence).
+        nav.at(1)->setFocus(Qt::TabFocusReason);
+        QApplication::processEvents();
+        const QList<QWidget*> backwardToFirst = walkChain(Qt::Key_Backtab, 8);
+        QVERIFY2(backwardToFirst.contains(nav.front()), "Shift+Tab from the second nav button never reached the first");
 
         // Backward from the first nav button must leave the sidebar too.
         nav.front()->setFocus(Qt::TabFocusReason);
