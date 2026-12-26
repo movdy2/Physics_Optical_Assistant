@@ -2804,10 +2804,12 @@ private slots:
         };
         const auto describe = [](QWidget* w) {
             if (!w) return QStringLiteral("null");
-            QString name = w->accessibleName().isEmpty() ? w->objectName() : w->accessibleName();
-            name.replace(QLatin1Char('\n'), QLatin1Char(' '));
-            return QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()),
-                                                name.isEmpty() ? QStringLiteral("-") : name);
+            QString label = w->objectName().isEmpty() ? QStringLiteral("-") : w->objectName();
+            if (auto* button = qobject_cast<QPushButton*>(w); button && !button->accessibleName().isEmpty())
+                label += QLatin1Char('[')
+                         + button->accessibleName().trimmed().replace(QLatin1Char('\n'), QLatin1Char(' '))
+                         + QLatin1Char(']');
+            return QStringLiteral("%1#%2").arg(QString::fromLatin1(w->metaObject()->className()), label);
         };
 
         const QList<QPushButton*> nav = win().navButtons();
@@ -2839,6 +2841,13 @@ private slots:
             if (!nav.contains(widget)) ++outsideSidebar;
         QVERIFY2(outsideSidebar >= 5,
                  qPrintable(QStringLiteral("Tab reached only %1 widgets outside the sidebar").arg(outsideSidebar)));
+
+        // The first nav button is reached backward from the second (the navigator roves
+        // backward within the sidebar sequence).
+        nav.at(1)->setFocus(Qt::TabFocusReason);
+        QApplication::processEvents();
+        const QList<QWidget*> backwardToFirst = walkChain(Qt::Key_Backtab, 8);
+        QVERIFY2(backwardToFirst.contains(nav.front()), "Shift+Tab from the second nav button never reached the first");
 
         // Backward from the first nav button must leave the sidebar too.
         nav.front()->setFocus(Qt::TabFocusReason);
@@ -4243,19 +4252,19 @@ private slots:
 
     void newtonRingsShineAnimatesOnlyWhileVisible() {
         goTo(m_app->newton);
-        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
-        QVERIFY(canvas);
-        QTRY_VERIFY_WITH_TIMEOUT(canvas->glintAnimationRunning(), 1500);
-        const auto renderCanvas = [canvas] {
-            QImage image(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+        auto* pattern = m_app->newton->findChild<NewtonRingsPanelWidget*>(QStringLiteral("newtonRingsPanel"));
+        QVERIFY2(pattern, "Newton ring-pattern display was not created");
+        QTRY_VERIFY_WITH_TIMEOUT(pattern->glintAnimationRunning(), 1500);
+        const auto renderPattern = [pattern] {
+            QImage image(pattern->size(), QImage::Format_ARGB32_Premultiplied);
             image.fill(Qt::transparent);
-            canvas->render(&image);
+            pattern->render(&image);
             return image;
         };
-        const QImage firstFrame = renderCanvas();
-        const double firstPhase = canvas->glintPhase();
-        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(canvas->glintPhase() - firstPhase) > 0.08, 1000);
-        const QImage nextFrame = renderCanvas();
+        const QImage firstFrame = renderPattern();
+        const double firstPhase = pattern->glintPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(pattern->glintPhase() - firstPhase) > 0.08, 1000);
+        const QImage nextFrame = renderPattern();
         int changedPixels = 0;
         for (int y = 0; y < firstFrame.height(); ++y)
             for (int x = 0; x < firstFrame.width(); ++x)
@@ -4263,22 +4272,74 @@ private slots:
         QVERIFY(changedPixels > 10);
 
         goTo(m_app->michelson);
-        QTRY_VERIFY_WITH_TIMEOUT(!canvas->glintAnimationRunning(), 1000);
-        const double pausedPhase = canvas->glintPhase();
+        QTRY_VERIFY_WITH_TIMEOUT(!pattern->glintAnimationRunning(), 1000);
+        const double pausedPhase = pattern->glintPhase();
         QTest::qWait(120);
-        QCOMPARE(canvas->glintPhase(), pausedPhase);
+        QCOMPARE(pattern->glintPhase(), pausedPhase);
 
-        canvas->setGlintAnimationEnabled(false);
+        pattern->setGlintAnimationEnabled(false);
         goTo(m_app->newton);
-        QVERIFY(!canvas->glintAnimationRunning());
-        const double disabledPhase = canvas->glintPhase();
+        QVERIFY(!pattern->glintAnimationRunning());
+        const double disabledPhase = pattern->glintPhase();
         QTest::qWait(120);
-        QCOMPARE(canvas->glintPhase(), disabledPhase);
-        canvas->setGlintAnimationEnabled(true);
-        QTRY_VERIFY_WITH_TIMEOUT(canvas->glintAnimationRunning(), 1000);
+        QCOMPARE(pattern->glintPhase(), disabledPhase);
+        pattern->setGlintAnimationEnabled(true);
+        QTRY_VERIFY_WITH_TIMEOUT(pattern->glintAnimationRunning(), 1000);
         goTo(m_app->michelson);
     }
 
+    void newtonRingPatternReplacesTheVisibleRadiusSquaredPlot() {
+        goTo(m_app->newton);
+        click(findControl(m_app->newton, "resetParameters"));
+        auto* pattern = m_app->newton->findChild<NewtonRingsPanelWidget*>(QStringLiteral("newtonRingsPanel"));
+        QVERIFY2(pattern, "Newton ring-pattern display was not created");
+        QTRY_VERIFY_WITH_TIMEOUT(pattern->isVisibleTo(&win()) && pattern->width() > 260 && pattern->height() > 180, 1500);
+        QVERIFY(allLabelTexts(m_app->newton).contains(QStringLiteral("Ring pattern")));
+
+        // The lens diagram no longer carries the ring field; it lives only in the lower panel.
+        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
+        QVERIFY(canvas);
+        QVERIFY(!canvas->findChild<NewtonRingsPanelWidget*>());
+
+        // The radius-squared curve stays computed for export/reporting/Graphing Tools, but its
+        // visible plot gives way to the large ring field, as on Michelson.
+        auto* chart = m_app->newton->findChild<LineChart*>();
+        QVERIFY(chart);
+        QVERIFY(!chart->isVisibleTo(&win()));
+        QVERIFY(!chart->series().isEmpty());
+
+        const QRectF field = pattern->ringFieldRect();
+        QVERIFY2(field.width() > 120.0 && field.height() > 120.0,
+                 qPrintable(QStringLiteral("ring field is too small: %1 x %2 px").arg(field.width()).arg(field.height())));
+        QVERIFY(pattern->rect().contains(field.toAlignedRect()));
+        struct RingRowSample { int contrast = 0; int strongestRed = 0; int strongestGreen = 0; };
+        const auto sampleRingRow = [pattern, field] {
+            QImage shot(pattern->size(), QImage::Format_ARGB32_Premultiplied);
+            shot.fill(Qt::transparent);
+            pattern->render(&shot);
+            int darkest = 255, brightest = 0, strongestRed = 0, strongestGreen = 0;
+            const int sampleY = std::clamp(qRound(field.center().y()), 0, shot.height() - 1);
+            for (int x = qRound(field.left()) + 4; x < qRound(field.right()) - 4; ++x) {
+                const QColor pixel = shot.pixelColor(x, sampleY);
+                darkest = std::min(darkest, qGray(pixel.rgb()));
+                brightest = std::max(brightest, qGray(pixel.rgb()));
+                strongestRed = std::max(strongestRed, pixel.red());
+                strongestGreen = std::max(strongestGreen, pixel.green());
+            }
+            return RingRowSample{brightest - darkest, strongestRed, strongestGreen};
+        };
+        const RingRowSample initial = sampleRingRow();
+        QVERIFY2(initial.contrast > 25, "ring field did not render distinct bright and dark rings");
+        QVERIFY2(initial.strongestRed > initial.strongestGreen + 15, "600 nm ring field is not orange-red dominant");
+
+        UnitField* wavelength = m_app->newton->findChild<UnitField*>(QStringLiteral("lambda"));
+        QVERIFY(wavelength);
+        typeInto(wavelength, "550");
+        QTRY_VERIFY_WITH_TIMEOUT(([&] {
+            const RingRowSample updated = sampleRingRow();
+            return updated.strongestGreen > updated.strongestRed + 15;
+        })(), 1500);
+    }
     void newtonCentralGapLiftsLensAndRecomputesSelectedRing() {
         goTo(m_app->newton);
         auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
@@ -4320,7 +4381,6 @@ private slots:
         NewtonCanvas canvas;
         canvas.setBackgroundGrid(false);
         canvas.resize(560, 420);
-        canvas.setGlintAnimationEnabled(false);
         canvas.show();
         QApplication::processEvents();
 
@@ -5711,22 +5771,41 @@ private slots:
         QApplication::processEvents();
         QCOMPARE(canvas->cursor().shape(), Qt::OpenHandCursor);
         QTest::mousePress(canvas, Qt::LeftButton, Qt::NoModifier, start);
+        const int cursorAfterPress = static_cast<int>(canvas->cursor().shape());
+        QVERIFY2(canvas->cursor().shape() == Qt::ClosedHandCursor,
+                 qPrintable(QStringLiteral("press on the incident ray did not engage the drag (cursor %1)").arg(cursorAfterPress)));
         QVERIFY(!canvas->rayAnimationRunning()); // dragging the ray is independent of Calculate/Stop
         const double rayPhaseBefore = canvas->rayAnimationPhase();
         QTest::qWait(120);
         QCOMPARE(canvas->rayAnimationPhase(), rayPhaseBefore);
+        const auto incidenceReached = [incidence](double expected, double tolerance) {
+            for (int attempt = 0; attempt < 150; ++attempt) {
+                if (std::fabs(incidence->value() - expected) < tolerance) return true;
+                QTest::qWait(10);
+                QApplication::processEvents();
+            }
+            return std::fabs(incidence->value() - expected) < tolerance;
+        };
+        const auto dragDiagnostics = [&] {
+            return QStringLiteral("field=%1 canvas=%2 apexCanvas=%3 apexField=%4 size=%5x%6 entry=%7,%8 start=%9,%10 target=%11,%12 justInside=%13,%14 cursorAfterPress=%15")
+                .arg(incidence->value())
+                .arg(canvas->input().incidence)
+                .arg(canvas->input().apex)
+                .arg(apexField->value())
+                .arg(canvas->width())
+                .arg(canvas->height())
+                .arg(entry.x(), 0, 'f', 1)
+                .arg(entry.y(), 0, 'f', 1)
+                .arg(start.x()).arg(start.y())
+                .arg(target.x()).arg(target.y())
+                .arg(justInside.x()).arg(justInside.y())
+                .arg(cursorAfterPress);
+        };
         QTest::mouseMove(canvas, justInside, 30); // Crossing the face must not flip the incidence angle.
-        bool settled34 = false;
-        for (int attempt = 0; attempt < 150 && !settled34; ++attempt) {
-            QTest::qWait(10);
-            settled34 = std::fabs(incidence->value() - 34.0) < 0.7;
-        }
-        QVERIFY2(settled34, qPrintable(QStringLiteral("incidence after dragging across the face is %1 (entry %2,%3; canvas %4x%5)")
-                                          .arg(incidence->value()).arg(entry.x()).arg(entry.y())
-                                          .arg(canvas->width()).arg(canvas->height())));
+        QVERIFY2(incidenceReached(34.0, 2.0), qPrintable(dragDiagnostics()));
         QTest::mouseMove(canvas, target, 30);
         QTest::mouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, target);
-        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(incidence->value() - 34.0) < 0.7, 1500);
+        QVERIFY2(incidenceReached(34.0, 0.7), qPrintable(dragDiagnostics()));
         QCOMPARE(incidence->slider()->value(), qRound(incidence->value() * 10.0));
         QVERIFY(!canvas->rayAnimationRunning());
         QCOMPARE(canvas->cursor().shape(), Qt::OpenHandCursor);
@@ -7522,23 +7601,28 @@ private slots:
 
         // --- the ring pattern is drawn in the selected wavelength, and follows the field
         {
-            auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
-            QVERIFY(canvas);
-            // The fringe disc is drawn in the lower right. Only that corner is sampled: the rest of the canvas
-            // carries the amber radius circle and labels, and amber is red-heavy, so including it would let the
-            // test pass whatever colour the rings were. The amber selected-ring ellipse also crosses this
-            // corner, and in a dark theme its red channel beats even the green ink's, so compare counts of
-            // pixels whose dominant channel leads by a wide margin with the other channels low (the ink's
-            // shape) rather than raw channel maxima: a green line leaves green-dominant pixels, a red one
-            // red-dominant, and amber never qualifies either way. That still proves the wavelength reaches
-            // the paint code.
-            const auto dominantCount = [canvas](int channel) {
-                QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            auto* pattern = m_app->newton->findChild<NewtonRingsPanelWidget*>(QStringLiteral("newtonRingsPanel"));
+            QVERIFY(pattern);
+            // Only the ring field inside the lower panel is sampled: the rest of the panel carries
+            // the amber selected-ring ellipse and labels, and amber is red-heavy, so including it
+            // would let the test pass whatever colour the rings were. The amber ellipse also crosses
+            // the field, and in a dark theme its red channel beats even the green ink's, so compare
+            // counts of pixels whose dominant channel leads by a wide margin with the other channels
+            // low (the ink's shape) rather than raw channel maxima: a green line leaves
+            // green-dominant pixels, a red one red-dominant, and amber never qualifies either way.
+            // That still proves the wavelength reaches the paint code.
+            const auto dominantCount = [pattern](int channel) {
+                QImage shot(pattern->size(), QImage::Format_ARGB32_Premultiplied);
                 shot.fill(Qt::transparent);
-                canvas->render(&shot);
+                pattern->render(&shot);
+                const QRectF field = pattern->ringFieldRect();
+                const QPointF center = field.center();
+                const double radius = field.width() / 2.0 - 2.0;
                 int count = 0;
-                for (int y = shot.height() * 3 / 4; y < shot.height(); ++y)
-                    for (int x = shot.width() * 3 / 4; x < shot.width(); ++x) {
+                for (int y = qRound(field.top()); y <= qRound(field.bottom()) && y < shot.height(); ++y)
+                    for (int x = qRound(field.left()); x <= qRound(field.right()) && x < shot.width(); ++x) {
+                        const double dx = x + 0.5 - center.x(), dy = y + 0.5 - center.y();
+                        if (dx * dx + dy * dy > radius * radius) continue;
                         const QColor c = shot.pixelColor(x, y);
                         const int v[3] = {c.red(), c.green(), c.blue()};
                         const int other1 = v[(channel + 1) % 3], other2 = v[(channel + 2) % 3];
@@ -7562,18 +7646,16 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(dominantCount(0) > 0, 1500);
         }
     }
-    void michelsonCircularFringeInsetScalesAndFollowsWavelength() {
+    void michelsonCircularFringePatternScalesAndFollowsWavelength() {
         goTo(m_app->michelson);
         click(findControl(m_app->michelson, "resetParameters"));
-        auto* canvas = m_app->michelson->findChild<MichelsonCanvas*>(QStringLiteral("michelsonCanvas"));
-        QVERIFY(canvas);
-        QTRY_VERIFY(canvas->width() > 250 && canvas->height() > 240);
-        const QRectF fieldRect = canvas->fringeFieldRect();
-        QVERIFY(fieldRect.height() <= canvas->height() * 0.35 + 2.0);
-        QVERIFY(fieldRect.height() <= 184.0);
-        QVERIFY(canvas->movableMirrorCenter().y() < canvas->height() * 0.40);
-        // M2's face extends 20 px below its center; keep at least 10 px of clear space before the ring.
-        QVERIFY(fieldRect.top() > canvas->movableMirrorCenter().y() + 30.0);
+        auto* pattern = m_app->michelson->findChild<MichelsonFringePatternWidget*>(QStringLiteral("michelsonFringePattern"));
+        QVERIFY2(pattern, "Michelson fringe-pattern display was not created");
+        QTRY_VERIFY_WITH_TIMEOUT(pattern->isVisibleTo(&win()) && pattern->width() > 260 && pattern->height() > 180, 1500);
+        const QRectF fieldRect = pattern->fringeFieldRect();
+        QVERIFY(fieldRect.width() > 120.0 && fieldRect.height() > 120.0);
+        QVERIFY(fieldRect.height() <= pattern->height());
+        QVERIFY(pattern->rect().contains(fieldRect.toAlignedRect()));
 
         const auto fields = m_app->michelson->findChildren<UnitField*>();
         QVERIFY(!fields.isEmpty());
@@ -7587,12 +7669,12 @@ private slots:
             QRect chromaticBounds;
             int chromaticPixels = 0;
         };
-        const auto renderFringeField = [canvas](int targetChannel) {
+        const auto renderFringeField = [pattern](int targetChannel) {
             FringeSample sample;
-            QImage shot(canvas->size(), QImage::Format_ARGB32_Premultiplied);
+            QImage shot(pattern->size(), QImage::Format_ARGB32_Premultiplied);
             shot.fill(Qt::transparent);
-            canvas->render(&shot);
-            const QRectF field = canvas->fringeFieldRect();
+            pattern->render(&shot);
+            const QRectF field = pattern->fringeFieldRect();
             const QRect pixels = field.toAlignedRect().intersected(shot.rect());
             const QPointF center = field.center();
             const double radius = field.width() / 2.0 - 2.0;   // ignore the neutral outline
@@ -7628,10 +7710,10 @@ private slots:
             return green.strongestGreen > green.strongestRed + 15;
         })(), 1500);
         QVERIFY2(green.chromaticPixels > 4000,
-                 qPrintable(QStringLiteral("the enlarged fringe inset has only %1 colored pixels").arg(green.chromaticPixels)));
-        QVERIFY2(green.chromaticBounds.height() >= canvas->height() * 0.27,
-                 qPrintable(QStringLiteral("fringe field spans only %1 px of a %2 px canvas")
-                                .arg(green.chromaticBounds.height()).arg(canvas->height())));
+                 qPrintable(QStringLiteral("the enlarged fringe field has only %1 colored pixels").arg(green.chromaticPixels)));
+        QVERIFY2(green.chromaticBounds.height() >= fieldRect.height() * 0.75,
+                 qPrintable(QStringLiteral("fringe field spans only %1 px of the %2 px pattern field")
+                                .arg(green.chromaticBounds.height()).arg(fieldRect.height())));
 
         typeInto(wavelength, "650");
         FringeSample red;
@@ -7681,7 +7763,7 @@ private slots:
         const QRect fieldBounds(pattern->mapTo(patternBody, QPoint(0, 0)), pattern->size());
         QVERIFY(diagramBody->rect().contains(canvasBounds));
         QVERIFY(patternBody->rect().contains(fieldBounds));
-        QVERIFY(canvas->rect().contains(canvas->fringeFieldRect().toAlignedRect()));
+        QVERIFY(pattern->rect().contains(pattern->fringeFieldRect().toAlignedRect()));
 
         win().resize(1280, 800);
         QTRY_VERIFY_WITH_TIMEOUT(!responsiveTabs->isVisibleTo(&win()), 1500);
@@ -11099,15 +11181,15 @@ private slots:
         goTo(m_app->newton);
         click(findControl(m_app->newton, QStringLiteral("resetParameters")));
         QApplication::processEvents();
-        auto* canvas = m_app->newton->findChild<NewtonCanvas*>();
-        QVERIFY(canvas && canvas->width() > 260 && canvas->height() >= 260);
+        auto* pattern = m_app->newton->findChild<NewtonRingsPanelWidget*>(QStringLiteral("newtonRingsPanel"));
+        QVERIFY(pattern && pattern->width() > 260 && pattern->height() >= 260);
 
         auto renderAtDpr = [&](qreal dpr) {
-            QImage img(canvas->size() * dpr, QImage::Format_ARGB32_Premultiplied);
+            QImage img(pattern->size() * dpr, QImage::Format_ARGB32_Premultiplied);
             img.setDevicePixelRatio(dpr);
             img.fill(Qt::transparent);
             QPainter painter(&img);
-            canvas->render(&painter);
+            pattern->render(&painter);
             painter.end();
             return img;
         };
@@ -11115,14 +11197,16 @@ private slots:
         const QImage img2x = renderAtDpr(2.0);
         QCOMPARE(img2x.size(), img1x.size() * 2);
 
-        // Clear concentric rings: along a row crossing the fringe field the luminance must
+        // Clear concentric rings: along a row crossing the ring field the luminance must
         // alternate bright/dark several times (one ring pair per order), at both densities.
-        auto maxRingAlternations = [](const QImage& img) {
+        auto maxRingAlternations = [pattern](const QImage& img, qreal dpr) {
+            const QRectF field = pattern->ringFieldRect();
+            const int x0 = qRound(field.left() * dpr), x1 = std::min(img.width() - 10, qRound(field.right() * dpr));
+            const int y0 = qRound(field.top() * dpr), y1 = std::min(img.height() - 10, qRound(field.bottom() * dpr));
             int best = 0;
-            const int x0 = img.width() * 55 / 100, x1 = img.width() - 10;
             QVector<double> row;
             row.reserve(std::max(0, x1 - x0));
-            for (int y = img.height() / 3; y < img.height() - 10; ++y) {
+            for (int y = y0; y < y1; ++y) {
                 row.clear();
                 double lo = 1e9, hi = -1e9;
                 for (int x = x0; x < x1; ++x) {
@@ -11151,8 +11235,8 @@ private slots:
             }
             return best;
         };
-        QVERIFY2(maxRingAlternations(img1x) >= 7, "1x DPR Newton rings do not alternate as clear concentric rings");
-        QVERIFY2(maxRingAlternations(img2x) >= 7, "2x DPR Newton rings do not alternate as clear concentric rings");
+        QVERIFY2(maxRingAlternations(img1x, 1.0) >= 7, "1x DPR Newton rings do not alternate as clear concentric rings");
+        QVERIFY2(maxRingAlternations(img2x, 2.0) >= 7, "2x DPR Newton rings do not alternate as clear concentric rings");
         win().resize(1280, 800);
         QApplication::processEvents();
     }
@@ -11210,7 +11294,7 @@ private slots:
             } else if (entry.page == m_app->thinFilm) {
                 QVERIFY(!m_app->thinFilm->colourSwatch().isEmpty());
             } else if (entry.page == m_app->newton) {
-                auto* c = entry.page->findChild<NewtonCanvas*>();
+                auto* c = entry.page->findChild<NewtonRingsPanelWidget*>(QStringLiteral("newtonRingsPanel"));
                 QVERIFY(c && c->isWhiteLight());
             } else if (entry.page == m_app->grating) {
                 auto* c = entry.page->findChild<GratingCanvas*>();

@@ -365,20 +365,14 @@ class NewtonCanvas : public GridCanvas {
     Q_OBJECT
 public:
     explicit NewtonCanvas(QWidget* p = nullptr);
-    void setInput(const NewtonInput& in, bool whiteLight = false);
+    void setInput(const NewtonInput& in);
     const NewtonInput& input() const { return m_in; }
     /// The selected-order-centred physical dark-ring samples used by export and Graphing Tools.
     std::vector<NewtonRingSample> ringSamples(int sampleCount = 13) const;
-    bool isWhiteLight() const { return m_whiteLight; }
     /// Center vertex of the lens underside, also used by the painter to position the lens.
     QPointF lensApexPosition() const;
     /// Schematic sagitta of the lower glass surface, derived from the current curvature radius.
     double lensSagittaPx() const;
-    /// Current phase and visibility state of the illustrative specular glint on the fringe field.
-    double glintPhase() const { return m_glintPhase; }
-    bool glintAnimationRunning() const;
-    /// Disable this decorative motion for deterministic screenshot capture; enabled by default.
-    void setGlintAnimationEnabled(bool enabled);
 signals:
     /// Dragging the lens apex changes the central air-film gap t₀.
     void centralGapChanged(double gapNm);
@@ -387,16 +381,9 @@ protected:
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
-    void showEvent(QShowEvent* event) override;
-    void hideEvent(QHideEvent* event) override;
 private:
     bool isNearGapHandle(const QPointF& point) const;
     NewtonInput m_in;
-    bool m_whiteLight = false;
-    QImage m_whiteLightFringeCache;
-    QVariantAnimation* m_glintAnimation = nullptr;
-    double m_glintPhase = 0.0;
-    bool m_glintAnimationEnabled = true;
     bool m_draggingGap = false;
     double m_gapDragStartY = 0.0;
     double m_gapDragStartNm = 0.0;
@@ -411,9 +398,6 @@ public:
     void setMirrorMovable(bool movable) { m_mirrorMovable = movable; setCursor(movable ? Qt::OpenHandCursor : Qt::ArrowCursor); }
     /// Local position of the actively movable mirror (M2 in legacy tabs, M1 in wavelength mode).
     QPointF movableMirrorCenter() const;
-    /// Logical pixel bounds of the wavelength-colored circular interference inset.
-    QRectF fringeFieldRect() const;
-
 private:
     double bsY() const;
 
@@ -461,6 +445,42 @@ private:
     int m_fieldResolution = 0;
     std::vector<double> m_circularIntensity;
     bool m_lowCoherence = false;
+};
+
+/// The concentric Newton's-rings field for the lower display panel, mirroring the Michelson
+/// fringe-pattern widget: the lens/plate diagram stays uncluttered and the rings live in
+/// their own panel. Rings are stroked at the same order radii behind the selected-ring
+/// readout, the radius-squared chart (in Graphing Tools), and the report.
+class NewtonRingsPanelWidget : public QWidget {
+    Q_OBJECT
+public:
+    explicit NewtonRingsPanelWidget(QWidget* parent = nullptr);
+    void setInput(const NewtonInput& input, bool whiteLight = false);
+    bool isWhiteLight() const { return m_whiteLight; }
+    /// Bounds of the rendered circular ring field, in logical pixels.
+    QRectF ringFieldRect() const;
+    /// Current phase of the illustrative specular glint travelling around the selected fringe.
+    double glintPhase() const { return m_glintPhase; }
+    bool glintAnimationRunning() const;
+    /// Disable the decorative glint motion for deterministic screenshot capture; enabled by default.
+    void setGlintAnimationEnabled(bool enabled);
+
+    QSize sizeHint() const override { return QSize(460, 280); }
+    QSize minimumSizeHint() const override { return QSize(220, 200); }
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
+
+private:
+    void updateAccessibleDescription();
+
+    NewtonInput m_in;
+    bool m_whiteLight = false;
+    QVariantAnimation* m_glintAnimation = nullptr;
+    double m_glintPhase = 0.0;
+    bool m_glintAnimationEnabled = true;
 };
 
 class ThinFilmCanvas : public GridCanvas {

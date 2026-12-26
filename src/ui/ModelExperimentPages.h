@@ -111,6 +111,7 @@ private:
     QPushButton *m_presetAir, *m_presetWater, *m_presetOil, *m_presetTransmitted; // أزرار السيناريوهات الجاهزة
     bool m_syncing = false;                                       // لمنع التحديث المتداخل أثناء تطبيق السيناريوهات
     class NewtonCanvas* m_canvas;
+    class NewtonRingsPanelWidget* m_ringPattern;
 };
 
 // ============================================================================

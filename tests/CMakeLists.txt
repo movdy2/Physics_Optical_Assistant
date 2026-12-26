@@ -193,7 +193,7 @@ if(TARGET phy104_ui)
         TIMEOUT 300)
 
     add_test(NAME interaction_michelson_fringe_view_tests COMMAND test_interaction
-        michelsonCircularFringeInsetScalesAndFollowsWavelength)
+        michelsonCircularFringePatternScalesAndFollowsWavelength)
     set_tests_properties(interaction_michelson_fringe_view_tests PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTEST_FUNCTION_TIMEOUT=${interaction_function_timeout}000"
         TIMEOUT 300)

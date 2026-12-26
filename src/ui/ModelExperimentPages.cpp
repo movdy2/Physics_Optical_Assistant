@@ -362,8 +362,11 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
         m_centralGap->setValue(std::clamp(gapNm, 0.0, 2000.0), 0);
         scheduleApply();
     });
-    build("Lens on plate / concentric reflected rings", m_canvas, "Dark-ring radius squared vs order",
-          "Drag the amber lens apex vertically to change t₀. At radius r, t(r) = t₀ + r²/(2R); a nonzero central gap shifts the rings.");
+    m_ringPattern = new NewtonRingsPanelWidget;
+    m_ringPattern->setObjectName("newtonRingsPanel");
+    build("Lens on plate / concentric reflected rings", m_canvas, "Ring pattern",
+          "Drag the amber lens apex vertically to change t₀. At radius r, t(r) = t₀ + r²/(2R); a nonzero central gap shifts the rings.",
+          330, 290, m_ringPattern, 2, 2);
     auto* newtonHelpBtn = helpButton(this, "How to use — Newton's Rings",
         "<h3>Newton's Rings</h3>"
         "<p><b>λ:</b> wavelength of light in nm. Ring radius: $r² = R(m′·λ/n − 2t₀)$; transmitted dark rings use half orders.</p>"
@@ -415,9 +418,10 @@ DataSeries NewtonRingsPage::exportSeries(const ModelReport& model) const {
 void NewtonRingsPage::updateCanvas() {
     const NewtonInput input = currentInput();
     const bool whiteLight = m_lightSource && m_lightSource->currentData().toDouble() == 0.0;
-    m_canvas->setInput(input, whiteLight);
+    m_canvas->setInput(input);
+    m_ringPattern->setInput(input, whiteLight);
     retitle(input.transmitted ? "Lens on plate / transmitted rings" : "Lens on plate / reflected rings",
-            input.transmitted ? "Transmitted dark-ring radius squared vs half order" : "Dark-ring radius squared vs order");
+            LanguageManager::instance().text(QStringLiteral("Ring pattern")));
 }
 
 void NewtonRingsPage::resetFields() {
