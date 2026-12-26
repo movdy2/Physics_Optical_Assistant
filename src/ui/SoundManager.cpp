@@ -34,6 +34,15 @@ constexpr std::array<SoundSpec, static_cast<std::size_t>(SoundManager::SoundId::
 
 } // namespace
 
+// Deterministic screenshot runs (main.cpp sets PHY104_NO_ANIMATIONS for --screenshots) must stay
+// silent: the same signal ThemeManager::animationsEnabled consults, mirrored here so the audio
+// layer is safe for any caller, not only MainWindow's load gating.
+bool deterministicScreenshotRun() {
+    const QString setting = qEnvironmentVariable("PHY104_NO_ANIMATIONS");
+    return !(setting.isEmpty() || setting == QStringLiteral("0") ||
+             setting.compare(QStringLiteral("false"), Qt::CaseInsensitive) == 0);
+}
+
 SoundManager::SoundManager(QObject* parent) : QObject(parent) {
     m_clock.start();
 }
@@ -47,7 +56,7 @@ QString SoundManager::soundDirectory() const {
 }
 
 void SoundManager::loadAll() {
-    if (m_loaded) return;
+    if (m_loaded || deterministicScreenshotRun()) return; // headless capture runs need no audio init
     m_loaded = true;
 
     const QDir directory(soundDirectory());
@@ -89,6 +98,9 @@ void SoundManager::loadAll() {
 }
 
 void SoundManager::play(SoundId id) {
+    // Deterministic screenshot runs stay silent: not even a request is routed while the
+    // capture helper drives the UI, so nothing can depend on audio side effects there.
+    if (deterministicScreenshotRun()) return;
     const std::size_t index = indexOf(id);
     if (index >= m_sounds.size() || m_muted) return;
 
