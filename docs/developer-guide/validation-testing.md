@@ -43,7 +43,7 @@ Preferences are grouped key/value pairs with transaction scopes; a per-page mult
 | A layer include/dependency boundary | `layering_tests` (`tests/CMakeLists.txt:22`) | Source scan for prohibited cross-layer usage. |
 | Database content, formula round trips, schema/translation invariants | `data_tests` (`tests/CMakeLists.txt:92`) | Requires the Qt data target and shipped content DB. |
 | Rendering helpers, themes, LaTeX, diagrams, fonts, Markdown, shared ToggleBar state colors | `ui_tests` (`tests/CMakeLists.txt:104`) | Qt offscreen UI-level checks, including distinct resting/hover/pressed/on/off toggle rendering. |
-| User actions, saved page state, navigation, screen-reader/localization behavior | `interaction_tests` (`tests/CMakeLists.txt:185`) | QtTest clicks/keys against the running widget tree, offscreen; includes ToggleBar keyboard toggling and persistence. |
+| User actions, saved page state, navigation, screen-reader/localization behavior | `interaction_tests` (`tests/CMakeLists.txt:186`) | QtTest clicks/keys against the running widget tree, offscreen; includes ToggleBar keyboard toggling and persistence. |
 | Citation links in Markdown | `citation_tests` (`tests/CMakeLists.txt:35`) | Lua citation/path/line/symbol check; `citation_guard_tests` tests the parser itself. |
 | Site index links/switcher | `site_tests` (`tests/CMakeLists.txt:27`) | Added only when Node is available. |
 
