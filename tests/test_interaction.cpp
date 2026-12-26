@@ -4239,7 +4239,10 @@ private slots:
         auto* wavelength = m_app->singleSlit->findChild<UnitField*>(QString::fromLatin1(FieldIds::wavelength));
         auto* source = m_app->singleSlit->findChild<QComboBox*>(QStringLiteral("lightSourceSelector"));
         QVERIFY(canvas && wavelength && source);
-        QVERIFY(source->currentData().toDouble() > 0.0);
+        // 500 nm has no named preset, so the selector rests on Custom λ (-1)
+        // while the wavelength field itself drives the monochromatic beam.
+        QCOMPARE(source->currentData().toDouble(), -1.0);
+        QCOMPARE(wavelength->value(), 500.0);
         QVERIFY(!canvas->isWhiteLight());
         QTRY_VERIFY_WITH_TIMEOUT(canvas->screenRect().isValid(), 1500);
 
@@ -4277,9 +4280,11 @@ private slots:
         QApplication::processEvents();
         QVERIFY(!canvas->isWhiteLight());
         QVERIFY(qAbs(wavelength->value() - 650.0) < 1e-9);
-        typeInto(wavelength, "600");
-        QApplication::processEvents();
-        QCOMPARE(source->currentData().toDouble(), -1.0);
+        // 610 nm is not a preset (600 nm is Orange), so typing it selects Custom λ
+        // once the field's 350 ms live-edit debounce emits `edited`.
+        typeInto(wavelength, "610");
+        QTRY_VERIFY_WITH_TIMEOUT(source->currentData().toDouble() == -1.0, 1500);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(wavelength->value() - 610.0) < 1e-9, 1500);
     }
 
     void newtonRingsLayoutKeepsControlsAndDiagramReadable() {
