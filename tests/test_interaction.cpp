@@ -4239,7 +4239,8 @@ private slots:
         auto* wavelength = m_app->singleSlit->findChild<UnitField*>(QString::fromLatin1(FieldIds::wavelength));
         auto* source = m_app->singleSlit->findChild<QComboBox*>(QStringLiteral("lightSourceSelector"));
         QVERIFY(canvas && wavelength && source);
-        QVERIFY(source->currentData().toDouble() > 0.0);
+        // After reset the selector sits on Custom λ (500 nm is not a preset), never on White.
+        QVERIFY(source->currentData().toDouble() != 0.0);
         QVERIFY(!canvas->isWhiteLight());
         QTRY_VERIFY_WITH_TIMEOUT(canvas->screenRect().isValid(), 1500);
 
