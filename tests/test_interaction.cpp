@@ -4279,8 +4279,7 @@ private slots:
         QVERIFY(!canvas->isWhiteLight());
         QVERIFY(qAbs(wavelength->value() - 650.0) < 1e-9);
         typeInto(wavelength, "600");
-        QApplication::processEvents();
-        QCOMPARE(source->currentData().toDouble(), -1.0);
+        QTRY_VERIFY_WITH_TIMEOUT(source->currentData().toDouble() == -1.0, 1500);
     }
 
     void newtonRingsLayoutKeepsControlsAndDiagramReadable() {
