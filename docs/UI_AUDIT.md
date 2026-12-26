@@ -351,10 +351,10 @@ build at narrow and wide sizes, with keyboard navigation, Arabic and high-DPI sc
   controls now sit beside a wider chart. Kicker,
   title and description wrapping remains covered in Arabic, and the new dashboard-layout regressions
   pin the reflow and navigation; a fresh capture is still needed.
-- **Michelson:** the circular fringe inset was previously capped at 96 px and always tinted lime.
-  It now scales with the canvas area available beneath the movable mirror, uses a denser sample and a
+- **Michelson:** the circular fringe field lives in the lower Fringe Pattern panel (the bench diagram
+  no longer carries a fringe inset). It scales with the panel area available, uses a denser sample and a
   wavelength-derived spectral fill, including a lifted violet/blue treatment for dark canvases.
-  `michelsonCircularFringeInsetScalesAndFollowsWavelength` checks the visible diameter and green-to-red
+  `michelsonCircularFringePatternScalesAndFollowsWavelength` checks the visible diameter and green-to-red
   hue change; render quality and overlap still need review in a fresh build.
 - **Refraction and TIR:** the old capture shows the TIR explanation and trailing legend text running
   past the drawing edge. The canvases now reserve footer space, wrap the explanation, adaptively wrap

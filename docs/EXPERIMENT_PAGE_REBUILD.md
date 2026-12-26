@@ -38,8 +38,8 @@ These are inventory pointers, not endorsements of the current design. During mig
 | Single-Slit Diffraction | `SingleSlitPage` in `src/ui/ModelExperimentPages.cpp` | `WaveExperiments::singleSlit` | `singleSlitBenchTracksControlsAndAllDrags`, `slitVisualizationsTrackTheirEnvelopeModesAndExactOrders` |
 | Diffraction Grating | `GratingPage` in `src/ui/ModelExperimentPages.cpp` | `WaveExperiments::grating` and `gratingResolution` | `gratingSpacingDragAndSlitCountUpdateTheDiagram`, `gratingAnimationStartsOnCalculateStopsAndTracksLiveInputs`, `gratingSpinnerSteps` |
 | Thin-Film Interference | `ThinFilmPage` in `src/ui/ModelExperimentPages.cpp` | `WaveExperiments::thinFilm` | `thinFilmLowerInterfaceDragUpdatesThicknessField`, `filmColoursTabPaintsTheSwatchOfThePhysics` |
-| Michelson Interferometry | `MichelsonPage` in `src/ui/ModelExperimentPages.cpp` | `WaveExperiments::michelson` | `michelsonFringePatternReplacesTheVisibleSweepPlot`, `michelsonCircularFringeInsetScalesAndFollowsWavelength` |
-| Newton's Rings | `NewtonRingsPage` in `src/ui/ModelExperimentPages.cpp` | `WaveExperiments::newtonRings` | `newtonCentralGapLiftsLensAndRecomputesSelectedRing`, `newtonCurvatureRadiusChangesGlassShapeAndRingRadius`, `newtonLensApexDragUpdatesCentralGapField` |
+| Michelson Interferometry | `MichelsonPage` in `src/ui/ModelExperimentPages.cpp` | `WaveExperiments::michelson` | `michelsonFringePatternReplacesTheVisibleSweepPlot`, `michelsonCircularFringePatternScalesAndFollowsWavelength` |
+| Newton's Rings | `NewtonRingsPage` in `src/ui/ModelExperimentPages.cpp` | `WaveExperiments::newtonRings` | `newtonCentralGapLiftsLensAndRecomputesSelectedRing`, `newtonCurvatureRadiusChangesGlassShapeAndRingRadius`, `newtonLensApexDragUpdatesCentralGapField`, `newtonRingPatternReplacesTheVisibleRadiusSquaredPlot` |
 | Thick Lens & Aberration | `ThickLensPage` in `src/ui/ThickLensPage.cpp` | `ThickLens` and `ExperimentReports::thickLens` | `thickLensTypeSelectorTracksSignedRadiiAndActualConvergence`, `thickLensGraphControlsAndCurrentPointStayLive`, `thickLensCanvasZoomsPansAndResets` |
 
 ## Rebuild contract
