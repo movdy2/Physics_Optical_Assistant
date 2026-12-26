@@ -6,8 +6,8 @@ This page is a contributor checklist for changes that cross physics, UI, persist
 
 A numeric field has three distinct failure stages:
 
-1. **Text/expression parsing.** `UnitField::value` (`src/ui/Components.cpp:504`) accepts a locale-independent number or evaluates an expression. If parsing fails, `ExperimentBase::readFields` (`src/ui/ExperimentBase.cpp:481`) highlights the field and stops before the page calls its calculation. This is not a physical result.
-2. **Typed input and physical-domain validation.** The page constructs an input struct; the core checks finiteness, sign/range, integer/order constraints, and model-specific propagating conditions. Failures return `FieldIssue`s that refer to stable field ids. `applyIssues` (`src/ui/ExperimentBase.cpp:828`) maps them to the actual fields, status, and restore action.
+1. **Text/expression parsing.** `UnitField::value` (`src/ui/Components.cpp:504`) accepts a locale-independent number or evaluates an expression. If parsing fails, `ExperimentBase::readFields` (`src/ui/ExperimentBase.cpp:484`) highlights the field and stops before the page calls its calculation. This is not a physical result.
+2. **Typed input and physical-domain validation.** The page constructs an input struct; the core checks finiteness, sign/range, integer/order constraints, and model-specific propagating conditions. Failures return `FieldIssue`s that refer to stable field ids. `applyIssues` (`src/ui/ExperimentBase.cpp:831`) maps them to the actual fields, status, and restore action.
 3. **Model outcome and physical domain.** Some valid-looking inputs have no finite scalar answer: total internal reflection has no transmitted angle, a selected diffraction order may not propagate, imaging at the focal plane is singular, or a requested Newton dark ring may lie inside the central gap. TIR is still a valid physical outcome in the refraction/prism reports; the non-propagating order, focal singularity, and missing ring are handled as paused calculations. These are model/domain outcomes, not malformed typing.
 
 `FieldIssue` (`src/core/ExperimentReports.h:31`) is the core-to-UI error shape: `field` is a stable lookup key, `message` is the actionable explanation, and `label` is a short restore caption. For example, Newton's `centralGapNm` is exposed through the `newtonCentralGap` field id; changing the id is also a persisted-state change, not merely a label edit.
@@ -23,7 +23,7 @@ Do not silently return zero for an unknown unit, invalid square root, non-propag
 
 ## Stable identifiers and user-state compatibility
 
-The experiment field id is used by the report-to-widget mapping and by preference keys. `ExperimentBase::saveState` (`src/ui/ExperimentBase.cpp:333`) writes page values transactionally under `ui/experimentState/<experiment>/...`; `stateKeys()` lists the expected keys and `restoreState()` reads bound fields. Mode/combo/check/slider controls are persisted only when given a stable `persistentStateKey`, and the current `kStateVersion` (`src/ui/ExperimentBase.h:88`) controls which control layout version can be restored.
+The experiment field id is used by the report-to-widget mapping and by preference keys. `ExperimentBase::saveState` (`src/ui/ExperimentBase.cpp:336`) writes page values transactionally under `ui/experimentState/<experiment>/...`; `stateKeys()` lists the expected keys and `restoreState()` reads bound fields. Mode/combo/check/slider controls are persisted only when given a stable `persistentStateKey`, and the current `kStateVersion` (`src/ui/ExperimentBase.h:88`) controls which control layout version can be restored.
 
 Before renaming/removing a field id or persistent control key:
 
