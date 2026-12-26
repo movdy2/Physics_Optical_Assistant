@@ -451,10 +451,10 @@ private:
 /// fringe-pattern widget: the lens/plate diagram stays uncluttered and the rings live in
 /// their own panel. Rings are stroked at the same order radii behind the selected-ring
 /// readout, the radius-squared chart (in Graphing Tools), and the report.
-class NewtonRingPatternWidget : public QWidget {
+class NewtonRingsPanelWidget : public QWidget {
     Q_OBJECT
 public:
-    explicit NewtonRingPatternWidget(QWidget* parent = nullptr);
+    explicit NewtonRingsPanelWidget(QWidget* parent = nullptr);
     void setInput(const NewtonInput& input, bool whiteLight = false);
     bool isWhiteLight() const { return m_whiteLight; }
     /// Bounds of the rendered circular ring field, in logical pixels.

@@ -2367,7 +2367,7 @@ double NewtonCanvas::lensSagittaPx() const {
 
 void NewtonCanvas::paintDiagram(QPainter& p, const QRectF& a) {
     const Theme& t = th();
-    // The ring field itself lives in the lower NewtonRingPatternWidget panel; this diagram
+    // The ring field itself lives in the lower NewtonRingsPanelWidget panel; this diagram
     // draws only the lens, the plate, and the film gap between them. Keep the display-side
     // values inside the same safe bounds used by the calculation.
     const double index = std::isfinite(m_in.n) && m_in.n > 0.0 ? m_in.n : 1.0;
@@ -2494,7 +2494,7 @@ void MichelsonFringePatternWidget::paintEvent(QPaintEvent* event) {
          m_lowCoherence ? theme.muted : theme.limeText, 8, Qt::AlignHCenter, true);
 }
 
-NewtonRingPatternWidget::NewtonRingPatternWidget(QWidget* parent) : QWidget(parent) {
+NewtonRingsPanelWidget::NewtonRingsPanelWidget(QWidget* parent) : QWidget(parent) {
     setMinimumSize(minimumSizeHint());
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     setAccessibleName("Newton's rings pattern");
@@ -2516,18 +2516,18 @@ NewtonRingPatternWidget::NewtonRingPatternWidget(QWidget* parent) : QWidget(pare
     });
 }
 
-void NewtonRingPatternWidget::setInput(const NewtonInput& input, bool whiteLight) {
+void NewtonRingsPanelWidget::setInput(const NewtonInput& input, bool whiteLight) {
     m_in = input;
     m_whiteLight = whiteLight;
     updateAccessibleDescription();
     update();
 }
 
-bool NewtonRingPatternWidget::glintAnimationRunning() const {
+bool NewtonRingsPanelWidget::glintAnimationRunning() const {
     return m_glintAnimation && m_glintAnimation->state() == QAbstractAnimation::Running;
 }
 
-void NewtonRingPatternWidget::setGlintAnimationEnabled(bool enabled) {
+void NewtonRingsPanelWidget::setGlintAnimationEnabled(bool enabled) {
     m_glintAnimationEnabled = enabled;
     if (!m_glintAnimation) return;
     if (!enabled) {
@@ -2540,20 +2540,20 @@ void NewtonRingPatternWidget::setGlintAnimationEnabled(bool enabled) {
     }
 }
 
-void NewtonRingPatternWidget::showEvent(QShowEvent* event) {
+void NewtonRingsPanelWidget::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
     if (!m_glintAnimation || !m_glintAnimationEnabled) return;
     if (m_glintAnimation->state() == QAbstractAnimation::Paused) m_glintAnimation->resume();
     else if (m_glintAnimation->state() == QAbstractAnimation::Stopped) m_glintAnimation->start();
 }
 
-void NewtonRingPatternWidget::hideEvent(QHideEvent* event) {
+void NewtonRingsPanelWidget::hideEvent(QHideEvent* event) {
     if (m_glintAnimation && m_glintAnimation->state() == QAbstractAnimation::Running)
         m_glintAnimation->pause();
     QWidget::hideEvent(event);
 }
 
-QRectF NewtonRingPatternWidget::ringFieldRect() const {
+QRectF NewtonRingsPanelWidget::ringFieldRect() const {
     constexpr qreal kHeaderHeight = 96.0;
     constexpr qreal kFooterHeight = 36.0;
     constexpr qreal kContentGap = 8.0;
@@ -2565,7 +2565,7 @@ QRectF NewtonRingPatternWidget::ringFieldRect() const {
     return QRectF(left, top, diameter, diameter);
 }
 
-void NewtonRingPatternWidget::updateAccessibleDescription() {
+void NewtonRingsPanelWidget::updateAccessibleDescription() {
     const QString mode = m_whiteLight ? QStringLiteral("WHITE LIGHT · SPECTRUM")
                                       : (m_in.transmitted ? QStringLiteral("TRANSMITTED FIELD")
                                                         : QStringLiteral("REFLECTED FIELD"));
@@ -2577,7 +2577,7 @@ void NewtonRingPatternWidget::updateAccessibleDescription() {
     setAccessibleDescription(description);
 }
 
-void NewtonRingPatternWidget::paintEvent(QPaintEvent* event) {
+void NewtonRingsPanelWidget::paintEvent(QPaintEvent* event) {
     Q_UNUSED(event)
     const Theme& t = th();
     QPainter p(this);

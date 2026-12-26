@@ -362,8 +362,8 @@ NewtonRingsPage::NewtonRingsPage(AppContext* ctx, QWidget* parent)
         m_centralGap->setValue(std::clamp(gapNm, 0.0, 2000.0), 0);
         scheduleApply();
     });
-    m_ringPattern = new NewtonRingPatternWidget;
-    m_ringPattern->setObjectName("newtonRingPattern");
+    m_ringPattern = new NewtonRingsPanelWidget;
+    m_ringPattern->setObjectName("newtonRingsPanel");
     build("Lens on plate / concentric reflected rings", m_canvas, "Ring pattern",
           "Drag the amber lens apex vertically to change t₀. At radius r, t(r) = t₀ + r²/(2R); a nonzero central gap shifts the rings.",
           330, 290, m_ringPattern, 2, 2);

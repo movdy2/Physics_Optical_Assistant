@@ -35,7 +35,7 @@ static void takeScreenshots(QApplication& app, phy104::App& application, const Q
     using namespace phy104;
     MainWindow& window = application.window();
     QDir().mkpath(folder);
-    if (auto* pattern = application.newton->findChild<NewtonRingPatternWidget*>())
+    if (auto* pattern = application.newton->findChild<NewtonRingsPanelWidget*>())
         pattern->setGlintAnimationEnabled(false); // Decorative motion must not make screenshot baselines timing-dependent.
     window.resize(1280, 800);
     window.show();
