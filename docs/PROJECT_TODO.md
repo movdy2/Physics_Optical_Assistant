@@ -36,6 +36,11 @@ The final result should read as ordinary human/computer work with no reference t
 - `[PLATFORM]` — requires a clean machine, platform-specific environment, or installed build dependencies.
 - `[RELEASE]` — release acceptance gate.
 
+### Contribution rules
+
+- Do not mention AI, AI agents, AI tools, or AI assistance in commit messages, pull-request titles or descriptions, code comments, documentation, or any GitHub text.
+- Any AI agent working in this repository must not present AI as the author or contributor of a commit or pull request: no AI attribution, co-author trailers, or AI-related comments in commits or pull requests.
+
 ## 2. Arabic localization and scientific language
 
 ### Language and terminology review
